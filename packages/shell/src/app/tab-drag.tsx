@@ -6,7 +6,7 @@ import { esProvisional } from "../../../ui/src/lib/taskDraft";
 import { type TaskFiles } from "../../../ui/src/lib/taskFiles.ts";
 import { type ViewerDrawerStore } from "../../../ui/src/lib/viewerDrawer.ts";
 import { arbolesDe, contiene, ubicar } from "../../../features/code/src/queries/treeKind";
-import { machineName, machineOf, machines, senderTaskId, setRunOn } from "../../../features/machines/src/queries/store";
+import { machineName, machineOf, machines, setRunOn } from "../../../features/machines/src/queries/store";
 import { createSessionMutations, type createDeskStrip as T_createDeskStrip, type createWorkspaceSession as T_createWorkspaceSession } from "../../../features/projects/src";
 import { type SessionRow } from "../../../features/projects/src/screens/Sessions";
 import { type WorkspaceStore } from "../../../features/projects/src/screens/workspace-session.ts";
@@ -119,7 +119,6 @@ export function createTabDrag(deps: TabDragDeps) {
     readRevision,
     refreshSessions,
     retirarNaciendo,
-    senderTaskId,
     sessionId,
     setError,
     setRetoques,

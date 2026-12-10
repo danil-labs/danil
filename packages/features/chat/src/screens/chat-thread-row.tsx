@@ -1,15 +1,17 @@
 import { t } from "../../../../ui/src/lib/i18n";
+import { sharedLazy } from "../../../../ui/src/lib/sharedLazy";
 import { formatearDuracion } from "../../../../ui/src/lib/steps";
 import { Markdown } from "../../../../ui/src/Markdown";
 import { Pressable } from "../../../../ui/src/Pressable";
-import SalidaDeComando from "../components/CommandOutput";
 import Entrega from "../components/Delivery";
-import TarjetaDeTerminal from "../components/ShellCard";
 import EstadoDelTurno from "../components/TurnStatus";
 import { RegistroDeTrabajo } from "./activity/TurnActivity";
 import { CambioDeContexto } from "../components/thread/MessageDecorations";
-import { handoffStatus } from "./thread/PendingHandoff";
 import { Interrupcion, LineaDeSistema, SiguioTrasElCupo, TraspasoDeProveedor } from "../components/thread/SystemMarkers";
+import { handoffStatus } from "../model/handoffStatus";
+
+const SalidaDeComando = sharedLazy(() => import("../components/CommandOutput"));
+const TarjetaDeTerminal = sharedLazy(() => import("../components/ShellCard"));
 import { observedActivityAction } from "../model/activityPresentation";
 import { esFilaDeLaBandeja } from "../model/inboxRows";
 import {
@@ -30,12 +32,21 @@ import { FilaDeLaBandeja, HitoDelHilo } from "./chat-thread-markers";
 import type { createChatThreadWindow } from "./chat-thread-window";
 import type { createChatTurnState } from "./chat-turn-state";
 import type { createChatUserRow } from "./chat-user-row";
-import { Match, Show, Switch } from "solid-js";
+import { createMemo, Match, Show, Switch } from "solid-js";
 
 /** Lo que el bloque usa del cuerpo de Chat. */
 export type ChatThreadRowDeps = { abrirFork: ReturnType<typeof createChatAttachments>["abrirFork"]; activityBlocked: ReturnType<typeof createChatBlocks>["activityBlocked"]; bloques: ReturnType<typeof createChatBlocks>["bloques"]; copiado: ReturnType<typeof createChatComposerState>["copiado"]; copiando: ReturnType<typeof createChatComposerState>["copiando"]; copiarMensaje: ReturnType<typeof createChatAttachments>["copiarMensaje"]; esElVivo: ReturnType<typeof createChatComposerState>["esElVivo"]; filaDeUsuario: ReturnType<typeof createChatUserRow>["filaDeUsuario"]; forkeando: ReturnType<typeof createChatComposerState>["forkeando"]; handoffStarting: ReturnType<typeof createChatBlocks>["handoffStarting"]; isCurrentActivity: ReturnType<typeof createChatBlocks>["isCurrentActivity"]; origen: ReturnType<typeof createChatThreadWindow>["origen"]; pieDeTerminal: ReturnType<typeof createChatTurnState>["pieDeTerminal"]; preguntasPlegadas: ReturnType<typeof createChatComposerState>["preguntasPlegadas"]; respondido: ReturnType<typeof createChatTurnState>["respondido"]; respuestaRapida: ReturnType<typeof createChatComposerState>["respuestaRapida"]; setPreguntasPlegadas: ReturnType<typeof createChatComposerState>["setPreguntasPlegadas"]; setTrabajos: ReturnType<typeof createChatComposerState>["setTrabajos"]; shownFrom: ReturnType<typeof createChatThreadWindow>["shownFrom"]; trabajos: ReturnType<typeof createChatComposerState>["trabajos"]; ultimoEscrito: ReturnType<typeof createChatAttachments>["ultimoEscrito"]; visualBudget: ReturnType<typeof createChatComposerState>["visualBudget"]; volverAReciente: ReturnType<typeof createChatThreadWindow>["volverAReciente"] };
 
 const EMPTY_CONNECT_URLS: ReadonlySet<string> = new Set();
+const EMPTY_CONNECT_CONTEXT: ReturnType<typeof connectContextBefore> = {
+  urls: EMPTY_CONNECT_URLS,
+  hintChannel: null,
+};
+
+function blockHasMcpApp(b: Bloque): boolean {
+  if (b.activity && activitySteps(b.activity).some((paso) => Boolean(paso.mcpApp))) return true;
+  return b.tipo === "msg" && Boolean(b.msg.paso?.mcpApp);
+}
 
 function connectContextBefore(
   blocks: readonly Bloque[],
@@ -72,42 +83,63 @@ function connectContextBefore(
 /** Movido tal cual de Chat.tsx (el componente `Chat`, tarea 2.6). Lo que usa del cuerpo de Chat llega por `deps`. */
 export function createChatThreadRow(props: ChatProps, deps: ChatThreadRowDeps) {
   const { abrirFork, activityBlocked, bloques, copiado, copiando, copiarMensaje, esElVivo, filaDeUsuario, forkeando, handoffStarting, isCurrentActivity, origen, pieDeTerminal, preguntasPlegadas, respondido, respuestaRapida, setPreguntasPlegadas, setTrabajos, shownFrom, trabajos, ultimoEscrito, visualBudget, volverAReciente } = deps;
+  const hasConnectCalls = createMemo(() => bloques().some(blockHasMcpApp));
   const filaDelHilo = (bloque: () => Bloque, indice: () => number) => {
               const b = () => bloque();
               const mensaje = () => mensajeDe(b());
-              const startsLaunchGroup = () => {
+              const connectContext = createMemo(
+                () => (hasConnectCalls() && trabajoDe(b()) ? connectContextBefore(bloques(), indice()) : EMPTY_CONNECT_CONTEXT),
+                EMPTY_CONNECT_CONTEXT,
+                {
+                  equals: (a, next) =>
+                    a.hintChannel === next.hintChannel &&
+                    (a.urls === next.urls || (a.urls.size === next.urls.size && [...a.urls].every((u) => next.urls.has(u)))),
+                },
+              );
+              const launchKindOf = (reference: Parameters<NonNullable<ChatProps["delegatedTask"]>>[0]) =>
+                props.launchKind?.(reference) ?? "subtask";
+              const startsLaunchGroup = (kind: "session" | "subtask") => {
                 const index = indice();
                 if (index === chunkStart(shownFrom(), origen())) return true;
                 const previous = bloques()[index - 1];
-                return previous?.tipo !== "msg" || previous.msg.meta !== "task_launched" || !previous.msg.fromTask;
+                if (previous?.tipo !== "msg" || previous.msg.meta !== "task_launched" || !previous.msg.fromTask) return true;
+                return launchKindOf(previous.msg.fromTask) !== kind;
               };
               return (
               <Switch>
                 <Match when={b().activity}>
+                  {(() => {
+                    const act = () => b().activity;
+                    const pasos = createMemo(() => activitySteps(act()));
+                    const razonamiento = createMemo(() => act()?.messages.flatMap(message => message.razonamiento ?? []) ?? []);
+                    const latestAction = createMemo(() => observedActivityAction(act()?.observation?.message, act()?.observation?.kind) ?? (act()?.startConfirmed ? { kind: "thinking" as const } : null));
+                    return (
                   <div
-                    class="col-start-1 min-w-0"
-                    data-turn-activity-anchor={b().observedActivity ? b().activity?.key : undefined}
+                    class="col-start-1 min-w-0 [contain:layout_style]"
+                    data-turn-activity-anchor={b().observedActivity ? act()?.key : undefined}
                   >
                     <RegistroDeTrabajo
                       observed={Boolean(b().observedActivity)}
-                      outcome={b().activity?.outcome}
-                      messages={b().activity?.messages}
-                      stopping={props.stopping && Boolean(b().activity?.active)}
-                      latestAction={observedActivityAction(b().activity?.observation?.message, b().activity?.observation?.kind) ?? (b().activity?.startConfirmed ? { kind: "thinking" } : null)}
-                      pasos={activitySteps(b().activity)}
-                      razonamiento={b().activity?.messages.flatMap(message => message.razonamiento ?? []) ?? []}
-                      corriendo={Boolean(b().activity?.active)}
-                      blocked={Boolean(b().observedActivity) && isCurrentActivity(b().activity) && activityBlocked()}
-                      animando={Boolean(!b().observedActivity || b().activity?.startConfirmed || !(b().activity?.startedAt === null && b().activity?.messages.length === 0)) && !props.permission && !props.esperando && !props.reintento && !props.enFondo && !props.machineWait}
-                      duracion={b().activity?.durationMs == null ? null : formatearDuracion(b().activity!.durationMs!)}
-                      abierto={Boolean(trabajos()[`activity:${b().activity?.key ?? ""}`])}
-                      onAlternar={(open) => setTrabajos({ ...trabajos(), [`activity:${b().activity?.key ?? ""}`]: open })}
+                      outcome={act()?.outcome}
+                      messages={act()?.messages}
+                      stopping={props.stopping && Boolean(act()?.active)}
+                      latestAction={latestAction()}
+                      pasos={pasos()}
+                      razonamiento={razonamiento()}
+                      corriendo={Boolean(act()?.active)}
+                      blocked={Boolean(b().observedActivity) && isCurrentActivity(act()) && activityBlocked()}
+                      animando={Boolean(!b().observedActivity || act()?.startConfirmed || !(act()?.startedAt === null && act()?.messages.length === 0)) && !props.permission && !props.esperando && !props.reintento && !props.enFondo && !props.machineWait}
+                      duracion={act()?.durationMs == null ? null : formatearDuracion(act()!.durationMs!)}
+                      abierto={Boolean(trabajos()[`activity:${act()?.key ?? ""}`])}
+                      onAlternar={(open) => setTrabajos({ ...trabajos(), [`activity:${act()?.key ?? ""}`]: open })}
                       onVerCambios={b().observedActivity || b().hasCodeChanges ? props.onVerCambios : undefined}
                       workspaceId={props.workspaceId}
                       contextId={props.contextId}
-                      status={() => <Show when={b().activity?.active && handoffStarting() && props.handoff} fallback={<Show when={b().activity?.active || (b().observedActivity && b().activity?.key === props.activities?.at(-1)?.key && (props.esperando || props.reintento || props.enFondo || props.machineWait))}><Show when={props.permission} fallback={<EstadoDelTurno inline desde={b().activity?.startedAt ?? null} paso={null} esperando={props.esperando} reintento={props.reintento} enFondo={props.enFondo ?? false} machineWait={props.machineWait} />}><span class="text-neutral-500">{t("chat.permission.title")}</span></Show></Show>}><span class="text-neutral-500">{props.handoff ? handoffStatus(props.handoff) : ""}</span></Show>}
+                      status={() => <Show when={act()?.active && handoffStarting() && props.handoff} fallback={<Show when={act()?.active || (b().observedActivity && act()?.key === props.activities?.at(-1)?.key && (props.esperando || props.reintento || props.enFondo || props.machineWait))}><Show when={props.permission} fallback={<EstadoDelTurno inline desde={act()?.startedAt ?? null} paso={null} esperando={props.esperando} reintento={props.reintento} enFondo={props.enFondo ?? false} machineWait={props.machineWait} />}><span class="text-neutral-500">{t("chat.permission.title")}</span></Show></Show>}><span class="text-neutral-500">{props.handoff ? handoffStatus(props.handoff) : ""}</span></Show>}
                     />
                   </div>
+                    );
+                  })()}
                 </Match>
                 <Match when={mensaje()?.msg.meta === "history_gap"}>
                   <div class="col-start-1 min-w-0 py-1 text-center text-xs text-neutral-500" data-history-gap>
@@ -136,6 +168,7 @@ export function createChatThreadRow(props: ChatProps, deps: ChatThreadRowDeps) {
                         });
                       }}
                       agenteDelTurno={fromWork(b(), (t) => t.msg.agent ?? props.agent, props.agent)}
+                      modeloDelTurno={props.model}
                       catalogo={props.catalogos[fromWork(b(), (t) => t.msg.agent ?? props.agent, props.agent)] ?? null}
                       agentLabel={
                         props.agents.find((a) => a.id === fromWork(b(), (t) => t.msg.agent ?? props.agent, props.agent))?.label
@@ -147,21 +180,26 @@ export function createChatThreadRow(props: ChatProps, deps: ChatThreadRowDeps) {
                       onFork={props.onForkDesde ? async (turno) => { abrirFork(turno); } : null}
                       forkeando={fromWork(b(), (t) => forkeando() === t.msg.turno, false)}
                       forkDeshabilitado={forkeando() !== null}
-                      rapida={respuestaRapida(fromWork(b(), (t) => t.i, 0))}
+                      rapida={respuestaRapida(fromWork(b(), (t) => t.i, 0), fromWork(b(), (t) => t.msg, SIN_MENSAJE))}
                       workspaceId={props.workspaceId}
                       contextId={props.contextId}
-                      renderedConnectUrls={fromWork(b(), () => connectContextBefore(bloques(), indice()).urls, EMPTY_CONNECT_URLS)}
-                      hintConnectChannel={fromWork(b(), () => connectContextBefore(bloques(), indice()).hintChannel, null)}
+                      renderedConnectUrls={connectContext().urls}
+                      hintConnectChannel={connectContext().hintChannel}
                     />
                 </Match>
 
                 <Match when={mensaje()?.msg.meta === "task_launched" ? mensaje()?.msg.fromTask : null}>
-                  {reference => <div class="col-start-1 min-w-0">
-                    <Show when={startsLaunchGroup()}>
-                      <h3 class="mb-2 text-xs font-medium text-neutral-500">{t("chat.delegation.created")}</h3>
-                    </Show>
-                    {props.delegatedTask?.(reference())}
-                  </div>}
+                  {reference => {
+                    const kind = () => launchKindOf(reference());
+                    return <div class="col-start-1 min-w-0">
+                      <Show when={startsLaunchGroup(kind())}>
+                        <h3 class="mb-2 text-xs font-medium text-neutral-500">
+                          {kind() === "session" ? t("chat.delegation.created_sessions") : t("chat.delegation.created")}
+                        </h3>
+                      </Show>
+                      {props.delegatedTask?.(reference())}
+                    </div>;
+                  }}
                 </Match>
                 <Match when={mensaje()?.msg.contexto ?? null}>
                   {(cambio) => (
@@ -252,6 +290,7 @@ export function createChatThreadRow(props: ChatProps, deps: ChatThreadRowDeps) {
                       vigente={(mensaje()?.i ?? -1) > ultimoEscrito()}
                       onReintentar={props.onReintentar}
                       onCuentas={props.onConectar}
+                      onComprarCreditos={props.onComprarCreditos}
                       onOpenTask={props.onOpenTask}
                     />
                   )}
@@ -266,7 +305,12 @@ export function createChatThreadRow(props: ChatProps, deps: ChatThreadRowDeps) {
                     <article class="col-start-1 min-w-0 max-w-full">
                       <Markdown>{bm().msg.text}</Markdown>
                       <Show
-                        when={props.busy && mensajeDe(b())?.i === props.msgs.length - 1}
+                        when={
+                          props.busy &&
+                          mensajeDe(b())?.i === props.msgs.length - 1 &&
+                          mensajeDe(b())?.msg.role === "agent" &&
+                          mensajeDe(b())?.msg.duration_ms === undefined
+                        }
                       >
                         <span
                           class="ml-0.5 inline-block h-4 w-0.5 translate-y-0.5 bg-primary animate-danil-pulse"

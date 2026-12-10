@@ -4,10 +4,10 @@ import type { Pairing } from "./hosts";
 import { BUILD_BRIDGE_ONLY } from "./expoBuildEnv";
 
 /**
- * El emparejamiento con el bridge de desarrollo (un Terminus de la red local).
+ * El emparejamiento con el bridge de desarrollo (un Danil de la red local).
  * Es un camino secundario: el principal son las máquinas de Danil Machines.
  */
-const KEY = "terminus.pairing";
+const KEY = "danil.pairing";
 
 export async function loadPairing(): Promise<Pairing | null> {
   const raw = await store.get(KEY);

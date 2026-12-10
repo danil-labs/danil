@@ -19,7 +19,7 @@ use zeroize::Zeroizing;
 // `danil-engine` se firma con `--identifier seldon-runtime` (`scripts/macos-codesign/codesign`);
 // aceptar también `danil-engine` deja cambiar el identificador sin otra ventana.
 const REQUIREMENT: &str = r#"(identifier "seldon-runtime" or identifier "danil-engine") and anchor apple generic and certificate leaf[subject.OU] = "ATG57AXYTS""#;
-const WINDOW_REQUIREMENT: &str = r#"identifier "ai.danil.terminus" and anchor apple generic and certificate leaf[subject.OU] = "ATG57AXYTS""#;
+const WINDOW_REQUIREMENT: &str = r#"identifier "ai.danil.desktop" and anchor apple generic and certificate leaf[subject.OU] = "ATG57AXYTS""#;
 
 pub fn prepare(exe: &Path, identity: &str, command: &mut Command) -> Option<File> {
     if !signed_window() || !trusted(exe) || !help_output_with_timeout(exe) {

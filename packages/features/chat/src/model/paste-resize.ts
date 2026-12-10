@@ -2,7 +2,7 @@
 import type { Accessor, Setter } from "solid-js";
 import { MARGEN_DE_FONDO } from "./paste-spring.ts";
 
-export function crearObservador({ cajaActual, sigue, escapado, ponScrollTop, fondo, scrollTop, ponCerca, estaCerca, ponNuevos, restaurarAncla, pegar, tomarAncla, ponEscapado, ponSigue, ruedaArribaActiva, interaccionActual }: { cajaActual: () => HTMLElement | undefined; sigue: Accessor<boolean>; escapado: Accessor<boolean>; ponScrollTop: (valor: number) => void; fondo: () => number; scrollTop: () => number; ponCerca: Setter<boolean>; estaCerca: () => boolean; ponNuevos: Setter<boolean>; restaurarAncla: (modo?: "contenido" | "vista") => void; pegar: () => void; tomarAncla: () => void; ponEscapado: Setter<boolean>; ponSigue: Setter<boolean>; ruedaArribaActiva: () => boolean; interaccionActual: () => "abrir" | "cerrar" | null }) {
+export function crearObservador({ cajaActual, sigue, escapado, ponScrollTop, fondo, scrollTop, ponCerca, ponNuevos, restaurarAncla, pegar, tomarAncla, olvidarAncla, ponEscapado, ponSigue, ruedaArribaActiva, interaccionActual }: { cajaActual: () => HTMLElement | undefined; sigue: Accessor<boolean>; escapado: Accessor<boolean>; ponScrollTop: (valor: number) => void; fondo: () => number; scrollTop: () => number; ponCerca: Setter<boolean>; ponNuevos: Setter<boolean>; restaurarAncla: (modo?: "contenido" | "vista") => void; pegar: () => void; tomarAncla: () => void; olvidarAncla: () => void; ponEscapado: Setter<boolean>; ponSigue: Setter<boolean>; ruedaArribaActiva: () => boolean; interaccionActual: () => "abrir" | "cerrar" | null }) {
   /**
    * Cuánto acaba de crecer o encoger el contenido, mientras dura el tic en que
    * eso se confunde con un gesto. Ver el `setTimeout` de [`alScrollear`].
@@ -21,6 +21,15 @@ export function crearObservador({ cajaActual, sigue, escapado, ponScrollTop, fon
   let altoPrevio: number | undefined;
   // Lo que [`anteponer`] montó por encima: historia vieja, no un mensaje nuevo.
   let antepuesto = 0;
+  let limpiarFrame: number | undefined;
+  let limpiarTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const cancelarLimpieza = () => {
+    if (limpiarFrame !== undefined && typeof cancelAnimationFrame === "function") cancelAnimationFrame(limpiarFrame);
+    limpiarFrame = undefined;
+    if (limpiarTimer !== undefined) clearTimeout(limpiarTimer);
+    limpiarTimer = undefined;
+  };
 
   const observador =
     typeof ResizeObserver === "undefined"
@@ -37,10 +46,15 @@ export function crearObservador({ cajaActual, sigue, escapado, ponScrollTop, fon
 
           const cubierto = diferencia < 0 && sigue();
 
-          // El navegador puede dejar la barra pasada del final cuando el
-          // contenido encoge de golpe. Se corrige antes de medir nada.
-          if (scrollTop() > fondo()) ponScrollTop(fondo());
-          ponCerca(estaCerca());
+          // Lee `fondo` y `scrollTop` una sola vez por paso del observador.
+          const f = fondo();
+          let st = scrollTop();
+          if (st > f) {
+            ponScrollTop(f);
+            st = scrollTop();
+          }
+          const cerca = f - st <= MARGEN_DE_FONDO;
+          ponCerca(cerca);
 
           // Entró algo con alguien mirando arriba: es lo único que distingue
           // el aviso de mensajes nuevos del botón de bajar. Abrir un desplegable
@@ -53,11 +67,11 @@ export function crearObservador({ cajaActual, sigue, escapado, ponScrollTop, fon
           // rígido movía 458 px de más y uno blando se quedaba 32 px corto.
           // Pegar de un corte con holgura mueve exactamente lo que el
           // contenido creció.
-          const distanciaAntes = fondo() - diferencia - scrollTop();
+          const distanciaAntes = f - diferencia - st;
           const fondoAlcanzoLaVista =
-            estaCerca() &&
+            cerca &&
             !ruedaArribaActiva() &&
-            (scrollTop() >= fondo() || !escapado() || distanciaAntes > MARGEN_DE_FONDO);
+            (st >= f || !escapado() || distanciaAntes > MARGEN_DE_FONDO);
           if (diferencia >= 0 || cubierto) {
             // Cubierto, el acotado del navegador ya bajó `scrollTop`: el ancla
             // lo devuelve antes de pintar.
@@ -81,16 +95,20 @@ export function crearObservador({ cajaActual, sigue, escapado, ponScrollTop, fon
             restaurarAncla();
           }
 
-          // El ancla se vuelve a tomar SIEMPRE y con el layout ya corregido.
-          tomarAncla();
+          // Evita caminar hijos ni medir rectángulos mientras el hilo sigue pegado abajo.
+          if (!sigue() || altoPrevio === undefined) tomarAncla();
+          else if (diferencia >= 0) olvidarAncla();
 
           altoPrevio = alto;
 
           // El `scroll` que provoca este cambio de tamaño llega después: un
           // cuadro para él, y un tic más para el `setTimeout` de
           // [`alScrollear`], que es quien tiene que ver todavía la diferencia.
-          requestAnimationFrame(() => {
-            setTimeout(() => {
+          cancelarLimpieza();
+          limpiarFrame = requestAnimationFrame(() => {
+            limpiarFrame = undefined;
+            limpiarTimer = setTimeout(() => {
+              limpiarTimer = undefined;
               if (diferenciaDeTamano === diferencia) diferenciaDeTamano = 0;
             }, 1);
           });
@@ -98,6 +116,7 @@ export function crearObservador({ cajaActual, sigue, escapado, ponScrollTop, fon
 
   const diferenciaActual = () => diferenciaDeTamano;
   const olvidarAlto = () => {
+    cancelarLimpieza();
     altoPrevio = undefined;
   };
   const sumarAntepuesto = (crecio: number) => {

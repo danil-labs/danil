@@ -22,7 +22,7 @@ type SesionDelAlta = {
  * al arrancar (R3): las pantallas lo leen con los mismos nombres que exporta settings.
  */
 export type PuertosDelAlta = {
-  createDanilSession: (o?: { oneClick?: boolean }) => SesionDelAlta;
+  createDanilSession: () => SesionDelAlta;
   requestAccessInBrowser: () => void;
   TerminusLicense: Component<{ onRequest: () => void; onRetry: () => void; busy?: boolean; compact?: boolean }>;
   Consentir: Component<{ texto: Consentimiento; guardando: boolean; error?: string | null; onAceptar: () => void; onCancelar: () => void }>;
@@ -41,7 +41,7 @@ export function enchufarPuertosDelAlta(p: PuertosDelAlta) {
   puertos = p;
 }
 
-export const createDanilSession: PuertosDelAlta["createDanilSession"] = (o) => puertos.createDanilSession(o);
+export const createDanilSession: PuertosDelAlta["createDanilSession"] = () => puertos.createDanilSession();
 export const requestAccessInBrowser = () => puertos.requestAccessInBrowser();
 export const TerminusLicense: PuertosDelAlta["TerminusLicense"] = (props) => puertos.TerminusLicense(props);
 export const Consentir: PuertosDelAlta["Consentir"] = (props) => puertos.Consentir(props);

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { screenConnection, type Phase } from "../../../../packages/features/screen/src/queries/connection.ts";
 import { capabilities, openMachineScreen, setCapabilities } from "../../../../packages/host/src/platform.ts";
-import { createScreenAccess } from "@danil/computers";
+import { createScreenAccess } from "../../../../packages/features/machines/src/queries/screen-access.ts";
 
 function _deferred<T>() {
   let resolve!: (value: T) => void;

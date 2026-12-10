@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { splitNextSteps, stripNextSteps, lastSentAt, usedSince, previewOf, threadPreview } from "../../src/lib/nextSteps.ts";
+import { activeNextStepsMessage, isActiveNextStepsMessage, splitNextSteps, stripNextSteps, lastSentAt, usedSince, previewOf, threadPreview } from "../../src/lib/nextSteps.ts";
 
 type Caso = {
   name: string;
@@ -54,4 +54,22 @@ test("un bloque que pega la persona es contenido y la vista previa lo conserva",
   const pegado = "Mira:\n<NEXT_STEPS>\n- [ ] Uno\n</NEXT_STEPS>";
   assert.equal(threadPreview([{ role: "agent", text: "Hola" }, { role: "user", text: pegado }]), "Mira: <NEXT_STEPS> - [ ] Uno </NEXT_STEPS>");
   assert.equal(threadPreview([{ role: "user", text: "Hola" }, { role: "agent", text: pegado }]), "Mira:");
+});
+
+test("solo la última respuesta cerrada y en reposo muestra botones de siguientes pasos", () => {
+  const a1 = { role: "agent", text: "Turno 1\n<NEXT_STEPS>\n- [ ] Paso A\n</NEXT_STEPS>", turno: "t1", clave: "t1:0" };
+  const u2 = { role: "user", text: "Paso A", turno: "u2", clave: "u2:0" };
+  const a2 = { role: "agent", text: "Turno 2\n<NEXT_STEPS>\n- [ ] Paso B\n</NEXT_STEPS>", turno: "t2", clave: "t2:0" };
+  const u3 = { role: "user", text: "Paso B" };
+
+  // En reposo al cerrar turno 2: solo a2 es activo, a1 queda oculto.
+  const active = activeNextStepsMessage([a1, u2, a2], false, 0);
+  assert.equal(active, a2);
+  assert.equal(isActiveNextStepsMessage(a2, active), true);
+  assert.equal(isActiveNextStepsMessage(a1, active), false);
+
+  // Al enviar otro mensaje o mientras el turno corre o hay cola: ninguno se muestra.
+  assert.equal(activeNextStepsMessage([a1, u2, a2, u3], false, 0), null);
+  assert.equal(activeNextStepsMessage([a1, u2, a2], true, 0), null);
+  assert.equal(activeNextStepsMessage([a1, u2, a2], false, 1), null);
 });

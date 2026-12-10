@@ -1,8 +1,7 @@
 import "../../../../ui/src/locales/settingsPhrases";
-import { getVersion } from "../../../../host/src/native.ts";
+import { getVersion } from "../../../../host/src/native-desktop.ts";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
-import TriangleAlert from "lucide-solid/icons/triangle-alert";
 import { createEffect, createSignal, Match, on, onMount, Show, Switch } from "solid-js";
 import { lengua, t } from "../../../../ui/src/lib/i18n";
 import { prosa } from "../../../../ui/src/lib/prose";
@@ -11,7 +10,8 @@ import type { MachineResources } from "../../../../engine-client/src/index.ts";
 import { capabilities, isNoMachines, machineAvailability } from "../../../../host/src/platform";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
-import { asFailure, type Failure, FailureNote } from "../../../../ui/src/Failure";
+import { asFailure, type Failure, statusFromFailure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { SettingsBlock, SettingsPanel, SettingsRow, SettingsSection } from "../../../../ui/src/SettingsLayout";
 import type { MaquinasDeAjustes } from "../model/machines-port";
 import { isCalmMachinePhase, settingsMachineBadgeKey } from "../model/settings-machine-state";
@@ -200,22 +200,18 @@ function AppUpdatesSection() {
       <Show when={unreachable()}>
         {(failure) => (
           <SettingsBlock>
-            <div class="grid gap-2 rounded-md border border-warning/30 bg-warning/5 px-3 py-2.5">
-              <p class="m-0 flex items-start gap-1.5 text-ui font-semibold text-warning-strong">
-                <TriangleAlert size={14} class="mt-0.5 shrink-0" />
-                <span>{t("settings.update.unreachable")}</span>
-              </p>
-              <p class="m-0 text-xs text-neutral-500">
-                {t("settings.update.unreachable_retry")}
-              </p>
-              <details>
-                <summary class={`cursor-pointer text-xs text-neutral-500 ${NO_RING}`}>
-                  {t("settings.update.detail")}
-                </summary>
-                <p class="m-0 mt-1 font-mono text-caption break-all whitespace-pre-wrap text-neutral-500">
-                  {failure().raw}
-                </p>
-              </details>
+            <div class="grid gap-1 rounded-md border border-border bg-surface-muted/40 px-3 py-2.5">
+              <StatusNote
+                variant="block"
+                class="py-0 pr-0"
+                status={{
+                  code: "unknown",
+                  clase: "error",
+                  what: `${t("settings.update.unreachable")} ${t("settings.update.unreachable_retry")}`,
+                  detail: failure().raw,
+                  reportable: true,
+                }}
+              />
             </div>
           </SettingsBlock>
         )}
@@ -245,7 +241,7 @@ function AppUpdatesSection() {
                 <p class="m-0 text-xs text-neutral-500">{t("settings.update.ready")}</p>
               </Show>
 
-              <Show when={item().failure}>{(failure) => <FailureNote f={failure()} />}</Show>
+              <Show when={item().failure}>{(failure) => <StatusNote status={statusFromFailure(failure())} />}</Show>
             </SettingsBlock>
           </Show>
         )}

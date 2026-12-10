@@ -2,7 +2,8 @@ import { Show, createEffect, createSignal, on, onMount } from "solid-js";
 import { isNoMachines, machineAvailability } from "../../../../host/src/platform";
 import { listWorkspaces, setWorkspacePermissionMode } from "../queries/engine-workspaces";
 import { Select } from "../../../../ui/src/Select";
-import { FailureNote, asFailure, type Failure } from "../../../../ui/src/Failure";
+import { statusFromFailure, asFailure, type Failure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { t } from "../../../../ui/src/lib/i18n";
 import type { Startup, Workspace } from "../queries/workspaces-store";
 import type { MaquinasDeAjustes } from "../model/machines-port";
@@ -10,10 +11,8 @@ import { SettingsRow } from "../../../../ui/src/SettingsLayout";
 import { isCalmMachineFailure } from "../model/settings-machine-state";
 import { ensureMachineReady, onMachineReady, useSettingsMachinePhase } from "../queries/machine-ready";
 
-/** Avisa a la ventana, que arranca con esto la caja en blanco de este workspace. */
-export const DEFAULT_PERMISSION_MODE_EVENT = "harness:default-permission-mode";
-
-import type { DefaultPermissionModeChange } from "../../../../ui/src/lib/default-permission-mode.ts"; export type { DefaultPermissionModeChange };
+import { DEFAULT_PERMISSION_MODE_EVENT, type DefaultPermissionModeChange } from "../../../../ui/src/lib/default-permission-mode.ts";
+export { DEFAULT_PERMISSION_MODE_EVENT, type DefaultPermissionModeChange };
 
 const DEFAULT_PERMISSION_MODE = "auto";
 
@@ -99,7 +98,7 @@ export function DefaultPermissions(props: { maquinas?: MaquinasDeAjustes } = {})
         description={
           <>
             {t("settings.permissions.hint")}
-            <Show when={failure()}>{(f) => <FailureNote f={f()} />}</Show>
+            <Show when={failure()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
           </>
         }
       >

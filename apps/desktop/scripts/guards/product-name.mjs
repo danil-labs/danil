@@ -58,10 +58,10 @@ if (product !== name) violations.push(`.github/workflows/publish.yml  PRODUCT_NA
 if (name !== LEGACY) {
   const hooks = readFileSync(join(DESKTOP, "src-tauri/windows/hooks.nsh"), "utf8");
   const required = [
-    `!define TERMINUS_LEGACY_PRODUCTNAME "${LEGACY}"`,
+    `!define DANIL_LEGACY_PRODUCTNAME "${LEGACY}"`,
     "!macroundef SetContext",
-    "!insertmacro TERMINUS_ADOPT_LEGACY",
-    "!insertmacro TERMINUS_RETIRE_LEGACY",
+    "!insertmacro DANIL_ADOPT_LEGACY",
+    "!insertmacro DANIL_RETIRE_LEGACY",
   ];
   for (const needle of required) {
     if (!hooks.includes(needle)) violations.push(`src-tauri/windows/hooks.nsh  falta «${needle}»: la copia «${LEGACY}» quedaría instalada al lado`);

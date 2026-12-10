@@ -1,7 +1,7 @@
 import { type CapabilityList, capabilityList, mayCall } from "../../platform-client/src/capabilities.ts";
 import { PlatformSessionError } from "./platform-session.ts";
 
-/** Lo que el borde anuncia, leído igual que en Desk (`@danil/computers`, `capabilities.ts`). */
+/** Lo que el borde anuncia, leído igual que en Desk (`platform-client/src/capabilities.ts`). */
 export type CapabilitiesSnapshot = CapabilityList;
 export type CapabilitiesTransport = { call(path: string): Promise<Response> };
 

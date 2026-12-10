@@ -84,19 +84,25 @@ test("la hora de vuelta y los reintentos solo salen si los hubo", () => {
   assert.match(withData, /5/, `sin el número de intentos: ${withData}`);
 });
 
-test("la hora de vuelta lleva fecha cuando no es hoy", () => {
+test("la hora de vuelta lleva día cuando no es hoy, omite el año dentro de 12 meses y nunca pone '..'", () => {
   const prose = (returnsAt: number) =>
     failureText({ text: "", fallo: { clase: "sin_cupo", detail: "429", vuelve_en: returnsAt } });
 
   const week = prose(Date.now() + 7 * 24 * 3_600_000);
-  assert.match(week, /\d{4}/, `sin el año de vuelta: ${week}`);
+  assert.match(week, /Vuelve el .+ a las /);
+  assert.ok(!week.includes(".."), `doble punto en vuelta: ${week}`);
+  assert.doesNotMatch(week, /\b20\d{2}\b/, `sobra el año dentro de 12 meses: ${week}`);
+
+  const overYear = prose(Date.now() + 400 * 24 * 3_600_000);
+  assert.match(overYear, /\b20\d{2}\b/, `falta el año cuando pasa de 12 meses: ${overYear}`);
 
   // Del final de hoy y no de `ahora + un minuto`: ese minuto cae en el día
   // siguiente durante el último minuto de cada día, y ahí la fecha sí sale.
   const todayEnd = new Date();
   todayEnd.setHours(23, 59, 59, 0);
   const sameDay = prose(todayEnd.getTime());
-  assert.ok(!/\d{4}/.test(sameDay), `sobra la fecha: ${sameDay}`);
+  assert.match(sameDay, /Vuelve a las /);
+  assert.doesNotMatch(sameDay, /\b20\d{2}\b/, `sobra el año el mismo día: ${sameDay}`);
 });
 
 test("un mensaje que no se pudo mandar ofrece reintentarlo, solo el vigente", () => {
@@ -123,7 +129,7 @@ test("un mensaje que no se pudo mandar ofrece reintentarlo, solo el vigente", ()
 
 test("cada clase ofrece el gesto que sirve, o ninguno", () => {
   assert.equal(failureAction("sin_cupo")?.accion, "cuentas");
-  assert.equal(failureAction("sin_saldo")?.accion, "cuentas");
+  assert.equal(failureAction("sin_saldo")?.accion, "creditos");
   assert.equal(failureAction("credencial")?.accion, "cuentas");
   assert.equal(failureAction("proveedor_caido")?.accion, "reintentar");
   assert.equal(failureAction("sin_red")?.accion, "reintentar");
@@ -160,9 +166,10 @@ test("un cupo en espera dice cuándo sigue solo, no cuándo vuelve", () => {
     text: "crudo",
     fallo: { clase: "sin_cupo", detail: "429", vuelve_en: returnsAt, resumes_at: continuesAt },
   });
-  assert.match(text, /Danil la retoma sola/);
+  assert.match(text, /Sigue sola/);
   assert.match(text, /9:30/);
   assert.doesNotMatch(text, /Vuelve a las/);
+  assert.ok(!text.includes(".."), `doble punto en cupo: ${text}`);
 });
 
 test("la línea del cupo dice a qué cuenta pasó y por qué", () => {
@@ -170,8 +177,9 @@ test("la línea del cupo dice a qué cuenta pasó y por qué", () => {
   const change = quotaChangeText({ from: "Cuenta 1", to: "Cuenta 2", until: until });
   assert.match(
     change,
-    /^Se acabó el cupo de Cuenta 1; la tarea siguió con Cuenta 2\. Cuenta 1 vuelve el .*2026.*7:00/,
+    /^Se acabó el cupo de Cuenta 1; la tarea siguió con Cuenta 2\. Cuenta 1 vuelve el .*7:00/,
   );
+  assert.ok(!change.includes(".."), `doble punto en cambio de cupo: ${change}`);
   const todayEnd = new Date();
   todayEnd.setHours(23, 59, 0, 0);
   const today = quotaChangeText({ from: "Cuenta 1", to: "Cuenta 2", until: todayEnd.getTime() });
@@ -355,7 +363,7 @@ test("un trozo que ya no existe se dice como versión nueva, con «Recargar» y 
   const error = new TypeError("Failed to fetch dynamically imported module: https://app.danil.ai/assets/handoverSend-B1x.js");
   const fila = { role: "system", meta: "fallo", ...mensajeDeFallo(error) };
   assert.equal(fila.text, "Hay una versión nueva de Danil. Recarga la página.");
-  assert.deepEqual(fila.fallo, { clase: "nueva_version", detail: "" }, "nada técnico que reportar");
+  assert.deepEqual(fila.fallo, { clase: "nueva_version", status_class: "action_required", detail: "", action: "reload" }, "nada técnico que reportar");
   assert.equal(failureText(fila), "Hay una versión nueva de Danil. Recarga la página.");
   assert.deepEqual(rowAction(fila, true), { accion: "recargar", clave: "common.failure.reload" });
   const es = JSON.parse(readFileSync(join(root, "src/locales/es/common.json"), "utf8")) as Record<string, string>;

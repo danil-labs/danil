@@ -1,7 +1,6 @@
 import {
   createEffect,
   createSignal,
-  For,
   getOwner,
   lazy,
   Match,
@@ -13,17 +12,17 @@ import {
 } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { capabilities } from "../../../../host/src/platform";
-import { cn } from "../../../../ui/src/lib/utils";
 import { Button } from "../../../../ui/src/Button";
-import { Pressable } from "../../../../ui/src/Pressable";
-import { asFailure, FailureNote, prosaDe } from "../../../../ui/src/Failure";
+import { asFailure, statusFromFailure, prosaDe } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { Toast, ToastPortal } from "../../../../ui/src/Toast";
 import type { Conexiones } from "../queries/connect-store";
 import { offerAccountWelcome } from "../model/account-welcome";
 import { entrarAlWorkspaceFree } from "../queries/onboarding-store";
 import { CabeceraDelAlta } from "../components/Phases";
+import { SetupPrepareCard } from "../components/SetupPrepareCard";
 import { Escenario, QUIETO, TituloCambiante } from "../components/Stage";
-import { Esqueleto, TarjetaVacia } from "./SetupSkeleton";
+import { Esqueleto } from "./SetupSkeleton";
 import { crearCorridaDelAlta, type SetupProps } from "./setup-run";
 import { crearEstadoDelAlta } from "./setup-state";
 
@@ -36,14 +35,14 @@ export type { SetupProps } from "./setup-run";
  */
 
 const RITMO_CONSEJOS = 5000;
+const ACTION_PRIMARY =
+  "outline-none focus-visible:outline-0 focus-visible:outline-none focus-visible:ring-0 focus-visible:bg-primary-dark";
 
 // Conectar la IA y personalizar solo se cargan en el primer arranque: la carga inicial está en su techo.
 const MapaDeConexiones = lazy(() => import("./ConnectAI").then((m) => ({ default: m.MapaDeConexiones })));
 const PanelDeIA = lazy(() => import("./ConnectAI").then((m) => ({ default: m.PanelDeIA })));
 const Comprobacion = lazy(() => import("./ConnectAI").then((m) => ({ default: m.Comprobacion })));
 const Personalizar = lazy(() => import("./Personalize"));
-const PreparationProgress = lazy(() => import("../components/Prepare").then((m) => ({ default: m.PreparationProgress })));
-const FuncionesAfectadas = lazy(() => import("../components/Repair").then((m) => ({ default: m.FuncionesAfectadas })));
 const ConectarCuenta = lazy(() => import("./ConnectAccount"));
 
 export default function Setup(props: SetupProps) {
@@ -63,14 +62,16 @@ export default function Setup(props: SetupProps) {
   const [conexiones, setConexiones] = createSignal<Conexiones | null>(null);
   const dueño = getOwner();
 
-  const consejos = () => [
+  const consejos = (): [string, string][] => [
     [t("setup.tips.agents.title"), t("setup.tips.agents.body")],
     [t("setup.tips.workspaces.title"), t("setup.tips.workspaces.body")],
     [t("setup.tips.memory.title"), t("setup.tips.memory.body")],
   ];
 
   const temporizador = setInterval(() => {
-    if (!QUIETO() && !seguir() && paso() === "preparar") setConsejo((c) => (c + 1) % consejos().length);
+    if (!QUIETO() && !seguir() && paso() === "preparar" && !terminado()) {
+      setConsejo((c) => (c + 1) % consejos().length);
+    }
   }, RITMO_CONSEJOS);
   onCleanup(() => clearInterval(temporizador));
 
@@ -126,72 +127,28 @@ export default function Setup(props: SetupProps) {
   const ia = () => paso() === "ia";
   const conectadas = () => conexiones()?.conectadas() ?? [];
   const nombres = () => conectadas().map((f) => conexiones()?.nombre(f) ?? f.label);
+  const listoLimpio = () => terminado() && !falloEsencial() && !conFallas() && !sinSoporte();
+  const conProblema = () => !corriendo() && (falloEsencial() || sinSoporte() || conFallas());
 
   const titulo = () => {
     if (ia()) return t("onboarding.ai.title");
-    if (terminado() && !falloEsencial() && !conFallas()) return t("setup.done_title");
+    if (listoLimpio()) return t("setup.done_title");
     return t("setup.title");
   };
-  const izquierda = () => (
+
+  const izquierdaIA = () => (
     <>
       <TituloCambiante titulo={titulo()} />
       <Show when={fallo() ?? falloDelServicio()}>
         {(f) => (
           <div class="mt-6 w-full">
-            <FailureNote f={asFailure(f())} />
-          </div>
-        )}
-      </Show>
-      <Show when={!ia() && !corriendo() && conFallas()}>
-        <div class="mt-6 w-full">
-          <Suspense>
-          <FuncionesAfectadas
-            fallas={fallas()}
-            reparando={reparando()}
-            error={falloDeReparar()}
-            onReparar={() => void reparar()}
-            onReiniciar={() => void props.restartApp()}
-          />
-          </Suspense>
-        </div>
-      </Show>
-      <Show when={!ia() && !corriendo() && sinEspacio()}>
-        {(texto) => (
-          <div class="mt-6 w-full">
-            <FailureNote f={{ what: texto(), detail: "" }} />
+            <StatusNote status={statusFromFailure(asFailure(f()))} />
           </div>
         )}
       </Show>
       {/* En «Conecta tu IA» el mapa va al centro del alto libre y la comprobación queda abajo. */}
-      <div class={cn("w-full", ia() ? "flex min-h-0 flex-1 flex-col" : "mt-auto")}>
-        <Show
-          when={ia()}
-          fallback={
-            <div class="border-t border-border pt-5">
-              <p class="m-0 text-xs text-neutral-500">{t("setup.tips.eyebrow")}</p>
-              <h2 class="m-0 mt-2 mb-1.5 text-base font-display font-bold tracking-[-0.01em] text-neutral-950">
-                {consejos()[consejo()][0]}
-              </h2>
-              <p class="m-0 min-h-[58px] max-w-[42ch] text-ui text-neutral-500">{consejos()[consejo()][1]}</p>
-              <div class="mt-2.5 flex gap-1.5">
-                <For each={consejos()}>
-                  {(_, i) => (
-                    <Pressable
-                      class={cn(
-                        "size-[9px] cursor-pointer rounded-full outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
-                        i() === consejo() ? "bg-primary" : "bg-border-strong",
-                      )}
-                      aria-label={t("setup.tips.go", { number: i() + 1 })}
-                      aria-pressed={i() === consejo()}
-                      onClick={() => setConsejo(i())}
-                    />
-                  )}
-                </For>
-              </div>
-            </div>
-          }
-        >
-          <Suspense>
+      <div class="flex min-h-0 flex-1 flex-col w-full">
+        <Suspense>
           <div class="flex flex-1 flex-col justify-center">
             <Show when={conexiones()}>{(c) => <MapaDeConexiones c={c()} />}</Show>
           </div>
@@ -212,68 +169,27 @@ export default function Setup(props: SetupProps) {
               ]}
             />
           </div>
-          </Suspense>
-        </Show>
+        </Suspense>
       </div>
     </>
   );
 
-  const CAPA =
-    "absolute inset-0 flex flex-col gap-2.5 transition-[translate,opacity] duration-[420ms] ease-[cubic-bezier(.2,.7,.2,1)] motion-reduce:transition-none";
-
-  const derecha = () => (
+  const derechaIA = () => (
     <div class="relative min-h-0 flex-1">
-      <div class={cn(CAPA, ia() && "pointer-events-none -translate-x-[90px] opacity-0")} inert={ia() || undefined}>
-        <Suspense fallback={<TarjetaVacia />}>
-        <PreparationProgress i={instalacion()} />
+      <div class="absolute inset-0 flex flex-col gap-2.5">
+        <Suspense>
+          <Show when={conexiones()}>{(c) => <PanelDeIA c={c()} />}</Show>
         </Suspense>
       </div>
-      <Show when={alta()}>
-        <div class={cn(CAPA, !ia() && "pointer-events-none translate-x-[70px] opacity-0")} inert={!ia() || undefined}>
-          <Suspense>
-            <Show when={conexiones()}>{(c) => <PanelDeIA c={c()} />}</Show>
-          </Suspense>
-        </div>
-      </Show>
     </div>
   );
 
-  const pie = () => (
+  const pieIA = () => (
     <footer class="flex flex-wrap items-center gap-2.5 border-t border-border px-5 py-3.5">
-      <Show
-        when={ia()}
-        fallback={
-          <>
-            <p class="m-0 text-xs text-neutral-500">{t("setup.footer")}</p>
-            <span class="flex-1" />
-            {/* Lo incluido se repara con «Reparar»; esto reintenta cuando no hay nada que reparar. */}
-            <Show when={!sinSoporte() && (falloDelServicio() || (!corriendo() && !conFallas() && (fallo() || falloEsencial())))}>
-              <Button size="sm" variant="secondary" onClick={() => void empezar()}>
-                {t("setup.retry")}
-              </Button>
-            </Show>
-            <Show when={!falloEsencial() && !sinSoporte()}>
-              <Show when={terminado() && alta() && workspace() && conectadas().length > 0}>
-                <Button size="sm" variant="ghost" onClick={() => setPaso("ia")}>
-                  {t("setup.back_to_ai")}
-                </Button>
-              </Show>
-              <Button
-                size="sm"
-                disabled={!terminado() || entrando()}
-                onClick={() => (alta() ? void aConectar() : setSeguir(true))}
-              >
-                {alta() ? t("setup.next.ai") : t("setup.next.app")}
-              </Button>
-            </Show>
-          </>
-        }
-      >
-        <span class="flex-1" />
-        <Button size="sm" disabled={conectadas().length === 0} onClick={() => setPaso("personalizar")}>
-          {t("onboarding.continue")}
-        </Button>
-      </Show>
+      <span class="flex-1" />
+      <Button size="sm" class={ACTION_PRIMARY} disabled={conectadas().length === 0} onClick={() => setPaso("personalizar")}>
+        {t("onboarding.continue")}
+      </Button>
     </footer>
   );
 
@@ -309,7 +225,7 @@ export default function Setup(props: SetupProps) {
           <Show
             when={!pideCuenta()}
             fallback={
-              <Suspense fallback={<TarjetaVacia />}>
+              <Suspense fallback={<div class="flex min-h-0 flex-1 items-center justify-center bg-bg" />}>
                 <ConectarCuenta
                   onListo={() => {
                     setFallo(null);
@@ -319,24 +235,54 @@ export default function Setup(props: SetupProps) {
               </Suspense>
             }
           >
-          <Show
-            when={paso() === "personalizar"}
-            fallback={
-              <>
-                <Escenario izquierda={izquierda()} derecha={derecha()} />
-                {pie()}
-              </>
-            }
-          >
-            <Suspense fallback={<TarjetaVacia />}>
-              <Personalizar
-                workspace={workspace()}
-                ia={nombres()}
-                onAtras={() => setPaso("ia")}
-                onListo={() => setSeguir(true)}
-              />
-            </Suspense>
-          </Show>
+            <Switch
+              fallback={
+                <SetupPrepareCard
+                  titulo={titulo()}
+                  instalacion={instalacion()}
+                  terminado={terminado()}
+                  listoLimpio={listoLimpio()}
+                  conProblema={conProblema()}
+                  corriendo={corriendo()}
+                  falloEsencial={falloEsencial()}
+                  sinSoporte={sinSoporte()}
+                  conFallas={conFallas()}
+                  fallas={fallas()}
+                  reparando={reparando()}
+                  falloDeReparar={falloDeReparar()}
+                  falloVisible={fallo() ?? falloDelServicio()}
+                  sinEspacio={sinEspacio()}
+                  falloDelServicio={falloDelServicio()}
+                  fallo={fallo()}
+                  alta={alta()}
+                  entrando={entrando()}
+                  puedeVolverAIa={Boolean(terminado() && alta() && workspace() && conectadas().length > 0)}
+                  consejos={consejos()}
+                  consejo={consejo()}
+                  onSelectConsejo={setConsejo}
+                  onRetry={() => void empezar()}
+                  onReparar={() => void reparar()}
+                  onReiniciar={() => void props.restartApp()}
+                  onBackToAi={() => setPaso("ia")}
+                  onContinue={() => (alta() ? void aConectar() : setSeguir(true))}
+                />
+              }
+            >
+              <Match when={ia()}>
+                <Escenario izquierda={izquierdaIA()} derecha={derechaIA()} />
+                {pieIA()}
+              </Match>
+              <Match when={paso() === "personalizar"}>
+                <Suspense fallback={<div class="flex min-h-0 flex-1 items-center justify-center bg-bg" />}>
+                  <Personalizar
+                    workspace={workspace()}
+                    ia={nombres()}
+                    onAtras={() => setPaso("ia")}
+                    onListo={() => setSeguir(true)}
+                  />
+                </Suspense>
+              </Match>
+            </Switch>
           </Show>
         </main>
       </Match>

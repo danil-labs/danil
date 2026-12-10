@@ -3,7 +3,9 @@
  * web y Desk: la sesión es la cookie HttpOnly del borde y ningún token llega a JS. El estado lo
  * lleva `edgeSession.ts`: solo un 401 es «sin sesión», y salir solo cuenta si el borde lo confirma.
  */
-import { type EdgeDeployment, type OrganizationState, createOrganizationSelection } from "@danil/computers";
+import type { EdgeDeployment } from "../../../../packages/platform-client/src/edge.ts";
+import { createOrganizationSelection, type OrganizationState } from "../../../../packages/platform-client/src/organizations.ts";
+import { removeCompatStorage, writeCompatStorage } from "../../../../packages/ui/src/lib/legacyCompat.ts";
 import { useCallback, useEffect, useMemo, useRef, useState, type Context, type ReactNode } from "react";
 import type { Account, AccountSession } from "./account";
 import { edgeMachinesPlane } from "./controlPlane";
@@ -13,7 +15,7 @@ import { type EdgeSession, type EdgeSessionState, edgeSession } from "./edgeSess
 import { clearMobileGithubCache } from "./githubCache";
 
 /** Marca de «salió a propósito»: la entrada no vuelve a abrir WorkOS sola (`signin.tsx`). */
-export const SIGNED_OUT = "terminus.web.signed-out";
+export const SIGNED_OUT = "danil.web.signed-out";
 
 export function EdgeAccountProvider({ children, context: Provided, deployment }: { children: ReactNode; context: Context<Account | null>; deployment: EdgeDeployment }) {
   const [state, setState] = useState<EdgeSessionState>({ kind: "loading" });
@@ -44,7 +46,7 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
     const made = edgeSession(edge.identity);
     const off = made.subscribe(() => {
       const next = made.state();
-      if (next.kind === "signed_in") window.sessionStorage.removeItem(SIGNED_OUT);
+      if (next.kind === "signed_in") removeCompatStorage(window.sessionStorage, SIGNED_OUT);
       setState(next);
     });
     setSession(made);
@@ -61,7 +63,7 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
   const signOut = useCallback(async () => {
     if (!session || !(await session.signOut())) throw new Error("sign_out_unconfirmed");
     clearMobileGithubCache();
-    window.sessionStorage.setItem(SIGNED_OUT, "1");
+    writeCompatStorage(window.sessionStorage, SIGNED_OUT, "1");
   }, [session]);
 
   // El selector compartido con la web y Desk: con una sola organización la elige; al cambiar, la página se relee entera.

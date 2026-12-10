@@ -1,27 +1,29 @@
-; The engine runs beside terminus.exe and outlives the window. Before removing it,
+; The engine runs beside danil-desktop.exe and outlives the window. Before removing it,
 ; the uninstaller asks it for `service stop`, which it refuses with live turns;
 ; then the uninstaller stops instead of cutting them. Only a silent engine is killed.
 ; NSIS is 32-bit: its PowerShell cannot read Process.Path of the 64-bit engine, WMI can.
 ; The engine ships as danil-engine.exe and as its alias seldon-runtime.exe (same bytes): every
 ; macro names both. `scripts/guards/engine-names.mjs` checks them against ENGINE_NAMES in engine.rs.
-!macro TERMINUS_KILL_ENGINE
+!define DANIL_LEGACY_WINDOW "terminus.exe"
+
+!macro DANIL_KILL_ENGINE
   nsExec::Exec `powershell -NoProfile -NonInteractive -Command "Get-CimInstance Win32_Process | Where-Object { ($$_.Name -eq 'danil-engine.exe' -or $$_.Name -eq 'seldon-runtime.exe') -and $$_.ExecutablePath -like '$INSTDIR\*' } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force }"`
   Pop $0
 !macroend
 
-; `terminus.exe --stop-engine` exits 0 when it stopped, 3 when the engine is working, 1 when it did not answer.
-!macro TERMINUS_STOP_ENGINE STOPPER
+; `danil-desktop.exe --stop-engine` exits 0 when it stopped, 3 when the engine is working, 1 when it did not answer.
+!macro DANIL_STOP_ENGINE STOPPER
   nsExec::Exec `"${STOPPER}" --stop-engine`
   Pop $0
   ${If} $0 == 3
     MessageBox MB_OK|MB_ICONEXCLAMATION "Danil is still working on a task. Let it finish, or stop it, and run this again.$\r$\n$\r$\nDanil sigue trabajando en una tarea. Deja que termine, o detenla, y vuelve a ejecutar esto." /SD IDOK
     Abort
   ${ElseIf} $0 != 0
-    !insertmacro TERMINUS_KILL_ENGINE
+    !insertmacro DANIL_KILL_ENGINE
   ${EndIf}
 !macroend
 
-!macro TERMINUS_SWEEP
+!macro DANIL_SWEEP
   Delete "$INSTDIR\old_*danil-engine.exe"
   Delete "$INSTDIR\old_*seldon-runtime.exe"
   ${IfNot} ${FileExists} "$INSTDIR\old_*danil-engine.exe"
@@ -34,10 +36,11 @@
 ; running from old_*, and the app removes those files when it starts again.
 ; Window and engine share one prefix: a set-aside engine still working is reopened
 ; with its own window, so that window stays while any set-aside engine is left.
-!macro TERMINUS_SET_ASIDE WINDOW
-  !insertmacro TERMINUS_SWEEP
+!macro DANIL_SET_ASIDE WINDOW
+  !insertmacro DANIL_SWEEP
   StrCpy $R8 "$INSTDIR\old_"
   ${If} ${FileExists} "$INSTDIR\old_${WINDOW}"
+  ${OrIf} ${FileExists} "$INSTDIR\old_${DANIL_LEGACY_WINDOW}"
   ${OrIf} ${FileExists} "$INSTDIR\old_danil-engine.exe"
   ${OrIf} ${FileExists} "$INSTDIR\old_seldon-runtime.exe"
   ${OrIf} ${FileExists} "$INSTDIR\old_danil.exe"
@@ -47,6 +50,9 @@
   ${EndIf}
   ${If} ${FileExists} "$INSTDIR\${WINDOW}"
     Rename "$INSTDIR\${WINDOW}" "$R8${WINDOW}"
+  ${EndIf}
+  ${If} ${FileExists} "$INSTDIR\${DANIL_LEGACY_WINDOW}"
+    Rename "$INSTDIR\${DANIL_LEGACY_WINDOW}" "$R8${DANIL_LEGACY_WINDOW}"
   ${EndIf}
   ${If} ${FileExists} "$INSTDIR\danil-engine.exe"
     Rename "$INSTDIR\danil-engine.exe" "$R8danil-engine.exe"
@@ -66,25 +72,30 @@
 ; instead; only a real uninstall closes it. An installer replacing this copy
 ; runs the uninstaller in place (`_?=$INSTDIR`); Settings runs a temporary copy.
 ; Since CLI 2.12 the template passes the full path; set-aside and process lookup need the file name.
+!macro DANIL_KILL_IF_RUNNING EXE PRODUCT
+  nsis_tauri_utils::FindProcessCurrentUser "${EXE}"
+  Pop $R0
+  ${If} $R0 = 0
+    nsis_tauri_utils::StrReplace "$(appRunningOkKill)" "{{product_name}}" "${PRODUCT}"
+    Pop $R2
+    MessageBox MB_OKCANCEL $R2 /SD IDOK IDOK +2
+    Abort
+    nsis_tauri_utils::KillProcessCurrentUser "${EXE}"
+    Pop $R0
+    Sleep 500
+  ${EndIf}
+!macroend
+
 !macroundef CheckIfAppIsRunning
 !macro CheckIfAppIsRunning executablePath productName
   !ifdef __UNINSTALL__
     ${If} $EXEDIR == $INSTDIR
-      !insertmacro TERMINUS_SET_ASIDE "${MAINBINARYNAME}.exe"
+      !insertmacro DANIL_SET_ASIDE "${MAINBINARYNAME}.exe"
     ${Else}
-      nsis_tauri_utils::FindProcessCurrentUser "${MAINBINARYNAME}.exe"
-      Pop $R0
-      ${If} $R0 = 0
-        nsis_tauri_utils::StrReplace "$(appRunningOkKill)" "{{product_name}}" "${productName}"
-        Pop $R2
-        MessageBox MB_OKCANCEL $R2 /SD IDOK IDOK +2
-        Abort
-        nsis_tauri_utils::KillProcessCurrentUser "${MAINBINARYNAME}.exe"
-        Pop $R0
-        Sleep 500
-      ${EndIf}
+      !insertmacro DANIL_KILL_IF_RUNNING "${MAINBINARYNAME}.exe" "${productName}"
+      !insertmacro DANIL_KILL_IF_RUNNING "${DANIL_LEGACY_WINDOW}" "${productName}"
       ; The window restarts the engine that PREUNINSTALL stopped; that one has no turns yet.
-      !insertmacro TERMINUS_KILL_ENGINE
+      !insertmacro DANIL_KILL_ENGINE
     ${EndIf}
   !endif
 !macroend
@@ -98,7 +109,7 @@
 ; Las actualizaciones siguientes la encuentran por la clave Danil, con la misma carpeta.
 ; Se queda en TODAS las releases: latest.json lleva una 0.2.x directo a la última.
 ; `scripts/guards/product-name.mjs` falla si se pierde mientras productName no sea este.
-!define TERMINUS_LEGACY_PRODUCTNAME "Terminus"
+!define DANIL_LEGACY_PRODUCTNAME "Terminus"
 
 ; La carpeta se decide en .onInit, antes de la página de carpeta y de que
 ; `Section Install` haga SetOutPath: el template llama a SetContext justo antes de
@@ -124,41 +135,63 @@
   ${EndIf}
 
   !ifndef __UNINSTALL__
-    !insertmacro TERMINUS_ADOPT_LEGACY
+    !insertmacro DANIL_ADOPT_LEGACY
   !endif
 !macroend
 
 ; Sin `/D=` (el marcador sigue), sin copia Danil y con la vieja en disco.
 ; Se lee la clave del fabricante: guarda la carpeta sin comillas, al contrario
 ; que `InstallLocation`.
-!macro TERMINUS_ADOPT_LEGACY
+!macro DANIL_ADOPT_LEGACY
   ${If} $INSTDIR == "${PLACEHOLDER_INSTALL_DIR}"
     ReadRegStr $R7 SHCTX "${MANUPRODUCTKEY}" ""
     ${If} $R7 == ""
-      ReadRegStr $R7 SHCTX "${MANUKEY}\${TERMINUS_LEGACY_PRODUCTNAME}" ""
+      ReadRegStr $R7 SHCTX "${MANUKEY}\${DANIL_LEGACY_PRODUCTNAME}" ""
       ${If} $R7 != ""
-      ${AndIf} ${FileExists} "$R7\${MAINBINARYNAME}.exe"
-        StrCpy $INSTDIR $R7
+        ${If} ${FileExists} "$R7\${MAINBINARYNAME}.exe"
+        ${OrIf} ${FileExists} "$R7\${DANIL_LEGACY_WINDOW}"
+          StrCpy $INSTDIR $R7
+        ${EndIf}
       ${EndIf}
     ${EndIf}
   ${EndIf}
 !macroend
 
-; Un acceso viejo que abre este terminus.exe pasa a llamarse Danil. En una
-; actualización (`/UPDATE`) el template no crea accesos: renombrar es lo que deja
-; uno. Si Danil.lnk ya existe (instalación interactiva), el viejo se borra:
-; Rename falla con el destino ocupado. El anclaje de la barra de tareas es una
-; copia aparte que sigue abriendo la app, y el AppUserModelId (BUNDLEID) no cambia.
-!macro TERMINUS_RENAME_LEGACY_SHORTCUT DIR
-  ${If} ${FileExists} "${DIR}\${TERMINUS_LEGACY_PRODUCTNAME}.lnk"
-    !insertmacro IsShortcutTarget "${DIR}\${TERMINUS_LEGACY_PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
+; Un acceso viejo que abre esta instalación pasa a llamarse Danil y apunta a
+; ${MAINBINARYNAME}.exe. Si ${DANIL_LEGACY_PRODUCTNAME}.lnk apuntaba a ${DANIL_LEGACY_WINDOW},
+; se elimina y se recrea Danil.lnk apuntando al binario nuevo para no dejar accesos rotos
+; en actualizaciones `/S /UPDATE`.
+!macro DANIL_RENAME_LEGACY_SHORTCUT DIR
+  ${If} ${FileExists} "${DIR}\${DANIL_LEGACY_PRODUCTNAME}.lnk"
+    !insertmacro IsShortcutTarget "${DIR}\${DANIL_LEGACY_PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
     Pop $0
     ${If} $0 = 1
       ${If} ${FileExists} "${DIR}\${PRODUCTNAME}.lnk"
-        Delete "${DIR}\${TERMINUS_LEGACY_PRODUCTNAME}.lnk"
+        Delete "${DIR}\${DANIL_LEGACY_PRODUCTNAME}.lnk"
       ${Else}
-        Rename "${DIR}\${TERMINUS_LEGACY_PRODUCTNAME}.lnk" "${DIR}\${PRODUCTNAME}.lnk"
+        Rename "${DIR}\${DANIL_LEGACY_PRODUCTNAME}.lnk" "${DIR}\${PRODUCTNAME}.lnk"
       ${EndIf}
+    ${Else}
+      !insertmacro IsShortcutTarget "${DIR}\${DANIL_LEGACY_PRODUCTNAME}.lnk" "$INSTDIR\${DANIL_LEGACY_WINDOW}"
+      Pop $0
+      ${If} $0 = 1
+        Delete "${DIR}\${DANIL_LEGACY_PRODUCTNAME}.lnk"
+        Delete "${DIR}\${PRODUCTNAME}.lnk"
+        CreateShortCut "${DIR}\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
+      ${EndIf}
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+; En actualizaciones silenciosas `/S /UPDATE` desde 0.3.x, Danil.lnk ya existe pero
+; apunta a ${DANIL_LEGACY_WINDOW}: se reescribe para apuntar a ${MAINBINARYNAME}.exe.
+!macro DANIL_FIX_LEGACY_SHORTCUT DIR
+  ${If} ${FileExists} "${DIR}\${PRODUCTNAME}.lnk"
+    !insertmacro IsShortcutTarget "${DIR}\${PRODUCTNAME}.lnk" "$INSTDIR\${DANIL_LEGACY_WINDOW}"
+    Pop $0
+    ${If} $0 = 1
+      Delete "${DIR}\${PRODUCTNAME}.lnk"
+      CreateShortCut "${DIR}\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
     ${EndIf}
   ${EndIf}
 !macroend
@@ -166,25 +199,27 @@
 ; Después de escribir la clave Danil, y antes del aviso que termina en Quit: la
 ; entrada «Terminus» se retira solo si es esta carpeta. El uninstall.exe nuevo
 ; solo conoce las claves Danil.
-!macro TERMINUS_RETIRE_LEGACY
-  ReadRegStr $R7 SHCTX "${MANUKEY}\${TERMINUS_LEGACY_PRODUCTNAME}" ""
+!macro DANIL_RETIRE_LEGACY
+  ReadRegStr $R7 SHCTX "${MANUKEY}\${DANIL_LEGACY_PRODUCTNAME}" ""
   ${If} $R7 != ""
   ${AndIf} $R7 == $INSTDIR
-    DeleteRegKey SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\${TERMINUS_LEGACY_PRODUCTNAME}"
-    DeleteRegKey SHCTX "${MANUKEY}\${TERMINUS_LEGACY_PRODUCTNAME}"
-    !insertmacro TERMINUS_RENAME_LEGACY_SHORTCUT "$SMPROGRAMS"
-    !insertmacro TERMINUS_RENAME_LEGACY_SHORTCUT "$DESKTOP"
+    DeleteRegKey SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\${DANIL_LEGACY_PRODUCTNAME}"
+    DeleteRegKey SHCTX "${MANUKEY}\${DANIL_LEGACY_PRODUCTNAME}"
+    !insertmacro DANIL_RENAME_LEGACY_SHORTCUT "$SMPROGRAMS"
+    !insertmacro DANIL_RENAME_LEGACY_SHORTCUT "$DESKTOP"
   ${EndIf}
 !macroend
 
 !macro NSIS_HOOK_PREINSTALL
-  !insertmacro TERMINUS_SET_ASIDE "${MAINBINARYNAME}.exe"
+  !insertmacro DANIL_SET_ASIDE "${MAINBINARYNAME}.exe"
 !macroend
 
 ; The app shows its own notice; silent and passive runs come from it.
 !macro NSIS_HOOK_POSTINSTALL
-  !insertmacro TERMINUS_RETIRE_LEGACY
-  !insertmacro TERMINUS_SWEEP
+  !insertmacro DANIL_RETIRE_LEGACY
+  !insertmacro DANIL_FIX_LEGACY_SHORTCUT "$SMPROGRAMS"
+  !insertmacro DANIL_FIX_LEGACY_SHORTCUT "$DESKTOP"
+  !insertmacro DANIL_SWEEP
   ${If} ${FileExists} "$INSTDIR\old_*.exe"
   ${AndIfNot} ${Silent}
   ${AndIf} $PassiveMode <> 1
@@ -199,14 +234,14 @@
 
 !macro NSIS_HOOK_PREUNINSTALL
   ${If} $EXEDIR != $INSTDIR
-    !insertmacro TERMINUS_STOP_ENGINE "$INSTDIR\${MAINBINARYNAME}.exe"
+    !insertmacro DANIL_STOP_ENGINE "$INSTDIR\${MAINBINARYNAME}.exe"
   ${EndIf}
 !macroend
 
 ; The engine keeps older tool trees while turns use them, so the template's per-file
 ; delete leaves them behind. Only a real uninstall (a temporary copy) removes them all.
 !macro NSIS_HOOK_POSTUNINSTALL
-  !insertmacro TERMINUS_SWEEP
+  !insertmacro DANIL_SWEEP
   ${If} $EXEDIR != $INSTDIR
     RMDir /r "$INSTDIR\work-tools"
   ${EndIf}

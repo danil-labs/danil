@@ -5,7 +5,8 @@ import X from "lucide-solid/icons/x";
 import { Show } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { Button } from "../../../../ui/src/Button";
-import { type Failure, FailureNote } from "../../../../ui/src/Failure";
+import { type Failure, statusFromFailure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { Markdown } from "../../../../ui/src/Markdown";
 import { TeclaDeAtajo } from "../../../../ui/src/Shortcut";
 import { Spinner } from "../../../../ui/src/Spinner";
@@ -67,7 +68,7 @@ export function PanelAlMargen(props: {
               </span>
             }
           >
-            {(failure) => <FailureNote f={failure()} />}
+            {(failure) => <StatusNote status={statusFromFailure(failure())} />}
           </Show>
         }
       >

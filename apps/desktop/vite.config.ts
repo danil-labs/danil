@@ -5,12 +5,13 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, mergeConfig, normalizePath, type Plugin, type UserConfig } from "vite";
 import solid from "vite-plugin-solid";
 import tailwindcss from "@tailwindcss/vite";
-import { webConnectSources, webRelayOrigins, webSessionDeployment } from "../../packages/session/src/session-config";
+import { webConnectSources, webPreconnectOrigins, webRelayOrigins, webSessionDeployment } from "../../packages/session/src/session-config";
 import { WEB_BUILD_META } from "../../packages/session/src/build-id";
 import { buildFlag, webBuildBase } from "../../packages/session/src/buildEnv";
 import { webBuildId } from "./scripts/web-build-id.mjs";
 import { BILLING_LOGIN_KEY } from "../../packages/platform-client/src/billing-route";
 import { MOBILE_WEB_DIR, PHONE_QUERY, WEB_LAYOUT_KEY } from "../../packages/ui/src/lib/webLayout";
+import { legacyStorageKey } from "../../packages/ui/src/lib/legacyCompat";
 import { PREVIEW_AUTH_RETURN_KEY } from "./src/web/preview-auth";
 
 /**
@@ -25,7 +26,7 @@ function localeChunk(id: string): string | undefined {
   const [, code, file] = match;
   // Los de los módulos de frases perezosos (`handlerPhrases.ts`…) viajan con su módulo, todas las lenguas juntas.
   const lazy = file === "danil" || file === "work" || file === "settings.handler"
-    || file === "cli" || file.startsWith("chat.notice") || file === "chat.failure" || file === "chat.session_model" || file === "chat.handover.confirm";
+    || file === "chat.session_model" || file === "chat.handover.confirm";
   if (lazy) return undefined;
   // Los de la app montada (`APP` en `catalogs.ts`): la puerta de sesión no los espera.
   const app = file === "settings" || file.startsWith("settings.") || file === "onboarding" || file.startsWith("onboarding.ai.")
@@ -105,7 +106,7 @@ function bootPreload(bundle: OutBundle, base: string, files: { webMain: string; 
     `if(s.getItem(${JSON.stringify(PREVIEW_AUTH_RETURN_KEY)})||(p===b&&(s.getItem(${JSON.stringify(BILLING_LOGIN_KEY)})||/^bchk_/.test(q.get("checkout")||"")||/^(plan|business|fiscal)$/.test(q.get("settings")||""))))return;`,
     // `phoneRoute` (solo si la build trae el teléfono).
     phone
-      ? `if(p.indexOf(b+${JSON.stringify(`${MOBILE_WEB_DIR}/`)})===0)return;var l=localStorage.getItem(${JSON.stringify(WEB_LAYOUT_KEY)});if(l==="mobile"||(l!=="desktop"&&matchMedia(${JSON.stringify(PHONE_QUERY)}).matches))return;`
+      ? `if(p.indexOf(b+${JSON.stringify(`${MOBILE_WEB_DIR}/`)})===0)return;var l=localStorage.getItem(${JSON.stringify(WEB_LAYOUT_KEY)})||localStorage.getItem(${JSON.stringify(legacyStorageKey(WEB_LAYOUT_KEY))});if(l==="mobile"||(l!=="desktop"&&matchMedia(${JSON.stringify(PHONE_QUERY)}).matches))return;`
       : "",
   ].join("");
   const script = `<script data-boot-preload>(function(){try{${route}var f=${JSON.stringify(later)};`
@@ -129,6 +130,9 @@ function webBuild(serve: boolean): UserConfig {
   const base = webBuildBase(env);
   const relayOrigins = webRelayOrigins(env.RELAY_ORIGIN);
   const connect = webConnectSources(session.origin, relayOrigins);
+  const preconnect = webPreconnectOrigins(session.origin, relayOrigins)
+    .map(origin => `<link rel="preconnect" href="${origin}" />`)
+    .join("\n    ");
   const version = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).version as string;
   const defaultRoot = fileURLToPath(new URL("./dist-web/", import.meta.url));
   const defaultOut = join(defaultRoot, base);
@@ -148,7 +152,9 @@ function webBuild(serve: boolean): UserConfig {
       if (!serve) rmSync(root, { recursive: true, force: true });
     },
     transformIndexHtml(html) {
-      const out = html.replace("%TERMINUS_WEB_CONNECT%", connect);
+      const out = html
+        .replace("%TERMINUS_WEB_CONNECT%", connect)
+        .replace("<title>Danil</title>", () => `<title>Danil</title>\n    ${preconnect}`);
       policy = /http-equiv="Content-Security-Policy"\s*content="([^"]*)"/.exec(out)?.[1] ?? "";
       return out;
     },

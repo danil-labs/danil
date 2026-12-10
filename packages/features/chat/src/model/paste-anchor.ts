@@ -36,7 +36,7 @@ export function crearAncla({ cajaActual, dentroActual, scrollTop, ponScrollTop, 
     const arriba = cajaRect.top;
     const abajo = cajaRect.bottom;
     const hijos = dentro.children;
-    let i = Math.min(ancla?.i ?? 0, hijos.length - 1);
+    let i = ancla ? Math.min(ancla.i, hijos.length - 1) : (sigue() ? hijos.length - 1 : 0);
     // Hacia arriba mientras el de la mano empiece por debajo del borde.
     while (i > 0 && hijos[i]!.getBoundingClientRect().top > arriba) i--;
     // Y hacia abajo mientras acabe por encima: ese ya no se ve.

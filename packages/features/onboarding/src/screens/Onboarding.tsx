@@ -2,7 +2,8 @@ import "../../../../ui/src/locales/onboardingPhrases";
 import { createSignal, lazy, onMount, Show, Suspense } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { Button } from "../../../../ui/src/Button";
-import { FailureNote, asFailure, prosaDe } from "../../../../ui/src/Failure";
+import { statusFromFailure, asFailure, prosaDe } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { crearConexiones } from "../queries/connect-store";
 import { Comprobacion, MapaDeConexiones, PanelDeIA } from "./ConnectAI";
 import { accountWelcomeAnswered } from "../model/account-welcome";
@@ -91,7 +92,7 @@ function AltaConSesion(props: Props & { tomado: { id: string; nombre: string } |
                   <Show when={fallo()}>
                     {(f) => (
                       <div class="mt-6">
-                        <FailureNote f={asFailure(f())} />
+                        <StatusNote status={statusFromFailure(asFailure(f()))} />
                       </div>
                     )}
                   </Show>

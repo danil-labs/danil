@@ -5,7 +5,8 @@ import GitBranch from "lucide-solid/icons/git-branch";
 import Search from "lucide-solid/icons/search";
 import { Button } from "../../../../ui/src/Button";
 import { Input } from "../../../../ui/src/Input";
-import { FailureNote } from "../../../../ui/src/Failure";
+import { statusFromFailure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { Skeleton } from "../../../../ui/src/Skeleton";
 import { RETARDO_TOOLTIP, TooltipContent, TooltipRoot, TooltipTrigger } from "../../../../ui/src/Tooltip";
 import { MarcaGitHost } from "../../../../ui/src/icons";
@@ -262,7 +263,7 @@ export default function MaterialPicker(props: {
         </Match>
       </Switch>
 
-      <Show when={fallo()}>{(f) => <FailureNote f={f()} />}</Show>
+      <Show when={fallo()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
 
       <Button
         variant="ghost"

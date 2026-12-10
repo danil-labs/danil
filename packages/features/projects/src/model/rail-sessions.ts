@@ -20,7 +20,7 @@ export function createRailSessions(deps: RailSessionsDeps) {
   const { permissions, projectList, remoteChildScope, sesiones, sesionesConEstado, vivas, workspaceProjects } = deps;
   const proyectosDelRiel = createMemo(() => [...projectList()]);
   const delegationFamilies = createMemo(() => delegatedFamilies(withRemoteLaunchers(Object.values(sesiones()).flat(), remoteChildScope())));
-  const sesionesDelRiel = () => {
+  const sesionesDelRiel = createMemo(() => {
     const current = sesionesConEstado();
     const all = Object.values(current).flat();
     const approvals = permissions().map(item => item.session);
@@ -32,6 +32,6 @@ export function createRailSessions(deps: RailSessionsDeps) {
         delegated_activity: delegatedAttention([row, ...children], vivas(), approvals) } : row;
     })]));
     return filterStandaloneSessions(decorated, workspaceProjects?.() ?? []);
-  };
+  });
   return { proyectosDelRiel, sesionesDelRiel };
 }

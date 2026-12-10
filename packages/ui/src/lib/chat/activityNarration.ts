@@ -32,17 +32,73 @@ function usableHeading(raw: string): string | null {
   return truncateHeadline(cleaned);
 }
 
+const BOLD_HEADING_RE = /\*\*([^*\n]{4,120})\*\*/g;
+const ATX_HEADING_RE = /^#{1,4}\s+([^\n]{4,120})$/;
+const HEADING_CACHE_LIMIT = 64;
+const boldLineCache = new Map<string, { first: string | null; last: string | null }>();
+
+function boldHeadingOnLine(line: string, latest: boolean): string | null {
+  if (!line.includes("**")) return null;
+  let cached = boldLineCache.get(line);
+  if (!cached) {
+    let first: string | null = null;
+    let last: string | null = null;
+    BOLD_HEADING_RE.lastIndex = 0;
+    for (let m = BOLD_HEADING_RE.exec(line); m !== null; m = BOLD_HEADING_RE.exec(line)) {
+      const h = usableHeading(m[1] ?? "");
+      if (h !== null) {
+        if (first === null) first = h;
+        last = h;
+      }
+    }
+    cached = { first, last };
+    if (line.length <= 2000) {
+      if (boldLineCache.size >= HEADING_CACHE_LIMIT) boldLineCache.clear();
+      boldLineCache.set(line, cached);
+    }
+  }
+  return latest ? cached.last : cached.first;
+}
+
+function scanLinesHeading(
+  text: string,
+  latest: boolean,
+  pick: (line: string) => string | null,
+): string | null {
+  if (latest) {
+    let end = text.length;
+    while (end > 0) {
+      const nl = text.lastIndexOf("\n", end - 1);
+      const found = pick(text.slice(nl + 1, end));
+      if (found !== null) return found;
+      if (nl < 0) break;
+      end = nl;
+    }
+    return null;
+  }
+  let start = 0;
+  while (start <= text.length) {
+    const nl = text.indexOf("\n", start);
+    const end = nl < 0 ? text.length : nl;
+    const found = pick(text.slice(start, end));
+    if (found !== null) return found;
+    if (nl < 0) break;
+    start = nl + 1;
+  }
+  return null;
+}
+
 function extractExplicitHeading(text: string, latest: boolean): string | null {
-  const boldMatches = [...text.matchAll(/\*\*([^*\n]{4,120})\*\*/g)]
-    .map((m) => usableHeading(m[1] ?? ""))
-    .filter((v): v is string => v !== null);
-  if (boldMatches.length > 0) return latest ? boldMatches.at(-1)! : boldMatches[0]!;
-
-  const atxMatches = [...text.matchAll(/^#{1,4}\s+([^\n]{4,120})$/gm)]
-    .map((m) => usableHeading(m[1] ?? ""))
-    .filter((v): v is string => v !== null);
-  if (atxMatches.length > 0) return latest ? atxMatches.at(-1)! : atxMatches[0]!;
-
+  if (text.includes("**")) {
+    const bold = scanLinesHeading(text, latest, (line) => boldHeadingOnLine(line, latest));
+    if (bold !== null) return bold;
+  }
+  if (text.includes("#")) {
+    return scanLinesHeading(text, latest, (line) => {
+      const m = ATX_HEADING_RE.exec(line);
+      return m ? usableHeading(m[1] ?? "") : null;
+    });
+  }
   return null;
 }
 
@@ -57,6 +113,18 @@ function extractStreamingSentence(text: string): string | null {
   return truncateHeadline(candidate);
 }
 
+type HeadlineCacheEntry = {
+  len: number;
+  firstBlock: ReasoningBlock | undefined;
+  lastBlock: ReasoningBlock | undefined;
+  lastText: string | undefined;
+  lastSummary: string | undefined;
+  latest: boolean;
+  allowSentence: boolean;
+  result: string | null;
+};
+let lastHeadlineQuery: HeadlineCacheEntry | null = null;
+
 /**
  * Extracts a short, readable title from reasoning blocks.
  * - With `allowSentence: false` (collapsed rows), only explicit summaries or
@@ -70,22 +138,60 @@ export function reasoningHeadline(
 ): string | null {
   if (!bloques?.length) return null;
   const latest = options.latest ?? false;
-  const ordered = latest ? [...bloques].reverse() : bloques;
-
-  for (const block of ordered) {
-    if (block.summary?.trim()) return truncateHeadline(cleanLine(block.summary));
-    const heading = extractExplicitHeading(block.text, latest);
-    if (heading) return heading;
+  const allowSentence = Boolean(options.allowSentence);
+  const firstBlock = bloques[0];
+  const lastBlock = bloques[bloques.length - 1];
+  if (
+    lastHeadlineQuery
+    && lastHeadlineQuery.len === bloques.length
+    && lastHeadlineQuery.firstBlock === firstBlock
+    && lastHeadlineQuery.lastBlock === lastBlock
+    && lastHeadlineQuery.lastText === lastBlock?.text
+    && lastHeadlineQuery.lastSummary === lastBlock?.summary
+    && lastHeadlineQuery.latest === latest
+    && lastHeadlineQuery.allowSentence === allowSentence
+  ) {
+    return lastHeadlineQuery.result;
   }
 
-  if (options.allowSentence) {
-    for (const block of ordered) {
-      const sentence = extractStreamingSentence(block.text);
-      if (sentence) return sentence;
+  let result: string | null = null;
+  const start = latest ? bloques.length - 1 : 0;
+  const step = latest ? -1 : 1;
+
+  for (let i = start; i >= 0 && i < bloques.length; i += step) {
+    const block = bloques[i];
+    if (block.summary?.trim()) {
+      result = truncateHeadline(cleanLine(block.summary));
+      break;
+    }
+    const heading = extractExplicitHeading(block.text, latest);
+    if (heading) {
+      result = heading;
+      break;
     }
   }
 
-  return null;
+  if (result === null && allowSentence) {
+    for (let i = start; i >= 0 && i < bloques.length; i += step) {
+      const sentence = extractStreamingSentence(bloques[i].text);
+      if (sentence) {
+        result = sentence;
+        break;
+      }
+    }
+  }
+
+  lastHeadlineQuery = {
+    len: bloques.length,
+    firstBlock,
+    lastBlock,
+    lastText: lastBlock?.text,
+    lastSummary: lastBlock?.summary,
+    latest,
+    allowSentence,
+    result,
+  };
+  return result;
 }
 
 export function withEllipsis(text: string): string {

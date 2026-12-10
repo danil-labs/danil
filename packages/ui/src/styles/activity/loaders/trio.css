@@ -42,6 +42,7 @@ SOFTWARE.
   height: var(--uib-size);
   width: var(--uib-size);
   animation: activity-trio-spin var(--uib-speed) infinite linear;
+  will-change: transform;
 }
 
 .activity-loader-trio .dot {
@@ -62,6 +63,7 @@ SOFTWARE.
   background-color: var(--uib-color);
   border-radius: 50%;
   transition: background-color 0.3s ease;
+  will-change: transform;
 }
 
 .activity-loader-trio .dot:nth-child(1) {

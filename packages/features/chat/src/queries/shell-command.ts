@@ -5,7 +5,7 @@ import { esProvisional, tituloProvisional } from "../../../../ui/src/lib/taskDra
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { claveDe } from "../../../../ui/src/Failure";
 import { type Encolado } from "../components/MessageQueue";
-import { mensajeDeFallo } from "../model/failures";
+import { reportarRechazo } from "../model/failures";
 import { esDeLaTerminal, interrumpible, type RazonDeRetencion } from "../../../../ui/src/lib/queue.ts";
 import { type ComandoQueNace, type Corrida, type TerminalLanzada } from "./sleepSession.ts";
 import { batch, createEffect, createMemo, on, onCleanup, onMount, type Accessor } from "solid-js";
@@ -125,7 +125,7 @@ export function createShellCommand(deps: ShellCommandDeps) {
         return;
       }
     } catch (error) {
-      threads.appendLive(session, [{ role: "system", ...mensajeDeFallo(error), meta: "fallo" }]);
+      reportarRechazo(threads, session, error);
     }
     pendingStarts.delete(session);
     marcarQuieta(session);
@@ -159,7 +159,7 @@ export function createShellCommand(deps: ShellCommandDeps) {
           marcarQuieta(session);
         }
       }
-      threads.appendLive(session, [{ role: "system", ...mensajeDeFallo(error), meta: "fallo" }]);
+      reportarRechazo(threads, session, error);
       return error;
     }
   }
@@ -239,7 +239,7 @@ export function createShellCommand(deps: ShellCommandDeps) {
       if (nace.generation !== workspaceContext.generation()) return false;
       // La frase de un modo que el agente no sostiene nombra al agente.
       const label = agents().find((a) => a.id === lanzado.provider)?.label ?? lanzado.provider;
-      threads.appendLive("", [{ role: "system", ...mensajeDeFallo(error, { agent: label }), meta: "fallo" }]);
+      reportarRechazo(threads, "", error, { agent: label });
       return false;
     }
   }
@@ -273,7 +273,7 @@ export function createShellCommand(deps: ShellCommandDeps) {
     try {
       if (!(await callEngine<boolean>("write_shell_input", { session: id, input: texto }, deLaTarea(id)))) return false;
     } catch (e) {
-      threads.appendLive(id, [{ role: "system", ...mensajeDeFallo(e), meta: "fallo" }]);
+      reportarRechazo(threads, id, e);
       return false;
     }
     // Una tecla suelta (flecha, Enter de menú) no se pinta: la dibuja el propio programa.

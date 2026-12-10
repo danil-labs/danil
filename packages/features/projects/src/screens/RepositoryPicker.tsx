@@ -13,7 +13,8 @@ import { listGitHosts, type GitHost } from "../../../../session/src/gitHosts";
 import { Input } from "../../../../ui/src/Input";
 import { Button } from "../../../../ui/src/Button";
 import { Select } from "../../../../ui/src/Select";
-import { FailureNote, asFailure, type Failure } from "../../../../ui/src/Failure";
+import { statusFromFailure, asFailure, type Failure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { Pressable } from "../../../../ui/src/Pressable";
 
 type Provider = GitHost & { connected: { identity: { user: string } } | null };
@@ -155,6 +156,6 @@ export default function RepositoryPicker(props: {
       </Show>
     </div>
     <Show when={loading()}><p role="status" class="m-0 text-xs text-neutral-500">{t("projects.add.loading_repositories")}</p></Show>
-    <For each={failures()}>{failure => <FailureNote f={failure} />}</For>
+    <For each={failures()}>{failure => <StatusNote status={statusFromFailure(failure)} />}</For>
   </div>;
 }

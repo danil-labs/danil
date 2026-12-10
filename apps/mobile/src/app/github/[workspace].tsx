@@ -1,4 +1,4 @@
-import { disconnectGithub, githubAuthorize, githubInstallations, githubStatus, type GithubAnswer, type GithubInstallations, type GithubStatus } from "@danil/computers";
+import { disconnectGithub, githubAuthorize, githubInstallations, githubStatus, type GithubAnswer, type GithubInstallations, type GithubStatus } from "../../../../../packages/platform-client/src/github.ts";
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Linking, Platform, ScrollView, Text, View } from "react-native";

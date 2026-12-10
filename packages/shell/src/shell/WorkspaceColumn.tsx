@@ -1,7 +1,7 @@
 import PanelLeftClose from "lucide-solid/icons/panel-left-close";
 import PanelLeftOpen from "lucide-solid/icons/panel-left-open";
 import SettingsIcon from "lucide-solid/icons/settings";
-import { children, createEffect, createSignal, For, type JSX, Show } from "solid-js";
+import { children, createEffect, createSignal, For, type JSX, lazy, Show, Suspense } from "solid-js";
 import { t } from "../../../ui/src/lib/i18n";
 import { capabilities, type OtherAccount, type OtherWorkspace } from "../../../host/src/platform";
 import { createFullscreen, needsTrafficLightPadding, toggleMaximizeFromHeader } from "../../../host/src/window";
@@ -12,27 +12,31 @@ import { RETARDO_TOOLTIP, TooltipContent, TooltipRoot, TooltipTrigger } from "..
 import { taskLabel } from "../../../features/projects/src/screens/TaskStatus";
 import { refetchMachines } from "../../../features/machines/src/queries/store";
 import { createWorkspaces } from "../../../features/settings/src/queries/workspaces-store";
-import { AccountHeader } from "./AccountHeader";
 import AddWorkspaceMenu from "./AddWorkspaceMenu";
-import { RemoveWorkspaceDialog } from "./RemoveWorkspaceDialog";
 import { type RailWorkspaceTarget, removeRailWorkspace } from "./remove-rail-workspace";
 import type { WorkspaceAttention } from "./attention";
 import { createHiddenWorkspaces } from "./hidden-workspaces";
-import KeepAwake from "./KeepAwake";
 import { AttentionBadge, MarcaDeWorkspace } from "./WorkspaceMarks";
+import { retryableLazy } from "../../../ui/src/LazyPart";
+
+const AccountHeader = lazy(() => import("./AccountHeader").then((m) => ({ default: m.AccountHeader })));
+const KeepAwake = lazy(() => import("./KeepAwake"));
+const RemoveWorkspaceDialog = retryableLazy(async () => ({ default: (await import("./RemoveWorkspaceDialog")).RemoveWorkspaceDialog }));
 
 export { AttentionBadge } from "./WorkspaceMarks";
 
 import { organizationStartTarget, resolveStartupWorkspace } from "./organization-start-target";
 import { readLastWorkspace, writeLastLoginOrg, writeLastWorkspace } from "../../../session/src/last-workspace";
-import { isRailGroupPending, readBootWorkspaceGroups, writeBootWorkspaceGroups } from "../../../session/src/rail-boot-hints";
+import { isRailGroupPending, readBootWorkspaceGroups, resolveBootWorkspaceGroupSizes, writeBootWorkspaceGroups } from "../../../session/src/rail-boot-hints";
 import { preloadOrganizationLogos } from "./organization-logo";
 import { displayWorkspaceContext } from "../../../session/src/workspace-context";
 import ProfileMenu from "./ProfileMenu";
 import { SessionWorkspaceRows } from "./SessionWorkspaceRows";
 import { sessionRail } from "./session-groups";
 import { sessionVisible } from "./session-rail-view";
+import { isOfflineContext } from "./rail-known-groups";
 import { Pressable } from "../../../ui/src/Pressable";
+import { WorkspaceRailSkeleton } from "./RailLoadingSkeletons";
 
 /** Lo más que el riel espera el logo de la organización activa antes de quitar el esqueleto. */
 const ACTIVE_LOGO_WAIT_MS = 400;
@@ -55,6 +59,7 @@ export default function WorkspaceColumn(props: {
   const [addMenuOpen, setAddMenuOpen] = createSignal(false);
   const [removing, setRemoving] = createSignal<RailWorkspaceTarget | null>(null);
   const [revokeUnavailable, setRevokeUnavailable] = createSignal(false);
+  const [offlineFailed, setOfflineFailed] = createSignal(false);
   const sessions = sessionRail(hidden.ids, (ids) => ids.forEach(hidden.show));
   const groupOf = (context?: string) => sessions.groups()?.find((g) => g.context_id === context);
   const hiddenKey = (id: string, context?: string) => {
@@ -65,7 +70,7 @@ export default function WorkspaceColumn(props: {
   };
   const isHidden = (id: string, context?: string) => hidden.ids().has(hiddenKey(id, context));
   const visibleGroups = () => (sessions.groups() ?? []).map((g) => ({
-    ...g, available: g.available?.filter((w) => !isHidden(w.id, g.context_id)) ?? null,
+    ...g, available: g.available?.filter((w) => !isHidden(w.id, g.context_id)) ?? null, kept: g.kept?.filter((w) => !isHidden(w.id, g.context_id)),
   }));
   // El riel sale del catálogo de cada contexto (agregados y abierto); la máquina no aporta cuadros.
   const visibles = () => sessionVisible(ws.activo() ?? null, visibleGroups());
@@ -96,8 +101,12 @@ export default function WorkspaceColumn(props: {
   function hide(target: RailWorkspaceTarget) {
     void moveAway(target).then(() => hidden.hide(hiddenKey(target.id, target.context))).catch(() => {});
   }
-  async function remove(target: RailWorkspaceTarget) {
-    const group = groupOf(target.context);
+  async function remove(asked: RailWorkspaceTarget) {
+    // Sin conexión: se recupera la sesión de su organización antes de revocar o cerrar nada.
+    const ghost = isOfflineContext(asked.context) ? groupOf(asked.context) : undefined;
+    const target = ghost ? { ...asked, context: (await sessions.recover(ghost.context_id).catch(() => null)) ?? undefined } : asked;
+    const found = groupOf(target.context);
+    const group = found && !found.added && ghost ? { ...found, added: ghost.added } : found;
     if (!target.context || !group?.added) throw new Error("workspace_preferences_unavailable");
     const key = hiddenKey(target.id, target.context);
     const forgetView = async () => {
@@ -134,8 +143,11 @@ export default function WorkspaceColumn(props: {
   // Al arrancar abre el de la URL (W6), el último workspace recordado o el primero agregado, sin bloquearse por otras organizaciones.
   const asked = capabilities().nativeWindow ? "" : window.location.search;
   const remembered = readLastWorkspace();
-  async function openWorkspace(id: string, context?: string) {
+  async function openWorkspace(id: string, asked?: string) {
     sessionsSettled = true;
+    // Un cuadro sin conexión (su organización salió del conjunto de sesiones): primero se recupera su sesión.
+    const context = isOfflineContext(asked) ? (await sessions.recover(asked!).catch(() => null)) ?? undefined : asked;
+    if (isOfflineContext(asked) && !context) return void setOfflineFailed(true);
     if (context && capabilities().nativeWindow) {
       const state = await sessions.ensureLocal(context, id).catch(() => "skipped" as const);
       if (state === "created") {
@@ -222,13 +234,16 @@ export default function WorkspaceColumn(props: {
     );
   };
 
+  const hasWebRailCatalog = () => Boolean(capabilities().webRailCatalog);
   const savedWorkspaceGroups = readBootWorkspaceGroups();
-  const [railBootSettled, setRailBootSettled] = createSignal(savedWorkspaceGroups.length === 0);
-  const [railLogosReady, setRailLogosReady] = createSignal(savedWorkspaceGroups.length === 0);
+  const skeletonGroups = savedWorkspaceGroups.length > 0 ? savedWorkspaceGroups : [1];
+  const hasBootRailHint = savedWorkspaceGroups.length > 0 || hasWebRailCatalog();
+  const [railBootSettled, setRailBootSettled] = createSignal(!hasBootRailHint);
+  const [railLogosReady, setRailLogosReady] = createSignal(!hasBootRailHint);
   let logoPreloadStarted = false;
   const railGroupsPending = () => {
     const g = sessions.groups();
-    if (g === null || g === undefined) return true;
+    if (g === null || g === undefined) return hasWebRailCatalog();
     if (g.some(isRailGroupPending)) return true;
     return visibles().length === 0 && ws.cargando();
   };
@@ -250,8 +265,13 @@ export default function WorkspaceColumn(props: {
     // El esqueleto espera solo los logos de la organización activa, y como mucho `ACTIVE_LOGO_WAIT_MS`: los de las
     // demás bajan por detrás y cada cuadro los pinta al llegar (antes, hasta 3 s de riel gris por logos inactivos).
     const first = tiles.filter((tile) => tile.context === ctx);
-    void preloadOrganizationLogos(first, ACTIVE_LOGO_WAIT_MS).finally(() => setRailLogosReady(true));
-    void preloadOrganizationLogos(tiles.filter((tile) => tile.context !== ctx));
+    if (first.length === 0) {
+      setRailLogosReady(true);
+    } else {
+      void preloadOrganizationLogos(first, ACTIVE_LOGO_WAIT_MS).finally(() => setRailLogosReady(true));
+    }
+    const rest = tiles.filter((tile) => tile.context !== ctx);
+    if (rest.length > 0) void preloadOrganizationLogos(rest);
   });
   const railPending = () => railGroupsPending() || !railLogosReady();
   createEffect(() => {
@@ -261,23 +281,15 @@ export default function WorkspaceColumn(props: {
   });
   const showRailSkeleton = () => !railBootSettled() && railPending();
   createEffect(() => {
-    const g = sessions.groups();
-    if (!g || g.some(isRailGroupPending)) return;
-    if (visibles().length === 0 && ws.cargando()) return;
-    const open = ws.activo();
-    const ctx = activeCtx();
-    const sizes = new Map<string, Set<string>>();
-    for (const group of g) {
-      const ids = sizes.get(group.org) ?? new Set<string>();
-      for (const row of group.available ?? []) {
-        if (isHidden(row.id, group.context_id)) continue;
-        if (group.added?.has(row.id) || (open === row.id && ctx === group.context_id)) {
-          ids.add(`${group.context_id}\0${row.id}`);
-        }
-      }
-      if (ids.size > 0) sizes.set(group.org, ids);
-    }
-    writeBootWorkspaceGroups([...sizes.values()].map((s) => s.size));
+    const next = resolveBootWorkspaceGroupSizes(sessions.groups(), {
+      openWorkspaceId: ws.activo() ?? null,
+      activeContextId: activeCtx() ?? null,
+      isHidden,
+      workspaceLoading: ws.cargando(),
+      visibleCount: visibles().length,
+      catalogSettled: capabilities().webRailCatalog?.settled?.() ?? true,
+    });
+    if (next !== null) writeBootWorkspaceGroups(next);
   });
 
   // Siempre a la vista: es el único sitio donde se cambia de workspace.
@@ -316,29 +328,8 @@ export default function WorkspaceColumn(props: {
         </div>
       </Show>
       <div class="flex min-h-0 flex-1 flex-col items-center gap-2 overflow-x-hidden overflow-y-auto pt-1 pb-2">
-        <Show when={accounts && others().length > 0}>
-          <AccountHeader accounts={accounts} id={accounts!.current.user_id} email={accounts!.current.email} extra={accounts!.current.extra} signedIn />
-        </Show>
-        <Show
-          when={!showRailSkeleton()}
-          fallback={
-            <div class="flex w-full flex-col" aria-hidden="true" data-workspace-rail-skeleton="">
-              <For each={savedWorkspaceGroups}>
-                {(count, groupIdx) => (
-                  <div class="flex w-full flex-col items-center gap-2" classList={{ "mt-3": groupIdx() > 0 }}>
-                    <For each={Array.from({ length: count })}>
-                      {() => (
-                        <div class="grid h-[calc(2rem+8px)] min-h-10 w-full shrink-0 place-items-center" data-workspace-tile-skeleton="">
-                          <span class="size-8 rounded-md bg-neutral-200/70 motion-safe:animate-skeleton" />
-                        </div>
-                      )}
-                    </For>
-                  </div>
-                )}
-              </For>
-            </div>
-          }
-        >
+        <Show when={accounts && others().length > 0}><Suspense fallback={null}><AccountHeader accounts={accounts} id={accounts!.current.user_id} email={accounts!.current.email} extra={accounts!.current.extra} signedIn /></Suspense></Show>
+        <Show when={!showRailSkeleton()} fallback={<WorkspaceRailSkeleton groups={skeletonGroups} />}>
           <SessionWorkspaceRows suppressTooltips={addMenuOpen()} sessions={sessions} rows={visibles()} active={ws.activo() && activeCtx() ? { workspace: ws.activo()!, context: activeCtx()! } : null} tasksOf={(id, context) => props.attention.find((row) => row.workspace === id && row.context === context)?.tasks ?? []} staleOf={(id, context) => props.attention.find((row) => row.workspace === id && row.context === context)?.stale ?? false} stateLabel={(state) => state ? taskLabel(state, true) : ""} onOpen={(id, context) => void openWorkspace(id, context)} onHide={hide} onRemove={setRemoving} hidden={isHidden} />
         </Show>
         <AddWorkspaceMenu
@@ -357,14 +348,15 @@ export default function WorkspaceColumn(props: {
         <For each={others()}>
           {(account) => (
             <>
-              <AccountHeader accounts={accounts} id={account.user_id} email={account.email} extra={account.extra} signedIn={account.signedIn} stale={account.stale} />
+              <Suspense fallback={null}><AccountHeader accounts={accounts} id={account.user_id} email={account.email} extra={account.extra} signedIn={account.signedIn} stale={account.stale} /></Suspense>
               <For each={account.workspaces}>{(w) => <OtherTile w={w} account={account} />}</For>
             </>
           )}
         </For>
       </div>
-      <RemoveWorkspaceDialog workspace={removing()} onCancel={() => setRemoving(null)} onRemove={remove} onUnavailable={() => setRevokeUnavailable(true)} />
+      <Show when={removing()}><Suspense fallback={null}><RemoveWorkspaceDialog workspace={removing()} onCancel={() => setRemoving(null)} onRemove={remove} onUnavailable={() => setRevokeUnavailable(true)} /></Suspense></Show>
       <ToastPortal><Show when={revokeUnavailable()}><Toast onDismiss={() => setRevokeUnavailable(false)}>{t("shell.workspaces.revoke_unavailable")}</Toast></Show></ToastPortal>
+      <ToastPortal><Show when={offlineFailed()}><Toast onDismiss={() => setOfflineFailed(false)}>{t("shell.workspaces.offline_failed")}</Toast></Show></ToastPortal>
       <ColumnFoot tools={props.tools} open={ws.activo() ?? null} activeContext={ws.activoContexto()} onSettings={props.onSettings} onReportarBug={props.onReportarBug} />
     </nav>
   );
@@ -388,7 +380,7 @@ function ColumnFoot(props: {
         <span aria-hidden="true" class="my-1 h-px w-6 shrink-0 bg-border-strong" />
       </Show>
       {/* Sólo la computadora de esta ventana: en la web la orden iría a una máquina remota. */}
-      <Show when={import.meta.env.MODE !== "web"}><KeepAwake /></Show>
+      <Show when={import.meta.env.MODE !== "web"}><Suspense fallback={null}><KeepAwake /></Suspense></Show>
       <Pressable class={boton} aria-label={t("settings.title")} title={t("settings.title")} onClick={() => props.onSettings()}>
         <SettingsIcon size={17} aria-hidden="true" />
       </Pressable>

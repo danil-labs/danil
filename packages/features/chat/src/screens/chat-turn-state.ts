@@ -8,7 +8,7 @@ import { chunkAt, chunkStart } from "../model/threadWindow";
 import type { createChatBlocks } from "./chat-blocks";
 import type { createChatComposerInput } from "./chat-composer-input";
 import type { createChatComposerState } from "./chat-composer-state";
-import { ANCHO_DEL_RIEL, DESFASE_DEL_SALTO, ESPERA_DEL_RIEL_MS, mensajeDe, mismoRemitente } from "./chat-model";
+import { ANCHO_DEL_RIEL, DESFASE_DEL_SALTO, ESPERA_DEL_RIEL_MS, mensajeDe, mismoRemitente, type Bloque } from "./chat-model";
 import type { ChatProps } from "./chat-props";
 import type { createChatThreadWindow } from "./chat-thread-window";
 import { createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
@@ -20,9 +20,24 @@ export type ChatTurnStateDeps = { bloques: ReturnType<typeof createChatBlocks>["
 export function createChatTurnState(props: ChatProps, deps: ChatTurnStateDeps) {
   const { bloques, hilo, menuOpen, origen, searchMessages, setFirstChunk, shownFrom } = deps;
   // Un input por marca, incluido el que llegó de un encargado o de otra tarea.
+  let prevBloquesInput: readonly Bloque[] = [];
+  const isUserRailBlock = (bloque: Bloque | undefined) => {
+    const m = bloque ? mensajeDe(bloque)?.msg : undefined;
+    return Boolean(m && m.role === "user" && !m.shell && !m.permission);
+  };
   const inputsDelHilo = createMemo<InputMessage[]>(
-    () =>
-      bloques().flatMap((bloque, j) => {
+    (prev) => {
+      const lista = bloques();
+      if (
+        prevBloquesInput.length > 0
+        && lista.length === prevBloquesInput.length
+        && lista.every((b, idx) => b === prevBloquesInput[idx] || (!isUserRailBlock(b) && !isUserRailBlock(prevBloquesInput[idx])))
+      ) {
+        prevBloquesInput = lista;
+        return prev;
+      }
+      prevBloquesInput = lista;
+      return lista.flatMap((bloque, j) => {
         const m = mensajeDe(bloque)?.msg;
         if (!m || m.role !== "user" || m.shell || m.permission) return [];
         const texto = m.text.trim().replace(/\s+/g, " ")
@@ -33,7 +48,8 @@ export function createChatTurnState(props: ChatProps, deps: ChatTurnStateDeps) {
           : m.author && m.author.kind !== "person" ? { kind: "agent" as const, name: m.author.kind }
           : undefined;
         return texto ? [{ block: j, text: texto, sender }] : [];
-      }),
+      });
+    },
     [],
     // `bloques()` se rehace con cada delta; la lista del riel solo cambia cuando entra un mensaje.
     { equals: (a, b) => a.length === b.length && a.every((m, k) => m.block === b[k].block && m.text === b[k].text && mismoRemitente(m.sender, b[k].sender)) },
@@ -63,6 +79,7 @@ export function createChatTurnState(props: ChatProps, deps: ChatTurnStateDeps) {
     setSearchThread(el);
     let espera: ReturnType<typeof setTimeout> | undefined;
     const alScrollear = () => {
+      if (hilo.alFondo() && espera === undefined) return;
       clearTimeout(espera);
       espera = setTimeout(medirMensajeVisto, ESPERA_DEL_RIEL_MS);
     };
@@ -105,25 +122,45 @@ export function createChatTurnState(props: ChatProps, deps: ChatTurnStateDeps) {
   onMount(() => props.onSearchReady?.({ messages: searchMessages, thread: searchThread, jump: saltarAlMensaje, move: (delta) => hilo.escribir((elHilo?.scrollTop ?? 0) + delta, true) }));
   onCleanup(() => props.onSearchReady?.(null));
 
-  const respondido = createMemo(() => {
-    const m = new Map<string, Respuesta[]>();
-    for (const msg of props.msgs)
-      for (const r of msg.respuestas ?? [])
-        m.set(r.turn, [...(m.get(r.turn) ?? []), r]);
-    return m;
-  });
-  const preguntaPendiente = createMemo(() =>
-    props.msgs.find(
-      (msg) =>
-        msg.turno &&
-        msg.preguntas?.some(
-          (pregunta) =>
-            !respondido()
-              .get(msg.turno!)
-              ?.some((respuesta) => respuesta.question === pregunta.id),
-        ),
-    ),
+  const EMPTY_RESPUESTAS = new Map<string, Respuesta[]>();
+  const sameRespuestas = (a: Map<string, Respuesta[]>, b: Map<string, Respuesta[]>) => {
+    if (a === b) return true;
+    if (a.size !== b.size) return false;
+    for (const [k, listA] of a) {
+      const listB = b.get(k);
+      if (!listB || listA.length !== listB.length) return false;
+      for (let i = 0; i < listA.length; i++) if (listA[i] !== listB[i]) return false;
+    }
+    return true;
+  };
+  const respondido = createMemo(
+    () => {
+      let m: Map<string, Respuesta[]> | undefined;
+      for (const msg of props.msgs) {
+        const rs = msg.respuestas;
+        if (!rs?.length) continue;
+        m ??= new Map();
+        for (const r of rs) {
+          const prev = m.get(r.turn);
+          if (prev) prev.push(r);
+          else m.set(r.turn, [r]);
+        }
+      }
+      return m ?? EMPTY_RESPUESTAS;
+    },
+    EMPTY_RESPUESTAS,
+    { equals: sameRespuestas },
   );
+  const preguntaPendiente = createMemo(() => {
+    for (const msg of props.msgs) {
+      if (!msg.turno || !msg.preguntas?.length) continue;
+      const answered = respondido().get(msg.turno);
+      if (msg.preguntas.some((pregunta) => !answered?.some((respuesta) => respuesta.question === pregunta.id))) {
+        return msg;
+      }
+    }
+    return undefined;
+  });
   /**
    * El primer mensaje elegible para interrumpir y enviar conserva el orden del resto.
    */
@@ -161,9 +198,10 @@ export function createChatTurnState(props: ChatProps, deps: ChatTurnStateDeps) {
     setEntrada("");
     if (!(await mandarla(texto, eco))) setSoltadoDe(props.terminal?.id ?? null);
   }
-  const modoTerminal = () => entradaActiva() || props.input.startsWith("!");
-  const modoAlMargen = () =>
-    Boolean(props.sideCommand) && props.input.toLowerCase().startsWith(`/${props.sideCommand} `);
+  const modoTerminal = createMemo(() => entradaActiva() || props.input.startsWith("!"));
+  const modoAlMargen = createMemo(() =>
+    Boolean(props.sideCommand) && props.input.toLowerCase().startsWith(`/${props.sideCommand} `),
+  );
   const carpetaDeTerminal = () => {
     const conocida = props.terminal?.cwd ?? props.carpetaDeTerminal;
     if (conocida) return conocida;

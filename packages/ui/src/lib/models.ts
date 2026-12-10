@@ -220,7 +220,11 @@ export function nombreDeModelo(id: string, catalogo?: AgentModels | null): strin
 }
 
 /** La marca del modelo observado no cambia la identidad de su ejecutor. */
-export function modelBrand(agent: string, id?: string | null, catalog?: AgentModels | null): string {
-  const gratis = catalog?.models.some((model) => model.id === id && model.gratis === true) ?? false;
-  return gratis ? "danil" : providerMark(agent, id) ?? canonicalAgentId(agent, id);
+export function modelBrand(agent: string, id?: string | null, catalog?: AgentModels | null, vendor?: string | null): string {
+  if (vendor && providerMark(vendor, id) === "danil") return "danil";
+  const matched = id
+    ? catalog?.models.find((model) => model.id === id || model.label === id)
+    : undefined;
+  const danilModel = matched?.gratis === true || Boolean(matched && (isDanilCreditsModel(matched.id) || matched.id.startsWith("danil-")));
+  return danilModel ? "danil" : providerMark(agent, id) ?? canonicalAgentId(agent, id);
 }

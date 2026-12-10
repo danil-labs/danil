@@ -7,26 +7,128 @@
  * (`global.css`), todos cambian en el mismo cuadro: 12 repintados por segundo
  * con uno o con cuarenta. Entra sola toda animación de CSS infinita.
  */
-import { createSignal, onCleanup } from "solid-js";
+import { batch, createSignal, onCleanup } from "solid-js";
+
+type PendingAnimation = { target: Element; animationName: string; subtree: boolean };
+let pendingAnimations: PendingAnimation[] = [];
+let alignmentFrame: number | undefined;
+
+function flushAlignedAnimations() {
+  alignmentFrame = undefined;
+  const pending = pendingAnimations;
+  pendingAnimations = [];
+  for (const entry of pending) {
+    if (entry.target.isConnected === false || !entry.target.getAnimations) continue;
+    for (const animation of entry.target.getAnimations({ subtree: entry.subtree })) {
+      if (!("animationName" in animation) || animation.animationName !== entry.animationName) continue;
+      if (animation.effect?.getTiming().iterations !== Number.POSITIVE_INFINITY) continue;
+      if (animation.startTime !== 0) animation.startTime = 0;
+    }
+  }
+}
 
 function alignToSharedClock(event: AnimationEvent) {
   const target = event.target as Element | null;
   if (!target?.getAnimations) return;
-  for (const animation of target.getAnimations({ subtree: !!event.pseudoElement })) {
-    if (!("animationName" in animation) || animation.animationName !== event.animationName) continue;
-    if (animation.effect?.getTiming().iterations !== Number.POSITIVE_INFINITY) continue;
-    if (animation.startTime !== 0) animation.startTime = 0;
+  pendingAnimations.push({
+    target,
+    animationName: event.animationName,
+    subtree: Boolean(event.pseudoElement),
+  });
+  if (typeof requestAnimationFrame !== "function") {
+    flushAlignedAnimations();
+    return;
   }
+  alignmentFrame ??= requestAnimationFrame(flushAlignedAnimations);
 }
 
 if (typeof document !== "undefined") {
   document.addEventListener("animationstart", alignToSharedClock, true);
 }
 
-/** La hora en una señal, con un tic por segundo: para cuentas atrás y «hace N». */
+/**
+ * Ejecuta `run` cada `every` ms solo mientras el documento está visible
+ * (`!document.hidden`): al ocultarse se cancela el temporizador para evitar
+ * CPU en reposo y al volver a mostrarse corre `onVisible` (si existe) y se reanuda.
+ */
+export function startVisibleInterval(
+  run: () => void,
+  every: number,
+  options?: { onVisible?: () => void },
+): () => void {
+  const doc = typeof document === "undefined" ? null : document;
+  let timer: ReturnType<typeof setInterval> | null = null;
+  let disposed = false;
+  const stop = () => {
+    if (timer === null) return;
+    clearInterval(timer);
+    timer = null;
+  };
+  const start = () => {
+    if (disposed || timer !== null) return;
+    timer = setInterval(run, every);
+  };
+  const sync = () => {
+    if (disposed) return;
+    if (!doc) return start();
+    if (doc.hidden) {
+      stop();
+      return;
+    }
+    if (timer !== null) return;
+    options?.onVisible?.();
+    if (disposed) return;
+    start();
+  };
+  if (!doc || !doc.hidden) start();
+  doc?.addEventListener("visibilitychange", sync);
+  return () => {
+    disposed = true;
+    stop();
+    doc?.removeEventListener("visibilitychange", sync);
+  };
+}
+
+type SharedTicker = {
+  listeners: Set<(now: number) => void>;
+  dispose: () => void;
+};
+
+const sharedTickers = new Map<number, SharedTicker>();
+
+function subscribeSharedClock(every: number, listener: (now: number) => void): () => void {
+  let ticker = sharedTickers.get(every);
+  if (!ticker) {
+    const listeners = new Set<(now: number) => void>();
+    const broadcast = () => {
+      const stamp = Date.now();
+      batch(() => {
+        for (const fn of [...listeners]) fn(stamp);
+      });
+    };
+    const dispose = startVisibleInterval(broadcast, every, { onVisible: broadcast });
+    ticker = { listeners, dispose };
+    sharedTickers.set(every, ticker);
+  }
+  ticker.listeners.add(listener);
+  return () => {
+    const current = sharedTickers.get(every);
+    if (!current) return;
+    current.listeners.delete(listener);
+    if (current.listeners.size === 0) {
+      current.dispose();
+      sharedTickers.delete(every);
+    }
+  };
+}
+
+/**
+ * La hora en una señal compartida por periodo: para cuentas atrás y «hace N».
+ * Se pausa cuando `document.hidden` es verdadero y se sincroniza al volver visible.
+ */
 export function createNow(every = 1000) {
   const [now, setNow] = createSignal(Date.now());
-  const timer = setInterval(() => setNow(Date.now()), every);
-  onCleanup(() => clearInterval(timer));
+  const unsubscribe = subscribeSharedClock(every, (stamp) => setNow(stamp));
+  onCleanup(unsubscribe);
   return now;
 }

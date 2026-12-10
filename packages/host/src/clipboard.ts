@@ -1,18 +1,24 @@
-import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { createSignal, onCleanup } from "solid-js";
 
 import type { Failure } from "../../ui/src/Failure";
 import { t } from "../../ui/src/lib/i18n.ts";
+import { capabilities } from "./platform.ts";
 
 /**
- * El único copiado de la ventana. `navigator.clipboard` pide un gesto
- * reciente del webview: con un turno en vuelo el clic ya no cuenta y rechaza
- * con `NotAllowedError` (issue #642). El portapapeles del sistema no pide
- * ninguno. Rechaza con un `Failure`; el renglón de abajo se arma a mano, y lo
- * que no sea cadena ni `Error` no da renglón que pintar.
+ * El único copiado de la ventana. En escritorio (`nativeWindow`), el
+ * portapapeles del sistema no pide gesto reciente del webview (issue #642); en
+ * la web escribe directo a `navigator.clipboard` sin `await import(...)` previo
+ * para conservar la activación de usuario en Safari/WebKit. Rechaza con un
+ * `Failure`; el renglón de abajo se arma a mano, y lo que no sea cadena ni
+ * `Error` no da renglón que pintar.
  */
 export async function copyText(text: string): Promise<void> {
   try {
+    if (!capabilities().nativeWindow) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+    const { writeText } = await import("@tauri-apps/plugin-clipboard-manager");
     await writeText(text);
   } catch (e) {
     const detail = typeof e === "string" ? e : e instanceof Error ? e.message : "";

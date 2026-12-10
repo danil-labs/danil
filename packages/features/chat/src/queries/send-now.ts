@@ -4,7 +4,7 @@ import { type Recipient } from "../../../../ui/src/lib/recipients";
 import { type TaskMention } from "../../../../ui/src/lib/taskMentions";
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { claveDe, detalleDe, prosaDe } from "../../../../ui/src/Failure";
-import { mensajeDeFallo } from "../model/failures";
+import { reportarRechazo } from "../model/failures";
 import { type Msg } from "../model/messageTypes.ts";
 import { ENTREGA_SIN_CONFIRMAR, interrumpible, inyectable } from "../../../../ui/src/lib/queue.ts";
 import { type Turn } from "../model/transcript";
@@ -171,7 +171,7 @@ export function createSendNow(deps: SendNowDeps) {
   /** Suelta la cola que retiene el motor, con el orden que se ve ya guardado. */
   async function reanudarCola(id: string) {
     try { if (id === sessionId()) await taskQueues.persist(id, project(), cola()); await resumeQueue(conversationScope(id)); }
-    catch (e) { threads.appendLive(id, [{ role: "system", ...mensajeDeFallo(e), meta: "fallo" }]); }
+    catch (e) { reportarRechazo(threads, id, e); }
   }
 
   /**
@@ -242,7 +242,7 @@ export function createSendNow(deps: SendNowDeps) {
         noRecibeAMedias(abierta, proveedor, "chat.steer.unconfirmed", sourceWorkspace);
         return;
       }
-      threads.appendLive(abierta, [{ role: "system", ...mensajeDeFallo(e), meta: "fallo" }]);
+      reportarRechazo(threads, abierta, e);
     } finally {
       setInjecting((items) => items.filter((item) => item.id !== id));
     }

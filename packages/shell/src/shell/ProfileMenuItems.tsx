@@ -1,3 +1,4 @@
+import "../../../ui/src/locales/danilPhrases";
 import Bug from "lucide-solid/icons/bug";
 import LogOut from "lucide-solid/icons/log-out";
 import { type Accessor, For, Show } from "solid-js";
@@ -8,7 +9,7 @@ import { cn } from "../../../ui/src/lib/utils";
 import { ITEM_DE_MENU } from "../../../ui/src/Popover";
 import { Pressable } from "../../../ui/src/Pressable";
 
-// Las entradas comunes del menú del avatar (ProfileMenu y LegacyProfileMenu): tema, reportar un bug y cerrar sesión en la web.
+// Las entradas comunes del menú del avatar (ProfileMenu): tema, reportar un bug y cerrar sesión en la web.
 
 const TEMAS: Apariencia[] = ["claro", "oscuro", "sistema"];
 function nombreDeTema(a: Apariencia): string {

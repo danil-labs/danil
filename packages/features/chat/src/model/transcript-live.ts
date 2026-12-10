@@ -153,6 +153,28 @@ export function anexarRazonamiento(
   return nuevo();
 }
 
+/** Fragmento de razonamiento tal como lo recibe `anexarRazonamiento`. */
+export type ReasoningDelta = Parameters<typeof anexarRazonamiento>[1];
+
+/** Junta fragmentos consecutivos del mismo razonamiento para copiar el hilo una sola vez por cuadro. */
+export function anexarRazonamientos(msgs: Msg[], deltas: readonly ReasoningDelta[]): Msg[] {
+  const juntos: ReasoningDelta[] = [];
+  for (const r of deltas) {
+    const previo = juntos.at(-1);
+    if (
+      previo &&
+      r.messageId === previo.messageId &&
+      r.segmentId === previo.segmentId &&
+      r.author === previo.author
+    ) {
+      juntos[juntos.length - 1] = { ...previo, text: previo.text + r.text };
+    } else {
+      juntos.push(r);
+    }
+  }
+  return juntos.reduce((m, r) => anexarRazonamiento(m, r), msgs);
+}
+
 /**
  * Pega imágenes a la respuesta que se está escribiendo.
  *

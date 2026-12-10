@@ -1,13 +1,14 @@
 import { aplicarLenguaDeWorkspace, t } from "../../../ui/src/lib/i18n";
-import { type InternalTaskLink } from "../../../ui/src/lib/chat/links";
+import { type OpenTaskLinkDetail } from "../../../ui/src/lib/chat/links";
+import { capabilities } from "../../../host/src/platform.ts";
 import { listen } from "../../../host/src/serviceEvents.ts";
+import { openTaskLink, resolveTaskLinkTarget } from "./task-link.ts";
 import { type ActiveViewStore } from "../../../ui/src/lib/activeView.ts";
 import { type TaskFiles } from "../../../ui/src/lib/taskFiles.ts";
 import { type UsageRecord, ventanaDe } from "../../../ui/src/lib/usage";
 import { type Ventana } from "../../../ui/src/lib/usage.ts";
 import { callShellEngine } from "../../../session/src/shell-queries.ts";
 import { mountLoopbackLoginBridge } from "../../../engine-client/src/loopbackLogin.ts";
-import { mountChatTunnels } from "../shell/chat-tunnels";
 import { type createChatEvents as T_createChatEvents } from "../../../features/chat/src";
 import { type ChatEvent, type PreguntaEvent, type SessionEvent } from "../../../features/chat/src/model/transcript";
 import { type Session } from "../../../features/chat/src/model/transcript.ts";
@@ -48,7 +49,9 @@ export type ServiceListenersDeps = {
   refreshSessionsOnEvent: (proyectos: string[]) => Promise<void>;
   refreshTaskCandidates: () => Promise<void>;
   releerTrasHueco: () => void;
+  senderTaskId: (machine: string, task: string) => string;
   serviceListenersReady: Promise<unknown>;
+  sesiones: Accessor<Record<string, SessionRow[]>>;
   sessionId: Accessor<string | null>;
   setCuentasTocadas: Setter<number>;
   setError: Setter<string | null>;
@@ -63,7 +66,7 @@ export type ServiceListenersDeps = {
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 484–718, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createServiceListeners(deps: ServiceListenersDeps) {
-  const { activeView, agent, alEventoDeChat, aplicar, archivosDeTarea, carpetasDeTarea, composer, esDeLaAbierta, esDelWorkspaceAbierto, filaDe, grupos, input, leerTarea, llaveDeBorrador, loadResult, project, projectCatalog, reconcileSoon, refreshSessions, refreshSessionsOnEvent, refreshTaskCandidates, releerTrasHueco, sessionId, setCuentasTocadas, setError, setProjectReadError, setStartupReadError, setVentana, threads, vivas, workspaceActivo, workspaceContext } = deps;
+  const { activeView, agent, alEventoDeChat, aplicar, archivosDeTarea, carpetasDeTarea, composer, esDeLaAbierta, esDelWorkspaceAbierto, filaDe, grupos, input, leerTarea, llaveDeBorrador, loadResult, project, projectCatalog, reconcileSoon, refreshSessions, refreshSessionsOnEvent, refreshTaskCandidates, releerTrasHueco, senderTaskId, sesiones, sessionId, setCuentasTocadas, setError, setProjectReadError, setStartupReadError, setVentana, threads, vivas, workspaceActivo, workspaceContext } = deps;
   const abrirEnlace: ServiceListenersDeps["abrirEnlace"] = (...a: Parameters<ServiceListenersDeps["abrirEnlace"]>) => deps.abrirEnlace(...a);
   const abrirRuta: ServiceListenersDeps["abrirRuta"] = (...a: Parameters<ServiceListenersDeps["abrirRuta"]>) => deps.abrirRuta(...a);
   const abrirSesion: ServiceListenersDeps["abrirSesion"] = (...a: Parameters<ServiceListenersDeps["abrirSesion"]>) => deps.abrirSesion(...a);
@@ -132,14 +135,25 @@ export function createServiceListeners(deps: ServiceListenersDeps) {
     onCleanup(() => void cuentaEv.then((f) => f()));
     onCleanup(mountLoopbackLoginBridge());
     // Un `localhost` o `danil://preview` del chat se abre en el panel de archivos o por túnel (`port_tunnel_v1`).
-    onCleanup(
-      mountChatTunnels({
-        sessionId,
-        workspaceActivo,
-        archivosDeTarea,
-        panelKeyForSession: () => sessionId() ?? (project() ? llaveDeBorrador(project()) : null),
-      }),
-    );
+    let tunnelsDisposed = false;
+    let stopTunnels: (() => void) | undefined;
+    void import("../shell/chat-tunnels")
+      .then((m) => {
+        if (tunnelsDisposed) return;
+        stopTunnels = m.mountChatTunnels({
+          sessionId,
+          workspaceActivo,
+          archivosDeTarea,
+          panelKeyForSession: () => sessionId() ?? (project() ? llaveDeBorrador(project()) : null),
+        });
+      })
+      .catch((error) => {
+        console.warn("[chat-tunnels] no se pudo cargar el módulo de túneles", error);
+      });
+    onCleanup(() => {
+      tunnelsDisposed = true;
+      stopTunnels?.();
+    });
 
     // La otra ventana escribió en esta carpeta de datos: hay que releer,
     // igual que el `done` de un turno propio, con dos diferencias. Rust
@@ -164,16 +178,19 @@ export function createServiceListeners(deps: ServiceListenersDeps) {
     window.addEventListener("harness:open-file", localFileLink);
     onCleanup(() => window.removeEventListener("harness:open-file", localFileLink));
     const taskLink = (e: Event) => {
-      const target = (e as CustomEvent<InternalTaskLink>).detail;
-      if (!target || target.workspace !== workspaceActivo()) {
-        setError(t("markdown.link.other_workspace"));
-        return;
-      }
-      void leerTarea(target.folder, target.task)
-        .then(() => {
-          if (target.workspace === workspaceActivo()) void abrirSesion(target.folder, target.task);
-        })
-        .catch((error) => setError(prosaDe(error)));
+      const target = (e as CustomEvent<OpenTaskLinkDetail>).detail;
+      void openTaskLink(target, {
+        activeWorkspace: workspaceActivo,
+        resolveTarget: (detail) => resolveTaskLinkTarget(detail, {
+          sessionsByFolder: sesiones(),
+          panelIdFor: senderTaskId,
+          windowMachineId: !capabilities().nativeWindow ? (capabilities().windowMachine?.()?.id ?? null) : null,
+        }),
+        readTask: leerTarea,
+        openSession: abrirSesion,
+        onOtherWorkspace: () => setError(t("markdown.link.other_workspace")),
+        onError: (error) => setError(prosaDe(error)),
+      });
     };
     window.addEventListener("harness:open-task-link", taskLink);
     onCleanup(() => window.removeEventListener("harness:open-task-link", taskLink));

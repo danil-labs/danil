@@ -2,11 +2,11 @@ import { createEffect, createMemo, createSignal, mapArray, onCleanup } from "sol
 import { watchHandlerStatuses } from "../../../features/projects/src/queries/handlerPresence";
 import { notifyProfiles, watchProfiles } from "../../../features/projects/src/queries/profiles";
 import { agentEntryKey, agentOrigin, agentProject, agentShadowedBy, declaredIcon, type LeveledAgent, packageAgentLabelKey, resolveAgentsInContext, winnersIn } from "../../../features/settings/src/agent-packages.ts";
-import { listInboxAgents } from "../../../platform-client/src/messaging-proxy.ts";
 import { callShellEngine } from "../../../session/src/shell-queries.ts";
 import { activeWorkspaceContext, displayWorkspaceContext } from "../../../session/src/workspace-context.ts";
 import { watchRoster } from "../../../ui/src/lib/handlerRoster.ts";
 import { t } from "../../../ui/src/lib/i18n";
+import { startVisibleInterval } from "../../../ui/src/lib/sharedClock";
 import type { HandlerList, HandlerStatus } from "../../../ui/src/lib/model";
 import { type DockAgent } from "./dockLayout";
 import { createRosterRefreshKey, nextRound } from "./dock-refresh";
@@ -28,7 +28,7 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
    * La carpeta activa es el contexto de «Tus agentes» (Alejandro, 2026-11-30): con un proyecto abierto,
    * sus agentes (repo e instalación de proyecto) más los del workspace; sin proyecto, solo los del workspace.
    */
-  const carpetaActual = () => (props.current ? carpetaDe(props.current) : props.proyectoAbierto ?? props.carpetaDelBorrador) || null;
+  const carpetaActual = createMemo(() => (props.current ? carpetaDe(props.current) : props.proyectoAbierto ?? props.carpetaDelBorrador) || null);
   const carpetasConTareas = createMemo(() => {
     const sources = new Set<string>(["\n"]);
     for (const project of props.projects) sources.add(`${project.id}\n`);
@@ -54,15 +54,17 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
       props.workspace ?? null,
       activeWorkspaceContext() ?? displayWorkspaceContext(),
     );
-  const inboxAgents = watchInboxAgents(platformCtx, inboxRefresh, listInboxAgents);
+  const inboxAgents = watchInboxAgents(platformCtx, inboxRefresh, (options) =>
+    import("../../../platform-client/src/messaging-proxy.ts").then((m) => m.listInboxAgents(options)),
+  );
   // Un agente escrito a mano en `.agents/agents/` (o traído con un `git pull`)
   // no avisa a la ventana: con ella a la vista, la lista se vuelve a pedir sola.
   // Solo la carpeta activa se relee sola; las demás, por eventos (`harness:encargados`) o al abrirse.
   const [rondas, setRondas] = createSignal(0);
-  const relectura = setInterval(() => {
+  const stopRelectura = startVisibleInterval(() => {
     setRondas((n) => nextRound(n, document));
   }, RELECTURA_DE_AGENTES_MS);
-  onCleanup(() => clearInterval(relectura));
+  onCleanup(stopRelectura);
   const porCarpeta = createMemo(mapArray(carpetasConTareas, (clave) => {
     const [project, machine] = clave.split("\n");
     const refreshKey = createRosterRefreshKey(altas, rondas, () => (project || null) === carpetaActual());
@@ -146,7 +148,25 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
     const key = packageAgentLabelKey(pkg, name);
     return key ? t(`settings.${key}`) : null;
   };
-  const agentesDelDock = createMemo<DockAgent[]>(() => {
+  const sameDockAgent = (a: DockAgent, b: DockAgent) =>
+    a.name === b.name &&
+    a.description === b.description &&
+    a.status === b.status &&
+    a.liveTasks === b.liveTasks &&
+    a.minutesSinceLastTurn === b.minutesSinceLastTurn &&
+    a.package === b.package &&
+    a.icon === b.icon &&
+    a.displayName === b.displayName &&
+    a.hidden === b.hidden &&
+    a.origin === b.origin &&
+    a.pendingSync === b.pendingSync &&
+    a.inboxAgentId === b.inboxAgentId &&
+    a.inboxStatus === b.inboxStatus &&
+    (a.alsoIn === b.alsoIn ||
+      (a.alsoIn?.length === b.alsoIn?.length &&
+        Boolean(a.alsoIn?.every((x, i) => x.origin === b.alsoIn?.[i]?.origin && x.package === b.alsoIn?.[i]?.package))));
+
+  const agentesDelDock = createMemo<DockAgent[]>((prev = []) => {
     const delMotor = resueltos().map((entry): DockAgent => ({
       ...(entry.item ?? { name: entry.name, status: "asleep", liveTasks: 0, minutesSinceLastTurn: null }),
       origin: entry.origin,
@@ -167,7 +187,16 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
       inboxAgentId: def.id,
       inboxStatus: def.status,
     }));
-    return [...delMotor, ...deMensajeria];
+    const raw = [...delMotor, ...deMensajeria];
+    const prevByName = new Map(prev.map((item) => [item.name, item] as const));
+    const stabilized = raw.map((item) => {
+      const prior = prevByName.get(item.name);
+      return prior && sameDockAgent(prior, item) ? prior : item;
+    });
+    if (stabilized.length === prev.length && stabilized.every((item, idx) => item === prev[idx])) {
+      return prev;
+    }
+    return stabilized;
   });
   // Un agente que llegó por su cuenta —el paquete Business, un `git pull`— trae
   // su nombre visible y su cara en el perfil. La lista se relee sola cada 10 s,

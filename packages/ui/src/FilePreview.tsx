@@ -1,4 +1,4 @@
-import { Match, Show, Suspense, Switch, createResource, createSignal, lazy, onCleanup, onMount, useContext } from "solid-js";
+import { Match, Show, Switch, createResource, createSignal, onCleanup, onMount, useContext } from "solid-js";
 import { openFileExternalTarget, readHostFilePreview, readHostFileSize, readHostOfficePreview } from "../../host/src/file-preview.ts";
 import FileIcon from "lucide-solid/icons/file";
 import FileText from "lucide-solid/icons/file-text";
@@ -18,9 +18,11 @@ import { DownloadButton } from "./DownloadButton";
 import { bytesFromBase64 } from "../../host/src/save-file.ts";
 import { readFileForDownload } from "./lib/file-download";
 
+import { LazyPart, retryableLazy } from "./LazyPart";
+
 // El visor entero baja solo al abrir la vista previa: `pdfjs-dist` no entra en el arranque.
-const PdfDocument = lazy(() => import("../../features/viewers/src/screens/Pdf"));
-const Documento = lazy(() => import("./Document"));
+const PdfDocument = retryableLazy(() => import("../../features/viewers/src/screens/Pdf"));
+const Documento = retryableLazy(() => import("./Document"));
 
 // La miniatura de un HTML: la página a ancho de escritorio, reducida al ancho de la tarjeta.
 const HTML_ANCHO = 1280;
@@ -247,9 +249,9 @@ export function FilePreview(props: { path: string; alt?: string }) {
           <Show when={esHtml && html()}>
             {(texto) => (
               <div class="flex h-full min-h-0 flex-col">
-                <Suspense fallback={<p class="m-0 p-6 text-center text-xs text-neutral-500">{t("chat.file.loading")}</p>}>
+                <LazyPart fallback={<p class="m-0 p-6 text-center text-xs text-neutral-500">{t("chat.file.loading")}</p>}>
                   <Documento html={texto()} nombre={props.path} onFilas={() => {}} aSangre />
-                </Suspense>
+                </LazyPart>
               </div>
             )}
           </Show>
@@ -262,9 +264,9 @@ export function FilePreview(props: { path: string; alt?: string }) {
             }
           >
             {(data) => (
-              <Suspense fallback={<p class="m-0 p-6 text-center text-xs text-neutral-500">{t("chat.file.loading")}</p>}>
+              <LazyPart fallback={<p class="m-0 p-6 text-center text-xs text-neutral-500">{t("chat.file.loading")}</p>}>
                 <PdfDocument base64={data()} name={props.path} />
-              </Suspense>
+              </LazyPart>
             )}
           </Show>
         </div>

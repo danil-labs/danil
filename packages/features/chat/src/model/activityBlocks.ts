@@ -92,7 +92,7 @@ function isUserOrGapBoundary<M extends LiveMessage>(block: PresentedActivityBloc
   if (block.activity || block.tipo !== "msg") return false;
   const m = block.msg;
   if (m.meta === "history_gap") return true;
-  return m.role === "user" && !m.permission && !m.respuestas?.length && !m.shell && !m.inyectado;
+  return m.role === "user" && !m.permission && !m.respuestas?.length && !m.shell;
 }
 
 function isSettledPersistedAnswer<M extends LiveMessage>(block: PresentedActivityBlock<M>): boolean {
@@ -101,7 +101,6 @@ function isSettledPersistedAnswer<M extends LiveMessage>(block: PresentedActivit
     && !block.activity
     && Boolean(block.msg.turno)
     && block.msg.duration_ms !== undefined
-    && hasVisibleAnswer(block.msg)
   );
 }
 
@@ -266,7 +265,7 @@ function mergeObservedActivities<M extends LiveMessage>(
   const active = records.some((r) => r.active);
   const startConfirmed = records.some((r) => r.startConfirmed);
   const startedAt = primary.startedAt ?? records.find((r) => r.startedAt != null)?.startedAt ?? null;
-  const durationMs = [...records].reverse().find((r) => r.durationMs != null)?.durationMs ?? extraDurationMs;
+  const durationMs = extraDurationMs ?? [...records].reverse().find((r) => r.durationMs != null)?.durationMs ?? null;
   const outcome = active
     ? "running"
     : records.some((r) => r.outcome === "failed") || failedBeforeError
@@ -332,6 +331,15 @@ function pickAnswer<M extends LiveMessage>(
   return last;
 }
 
+function isSameAnswer<M extends LiveMessage>(message: M, answer: M | null): boolean {
+  if (!answer) return false;
+  if (message === answer) return true;
+  if (message.role !== "agent" || answer.role !== "agent") return false;
+  if (message.clave && answer.clave && message.clave === answer.clave) return true;
+  const a = message.text?.trim(), b = answer.text?.trim();
+  return Boolean(a && b && a === b);
+}
+
 /**
  * Agent texts inside the activity batches (observed records carry them raw) become thinking
  * blocks, except the answer, which keeps its row outside the fold.
@@ -349,7 +357,7 @@ function narrateBatches<M extends LiveMessage>(
         changed = true;
         continue;
       }
-      if (message !== answer && message.role === "agent" && message.text?.trim()) {
+      if (!isSameAnswer(message, answer) && message.role === "agent" && message.text?.trim()) {
         changed = true;
         const narration = narrationMessage<M>(message.text)!;
         out.push({ ...message, text: "", razonamiento: [...(message.razonamiento ?? []), ...(narration.razonamiento ?? [])] });
@@ -515,17 +523,20 @@ export function consolidateTurnActivities<M extends LiveMessage>(
     let unifiedBlock: PresentedActivityBlock<M> | null = null;
     if (observedRecords.length > 0) {
       const merged = mergeObservedActivities(observedRecords, batches, extraDurationMs, failedBeforeError);
-      unifiedBlock = {
-        tipo: "pasos",
-        pasos: [],
-        i: anchorI ?? merged.anchorIndex,
-        activity: merged,
-        observedActivity: true,
-        ...(hasCodeChanges ? { hasCodeChanges: true } : null),
-      };
+      const hasInspectableWork = merged.messages.some((message) => isStepMessage(message) || Boolean(message.razonamiento?.length));
+      if (merged.active || hasInspectableWork || hasCodeChanges) {
+        unifiedBlock = {
+          tipo: "pasos",
+          pasos: [],
+          i: anchorI ?? merged.anchorIndex,
+          activity: merged,
+          observedActivity: true,
+          ...(hasCodeChanges ? { hasCodeChanges: true } : null),
+        };
+      }
     } else {
       const hasCollectedWork = batches.some((batch) => batch.length > 0);
-      const needsActivity = hasCollectedWork || extraDurationMs !== null || failedBeforeError || isLiveTail;
+      const needsActivity = hasCollectedWork || hasCodeChanges || failedBeforeError || isLiveTail;
       if (needsActivity) {
         const key = historicalActivityKey(span, anchorI ?? 0);
         const dedupedMessages = mergeMessageBatches(batches);

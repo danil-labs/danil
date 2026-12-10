@@ -1,4 +1,4 @@
-//! `engine.json`: qué motor y qué raíz usa el CLI `terminus` sin ventana. La ventana
+//! `engine.json`: qué motor y qué raíz usa el CLI `danil` sin ventana. La ventana
 //! combina su perfil y deja los de `install.sh` y `remote-host`; también comparte con
 //! el CLI el candado de arranque de cada raíz. Ver `docs/engine-client.md`.
 use serde_json::{json, Value};
@@ -14,8 +14,10 @@ const VERSION: u64 = 1;
 pub const DESKTOP: &str = "desktop";
 pub const LAB: &str = "desktop-lab";
 
-/// `%APPDATA%\terminus` en Windows; `$XDG_CONFIG_HOME/terminus` o `~/.config/terminus` en macOS y Linux.
-pub fn dir() -> Option<PathBuf> {
+const CONFIG_DIR_NAME: &str = "danil";
+const LEGACY_CONFIG_DIR_NAME: &str = "terminus";
+
+fn config_base() -> Option<PathBuf> {
     #[cfg(windows)]
     let base = std::env::var_os("APPDATA")
         .map(PathBuf::from)
@@ -26,7 +28,55 @@ pub fn dir() -> Option<PathBuf> {
         .map(PathBuf::from)
         .filter(|base| base.is_absolute())
         .or_else(|| dirs::home_dir().map(|home| home.join(".config")));
-    base.map(|base| base.join("terminus"))
+    base
+}
+
+/// `%APPDATA%\danil` en Windows; `$XDG_CONFIG_HOME/danil` o `~/.config/danil` en macOS y Linux.
+pub fn dir() -> Option<PathBuf> {
+    config_base().map(|base| base.join(CONFIG_DIR_NAME))
+}
+
+/// Respaldo de solo lectura para perfiles previos a la migración de `~/.config/danil`.
+pub fn legacy_dir() -> Option<PathBuf> {
+    config_base().map(|base| base.join(LEGACY_CONFIG_DIR_NAME))
+}
+
+fn read_engine_json(primary: &Path, fallback: Option<&Path>) -> std::io::Result<Option<Vec<u8>>> {
+    match std::fs::read(primary.join("engine.json")) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let Some(legacy) = fallback else {
+                return Ok(None);
+            };
+            match std::fs::read(legacy.join("engine.json")) {
+                Ok(bytes) => Ok(Some(bytes)),
+                Err(legacy_error) if legacy_error.kind() == std::io::ErrorKind::NotFound => {
+                    Ok(None)
+                }
+                Err(legacy_error) => Err(legacy_error),
+            }
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// Lee `(primario, actual)` para `publish`: propaga cualquier error de E/S distinto de `NotFound`
+/// y solo consulta el fallback cuando el primario todavía no existe.
+fn read_publish_sources(
+    primary: &Path,
+    fallback: Option<&Path>,
+) -> std::io::Result<(Option<Vec<u8>>, Option<Vec<u8>>)> {
+    match std::fs::read(primary.join("engine.json")) {
+        Ok(bytes) => Ok((Some(bytes.clone()), Some(bytes))),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let legacy = match fallback {
+                Some(dir) => read_engine_json(dir, None)?,
+                None => None,
+            };
+            Ok((None, legacy))
+        }
+        Err(error) => Err(error),
+    }
 }
 
 /// La raíz como la comparan la ventana y el CLI, sin el prefijo `\\?\`. Si aún no existe, el
@@ -85,10 +135,9 @@ pub fn managed(data: &Path) -> terminus_engine_protocol::Result<bool> {
         let Some(folder) = dir() else {
             return Err(std::io::ErrorKind::NotFound.into());
         };
-        let bytes = match std::fs::read(folder.join("engine.json")) {
-            Ok(bytes) => bytes,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
-            Err(error) => return Err(error),
+        let legacy = legacy_dir();
+        let Some(bytes) = read_engine_json(&folder, legacy.as_deref())? else {
+            return Ok(false);
         };
         let root: Value = serde_json::from_slice(&bytes)?;
         managed_in(&root, data)
@@ -182,7 +231,8 @@ pub fn publish(profile: &Profile, mark: &Path) -> std::io::Result<bool> {
         Duration::from_secs(5),
     );
     let path = folder.join("engine.json");
-    let current = std::fs::read(&path).ok();
+    let legacy = legacy_dir();
+    let (primary, current) = read_publish_sources(&folder, legacy.as_deref())?;
     let Some(merged) = merge(current.as_deref(), profile.name, value, profile.production) else {
         log::warn!(
             "[engine] {} kept: unknown version or not JSON",
@@ -190,7 +240,7 @@ pub fn publish(profile: &Profile, mark: &Path) -> std::io::Result<bool> {
         );
         return Ok(false);
     };
-    let unchanged = current
+    let unchanged = primary
         .as_deref()
         .and_then(|bytes| serde_json::from_slice::<Value>(bytes).ok())
         .is_some_and(|current| current == merged);
@@ -294,23 +344,63 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{canonical, managed_in, merge};
+    use super::{canonical, dir, managed_in, merge, read_engine_json, read_publish_sources};
     use serde_json::{json, Value};
 
     #[test]
     fn a_root_that_does_not_exist_yet_hashes_like_the_cli() {
         let folder = tempfile::tempdir().unwrap();
         let real = dunce::canonicalize(folder.path()).unwrap();
-        let missing = folder.path().join("ai.danil.terminus").join("engine");
+        let missing = folder.path().join("ai.danil.desktop").join("engine");
         assert_eq!(
             canonical(&missing),
-            real.join("ai.danil.terminus").join("engine")
+            real.join("ai.danil.desktop").join("engine")
         );
         if cfg!(windows) {
             let spelled = folder.path().to_string_lossy().to_uppercase();
-            let spelled = std::path::PathBuf::from(spelled).join("ai.danil.terminus");
-            assert_eq!(canonical(&spelled), real.join("ai.danil.terminus"));
+            let spelled = std::path::PathBuf::from(spelled).join("ai.danil.desktop");
+            assert_eq!(canonical(&spelled), real.join("ai.danil.desktop"));
         }
+    }
+
+    #[test]
+    fn config_dir_uses_danil_and_reads_legacy_fallback_when_primary_missing() {
+        assert_eq!(
+            dir().and_then(|p| p.file_name().map(|n| n.to_os_string())),
+            Some("danil".into())
+        );
+        let tmp = tempfile::tempdir().unwrap();
+        let primary = tmp.path().join("danil");
+        let fallback = tmp.path().join("legacy");
+        std::fs::create_dir_all(&primary).unwrap();
+        std::fs::create_dir_all(&fallback).unwrap();
+        assert_eq!(read_engine_json(&primary, Some(&fallback)).unwrap(), None);
+        std::fs::write(fallback.join("engine.json"), b"{\"from\":\"legacy\"}").unwrap();
+        assert_eq!(
+            read_engine_json(&primary, Some(&fallback))
+                .unwrap()
+                .as_deref(),
+            Some(b"{\"from\":\"legacy\"}".as_slice())
+        );
+        std::fs::write(primary.join("engine.json"), b"{\"from\":\"danil\"}").unwrap();
+        assert_eq!(
+            read_engine_json(&primary, Some(&fallback))
+                .unwrap()
+                .as_deref(),
+            Some(b"{\"from\":\"danil\"}".as_slice())
+        );
+
+        // Error de E/S en primario (directorio en lugar de archivo) se propaga y nunca cae al fallback.
+        let broken = tmp.path().join("broken");
+        std::fs::create_dir_all(broken.join("engine.json")).unwrap();
+        assert!(read_publish_sources(&broken, Some(&fallback)).is_err());
+
+        // Solo ante NotFound del primario se lee el fallback; primario queda en None para persistir la copia nueva.
+        let empty = tmp.path().join("empty");
+        std::fs::create_dir_all(&empty).unwrap();
+        let (prim, curr) = read_publish_sources(&empty, Some(&fallback)).unwrap();
+        assert!(prim.is_none());
+        assert_eq!(curr.as_deref(), Some(b"{\"from\":\"legacy\"}".as_slice()));
     }
 
     #[test]
@@ -388,7 +478,7 @@ mod tests {
         let merged = merge(
             Some(&host),
             "desktop",
-            json!({"identity": "ai.danil.terminus"}),
+            json!({"identity": "ai.danil.desktop"}),
             true,
         )
         .unwrap();
@@ -400,7 +490,7 @@ mod tests {
         );
         assert_eq!(
             merged["profiles"]["desktop"]["identity"],
-            "ai.danil.terminus"
+            "ai.danil.desktop"
         );
 
         let fresh = merge(None, "desktop", json!({}), true).unwrap();

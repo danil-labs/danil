@@ -4,7 +4,8 @@ import { type Forma } from "../model/sandbox";
 import type { Preview } from "../../../../ui/src/lib/preview";
 import { Button } from "../../../../ui/src/Button";
 import { Print } from "../../../../ui/src/icons";
-import { FailureNote, asFailure } from "../../../../ui/src/Failure";
+import { statusFromFailure, asFailure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { Skeleton } from "../../../../ui/src/Skeleton";
 import { Markdown } from "../../../../ui/src/Markdown";
 import { t } from "../../../../ui/src/lib/i18n";
@@ -45,7 +46,7 @@ export default function PreviewPane(props: {
   const bajando = () => (avance() === null ? t("artifacts.download.busy") : t("artifacts.download.preparing", { percent: avance()! }));
   const { esWeb, forma, ver, esMarkdown, enUnaAnterior, restaurar, descargar, esHtml, imprimir, esOpaco, abrirAfuera } = createPreviewActions(props, estado);
   return (
-    <Show when={!props.error} fallback={<FailureNote f={asFailure(props.error)} />}>
+    <Show when={!props.error} fallback={<StatusNote status={statusFromFailure(asFailure(props.error))} />}>
       {/* Ya no hay árbol de archivos que mencionar: se llega aquí desde la lista
           de la propia columna, y este estado solo se ve mientras el archivo
           carga. */}
@@ -221,7 +222,7 @@ export default function PreviewPane(props: {
               )}
             </Show>
 
-            <Show when={fallo()}>{(f) => <FailureNote f={f()} />}</Show>
+            <Show when={fallo()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
 
             <Show when={esHtml() ? gen() : null} keyed>
               <Suspense fallback={null}>

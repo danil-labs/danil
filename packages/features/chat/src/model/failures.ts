@@ -1,26 +1,29 @@
 /**
- * Qué dice y qué ofrece la fila de un turno que falló. Es una tabla —clase →
- * frase, clase → gesto— y vive fuera del componente para leerse de un vistazo
- * y probarse sin montar el chat.
+ * Qué dice y qué ofrece la fila de un turno o rechazo en el hilo.
+ * Delega la clasificación y el formato al catálogo único (`packages/ui/src/lib/status/`).
  */
-// Con extensión: este módulo se carga también desde `node --test`, que no tiene
-// el resolvedor de Vite. Es el mismo motivo escrito en `lib/prose.ts`.
 import { asFailure, prosaDe } from "../../../../ui/src/lib/failure.ts";
-import { isChunkLoadError } from "../../../../ui/src/lib/new-version.ts";
+import { esClave, manifiesto, t } from "../../../../ui/src/lib/i18n.ts";
 import { prosa } from "../../../../ui/src/lib/prose.ts";
-import { df } from "../../../../ui/src/lib/format.ts";
-import { esClave, t } from "../../../../ui/src/lib/i18n.ts";
+import {
+  ACTION_LABEL_KEY,
+  CLASS_FALLBACK_MESSAGE_KEY,
+  formatQuotaTime,
+  formatStatusPhrase,
+  isInterruptionText,
+  isStatusClass,
+  STATUS_CATALOG,
+  type Status,
+  type StatusClass,
+  statusOf,
+  statusOfTurn,
+} from "../../../../ui/src/lib/status/index.ts";
 
 /** The class of a turn that could not start because a chunk of this tab is gone: a newer deploy is out. */
 export const NEW_VERSION_CLASS = "nueva_version";
 
-/**
- * Por qué el proveedor no contestó, tal como lo guardó Rust
- * (`failures::Fallo`). Es un dato y no una frase: la frase se elige aquí, en la
- * lengua de quien mira, y el gesto que se ofrece sale de la clase.
- */
 export type FalloDelTurno = {
-  /** `failures::Clase`, en `snake_case`. `"desconocido"` es un valor legítimo. */
+  /** `failures::Clase` o código canónico del catálogo, en `snake_case`. */
   clase: string;
   /** Dato de máquina, sin traducir: códigos, host, lo que dijo el proceso. */
   detail: string;
@@ -28,8 +31,13 @@ export type FalloDelTurno = {
   vuelve_en?: number;
   /** Cuántas veces reintentó el CLI antes de rendirse. */
   reintentos?: number;
-  /** Epoch ms en que Terminus la retoma sola, sin otra cuenta con cupo. */
+  /** Epoch ms en que Danil la retoma sola, sin otra cuenta con cupo. */
   resumes_at?: number;
+  /** Clase explícita del productor (`platform/status-class-v1`). */
+  status_class?: StatusClass;
+  action?: string;
+  retry_at?: number;
+  retry_after_s?: number;
 };
 
 /** Con qué cuenta siguió una tarea cortada por cupo. Ver `quota::QuotaResume`. */
@@ -39,105 +47,303 @@ export type CambioPorCupo = {
   until?: number | null;
 };
 
+type ConFallo = { text: string; meta?: string; fallo?: FalloDelTurno; status_class?: string | null };
+
+function explicitStatusClassOf(msg: { fallo?: FalloDelTurno; status_class?: string | null }): StatusClass | undefined {
+  if (isStatusClass(msg.fallo?.status_class)) return msg.fallo.status_class;
+  if (isStatusClass(msg.status_class)) return msg.status_class;
+  return undefined;
+}
+
 /**
- * Una hora de vuelta, con la fecha cuando no es hoy: un cupo semanal dicho como
- * «vuelve a las 3:03 PM» manda a reintentar esta tarde contra una pared que
- * sigue en pie una semana.
+ * Desenlace de actividad para un `ChatEvent(done)`: decide primero por `status_class`
+ * (contrato aditivo: `status_class` manda sobre `ok`), y solo cae en `ok` con motores viejos.
  */
-function horaDeVuelta(ms: number) {
-  const fecha = new Date(ms);
-  const hoy = fecha.toDateString() === new Date().toDateString();
-  return df(hoy ? { timeStyle: "short" } : { dateStyle: "medium", timeStyle: "short" }).format(
-    fecha,
+export function doneOutcome(
+  ok: boolean | null | undefined,
+  statusClass?: string | null,
+): "done" | "failed" | "interrupted" {
+  if (isStatusClass(statusClass)) {
+    if (statusClass === "error") return "failed";
+    if (statusClass === "info") return ok === true ? "done" : "interrupted";
+    return "done";
+  }
+  return ok === false ? "failed" : "done";
+}
+
+function langActivo(): "es" | "en" {
+  return manifiesto().codigo.startsWith("en") ? "en" : "es";
+}
+
+/** Conserva el código real y la clase de estado cuando un rechazo ocurre antes de abrir el turno. */
+export function mensajeDeFallo(error: unknown, datos?: Record<string, string | number>) {
+  const failure = asFailure(error, datos);
+  const st = failure.status ?? statusOf(error);
+  const clase =
+    st.code === "chunk_stale" || st.code === NEW_VERSION_CLASS
+      ? NEW_VERSION_CLASS
+      : st.code === "unknown"
+        ? "desconocido"
+        : st.code;
+  return {
+    text: prosa(failure.what),
+    fallo: {
+      clase,
+      status_class: st.clase,
+      detail: failure.detail,
+      ...(st.resumesAt !== undefined ? { retry_at: st.resumesAt } : {}),
+      ...(st.action ? { action: st.action } : {}),
+    },
+  };
+}
+
+export type RechazoOpts = {
+  /** Cuando un transitorio no pudo entrar a la cola de salida (p. ej. tarea nueva), ofrece «Reintentar». */
+  fallbackRetry?: boolean;
+};
+
+/**
+ * Construye la fila del hilo para un rechazo conservando `meta: "fallo"` (contrato aditivo opción B)
+ * y guardando la clase real en `fallo.status_class`. Quien pinta decide por `statusDelHilo`.
+ */
+export function filaDeRechazo(
+  error: unknown,
+  datos?: Record<string, string | number>,
+  opts?: RechazoOpts,
+) {
+  const msg = mensajeDeFallo(error, datos);
+  const fallo: FalloDelTurno =
+    opts?.fallbackRetry && msg.fallo.status_class === "transient" && !msg.fallo.action
+      ? { ...msg.fallo, action: "retry" }
+      : msg.fallo;
+  return {
+    role: "system" as const,
+    text: msg.text,
+    fallo,
+    meta: "fallo" as const,
+  };
+}
+
+/** Punto único para reportar rechazos en el hilo desde todos los caminos del chat (envío, preguntas, cola, terminal). */
+export function reportarRechazo(
+  threads: { appendLive(session: string, rows: { role: "system"; text: string; fallo: FalloDelTurno; meta: string }[]): void },
+  session: string,
+  error: unknown,
+  datos?: Record<string, string | number>,
+  opts?: RechazoOpts,
+) {
+  const fila = filaDeRechazo(error, datos, opts);
+  threads.appendLive(session, [fila]);
+  return fila;
+}
+
+/** Reconoce interrupciones en formato nuevo (`meta: "interrupted"`, `fallo.clase`) y legado por texto. */
+export function esInterrupcionDelHilo(msg: {
+  role?: string;
+  meta?: string;
+  text: string;
+  fallo?: FalloDelTurno;
+  status_class?: string | null;
+}): boolean {
+  if (msg.role && msg.role !== "system") return false;
+  const explicitClass = explicitStatusClassOf(msg);
+  // Si el productor indicó una clase distinta de `info` (p. ej. `transient`), esa clase manda.
+  if (explicitClass && explicitClass !== "info") return false;
+  if (msg.meta === "interrupted") return true;
+  if (msg.fallo?.clase === "interrupted" || msg.fallo?.clase === "cancelled") return true;
+  return (
+    msg.meta === "fallo" &&
+    (!msg.fallo || msg.fallo.clase === "desconocido") &&
+    isInterruptionText(msg.text)
   );
 }
 
-/** Lo mínimo que hace falta para pintar la fila. Ver `Msg`. */
-type ConFallo = { text: string; meta?: string; fallo?: FalloDelTurno };
-
-/** Conserva el diagnóstico también cuando el fallo ocurre antes de abrir el turno. */
-export function mensajeDeFallo(error: unknown, datos?: Record<string, string | number>) {
-  const failure = asFailure(error, datos);
-  return {
-    text: prosa(failure.what),
-    fallo: { clase: isChunkLoadError(error) ? NEW_VERSION_CLASS : "desconocido", detail: failure.detail },
-  };
+/** Único predicado de fallo real del hilo: decide primero por `status_class`, luego por `statusDelHilo`. */
+export function esFalloReal(msg: {
+  role?: string;
+  meta?: string;
+  text: string;
+  fallo?: FalloDelTurno;
+  status_class?: string | null;
+}): boolean {
+  if (msg.role && msg.role !== "system") return false;
+  const explicitClass = explicitStatusClassOf(msg);
+  if (explicitClass) return explicitClass === "error";
+  if (msg.meta !== "fallo") return false;
+  return statusDelHilo(msg).clase === "error";
 }
 
 /** El aviso de encargado en la lengua de la ventana; el motor lo guarda en la suya. */
 export function avisoDeEncargado(msg: ConFallo): string | null {
-  // Los que traduce la ventana son las claves de `chat.notice.json`, un trozo perezoso: sin su frase vale la prosa del motor.
   if (!msg.meta || !esClave(`chat.notice.${msg.meta}`)) return null;
   const notice = t(`chat.notice.${msg.meta}`);
   const tool = msg.meta === "handler_requires_tool_missing" ? /`([^`]+)`/.exec(msg.text)?.[1] : null;
   return tool ? `${notice} (${tool})` : notice;
 }
 
-/** Los mensajes antiguos pasan por el mismo respaldo que los fallos nuevos. */
-export function prosaDelFallo(msg: ConFallo) {
-  if (msg.text === "chat.mentions.in_code") return t("chat.mentions.in_code");
+/** Resuelve cualquier fila del sistema del hilo a un `Status` del catálogo único. */
+export function statusDelHilo(msg: ConFallo): Status {
+  if (msg.text === "chat.mentions.in_code") {
+    return {
+      code: "mentions_in_code",
+      clase: "info",
+      what: { clave: "chat.mentions.in_code" },
+      detail: "",
+      reportable: false,
+    };
+  }
   const aviso = avisoDeEncargado(msg);
-  if (aviso) return aviso;
+  if (aviso) {
+    const isAction = msg.meta === "handler_definition_modified";
+    return {
+      code: msg.meta ?? "notice",
+      clase: isAction ? "action_required" : "info",
+      what: aviso,
+      ...(isAction ? { action: "settings" as const } : {}),
+      detail: "",
+      reportable: false,
+    };
+  }
+  if (esInterrupcionDelHilo(msg)) {
+    return statusOf({ code: "interrupted" });
+  }
+  if (msg.text === "chat.turn.unsaved" || msg.text === t("chat.turn.unsaved")) {
+    return {
+      code: "turn_unsaved",
+      clase: "error",
+      what: { clave: "chat.turn.unsaved" },
+      detail: msg.fallo?.detail ?? "",
+      reportable: true,
+    };
+  }
+  const explicitClass = explicitStatusClassOf(msg);
   const f = msg.fallo;
-  // `common.json` comes with the boot: the phrase cannot depend on a chunk of a deploy that is gone.
-  if (f?.clase === NEW_VERSION_CLASS) return t("common.failure.new_version");
-  if (!f || !esClave(`chat.failure.${f.clase}`)) return prosaDe(msg.text);
-  const partes = [t(`chat.failure.${f.clase}`)];
-  // Cuándo sigue sola gana a cuándo vuelve: puede volver antes otra cuenta.
-  if (f.resumes_at) partes.push(t("chat.failure.resumes_at", { time: horaDeVuelta(f.resumes_at) }));
-  else if (f.vuelve_en) partes.push(t("chat.failure.back_at", { time: horaDeVuelta(f.vuelve_en) }));
-  // Cuántas veces lo intentó el CLI antes de rendirse: la diferencia entre
-  // «falló» y «falló cinco veces seguidas».
-  if (f.reintentos) partes.push(t("chat.failure.retries", { count: f.reintentos }));
-  return partes.join(" ");
+  if (f) {
+    if (f.clase === "stop_failed") {
+      return {
+        code: "stop_failed",
+        clase: "error",
+        what: msg.text || { clave: "common.failure.generic" },
+        detail: f.detail,
+        reportable: true,
+      };
+    }
+    const fallo = explicitClass && !f.status_class ? { ...f, status_class: explicitClass } : f;
+    const st = statusOfTurn(fallo, { rawText: msg.text });
+    // Cuando la fila viene de un rechazo con datos interpolados o explicación del motor (p. ej. máquina por nombre,
+    // comando o `handler_limit_unenforceable`), conserva `msg.text` ya contextualizado si no es crudo ni `[object Object]`.
+    const knownTurnPhrase = esClave(`chat.failure.${f.clase}`) || f.clase === NEW_VERSION_CLASS;
+    const keepContextualText =
+      !knownTurnPhrase &&
+      Boolean(msg.text) &&
+      !/\[object \w+\]/.test(msg.text) &&
+      !Object.hasOwn(STATUS_CATALOG, msg.text);
+    const what = keepContextualText
+      ? msg.text
+      : st.code === "unknown"
+        ? prosaDe(msg.text)
+        : st.what;
+    return { ...st, what };
+  }
+  const resolvedText = msg.text.trim() ? prosaDe(msg.text) : "";
+  if (explicitClass) {
+    return {
+      code: explicitClass,
+      clase: explicitClass,
+      what: resolvedText || { clave: CLASS_FALLBACK_MESSAGE_KEY[explicitClass] },
+      ...(explicitClass === "error" ? { action: "retry" as const } : {}),
+      detail: "",
+      reportable: explicitClass === "error",
+    };
+  }
+  if (msg.meta !== "fallo") return { code: msg.meta ?? "info", clase: "info", what: resolvedText, detail: "", reportable: false };
+  return {
+    code: "unknown",
+    clase: "error",
+    what: resolvedText,
+    action: "retry",
+    detail: "",
+    reportable: true,
+  };
 }
 
-/**
- * El único gesto que ofrece cada clase, o ninguno. Uno y no un menú: esta fila
- * es un hito entre dos hairlines, no una tarjeta.
- *
- * Y solo donde el gesto sirve. Un cupo agotado no ofrece «reintentar»: choca
- * contra la misma pared y, si el proveedor pidió esperar, cada intento renueva
- * el castigo (`runtime/limits.rs`); lo que sirve ahí es la otra cuenta. Retomarla
- * cuando vuelva el cupo lo hace el servicio solo (`runtime/quota.rs`).
- *
- * Un tope de gasto, un contexto lleno, un modelo que no existe y una política
- * del proveedor no ofrecen nada a propósito: no hay gesto que esta pantalla
- * pueda hacer por quien mira.
- */
-export function gestoDelFallo(clase?: string) {
-  switch (clase) {
-    case "proveedor_caido":
-    case "sin_red":
-      return { accion: "reintentar" as const, clave: "chat.failure.retry" };
-    case "credencial":
-      return { accion: "cuentas" as const, clave: "chat.failure.reconnect" };
-    case "sin_cupo":
-    case "sin_saldo":
-      return { accion: "cuentas" as const, clave: "chat.failure.other_account" };
-    // Retrying asks for the same gone chunk: only a reload brings the new version.
-    case NEW_VERSION_CLASS:
-      return { accion: "recargar" as const, clave: "common.failure.reload" };
+/** Los mensajes antiguos pasan por el mismo respaldo que los fallos nuevos. */
+export function prosaDelFallo(msg: ConFallo): string {
+  const st = statusDelHilo(msg);
+  return formatStatusPhrase(st, langActivo(), { say: t, locale: manifiesto().formato });
+}
+
+type GestoAccion = "reintentar" | "cuentas" | "recargar" | "creditos" | "ajustes" | "nueva_tarea";
+
+function mapActionToGesto(action: Status["action"]): { accion: GestoAccion; clave: string } | null {
+  switch (action) {
+    case "retry":
+      return { accion: "reintentar", clave: ACTION_LABEL_KEY.retry };
+    case "switch_account":
+      return { accion: "cuentas", clave: ACTION_LABEL_KEY.switch_account };
+    case "reauth":
+    case "open_desktop":
+      return { accion: "cuentas", clave: ACTION_LABEL_KEY[action] };
+    case "top_up":
+      return { accion: "creditos", clave: ACTION_LABEL_KEY.top_up };
+    case "reload":
+      return { accion: "recargar", clave: ACTION_LABEL_KEY.reload };
+    case "manage_plan":
+    case "raise_spend_limit":
+      return { accion: "creditos", clave: ACTION_LABEL_KEY[action] };
+    case "new_task":
+    case "compact_context":
+      return { accion: "nueva_tarea", clave: ACTION_LABEL_KEY[action] };
+    case "settings":
+    case "pick_model":
+    case "select_org":
+    case "select_workspace":
+    case "grant_consent":
+    case "reclaim_storage":
+    case "update_engine":
+      return { accion: "ajustes", clave: ACTION_LABEL_KEY[action] };
     default:
       return null;
   }
 }
 
-/** Lo que la fila necesita para elegir su gesto. Ver `Msg`. */
-type FilaDeFallo = { meta?: string; text: string; fallo?: FalloDelTurno };
+/** El gesto principal que ofrece cada clase del catálogo, o ninguno. */
+export function gestoDelFallo(clase?: string) {
+  if (!clase || clase === "desconocido") return null;
+  const entry = STATUS_CATALOG[clase];
+  if (!entry?.action) return null;
+  // Solo los gestos accionables en la barra del hilo.
+  if (
+    clase === "tope_de_gasto" ||
+    clase === "contexto_lleno" ||
+    clase === "modelo_no_existe" ||
+    clase === "memoria_perdida"
+  ) {
+    return null;
+  }
+  return mapActionToGesto(entry.action);
+}
+
+type FilaDeFallo = { meta?: string; text: string; fallo?: FalloDelTurno; status_class?: string | null };
 
 /**
- * Sin clase (envío rechazado o fallo sin clasificar) ofrece reintentar. Solo la
- * fila vigente: reintentar manda el último texto, no el de una fila vieja.
+ * Sin clase (envío rechazado o fallo sin clasificar) ofrece reintentar solo en la fila vigente.
+ * Los estados `transient` (`machine_starting`, etc.) y `info` nunca ofrecen «Reintentar».
  */
 export function gestoDeLaFila(msg: FilaDeFallo, vigente: boolean) {
-  if (msg.meta !== "fallo") return null;
-  if (msg.text === "chat.turn.unsaved" || msg.text === t("chat.turn.unsaved")) return null;
+  const st = statusDelHilo(msg);
+  if (st.clase === "transient" || st.clase === "info") return null;
+  if (st.code === "turn_unsaved" || st.code === "stop_failed") return null;
+  if (msg.meta !== "fallo" && !explicitStatusClassOf(msg)) return null;
   const clase = msg.fallo?.clase;
   const gesto =
     clase && clase !== "desconocido"
       ? gestoDelFallo(clase)
-      : { accion: "reintentar" as const, clave: "chat.failure.retry" };
+      : st.action
+        ? mapActionToGesto(st.action)
+        : st.clase === "error"
+          ? { accion: "reintentar" as const, clave: "chat.failure.retry" }
+          : null;
   if (gesto?.accion === "reintentar" && !vigente) return null;
   return gesto;
 }
@@ -151,10 +357,11 @@ export function cupoResuelveElFallo(clase?: string) {
 export function prosaDelCambioPorCupo(c: CambioPorCupo) {
   if (c.to && c.from) {
     if (!c.until) return t("chat.quota.switched", { to: c.to, from: c.from });
-    const datos = { to: c.to, from: c.from, time: horaDeVuelta(c.until) };
-    return new Date(c.until).toDateString() === new Date().toDateString()
-      ? t("chat.quota.switched_until", datos)
-      : t("chat.quota.switched_until_day", datos);
+    const lang: "es" | "en" = manifiesto().codigo.startsWith("en") ? "en" : "es";
+    const { sameDay, text: time } = formatQuotaTime(c.until, lang, { locale: manifiesto().formato });
+    const datos = { to: c.to, from: c.from, time };
+    const text = sameDay ? t("chat.quota.switched_until", datos) : t("chat.quota.switched_until_day", datos);
+    return text.replace(/\.{2,}$/, ".");
   }
   return c.from ? t("chat.quota.resumed_account", { account: c.from }) : t("chat.quota.resumed");
 }

@@ -3,7 +3,7 @@
  * El id que ve el motor es `engine_workspace_id`. Una fila sin ese id, archivada,
  * o de otra organización (el borde omite el id) no se ofrece. Sin React Native.
  */
-import type { AccountWorkspace, Computer } from "@danil/computers";
+import type { AccountWorkspace, Computer } from "../../../../packages/platform-client/src/api.ts";
 
 export type EdgeWorkspace = AccountWorkspace & {
   /** Id numérico del workspace en el servicio `workspaces` (para `/v1/workspaces/{id}/projects`). */

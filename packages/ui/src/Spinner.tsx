@@ -15,7 +15,7 @@ export function Spinner(props: { size?: number; class?: string; label?: string; 
   return (
     <svg
       class={cn(
-        "block shrink-0 animate-spin",
+        "block shrink-0 animate-spin [contain:strict] [will-change:transform]",
         props.speed === "slow" && "motion-safe:animate-spin-lento motion-reduce:animate-none",
         props.class,
       )}
@@ -49,7 +49,7 @@ export function RefreshSpinner(props: ComponentProps<typeof RefreshCw> & { spinn
 /** El anillo punteado que gira lento: la tarea que el motor todavía registra. */
 export function DashedRing(props: { size?: number }) {
   return (
-    <svg data-spinner viewBox="0 0 16 16" width={props.size ?? 14} height={props.size ?? 14} class="animate-spin-lento text-neutral-500 motion-reduce:animate-none" aria-hidden="true">
+    <svg data-spinner viewBox="0 0 16 16" width={props.size ?? 14} height={props.size ?? 14} class="animate-spin-lento [contain:strict] [will-change:transform] text-neutral-500 motion-reduce:animate-none" aria-hidden="true">
       <circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.2 2.4" />
     </svg>
   );

@@ -1,7 +1,7 @@
-import { HistoryDetails } from "./HistoryDetails";
 import Split from "lucide-solid/icons/split";
 import { Index, Show } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
+import { sharedLazy } from "../../../../ui/src/lib/sharedLazy";
 import type { AgentModels } from "../../../../ui/src/lib/model";
 import type { MachineOf } from "../queries/history-details";
 import { cn } from "../../../../ui/src/lib/utils";
@@ -10,15 +10,17 @@ import { type VisualBudget } from "../model/visualBudget";
 import { stripNextSteps } from "../../../../ui/src/lib/chat/nextSteps";
 import { RETARDO_TOOLTIP, TooltipContent, TooltipRoot, TooltipTrigger } from "../../../../ui/src/Tooltip";
 import { AltoMonotono } from "../components/MonotonicHeight";
-import RegistroPreguntas from "../components/QuestionLog";
 import { type Respuesta } from "../components/Questions";
 import { HoraDelTurno, LineaDeProveedor, BotonCopiar } from "../components/thread/MessageDecorations";
 import { TextoConSiguientes, ImagenesEntregadas, type RespuestaRapida } from "../components/thread/AgentAnswer";
 import type { MessagingConnectPart } from "../model/messagingConnectLinks";
 import type { MessagingChannelType } from "../model/messagingMcpApp";
 import type { Msg } from "../model/messageTypes";
-import MessagingConnectCard from "./MessagingConnectCard";
 import { type Avance, textoVisible, FILA_DEL_MENSAJE } from "./chat-model";
+
+const HistoryDetails = sharedLazy(async () => ({ default: (await import("./HistoryDetails")).HistoryDetails }));
+const RegistroPreguntas = sharedLazy(() => import("../components/QuestionLog"));
+const MessagingConnectCard = sharedLazy(() => import("./MessagingConnectCard"));
 
 
 /**
@@ -43,6 +45,8 @@ function TrabajoDeAgente(props: {
   onAlternarPreguntas: (msg: Msg) => void;
   /** El agente dueño del turno, cuando el mensaje no lo trae. */
   agenteDelTurno: string;
+  /** El modelo activo de la tarea, usado solo mientras este turno sigue vivo antes de persistirse. */
+  modeloDelTurno?: string;
   /** El nombre legible del agente, para el tooltip cuando no hay proveedor. */
   agentLabel: string;
   /** El catálogo de ese agente: de él sale el nombre con versión del modelo. */
@@ -85,7 +89,7 @@ function TrabajoDeAgente(props: {
     </div>
   );
   return (
-    <article class="group/mensaje col-start-1 min-w-0 max-w-full">
+    <article class="group/mensaje col-start-1 min-w-0 max-w-full [contain:layout_style]">
       {/* Entre el registro y la respuesta, que es donde ocurrió: el
           agente preguntó a mitad del turno, por debajo de lo que hizo
           hasta entonces y por encima de lo que contestó con la respuesta
@@ -178,6 +182,7 @@ function TrabajoDeAgente(props: {
           agent={props.msg.agent ?? props.agenteDelTurno}
           provider={props.msg.model_vendor}
           model={props.msg.reported_model}
+          requestedModel={props.msg.model ?? (props.vivo ? props.modeloDelTurno : undefined)}
           catalogo={props.catalogo}
           agentLabel={props.agentLabel}
         />

@@ -14,7 +14,10 @@
  * La máquina de la ventana no pasa por aquí: quien la tiene la lee nativa y
  * suma su rebanada con `merge`.
  */
-import { type AccountWorkspace, type Blocked, type CallResult, cachedAt, callWorkspace, type DeferredFrame, isDeferrable, linkedEvents, type MachineState, requestId, unlinkedWorkspaces } from "../../../../../computers/src/index.ts";
+import type { AccountWorkspace } from "../../../../../platform-client/src/api.ts";
+import { isDeferrable, type MachineState } from "../../../../../platform-client/src/machine.ts";
+import { callWorkspace, linkedEvents, unlinkedWorkspaces } from "../links.ts";
+import { type Blocked, type CallResult, cachedAt, type DeferredFrame, requestId } from "../relay-frames.ts";
 import { COMMAND_NOT_HERE, isScopeRefusal, isUnknownCommand } from "../../../../../engine-client/src/index.ts";
 import { classOf, DEADLINES, type Deadlines, deadlineOf, PASSIVE } from "./deadlines.ts";
 import { FleetError, fromRelay } from "./errors.ts";
@@ -300,6 +303,12 @@ export class Fleet {
     }
     if (state === "stopped") return new FleetError("machine_off", member.info.id, "machine_stopped", member.info.wakes);
     return null;
+  }
+
+  /** Error normalizado cuando una máquina no está activa (única fuente, reemplaza `inactiveMachineError` del router). */
+  inactiveErrorFor(machine: string, context?: string): FleetError {
+    const member = this.member(machine, context);
+    return this.inactiveError(member) ?? new FleetError("machine_off", machine, "machine_stopped", member?.info.wakes ?? false);
   }
 
   /** El estado de la sesión, o el de otra fuente si la sesión aún no dijo ninguno. */

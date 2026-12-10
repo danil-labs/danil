@@ -1,7 +1,8 @@
 import type { Machine, MachineAvailability } from "../../../../ui/src/lib/machine.ts";
 import {
   classifyMachineFailure,
-  isMachineTransportError,
+  isCalmStatus,
+  isMachineReachable,
   type MachineFailureContext,
   type MachineFailureView,
 } from "../../../../ui/src/lib/machine-status.ts";
@@ -17,14 +18,6 @@ export type SettingsMachinePhase =
   | { kind: "starting"; machineName?: string }
   | { kind: "suspended"; machineName?: string }
   | { kind: "unreachable"; machineName?: string; wakes: boolean };
-
-const CALM_FAILURE_KINDS = new Set([
-  "stopped",
-  "waking",
-  "plan_blocked",
-  "no_capacity",
-  "storage_busy",
-]);
 
 /** Resuelve la fase de máquina para un panel de Configuración a partir del puerto `MaquinasDeAjustes`. */
 export function resolveSettingsMachinePhase(input: {
@@ -117,11 +110,18 @@ export function classifySettingsFailure(
 
 /**
  * True si el error corresponde a una máquina apagada, encendiéndose, pausada o sin conexión
- * y por tanto NO debe renderizarse como error rojo (`<FailureNote>` / `role="alert"`).
+ * y por tanto NO debe renderizarse como error rojo (`role="alert"`).
  */
 export function isCalmMachineFailure(error: unknown, phase: SettingsMachinePhase): boolean {
-  const view = classifySettingsFailure(error, phase);
-  if (view && CALM_FAILURE_KINDS.has(view.kind)) return true;
-  if (isCalmMachinePhase(phase) && isMachineTransportError(error)) return true;
+  const ctx =
+    phase.kind === "ready" || phase.kind === "no_machines"
+      ? {}
+      : {
+          machineName: phase.machineName,
+          state: phase.kind === "unreachable" ? "offline" : phase.kind,
+          wakes: phase.kind === "stopped" || phase.kind === "unreachable" ? phase.wakes : undefined,
+        };
+  if (isCalmStatus(error, ctx)) return true;
+  if (isCalmMachinePhase(phase) && !isMachineReachable(error, ctx)) return true;
   return false;
 }

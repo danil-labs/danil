@@ -9,7 +9,7 @@
  * «La última buena» es de esta tarea, nunca de otra: quien cambia de tarea
  * vacía antes de leer y descarta lo que llegue tarde (`Code.tsx`, `App.tsx`).
  * El fallo lo reporta el panel con el `Failure` que atrapó (`Code.tsx` ·
- * `FailureNote`); aquí solo se decide la lista.
+ * `StatusNote`); aquí solo se decide la lista.
  */
 
 /** Lo que contestó `list_task_trees`. `ok: false` es que no contestó. */

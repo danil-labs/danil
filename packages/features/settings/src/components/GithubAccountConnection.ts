@@ -2,16 +2,23 @@ import { confirm } from "@tauri-apps/plugin-dialog";
 import type { GithubInstallation, GithubInstallations, GithubStatus } from "../../../../platform-client/src/github.ts";
 import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
-import { danilWorkspaceAccount, githubAccountAuthorize, githubAccountDisconnect, githubAccountInstallations, githubAccountStatus, githubAuthorizeOf, githubInstallationsOf, githubStatusOf } from "../queries/engine-github";
+import { githubAccountAuthorize, githubAccountDisconnect, githubAccountInstallations, githubAccountStatus, githubAuthorizeOf, githubInstallationsOf, githubStatusOf } from "../queries/engine-github";
 import { openExternal } from "../queries/engine-open";
-import { capabilities } from "../../../../host/src/platform";
 import { type Failure } from "../../../../ui/src/Failure";
 import { githubAccountCode, githubAccountFailureOf, notHere, silent } from "../../../../ui/src/lib/github-account-failures.ts";
 import { deleteGithubAccountCache, readGithubAccountCache, writeGithubAccountCache } from "../model/github-account-cache.ts";
-import { type GithubAccountMode, type WorkspaceAccountOf, POLL_FOR_MS, POLL_MS } from "./GithubAccountTypes";
+import { type GithubAccountMode, POLL_FOR_MS, POLL_MS } from "./GithubAccountTypes";
 import type GithubAccount from "./GithubAccountView";
 
 type FetchResult<T> = { ok: true; value: T } | { ok: false; error: unknown };
+
+const MISSING_SESSION_CODES = new Set([
+  "not_linked",
+  "workspace_not_linked",
+  "no_session",
+  "unauthorized",
+  "session_not_in_set",
+]);
 
 export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0]) {
   const cached = readGithubAccountCache(props.scope);
@@ -95,21 +102,6 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
   }
 
   async function read(seq?: number): Promise<GithubStatus | null> {
-    if (capabilities().danilAccount) {
-      const of = await danilWorkspaceAccount<WorkspaceAccountOf>({ workspace: props.scope }).catch(() => null);
-      if (disposed || (seq !== undefined && seq !== refreshSeq)) return null;
-      setSession(!!of?.signed_in);
-      if (!of?.signed_in) {
-        deleteGithubAccountCache(props.scope);
-        clearFailure();
-        setStatus(null);
-        setInstalls(null);
-        setReady(true);
-        return null;
-      }
-    } else {
-      setSession(true);
-    }
     try {
       const raw = await githubAccountStatus<unknown>({ scope: props.scope });
       if (disposed || (seq !== undefined && seq !== refreshSeq)) return null;
@@ -118,13 +110,24 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
         setAdoptNotice({ login: notice.login, account_login: notice.account_login });
       }
       const next = githubStatusOf(raw);
+      setSession(true);
       applyStatus(next);
       return next;
     } catch (e) {
       if (disposed || (seq !== undefined && seq !== refreshSeq)) return null;
-      if (notHere(e)) deleteGithubAccountCache(props.scope);
-      setReady(true);
       const c = githubAccountCode(e);
+      if (c && MISSING_SESSION_CODES.has(c)) {
+        deleteGithubAccountCache(props.scope);
+        clearFailure();
+        setSession(false);
+        setStatus(null);
+        setInstalls(null);
+        setReady(true);
+        return null;
+      }
+      if (notHere(e)) deleteGithubAccountCache(props.scope);
+      setSession(true);
+      setReady(true);
       if (c === "license_required" || (c === "github_reauthorize" && connected())) {
         setStatusUnavailable(false);
         setUnavailableDesc(null);

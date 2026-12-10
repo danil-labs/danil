@@ -1,5 +1,6 @@
 import { onCleanup, onMount, Show } from "solid-js";
 import { t } from "../../ui/src/lib/i18n";
+import { startVisibleInterval } from "../../ui/src/lib/sharedClock";
 import { reloadForNewVersion } from "../../ui/src/lib/new-version";
 import { Button } from "../../ui/src/Button";
 import { Toast, ToastPortal } from "../../ui/src/Toast";
@@ -33,16 +34,13 @@ export function UpdateNotice() {
     dismissed = newBuild();
     setNewBuild(null);
   };
-  const visible = () => {
-    if (document.visibilityState === "visible") void check();
-  };
   onMount(() => {
     const unmounted = noticeMounted();
-    const timer = setInterval(() => void check(), CHECK_EVERY);
-    document.addEventListener("visibilitychange", visible);
+    const stopCheck = startVisibleInterval(() => void check(), CHECK_EVERY, {
+      onVisible: () => void check(),
+    });
     onCleanup(() => {
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", visible);
+      stopCheck();
       unmounted();
     });
   });

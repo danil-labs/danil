@@ -11,10 +11,10 @@ test("the legacy billing guard finds absolute URLs and templates in the app and 
   const sources = {
     "apps/desktop/src/relative.ts": 'fetch("/auth/account/business/summary")',
     "apps/desktop/alpha-entry/absolute.ts": 'fetch("https://beta.danil.ai/auth/account/business/status")',
-    "packages/computers/src/template.ts": 'fetch(`${base}/auth/account/business/${id}`)',
-    "packages/computers/src/tail.ts": 'fetch(`${base}/auth/account/business`)',
-    "packages/computers/src/comments.ts": '// fetch("/auth/account/business/summary")\n/* "/auth/account/business/" */',
-    "packages/computers/node_modules/ignored.ts": 'fetch("/auth/account/business/summary")',
+    "packages/platform-client/src/template.ts": 'fetch(`${base}/auth/account/business/${id}`)',
+    "packages/platform-client/src/tail.ts": 'fetch(`${base}/auth/account/business`)',
+    "packages/platform-client/src/comments.ts": '// fetch("/auth/account/business/summary")\n/* "/auth/account/business/" */',
+    "packages/platform-client/node_modules/ignored.ts": 'fetch("/auth/account/business/summary")',
   };
   for (const [name, source] of Object.entries(sources)) {
     mkdirSync(join(root, name, ".."), { recursive: true });

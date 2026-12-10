@@ -3,7 +3,7 @@ import type { Provider } from "./ProvidersModel";
 import type { createProveedores } from "./ProvidersState";
 
 export function createFilaDeProveedor(p: Provider, proveedores: ReturnType<typeof createProveedores>) {
-  const { ocupado, fallas, borradorDe, areas, choosing, abierta, esperas } = proveedores;
+  const { ocupado, fallas, borradorDe, areas, choosing, abierta } = proveedores;
   const estado = () => ocupado()[p.id] ?? null;
   const falla = () => fallas()[p.id];
   const b = () => borradorDe(p.id);
@@ -17,7 +17,6 @@ export function createFilaDeProveedor(p: Provider, proveedores: ReturnType<typeo
   const areasVisibles = () =>
     estado() === "listando" || !mostrarAreas() ? null : misAreas();
   const abiertaAqui = () => abierta()[p.id];
-  const esperaAqui = () => esperas()[p.id];
   // Un control deshabilitado dice por qué lo está. Mientras hay una
   // consulta en curso todos estos botones se bloquean, y sin esto
   // quedan muertos y mudos, que se lee como que la app se rompió.
@@ -33,5 +32,5 @@ export function createFilaDeProveedor(p: Provider, proveedores: ReturnType<typeo
     if (c.selected_areas?.length) return c.selected_areas;
     return c.selected_area ? [c.selected_area] : [];
   };
-  return { esperaAqui, estado, espera, elegidas, b, falla, mostrarAreas, areasVisibles, abiertaAqui };
+  return { estado, espera, elegidas, b, falla, mostrarAreas, areasVisibles, abiertaAqui };
 }

@@ -2,7 +2,8 @@ import { For, Show, createEffect, createSignal } from "solid-js";
 import { memoryDirs, parseMemoryEntry } from "../model/memory.ts";
 import { Button } from "../../../../ui/src/Button";
 import { Dialog, DialogContent, DialogTitle } from "../../../../ui/src/Dialog";
-import { FailureNote, type Failure } from "../../../../ui/src/Failure";
+import { statusFromFailure, type Failure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { manifiesto, t } from "../../../../ui/src/lib/i18n";
 import type { MemoriaScope } from "../../../../ui/src/lib/model";
 import { type MemoriaDeCuenta, memoryHistory, type MemoryVersion, readMemoryFile } from "../queries/memory-account";
@@ -77,7 +78,7 @@ export default function HistorialDeEntrada(props: {
           {t("projects.memory.history_title", { file: props.file ?? "" })}
         </DialogTitle>
         <div class="grid gap-2 pt-3" data-memory-history="">
-          <Show when={fallo()}>{(f) => <FailureNote f={f()} />}</Show>
+          <Show when={fallo()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
           <Show when={versiones()} fallback={<p class="m-0 text-ui text-neutral-500">{t("projects.memory.history_loading")}</p>}>
             {(lista) => (
               <Show

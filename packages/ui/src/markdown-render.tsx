@@ -3,13 +3,23 @@ import {
   createMemo,
   ErrorBoundary,
   Index,
+  Show,
 } from "solid-js";
 import { SolidMarkdown } from "solid-markdown";
+import { notifyChunkFailure, reloadForNewVersion } from "./lib/new-version";
+import { classifyLazyError } from "./lib/status/index";
 import { cn } from "./lib/utils";
+import { StatusNote } from "./StatusNote";
 import { COMPONENTES } from "./markdown-components";
 import { partidorDeBloques } from "./markdown-blocks";
 import { remarkMatematicas } from "./markdown-math";
 import { conTexto, type PintarTexto, preserveSoftBreaks } from "./markdown-text";
+
+const REMARK_PLUGINS = [remarkGfm, remarkMatematicas];
+const REMARK_PLUGINS_NO_MATH = [remarkGfm];
+const REHYPE_PLUGINS = [preserveSoftBreaks];
+const HAS_MATH = /\$|\\\(|\\\[/;
+const HAS_MARKDOWN = /[*_`~#[\]()<>|\\!\n-]|www\.|https?:|^\d+[.)]\s/m;
 
 export function Markdown(props: {
   children: string;
@@ -21,15 +31,26 @@ export function Markdown(props: {
   /** Sin el memo, el texto entero se volvería a partir en cada lectura; el partidor solo lee lo que llegó. */
   const partir = partidorDeBloques();
   const bloques = createMemo(() => partir(props.children));
+  const componentes = createMemo(() => (props.texto ? conTexto(COMPONENTES, props.texto) : COMPONENTES));
 
   return (
     <ErrorBoundary
-      fallback={(err) => {
+      fallback={(err, reset) => {
+        notifyChunkFailure(err);
         console.error("[Markdown] falló al pintar, cae a texto plano:", err);
+        const status = classifyLazyError(err);
         return (
-          <p class="m-0 whitespace-pre-wrap text-[0.9rem] leading-[1.55] text-neutral-900">
-            {props.children}
-          </p>
+          <div class="flex flex-col gap-2">
+            <StatusNote
+              variant="block"
+              status={status}
+              class="py-1 pr-0"
+              actions={{ retry: reset, reload: reloadForNewVersion }}
+            />
+            <p class="m-0 whitespace-pre-wrap text-[0.9rem] leading-[1.55] text-neutral-900">
+              {props.children}
+            </p>
+          </div>
         );
       }}
     >
@@ -44,17 +65,26 @@ export function Markdown(props: {
       >
         <Index each={bloques()}>
           {(b) => (
-            /* `display: contents`: `SolidMarkdown` envuelve en un `<div>`, y
-               uno por bloque impediría colapsar márgenes entre bloques
-               vecinos. Con `contents` ese `div` no genera caja. */
-            <SolidMarkdown
-              class="contents"
-              remarkPlugins={[remarkGfm, remarkMatematicas]}
-              rehypePlugins={[preserveSoftBreaks]}
-              components={props.texto ? conTexto(COMPONENTES, props.texto) : COMPONENTES}
+            <Show
+              when={!props.texto && !HAS_MARKDOWN.test(b())}
+              fallback={
+                /* `display: contents`: `SolidMarkdown` envuelve en un `<div>`, y
+                   uno por bloque impediría colapsar márgenes entre bloques
+                   vecinos. Con `contents` ese `div` no genera caja. */
+                <SolidMarkdown
+                  class="contents"
+                  remarkPlugins={HAS_MATH.test(b()) ? REMARK_PLUGINS : REMARK_PLUGINS_NO_MATH}
+                  rehypePlugins={REHYPE_PLUGINS}
+                  components={componentes()}
+                >
+                  {b()}
+                </SolidMarkdown>
+              }
             >
-              {b()}
-            </SolidMarkdown>
+              <div class="contents">
+                <p class="m-0 mb-3">{b()}</p>
+              </div>
+            </Show>
           )}
         </Index>
       </div>

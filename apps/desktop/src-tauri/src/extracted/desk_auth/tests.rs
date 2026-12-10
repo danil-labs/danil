@@ -1363,6 +1363,14 @@ fn agents_file_path_rejects_mixed_encodings_and_bad_segments() {
 }
 
 #[test]
+fn delete_machine_is_allowed_except_self() {
+    assert!(allowed("DELETE", "/v1/machines/mch_old"));
+    assert!(!allowed("DELETE", "/v1/machines/self"));
+    assert!(!allowed("DELETE", "/v1/machines"));
+    assert!(!allowed("DELETE", "/v1/machines/mch_old/start"));
+}
+
+#[test]
 fn mcp_n1_connections_routes_are_allowed_and_patch_sends_patch_method() {
     assert!(allowed("GET", "/v1/connections"));
     assert!(!allowed("POST", "/v1/connections"));

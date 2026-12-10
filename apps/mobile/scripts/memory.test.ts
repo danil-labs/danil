@@ -8,7 +8,8 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { AccountWorkspace, MemoryFetch } from "@danil/computers";
+import type { AccountWorkspace } from "../../../packages/platform-client/src/api.ts";
+import type { MemoryFetch } from "../../../packages/platform-client/src/memory.ts";
 import { entryFileName, loadMemory, memoryItem, memoryScopes, outcomeOf, sortItems } from "../src/lib/memory.ts";
 
 const WS: AccountWorkspace = {

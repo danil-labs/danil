@@ -7,17 +7,21 @@ import { prosa } from "../../../../ui/src/lib/prose";
 import { cn } from "../../../../ui/src/lib/utils";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
-import { FailureNote } from "../../../../ui/src/Failure";
+import { statusFromFailure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { MARCA_SIN_ELEGIR } from "../../../../ui/src/lib/surfaceMarks";
-import { FilaDeAdjuntos } from "./Attachments";
-import { PlanNotice } from "./PlanNotice";
+import { sharedLazy } from "../../../../ui/src/lib/sharedLazy";
 import VentanaDeContexto from "../components/ContextWindow";
-import ColaDeMensajes from "../components/MessageQueue";
 import SelectorDeModo from "../components/ModePicker";
-import { PanelAlMargen } from "../components/SideQuestion";
 import { ComposerAction } from "../components/composer/ComposerAction";
+
+const FilaDeAdjuntos = sharedLazy(async () => ({ default: (await import("./Attachments")).FilaDeAdjuntos }));
+const PlanNotice = sharedLazy(async () => ({ default: (await import("./PlanNotice")).PlanNotice }));
+const ColaDeMensajes = sharedLazy(() => import("../components/MessageQueue"));
+const PanelAlMargen = sharedLazy(async () => ({ default: (await import("../components/SideQuestion")).PanelAlMargen }));
 import type { createChatAttachments } from "./chat-attachments";
+import type { createChatComposerBuffer } from "./chat-composer-buffer";
 import type { createChatComposerField } from "./chat-composer-field";
 import type { createChatComposerInput } from "./chat-composer-input";
 import type { createChatComposerPrompts } from "./chat-composer-prompts";
@@ -30,18 +34,19 @@ import MessageCircleQuestion from "lucide-solid/icons/message-circle-question-ma
 import Paperclip from "lucide-solid/icons/paperclip";
 import SquareTerminal from "lucide-solid/icons/square-terminal";
 import TriangleAlert from "lucide-solid/icons/triangle-alert";
-import { Show } from "solid-js";
+import { createMemo, Show } from "solid-js";
 import { Input } from "../../../../ui/src/Input";
 
 /** Lo que el bloque usa del cuerpo de Chat. */
 /** Los de adjuntos que se arreglan solos al esperar: la máquina o el servicio todavía no están listos (regla 10). */
 const AVISOS_DE_ADJUNTO = new Set(["machine_updating", "uploads_unavailable"]);
 
-export type ChatComposerDeps = { CampoDeLaCaja: ReturnType<typeof createChatComposerField>["CampoDeLaCaja"]; MenuDeSugerencias: ReturnType<typeof createChatComposerPrompts>["MenuDeSugerencias"]; PermisoDeLaCaja: ReturnType<typeof createChatComposerPrompts>["PermisoDeLaCaja"]; PreguntaDeLaCaja: ReturnType<typeof createChatComposerPrompts>["PreguntaDeLaCaja"]; actual: ReturnType<typeof createChatComposerState>["actual"]; attachmentFailure: ReturnType<typeof createChatComposerState>["attachmentFailure"]; bloqueoDeSuperficie: ReturnType<typeof createChatComposerState>["bloqueoDeSuperficie"]; cambiarModo: ReturnType<typeof createChatComposerState>["cambiarModo"]; campo: HTMLTextAreaElement | undefined; carpetaDeTerminal: ReturnType<typeof createChatTurnState>["carpetaDeTerminal"]; composerBox: HTMLDivElement | undefined; efforts: ReturnType<typeof createChatComposerState>["efforts"]; elegido: ReturnType<typeof createChatComposerState>["elegido"]; elegirArchivos: ReturnType<typeof createChatAttachments>["elegirArchivos"]; entradaActiva: ReturnType<typeof createChatTurnState>["entradaActiva"]; entradaArchivo: HTMLInputElement | undefined; faltaUnanime: ReturnType<typeof createChatComposerState>["faltaUnanime"]; listo: ReturnType<typeof createChatComposerState>["listo"]; mandar: ReturnType<typeof createChatAttachments>["mandar"]; menuOpen: ReturnType<typeof createChatComposerInput>["menuOpen"]; modoAlMargen: ReturnType<typeof createChatTurnState>["modoAlMargen"]; modoTerminal: ReturnType<typeof createChatTurnState>["modoTerminal"]; opciones: ReturnType<typeof createChatComposerState>["opciones"]; preguntaPendiente: ReturnType<typeof createChatTurnState>["preguntaPendiente"]; preguntaPlegada: ReturnType<typeof createChatComposerState>["preguntaPlegada"]; presentation: ReturnType<typeof createChatComposerState>["presentation"]; pulsoDeModo: ReturnType<typeof createChatComposerState>["pulsoDeModo"]; setSoltadoDe: ReturnType<typeof createChatTurnState>["setSoltadoDe"]; cajasVisibles: ReturnType<typeof createChatComposerState>["cajasVisibles"]; cancelarCaja: ReturnType<typeof createChatComposerState>["cancelarCaja"]; ordenesOcultas: ReturnType<typeof createChatComposerState>["ordenesOcultas"]; trigger: ReturnType<typeof createChatComposerState>["trigger"] };
+export type ChatComposerDeps = { CampoDeLaCaja: ReturnType<typeof createChatComposerField>["CampoDeLaCaja"]; MenuDeSugerencias: ReturnType<typeof createChatComposerPrompts>["MenuDeSugerencias"]; PermisoDeLaCaja: ReturnType<typeof createChatComposerPrompts>["PermisoDeLaCaja"]; PreguntaDeLaCaja: ReturnType<typeof createChatComposerPrompts>["PreguntaDeLaCaja"]; actual: ReturnType<typeof createChatComposerState>["actual"]; attachmentFailure: ReturnType<typeof createChatComposerState>["attachmentFailure"]; bloqueoDeSuperficie: ReturnType<typeof createChatComposerState>["bloqueoDeSuperficie"]; cambiarModo: ReturnType<typeof createChatComposerState>["cambiarModo"]; campo: HTMLTextAreaElement | undefined; carpetaDeTerminal: ReturnType<typeof createChatTurnState>["carpetaDeTerminal"]; composerBox: HTMLDivElement | undefined; composerBuffer: ReturnType<typeof createChatComposerBuffer>; efforts: ReturnType<typeof createChatComposerState>["efforts"]; elegido: ReturnType<typeof createChatComposerState>["elegido"]; elegirArchivos: ReturnType<typeof createChatAttachments>["elegirArchivos"]; entradaActiva: ReturnType<typeof createChatTurnState>["entradaActiva"]; entradaArchivo: HTMLInputElement | undefined; faltaUnanime: ReturnType<typeof createChatComposerState>["faltaUnanime"]; listo: ReturnType<typeof createChatComposerState>["listo"]; mandar: ReturnType<typeof createChatAttachments>["mandar"]; menuOpen: ReturnType<typeof createChatComposerInput>["menuOpen"]; modoAlMargen: ReturnType<typeof createChatTurnState>["modoAlMargen"]; modoTerminal: ReturnType<typeof createChatTurnState>["modoTerminal"]; opciones: ReturnType<typeof createChatComposerState>["opciones"]; preguntaPendiente: ReturnType<typeof createChatTurnState>["preguntaPendiente"]; preguntaPlegada: ReturnType<typeof createChatComposerState>["preguntaPlegada"]; presentation: ReturnType<typeof createChatComposerState>["presentation"]; pulsoDeModo: ReturnType<typeof createChatComposerState>["pulsoDeModo"]; setSoltadoDe: ReturnType<typeof createChatTurnState>["setSoltadoDe"]; cajasVisibles: ReturnType<typeof createChatComposerState>["cajasVisibles"]; cancelarCaja: ReturnType<typeof createChatComposerState>["cancelarCaja"]; ordenesOcultas: ReturnType<typeof createChatComposerState>["ordenesOcultas"]; trigger: ReturnType<typeof createChatComposerState>["trigger"] };
 
 /** Movido tal cual de Chat.tsx (el componente `Chat`, tarea 2.6). Lo que usa del cuerpo de Chat llega por `deps`. */
 export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
-  const { CampoDeLaCaja, MenuDeSugerencias, PermisoDeLaCaja, PreguntaDeLaCaja, actual, attachmentFailure, bloqueoDeSuperficie, cambiarModo, carpetaDeTerminal, efforts, elegido, elegirArchivos, entradaActiva, faltaUnanime, listo, mandar, menuOpen, modoAlMargen, modoTerminal, opciones, preguntaPendiente, preguntaPlegada, presentation, pulsoDeModo, setSoltadoDe, cajasVisibles, cancelarCaja, ordenesOcultas, trigger } = deps;
+  const { CampoDeLaCaja, MenuDeSugerencias, PermisoDeLaCaja, PreguntaDeLaCaja, actual, attachmentFailure, bloqueoDeSuperficie, cambiarModo, carpetaDeTerminal, composerBuffer, efforts, elegido, elegirArchivos, entradaActiva, faltaUnanime, listo, mandar, menuOpen, modoAlMargen, modoTerminal, opciones, preguntaPendiente, preguntaPlegada, presentation, pulsoDeModo, setSoltadoDe, cajasVisibles, cancelarCaja, ordenesOcultas, trigger } = deps;
+  const hasMessage = createMemo(() => composerBuffer.hasText() || props.adjuntos.length > 0);
   const BarraDeLaCaja = () => (
         <div class="flex min-w-0 items-center gap-1 px-2">
           {/* Vuelve a abrir el diálogo de archivos de golpe. Contexto y
@@ -168,7 +173,7 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
               </Button>
             </Show>
             <Show when={!modoTerminal() || props.busy}>
-            <ComposerAction busy={props.busy || Boolean(props.handoff && props.stopping)} stopping={props.stopping} hasMessage={Boolean(props.input.trim() || props.adjuntos.length)} canSend={listo() || !!sendInterceptor()} onStop={props.onStop} />
+            <ComposerAction busy={props.busy || Boolean(props.handoff && props.stopping)} stopping={props.stopping} hasMessage={hasMessage()} canSend={listo() || !!sendInterceptor()} onStop={props.onStop} />
             </Show>
           </div>
         </div>
@@ -179,7 +184,7 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
       ref={deps.composerBox}
       data-composer=""
       class={cn(
-        "relative flex max-h-full min-h-0 w-full flex-col overflow-hidden",
+        "relative flex max-h-full min-h-0 w-full flex-col overflow-hidden [contain:layout_style] [will-change:transform]",
         "max-w-[860px]",
         !props.permission && preguntaPendiente() && !preguntaPlegada() && "h-full",
       )}
@@ -190,7 +195,9 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
 
       {/* Pegada a la caja y encima: lo que va a salir después está donde se
           escribió, no en una columna aparte. */}
-      <ColaDeMensajes {...props.cola} handoffItemId={props.handoff?.queueItemId} blocked={Boolean(props.cola.blocked || props.busy || props.stopping || props.handoff)} canInterrupt={props.cola.canInterrupt ?? Boolean(props.busy || props.stopping)} compact={presentation().compactQueue} onOpenTask={props.onOpenTask} />
+      <Show when={props.cola.items.length > 0 || (props.cola.pending?.length ?? 0) > 0}>
+        <ColaDeMensajes {...props.cola} handoffItemId={props.handoff?.queueItemId} blocked={Boolean(props.cola.blocked || props.busy || props.stopping || props.handoff)} canInterrupt={props.cola.canInterrupt ?? Boolean(props.busy || props.stopping)} compact={presentation().compactQueue} onOpenTask={props.onOpenTask} />
+      </Show>
       {props.outbox}
 
       {/* Las dos interrupciones viven en el mismo sitio, pero no pesan igual.
@@ -240,12 +247,12 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
         <Show when={!preguntaPendiente() || props.permission}>
 
         <Show when={attachmentFailure()}>
-          {(failure) => <FailureNote f={failure()} tone={AVISOS_DE_ADJUNTO.has(failure().detail) ? "notice" : "error"} />}
+          {(failure) => <StatusNote status={statusFromFailure(failure(), AVISOS_DE_ADJUNTO.has(failure().detail) ? "notice" : "error")} />}
         </Show>
 
         {/* El disco de la máquina, donde van los demás avisos de la máquina: no tapa ningún control. */}
         <Show when={props.diskNote}>
-          {(note) => <div data-storage-note={note().level}><FailureNote f={{ what: note().text, detail: "" }} tone={note().tone} /></div>}
+          {(note) => <div data-storage-note={note().level}><StatusNote status={statusFromFailure({ what: note().text, detail: "" }, note().tone)} /></div>}
         </Show>
 
         {/* Aquí solo van los archivos, no el material: el material vive en
@@ -256,16 +263,18 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
         {/* Una fila y no varias: si envuelve, la bandeja crece hasta tapar
             el campo de texto. La caja del pegado ya está aquí, cuadrada,
             antes de que el archivo tenga ruta. */}
-        <FilaDeAdjuntos
-          rels={props.adjuntos}
-          ocultas={ordenesOcultas()}
-          cajas={cajasVisibles(props.adjuntos.length)}
-          miniatura={props.onMiniatura}
-          preview={props.onPreview}
-          renderPdf={props.renderPdf}
-          onQuitar={(p) => props.onAdjuntos(props.adjuntos.filter((x) => x !== p))}
-          onCancelar={cancelarCaja}
-        />
+        <Show when={props.adjuntos.length > 0 || cajasVisibles(props.adjuntos.length).length > 0}>
+          <FilaDeAdjuntos
+            rels={props.adjuntos}
+            ocultas={ordenesOcultas()}
+            cajas={cajasVisibles(props.adjuntos.length)}
+            miniatura={props.onMiniatura}
+            preview={props.onPreview}
+            renderPdf={props.renderPdf}
+            onQuitar={(p) => props.onAdjuntos(props.adjuntos.filter((x) => x !== p))}
+            onCancelar={cancelarCaja}
+          />
+        </Show>
 
         <Show when={modoAlMargen() && props.sideCommand}>
           {(comando) => (

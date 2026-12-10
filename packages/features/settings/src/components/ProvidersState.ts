@@ -1,6 +1,6 @@
 import { createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
 import { checkEnvironment } from "../queries/engine-environment";
-import { cancelBrowserLogin, checkGitHost, connectGitHost, disconnectGitHost, finishBrowserLogin, gitHostAreas, gitHostAvailableAreas, installGh, selectGitHostArea, startBrowserLogin } from "../queries/engine-git";
+import { checkGitHost, connectGitHost, disconnectGitHost, gitHostAreas, gitHostAvailableAreas, installGh, selectGitHostArea } from "../queries/engine-git";
 import { openExternal } from "../queries/engine-open";
 import { listWorkspaces } from "../queries/engine-workspaces";
 import { capabilities, isNoMachines, machineAvailability } from "../../../../host/src/platform.ts";
@@ -10,7 +10,7 @@ import type { MaquinasDeAjustes } from "../model/machines-port";
 import { isCalmMachineFailure } from "../model/settings-machine-state";
 import { ensureMachineReady, onMachineReady, useSettingsMachinePhase } from "../queries/machine-ready";
 import type { GithubAccountState } from "./GithubAccount";
-import { type Provider, type Estado, type Borrador, type Wait, type Area, type ProyectoRemoto, SIN_BORRADOR } from "./ProvidersModel";
+import { type Provider, type Estado, type Borrador, type Area, type ProyectoRemoto, SIN_BORRADOR } from "./ProvidersModel";
 
 export function createProveedores(workspace?: () => string | null | undefined, maquinas?: () => MaquinasDeAjustes | undefined) {
   const machinePhase = useSettingsMachinePhase(() => maquinas?.());
@@ -48,7 +48,7 @@ export function createProveedores(workspace?: () => string | null | undefined, m
   onCleanup(() => {
     disposed = true;
     for (const [id, state] of Object.entries(ocupado())) {
-      if (state === "esperando" || state === "instalando") void cancelarNavegador(id);
+      if (state === "instalando") void cancelarAcceso(id);
     }
   });
   const [cli, setCli] = createSignal<{ available: boolean; version: string | null; managed_supported: boolean; installable: boolean } | null>(null);
@@ -120,7 +120,6 @@ export function createProveedores(workspace?: () => string | null | undefined, m
   const [fallas, setFallas] = createSignal<Record<string, Failure | null>>({});
   const [comprobado, setComprobado] = createSignal<Record<string, boolean>>({});
   const [borradores, setBorradores] = createSignal<Record<string, Borrador>>({});
-  const [esperas, setEsperas] = createSignal<Record<string, Wait | null>>({});
   /**
    * A dónde manda el proveedor para terminar de darle acceso, mientras dura
    * esa espera. No es un error que se le enseña a alguien para que lo
@@ -208,46 +207,6 @@ export function createProveedores(workspace?: () => string | null | undefined, m
     }
   }
 
-  /**
-   * Conectar sin pegar nada: la persona aprueba en su navegador, con la sesión
-   * que ya tiene ahí. Lo que vuelve se guarda por el mismo camino que un token
-   * pegado — al llavero, y de ahí no sale.
-   */
-  async function conectarEnNavegador(p: Provider) {
-    setOcupado((o) => ({ ...o, [p.id]: "esperando" }));
-    setFallas((f) => ({ ...f, [p.id]: null }));
-    try {
-      await ensureMachineReady(maquinas?.());
-      const e = await startBrowserLogin<Wait>({ id: p.id, scope: await resolveScope() });
-      if (disposed) { await cancelarNavegador(p.id); return; }
-      setEsperas((x) => ({ ...x, [p.id]: e }));
-      // El navegador de la persona ya tiene su sesión; el webview no.
-      openExternal({ target: e.url }).catch(() => {});
-      // Esta espera dura lo que la persona tarde en aprobar. Mientras, la
-      // pantalla enseña el código y el botón de cancelar, que corta de verdad.
-      const fresco = await finishBrowserLogin<Provider>({ id: p.id, scope: await resolveScope() });
-      if (disposed) return;
-      setComprobado((c) => ({ ...c, [p.id]: true }));
-      reemplazar(fresco);
-      setEsperas((current) => ({ ...current, [p.id]: null }));
-      setChoosing((current) => ({ ...current, [p.id]: true }));
-      if (fresco.setup_url) {
-        await configurarAcceso(fresco);
-        return;
-      }
-      if (disposed) return;
-      // Conectar termina enseñando lo que se aprobó, no un estado: lo que la
-      // persona acaba de elegir en el navegador —una organización entera o
-      // tres repositorios— es la única prueba de que la conexión quedó bien.
-      await verAreas(p.id);
-    } catch (e) {
-      setFallas((f) => ({ ...f, [p.id]: asFailure(e) }));
-    } finally {
-      setEsperas((x) => ({ ...x, [p.id]: null }));
-      setOcupado((o) => ({ ...o, [p.id]: null }));
-    }
-  }
-
   async function configurarAcceso(p: Provider) {
     if (!p.setup_url || disposed) return;
     setOcupado((o) => ({ ...o, [p.id]: "instalando" }));
@@ -273,11 +232,10 @@ export function createProveedores(workspace?: () => string | null | undefined, m
     if (actualizado) setMontajes((x) => ({ ...x, [id]: null }));
   }
 
-  async function cancelarNavegador(id: string) {
+  async function cancelarAcceso(id: string) {
     const setup = montajes()[id];
     setMontajes((x) => ({ ...x, [id]: null }));
     setChoosing((x) => ({ ...x, [id]: false }));
-    cancelBrowserLogin({ id, scope: await resolveScope() }).catch(() => {});
     if (setup && !disposed) await verAreas(id);
   }
 
@@ -341,9 +299,8 @@ export function createProveedores(workspace?: () => string | null | undefined, m
   return {
     setCargando, setLista, resolveScope, setFallo, lista, montajes, actualizarAcceso, ocupado, setRepos, verAreas,
     comprobado, setComprobado, comprobar, abierta, setAbierta, repos, setOcupado, setFallas, setTrayendo,
-    setTraidos, cargando, fallo, fallas, borradorDe, areas, choosing, esperas, githubAccount,
-    conectarEnNavegador, scopeId,
-    setGithubAccount, desconectar, setChoosing, configurarAcceso, cancelarNavegador, conectar,
+    setTraidos, cargando, fallo, fallas, borradorDe, areas, choosing, githubAccount, scopeId,
+    setGithubAccount, desconectar, setChoosing, configurarAcceso, cancelarAcceso, conectar,
     setBorradores, seleccionar, trayendo, traidos, cliFailure, cli, loadingCli, installingCli, installCli,
   };
 }

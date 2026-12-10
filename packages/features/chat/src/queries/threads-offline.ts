@@ -39,19 +39,27 @@ export function createOfflineThreads(deps: Pick<CoreDeps, "scope" | "route" | "i
   const machineOf = (id: string) => machineHeader(deps.route(id));
   void copies.ready();
 
-  const tick = () => {
-    for (const machine of outbox.machines()) if (deps.machineOn?.(machine) !== false) void outbox.pump(machine);
+  const tick = (force = false) => {
+    for (const machine of outbox.machines()) if (deps.machineOn?.(machine) !== false) void outbox.pump(machine, force);
     for (const view of views) view.revisit();
   };
-  const timer = deps.tick === null ? null : setInterval(tick, deps.tick ?? TICK);
+  const timer = deps.tick === null ? null : setInterval(() => tick(), deps.tick ?? TICK);
   (timer as { unref?: () => void } | null)?.unref?.();
-  const online = () => tick();
+  const online = () => tick(true);
   const page = typeof window === "undefined" ? null : window;
   page?.addEventListener("online", online);
   if (deps.machineOn && getOwner()) {
+    const lastOn = new Map<string, boolean | undefined>();
     createEffect(() => {
-      const on = outbox.machines().filter((machine) => deps.machineOn?.(machine) === true);
-      untrack(() => { for (const machine of on) void outbox.pump(machine); });
+      const current = outbox.machines();
+      const woke: string[] = [];
+      for (const machine of current) {
+        const on = deps.machineOn?.(machine);
+        if (on === true && lastOn.has(machine) && lastOn.get(machine) !== true) woke.push(machine);
+        lastOn.set(machine, on);
+      }
+      for (const machine of [...lastOn.keys()]) if (!current.includes(machine)) lastOn.delete(machine);
+      untrack(() => { for (const machine of woke) void outbox.pump(machine, true); });
     });
   }
 
@@ -179,9 +187,10 @@ export function createOfflineThreads(deps: Pick<CoreDeps, "scope" | "route" | "i
       outboxEnqueue: (entry: Omit<NewOutboxEntry, "context" | "workspace">) => {
         const workspace = deps.scope.workspace();
         if (!workspace) return null;
+        const had = outbox.has(entry.task);
         const row = outbox.enqueue({ ...entry, context, workspace });
         // Lo escrito tras otros pendientes con la máquina ya de vuelta sale en su turno, sin esperar el reloj.
-        if (deps.machineOn?.(entry.machine) === true) void outbox.pump(entry.machine);
+        if (had && deps.machineOn?.(entry.machine) === true) void outbox.pump(entry.machine);
         return row;
       },
       dispose: () => {

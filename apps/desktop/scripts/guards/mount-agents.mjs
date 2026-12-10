@@ -371,6 +371,8 @@ const threadApp = await bootByFolder("listo", "agent-threads", {
           from_task: { folder: "p", task: "topic-work", title: "Topic task", provider: "codex" } },
         { role: "system", id: "topic-launch-2", text: "", meta: "task_launched",
           from_task: { folder: "p", task: "topic-work-2", title: "Second topic task", provider: "codex" } },
+        { role: "system", id: "topic-launch-peer", text: "", meta: "task_launched",
+          from_task: { folder: "p", task: "root-peer", title: "Root peer", provider: "codex" } },
       ] : [] };
   },
 });
@@ -442,6 +444,12 @@ const createdHeadings = [...threadDoc.querySelectorAll("h3")].filter(heading => 
 assert.equal(createdHeadings.length, 1, "un grupo de tareas creadas lleva un solo rótulo");
 assert.ok(createdHeadings[0].compareDocumentPosition(threadDoc.querySelector('[data-delegated-launch="topic-work"]')) & threadApp.w.Node.DOCUMENT_POSITION_FOLLOWING,
   "el rótulo antecede a la primera tarea creada");
+const peerLaunch = threadDoc.querySelector('[data-delegated-launch="root-peer"]');
+assert.equal(peerLaunch?.dataset.launchKind, "session", "una sesión par se marca como sesión y no como subtarea");
+assert.equal(peerLaunch?.querySelector('[data-sesion="peer-child"]'), null, "la tarjeta de una sesión par no anida sus propias subtareas bajo el creador");
+assert.equal(peerLaunch?.textContent?.includes("subtarea"), false, "la tarjeta de una sesión par no muestra contador de subtareas bajo el creador");
+const createdSessionHeadings = [...threadDoc.querySelectorAll("h3")].filter(heading => heading.textContent === "Sesiones creadas");
+assert.equal(createdSessionHeadings.length, 1, "las sesiones par llevan su propio rótulo «Sesiones creadas»");
 const delegatedToolbar = threadDoc.querySelector('[data-delegated-trigger="toolbar"]');
 assert.ok(delegatedToolbar, "la barra derecha permite consultar subtareas de una conversación existente");
 // En la tarjeta del riel el estado va en su cuadro de 22×20, a la derecha del título, y la cara a la izquierda.
@@ -488,6 +496,13 @@ assert.equal(threadLoads.at(-1), "topic-work", "la tarjeta abre la tarea de su c
 threadDoc.querySelector('[data-task-coordinator]').click();
 await sleep(200);
 assert.equal(threadLoads.at(-1), "topic", "la tarea delegada regresa al coordinador");
+threadDoc.querySelector('[data-delegated-launch="root-peer"] [data-sesion="root-peer"]').click();
+await sleep(200);
+assert.equal(threadLoads.at(-1), "root-peer", "hacer clic en una sesión par navega directo a esa sesión");
+assert.equal(threadDoc.querySelector('[data-subtask-thread="root-peer"]'), null, "una sesión par no se abre en el panel lateral de subtareas");
+assert.equal(threadDoc.querySelector('[data-task-coordinator]'), null, "una sesión par no muestra banner de volver al coordinador");
+sidebarTask("topic").click();
+await sleep(200);
 assert.equal(threadDoc.querySelector("textarea"), null, "el tema anterior no abre turnos nuevos");
 await talkFromFolder(threadApp, "p", "Holmes");
 assert.equal(threadDoc.querySelector('[role="dialog"]'), null, "una conversación nueva abre el borrador del agente");

@@ -3,7 +3,8 @@ import { knCloudState, knCloudStart } from "../queries";
 import { machineOf } from "../../../../host/src/machine";
 import { listen } from "../../../../host/src/serviceEvents.ts";
 import { Button } from "../../../../ui/src/Button";
-import { FailureNote, asFailure, type Failure } from "../../../../ui/src/Failure";
+import { statusFromFailure, asFailure, type Failure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { t } from "../../../../ui/src/lib/i18n";
 import { peso } from "../../../../ui/src/lib/format";
 import { avisarDeLosArboles } from "../queries/refresh";
@@ -100,13 +101,13 @@ export default function KnCloud(props: { project: string; session: string }) {
               </div>
             </Match>
             <Match when={d().state === "error" ? d().failure : null}>
-              {(f) => <div class="px-3 pt-2"><FailureNote f={f()} /></div>}
+              {(f) => <div class="px-3 pt-2"><StatusNote status={statusFromFailure(f())} /></div>}
             </Match>
           </Switch>
         )}
       </Show>
       <Show when={fallo()}>
-        {(f) => <div class="px-3 pt-2"><FailureNote f={f()} /></div>}
+        {(f) => <div class="px-3 pt-2"><StatusNote status={statusFromFailure(f())} /></div>}
       </Show>
     </>
   );

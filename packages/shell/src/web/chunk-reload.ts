@@ -26,12 +26,13 @@
  * Web only: the entry (`apps/desktop/src/web/bootstrap.ts`) installs it before its first chunk.
  * Desk serves its chunks from disk and does not load this module.
  */
-import { isChunkLoadError, reloadHeld, saveBeforeReload } from "../../../ui/src/lib/new-version.ts";
+import { readCompatStorage, removeCompatStorage, writeCompatStorage } from "../../../ui/src/lib/legacyCompat.ts";
+import { isChunkLoadError, registerChunkReloadHook, reloadHeld, saveBeforeReload } from "../../../ui/src/lib/new-version.ts";
 
 export { isChunkLoadError };
 
-/** Kept from the former `stale-reload.ts`: a tab open across this deploy still counts its reload. */
-export const CHUNK_RELOAD_KEY = "terminus.web.reloaded-at";
+/** Marca por pestaña para limitar la recarga automática de chunks tras un despliegue (lectura dual 90 d). */
+export const CHUNK_RELOAD_KEY = "danil.web.reloaded-at";
 /** A failure this soon after the automatic reload is the same outage: the page shows its error. */
 export const CHUNK_RELOAD_WINDOW_MS = 60_000;
 /** After the boot, how long whoever asked for the chunk has to put its work back before the page reloads. */
@@ -80,11 +81,11 @@ export function chunkReloadGuard(page: Page) {
     try {
       const store = page.store();
       const now = page.now();
-      if (spent(store.getItem(CHUNK_RELOAD_KEY), now, page.build)) {
+      if (spent(readCompatStorage(store, CHUNK_RELOAD_KEY), now, page.build)) {
         declined = true;
         return false;
       }
-      store.setItem(CHUNK_RELOAD_KEY, `${now} ${page.build}${suffix}`);
+      writeCompatStorage(store, CHUNK_RELOAD_KEY, `${now} ${page.build}${suffix}`);
       return true;
     } catch {
       // Without a marker nothing would stop a loop: the page shows its error instead.
@@ -131,9 +132,9 @@ export function chunkReloadGuard(page: Page) {
       stale = onStale;
       try {
         const store = page.store();
-        const marker = store.getItem(CHUNK_RELOAD_KEY);
+        const marker = readCompatStorage(store, CHUNK_RELOAD_KEY);
         // The same deploy loaded again after reloading by itself once the app was up: it does not do it again.
-        if (marker !== null && !(marker.endsWith(AFTER_BOOT) && markedBuild(marker) === page.build)) store.removeItem(CHUNK_RELOAD_KEY);
+        if (marker !== null && !(marker.endsWith(AFTER_BOOT) && markedBuild(marker) === page.build)) removeCompatStorage(store, CHUNK_RELOAD_KEY);
       } catch {
         // Without storage there is no marker to clear.
       }
@@ -160,6 +161,12 @@ export function watchChunkErrors(page: Window, entry: string) {
     save: saveBeforeReload,
   });
   current = guard;
+  registerChunkReloadHook({
+    notifyFailed: (error) => {
+      guard.chunkFailed(error);
+    },
+    reloading: () => guard.reloading(),
+  });
   page.addEventListener("vite:preloadError", event => {
     if (guard.chunkFailed((event as Event & { payload?: unknown }).payload)) event.preventDefault();
   });

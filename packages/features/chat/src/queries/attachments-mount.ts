@@ -1,11 +1,13 @@
 
 import { t } from "../../../../ui/src/lib/i18n";
+import { startVisibleInterval } from "../../../../ui/src/lib/sharedClock.ts";
 import { type Frase } from "../../../../ui/src/lib/prose.ts";
 import { type SenderTask } from "../../../../ui/src/lib/recipients.ts";
 import { deliver } from "../../../../host/src/serviceEvents.ts";
 import { isNoMachines, machineAvailability } from "../../../../host/src/platform.ts";
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { claveDe, prosaDe } from "../../../../ui/src/Failure";
+import { doneOutcome } from "../model/failures.ts";
 import { type Session } from "../model/transcript.ts";
 import { TRANSPORTE } from "./sleepSession.ts";
 import { batch, createEffect, on, onCleanup, onMount, type Accessor, type Setter } from "solid-js";
@@ -93,8 +95,7 @@ export function createAttachmentsMount(deps: AttachmentsMountDeps) {
       });
     };
     vitales();
-    const latido = setInterval(vitales, 300_000);
-    onCleanup(() => clearInterval(latido));
+    onCleanup(startVisibleInterval(vitales, 300_000));
 
     // Sin respuesta (una máquina apagada sin copia, en la web) se queda la lista de antes.
     void composer.refreshProviders();
@@ -244,13 +245,13 @@ export function createAttachmentsMount(deps: AttachmentsMountDeps) {
     ),
   );
 
-  async function settleTurn(session: string, ok?: boolean | null, unsaved = false) {
+  async function settleTurn(session: string, ok?: boolean | null, unsaved = false, statusClass?: string | null) {
     const generation = workspaceContext.generation();
     const revision = advanceTurn(session);
-    finishedTurns.set(session, ok);
+    finishedTurns.set(session, { ok, statusClass });
     batch(() => {
       setSettlingTurns((ids) => [...new Set([...ids, session])]);
-      marcarQuieta(session, ok === false || unsaved ? "failed" : "done");
+      marcarQuieta(session, unsaved ? "failed" : doneOutcome(ok, statusClass));
       threads.finishSteps(session);
       // Igual que en el `done`: el turno se acabó, y con él la espera de sus
       // hijas. Este camino es el del turno que cerró sin que su evento llegara.
@@ -287,6 +288,6 @@ export function createAttachmentsMount(deps: AttachmentsMountDeps) {
   }
 
   // Lo que reconstruye el turno en curso de una tarea que pasa a verse: lo filtrado y lo que lo acompaña.
-  const applyPushed = createBatchDelivery({ resync: releerUna, replay: threads.replay, deliver });
+  const applyPushed = createBatchDelivery({ resync: releerUna, replay: threads.replay, deliver: (events) => batch(() => deliver(events)) });
   return { applyPushed, settleTurn };
 }

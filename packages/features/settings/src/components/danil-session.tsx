@@ -3,21 +3,14 @@
  * el alta: leer, escuchar `danil-connect`, entrar y cerrar sesión.
  */
 import "../../../../ui/src/locales/danilPhrases";
-import { createSignal, For, onCleanup, onMount } from "solid-js";
-import { t } from "../../../../ui/src/lib/i18n";
-import { danilAccountRefresh } from "../queries/engine-github";
+import { createSignal, onCleanup, onMount } from "solid-js";
 import { openExternal } from "../queries/engine-open";
 import { listen } from "../../../../host/src/serviceEvents.ts";
-import { Button } from "../../../../ui/src/Button";
 import {
-  type DanilConnectOption,
   type DanilConnectStatus,
   failureCode,
-  ONE_CLICK_SIGN_IN,
   readDanilAccount,
-  readDanilOptions,
   signInWithBrowser,
-  signInWithWorkspace,
   signOut,
 } from "../queries/danil-account";
 import { LICENSE_REQUIRED } from "../queries/license-access";
@@ -31,10 +24,8 @@ export type DanilView =
   | { t: "failed" }
   | { t: "ready"; status: DanilConnectStatus };
 
-/** `oneClick: false` no pide los correos conocidos: para quien solo muestra el estado. */
-export function createDanilSession({ oneClick = ONE_CLICK_SIGN_IN } = {}) {
+export function createDanilSession() {
   const [view, setView] = createSignal<DanilView>({ t: "loading" });
-  const [options, setOptions] = createSignal<DanilConnectOption[]>([]);
   const [name, setName] = createSignal("");
   const [busy, setBusy] = createSignal(false);
   /** El código del último fallo al pedir algo; se traduce al pintarlo. */
@@ -53,7 +44,6 @@ export function createDanilSession({ oneClick = ONE_CLICK_SIGN_IN } = {}) {
         setView({ t: "failed" });
         setProblem("failed");
       });
-    if (oneClick && ONE_CLICK_SIGN_IN) void readDanilOptions().then(setOptions);
     const changes = listen<DanilConnectStatus>("danil-connect", (e) => show(e.payload));
     onCleanup(() => void changes.then((off) => off()));
   });
@@ -80,7 +70,6 @@ export function createDanilSession({ oneClick = ONE_CLICK_SIGN_IN } = {}) {
   return {
     view,
     status,
-    options,
     name,
     setName,
     busy,
@@ -91,11 +80,10 @@ export function createDanilSession({ oneClick = ONE_CLICK_SIGN_IN } = {}) {
     },
     license: () => code() === LICENSE_REQUIRED,
     withBrowser: () => run(() => signInWithBrowser(name())),
-    withWorkspace: (o: DanilConnectOption) => run(() => signInWithWorkspace(name(), o.workspace)),
     signOut: () => run(signOut),
-    /** Tras activar la licencia: con sesión se vuelve a preguntar a Danil; sin ella, se entra de nuevo. */
+    /** Tras activar la licencia: con sesión se vuelve a leer el estado; sin ella, se entra de nuevo. */
     retry: () =>
-      status()?.state === "connected" ? run(() => danilAccountRefresh<DanilConnectStatus>({})) : run(() => signInWithBrowser(name())),
+      status()?.state === "connected" ? run(readDanilAccount) : run(() => signInWithBrowser(name())),
     reopen: () => {
       const url = status()?.verification_uri_complete;
       if (url) void openExternal({ target: url }).catch(() => {});
@@ -104,34 +92,3 @@ export function createDanilSession({ oneClick = ONE_CLICK_SIGN_IN } = {}) {
 }
 
 export type DanilSession = ReturnType<typeof createDanilSession>;
-
-/** Las maneras de entrar: un botón por correo conocido (si está encendido) y el navegador. */
-/** `onStart`: justo antes de pedir la entrada, con cualquiera de las maneras. */
-export function DanilSignInChoices(props: { session: DanilSession; onStart?: () => void }) {
-  const s = props.session;
-  return (
-    <div class="flex flex-wrap items-center gap-2">
-      <For each={s.options()}>
-        {(o) => (
-          <Button size="sm" disabled={s.busy()} onClick={() => {
-            props.onStart?.();
-            void s.withWorkspace(o);
-          }}>
-            {t("danil.account.continue_as", { email: o.email })}
-          </Button>
-        )}
-      </For>
-      <Button
-        size="sm"
-        variant={s.options().length ? "secondary" : "primary"}
-        disabled={s.busy()}
-        onClick={() => {
-          props.onStart?.();
-          void s.withBrowser();
-        }}
-      >
-        {s.options().length ? t("danil.account.sign_in_other") : t("danil.account.sign_in")}
-      </Button>
-    </div>
-  );
-}

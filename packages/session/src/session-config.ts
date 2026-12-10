@@ -25,7 +25,7 @@ export function webSessionDeployment(env: Record<string, string | undefined>): W
 
 /**
  * Only exact secure relay origins can receive a one-use ticket (machine-session.v1, Apertura §2).
- * Without `RELAY_ORIGIN` the web uses the same list as Desk (`@danil/computers`); a build may
+ * Without `RELAY_ORIGIN` the web uses the same list as Desk (`platform-client/src/machines-config.ts`); a build may
  * set one or several comma-separated origins. Wildcards, paths and credentials fail the build.
  */
 export function webRelayOrigins(raw: string | undefined): string[] {
@@ -51,4 +51,24 @@ export function webRelayOrigins(raw: string | undefined): string[] {
  */
 export function webConnectSources(edgeOrigin: string, relayOrigins: readonly string[]): string {
   return [...new Set([edgeOrigin, ...relayOrigins, TASK_UPLOADS_ORIGIN])].join(" ");
+}
+
+/**
+ * HTTPS origins to warm early via `<link rel="preconnect">`: the edge origin and each
+ * relay origin (`wss://` mapped to `https://`), strictly validated and deduplicated.
+ */
+export function webPreconnectOrigins(edgeOrigin: string, relayOrigins: readonly string[]): string[] {
+  const edgeUrl = new URL(edgeOrigin);
+  if (edgeUrl.protocol !== "https:" || edgeUrl.username || edgeUrl.password || edgeUrl.pathname !== "/" || edgeUrl.search || edgeUrl.hash) {
+    throw new Error("Invalid edge origin for preconnect");
+  }
+  const origins = new Set<string>([edgeUrl.origin]);
+  for (const raw of relayOrigins) {
+    const url = new URL(raw);
+    if ((url.protocol !== "wss:" && url.protocol !== "https:") || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
+      throw new Error("Invalid relay origin for preconnect");
+    }
+    origins.add(url.protocol === "wss:" ? `https://${url.host}` : url.origin);
+  }
+  return [...origins];
 }

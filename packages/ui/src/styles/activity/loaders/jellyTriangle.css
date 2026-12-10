@@ -45,43 +45,40 @@ SOFTWARE.
   width: var(--uib-size);
 }
 
-.activity-loader-jellyTriangle .svg {
-  filter: url('#uib-jelly-triangle-ooze');
-  overflow: visible;
-}
-
 .activity-loader-jellyTriangle .dot,
 .activity-loader-jellyTriangle .traveler {
+  position: absolute;
   display: block;
-  transition: fill 0.3s ease;
+  width: var(--uib-dot-size);
+  height: var(--uib-dot-size);
+  border-radius: 50%;
+  background-color: var(--uib-color);
+  transition: background-color 0.3s ease;
   transform-origin: center;
-  transform-box: fill-box;
-  fill: var(--uib-color);
-  r: calc(var(--uib-dot-size) / 2);
   will-change: transform;
 }
 
 .activity-loader-jellyTriangle .dot:nth-child(1) {
-  cy: calc(var(--uib-dot-size) / 2);
-  cx: 50%;
+  top: 0;
+  left: calc(50% - var(--uib-dot-size) / 2);
   animation: activity-jellyTriangle-grow var(--uib-speed) ease infinite;
 }
 
 .activity-loader-jellyTriangle .dot:nth-child(2) {
-  cy: calc(var(--uib-size) - var(--uib-dot-size) / 2);
-  cx: calc(var(--uib-size) - var(--uib-dot-size) / 2);
+  bottom: 0;
+  right: 0;
   animation: activity-jellyTriangle-grow var(--uib-speed) ease calc(var(--uib-speed) * -0.666) infinite;
 }
 
 .activity-loader-jellyTriangle .dot:nth-child(3) {
-  cy: calc(var(--uib-size) - var(--uib-dot-size) / 2);
-  cx: calc(var(--uib-dot-size) / 2);
+  bottom: 0;
+  left: 0;
   animation: activity-jellyTriangle-grow var(--uib-speed) ease calc(var(--uib-speed) * -0.333) infinite;
 }
 
 .activity-loader-jellyTriangle .traveler {
-  cy: calc(var(--uib-dot-size) / 2);
-  cx: 50%;
+  top: 0;
+  left: calc(50% - var(--uib-dot-size) / 2);
   animation: activity-jellyTriangle-triangulate var(--uib-speed) ease infinite;
 }
 

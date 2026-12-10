@@ -1,5 +1,5 @@
 import { ALPHA_DEMO, demoDenied } from "./alpha-mode";
-import type { Answer, Computer } from "@danil/computers";
+import type { Answer, Computer } from "../../../../packages/platform-client/src/api.ts";
 import { placeWorkspaces, type EdgeWorkspace } from "./edge-workspaces";
 import { type EngineEvent, type WorkspaceAttention, mergeAttention } from "@danil/protocol";
 import { store } from "./store";
@@ -85,7 +85,7 @@ export function useMachinesMaybe() {
   return useContext(Context);
 }
 
-const LAST = "terminus.machine.last";
+const LAST = "danil.machine.last";
 
 function sayFailure(key: string, vars?: Record<string, string | number>) {
   return t(key as Parameters<typeof t>[0], vars);

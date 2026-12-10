@@ -2,7 +2,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { deleteTask, finishTask, archiveTask, type Task } from "./engine";
 import { HostError, type Host } from "./hosts";
 import { lang, t } from "./i18n";
-import { machineFailureView } from "@danil/design";
+import { formatStatusPhrase, statusOf } from "@danil/design";
+import { readCompatAsyncStorage, writeCompatAsyncStorage } from "../../../../packages/ui/src/lib/legacyCompat.ts";
 
 /**
  * Cola de acciones de tarea: archivar, finalizar y borrar.
@@ -39,7 +40,12 @@ export type QueueState = {
   error: string | null;
 };
 
-const STORAGE_KEY = "terminus.taskQueue";
+const STORAGE_KEY = "danil.taskQueue";
+const compatAsyncStore = {
+  get: (key: string) => AsyncStorage.getItem(key),
+  set: (key: string, value: string) => AsyncStorage.setItem(key, value),
+  remove: (key: string) => AsyncStorage.removeItem(key),
+};
 /** Una acción que la máquina rechaza por regla no se reintenta. */
 const MAX_ATTEMPTS = 2;
 
@@ -69,7 +75,7 @@ function notify() {
 
 async function save() {
   try {
-    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+    await writeCompatAsyncStorage(compatAsyncStore, STORAGE_KEY, JSON.stringify(entries));
   } catch {
     // Sin disco la fila sigue en memoria: se pierde al cerrar, no bloquea.
   }
@@ -80,7 +86,7 @@ export async function hydrate() {
   if (hydrated) return;
   hydrated = true;
   try {
-    const raw = await AsyncStorage.getItem(STORAGE_KEY);
+    const raw = await readCompatAsyncStorage(compatAsyncStore, STORAGE_KEY);
     if (raw) entries = (JSON.parse(raw) as QueueEntry[]).filter((e) => e && e.key);
   } catch {
     entries = [];
@@ -136,9 +142,9 @@ export function enqueue(host: Host, task: Pick<Task, "workspace" | "folder" | "i
 function message(failure: unknown) {
   if (failure instanceof HostError && failure.code === "task_status_unavailable") return t("task.header.status_unavailable");
   if (failure instanceof HostError && failure.code === "machine_asleep") return t("task.actions.online");
-  // Un fallo de máquina nunca pinta su código: frase humana del estado (`machineFailureView`).
-  const view = machineFailureView(failure, lang, { otherOrg: false });
-  if (view) return view.message;
+  const activeLang: "es" | "en" = lang === "en" ? "en" : "es";
+  const status = statusOf(failure, { lang: activeLang, otherOrg: false });
+  if (status.code !== "unknown") return formatStatusPhrase(status, activeLang);
   return t("task.error", { detail: failure instanceof Error ? failure.message : String(failure) });
 }
 

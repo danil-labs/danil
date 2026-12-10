@@ -93,7 +93,7 @@ type Workspaces = {
 };
 
 const Context = createContext<Workspaces | null>(null);
-const KEY = "terminus.workspace";
+const KEY = "danil.workspace";
 const REFRESH_ON = new Set(["cli-changed", "session", "providers"]);
 const AUTO_WAKE_BACKOFF_MS = [5_000, 15_000, 30_000] as const;
 
@@ -104,7 +104,7 @@ export function useWorkspaces() {
 }
 
 /** Misma clave que `sidebarViewKey` del escritorio, por workspace, con caracteres que acepta el llavero. */
-const viewKey = (workspace: string) => `terminus.view.${workspace}`.replace(/[^\w.-]/g, "_");
+const viewKey = (workspace: string) => `danil.view.${workspace}`.replace(/[^\w.-]/g, "_");
 
 function newLocalProjectId(): string {
   const uuid = globalThis.crypto?.randomUUID?.();

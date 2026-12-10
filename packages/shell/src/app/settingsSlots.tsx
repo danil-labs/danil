@@ -8,7 +8,6 @@ import type { SesionesDeAjustes } from "../../../features/settings/src/model/ses
 import { accountReturn } from "../shell/account-return-state";
 import MoveWorkspaceDialog from "../shell/MoveWorkspaceDialog";
 import { sessionRailState } from "../shell/session-groups";
-import { noteWebAccountMode, usesGroupAccounts } from "../shell/session-menu-mode";
 import { organizationLogo } from "../shell/organization-logo";
 import { resolveActivePlatformContext } from "../shell/session-groups";
 import { MarcaDeWorkspace } from "../shell/WorkspaceMarks";
@@ -43,8 +42,6 @@ const piezasDeAjustes: PiezasDeAjustes = {
 const sesionesDeAjustes: SesionesDeAjustes = {
   sessionRailState,
   accountReturn,
-  noteWebAccountMode,
-  usesGroupAccounts,
   MoveWorkspaceDialog,
   MarcaDeWorkspace,
   organizationLogo,

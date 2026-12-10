@@ -71,6 +71,7 @@ export type ChatProps = {
   recentTasks?: JSX.Element;
   agentTasks?: JSX.Element;
   delegatedTask?: (reference: SenderTask) => JSX.Element;
+  launchKind?: (reference: SenderTask) => "session" | "subtask";
   coordinator?: JSX.Element;
   /** Lo que espera a que vuelva la máquina de la tarea, encima de la caja. */
   outbox?: JSX.Element;
@@ -147,6 +148,8 @@ export type ChatProps = {
    * entrada que ofrecer, y un desplegable vacío deja sin saber qué hacer.
    */
   onConectar: () => void;
+  /** Llevar a comprar créditos o revisar el plan (disponible en todos los planes, Free incluido). */
+  onComprarCreditos?: () => void;
   /**
    * Volver a mandar lo último que escribió la persona, tal cual. Lo ofrece
    * la fila de un fallo que reintentar puede arreglar —el proveedor caído,
@@ -263,7 +266,9 @@ export type ChatProps = {
   onReference?: (target: MentionTarget, label: string, trigger: import("../../../../ui/src/lib/mentions").Trigger) => void;
   onMentionHistory?: (redo: boolean) => boolean;
   input: string;
+  draftKey?: string;
   onInput: (value: string, inputType?: string, edit?: TextEdit) => void;
+  onFlushDraft?: (key: string, value: string) => void;
   /**
    * Manda si no hay turno corriendo, y encola si lo hay — decide quien sabe
    * qué está pasando, no la caja.

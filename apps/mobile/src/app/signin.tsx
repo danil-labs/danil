@@ -1,3 +1,4 @@
+import { readCompatStorage } from "../../../../packages/ui/src/lib/legacyCompat.ts";
 import { Redirect } from "expo-router";
 import { useEffect } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -16,7 +17,7 @@ import { MobileLoginUnavailable } from "../ui/MobileLoginUnavailable";
 export default function SignIn() {
   const theme = useTheme();
   const { session, loginUrl, unavailable, retry } = useAccount();
-  const signedOut = window.sessionStorage.getItem(SIGNED_OUT) === "1";
+  const signedOut = readCompatStorage(window.sessionStorage, SIGNED_OUT) === "1";
   const enter = () => {
     if (loginUrl) {
       window.location.assign(loginUrl(new URL(WEB_BASE, window.location.origin).href));

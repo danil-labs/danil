@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { CSRF_TTL_MS, clearCsrfCache } from "../src/csrf-cache.ts";
-import { edgeIdentity, edgeTransport } from "../src/edge.ts";
+import { edgeIdentity, edgeTransport, warmEdgeCsrf } from "../src/edge.ts";
 
 const ORIGIN = "https://edge.test";
 beforeEach(() => clearCsrfCache());
@@ -91,4 +91,56 @@ test("otro 403 o un ReadableStream no se reintentan", async () => {
   await assert.rejects(stream.transport.mutation("things", { method: "POST", body, duplex: "half" } as RequestInit), { status: 403 });
   assert.equal(stream.sent().length, 1);
   assert.equal(stream.csrfGets(), 1);
+});
+
+test("warmEdgeCsrf precarga el token para que la mutación siguiente no pague GET /v1/identity/csrf", async () => {
+  const e = edge();
+  await warmEdgeCsrf(ORIGIN, e.transport);
+  const res = await post(e.transport, "warm-1", "{}");
+  assert.equal(res.status, 200);
+  assert.equal(e.csrfGets(), 1);
+  assert.equal(e.sent()[0]?.csrf, "t1");
+});
+
+test("warmEdgeCsrf y mutation concurrentes comparten una sola petición CSRF (singleflight)", async () => {
+  let csrfReads = 0;
+  let releaseCsrf!: () => void;
+  const gate = new Promise<void>((resolve) => { releaseCsrf = resolve; });
+  const sentCsrf: (string | null)[] = [];
+  const transport = edgeTransport({ origin: ORIGIN, timeoutMs: 5_000 }, (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).endsWith("/v1/identity/csrf")) {
+      csrfReads += 1;
+      await gate;
+      return Response.json({ csrf_token: "t-shared" });
+    }
+    sentCsrf.push(new Headers(init?.headers).get("X-CSRF-Token"));
+    return Response.json({ ok: true });
+  }) as typeof fetch);
+
+  const warming = warmEdgeCsrf(ORIGIN, transport);
+  const writing = post(transport, "conc-1", "{}");
+  releaseCsrf();
+  await Promise.all([warming, writing]);
+  assert.equal(csrfReads, 1);
+  assert.deepEqual(sentCsrf, ["t-shared"]);
+});
+
+test("un fallo transitorio en warmEdgeCsrf no envenena la caché y la siguiente mutación reintenta", async () => {
+  let attempt = 0;
+  const sentCsrf: (string | null)[] = [];
+  const transport = edgeTransport({ origin: ORIGIN, timeoutMs: 5_000 }, (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).endsWith("/v1/identity/csrf")) {
+      attempt += 1;
+      if (attempt === 1) return new Response(null, { status: 503 });
+      return Response.json({ csrf_token: "t-recovered" });
+    }
+    sentCsrf.push(new Headers(init?.headers).get("X-CSRF-Token"));
+    return Response.json({ ok: true });
+  }) as typeof fetch);
+
+  await warmEdgeCsrf(ORIGIN, transport);
+  const res = await post(transport, "retry-1", "{}");
+  assert.equal(res.status, 200);
+  assert.equal(attempt, 2);
+  assert.deepEqual(sentCsrf, ["t-recovered"]);
 });

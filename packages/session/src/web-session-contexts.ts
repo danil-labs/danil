@@ -19,7 +19,7 @@
 import { EdgeError, type EdgeTransport } from "../../platform-client/src/edge.ts";
 import { SESSION_ROUTES, SHARED_SESSION_READS } from "../../platform-client/src/identity.ts";
 import { createDanilQueryClient, fetchKept, fetchReply, invalidateAfterWrite, isCancelledError, keptQueryFn, type QueryClient, queryKeys, STALE_MS } from "../../platform-client/src/queries.ts";
-import { uploadWorkspaceOf } from "../../platform-client/src/uploads.ts";
+import { uploadWorkspaceOf } from "../../platform-client/src/upload-workspace.ts";
 
 type Args = Record<string, unknown>;
 type Context = { context_id: string; org: string; org_name: string | null; plan: string | null; role?: string | null; personal?: boolean; status?: string | null };
@@ -41,6 +41,24 @@ const shared = (args: Args) => String(args.method ?? "GET").toUpperCase() === "G
 const refused = (detail: string, extra: Args = {}) => ({ detail, ...extra });
 /** Una escritura que puede cambiar el conjunto, el catálogo o `me`: las rutas de identity y workspaces (con o sin `/v1`). */
 export const mutatesSessionReads = (path: string) => /^\/?(?:v1\/)?(identity|workspaces)(\/|\?|$)/.test(path);
+
+/** Un catálogo 200 con algún contexto admitido en `unavailable` no se guarda en caché para permitir reintento rápido. */
+export function hasUnavailableAdmittedCatalog(body: unknown): boolean {
+  const items = body && typeof body === "object" ? (body as { items?: unknown }).items : null;
+  if (!Array.isArray(items)) return false;
+  for (const family of items) {
+    const contexts = family && typeof family === "object" ? (family as { contexts?: unknown }).contexts : null;
+    if (!Array.isArray(contexts)) continue;
+    for (const raw of contexts) {
+      if (!raw || typeof raw !== "object") continue;
+      const entry = raw as { context_id?: unknown; catalog_state?: unknown };
+      if (typeof entry.context_id === "string" && entry.context_id && entry.catalog_state === "unavailable") {
+        return true;
+      }
+    }
+  }
+  return false;
+}
 
 function parseStatus(body: unknown): WebSessionStatus {
   const raw = (body && typeof body === "object" ? body : {}) as { items?: unknown; default_context?: unknown };
@@ -103,10 +121,12 @@ export function webSessionCommands(transport: EdgeTransport, options: { expired:
       void queries.invalidateQueries({ queryKey: SESSIONS_KEY, exact: true, refetchType: "none" });
     },
   };
-  /** El catálogo y lo demás compartido sin contexto, por la petición misma (ruta y contexto); solo se guarda un 2xx. */
-  const catalogQuery = (key: string) => ({ queryKey: [...CATALOG_KEY, key], staleTime: STALE_MS.sessions, queryFn: keptQueryFn(() => edgeRequest(JSON.parse(key) as Args), (reply) => reply.status >= 200 && reply.status < 300) });
+  /** El catálogo y lo demás compartido sin contexto, por la petición misma (ruta y contexto); solo se guarda un 2xx completo. */
+  const keepCatalogReply = (key: string, reply: { status: number; body?: unknown }) =>
+    reply.status >= 200 && reply.status < 300 && !(key === RAIL_CATALOG && hasUnavailableAdmittedCatalog(reply.body));
+  const catalogQuery = (key: string) => ({ queryKey: [...CATALOG_KEY, key], staleTime: STALE_MS.sessions, queryFn: keptQueryFn(() => edgeRequest(JSON.parse(key) as Args), (reply) => keepCatalogReply(key, reply)) });
   const catalogReads = {
-    read: (key: string) => fetchKept(queries, { ...catalogQuery(key), queryFn: () => edgeRequest(JSON.parse(key) as Args), keep: (reply) => reply.status >= 200 && reply.status < 300 }),
+    read: (key: string) => fetchKept(queries, { ...catalogQuery(key), queryFn: () => edgeRequest(JSON.parse(key) as Args), keep: (reply) => keepCatalogReply(key, reply) }),
     invalidate: () => void queries.invalidateQueries({ queryKey: CATALOG_KEY, refetchType: "none" }),
   };
   /**

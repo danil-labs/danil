@@ -8,7 +8,8 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { INTENT_COMMANDS, type MachineState, startedOf } from "@danil/computers";
+import { startedOf } from "../../../../packages/platform-client/src/api.ts";
+import { INTENT_COMMANDS, type MachineState } from "../../../../packages/platform-client/src/machine.ts";
 import { Fleet, type Link, type MachineInfo } from "@danil/fleet";
 import "../helpers/catalog.ts";
 import { createRouter } from "../../../../packages/features/machines/src/queries/router.ts";

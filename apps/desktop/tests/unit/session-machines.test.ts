@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mergeBridgeInventory } from "../../../../packages/features/machines/src/model/bridge-inventory.ts";
 import { createContextRelayPool } from "../../../../packages/features/machines/src/queries/context-relay-pool.ts";
 import { createAutoWaker } from "../../../../packages/features/machines/src/model/auto-wake.ts";
 import { applyDeskCloudContextReady, createDeskAutoWakeController } from "../../../../packages/features/machines/src/model/desk-cloud-sync.ts";
@@ -129,15 +128,6 @@ test("paid groups never offer local seals, Free never offers another machine, an
   assert.deepEqual(sessionWorkspaceSource("paid", () => null, () => local), null);
 });
 
-test("the bridge remains the base without sessions, retaining organization and engine capabilities", () => {
-  const organization = { organization_id: "A", workspace: { id: "paid", name: "Paid" } };
-  const bridge = { computer_id: "same", state: "offline", name: "Bridge", organization, service_features: ["engine-feature"], os: "linux", host_version: "v1", workspaces: ["paid"] };
-  const merged = mergeBridgeInventory([bridge], [{ computer_id: "same", state: "online", kind: "organization", organization_id: "A", service_features: [] }]);
-  assert.deepEqual(merged, [{ ...bridge, state: "online", kind: "organization", organization_id: "A" }]);
-  assert.equal("context" in merged[0], false);
-  assert.equal(mergeBridgeInventory([bridge], [{ computer_id: "same", state: "online", context: "ctx" }])[0].context, "ctx");
-});
-
 test("status command failure falls back to legacy inventory and admission without a stale context", async () => {
   let fail = false;
   const calls: Record<string, unknown>[] = [];
@@ -188,8 +178,6 @@ test("two people on the same organization buy tickets with their own context", a
   await cloud.client.admission("same", "bea");
   assert.deepEqual(calls.filter((call) => call.method === "POST").map((call) => call.context), ["ana", "bea"]);
   assert.throws(() => cloud.client.admission("same"), { detail: "no_session" });
-  const merged = mergeBridgeInventory([{ computer_id: "same", state: "online", service_features: ["known"] }], answer.computers);
-  assert.deepEqual(merged.map((row) => [row.context, row.service_features]), [["ana", ["known"]], ["bea", ["known"]]]);
 });
 
 test("a synchronous relay factory failure releases its reservation and preserves other member state", { timeout: 1_000 }, async () => {

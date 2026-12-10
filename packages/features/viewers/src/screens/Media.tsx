@@ -1,7 +1,8 @@
 import { Show, createResource, createSignal, onCleanup } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { peso } from "../../../../ui/src/lib/format";
-import { FailureNote, asFailure } from "../../../../ui/src/Failure";
+import { statusFromFailure, asFailure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { descargar, type LeerParte } from "../../../../host/src/tree-download";
 import { urlDeArchivo } from "../queries/media";
 
@@ -55,7 +56,7 @@ export default function Reproductor(props: { ruta: string; tipo: "video" | "audi
               <div class="flex max-w-sm flex-col items-center gap-2 p-6 text-center text-xs text-neutral-500">
                 <p class="m-0">{f() === "grande" ? t("code.file.media.too_big") : t("code.file.media.failed")}</p>
                 <Show when={f() === "otro"}>
-                  <FailureNote f={asFailure(medio.error)} />
+                  <StatusNote status={statusFromFailure(asFailure(medio.error))} />
                 </Show>
               </div>
             )}

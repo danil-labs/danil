@@ -5,7 +5,6 @@ import { loadAppPhrases } from "../../../ui/src/locales/catalogs";
 import { render } from "solid-js/web";
 import App from "./App";
 import { enchufarProyectos } from "./projectsPorts";
-import { enchufarAlta } from "./onboardingPorts";
 import { markConnected } from "../../../session/src/engineConnection.ts";
 import { callShellViewEngine } from "../../../session/src/shell-view-queries.ts";
 import { seguirElTema } from "../../../ui/src/lib/theme";
@@ -64,7 +63,6 @@ export function mountApp(): Promise<void> {
 
   // Antes de montar nada: las pantallas de projects leen machines, code y chat por aquí.
   enchufarProyectos();
-  enchufarAlta();
   // Errores y avisos de encargado se leen al fallar algo, ya con la ventana montada: entran por detrás.
   // Si el trozo no carga, caen a la prosa del motor; el panel de encargados lo vuelve a pedir.
   void import("../../../ui/src/locales/failurePhrases").catch((e) => console.warn("[lenguas] failurePhrases", e));
@@ -154,6 +152,6 @@ export function mountApp(): Promise<void> {
   // Las otras computadoras de la cuenta de Danil, en un trozo aparte: sin sesión no instala nada.
   // La web trae su propio transporte (`web/main.tsx`).
   // Tras montar: la puerta de sesión (`desk-shell`, su propio trozo) lee el motor primero, como cuando venía en este.
-  if (capabilities().nativeWindow) void whenMounted.then(() => Promise.all([import("../../../features/machines/src/screens/account"), import("../../../features/settings/src/queries/danil-sessions")])).then(([m, s]) => { if (!stopped) m.startAccountMachines(s.railSession); });
+  if (capabilities().nativeWindow) void whenMounted.then(() => import("../../../features/machines/src/screens/account")).then((m) => { if (!stopped) m.startAccountMachines(); });
   return whenMounted;
 }

@@ -3,7 +3,7 @@ import { t } from "../../../ui/src/lib/i18n";
 import { KeyedList } from "../../../ui/src/KeyedList";
 import { Popover, PopoverAnchor, PopoverContent } from "../../../ui/src/Popover";
 import { contextAttentionStale } from "../../../features/machines/src/index";
-import { cerrarConEscape as createEscapeCloser } from "../../../features/settings/src/index";
+import { cerrarConEscape as createEscapeCloser } from "../../../ui/src/lib/cerrarConEscape";
 import type { RailWorkspaceTarget } from "./remove-rail-workspace";
 import { menuArrows } from "./menu-focus";
 import { type TaskAttention, topState } from "./attention";

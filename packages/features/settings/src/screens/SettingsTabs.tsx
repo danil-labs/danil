@@ -27,7 +27,7 @@ import type { SesionesDeAjustes } from "../model/sessions-port";
 import { SETTINGS_ENTRIES, type SettingsEntryId } from "../model/settings-entries";
 
 // Chunks aparte: solo los carga quien abre la sección.
-const DanilAccount = lazy(() => import("../components/DanilAccountsEntry"));
+const SessionAccounts = lazy(() => import("../components/SessionAccounts"));
 
 const Appearance = lazy(() => import("../components/Appearance"));
 
@@ -89,7 +89,7 @@ export const pestanasDe = (
   const cuenta = capabilities().danilAccount || capabilities().accountProfile;
   const tab = (id: string, name: () => string, panel: Pestana["panel"]): Pestana => ({ id, get name() { return name(); }, panel });
   return {
-    "cuenta-danil": cuenta ? tab("cuenta-danil", () => t("settings.nav.danil_account"), () => <Suspense fallback={null}><DanilAccount workspace={workspace()} context={context()} sesiones={sesiones} /></Suspense>) : undefined,
+    "cuenta-danil": cuenta ? tab("cuenta-danil", () => t("settings.nav.danil_account"), () => <Suspense fallback={null}><SessionAccounts workspace={workspace()} context={context()} sesiones={sesiones} /></Suspense>) : undefined,
     security: tab("security", () => t("settings.tab.security"), () => <LoginSecurity />),
     general: tab("general", () => t("settings.nav.general"), () => <General maquinas={maquinas} />),
     appearance: tab("appearance", () => t("settings.nav.appearance"), () => <Suspense fallback={null}><Appearance workspace={workspace()} proyecto={agentes.proyecto} maquinas={maquinas} piezas={piezas} /></Suspense>),

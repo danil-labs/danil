@@ -1,6 +1,13 @@
+import {
+  legacyStorageKey,
+  readCompatAsyncStorage,
+  removeCompatAsyncStorage,
+  writeCompatAsyncStorage,
+} from "../../../../packages/ui/src/lib/legacyCompat.ts";
 import type { StorageLike } from "@danil/fleet";
 
-export const SLICE_KEY_PREFIX = "terminus.fleet.slices";
+export const SLICE_KEY_PREFIX = "danil.fleet.slices";
+const LEGACY_SLICE_KEY_PREFIX = legacyStorageKey(SLICE_KEY_PREFIX);
 const SCOPES_INDEX_KEY = `${SLICE_KEY_PREFIX}.__scopes`;
 
 export interface SliceStoreBackend {
@@ -9,8 +16,7 @@ export interface SliceStoreBackend {
   remove: (key: string) => Promise<void>;
 }
 
-async function readScopeIndex(backend: SliceStoreBackend): Promise<string[]> {
-  const raw = await backend.get(SCOPES_INDEX_KEY).catch(() => null);
+function parseScopeIndex(raw: string | null): string[] {
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw);
@@ -20,31 +26,51 @@ async function readScopeIndex(backend: SliceStoreBackend): Promise<string[]> {
   }
 }
 
+async function readScopeIndex(backend: SliceStoreBackend): Promise<string[]> {
+  const raw = await readCompatAsyncStorage(backend, SCOPES_INDEX_KEY).catch(() => null);
+  return parseScopeIndex(raw);
+}
+
+/** Une los scopes de los índices actual y anterior para purgar ambos al cerrar sesión incluso sin `sweepLocalStorage`. */
+async function readAllIndexedScopes(backend: SliceStoreBackend): Promise<string[]> {
+  const legacyIndex = LEGACY_SLICE_KEY_PREFIX ? `${LEGACY_SLICE_KEY_PREFIX}.__scopes` : null;
+  const [currentRaw, legacyRaw] = await Promise.all([
+    backend.get(SCOPES_INDEX_KEY).catch(() => null),
+    legacyIndex ? backend.get(legacyIndex).catch(() => null) : Promise.resolve(null),
+  ]);
+  return [...new Set([...parseScopeIndex(currentRaw), ...parseScopeIndex(legacyRaw)])];
+}
+
 async function rememberScope(backend: SliceStoreBackend, scope: string): Promise<void> {
   const list = await readScopeIndex(backend);
   if (list.includes(scope)) return;
   list.push(scope);
-  await backend.set(SCOPES_INDEX_KEY, JSON.stringify(list)).catch(() => {});
+  await writeCompatAsyncStorage(backend, SCOPES_INDEX_KEY, JSON.stringify(list)).catch(() => {});
 }
 
 export function clearSliceStorageWith(backend: SliceStoreBackend, scope?: string | null): Promise<void> {
   const storageKey = scope ? `${SLICE_KEY_PREFIX}:${scope}` : SLICE_KEY_PREFIX;
-  return backend.remove(storageKey).catch(() => {});
+  return removeCompatAsyncStorage(backend, storageKey).catch(() => {});
 }
 
 /**
  * Borra todas las rebanadas persistidas de cualquier `(org, persona)` (incluyendo sesiones previas
- * tras reinicio en frío y la clave legada `terminus.fleet.slices`).
+ * tras reinicio en frío y las claves del prefijo anterior).
  */
 export async function clearAllSliceStorageWith(backend: SliceStoreBackend, sweepLocalStorage = false): Promise<void> {
-  const scopes = await readScopeIndex(backend);
-  const keys = new Set<string>([SLICE_KEY_PREFIX, SCOPES_INDEX_KEY]);
-  for (const s of scopes) keys.add(`${SLICE_KEY_PREFIX}:${s}`);
+  const scopes = await readAllIndexedScopes(backend);
+  const prefixes = LEGACY_SLICE_KEY_PREFIX ? [SLICE_KEY_PREFIX, LEGACY_SLICE_KEY_PREFIX] : [SLICE_KEY_PREFIX];
+  const keys = new Set<string>();
+  for (const prefix of prefixes) {
+    keys.add(prefix);
+    keys.add(`${prefix}.__scopes`);
+    for (const s of scopes) keys.add(`${prefix}:${s}`);
+  }
   if (sweepLocalStorage && typeof localStorage !== "undefined") {
     try {
       for (let i = 0; i < localStorage.length; i += 1) {
         const k = localStorage.key(i);
-        if (k && (k === SLICE_KEY_PREFIX || k.startsWith(`${SLICE_KEY_PREFIX}:`) || k.startsWith(`${SLICE_KEY_PREFIX}.`))) {
+        if (k && prefixes.some((prefix) => k === prefix || k.startsWith(`${prefix}:`) || k.startsWith(`${prefix}.`))) {
           keys.add(k);
         }
       }
@@ -70,19 +96,19 @@ export async function createSliceStorage(backend: SliceStoreBackend, scope?: str
     };
   }
   const storageKey = `${SLICE_KEY_PREFIX}:${scope}`;
-  let saved = await backend.get(storageKey).catch(() => null);
+  let saved = await readCompatAsyncStorage(backend, storageKey).catch(() => null);
   return {
     getItem: (key) => (memory.has(key) ? (memory.get(key) as string) : saved),
     setItem: (key, value) => {
       memory.set(key, value);
       saved = value;
       void rememberScope(backend, scope);
-      void backend.set(storageKey, value).catch(() => {});
+      void writeCompatAsyncStorage(backend, storageKey, value).catch(() => {});
     },
     removeItem: (key) => {
       memory.delete(key);
       saved = null;
-      void backend.remove(storageKey).catch(() => {});
+      void removeCompatAsyncStorage(backend, storageKey).catch(() => {});
     },
   };
 }

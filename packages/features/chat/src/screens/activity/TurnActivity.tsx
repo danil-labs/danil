@@ -2,23 +2,24 @@ import ChevronRight from "lucide-solid/icons/chevron-right";
 import { createEffect, createMemo, createUniqueId, Index, type JSX, Match, onCleanup, Show, Switch } from "solid-js";
 import { t } from "../../../../../ui/src/lib/i18n";
 import { sharedLazy } from "../../../../../ui/src/lib/sharedLazy";
-import { partesDelTramo, type Paso } from "../../../../../ui/src/lib/steps";
+import { type Paso } from "../../../../../ui/src/lib/steps";
 import { cn } from "../../../../../ui/src/lib/utils";
 import { attachActivityBottomFollow } from "../../model/activityScroll";
 import { ActivityIndicator, ActivityCaption } from "../../components/activity/ActivityIndicator";
 import { isInteractiveMcpApp } from "../../model/messagingMcpApp";
-import McpAppView from "../McpAppView";
 import type { Msg, Razonamiento } from "../../model/messageTypes";
-import LineaDeTiempo, { SUPERFICIE_DE_EJECUCION } from "../../components/Timeline";
 import { currentActivityAction, isConcreteActivityLabel, presentActivity, type ActivityAction } from "../../model/activityPresentation";
 import { buildActivityTimeline, type ActivityTimelineItem } from "../../model/activityTimeline";
 import type { TurnOutcome } from "../../model/turnActivity";
 import { Pressable } from "../../../../../ui/src/Pressable";
+import { SUPERFICIE_DE_EJECUCION } from "../../components/executionSurface";
 /** La cabecera de un tramo, entera o partida (ver `RegistroDeTrabajo`). */
 const FILA_DEL_TRAMO =
   "inline-flex min-w-0 max-w-full items-center gap-2 rounded-sm py-0.5 text-left text-ui font-normal text-neutral-500 hover:text-neutral-950 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary";
-// Chunk aparte: el bloque de razonamiento solo lo carga un turno que lo trae.
+// Chunks aparte: razonamiento, línea de tiempo expandible y apps MCP solo cargan cuando hacen falta.
 const Reasoning = sharedLazy(() => import("../../components/Reasoning"));
+const LineaDeTiempo = sharedLazy(() => import("../../components/Timeline"));
+const McpAppView = sharedLazy(() => import("../McpAppView"));
 export function RegistroDeTrabajo(props: {
   pasos: Paso[];
   /** Mensajes cronológicos del turno (unificados por `consolidateTurnActivities`). */
@@ -72,17 +73,12 @@ export function RegistroDeTrabajo(props: {
   // Solo cicla palabras genéricas («Pensando…», «Cavilando…») cuando aún no llegó un título vivo.
   const genericThinking = () => action()?.kind === "thinking" && rotulo() === t("chat.reasoning.thinking");
   const hasContent = () => todos().length > 0 || Boolean(props.razonamiento?.length);
-  // Solo hay dropdown (>) si realmente hubo herramientas, lecturas o razonamiento.
-  // Un turno sin herramientas ni razonamiento solo muestra «Trabajó durante Xs».
+  // Solo hay cabecera de actividad cuando el turno corre o realmente hubo herramientas, lecturas o razonamiento.
   const inspectable = () => hasContent();
-  const hasChanges = () => props.onVerCambios && partesDelTramo(todos(), props.corriendo).some(part => part.clase === "editar");
-  const duracion = () =>
-    !props.corriendo && props.outcome !== "failed" && props.outcome !== "interrupted" && props.duracion
-      ? t("chat.work.duration", { duration: props.duracion })
-      : null;
-  const timeline = createMemo(() => buildActivityTimeline(props.messages, props.pasos, props.razonamiento));
+  const hasChanges = () => Boolean(props.onVerCambios && todos().some((step) => step.clase === "editar"));
   // El chevron y el cuerpo leen esto; si divergen, el primer clic abre lo que ya se veía abierto.
   const desplegado = () => inspectable() && Boolean(props.abierto);
+  const timeline = createMemo(() => (desplegado() ? buildActivityTimeline(props.messages, props.pasos, props.razonamiento) : []));
   const chevron = () => (
     <ChevronRight
       size={13}
@@ -104,10 +100,7 @@ export function RegistroDeTrabajo(props: {
   return (
     <>
       <span role="status" aria-live="polite" aria-atomic="true" class="sr-only">{sigue() && props.stopping ? t("chat.turn.stopping") : presentation().animate ? t("chat.turn.working_aria") : ""}</span>
-      <Show
-        when={showHeader()}
-        fallback={<Show when={duracion()}>{(text) => <p class={cn("m-0 py-0.5 text-ui font-normal text-neutral-500", !props.observed && "mb-1")} data-activity-label="">{text()}</p>}</Show>}
-      >
+      <Show when={showHeader()}>
         <div class={cn("flex flex-wrap items-center gap-2", !desplegado() && !props.observed && "mb-1")}>
           <Show when={!inspectable()}><span class={FILA_DEL_TRAMO}><span class="activity-label inline-flex min-w-0 items-center">{girando()}{caption()}</span><Show when={props.corriendo && !props.stopping && !props.blocked}>{props.status?.()}</Show></span></Show>
           <Show when={inspectable()}>

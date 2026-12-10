@@ -25,5 +25,3 @@ export const POLL_MS = 3_000;
 export const POLL_FOR_MS = 10 * 60_000;
 
 export const PLANS_URL = "https://danil.ai/planes";
-
-export type WorkspaceAccountOf = { signed_in?: boolean };

@@ -8,7 +8,8 @@ import { extensionDe, nombreDe } from "../../../../ui/src/lib/steps";
 import type { Preview } from "../../../../ui/src/lib/preview.ts";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { ProgressBar } from "../../../../ui/src/ProgressBar";
-import type { ProgresoDeCaja } from "../model/attachmentSlots";
+import { pareceImagen, type ProgresoDeCaja } from "../model/attachmentSlots";
+export { pareceImagen };
 import { DownloadButton } from "../../../../ui/src/DownloadButton";
 import { FileBytesSource, useFileMachine } from "../../../../ui/src/fileMachine";
 import { bytesFromPreview, readFileForDownload } from "../../../../ui/src/lib/file-download";
@@ -42,22 +43,16 @@ export default function Adjuntos(props: {
 }
 
 /** La miniatura final es un cuadrado de 3.5rem. El skeleton ocupa ese mismo sitio. */
-const PARECE_IMAGEN = /\.(png|jpe?g|gif|webp|bmp|avif|heic|heif|svg)$/i;
 const PARECE_DOCUMENTO = /\.(pdf|txt|md|markdown|csv|json|docx?|xlsx?|pptx?|odt|ods|odp|rtf)$/i;
 
-export function pareceImagen(rel: string) {
-  return PARECE_IMAGEN.test(nombreDe(rel));
-}
-
-/** Un documento ya se conoce: su caja final es la tarjeta ancha, no el cuadrado. */
+/** Un documento ya se conoce: evita esperar el esqueleto si no hará falta miniatura. */
 function pareceDocumento(rel: string) {
   return PARECE_DOCUMENTO.test(nombreDe(rel));
 }
 
 /**
- * Mientras la miniatura viaja, la caja ya tiene la forma del preview.
- * Sin sufijo (una captura pegada) también: si no era imagen, al resolver
- * pasa a la tarjeta. Un documento no pasa por el cuadrado.
+ * Mientras la miniatura viaja, la caja muestra el esqueleto cuadrado si el
+ * archivo puede resolver a imagen; un documento conocido muestra directo su tarjeta.
  */
 export function esperaCuadrada(rel: string) {
   if (pareceImagen(rel)) return true;
@@ -65,15 +60,13 @@ export function esperaCuadrada(rel: string) {
   return !nombreDe(rel).includes(".");
 }
 
-/** La caja vacía, del mismo tamaño que lo que va a ocupar. `archivo` es la tarjeta ancha. */
-export function EsqueletoDeAdjunto(props: { forma?: "imagen" | "archivo" }) {
-  const archivo = () => props.forma === "archivo";
+/** La caja vacía, siempre cuadrada (`size-14`) igual que todos los adjuntos. */
+export function EsqueletoDeAdjunto(_props?: { forma?: "imagen" | "archivo" }) {
   return (
     <div
-      class={archivo()
-        ? "h-14 w-[150px] rounded-md border border-border bg-neutral-100 motion-safe:animate-skeleton"
-        : "size-14 rounded-md border border-border bg-neutral-100 motion-safe:animate-skeleton"}
+      class="size-14 rounded-md border border-border bg-neutral-100 motion-safe:animate-skeleton"
       aria-busy="true"
+      data-attachment-skeleton=""
     />
   );
 }
@@ -277,8 +270,8 @@ export function FilaDeAdjuntos(props: {
 }
 
 /**
- * Un archivo grande en camino: la misma tarjeta que `Tarjeta`, con el
- * porcentaje en la segunda línea y una barra fina al pie. Primero sube y
+ * Un archivo grande en camino: mismo cuadro de `size-14` que los demás adjuntos,
+ * con el porcentaje debajo del ícono y una barra fina al pie. Primero sube y
  * después la máquina de la tarea lo trae («Llevando a la máquina…»).
  */
 function TarjetaEnCamino(props: { progreso: ProgresoDeCaja }) {
@@ -286,16 +279,15 @@ function TarjetaEnCamino(props: { progreso: ProgresoDeCaja }) {
   const fase = () => (props.progreso.fase === "llevando" ? t("chat.attachments.fetching", { pct: pct() }) : t("chat.attachments.uploading", { pct: pct() }));
   return (
     <div
-      class="relative flex h-14 w-[150px] items-center gap-2 overflow-hidden rounded-md border border-border bg-neutral-100 px-2"
-      title={props.progreso.nombre}
+      class="relative flex size-14 flex-col items-center justify-center gap-1 overflow-hidden rounded-md border border-border bg-neutral-100 px-1.5 text-center"
+      title={`${props.progreso.nombre} — ${fase()}`}
+      aria-label={`${props.progreso.nombre}: ${fase()}`}
       aria-busy="true"
+      data-attachment-uploading=""
     >
-      <span class="grid size-8 shrink-0 place-items-center rounded bg-surface">
-        <FileText size={15} class="text-neutral-500" />
-      </span>
-      <span class="min-w-0 flex-1">
-        <span class="block truncate text-caption font-medium text-neutral-950">{props.progreso.nombre}</span>
-        <span class="block truncate text-2xs tracking-wide text-neutral-500">{fase()}</span>
+      <FileText size={18} class="shrink-0 text-neutral-500" aria-hidden="true" />
+      <span class="max-w-full truncate text-2xs leading-none font-medium tabular-nums text-neutral-700">
+        {`${pct()}%`}
       </span>
       <ProgressBar
         class="absolute inset-x-0 bottom-0 h-0.5 rounded-none"
@@ -307,23 +299,17 @@ function TarjetaEnCamino(props: { progreso: ProgresoDeCaja }) {
   );
 }
 
-/** El archivo que no se puede enseñar: se nombra. Mismas medidas que en la caja. */
+/** El archivo que no se puede enseñar: cuadro compacto con ícono y extensión. */
 function Tarjeta(props: { rel: string }) {
   return (
     <div
-      class="flex h-14 w-[150px] items-center gap-2 rounded-md border border-border bg-neutral-100 px-2"
+      class="flex size-14 flex-col items-center justify-center gap-1 overflow-hidden rounded-md border border-border bg-neutral-100 px-1.5 text-center"
       title={nombreDe(props.rel)}
+      data-attachment-card=""
     >
-      <span class="grid size-8 shrink-0 place-items-center rounded bg-surface">
-        <FileText size={15} class="text-neutral-500" />
-      </span>
-      <span class="min-w-0 flex-1">
-        <span class="block truncate text-caption font-medium text-neutral-950">
-          {nombreDe(props.rel)}
-        </span>
-        <span class="block text-2xs tracking-wide text-neutral-500 uppercase">
-          {extensionDe(props.rel) || t("chat.attachments.file_type_unknown")}
-        </span>
+      <FileText size={18} class="shrink-0 text-neutral-500" aria-hidden="true" />
+      <span class="max-w-full truncate text-2xs leading-none font-medium tracking-wide text-neutral-700 uppercase">
+        {extensionDe(props.rel) || t("chat.attachments.file_type_unknown")}
       </span>
     </div>
   );

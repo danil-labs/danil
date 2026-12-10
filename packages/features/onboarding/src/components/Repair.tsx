@@ -3,7 +3,8 @@ import TriangleAlert from "lucide-solid/icons/triangle-alert";
 import { For, Show } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { Button } from "../../../../ui/src/Button";
-import { type Failure, FailureNote } from "../../../../ui/src/Failure";
+import { type Failure, statusFromFailure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { type Falla, funcion, motivo, remedio } from "../model/bundled";
 
 /** Las funciones que no pasaron la comprobación, con lo que las arregla: reparar, reiniciar o reinstalar. */
@@ -46,7 +47,7 @@ export function FuncionesAfectadas(props: {
           {props.reparando ? t("setup.functions.repairing") : t("setup.functions.repair")}
         </Button>
       </div>
-      <Show when={props.error}>{(e) => <FailureNote f={e()} />}</Show>
+      <Show when={props.error}>{(e) => <StatusNote status={statusFromFailure(e())} />}</Show>
     </div>
   );
 }

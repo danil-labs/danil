@@ -161,7 +161,7 @@ env:
   # en vez de un `tauri.conf.json` que se edita por otra razón.
   PUBLIC_KEY: dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM5ODEzRDE1M0QwQ0RFQjgKUldTNDNndzlGVDJCT1hPSnp4ZzBIbkowOW9kVGFYb0YyRkZKZjNTT2N3eERXOXhuRi9UblY5d3EK
   UPDATER_ENDPOINT: https://github.com/danil-labs/danil/releases/download/updater-stable/latest-{{target}}.json
-  IDENTIFIER: ai.danil.terminus
+  IDENTIFIER: ai.danil.desktop
   PRODUCT_NAME: Danil
 
 jobs:
@@ -531,7 +531,7 @@ jobs:
           [ "$(tail -c1 "$P8" | wc -l)" -eq 1 ] || echo >> "$P8"
           echo "APPLE_API_KEY_PATH=$P8" >> "$GITHUB_ENV"
 
-      # **Tauri reescribe `terminus.exe` al empaquetar.** `tauri bundle` busca en
+      # **Tauri reescribe `danil-desktop.exe` al empaquetar.** `tauri bundle` busca en
       # el binario la marca `__TAURI_BUNDLE_TYPE_VAR_UNK` y la cambia por
       # `__TAURI_BUNDLE_TYPE_VAR_NSS` (`patch_binary` en
       # `tauri-bundler/src/bundle.rs`, CLI 2.11.4): así el updater de la app sabe
@@ -736,7 +736,7 @@ jobs:
           echo "Firmado con eSigner:"
           sed 's/^/  /' "$T/signed.txt"
           failed=0
-          expected_files=(terminus.exe "$(basename "$INSTALLER")")
+          expected_files=(danil-desktop.exe "$(basename "$INSTALLER")")
           [ -z "$ENGINE_SIDECAR" ] || expected_files+=("$ENGINE_SIDECAR")
           for expected in "${expected_files[@]}"; do
             grep -q "^$expected|" "$T/signed.txt" \
@@ -755,7 +755,7 @@ jobs:
 
       # La firma que importa es la del archivo que queda en disco, no la del que
       # salió del build: v0.2.6 pasó todas las comprobaciones del build con un
-      # `terminus.exe` que, instalado, daba `HashMismatch`. Aquí se instala en
+      # binario que, instalado, daba `HashMismatch`. Aquí se instala en
       # silencio, como usuario, igual que lo hace una persona, y se mira lo que
       # quedó en `%LOCALAPPDATA%\<PRODUCT_NAME>`. En un ensayo no hubo Authenticode:
       # se exige que esté todo y la marca de NSIS, y la firma solo se muestra.
@@ -775,7 +775,7 @@ jobs:
 
           $dir = Join-Path $env:LOCALAPPDATA $env:PRODUCT_NAME
           $failed = $false
-          $required = @('terminus.exe', 'uninstall.exe')
+          $required = @('danil-desktop.exe', 'uninstall.exe')
           if ($env:ENGINE_PACKAGED -eq 'true') { $required += 'danil-engine.exe', 'seldon-runtime.exe' }
           foreach ($expected in $required) {
             if (-not (Test-Path (Join-Path $dir $expected))) {
@@ -806,10 +806,10 @@ jobs:
 
           # Y que lo firmado sea el `.exe` ya parcheado: sin la marca de NSIS, el
           # updater de la app no sabría qué paquete bajar.
-          $bytes = [IO.File]::ReadAllBytes((Join-Path $dir 'terminus.exe'))
+          $bytes = [IO.File]::ReadAllBytes((Join-Path $dir 'danil-desktop.exe'))
           $text = [Text.Encoding]::ASCII.GetString($bytes)
           if (-not $text.Contains('__TAURI_BUNDLE_TYPE_VAR_NSS')) {
-            Write-Output '::error::El terminus.exe instalado no lleva la marca __TAURI_BUNDLE_TYPE_VAR_NSS.'
+            Write-Output '::error::El danil-desktop.exe instalado no lleva la marca __TAURI_BUNDLE_TYPE_VAR_NSS.'
             $failed = $true
           }
 
@@ -899,7 +899,7 @@ jobs:
         run: |
           set -euo pipefail
           APP=src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Danil.app
-          file -b "$APP/Contents/MacOS/terminus" | grep -q 'Mach-O 64-bit.*arm64'
+          file -b "$APP/Contents/MacOS/danil-desktop" | grep -q 'Mach-O 64-bit.*arm64'
           TOOLS="$APP/Contents/Resources/work-tools"
           while IFS= read -r f; do
             info=$(file -b "$f")
@@ -1190,7 +1190,7 @@ jobs:
         run: |
           set -euo pipefail
           tar xzf release-assets/Danil.app.tar.gz
-          file -b Danil.app/Contents/MacOS/terminus | grep -q 'Mach-O 64-bit.*arm64'
+          file -b Danil.app/Contents/MacOS/danil-desktop | grep -q 'Mach-O 64-bit.*arm64'
           codesign --verify --deep --strict Danil.app
           for engine in danil-engine seldon-runtime; do
             file -b "Danil.app/Contents/MacOS/$engine" | grep -q 'Mach-O 64-bit.*arm64'
@@ -1199,7 +1199,7 @@ jobs:
           done
           # Sin argumentos arrancaría el motor empaquetado. Con uno que no entiende
           # sale con `cli.error.invalid_request`: el ejecutable carga; la interfaz no se prueba.
-          out=$(Danil.app/Contents/MacOS/terminus --external-host 2>&1) && { echo "::error::Arrancó con un argumento inválido"; exit 1; }
+          out=$(Danil.app/Contents/MacOS/danil-desktop --external-host 2>&1) && { echo "::error::Arrancó con un argumento inválido"; exit 1; }
           echo "$out" | grep -q invalid_request
           python3 apps/desktop/scripts/work-tools-release.py verify --directory Danil.app/Contents/Resources/work-tools
           python3 apps/desktop/scripts/work-tools-runtime-smoke.py --engine Danil.app/Contents/MacOS/danil-engine --resources Danil.app/Contents/Resources --browser --clone --app Danil.app

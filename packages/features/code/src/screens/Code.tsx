@@ -6,7 +6,8 @@ import { Skeleton } from "../../../../ui/src/Skeleton";
 import { Channel } from "../../../../host/src/native.ts";
 import { listTaskTrees, watchTaskTree, unwatchTaskTree } from "../queries";
 import { machineOf } from "../../../../host/src/machine";
-import { FailureNote, asFailure, type Failure } from "../../../../ui/src/Failure";
+import { statusFromFailure, asFailure, type Failure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import type { ArbolEnTarea } from "../../../../ui/src/lib/model";
 import { t } from "../../../../ui/src/lib/i18n";
 import ArbolDeArchivos from "./FileTreeLazy";
@@ -170,13 +171,13 @@ export default function Codigo(props: {
         </Show>
 
         <Show when={watchFailure()}>
-          {(failure) => <div class="px-3 pb-3"><FailureNote f={failure()} /></div>}
+          {(failure) => <div class="px-3 pb-3"><StatusNote status={statusFromFailure(failure())} /></div>}
         </Show>
 
         <Show when={fallo()}>
           {(f) => (
             <div class="px-3 pb-3">
-              <FailureNote f={f()} />
+              <StatusNote status={statusFromFailure(f())} />
             </div>
           )}
         </Show>

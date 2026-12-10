@@ -8,7 +8,7 @@ import {
 } from "solid-js";
 import { SolidMarkdown } from "solid-markdown";
 import { t } from "./lib/i18n";
-import { clicEnEnlaceWeb, connectorLink, destinoAbrible, imagenInerte, imagenLocal, internalTaskLink, isRawLoopbackText, localFilePath, loopbackPort, loopbackPreview, previewLink } from "./lib/chat/links";
+import { clicEnEnlaceWeb, connectorLink, destinoAbrible, imagenInerte, imagenLocal, internalTaskLink, isRawLoopbackText, localFilePath, loopbackPort, loopbackPreview, type OpenTaskLinkDetail, previewLink } from "./lib/chat/links";
 import { remoteLoopback } from "./lib/chat/remoteLoopback";
 import { MenuDeEnlaceRemoto } from "./markdown-tunnel";
 import { cn } from "./lib/utils";
@@ -18,17 +18,18 @@ import { isMac } from "../../host/src/window";
 import { EnlargeableImage } from "./EnlargeableImage";
 import { FilePreview } from "./FilePreview";
 import { FileMachine } from "./fileMachine";
+import { LazyWidgetBoundary } from "./LazyPart";
 import { BordeDeColumna, MarkdownTable } from "./MarkdownTable";
 import { MermaidDiagram } from "./Mermaid";
 import { textoDelBloque } from "./markdown-code";
 import { Popover, PopoverContent, PopoverTrigger } from "./Popover";
+import RemoteImage from "./RemoteImage";
 import {
   BloqueDeCodigo,
   CopiarEnlace,
   diagramaMermaid,
   Formula,
   fuenteLocal,
-  ImagenRemota,
   type MarkdownNode,
   textoDe,
   tieneClase,
@@ -232,12 +233,17 @@ export const COMPONENTES = {
   a: (p) => {
     const task = internalTaskLink(p.href);
     if (task) {
+      const maquina = useContext(FileMachine);
       return (
         <button
           type="button"
           title={t("markdown.link.open_task")}
           class="cursor-pointer rounded-sm bg-surface-muted px-1 font-semibold text-link underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-primary"
-          onClick={() => window.dispatchEvent(new CustomEvent("harness:open-task-link", { detail: task }))}
+          onClick={() => {
+            const machine = maquina();
+            const detail: OpenTaskLinkDetail = machine ? { ...task, machine } : task;
+            window.dispatchEvent(new CustomEvent("harness:open-task-link", { detail }));
+          }}
         >
           {p.children}
         </button>
@@ -356,11 +362,20 @@ export const COMPONENTES = {
       fallback={
         <Show when={localFilePath(p.src)} fallback={<span class="text-neutral-500">{p.alt}</span>}>
           {(ruta) => (
-            <Show when={imagenLocal(p.src)} fallback={<FilePreview path={ruta()} alt={p.alt} />}>
+            <Show
+              when={imagenLocal(p.src)}
+              fallback={
+                <LazyWidgetBoundary fallback={<span class="text-neutral-500">{p.alt}</span>}>
+                  <FilePreview path={ruta()} alt={p.alt} />
+                </LazyWidgetBoundary>
+              }
+            >
               {(imagen) => (
-                <Suspense fallback={<span class="text-neutral-500">{p.alt}</span>}>
-                  <ImagenRemota path={imagen()} alt={p.alt} />
-                </Suspense>
+                <LazyWidgetBoundary fallback={<span class="text-neutral-500">{p.alt}</span>}>
+                  <Suspense fallback={<span class="text-neutral-500">{p.alt}</span>}>
+                    <RemoteImage path={imagen()} alt={p.alt} />
+                  </Suspense>
+                </LazyWidgetBoundary>
               )}
             </Show>
           )}
@@ -390,7 +405,15 @@ export const COMPONENTES = {
     if (codigo && tieneClase(codigo, "math-display")) return <Formula tex={textoDe(codigo)} bloque />;
     const definition = diagramaMermaid(p.node as unknown as MarkdownNode);
     return definition ? (
-      <MermaidDiagram definition={definition} />
+      <LazyWidgetBoundary
+        fallback={
+          <BloqueDeCodigo texto={textoDelBloque(p.node as unknown as MarkdownNode)}>
+            {p.children}
+          </BloqueDeCodigo>
+        }
+      >
+        <MermaidDiagram definition={definition} />
+      </LazyWidgetBoundary>
     ) : (
       <BloqueDeCodigo texto={textoDelBloque(p.node as unknown as MarkdownNode)}>
         {p.children}

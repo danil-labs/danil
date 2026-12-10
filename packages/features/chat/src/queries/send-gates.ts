@@ -8,7 +8,7 @@ import { callEngine } from "../../../../engine-client/src/client.ts";
 import { capabilities } from "../../../../host/src/platform";
 import { prosaDe } from "../../../../ui/src/Failure";
 import { type Respuesta, type RespuestaEnviada } from "../components/Questions";
-import { mensajeDeFallo } from "../model/failures";
+import { reportarRechazo } from "../model/failures";
 import { type Msg } from "../model/messageTypes.ts";
 import { mergeGates } from "../model/permissionGates";
 import { comandoDeTerminal } from "../model/terminalIndent";
@@ -102,7 +102,7 @@ export function createSendGates(deps: SendGatesDeps) {
                   author: guardado.author ?? undefined,
                 }]);
     } catch (error) {
-      threads.appendLive(sid, [{ role: "system", ...mensajeDeFallo(error), meta: "fallo" }]);
+      reportarRechazo(threads, sid, error);
       throw error;
     }
   }
@@ -157,7 +157,7 @@ export function createSendGates(deps: SendGatesDeps) {
                     }]);
         return true;
       } catch (error) {
-        threads.appendLive(sid, [{ role: "system", ...mensajeDeFallo(error), meta: "fallo" }]);
+        reportarRechazo(threads, sid, error);
         throw error;
       }
     }

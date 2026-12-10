@@ -61,6 +61,7 @@ export function createSessionCloud(rpc: Invoke, onProblem?: (error: unknown) => 
       admission: (id: string, context?: string) => target(id, context).admission(id),
       start: (id: string, context?: string) => target(id, context).start(id),
       wake: (id: string, context?: string) => target(id, context).wake(id),
+      remove: (id: string, context?: string) => target(id, context).remove(id),
     },
     async rows(allowLegacy = true, onContextReady?: (contextId: string, computers: ContextComputer[], renewInChannel: boolean) => void) {
       const version = ++epoch;

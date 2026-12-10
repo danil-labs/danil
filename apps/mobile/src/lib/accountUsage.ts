@@ -1,4 +1,4 @@
-import { type AccountGroup, groupAccounts } from "@danil/computers";
+import { type AccountGroup, groupAccounts } from "../../../../packages/ui/src/lib/account-usage.ts";
 import type { AccountLimits, AiAccount } from "@danil/protocol";
 import { accountWorkspace, accountsOf, limitsSnapshotOf } from "./engine.ts";
 import type { Host } from "./hosts.ts";

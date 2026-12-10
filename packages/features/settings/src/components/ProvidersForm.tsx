@@ -11,11 +11,11 @@ import type { createAccionesDeProveedores } from "./ProvidersActions";
 import type { createFilaDeProveedor } from "./ProvidersRow";
 
 export function createFormularioDeProveedor(p: Provider, proveedores: ReturnType<typeof createProveedores>, accionesDeProveedores: ReturnType<typeof createAccionesDeProveedores>, fila: ReturnType<typeof createFilaDeProveedor>) {
-  const { conectar, conectarEnNavegador, setBorradores, choosing, setChoosing, verAreas, repos, seleccionar, trayendo, traidos } = proveedores;
+  const { conectar, setBorradores, choosing, setChoosing, verAreas, repos, seleccionar, trayendo, traidos } = proveedores;
   const { verProyectos, traer } = accionesDeProveedores;
-  const { esperaAqui, estado, b, areasVisibles, abiertaAqui, espera } = fila;
+  const { estado, b, areasVisibles, abiertaAqui, espera } = fila;
   const Formulario = () => (
-    <Match when={!p.connected && !esperaAqui()}>
+    <Match when={!p.connected}>
       <form
         class="contents"
         onSubmit={(e) => {
@@ -23,27 +23,6 @@ export function createFormularioDeProveedor(p: Provider, proveedores: ReturnType
           void conectar(p);
         }}
       >
-        {/* El camino sin pegar nada, cuando el proveedor lo
-            tiene. Va arriba: es el que casi todo el mundo
-            quiere. Con su aviso: por este camino GitHub no
-            sabe dar solo lectura. */}
-        {/* GitHub lo conecta desde la cabecera de la sección. */}
-        <Show when={p.browser_login}>
-          <SettingsRow
-            label={t("settings.providers.browser_row")}
-            description={prosa(p.login_help)}
-          >
-            <Button
-              size="sm"
-              type="button"
-              disabled={estado() !== null}
-              onClick={() => void conectarEnNavegador(p)}
-            >
-              {t("settings.providers.browser_login", { name: p.name })}
-            </Button>
-          </SettingsRow>
-        </Show>
-
         <For each={p.fields}>
           {(c) => (
             <SettingsRow
@@ -85,11 +64,7 @@ export function createFormularioDeProveedor(p: Provider, proveedores: ReturnType
         {/* GitHub: un solo botón, con la App Danil; sin token pegado. */}
         <Show when={p.id !== "github"}>
         <SettingsRow
-          label={
-            p.browser_login
-              ? t("settings.providers.or_token")
-              : prosa(p.token_label)
-          }
+          label={prosa(p.token_label)}
           description={t("settings.providers.token_quick", { name: p.name })}
         >
           {/* Oculto mientras se pega, y en cuanto el llavero lo

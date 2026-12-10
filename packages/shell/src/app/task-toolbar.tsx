@@ -1,9 +1,24 @@
+import Search from "lucide-solid/icons/search";
 import { Show, type Accessor, type JSX, type Setter } from "solid-js";
 import { type TaskFiles, type TaskSideMode } from "../../../ui/src/lib/taskFiles.ts";
+import { sharedLazy } from "../../../ui/src/lib/sharedLazy";
+import { Button } from "../../../ui/src/Button";
 import { type SessionRow } from "../../../features/projects/src/screens/Sessions.tsx";
-import { DelegatedNone, type DelegatedPanelModel, DelegatedToolbar } from "../../../features/projects/src/screens/DelegatedTasks";
-import { type SearchSurface, ThreadSearch, type ThreadSearchTarget } from "../../../features/chat/src/screens/ThreadSearch";
+import { DelegatedNone, type DelegatedPanelModel, DelegatedToolbar } from "../../../features/projects/src/screens/DelegatedToolbar";
+import type { SearchSurface, ThreadSearchTarget } from "../../../features/chat/src/screens/ThreadSearch";
 import type { createUsage } from "../shell/usage";
+
+const ThreadSearch = sharedLazy(
+  async () => ({ default: (await import("../../../features/chat/src/screens/ThreadSearch")).ThreadSearch }),
+  (props: { tools?: JSX.Element }) => (
+    <div class="flex shrink-0 items-center gap-1">
+      <Button type="button" variant="chrome" size="iconCompact" class="size-[30px] text-neutral-500 opacity-60" disabled aria-hidden="true">
+        <Search size={14} aria-hidden="true" />
+      </Button>
+      {props.tools}
+    </div>
+  ),
+);
 
 export type TaskToolbarDeps = {
   agent: Accessor<string>;

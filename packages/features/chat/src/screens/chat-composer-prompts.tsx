@@ -3,10 +3,9 @@ import { t } from "../../../../ui/src/lib/i18n";
 import { searchTasks } from "../../../../ui/src/lib/taskMentions";
 import { cn } from "../../../../ui/src/lib/utils";
 import { Button } from "../../../../ui/src/Button";
+import { sharedLazy } from "../../../../ui/src/lib/sharedLazy";
 import { MarcaFuente } from "../../../../ui/src/sources";
 import BloqueDeInterrupcion from "../components/InterruptionBlock";
-import Preguntas from "../components/Questions";
-import Suggestions from "../components/Suggestions";
 import type { createChatComposerInput } from "./chat-composer-input";
 import type { createChatComposerState } from "./chat-composer-state";
 import type { ChatProps } from "./chat-props";
@@ -14,6 +13,9 @@ import type { createChatTurnState } from "./chat-turn-state";
 import Maximize2 from "lucide-solid/icons/maximize-2";
 import { Show } from "solid-js";
 import { Portal } from "solid-js/web";
+
+const Preguntas = sharedLazy(() => import("../components/Questions"));
+const Suggestions = sharedLazy(() => import("../components/Suggestions"));
 
 /** Lo que el bloque usa del cuerpo de Chat. */
 export type ChatComposerPromptsDeps = { cancelarPregunta: ReturnType<typeof createChatTurnState>["cancelarPregunta"]; insertSuggestion: ReturnType<typeof createChatComposerInput>["insertSuggestion"]; menuAnchor: ReturnType<typeof createChatTurnState>["menuAnchor"]; menuOpen: ReturnType<typeof createChatComposerInput>["menuOpen"]; picked: ReturnType<typeof createChatComposerInput>["picked"]; preguntaPendiente: ReturnType<typeof createChatTurnState>["preguntaPendiente"]; preguntaPlegada: ReturnType<typeof createChatComposerState>["preguntaPlegada"]; setPlegadaEn: ReturnType<typeof createChatComposerState>["setPlegadaEn"]; suggestions: ReturnType<typeof createChatComposerInput>["suggestions"]; trigger: ReturnType<typeof createChatComposerState>["trigger"] };

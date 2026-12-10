@@ -10,7 +10,8 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Computer, SocketLike } from "@danil/computers";
+import type { SocketLike } from "../../../packages/features/machines/src/model/relay-frames.ts";
+import type { Computer } from "../../../packages/platform-client/src/api.ts";
 import type { EngineEvent, LoginEvent } from "@danil/protocol";
 import { LOGIN_START, type LoginProgress, accountWorkspace, accountsOf, addAccount, beginLogin, failureText, loginStep, submitLoginCode } from "../src/lib/engine.ts";
 import { accountFleet } from "../src/lib/hosts.ts";

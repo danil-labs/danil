@@ -1,8 +1,8 @@
 import { focusAfterPaint } from "../../../../ui/src/lib/focus";
 import { t } from "../../../../ui/src/lib/i18n";
-import { activeTrigger } from "../../../../ui/src/lib/mentions";
+import { activeTrigger, type Trigger } from "../../../../ui/src/lib/mentions";
 import { opcionesDeModelos } from "../../../../ui/src/lib/models";
-import { lastSentAt, usedSince } from "../../../../ui/src/lib/chat/nextSteps";
+import { activeNextStepsMessage, createLastSentAtCache, isActiveNextStepsMessage, usedSince } from "../../../../ui/src/lib/chat/nextSteps";
 import { prosa } from "../../../../ui/src/lib/prose";
 import { slashSuggestions } from "../../../../ui/src/lib/skills";
 import { highlightSpans } from "../../../../ui/src/lib/taskMentions";
@@ -11,7 +11,7 @@ import { seMandaSinSuperficie } from "../../../../ui/src/lib/queue.ts";
 import { taskChatPresentation } from "../components/TaskChatPresentation";
 import type { RespuestaRapida } from "../components/thread/AgentAnswer";
 import type { Msg } from "../model/messageTypes";
-import { computeComposerLayout } from "../model/composerLayout";
+import { computeComposerLayout, createComposerHeightController } from "../model/composerLayout";
 import { seguirElFondo } from "../model/paste";
 import { createVisualBudget } from "../model/visualBudget";
 import type { ChatProps } from "./chat-props";
@@ -28,6 +28,7 @@ import {
   type FormaDeCaja,
 } from "../model/attachmentSlots";
 import { cajasGrandes } from "./chat-large-slots";
+import { textoVisible } from "./chat-model";
 
 /** Lo que el bloque usa del cuerpo de Chat. */
 export type ChatComposerStateDeps = { campo: HTMLTextAreaElement | undefined; preguntaPendiente: Accessor<Msg | undefined>; reclamaElFoco: boolean };
@@ -102,15 +103,15 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
    * desde el final y no se guarda: el hilo cambia en cada delta, un índice
    * recordado apuntaría a otro mensaje en cuanto entre uno nuevo.
    */
-  const ultimoDelAgente = () => {
+  const ultimoDelAgente = createMemo(() => {
     const ms = props.msgs;
     for (let i = ms.length - 1; i >= 0; i--) if (ms[i].role === "agent") return ms[i];
     return null;
-  };
+  });
   // Función y no `&&` en la prop: el compilador vuelve la condición un memo por lectura, y el observador de alto la lee sin dueño.
   // Un turno guardado trae su duración: sin esto, antes de que el nuevo diga nada, el anterior se pinta vivo.
   const esElVivo = (msg: Msg) =>
-    Boolean(props.busy) && msg === ultimoDelAgente() && msg.duration_ms === undefined;
+    msg.duration_ms === undefined && Boolean(props.busy) && msg === ultimoDelAgente();
   // Dónde está el cursor. El menú de sugerencias depende de la posición, no
   // solo del texto: un `@` escrito en medio de un párrafo ya redactado abre el
   // menú ahí, y el de un párrafo anterior ya no.
@@ -138,9 +139,11 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
   // cae sobre el campo viejo. La reclamación la recoge el campo nuevo.
   let campoResize: ResizeObserver | undefined;
   let campoWidth = -1;
+  const alturaCampo = createComposerHeightController();
   onCleanup(() => { campoResize?.disconnect(); campoResize = undefined; });
   const tomarCampo = (el: HTMLTextAreaElement) => {
     deps.campo = el;
+    alturaCampo.reset();
     campoResize?.disconnect();
     campoWidth = el.clientWidth;
     if (typeof ResizeObserver !== "undefined") {
@@ -148,7 +151,7 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
         const nextWidth = el.clientWidth;
         if (nextWidth === campoWidth) return;
         campoWidth = nextWidth;
-        ajustarAlto();
+        ajustarAlto(true);
       });
       campoResize.observe(el);
     }
@@ -166,21 +169,15 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
   const fieldSpans = createMemo(() =>
     highlightSpans(props.input, props.taskMentions ?? [], commandNames(), props.recipients ?? [], skillNames()),
   );
-  const hasHighlight = () => fieldSpans().some((tramo) => tramo.kind);
+  const hasHighlight = createMemo(
+    () => (Boolean(props.taskMentions?.length || props.recipients?.length) || props.input.includes("/")) && fieldSpans().some((tramo) => tramo.kind),
+  );
   /** Dónde dejar el cursor cuando el texto nuevo ya haya bajado. */
 
   /** La caja crece con el texto hasta su tope y ahí empieza a scrollear. */
-  function ajustarAlto() {
-    if (!deps.campo) return;
-    // Sin texto, limpia cualquier alto fijo en línea para que el campo conserve su altura de
-    // una línea (`rows={1}` + `min-h-10`) incluso si montó dentro de un panel animando desde 0 px.
-    if (!deps.campo.value) {
-      deps.campo.style.height = "";
-      return;
-    }
-    deps.campo.style.height = "auto";
-    deps.campo.style.height = `${deps.campo.scrollHeight}px`;
-  }
+  const ajustarAlto = (forzarEncoger = false) => {
+    alturaCampo.adjust(deps.campo, campoWidth, forzarEncoger);
+  };
 
   /**
    * El alto pertenece al valor que se está mostrando, no al gesto que lo
@@ -188,7 +185,7 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
    * ningún `input` nativo que dispare `ajustarAlto`; sin este efecto queda
    * la altura del mensaje largo en una caja ya vacía (cubre también insertar una sugerencia, reintentar y otra escritura programática).
    */
-  createEffect(on(() => props.input, ajustarAlto));
+  createEffect(on(() => props.input, () => ajustarAlto()));
 
   // Memo y no accesor: `props.msgs` se rehace con cada evento del turno, y un
   // accesor hace correr a `on(vacia, …)` en cada uno con el mismo booleano.
@@ -205,7 +202,7 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
     hasTerminal: Boolean(props.terminal),
     hasMachineWait: Boolean(props.machineWait),
     hasHandoff: Boolean(props.handoff),
-  }));
+  }), undefined, { equals: (a, b) => a.empty === b.empty && a.centered === b.centered && a.showProjectPicker === b.showProjectPicker });
   const vacia = createMemo(() => composerLayout().empty);
   const centrada = createMemo(() => composerLayout().centered);
   const mostrarProyecto = createMemo(() => composerLayout().showProjectPicker);
@@ -322,17 +319,20 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
   // El campo no pide superficie: sin cuenta conectada hay que poder escribir un `!`.
   // Con una VM apagada que despierta al enviar y sin caché previa (`canSendWithoutSurfaces`),
   // el botón de enviar se mantiene habilitado: despierta primero y valida la cuenta cuando responde el motor.
-  const mandable = () => !isNoMachines() && escribible() && (Boolean(actual()?.usable) || Boolean(props.canSendWithoutSurfaces) || seMandaSinSuperficie(props.input));
-  const listo = () => mandable() && preparingAttachments() === 0;
-  const enviadas = createMemo(() => lastSentAt(props.msgs, props.cola.items.map((q) => q.text)));
-  const respuestaRapida = (desde: number): RespuestaRapida | null => {
+  const mandable = createMemo(() => !isNoMachines() && escribible() && (Boolean(actual()?.usable) || Boolean(props.canSendWithoutSurfaces) || seMandaSinSuperficie(props.input)));
+  const listo = createMemo(() => mandable() && preparingAttachments() === 0);
+  const cachedLastSentAt = createLastSentAtCache();
+  const EMPTY_QUEUE_TEXTS: string[] = [];
+  const enviadas = createMemo(() => cachedLastSentAt(props.msgs, props.cola.items.length ? props.cola.items.map((q) => q.text) : EMPTY_QUEUE_TEXTS));
+  const ultimaRespuestaActiva = createMemo(() => activeNextStepsMessage(props.msgs, Boolean(props.busy), props.cola.items.length, textoVisible));
+  const respuestaRapida = (desde: number, msg?: Msg): RespuestaRapida | null => {
     const mandarRapida = props.onRespuestaRapida;
-    if (!mandarRapida || props.soloLectura) return null;
+    if (!mandarRapida || props.soloLectura || !isActiveNextStepsMessage(msg, ultimaRespuestaActiva())) return null;
     return {
       puede: !isNoMachines() && (Boolean(actual()?.usable) || Boolean(props.canSendWithoutSurfaces)) && !props.esperando,
       usada: (texto) => usedSince(enviadas(), texto, desde),
       onElegir: (texto) => {
-        hilo.bajar();
+        hilo.bajar({ animacion: "instantanea", ignorarEscapes: true });
         return mandarRapida(texto);
       },
     };
@@ -361,7 +361,9 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
 
   // Qué se está escribiendo ahora mismo: una mención, una skill, o nada.
   // Sale del texto y de dónde está el cursor, no solo del texto.
-  const trigger = () => activeTrigger(props.input, caret());
+  const sameTrigger = (a: Trigger | null, b: Trigger | null) =>
+    a === b || (Boolean(a && b) && a!.kind === b!.kind && a!.from === b!.from && a!.to === b!.to && a!.query === b!.query && Boolean(a!.inline) === Boolean(b!.inline));
+  const trigger = createMemo(() => activeTrigger(props.input, caret()), undefined, { equals: sameTrigger });
   const taskMenuRequested = createMemo(() => trigger()?.kind === "@");
   createEffect(on(taskMenuRequested, active => {
     if (active) props.onTaskMenuOpen?.();
@@ -386,5 +388,5 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
     // A mitad de frase el CLI no corre comandos: solo las skills que carga.
     return slashSuggestions(props.skills, d.inline ? [] : props.commands, d.query);
   });
-  return { actual, attachmentFailure, bloqueoDeSuperficie, cambiarModo, centrada, commandNames, copiado, copiando, dirigido, dismissed, efforts, elegido, esElVivo, escribible, esperaVisible, faltaUnanime, fieldSpans, forkeando, hasHighlight, hilo, listo, margenDelHilo, mostrarProyecto, opciones, pick, preguntaPlegada, preguntasPlegadas, presentation, pulsoDeModo, razonamientos, respuestaRapida, saludo, setAttachmentFailure, setCaret, setCopiado, setCopiando, setDismissed, setForkeando, setPick, setPlegadaEn, setPreguntasPlegadas, setPreparingAttachments, reservarCajas, reservarGrande, cajasVisibles, cancelarCaja, ordenesOcultas, setRazonamientos, setSoltando, setTrabajos, skillNames, slashGroups, soltando, tomarCampo, trabajos, trigger, vacia, visualBudget };
+  return { actual, ajustarAlto, attachmentFailure, bloqueoDeSuperficie, cambiarModo, centrada, commandNames, copiado, copiando, dirigido, dismissed, efforts, elegido, esElVivo, escribible, esperaVisible, faltaUnanime, fieldSpans, forkeando, hasHighlight, hilo, listo, margenDelHilo, mostrarProyecto, opciones, pick, preguntaPlegada, preguntasPlegadas, presentation, pulsoDeModo, razonamientos, respuestaRapida, saludo, setAttachmentFailure, setCaret, setCopiado, setCopiando, setDismissed, setForkeando, setPick, setPlegadaEn, setPreguntasPlegadas, setPreparingAttachments, reservarCajas, reservarGrande, cajasVisibles, cancelarCaja, ordenesOcultas, setRazonamientos, setSoltando, setTrabajos, skillNames, slashGroups, soltando, tomarCampo, trabajos, trigger, vacia, visualBudget };
 }

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { EdgeError, type EdgeTransport } from "@danil/computers";
+import { EdgeError, type EdgeTransport } from "../../../../packages/platform-client/src/edge.ts";
 import { createSessionContexts } from "../../../../packages/shell/src/shell/session-contexts.ts";
-import { webSessionCommands } from "../../src/web/web-session-contexts.ts";
+import { hasUnavailableAdmittedCatalog, webSessionCommands } from "../../src/web/web-session-contexts.ts";
 
 type Sent = { method: "call" | "mutation"; path: string; headers: Headers; init?: RequestInit };
 const sessions = {
@@ -359,4 +359,120 @@ test("the active organization is the last active one stored in identity (default
   const remembered = () => ({ workspace: "wp", org: "org_personal", account: "user_a" });
   assert.equal(windowActiveContext(web, { preferred: remembered }).current()?.context, "ctx_x");
   assert.equal(windowActiveContext(web, { preferred: remembered, linked: () => true }).current()?.context, "ctx_personal");
+});
+
+test("hasUnavailableAdmittedCatalog distinguishes admitted unavailable from listed/empty/unadmitted", () => {
+  assert.equal(hasUnavailableAdmittedCatalog(null), false);
+  assert.equal(hasUnavailableAdmittedCatalog({ items: [{ contexts: [{ context_id: null, catalog_state: "unavailable", workspaces: null }] }] }), false);
+  assert.equal(hasUnavailableAdmittedCatalog({ items: [{ contexts: [{ context_id: "ctx_danil", catalog_state: "listed", workspaces: [] }, { context_id: null, catalog_state: "listed", workspaces: null }] }] }), false);
+  assert.equal(hasUnavailableAdmittedCatalog({ items: [{ contexts: [{ context_id: "ctx_danil", catalog_state: "empty", workspaces: null }] }] }), false);
+  assert.equal(hasUnavailableAdmittedCatalog({ items: [{ contexts: [{ context_id: "ctx_danil", catalog_state: "unavailable", workspaces: null }] }] }), true);
+});
+
+test("webSessionCommands skips caching degraded admitted unavailable catalog responses but caches complete ones", async () => {
+  let catalogCall = 0;
+  const { transport } = fakeEdge((s) => {
+    if (s.path === "identity/sessions") return json(sessions);
+    if (s.path === "identity/sessions/catalog") {
+      catalogCall += 1;
+      return catalogCall === 1
+        ? json({ items: [{ contexts: [{ context_id: "ctx_personal", org: "org_personal", catalog_state: "unavailable", workspaces: null }, { context_id: null, org: "org_team", catalog_state: "listed", workspaces: null }] }] })
+        : json({ items: [{ contexts: [{ context_id: "ctx_personal", org: "org_personal", catalog_state: "listed", workspaces: [{ account_id: "1", engine_workspace_id: "wp", name: "Personal" }] }] }] });
+    }
+    return json({});
+  });
+  const web = webSessionCommands(transport, { expired: () => {} });
+  await web.handle("danil_session_status");
+  await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/sessions/catalog" });
+  await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/sessions/catalog" });
+  await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/sessions/catalog" });
+  assert.equal(catalogCall, 2, "degraded reply triggers a real reread, then the healthy 200 is cached");
+});
+
+test("webRailCatalog retries unavailable admitted catalogs with bounded backoff, pauses when hidden, and settles after limit", async () => {
+  const { webRailCatalog } = await import("../../../../packages/session/src/web-rail-catalog.ts");
+  type Scheduled = { fn: () => void; ms: number; cleared: boolean };
+  const scheduled: Scheduled[] = [];
+  const schedule = (fn: () => void, ms: number) => {
+    const entry: Scheduled = { fn, ms, cleared: false };
+    scheduled.push(entry);
+    return entry as unknown as ReturnType<typeof setTimeout>;
+  };
+  const cancel = (handle: ReturnType<typeof setTimeout>) => {
+    (handle as unknown as Scheduled).cleared = true;
+  };
+
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  // 1) Recovers cleanly on retry without stalling on hidden tabs.
+  let visible = false;
+  let calls = 0;
+  const controller1 = new AbortController();
+  const c1 = webRailCatalog(
+    {
+      handle: async () => {
+        calls += 1;
+        if (calls === 1) {
+          return { status: 200, body: { items: [{ contexts: [{ context_id: "ctx_danil", org: "org_d", catalog_state: "unavailable", workspaces: null }] }] } };
+        }
+        return { status: 200, body: { items: [{ contexts: [{ context_id: "ctx_danil", org: "org_d", catalog_state: "listed", workspaces: [{ account_id: "130", engine_workspace_id: "fqgx1w8m", name: "Danil Workspace" }] }] }] } };
+      },
+    },
+    { retryDelaysMs: [1000, 2000], signal: controller1.signal, isVisible: () => visible, schedule, cancel },
+  );
+
+  await c1.refresh();
+  assert.equal(c1.settled(), false);
+  assert.equal(c1.retrying(), true);
+  assert.deepEqual(scheduled.map((s) => s.ms), [1000]);
+
+  // Timer fires while tab is hidden -> no network call until visible.
+  scheduled[0].fn();
+  assert.equal(calls, 1);
+  assert.equal(c1.retrying(), false);
+  visible = true;
+  c1.onVisible();
+  await flush();
+  assert.equal(calls, 2);
+  assert.equal(c1.settled(), true);
+  assert.equal(c1.retrying(), false);
+  assert.deepEqual(c1.workspaces("ctx_danil"), [{ id: "fqgx1w8m", name: "Danil Workspace", account: "130" }]);
+
+  // 2) Exhausting bounded retries settles the rail instead of hanging forever.
+  scheduled.length = 0;
+  let attempts = 0;
+  const c2 = webRailCatalog(
+    {
+      handle: async () => {
+        attempts += 1;
+        return { status: 200, body: { items: [{ contexts: [{ context_id: "ctx_danil", org: "org_d", catalog_state: "unavailable", workspaces: null }] }] } };
+      },
+    },
+    { retryDelaysMs: [100, 200], isVisible: () => true, schedule, cancel },
+  );
+  await c2.refresh();
+  assert.equal(c2.settled(), false);
+  assert.equal(c2.retrying(), true);
+  scheduled[0].fn();
+  await flush();
+  assert.equal(c2.settled(), false);
+  assert.equal(c2.retrying(), true);
+  scheduled[1].fn();
+  await flush();
+  assert.equal(attempts, 3);
+  assert.equal(c2.settled(), true);
+  assert.equal(c2.retrying(), false);
+
+  // 3) AbortSignal cancels any pending retry timer.
+  scheduled.length = 0;
+  const controller3 = new AbortController();
+  const c3 = webRailCatalog(
+    { handle: async () => ({ status: 200, body: { items: [{ contexts: [{ context_id: "ctx_danil", org: "org_d", catalog_state: "unavailable", workspaces: null }] }] } }) },
+    { retryDelaysMs: [1000], signal: controller3.signal, schedule, cancel },
+  );
+  await c3.refresh();
+  assert.equal(scheduled[0].cleared, false);
+  controller3.abort();
+  assert.equal(scheduled[0].cleared, true);
+  assert.equal(c3.retrying(), false);
 });

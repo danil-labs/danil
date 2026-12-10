@@ -12,7 +12,8 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Computer, SocketLike } from "@danil/computers";
+import type { SocketLike } from "../../../packages/features/machines/src/model/relay-frames.ts";
+import type { Computer } from "../../../packages/platform-client/src/api.ts";
 import { taskScreenReachability } from "../src/lib/authGuard.ts";
 import { contextFor, sessionSetOf } from "../src/lib/edge-sessions.ts";
 import { accountFleet, type Host } from "../src/lib/hosts.ts";

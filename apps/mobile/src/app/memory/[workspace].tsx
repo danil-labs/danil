@@ -2,16 +2,15 @@ import { RADIUS, TEXT } from "@danil/design";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { memoryEntryText, parseMemoryEntry } from "../../../../../packages/features/projects/src/model/memory.ts";
 import {
   type MemorySource,
   type MemoryVersion,
   deleteMemoryFile,
-  memoryEntryText,
   memoryHistory,
-  parseMemoryEntry,
   readMemoryFile,
   writeMemoryFile,
-} from "@danil/computers";
+} from "../../../../../packages/platform-client/src/memory.ts";
 import { useAccount } from "../../lib/account";
 import { lang, t } from "../../lib/i18n";
 import { useMachines } from "../../lib/machines";

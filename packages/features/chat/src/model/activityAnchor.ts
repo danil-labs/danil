@@ -7,14 +7,23 @@ export function savedActivityTurn(message: Msg) {
 }
 
 const acceptedInput = (message: Msg) => message.role === "user" && !message.permission && !message.respuestas && !message.shell;
+const settledAgent = (message: Msg) => message.role === "agent" && message.duration_ms !== undefined;
 
 /** Presentation position only: a captured input never grants ownership of saved responses. */
 export class ActivityAnchor {
   private input: Msg | null = null;
+  private inputTurnId: string | null = null;
   private hasAcceptedInput = false;
   private outputObserved = false;
   constructor(snapshot: readonly Msg[] | null) {
     if (snapshot) this.reconcile(snapshot, false);
+  }
+  bindInputTurn(turnId: string | null | undefined): boolean {
+    const clean = turnId?.trim() || null;
+    if (!clean || this.inputTurnId === clean) return false;
+    this.inputTurnId = clean;
+    this.hasAcceptedInput = true;
+    return true;
   }
   observe(message: Msg, previous?: Msg) {
     if (!acceptedInput(message)) { if (message.role !== "user") this.outputObserved = true; return; }
@@ -26,23 +35,41 @@ export class ActivityAnchor {
   reconcile(snapshot: readonly Msg[], prepend: boolean) {
     if (prepend || this.hasAcceptedInput) return;
     for (let i = snapshot.length - 1; i >= 0; i--) {
-      if (acceptedInput(snapshot[i])) {
-        this.input = snapshot[i];
+      const message = snapshot[i];
+      if (acceptedInput(message)) {
+        this.input = message;
         return;
       }
+      // Never reach back across an already-settled agent turn to steal the previous
+      // turn's user prompt as anchor (e.g. an autonomous timer wakeup with no user input).
+      if (settledAgent(message)) return;
     }
   }
   inherit(other: ActivityAnchor) {
+    if (!this.inputTurnId && other.inputTurnId) {
+      this.inputTurnId = other.inputTurnId;
+      this.hasAcceptedInput = true;
+    }
     if (this.hasAcceptedInput || (this.input && !other.hasAcceptedInput)) return;
     this.input = other.input;
     this.hasAcceptedInput = other.hasAcceptedInput;
     this.outputObserved ||= other.outputObserved;
   }
-  before(visible: readonly Msg[]): Msg | undefined {
+  position(visible: readonly Msg[]): number {
+    if (this.inputTurnId) {
+      const boundPos = visible.findIndex(
+        (message) => acceptedInput(message) && (message.turno === this.inputTurnId || savedActivityTurn(message) === this.inputTurnId),
+      );
+      if (boundPos >= 0) return boundPos + 1;
+    }
     const input = this.input;
-    if (!input) return;
-    const position = visible.findIndex(message => acceptedInput(message) && (message === input ||
+    if (!input) return -1;
+    const pos = visible.findIndex(message => acceptedInput(message) && (message === input ||
       Boolean(input.clave && message.clave === input.clave) || Boolean(input.turno && message.turno === input.turno)));
-    return position >= 0 ? visible[position + 1] : undefined;
+    return pos >= 0 ? pos + 1 : -1;
+  }
+  before(visible: readonly Msg[]): Msg | undefined {
+    const pos = this.position(visible);
+    return pos >= 0 ? visible[pos] : undefined;
   }
 }

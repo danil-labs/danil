@@ -1,3 +1,5 @@
+import { readCompatStorage } from "../../../../packages/ui/src/lib/legacyCompat.ts";
+
 /**
  * Pure active-workspace selection logic shared by `WorkspacesProvider` and unit tests.
  * Keeps the user's persisted preference distinct from transient fallback picks so slow
@@ -26,7 +28,7 @@ export function resolveActiveWorkspace<T extends { id: string }>(
 export function readSyncStoredValue(key: string): string | null {
   try {
     if (typeof globalThis.localStorage !== "undefined") {
-      return globalThis.localStorage.getItem(key);
+      return readCompatStorage(globalThis.localStorage, key);
     }
   } catch {
     // Ignore storage access errors in restricted contexts.

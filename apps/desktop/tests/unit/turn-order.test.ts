@@ -85,3 +85,47 @@ test("el razonamiento no entra al texto ni cambia el tramo ni la duración", () 
   assert.equal(cuentaDelTramo(pasos(con)), cuentaDelTramo(pasos(sin)));
   assert.equal(con.at(-1)?.duration_ms, 1200);
 });
+
+test("un turno del agente con herramientas pero sin texto conserva el cierre y duración; uno vacío sin trabajo se descarta", () => {
+  const conToolsSinTexto = transcripcion([
+    {
+      role: "agent",
+      id: "t-tools",
+      text: "",
+      tools: [leer],
+      duration_ms: 3400,
+      questions: null,
+      artifacts: null,
+    },
+  ]);
+  assert.equal(conToolsSinTexto.length, 2);
+  assert.equal(conToolsSinTexto[0]?.role, "system");
+  assert.equal(conToolsSinTexto[1]?.role, "agent");
+  assert.equal(conToolsSinTexto[1]?.turno, "t-tools");
+  assert.equal(conToolsSinTexto[1]?.duration_ms, 3400);
+
+  const vacioSinTrabajo = transcripcion([
+    {
+      role: "agent",
+      id: "t-empty",
+      text: "",
+      questions: null,
+      artifacts: null,
+    },
+  ]);
+  assert.deepEqual(vacioSinTrabajo, []);
+
+  const sinDuracionSinTexto = transcripcion([
+    {
+      role: "agent",
+      id: "t-tools-no-dur",
+      text: "",
+      tools: [leer],
+      questions: null,
+      artifacts: null,
+    },
+  ]);
+  assert.equal(sinDuracionSinTexto.length, 1);
+  assert.equal(sinDuracionSinTexto[0]?.role, "system");
+  assert.equal(sinDuracionSinTexto.some((m) => m.turno === "t-tools-no-dur"), false);
+});

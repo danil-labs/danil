@@ -250,6 +250,16 @@ test("admission con allowOffline envía {\"allow_offline\":true} y suspended map
   assert.equal(powerOf(suspended.state), "off");
 });
 
+test("remove: DELETE /machines/{id}; 204 es hecho y un 403 no", async () => {
+  const { fetch, calls } = edge({ "DELETE /machines/mch_old": [{ status: 204 }] });
+  assert.deepEqual(await client(fetch).remove("mch_old"), { kind: "ok", value: true });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].method, "DELETE");
+
+  const forbidden = edge({ "DELETE /machines/mch_old": [{ status: 403, body: { code: "forbidden" } }] });
+  assert.notEqual((await client(forbidden.fetch).remove("mch_old")).kind, "ok");
+});
+
 test("wakeRetryDelayMs no suma más de 2 s de backoff sobre el arranque de la VM", () => {
   assert.equal(WAKE_RETRY_MIN_MS, 1_000);
   assert.equal(WAKE_RETRY_MAX_MS, 2_000);

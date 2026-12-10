@@ -4,10 +4,12 @@ import { Button } from "../../../../ui/src/Button";
 import { Dialog, DialogContent, DialogTitle } from "../../../../ui/src/Dialog";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { Select } from "../../../../ui/src/Select";
-import TarjetaDeTerminal from "../components/ShellCard";
-import YourMessages from "../components/YourMessages";
-import { PendingHandoff } from "./thread/PendingHandoff";
+import { sharedLazy } from "../../../../ui/src/lib/sharedLazy";
 import { HOLGURA } from "../model/paste";
+
+const TarjetaDeTerminal = sharedLazy(() => import("../components/ShellCard"));
+const YourMessages = sharedLazy(() => import("../components/YourMessages"));
+const PendingHandoff = sharedLazy(async () => ({ default: (await import("./thread/PendingHandoff")).PendingHandoff }));
 import { chunkOf, chunkStart } from "../model/threadWindow";
 import type { createChatAttachments } from "./chat-attachments";
 import type { createChatBlocks } from "./chat-blocks";
@@ -18,7 +20,11 @@ import type { createChatThreadRow } from "./chat-thread-row";
 import type { createChatThreadWindow } from "./chat-thread-window";
 import type { createChatTurnState } from "./chat-turn-state";
 import Pencil from "lucide-solid/icons/pencil";
-import { For, Index, Show } from "solid-js";
+import { createMemo, For, Index, Show } from "solid-js";
+
+function sameShallowArray<T>(a: readonly T[], b: readonly T[]): boolean {
+  return a === b || (a.length === b.length && a.every((item, index) => item === b[index]));
+}
 
 /** Lo que el bloque usa del cuerpo de Chat. */
 export type ChatViewPartsDeps = { Caja: ReturnType<typeof createChatComposer>["Caja"]; altoDeLaCaja: ReturnType<typeof createChatTurnState>["altoDeLaCaja"]; bloques: ReturnType<typeof createChatBlocks>["bloques"]; cajaDelHilo: ReturnType<typeof createChatTurnState>["cajaDelHilo"]; centrada: ReturnType<typeof createChatComposerState>["centrada"]; chunks: ReturnType<typeof createChatThreadWindow>["chunks"]; elContenido: HTMLElement | undefined; filaDelHilo: ReturnType<typeof createChatThreadRow>["filaDelHilo"]; forkAgentChoice: ReturnType<typeof createChatAttachments>["forkAgentChoice"]; forkDesde: ReturnType<typeof createChatAttachments>["forkDesde"]; forkTurn: ReturnType<typeof createChatAttachments>["forkTurn"]; forkeando: ReturnType<typeof createChatComposerState>["forkeando"]; hilo: ReturnType<typeof createChatComposerState>["hilo"]; inputsDelHilo: ReturnType<typeof createChatTurnState>["inputsDelHilo"]; margenDelHilo: ReturnType<typeof createChatComposerState>["margenDelHilo"]; medirCaja: ReturnType<typeof createChatTurnState>["medirCaja"]; mensajeVisto: ReturnType<typeof createChatTurnState>["mensajeVisto"]; mostrarProyecto: ReturnType<typeof createChatComposerState>["mostrarProyecto"]; origen: ReturnType<typeof createChatThreadWindow>["origen"]; preguntaPendiente: ReturnType<typeof createChatTurnState>["preguntaPendiente"]; presentation: ReturnType<typeof createChatComposerState>["presentation"]; rielVisible: ReturnType<typeof createChatTurnState>["rielVisible"]; saltarAlMensaje: ReturnType<typeof createChatTurnState>["saltarAlMensaje"]; saludo: ReturnType<typeof createChatComposerState>["saludo"]; setForkAgentChoice: ReturnType<typeof createChatAttachments>["setForkAgentChoice"]; setForkTurn: ReturnType<typeof createChatAttachments>["setForkTurn"]; tomarHilo: ReturnType<typeof createChatTurnState>["tomarHilo"]; watchOlder: ReturnType<typeof createChatThreadWindow>["watchOlder"] };
@@ -85,7 +91,7 @@ export function createChatViewParts(props: ChatProps, deps: ChatViewPartsDeps) {
   const HiloConScroll = () => (
       <div
         class={cn(
-          "relative min-h-0 flex-1 overflow-auto [overflow-anchor:none]",
+          "relative min-h-0 flex-1 overflow-auto [overflow-anchor:none] [contain:layout_style_paint] [will-change:scroll-position]",
           margenDelHilo,
         )}
         ref={tomarHilo}
@@ -105,7 +111,7 @@ export function createChatViewParts(props: ChatProps, deps: ChatViewPartsDeps) {
         <div
           data-chat-thread
           class={cn(
-            "mx-auto grid w-full gap-y-1.5",
+            "mx-auto grid w-full gap-y-1.5 [contain:layout_style]",
             "max-w-[964px] px-[52px] grid-cols-[minmax(0,1fr)]",
           )}
           ref={(el) => {
@@ -120,11 +126,14 @@ export function createChatViewParts(props: ChatProps, deps: ChatViewPartsDeps) {
               que WebKit encogiera y recompusiera el hilo en dos movimientos.
               `Index` conserva cada sitio del DOM y solo actualiza sus datos. */}
           <For each={chunks()}>
-            {(chunk) => (
-              <Index each={chunkOf(bloques(), chunk, origen())}>
-                {(bloque, blockIndex) => filaDelHilo(bloque, () => chunkStart(chunk, origen()) + blockIndex)}
-              </Index>
-            )}
+            {(chunk) => {
+              const slice = createMemo(() => chunkOf(bloques(), chunk, origen()), undefined, { equals: sameShallowArray });
+              return (
+                <Index each={slice()}>
+                  {(bloque, blockIndex) => filaDelHilo(bloque, () => chunkStart(chunk, origen()) + blockIndex)}
+                </Index>
+              );
+            }}
           </For>
 
           {/* Mientras el turno viva, y sin más condiciones: con «y el
@@ -145,12 +154,14 @@ export function createChatViewParts(props: ChatProps, deps: ChatViewPartsDeps) {
             )}
           </Show>
 
-          <PendingHandoff handoff={props.handoff ?? null} showStatus={!props.activities?.some(activity => activity.active)} bubble={presentation().UserBubble} userClass={presentation().userMessage} miniatura={props.onMiniatura} preview={props.onPreview} renderPdf={props.renderPdf} />
+          <Show when={props.handoff}>
+            <PendingHandoff handoff={props.handoff ?? null} showStatus={!props.activities?.some(activity => activity.active)} bubble={presentation().UserBubble} userClass={presentation().userMessage} miniatura={props.onMiniatura} preview={props.onPreview} renderPdf={props.renderPdf} />
+          </Show>
 
           <div
             class="col-span-full"
             aria-hidden="true"
-            style={{ height: `${altoDeLaCaja() + HOLGURA + 12}px`, "flex-shrink": 0 }}
+            style={{ height: `${altoDeLaCaja() + HOLGURA + 28}px`, "flex-shrink": 0 }}
           />
         </div>
       </div>
@@ -161,7 +172,7 @@ export function createChatViewParts(props: ChatProps, deps: ChatViewPartsDeps) {
         <Show when={props.agentDraft && centrada() ? props.chatEncargado : null} fallback={
         <div
           data-composer-layer={centrada() ? "centered" : "bottom"}
-          class={cn("pointer-events-none absolute inset-0 z-20 flex min-h-0 flex-col items-center overflow-hidden", centrada() ? "justify-center" : "justify-end")}
+          class={cn("pointer-events-none absolute inset-0 z-20 flex min-h-0 flex-col items-center overflow-hidden [contain:layout_style]", centrada() ? "justify-center" : "justify-end")}
         >
           <Show when={centrada() ? props.chatEncargado : null}>
             {(name) => <div class="pointer-events-auto mx-auto flex max-w-[860px] flex-col items-center gap-3 px-6 text-center">

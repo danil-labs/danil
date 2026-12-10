@@ -81,8 +81,10 @@ export type ChatEvent = {
   message_id?: string;
   /** Identidad reservada por el motor antes de emitir; coincide con Turn.id al guardar. */
   segment_id?: string;
-  /** Solo en `tool`/`tool_done`: con qué paso empareja. */
+  /** En `tool`/`tool_done` empareja el paso; en `task_launched`, `segment_saved` y `done` identifica el turno guardado. */
   id?: string;
+  /** En `started` y `done`: id persistido del turno de usuario que abrió esta ejecución (ausente en turnos sintéticos). */
+  input_turn_id?: string | null;
   /** Solo en `tool`: sobre qué actuó. */
   target?: string;
   /** El cuerpo del paso: salida de terminal, o el antes y después de un archivo. */
@@ -91,6 +93,10 @@ export type ChatEvent = {
   task?: SenderTask;
   /** En `done`, si el turno cerró bien. En `tool_done`, si el paso salió bien. */
   ok: boolean | null;
+  /** Clase aditiva de estado en `done` (`platform/status-class-v1`); manda sobre `ok`. */
+  status_class?: string | null;
+  /** Epoch ms en que se puede reintentar/reanudar (p. ej. `quota_limit`). */
+  retry_at?: number | null;
   /** Solo en `permission`: correlaciona la decisión con el agente que la pidió. */
   request_id: string | null;
   /**

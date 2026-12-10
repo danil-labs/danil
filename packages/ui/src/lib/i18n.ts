@@ -316,7 +316,7 @@ export function t(clave: string, datos?: Record<string, string | number>): strin
     catalogos.get(BASE)?.frases[clave] ??
     catalogos.get(FRANCA)?.frases[clave];
   if (cruda === undefined) {
-    if (import.meta.env.DEV) console.warn(`[lenguas] sin frase para «${clave}»`);
+    if (import.meta.env?.DEV) console.warn(`[lenguas] sin frase para «${clave}»`);
     return clave;
   }
   const texto =

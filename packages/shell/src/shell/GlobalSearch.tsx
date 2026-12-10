@@ -10,7 +10,8 @@ import { callShellViewEngine } from "../../../session/src/shell-view-queries.ts"
 import type { Project } from "../../../ui/src/lib/model";
 import { cn } from "../../../ui/src/lib/utils";
 import { Dialog, DialogContent, DialogTitle } from "../../../ui/src/Dialog";
-import { asFailure, FailureNote } from "../../../ui/src/Failure";
+import { asFailure, statusFromFailure } from "../../../ui/src/Failure";
+import { StatusNote } from "../../../ui/src/StatusNote";
 import { Input } from "../../../ui/src/Input";
 import type { SessionRow } from "../../../features/projects/src/screens/Sessions";
 import { matchesTaskQuery } from "../../../features/projects/src/model/taskSearch";
@@ -182,7 +183,7 @@ function Panel(props: Parameters<typeof GlobalSearch>[0] & { initial: SearchFilt
       </div>
       <div ref={list} id="global-search-list" role="listbox" aria-label={t("search.results")} class="max-h-[min(60vh,440px)] overflow-y-auto pb-1.5">
         <Show when={archived.error && filter() === "archived"}>
-          <div class="px-3.5 py-2"><FailureNote f={asFailure(archived.error)} /></div>
+          <div class="px-3.5 py-2"><StatusNote status={statusFromFailure(asFailure(archived.error))} /></div>
         </Show>
         <For each={sections()}>
           {(section) => (

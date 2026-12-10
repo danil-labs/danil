@@ -88,6 +88,49 @@ export function writeBootWorkspaceGroups(groupSizes: readonly number[]): void {
   writeJson(BOOT_WORKSPACES_KEY, sanitizeGroupSizes(groupSizes));
 }
 
+export type BootWorkspacePersistGroup = BootRailGroupState & {
+  org: string;
+  context_id: string;
+  empty_reason?: string | null;
+  available: readonly { id: string }[] | null;
+};
+
+/**
+ * Computes exact per-organization workspace tile counts to persist for the next boot skeleton.
+ * Returns `null` when session groups or catalogs are empty, still settling, or degraded so a
+ * previously saved count in `localStorage` is never overwritten with empty data mid-boot.
+ */
+export function resolveBootWorkspaceGroupSizes(
+  groups: readonly BootWorkspacePersistGroup[] | null | undefined,
+  options: {
+    openWorkspaceId: string | null;
+    activeContextId: string | null;
+    isHidden: (workspaceId: string, contextId: string) => boolean;
+    workspaceLoading: boolean;
+    visibleCount: number;
+    catalogSettled?: boolean;
+  },
+): number[] | null {
+  if (!groups || groups.length === 0) return null;
+  if (options.catalogSettled === false) return null;
+  if (groups.some(isRailGroupPending)) return null;
+  if (groups.some((group) => group.available === null && !group.empty_reason)) return null;
+  if (options.visibleCount === 0 && options.workspaceLoading) return null;
+
+  const sizes = new Map<string, Set<string>>();
+  for (const group of groups) {
+    const ids = sizes.get(group.org) ?? new Set<string>();
+    for (const row of group.available ?? []) {
+      if (options.isHidden(row.id, group.context_id)) continue;
+      if (group.added?.has(row.id) || (options.openWorkspaceId === row.id && options.activeContextId === group.context_id)) {
+        ids.add(`${group.context_id}\0${row.id}`);
+      }
+    }
+    if (ids.size > 0) sizes.set(group.org, ids);
+  }
+  return [...sizes.values()].map((s) => s.size);
+}
+
 type StoredWorkspaceCountHint = {
   last?: number;
   byWorkspace?: Record<string, number>;

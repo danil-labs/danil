@@ -1,24 +1,22 @@
 /**
  * Lo último que contestó cada máquina a las lecturas del composer que el relay
  * no guarda en su copia (`list_surfaces`, `list_providers`, `list_models`;
- * `MIRROR_COMMANDS` de `@danil/computers`). Con la máquina dormida, la caja
+ * `MIRROR_COMMANDS` de `platform-client/src/machine.ts`). Con la máquina dormida, la caja
  * escribe con eso: no contestar no es no tener agentes, y enviar es lo que la
  * enciende. Se guarda acotado por `(scope, machine, key)` para que dos
  * organizaciones nunca mezclen cuentas.
  */
 import { untrack } from "solid-js";
 import { currentEdgeSession } from "../../../../platform-client/src/client.ts";
-import { errorCode } from "../../../../ui/src/lib/errorCode.ts";
-import { isMachineTransportError } from "../../../../ui/src/lib/machine-status.ts";
+import { isMachineReachable } from "../../../../ui/src/lib/status/index.ts";
 import { escribirPref, leerPref } from "../../../../session/src/prefs.ts";
 import { activeWorkspaceContext, displayWorkspaceContext } from "../../../../session/src/workspace-context.ts";
 
 const KEY = "machines.last_answer";
 const MAX_ENTRIES = 64;
-/** Apagada, encendiéndose o desconectada de forma normal (`router.ts` / `machine-status.ts`). */
-const ASLEEP = new Set(["machine_off", "machine_stopped", "machine_starting", "machine_suspended", "machine_unreachable"]);
 
-export const asleep = (error: unknown) => ASLEEP.has(errorCode(error) ?? "") || isMachineTransportError(error);
+/** Apagada, encendiéndose o desconectada: derivado del catálogo único (`reachable === false`). */
+export const asleep = (error: unknown) => !isMachineReachable(error);
 
 export function clearLastAnswers(): void {
   escribirPref(KEY, {});

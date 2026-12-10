@@ -1,4 +1,4 @@
-import { createSignal, lazy, Show, useContext, type JSX } from "solid-js";
+import { createSignal, Show, useContext, type JSX } from "solid-js";
 import ChevronLeft from "lucide-solid/icons/chevron-left";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import X from "lucide-solid/icons/x";
@@ -6,13 +6,14 @@ import { t } from "./lib/i18n";
 import { Dialog, DialogContent, DialogTitle } from "./Dialog";
 import { DownloadButton } from "./DownloadButton";
 import { FileBytesSource, useFileMachine } from "./fileMachine";
+import { LazyPart, LazyWidgetBoundary, retryableLazy } from "./LazyPart";
 import { bytesFromDataUrl, fileNameOf } from "../../host/src/save-file.ts";
 import { readFileForDownload } from "./lib/file-download";
 
 // Solo dentro del diálogo ampliado: no entra en la carga inicial.
-const ZoomableImage = lazy(() => import("../../features/viewers/src/screens/ImageViewer"));
+const ZoomableImage = retryableLazy(() => import("../../features/viewers/src/screens/ImageViewer"));
 // El carrusel (embla) solo hace falta con varias imágenes: tampoco entra.
-const ImageStrip = lazy(() => import("./ImageStrip"));
+const ImageStrip = retryableLazy(() => import("./ImageStrip"));
 
 /**
  * La miniatura es una caja fija; el clic la abre con el zoom del visor.
@@ -80,16 +81,30 @@ export function CarruselDeImagenes(props: { srcs: string[]; alt?: string; paths?
           />
         }
       >
-        <ImageStrip
-          srcs={props.srcs}
-          alt={nombre()}
-          actual={i()}
-          abierta={abierta()}
-          onOpen={(index) => {
-            setIndice(index);
-            setAbierta(true);
-          }}
-        />
+        <LazyWidgetBoundary
+          fallback={
+            <Miniatura
+              src={src()}
+              alt={nombre()}
+              marcada={abierta()}
+              onOpen={() => {
+                setIndice(0);
+                setAbierta(true);
+              }}
+            />
+          }
+        >
+          <ImageStrip
+            srcs={props.srcs}
+            alt={nombre()}
+            actual={i()}
+            abierta={abierta()}
+            onOpen={(index) => {
+              setIndice(index);
+              setAbierta(true);
+            }}
+          />
+        </LazyWidgetBoundary>
       </Show>
       <Dialog open={abierta()} onOpenChange={setAbierta}>
         <DialogContent
@@ -122,7 +137,11 @@ export function CarruselDeImagenes(props: { srcs: string[]; alt?: string; paths?
           </div>
           <div class="relative min-h-0 flex-1">
             <Show when={src()} keyed>
-              {(fuente) => <ZoomableImage src={fuente} alt={nombre()} />}
+              {(fuente) => (
+                <LazyPart>
+                  <ZoomableImage src={fuente} alt={nombre()} />
+                </LazyPart>
+              )}
             </Show>
             <Show when={varias()}>
               <Flecha

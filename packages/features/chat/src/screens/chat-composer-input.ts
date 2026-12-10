@@ -176,9 +176,11 @@ export function createChatComposerInput(props: ChatProps, deps: ChatComposerInpu
    * haberlo visto; el contador nace en cero cada vez que alguien se
    * suelta, sin necesidad de escuchar ese momento.
    */
-  const respuestas = createMemo(
-    () => props.msgs.filter((m) => m.role === "agent" && !m.meta).length,
-  );
+  const respuestas = createMemo(() => {
+    let n = 0;
+    for (const m of props.msgs) if (m.role === "agent" && !m.meta) n++;
+    return n;
+  });
   const [vistas, setVistas] = createSignal(0);
   createEffect(() => {
     if (hilo.alFondo()) setVistas(respuestas());

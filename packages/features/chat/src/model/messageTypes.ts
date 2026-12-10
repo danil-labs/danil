@@ -35,6 +35,8 @@ export type Msg = {
   text: string;
   task_mentions?: TaskMention[];
   meta?: string;
+  /** Clase aditiva de estado del turno (`platform/status-class-v1`); manda sobre `meta`. */
+  status_class?: string;
   /**
    * Lo que el agente pensó antes de escribir. Va aparte de `text`: el
    * razonamiento no es la respuesta ni entra en copiar, buscar o exportar.
@@ -148,6 +150,8 @@ export type Msg = {
    * hora. Ausente en los turnos anteriores al campo.
    */
   model_vendor?: string;
+  /** El id de modelo solicitado en el turno (p. ej. `danil-credits/danil/ligero`), cuando el motor lo guardó. */
+  model?: string;
   /**
    * El modelo que reportó el CLI al cerrar, para el turno que lo observó. Es
    * distinto del modelo elegido ahora: la transcripción guarda con qué se

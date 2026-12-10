@@ -125,7 +125,6 @@
   "settings.update.available": "There is a new version:",
   "settings.update.check": "Check for updates",
   "settings.update.checking": "Looking for a new version…",
-  "settings.update.detail": "Detail for reporting it",
   "settings.update.downloading": "Downloading it. Do not close the app.",
   "settings.update.error_download": "Could not download the new version. Try again.",
   "settings.update.install": "Update",

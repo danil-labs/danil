@@ -1,8 +1,10 @@
+import "../../../../ui/src/locales/danilPhrases";
 import Link from "lucide-solid/icons/link";
 import Plug from "lucide-solid/icons/plug";
 import { type Accessor, createEffect, createMemo, createSignal, For, type JSX, on, Show } from "solid-js";
 import { Button } from "../../../../ui/src/Button";
-import { FailureNote } from "../../../../ui/src/Failure";
+import { statusFromFailure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import { toolMarkId } from "../../../../ui/src/index";
 import { t } from "../../../../ui/src/lib/i18n";
 import { cn } from "../../../../ui/src/lib/utils";
@@ -353,7 +355,7 @@ export function ConexionesMenu(props: {
             </Show>
           </ul>
         </Show>
-        <Show when={mcpSignInFailure()}>{(f) => <FailureNote f={f()} />}</Show>
+        <Show when={mcpSignInFailure()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
 
         <span class="my-1 h-px bg-border" />
         <Pressable

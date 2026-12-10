@@ -1,4 +1,3 @@
-import LegacyProfileMenu from "../../../../packages/shell/src/shell/LegacyProfileMenu";
 import "../../src/locales/catalogs";
 import "../../src/web/phrases";
 import { render } from "solid-js/web";
@@ -26,9 +25,4 @@ export function mountWebGroup(root: HTMLElement, role?: string) {
   setWebOrganizationAttention(true);
   const dispose = render(() => <AccountHeader id="web-person" email="one@example.com" accounts={accounts} extra={false} signedIn />, root);
   return { chosen, signedOut, dispose };
-}
-
-export function mountLegacyPromo(root: HTMLElement, role?: string) {
-  setCapabilities({ nativeWindow: false, webPromoRole: role, webPromo: async () => ({}) } as never);
-  return render(() => <LegacyProfileMenu initialOpen onAccount={() => {}} onReportarBug={() => {}} />, root);
 }

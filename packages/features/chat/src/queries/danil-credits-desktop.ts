@@ -1,5 +1,6 @@
 import { listenDanilConnectionChange } from "../../../../host/src/danilConnectionEvents.ts";
 import {
+  deskSessionOrgContexts,
   edgeFetch,
   ORGANIZATION_CHANGED,
   readDeskSessionStatus,
@@ -35,20 +36,6 @@ export type DesktopCreditsDeps = {
   workspaceKey?: () => string | null;
 };
 
-function contextsByOrg(status: DeskSessionStatus | null): Map<string, string> {
-  const map = new Map<string, string>();
-  if (!status || !Array.isArray(status.sessions)) return map;
-  for (const family of status.sessions) {
-    if (!Array.isArray(family.contexts)) continue;
-    for (const entry of family.contexts) {
-      if (typeof entry.org === "string" && entry.org && typeof entry.context_id === "string" && entry.context_id) {
-        if (!map.has(entry.org)) map.set(entry.org, entry.context_id);
-      }
-    }
-  }
-  return map;
-}
-
 /** Solo un vínculo publicado por Workspaces atribuye el saldo al workspace del motor. */
 export function createDesktopCredits(deps: DesktopCreditsDeps = {}): DanilCreditsSource {
   const listWorkspaces = deps.listWorkspaces ?? (() => callEngine<ListedWorkspaces>("list_workspaces"));
@@ -65,7 +52,7 @@ export function createDesktopCredits(deps: DesktopCreditsDeps = {}): DanilCredit
       const status = await readStatus();
       if (signal.aborted) return null;
 
-      const orgContexts = contextsByOrg(status);
+      const orgContexts = deskSessionOrgContexts(status);
       const transportFor = (context?: string) => ({
         send: <T = unknown>(method: EdgeMethod, path: string, body?: unknown, idempotencyKey?: string) =>
           sendEdge<T>(method, path, body, idempotencyKey, context),

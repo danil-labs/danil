@@ -27,6 +27,7 @@ const tauriConf = JSON.parse(readFileSync(join(repo, 'src-tauri/tauri.conf.json'
 const { verifyFile } = await import(pathToFileURL(join(repo, 'npx/lib/minisign.mjs')));
 const { detectLocale, t } = await import(pathToFileURL(join(repo, 'npx/lib/i18n.mjs')));
 const releaseManifest = await import(pathToFileURL(join(repo, 'scripts/release-manifest.mjs')));
+const { LEGACY_NAME } = await import(pathToFileURL(join(monorepo, 'packages/ui/src/lib/legacyCompat.ts')));
 
 const scratch = mkdtempSync(join(tmpdir(), 'terminus-release-test-'));
 const pnpm = execFileSync('which', ['pnpm'], { encoding: 'utf8' }).trim();
@@ -282,15 +283,27 @@ try {
   console.log('PASS npx language: Spanish or English by system locale, English by default');
 
   // 8) Seguridad en workflows: sin carpeta `dist/`, sin `gh release delete` en publish.yml,
+  //    binario principal consistente con `tauri.conf.json` en Windows y macOS,
   //    y `promote-update.yml` nunca marca `updater-stable` como `--latest`.
   const publishYml = readFileSync(join(monorepo, '.github/workflows/publish.yml'), 'utf8');
   assert(!/(?<![\w-])dist\//.test(publishYml), 'publish.yml usa la carpeta dist/, que es la de Vite');
   assert(!/gh release delete/.test(publishYml), 'publish.yml no debe borrar una release versionada (rompería otros SO)');
   assert.match(publishYml, /gh release upload.*--clobber/);
+  const mainBin = tauriConf.mainBinaryName;
+  assert.equal(typeof mainBin, 'string', 'tauri.conf.json debe declarar mainBinaryName');
+  assert.ok(mainBin.length > 0, 'mainBinaryName no puede estar vacío');
+  assert.equal(workflow.env.IDENTIFIER, tauriConf.identifier, 'publish.yml IDENTIFIER debe coincidir con tauri.conf.json');
+  assert.ok(publishYml.includes(`expected_files=(${mainBin}.exe`), `publish.yml debe verificar firma de ${mainBin}.exe en Windows`);
+  assert.ok(publishYml.includes(`'${mainBin}.exe', 'uninstall.exe'`), `publish.yml debe verificar instalación de ${mainBin}.exe en Windows`);
+  assert.ok(publishYml.includes(`Join-Path $dir '${mainBin}.exe'`), `publish.yml debe comprobar marca NSIS en ${mainBin}.exe`);
+  assert.ok(publishYml.includes(`$APP/Contents/MacOS/${mainBin}`), `publish.yml debe comprobar arquitectura de Contents/MacOS/${mainBin}`);
+  assert.ok(publishYml.includes(`Danil.app/Contents/MacOS/${mainBin}`), `publish.yml debe probar Danil.app/Contents/MacOS/${mainBin} en macOS`);
+  assert.ok(!publishYml.includes(`Contents/MacOS/${LEGACY_NAME}`), 'publish.yml todavía nombra el binario anterior en macOS');
+  assert.ok(!publishYml.includes(`'${LEGACY_NAME}.exe'`), 'publish.yml todavía nombra el ejecutable anterior en Windows');
   const promoteYml = readFileSync(join(monorepo, '.github/workflows/promote-update.yml'), 'utf8');
   assert(!/--latest(?!\=false)/.test(promoteYml), 'promote-update.yml nunca debe marcar updater-stable como --latest');
   assert.match(promoteYml, /gh release upload.*updater-stable.*--clobber/);
-  console.log('PASS workflow safety invariants: immutable other-OS assets & pointer release never --latest');
+  console.log('PASS workflow safety invariants: immutable other-OS assets, mainBinaryName across OSes, & pointer release never --latest');
 } finally {
   rmSync(scratch, { recursive: true, force: true });
 }

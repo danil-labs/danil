@@ -1,11 +1,11 @@
 import { batch, createMemo, createSignal, type Setter, untrack } from "solid-js";
-import { anexarDeltas, anexarRazonamiento, type ChatEvent, mensajesDelHilo, type Session, type TranscriptOrigin, transcripcion } from "../model/transcript.ts";
+import { anexarDeltas, anexarRazonamientos, type ChatEvent, mensajesDelHilo, type Session, type TranscriptOrigin, transcripcion } from "../model/transcript.ts";
 import type { HandoverState } from "../model/handover.ts";
 import { HistoryPager, hasOlder, hasRecentGap, type OlderState } from "../model/history.ts";
-import { lotesDeDeltas, type StreamChunk } from "../model/deltaFrames.ts";
+import { lotesDeDeltas, type FrameChunk } from "../model/deltaFrames.ts";
 import type { Msg } from "../screens/Chat.tsx";
 import { vivoTrasLeer } from "../model/threadOrder.ts";
-import { createActivityProjection, type TurnOutcome } from "../model/activity.ts";
+import { type ActivityTurnBinding, createActivityProjection, type TurnOutcome } from "../model/activity.ts";
 import { createAssistantHistory, idsDeTurnos } from "../model/assistant-history.ts";
 import { createOptimisticHistory, hasUnsettledPrefix, type OptimisticHistoryState } from "../model/optimistic-history.ts";
 import { type TranscriptMetadata, transcriptEvent } from "../model/transcript-events.ts";
@@ -74,40 +74,45 @@ export function createThreadsCore(deps: {
       return { ...hs, [session]: { ...h, vivo: next } };
     });
   };
-  const aplicarLote = (mensajes: Msg[], chunks: StreamChunk[]): Msg[] => {
+  const aplicarLote = (mensajes: Msg[], chunks: FrameChunk[], afters: (() => void)[]): Msg[] => {
     let current = mensajes;
-    let pendingDeltas: Extract<StreamChunk, { kind: "delta" }>[] = [];
-    const flushDeltas = () => {
-      if (!pendingDeltas.length) return;
-      current = anexarDeltas(current, pendingDeltas);
-      pendingDeltas = [];
+    let pendingDeltas: Extract<FrameChunk, { kind: "delta" }>[] = [];
+    let pendingReasoning: Extract<FrameChunk, { kind: "reasoning" }>[] = [];
+    const flushPending = () => {
+      if (pendingDeltas.length) { current = anexarDeltas(current, pendingDeltas); pendingDeltas = []; }
+      if (pendingReasoning.length) { current = anexarRazonamientos(current, pendingReasoning); pendingReasoning = []; }
     };
     for (const chunk of chunks) {
-      if (chunk.kind === "delta") pendingDeltas.push(chunk);
-      else {
-        flushDeltas();
-        current = anexarRazonamiento(current, chunk);
-      }
+      if (chunk.kind === "delta") { if (pendingReasoning.length) flushPending(); pendingDeltas.push(chunk); }
+      else if (chunk.kind === "reasoning") { if (pendingDeltas.length) flushPending(); pendingReasoning.push(chunk); }
+      else { flushPending(); current = chunk.apply(current); if (chunk.after) afters.push(chunk.after); }
     }
-    flushDeltas();
+    flushPending();
     return current;
   };
-  const deltasPorCuadro = lotesDeDeltas((session, workspace, chunks) =>
-    escribirVivo(session, (m) => aplicarLote(m, chunks), workspace),
+  const deltasPorCuadro = lotesDeDeltas<FrameChunk>(
+    (session, workspace, chunks) => { const afters: (() => void)[] = []; escribirVivo(session, (m) => aplicarLote(m, chunks, afters), workspace); for (const fn of afters) fn(); },
+    undefined,
+    batch,
+    (session, workspace) => session === untrack(deps.activeSession) && (workspace ?? null) === untrack(deps.scope.workspace),
   );
   const anexar = (session: string, fn: (vivo: Msg[]) => Msg[], workspace = deps.scope.workspace()) => {
     if (disposed) return;
-    deltasPorCuadro.vaciar();
-    escribirVivo(session, fn, workspace);
+    batch(() => {
+      deltasPorCuadro.vaciarUno(session, workspace ?? undefined);
+      escribirVivo(session, fn, workspace);
+    });
   };
   const asentar = (session: string, fn: (base: Msg[]) => Msg[]) => {
     if (disposed) return;
-    deltasPorCuadro.vaciar();
-    setHilos((hs) => {
-      const h = hs[session] ?? SIN_HILO;
-      const next = fn(h.base);
-      activity.observe(deps.scope.workspace(), session, h.base, next);
-      return { ...hs, [session]: { ...h, base: next } };
+    batch(() => {
+      deltasPorCuadro.vaciarUno(session, deps.scope.workspace() ?? undefined);
+      setHilos((hs) => {
+        const h = hs[session] ?? SIN_HILO;
+        const next = fn(h.base);
+        activity.observe(deps.scope.workspace(), session, h.base, next);
+        return { ...hs, [session]: { ...h, base: next } };
+      });
     });
   };
   const optimisticHistory = createOptimisticHistory<Hilo>({
@@ -121,7 +126,7 @@ export function createThreadsCore(deps: {
   type IdsDeTurnos = ReadonlySet<string>;
   const releer = (session: string, leida: Msg[], vaciarVivo: boolean, antepuesta = false, guardados?: IdsDeTurnos, cola?: IdsDeTurnos, readRevision?: number) => {
     if (disposed) return;
-    deltasPorCuadro.vaciar();
+    deltasPorCuadro.vaciarUno(session, deps.scope.workspace() ?? undefined);
     setHilos((hs) => {
       const previo = hs[session];
       const vivoPrevio = previo?.vivo ?? [];
@@ -322,6 +327,8 @@ export function createThreadsCore(deps: {
     } else if (payload.kind === "reasoning") {
       deltasPorCuadro.meter(payload.session, workspace ?? undefined, { kind: "reasoning", text: payload.text, messageId: payload.message_id, segmentId: payload.segment_id,
         author: metadata.author });
+    } else if (payload.kind !== "task_launched" && payload.kind !== "segment_saved") {
+      deltasPorCuadro.meter(payload.session, workspace ?? undefined, { kind: "transform", apply: (before) => transcriptEvent(before, payload, metadata) });
     } else batch(() => {
       anexar(payload.session, before => transcriptEvent(before, payload, metadata), workspace);
       const pager = historias.get(payload.session);
@@ -360,22 +367,22 @@ export function createThreadsCore(deps: {
   }
   return {
     activities: (id: string, visible: readonly Msg[]) => { activityRevision(); return activity.project(deps.scope.workspace(), id, visible); },
-    beginActivity: (id: string, startedAt: number | null, startConfirmed = false) => {
+    beginActivity: (id: string, startedAt: number | null, startConfirmed = false, inputTurnId: string | null = null) => {
       if (disposed) return;
       const thread = untrack(hilos)[id], workspace = deps.scope.workspace();
       assistantHistory.begin(id, thread?.base ?? []);
-      if (!activity.begin(workspace, id, startedAt, thread ? mensajesDelHilo(thread) : id === "" ? [] : null, startConfirmed)) return;
+      if (!activity.begin(workspace, id, startedAt, thread ? mensajesDelHilo(thread) : id === "" ? [] : null, startConfirmed, inputTurnId)) return;
       if (startConfirmed && thread) activity.observe(workspace, id, [], thread.vivo);
       activityChanged();
     },
-    finishActivity: (id: string, workspace = deps.scope.workspace(), outcome: Exclude<TurnOutcome, "running"> = "done") => {
-      if (!disposed && activity.finish(workspace, id, outcome)) { if (workspace === deps.scope.workspace()) assistantHistory.finish(id); activityChanged(); }
+    finishActivity: (id: string, workspace = deps.scope.workspace(), outcome: Exclude<TurnOutcome, "running"> = "done", binding?: ActivityTurnBinding) => {
+      if (!disposed && activity.finish(workspace, id, outcome, binding)) { if (workspace === deps.scope.workspace()) assistantHistory.finish(id); activityChanged(); }
       if (!disposed) cache.prune();
     },
     /** Releases the hidden, unprotected threads beyond the cache capacity; returns their ids. */
     pruneHidden: () => (disposed ? [] : cache.prune()),
     /** The open tab shows `id` from memory (a cache hit): it becomes the newest hidden thread later. */
-    touch: (id: string | null) => { if (!disposed) cache.touch(id); },
+    touch: (id: string | null) => { if (!disposed) { if (id) deltasPorCuadro.vaciarUno(id, untrack(deps.scope.workspace) ?? undefined); cache.touch(id); } },
     rows: hilos, current: hiloAbierto, messages: msgs, loading: cargandoHilo, origins: origenes, offline: apagadas, machineWaits, handovers: traspasos,
     olderAvailable: conAntiguos, recentAvailable: conRecientes, olderStatus: estadoAntiguos, recentTail: colaSuelta,
     appendLive, appendPersisted, appendOptimistic, acknowledgeOptimistic, commitUniqueTurn, replaceTurn, reviseOptimistic, rejectOptimistic, question, replay, finishSteps, event,

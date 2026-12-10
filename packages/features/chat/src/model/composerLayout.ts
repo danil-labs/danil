@@ -48,3 +48,57 @@ export function computeComposerLayout(input: ComposerLayoutInput): ComposerLayou
   const centered = empty && (input.conversation === "" || input.unstarted);
   return { empty, centered, showProjectPicker: centered };
 }
+
+export function supportsNativeFieldSizing(): boolean {
+  return typeof CSS !== "undefined" && typeof CSS.supports === "function" && CSS.supports("field-sizing", "content");
+}
+
+export type ComposerHeightElement = {
+  value: string;
+  style: { height: string };
+  readonly scrollHeight: number;
+};
+
+/**
+ * Ajusta el alto del textarea evitando `height = "auto"` al teclear hacia adelante;
+ * solo reinicia el alto si el texto pudo encoger (borrado, reemplazo o cambio de ancho)
+ * y siempre restaura la altura medida tras reiniciarla.
+ */
+export function createComposerHeightController(maxHeightPx = 180) {
+  let ultimoAlto = 0;
+  let ultimoValor = "";
+  let ultimoAncho = -1;
+  return {
+    reset() {
+      ultimoAlto = 0;
+      ultimoValor = "";
+      ultimoAncho = -1;
+    },
+    adjust(el: ComposerHeightElement | undefined, ancho: number, forzarEncoger = false) {
+      if (!el) return;
+      const valor = el.value;
+      if (!valor) {
+        if (el.style.height !== "") el.style.height = "";
+        ultimoAlto = 0;
+        ultimoValor = "";
+        return;
+      }
+      const puedeEncoger = forzarEncoger || ancho !== ultimoAncho || !valor.startsWith(ultimoValor);
+      ultimoValor = valor;
+      ultimoAncho = ancho;
+      if (!puedeEncoger && ultimoAlto > 0 && ultimoAlto >= maxHeightPx) {
+        return;
+      }
+      if (!puedeEncoger && ultimoAlto > 0 && !valor.includes("\n") && ancho > 0 && valor.length * 10 < ancho) {
+        return;
+      }
+      const reinicioAlto = puedeEncoger && el.style.height !== "";
+      if (reinicioAlto) el.style.height = "auto";
+      const medido = el.scrollHeight;
+      if (medido > 0 && (reinicioAlto || medido !== ultimoAlto)) {
+        ultimoAlto = medido;
+        el.style.height = `${medido}px`;
+      }
+    },
+  };
+}

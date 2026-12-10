@@ -14,6 +14,8 @@ import { type PlaceCandidate, type TaskCandidate, type TaskMention, type TextEdi
 import { type Ventana } from "../../../ui/src/lib/usage.ts";
 import { type OlderState } from "../../../engine-client/src/history.ts";
 import { capabilities } from "../../../host/src/platform";
+import { machineIdOf } from "../../../host/src/machine";
+import { launchKindOfRow } from "../../../features/projects/src/model/delegatedRail";
 import { Button } from "../../../ui/src/Button";
 import { prosaDe } from "../../../ui/src/Failure";
 import { type Preview } from "../../../ui/src/lib/preview.ts";
@@ -42,13 +44,11 @@ import Chat, { type Msg } from "../../../features/chat/src/screens/Chat";
 import { FileBytesSource } from "../../../ui/src/fileMachine";
 import { chatFileBytes } from "./chat-file-bytes";
 import { type PermissionRequest } from "../../../features/chat/src/screens/Chat.tsx";
-import { DelegatedLaunch } from "../../../features/projects/src/screens/DelegatedTasks";
-import PreviousAgentChat from "../../../features/chat/src/screens/PreviousAgentChat";
 import { type ThreadSearchTarget } from "../../../features/chat/src/screens/ThreadSearch.tsx";
-import TranscriptSource from "../../../features/chat/src/screens/TranscriptSource";
+import { DelegatedLaunch, PreviousAgentChat, TranscriptSource } from "./lazy-screens";
 import ArrowLeft from "lucide-solid/icons/arrow-left";
-import { Show, Suspense, type Accessor, type JSX, type Resource, type Setter, type ComponentProps, type lazy } from "solid-js";
-import { agentOrigin } from "../../../features/settings/src/index";
+import { createMemo, Show, Suspense, type Accessor, type JSX, type Resource, type Setter, type ComponentProps, type lazy } from "solid-js";
+import { agentOrigin } from "../../../features/settings/src/agent-packages";
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
@@ -76,6 +76,7 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
     };
     const folderLocked = () => Boolean(encargadoDeLaCelda()) && !isWorkspaceAgent();
     const copia = () => (pp.sesion ? threads.offlineCopies()[pp.sesion] : undefined);
+    const actividades = createMemo(() => threads.activities(claveDelHilo(), mensajes()));
     const chatElement = (
     <FileBytesSource.Provider value={chatFileBytes(() => pp.proyecto, () => pp.sesion)}>
     <Chat
@@ -111,6 +112,10 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
         delegatedTask={reference => <DelegatedLaunch reference={reference.machine
           ? { ...reference, task: senderTaskId(reference.machine, reference.task) } : reference} rows={delegatedRows()}
           list={delegatedList} loading={delegation.loading} error={delegationData()?.error} />}
+        launchKind={reference => {
+          const id = reference.machine ? senderTaskId(reference.machine, reference.task) : reference.task;
+          return launchKindOfRow(delegatedRows().find(row => row.id === id) ?? filaDe(id));
+        }}
         outbox={pp.sesion ? <OutboxList entries={threads.outboxOf(pp.sesion)} onCancel={threads.outboxCancel} onRetry={threads.outboxRetry} /> : undefined}
         coordinator={pp.inline ? undefined : <>
           <OfflineCopyBanner view={copia()} name={copia() && copia()!.machine !== "local" ? machineName(copia()!.machine) : ""} />
@@ -144,8 +149,8 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
             </div>
           </Show>
         </>}
-        machine={pp.sesion ? filaDe(pp.sesion)?.machine : undefined}
-        activities={threads.activities(claveDelHilo(), mensajes())}
+        machine={machineIdOf(pp.sesion) ?? undefined}
+        activities={actividades()}
         msgs={mensajes()}
         /* Identidad de lo que tiene delante, no ids de proyecto/tarea: es lo
            único con lo que distingue «entró un mensaje» de «otra
@@ -282,6 +287,7 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
         surfacesConfirmed={composer.surfacesConfirmed()}
         canSendWithoutSurfaces={composer.canSendWithoutSurfaces()}
         onConectar={() => setSettings("proveedores-ia")}
+        onComprarCreditos={() => setSettings("cuenta-danil")}
         onReintentar={() => void reintentar()}
         reintento={reintento()?.session === pp.sesion ? reintento() : null}
         enFondo={enFondo().includes(pp.sesion ?? "")}
@@ -326,7 +332,7 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
         recipients={(inline ? inline.borrador() : borrador()).recipients}
         onRecipient={inline ? inline.onRecipient : drafts.recipient}
         onReference={inline ? inline.onReference : drafts.reference}
-        onInput={inline ? inline.setInput : setInput}
+        onInput={inline ? inline.setInput : setInput} draftKey={inline ? (pp.sesion ?? "") : claveAbierta()} onFlushDraft={(key, value) => drafts.changeTextAt(key, value)}
         onSend={inline ? inline.mandar : mandar} renderAvatar={renderAvatar} renderPdf={renderPdf} createFreeRouterConsent={createFreeRouterConsent} machineOf={machineOf}
         workspaceId={resolveActivePlatformContext(visualWorkspace, activeWorkspaceContext() ?? displayWorkspaceContext()).workspaceId}
         contextId={resolveActivePlatformContext(visualWorkspace, activeWorkspaceContext() ?? displayWorkspaceContext()).contextId}

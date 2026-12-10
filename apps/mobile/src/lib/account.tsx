@@ -1,4 +1,4 @@
-import type { OrganizationState } from "@danil/computers";
+import type { OrganizationState } from "../../../../packages/platform-client/src/organizations.ts";
 import { createContext, useContext, type ReactNode } from "react";
 import { Platform } from "react-native";
 import { ALPHA_DEMO } from "./alpha-mode";

@@ -57,11 +57,6 @@ export type Provider = GitHost & {
   area_label: Frase;
   areas_label: Frase;
   area_help: Frase;
-  /** Uno de los dos deja aprobar desde el navegador y el otro no puede: pegar
-   *  un token no es el camino viejo, es el único que sirve en los dos, y no
-   *  se puede quitar de la pantalla. */
-  browser_login: boolean;
-  login_help: Frase;
   connected: Connection | null;
   /** GitHub: `account` (cuenta de Danil), `device` (App Danil en esta máquina) o
    *  `legacy` (la de antes). Un motor anterior no lo manda: sin él, como antes. */
@@ -71,10 +66,6 @@ export type Provider = GitHost & {
    *  sigue en el llavero: lo que falló fue preguntar, no el token. */
   unverified: Failure | null;
 };
-
-/** Lo que hay que aprobar en el navegador. El código es de un solo uso y no
- *  es la credencial: este sí se muestra, y grande. */
-export type Wait = { code: string; url: string; expires_at: number };
 
 /** Lo que devuelve `listar_proyectos`: un conjunto de código en un proveedor,
  *  una organización entera en otro. Cada uno dice cómo llamarlo. */
@@ -93,7 +84,6 @@ export type Estado =
   | "conectado"
   | "comprobando"
   | "conectando"
-  | "esperando"
   | "instalando"
   | "listando"
   | null;

@@ -1,4 +1,3 @@
-export * from "./model/bridge-inventory.ts";
 export * from "./model/context-source.ts";
 export * from "../../../session/src/known-machine-names.ts";
 export * from "./model/machine-info.ts";
