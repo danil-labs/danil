@@ -123,7 +123,7 @@ export default function ChatVisual(props: {
     return value === undefined ? undefined : envolver(value, { inline: { font: geist, theme: readTheme() } });
   });
   const suspend = () => {
-    if (disposed || expanded() || !opened()) return;
+    if (disposed || expanded()) return;
     clearTimeout(paintTimer);
     retire();
     frame = undefined;
@@ -135,13 +135,15 @@ export default function ChatVisual(props: {
   };
   const close = () => {
     clearTimeout(paintTimer);
-    setOpened(false);
-    setPainted(false);
-    setEverPainted(false);
     resize(false);
     retire();
     frame = undefined;
-    mutate(undefined);
+    batch(() => {
+      setOpened(false);
+      setPainted(false);
+      setEverPainted(false);
+      mutate(undefined);
+    });
   };
   const title = () => props.visual.title || t("chat.visual.title");
   const [openFailed, setOpenFailed] = createSignal(false);
@@ -164,12 +166,11 @@ export default function ChatVisual(props: {
     viewport = observeViewportSuspend(container, {
       onEnter: () => setVisible(true),
       onSuspend: suspend,
-      canSuspend: () => !expanded() && opened(),
+      canSuspend: () => !expanded(),
     });
   });
   createEffect(() => {
     expanded();
-    opened();
     viewport?.recheck();
   });
   createEffect(() => {

@@ -2,10 +2,13 @@ export const VIEWPORT_MOUNT_MARGIN = "300px";
 export const VIEWPORT_SUSPEND_MARGIN = "1000px";
 export const VIEWPORT_SUSPEND_GRACE_MS = 1500;
 
+const SCROLLABLE_OVERFLOW = /(auto|scroll|overlay)/;
+
 export type ViewportSuspendOptions = {
   onEnter: () => void;
   onSuspend: () => void;
   canSuspend?: () => boolean;
+  root?: Element | Document | null;
   mountMargin?: string;
   suspendMargin?: string;
   graceMs?: number;
@@ -15,6 +18,27 @@ export type ViewportSuspendController = {
   recheck: () => void;
   dispose: () => void;
 };
+
+/**
+ * Encuentra el ancestro scrolleable más cercano para que `IntersectionObserver`
+ * aplique `rootMargin` sobre el contenedor con scroll en lugar de recortar
+ * contra él a `0px` cuando `root` es `null`.
+ */
+export function findScrollRoot(target: Element): Element | null {
+  if (typeof getComputedStyle !== "function") return null;
+  const doc = target.ownerDocument;
+  const body = doc?.body ?? null;
+  const docEl = doc?.documentElement ?? null;
+  let parent = target.parentElement;
+  while (parent && parent !== body && parent !== docEl) {
+    const style = getComputedStyle(parent);
+    if (SCROLLABLE_OVERFLOW.test(style.overflowY || style.overflow)) {
+      return parent;
+    }
+    parent = parent.parentElement;
+  }
+  return null;
+}
 
 /**
  * Observa un contenedor con histéresis (`mountMargin` < `suspendMargin`) y un
@@ -32,6 +56,7 @@ export function observeViewportSuspend(
     };
   }
 
+  const root = options.root !== undefined ? options.root : findScrollRoot(target);
   const mountMargin = options.mountMargin ?? VIEWPORT_MOUNT_MARGIN;
   const suspendMargin = options.suspendMargin ?? VIEWPORT_SUSPEND_MARGIN;
   const graceMs = options.graceMs ?? VIEWPORT_SUSPEND_GRACE_MS;
@@ -71,7 +96,7 @@ export function observeViewportSuspend(
         options.onEnter();
       }
     },
-    { rootMargin: mountMargin },
+    { root, rootMargin: mountMargin },
   );
 
   const keepAliveObserver = new IntersectionObserver(
@@ -86,7 +111,7 @@ export function observeViewportSuspend(
       near = false;
       scheduleSuspend();
     },
-    { rootMargin: suspendMargin },
+    { root, rootMargin: suspendMargin },
   );
 
   mountObserver.observe(target);

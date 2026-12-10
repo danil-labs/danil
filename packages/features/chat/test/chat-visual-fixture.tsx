@@ -1,3 +1,4 @@
+import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import ChatVisual from "../src/components/ChatVisual";
 import MessagingMcpCard from "../src/screens/MessagingMcpCard";
@@ -8,8 +9,16 @@ import { LEGACY_NAME } from "../../../ui/src/lib/legacyCompat";
 export const VISUAL_HEIGHT_EVENT = `${LEGACY_NAME}:visual-height`;
 export const VISUAL_ESCAPE_EVENT = `${LEGACY_NAME}:visual-escape`;
 
+export type VisualIdentity = {
+  owner: string;
+  id: string;
+  file: string;
+  title: string;
+};
+
 export function mountChatVisual(root: HTMLElement, options: {
   read: (file: string) => Promise<string>;
+  owner?: string;
   file?: string;
   id?: string;
   title?: string;
@@ -18,6 +27,12 @@ export function mountChatVisual(root: HTMLElement, options: {
 }) {
   const budget = options.budget ?? createVisualBudget();
   const state = options.rowState ?? new Map<string, unknown>();
+  const [spec, setSpec] = createSignal<VisualIdentity>({
+    owner: options.owner ?? "owner-1",
+    id: options.id ?? "v1",
+    file: options.file ?? "chart.html",
+    title: options.title ?? "Chart",
+  });
   let slot = 0;
   let retained = 0;
   const scope: ThreadRowScope = {
@@ -33,11 +48,11 @@ export function mountChatVisual(root: HTMLElement, options: {
       <ChatVisual
         visual={{
           kind: "visual",
-          id: options.id ?? "v1",
-          file: options.file ?? "chart.html",
-          title: options.title ?? "Chart",
+          id: spec().id,
+          file: spec().file,
+          title: spec().title,
         }}
-        owner="owner-1"
+        owner={spec().owner}
         budget={budget}
         read={options.read}
       />
@@ -47,6 +62,7 @@ export function mountChatVisual(root: HTMLElement, options: {
     budget,
     state,
     retained: () => retained,
+    setVisual: (next: Partial<VisualIdentity>) => setSpec((prev) => ({ ...prev, ...next })),
     dispose,
   };
 }

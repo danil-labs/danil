@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  findScrollRoot,
   observeViewportSuspend,
   VIEWPORT_MOUNT_MARGIN,
   VIEWPORT_SUSPEND_GRACE_MS,
@@ -8,6 +9,7 @@ import {
 } from "../src/model/viewportSuspend.ts";
 
 type ObserverRecord = {
+  root: Element | Document | null;
   rootMargin: string;
   disconnected: boolean;
   fire: (isIntersecting: boolean) => void;
@@ -23,6 +25,7 @@ function installFakeIntersectionObserver() {
     constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
       this.callback = callback;
       this.record = {
+        root: options?.root ?? null,
         rootMargin: options?.rootMargin ?? "",
         disconnected: false,
         fire: (isIntersecting: boolean) => {
@@ -161,6 +164,51 @@ test("observeViewportSuspend respects canSuspend blocker and suspends after rech
 
     ctrl.dispose();
   } finally {
+    fake.restore();
+  }
+});
+
+test("observeViewportSuspend resolves nearest scrollable ancestor as IntersectionObserver root and honors explicit root", () => {
+  const fake = installFakeIntersectionObserver();
+  const originalComputed = globalThis.getComputedStyle;
+  const docEl = { parentElement: null } as unknown as Element;
+  const body = { parentElement: docEl } as unknown as Element;
+  const ownerDocument = { body, documentElement: docEl };
+  const scrollAncestor = { parentElement: body, ownerDocument } as unknown as Element;
+  const wrapper = { parentElement: scrollAncestor, ownerDocument } as unknown as Element;
+  const target = { parentElement: wrapper, ownerDocument } as unknown as Element;
+  const unscrollableTarget = { parentElement: body, ownerDocument } as unknown as Element;
+
+  const styles = new Map<Element, { overflowY: string; overflow: string }>([
+    [wrapper, { overflowY: "visible", overflow: "visible" }],
+    [scrollAncestor, { overflowY: "auto", overflow: "auto" }],
+    [body, { overflowY: "auto", overflow: "auto" }],
+  ]);
+  Object.defineProperty(globalThis, "getComputedStyle", {
+    value: (el: Element) => styles.get(el) ?? { overflowY: "visible", overflow: "visible" },
+    configurable: true,
+    writable: true,
+  });
+
+  try {
+    assert.equal(findScrollRoot(target), scrollAncestor);
+    assert.equal(findScrollRoot(unscrollableTarget), null);
+
+    const ctrlAuto = observeViewportSuspend(target, { onEnter() {}, onSuspend() {} });
+    assert.equal(fake.records[0].root, scrollAncestor);
+    assert.equal(fake.records[1].root, scrollAncestor);
+    ctrlAuto.dispose();
+
+    const ctrlExplicitNull = observeViewportSuspend(target, { root: null, onEnter() {}, onSuspend() {} });
+    assert.equal(fake.records[2].root, null);
+    assert.equal(fake.records[3].root, null);
+    ctrlExplicitNull.dispose();
+  } finally {
+    Object.defineProperty(globalThis, "getComputedStyle", {
+      value: originalComputed,
+      configurable: true,
+      writable: true,
+    });
     fake.restore();
   }
 });
