@@ -251,6 +251,11 @@ Las respuestas se validan con `zod` comprobado contra `src/generated/billing.ts`
 (`src/treasury.ts:25-46`). `billingV2` añade `/v1/` e `Idempotency-Key` en cada escritura (`:61-63`).
 Lo que la página de planes solo muestra (`seats_included`, `included_credits`, `resource_spec.ram_mib`) se lee
 con `catch`: un valor raro lo oculta de la tarjeta y nunca tumba el catálogo (#1331 `06c03e0f`, `:42`).
+La línea de estado del plan bajo «Tu plan: …» lee de `organization` `state`, `suspension_reason`,
+`current_period_end`, `cancel_at_period_end` y los opcionales `cancel_at` y `payment_method_required`, también con
+`catch`; `packages/session/src/billing-v2-status.ts` decide (método de pago pendiente, termina, se renueva o en pausa)
+y, sin los dos opcionales, cae a la renovación o al fin de periodo. `cancel_at` y `payment_method_required` están en
+la copia de `contract/billing-v2/` como propiedades opcionales, por delante del commit de `PIN`.
 El estado de retorno web de `/billing` vive en `src/billing-route.ts`; la página, en
 `packages/session/src/BillingPageView.tsx` y `BillingPlan.tsx`. Un fallo del checkout se traduce por el `code` del
 borde o de treasury (`CODE_MESSAGES` en `packages/session/src/BillingPlan.tsx`: `invalid_session`,

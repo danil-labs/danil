@@ -144,11 +144,12 @@ export function PlanStrip(props: { id: string; action?: JSX.Element }) {
   </article>;
 }
 
-/** Un dato de créditos: la etiqueta en gris y la cifra en tinta, alineadas a la izquierda. */
-export function CreditFigure(props: { label: string; value: string; lead?: boolean }) {
-  return <div class={cn("grid min-w-0 gap-1", props.lead && "col-span-full")}>
+/** Un dato de créditos: la etiqueta en gris, la cifra en tinta y, debajo, qué son en una frase corta. */
+export function CreditFigure(props: { label: string; value: string; hint?: string; lead?: boolean }) {
+  return <div class={cn("grid min-w-0 content-start gap-1", props.lead && "col-span-full")}>
     <span class="text-ui text-neutral-500">{props.label}</span>
     <span class={cn("font-semibold tracking-[-0.02em] text-neutral-950 tabular-nums", props.lead ? "text-[34px] leading-none sm:text-[38px]" : "text-lg")}>{props.value}</span>
+    <Show when={props.hint}><span class="text-ui leading-snug text-neutral-500">{props.hint}</span></Show>
   </div>;
 }
 

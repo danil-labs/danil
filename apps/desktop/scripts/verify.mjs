@@ -98,6 +98,7 @@ const steps = [
   ["Legacy billing guard covers templates and absolute URLs in app and packages", process.execPath, ["--test", join(root, "tests/unit/no-legacy-billing.test.mjs")], root],
   ["Billing role scopes are fail-closed", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/billing-v2-scopes.test.ts")], root],
   ["Billing edge requests use pinned examples", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/billing-v2-api.test.ts")], root],
+  ["Billing plan status line: payment method needed, ends, renews and suspended, falling back without the new fields", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/billing-v2-status.test.ts")], root],
   ["Crear workspace: Pro va a checkout y Team a createOrganization", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/create-workspace-checkout.test.ts")], root],
   ["El «+» de la web: sin organizaciones deshabilitadas (Free, de pago sin workspace, cancelada)", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/add-workspace-destinations.test.ts")], root],
   ["Bienvenida post-pago: rename, workspaces y regla 10 por edgeUntil", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/plan-onboarding.test.ts")], root],

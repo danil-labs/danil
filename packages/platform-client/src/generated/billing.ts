@@ -297,6 +297,10 @@ export type OrganizationBilling = {
   subscription_id?: SubscriptionId | null;
   current_period_end?: Timestamp | null;
   cancel_at_period_end: boolean;
+  /** Cuándo termina el plan si nadie hace nada (fin programado en Stripe). null si se renueva solo. */
+  cancel_at?: Timestamp | null;
+  /** true cuando el plan está activo por una promoción del 100 % sin método de pago: termina en cancel_at salvo que se agregue uno. */
+  payment_method_required?: boolean;
   suspended_at?: Timestamp | null;
   data_retention_until?: Timestamp | null;
   seats: {
