@@ -10,6 +10,7 @@ import { Pressable } from "../../../../ui/src/Pressable";
 import { ProgressBar } from "../../../../ui/src/ProgressBar";
 import { pareceImagen, type ProgresoDeCaja } from "../model/attachmentSlots";
 export { pareceImagen };
+import { mayHaveImageThumbnail } from "../../../../ui/src/lib/attachment-mime";
 import { DownloadButton } from "../../../../ui/src/DownloadButton";
 import { FileBytesSource, useFileMachine } from "../../../../ui/src/fileMachine";
 import { bytesFromPreview, readFileForDownload } from "../../../../ui/src/lib/file-download";
@@ -42,22 +43,12 @@ export default function Adjuntos(props: {
   );
 }
 
-/** La miniatura final es un cuadrado de 3.5rem. El skeleton ocupa ese mismo sitio. */
-const PARECE_DOCUMENTO = /\.(pdf|txt|md|markdown|csv|json|docx?|xlsx?|pptx?|odt|ods|odp|rtf)$/i;
-
-/** Un documento ya se conoce: evita esperar el esqueleto si no hará falta miniatura. */
-function pareceDocumento(rel: string) {
-  return PARECE_DOCUMENTO.test(nombreDe(rel));
-}
-
 /**
  * Mientras la miniatura viaja, la caja muestra el esqueleto cuadrado si el
  * archivo puede resolver a imagen; un documento conocido muestra directo su tarjeta.
  */
 export function esperaCuadrada(rel: string) {
-  if (pareceImagen(rel)) return true;
-  if (pareceDocumento(rel)) return false;
-  return !nombreDe(rel).includes(".");
+  return mayHaveImageThumbnail(rel);
 }
 
 /** La caja vacía, siempre cuadrada (`size-14`) igual que todos los adjuntos. */
@@ -84,9 +75,10 @@ export function Adjunto(props: {
   preview?: (rel: string) => Promise<Preview | null>;
   renderPdf: (props: { base64: string; name: string }) => JSX.Element;
 }) {
-  // Una ruta desaparecida no debe impedir que se lea la conversación.
+  // Solo pide miniatura si el archivo puede ser una imagen: evita descargar PDFs
+  // o binarios completos por WebSocket en cada apertura solo para descartarlos.
   const [imagen] = createResource(
-    () => props.rel,
+    () => (mayHaveImageThumbnail(props.rel) ? props.rel : false),
     (rel) => props.miniatura(rel).catch(() => null),
   );
 

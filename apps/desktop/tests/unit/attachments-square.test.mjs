@@ -63,8 +63,13 @@ test("all attachment cards, upload placeholders, and skeletons use uniform size-
     assert.equal(cards[0].getAttribute("title"), "alfa.danil.ai_Archive.har");
     assert.match(cards[0].textContent ?? "", /HAR/i);
     assert.match(cards[1].textContent ?? "", /PDF/i);
-    assert.match(uploading[0].textContent ?? "", /45%/);
+    assert.equal(uploading[0].textContent?.includes("45%"), true);
     assert.match(uploading[0].getAttribute("title") ?? "", /^archivo-grande\.zip — Subiendo.*45\s?%$/);
+    assert.deepEqual(
+      harness.miniaturaCalls,
+      ["captura.png"],
+      "non-image attachments (.pdf, .har) must never request full-file previews for thumbnails",
+    );
   } finally {
     dispose();
   }
