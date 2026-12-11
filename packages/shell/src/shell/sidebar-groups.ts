@@ -20,7 +20,7 @@ import type { SessionRow, SidebarProps } from "./sidebar-rows";
 export function createTareasDelRiel(props: SidebarProps) {
   // Los grupos por carpeta plegados; la clave es la de siempre para no perder
   // lo que alguien ya había plegado. El de otra máquina, partido, lleva la suya
-  // (`id@máquina`): plegar «Terminus · vm-principal» no pliega el de esta.
+  // (`id@máquina`): plegar «Danil · vm-principal» no pliega el de esta.
   const [cerrados, setCerrados] = createPref<string[]>("historial.cerrados", []);
   const alternarGrupo = (p: string) =>
     setCerrados(

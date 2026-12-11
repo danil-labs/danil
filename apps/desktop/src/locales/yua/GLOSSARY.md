@@ -108,7 +108,7 @@ cursiva que aplicar, así que van tal cual:
 
 `token`, `commit`, `sandbox`, `MCP`, `API`, `JSON`, `URL`, `PDF`, `SSH`,
 `git`, `pnpm`, `Bun`, y todo nombre propio: `GitHub`, `Claude`, `Codex`,
-`Grok`, `OpenCode`, `Antigravity`, `Terminus`, `Confluence`, `Bitbucket`.
+`Grok`, `OpenCode`, `Antigravity`, `Danil`, `Confluence`, `Bitbucket`.
 
 ## Plural
 

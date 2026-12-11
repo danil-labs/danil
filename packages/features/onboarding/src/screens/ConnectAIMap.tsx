@@ -50,7 +50,7 @@ function ConNombres(props: { texto: string; nombres: string }) {
   );
 }
 
-/** Terminus al centro y cada IA alrededor, con su estado en el trazo y en el aro de su logo. */
+/** Danil al centro y cada IA alrededor, con su estado en el trazo y en el aro de su logo. */
 export function MapaDeConexiones(props: { c: Conexiones }) {
   const filas = () => ordenDelMapa(props.c.filas());
   const lugar = (i: number) => {

@@ -790,7 +790,7 @@ else echo "faltan:$need" >&2; exit 3; fi
     )?;
 
     let (url, sha, version) = linux_engine()?;
-    // El instalador de seldon-host va dentro del script por stdin; se arma un
+    // El instalador de Danil Engine va dentro del script por stdin; se arma un
     // paquete local con el binario verificado y se instala sin conectar.
     let body = format!(
         "set -eu\nd=$(mktemp -d)\ncat > \"$d/install.sh\" <<'DANIL_INSTALL_HOST_EOF'\n{INSTALL_HOST}\nDANIL_INSTALL_HOST_EOF\ncat > \"$d/engine.sh\" <<'DANIL_ENGINE_EOF'\n{ENGINE_INSTALL}\nDANIL_ENGINE_EOF\nrc=0\nsh \"$d/engine.sh\" \"$1\" \"$2\" \"$3\" \"$d/install.sh\" || rc=$?\nrm -rf \"$d\"\nexit $rc\n"

@@ -38,7 +38,7 @@ export function crearConexiones() {
     cargada,
     conectadas,
     nombre: nombreDeFila,
-    /** Su CLI se instala desde la página del fabricante, no lo baja Terminus. */
+    /** Su CLI se instala desde la página del fabricante, no lo baja Danil. */
     externa: (f: Fila) => Boolean(agente(f.agente)?.external_install_url && !agente(f.agente)?.available),
     cargar,
     conectar,

@@ -210,7 +210,7 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
           >
             <div class="relative h-full min-h-0 w-full min-w-0">
             {/* Las otras máquinas se ven por el relay, que es de pago: si la flota lo
-                detuvo por la licencia, el aviso de Terminus (el pago vive en la web). */}
+                detuvo por la licencia, el aviso de Danil (el pago vive en la web). */}
             <Show when={capabilities().machinesLicense?.() === "license_required" && !sidebar.colapsado()}>
               <div class="absolute inset-x-2 bottom-2 z-10 rounded-md border border-border bg-surface-raised p-3 shadow-sm" data-machines-license="">
                 <MachinesLicense onRetry={() => capabilities().retryMachines?.()} />

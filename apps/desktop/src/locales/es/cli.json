@@ -2,7 +2,7 @@
   "cli.error.disk_full": "Tu máquina no tiene espacio. Estamos liberando espacio.",
   "cli.error.handler_identity_mismatch": "La identidad del encargado cambió. Restaura la identidad y la fuente originales o inicia otra tarea.",
   "cli.error.handler_snapshot_unstable": "La carpeta del encargado cambió en cada lectura. Vuelve a enviar cuando deje de cambiar.",
-  "cli.error.handler_definition_modified": "La carpeta del encargado cambió durante un turno: está en cuarentena. Restaura la carpeta o la persona ejecuta terminus handler release.",
+  "cli.error.handler_definition_modified": "La carpeta del encargado cambió durante un turno: está en cuarentena. Restaura la carpeta o la persona ejecuta danil handler release.",
   "cli.error.handler_quarantine_unreadable": "No se puede leer el registro de cuarentenas del motor; los turnos de encargados de solo lectura se rechazan hasta que se pueda.",
   "cli.error.handler_identity_required": "Varias cuarentenas tienen ese nombre; pasa --identity.",
   "cli.error.handler_unavailable": "El encargado desapareció o es inválido. Restaura su declaración o inicia otra tarea.",

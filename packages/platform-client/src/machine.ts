@@ -5,7 +5,7 @@
  *   intención) despierta una VM administrada, a través del relay.
  * - Cada máquina se muestra solo como encendida, apagada o encendiéndose; un
  *   apagado es neutro, nunca un error.
- * - Una máquina propia (una Mac, otro VPS con Seldon Host) apagada no se puede
+ * - Una máquina propia (una Mac, otro VPS con Danil Engine) apagada no se puede
  *   despertar: el relay no tiene a quién pedírselo.
  * - Con la VM apagada, las lecturas del espejo vuelven de la copia del relay
  *   (`cached`); sin copia, `machine_off`.

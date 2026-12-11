@@ -5,7 +5,7 @@ import { t } from "../../../../ui/src/lib/i18n.ts";
 export const TOPE_DE_SALTOS = 3;
 
 /**
- * Las filas que Terminus deja en la Bandeja de un agente cuando termina una
+ * Las filas que Danil deja en la Bandeja de un agente cuando termina una
  * tarea que lanzó, la línea del turno con que la despierta y la de una
  * respuesta entregada a quien la pidió. Rust las guarda con el informe de la
  * hija como texto, o sin texto, y la frase se compone aquí.

@@ -32,7 +32,7 @@ export function createSelectorDeMaterial(props: Parameters<typeof MaterialPicker
    * **No se copia**, al revés que un repositorio clonado: `Source::tree()`
    * devuelve la ruta real que eligió la persona. Eso cambia lo que está en
    * juego si la contención se cae —ahí se tocan sus documentos originales, no
-   * una copia de Terminus— y por eso el par `--add-dir` + `deny` sale de una
+   * una copia de Danil— y por eso el par `--add-dir` + `deny` sale de una
    * sola fuente de verdad en Rust.
    */
   async function elegirCarpeta() {

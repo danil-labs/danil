@@ -39,7 +39,7 @@ export function Integraciones(props: IntegracionesProps) {
   const { Formulario } = createFormulario(estado, conexiones);
   async function desconectar(i: Integracion) {
     setErrores(i.id, null);
-    // Solo deja de usarla Terminus: la app de Google sigue instalada y con su sesión.
+    // Solo deja de usarla Danil: la app de Google sigue instalada y con su sesión.
     if (i.via === "drive" && oficial()) {
       try {
         await setGoogleDriveDesktopUse(false);

@@ -38,7 +38,7 @@ export type RelayConfig = {
   | { getAdmission: () => Promise<RelayAdmission>; getToken?: never }
 );
 
-/** Lo que detiene la sesión sin reintentar sola: la persona no tiene Terminus de pago (computers#22). */
+/** Lo que detiene la sesión sin reintentar sola: la persona no tiene Danil de pago (computers#22). */
 /**
  * `license_required`: sin licencia (hasta «Reintentar»). `machine_stopped`: la VM está apagada (409 del ticket); solo una
  * acción de la persona la enciende y llama a `retry()`. `machine_unreachable`: la máquina está desconectada (409 del

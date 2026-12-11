@@ -102,7 +102,7 @@ export function createPrincipal(deps: PrincipalDeps) {
     // —hueco, sombra, esquina redondeada— sigue prohibido.
 
     // Sin cabecera y sin título de app, como Claude: la ventana ya se
-    // llama Terminus.
+    // llama Danil.
     <div
       class="relative isolate flex h-full flex-col overflow-hidden bg-surface"
       // `.tab-active` repite este fondo dentro de la pestaña para fundirse con su panel.
