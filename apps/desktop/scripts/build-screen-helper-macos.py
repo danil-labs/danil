@@ -144,11 +144,21 @@ def validate_version(version: str) -> str:
 
 
 def validate_https_url(url: str) -> str:
-    if not isinstance(url, str) or not url or any(ord(c) <= 32 for c in url):
+    if not isinstance(url, str) or not url or any(ord(c) <= 32 or ord(c) == 127 for c in url):
         raise ValueError("Invalid URL: empty or contains whitespace/control characters")
-    parsed = urllib.parse.urlparse(url)
-    if parsed.scheme != "https" or not parsed.netloc:
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme != "https":
         raise ValueError(f"Refusing non-HTTPS URL: {url}")
+    if parsed.username is not None or parsed.password is not None or "@" in parsed.netloc:
+        raise ValueError("Refusing URL with userinfo credentials")
+    if not parsed.hostname:
+        raise ValueError("Refusing URL without hostname")
+    try:
+        port = parsed.port
+    except ValueError as err:
+        raise ValueError(f"Refusing URL with invalid port: {err}") from None
+    if port is not None and not (1 <= port <= 65535):
+        raise ValueError(f"Refusing URL with out-of-range port: {port}")
     return url
 
 
@@ -208,6 +218,28 @@ def execute(
     return stdout, stderr
 
 
+class _HttpsOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Valida cada salto de redirección con `validate_https_url` antes de emitir la petición."""
+
+    max_redirections = 5
+    max_repeats = 4
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        resolved = urllib.parse.urljoin(req.full_url, newurl)
+        validate_https_url(resolved)
+        return super().redirect_request(req, fp, code, msg, headers, resolved)
+
+
+def build_https_only_opener() -> urllib.request.OpenerDirector:
+    """Construye un opener estrictamente HTTPS-only (sin HTTPHandler, FTPHandler ni FileHandler)."""
+    opener = urllib.request.OpenerDirector()
+    opener.add_handler(urllib.request.HTTPSHandler())
+    opener.add_handler(_HttpsOnlyRedirectHandler())
+    opener.add_handler(urllib.request.HTTPErrorProcessor())
+    opener.add_handler(urllib.request.HTTPDefaultErrorHandler())
+    return opener
+
+
 def download_verified_upstream(
     url: str,
     expected_sha256: str,
@@ -215,12 +247,14 @@ def download_verified_upstream(
     *,
     max_bytes: int = MAX_DOWNLOAD_BYTES,
     timeout: int = 120,
+    opener: urllib.request.OpenerDirector | None = None,
 ) -> Path:
-    """Descarga por HTTPS con tope de bytes y verifica SHA-256 antes de promover."""
+    """Descarga por HTTPS-only con tope de bytes y verifica SHA-256 antes de promover."""
     validate_https_url(url)
     if not SHA256_RE.fullmatch(expected_sha256):
         raise ValueError("Expected a 64-char lowercase hex SHA-256")
     destination.parent.mkdir(parents=True, exist_ok=True)
+    active_opener = opener if opener is not None else build_https_only_opener()
 
     fd, tmp_name = tempfile.mkstemp(prefix=".upstream-", dir=destination.parent)
     tmp_path = Path(tmp_name)
@@ -232,7 +266,7 @@ def download_verified_upstream(
         hasher = hashlib.sha256()
         total = 0
         with os.fdopen(fd, "wb") as out:
-            with urllib.request.urlopen(request, timeout=timeout) as response:
+            with active_opener.open(request, timeout=timeout) as response:
                 final_url = getattr(response, "url", url)
                 validate_https_url(final_url)
                 while True:
@@ -378,7 +412,7 @@ def extract_tar_gz_safe(
                         raise ValueError(
                             f"Truncated archive member {member.name}: {written} != {member.size}"
                         )
-                    safe_mode = (member.mode & 0o755) or 0o644
+                    safe_mode = (member.mode & 0o755) | 0o600
                     os.chmod(target, safe_mode)
                     extracted_paths.append(rel)
 
@@ -749,6 +783,11 @@ def thin_bundle_to_arm64(app_bundle: Path, *, runner=execute) -> list[Path]:
     machos = find_macho_binaries(app_bundle, runner=runner)
     if not machos:
         raise ValueError("No Mach-O binaries found inside bundle")
+    main_exec = (app_bundle / "Contents" / "MacOS" / DEFAULT_EXECUTABLE_NAME).resolve()
+    if main_exec not in {m.resolve() for m in machos}:
+        raise ValueError(
+            f"Main helper executable was not detected as a Mach-O binary: {DEFAULT_EXECUTABLE_NAME}"
+        )
 
     for binary in machos:
         stdout, _ = runner(["/usr/bin/lipo", "-archs", binary], "inspect Mach-O architectures")
@@ -938,6 +977,9 @@ def resolve_signing_identity(
     runner=execute,
 ) -> str:
     validated_team = validate_apple_team_id(team_id)
+    configured = configured.strip()
+    if not configured:
+        raise ValueError("Configured signing identity must be non-empty")
     stdout, stderr = runner(
         ["/usr/bin/security", "find-identity", "-v", "-p", "codesigning", keychain],
         "resolve imported signing identity",
@@ -1004,24 +1046,27 @@ def temporary_signing_keychain(
                     "unlock temporary signing keychain",
                 )
                 cert_format = "pemseq" if cert_bytes.lstrip().startswith(b"-----BEGIN ") else "pkcs12"
-                runner(
-                    [
-                        "/usr/bin/security",
-                        "import",
-                        certificate,
-                        "-f",
-                        cert_format,
-                        "-t",
-                        "agg",
-                        "-k",
-                        keychain,
-                        "-P",
-                        cert_password,
-                        "-T",
-                        "/usr/bin/codesign",
-                    ],
-                    "import signing certificate",
-                )
+                try:
+                    runner(
+                        [
+                            "/usr/bin/security",
+                            "import",
+                            certificate,
+                            "-f",
+                            cert_format,
+                            "-t",
+                            "agg",
+                            "-k",
+                            keychain,
+                            "-P",
+                            cert_password,
+                            "-T",
+                            "/usr/bin/codesign",
+                        ],
+                        "import signing certificate",
+                    )
+                finally:
+                    certificate.unlink(missing_ok=True)
                 runner(
                     [
                         "/usr/bin/security",
@@ -1149,9 +1194,20 @@ def verify_signed_bundle(app_bundle: Path, team_id: str, *, runner=execute) -> d
     machos = find_macho_binaries(app_bundle, runner=runner)
     if not machos:
         raise ValueError("No Mach-O binaries found during signature verification")
+    main_exec = (app_bundle / "Contents" / "MacOS" / DEFAULT_EXECUTABLE_NAME).resolve()
+    if main_exec not in {m.resolve() for m in machos}:
+        raise ValueError(
+            f"Main helper executable was not detected as a Mach-O binary: {DEFAULT_EXECUTABLE_NAME}"
+        )
     for binary in machos:
         lipo_stdout, _ = runner(["/usr/bin/lipo", "-archs", binary], "verify arm64-only slice")
         validate_arm64_only_archs(parse_lipo_archs(lipo_stdout), binary.relative_to(app_bundle).as_posix())
+        if binary.resolve() != main_exec:
+            inner_ent_stdout, _ = runner(
+                ["/usr/bin/codesign", "-d", "--entitlements", "-", "--xml", binary],
+                f"inspect inner Mach-O entitlements ({binary.name})",
+            )
+            validate_entitlements_xml(inner_ent_stdout)
 
     return parsed_dv
 
@@ -1178,7 +1234,7 @@ def notarize_and_staple_bundle(
             "zip bundle for notarization",
             timeout=180,
         )
-        runner(
+        submit_stdout, _ = runner(
             [
                 "/usr/bin/xcrun",
                 "notarytool",
@@ -1191,18 +1247,35 @@ def notarize_and_staple_bundle(
                 "--issuer",
                 api_issuer,
                 "--wait",
+                "--output-format",
+                "json",
             ],
             "notarize Danil Screen Helper.app",
             timeout=1800,
         )
+        try:
+            payload = json.loads(submit_stdout)
+        except json.JSONDecodeError as err:
+            raise RuntimeError(f"Malformed JSON output from notarytool submit: {err}") from None
+        if not isinstance(payload, dict) or payload.get("status") != "Accepted":
+            status = payload.get("status") if isinstance(payload, dict) else None
+            sub_id = payload.get("id") if isinstance(payload, dict) else None
+            raise RuntimeError(
+                f"Apple notarization not accepted (status={status!r}, id={sub_id!r})"
+            )
 
     runner(["/usr/bin/xcrun", "stapler", "staple", app_bundle], "staple notarization ticket", timeout=120)
     runner(["/usr/bin/xcrun", "stapler", "validate", app_bundle], "validate stapled ticket", timeout=120)
-    runner(
+    spctl_stdout, spctl_stderr = runner(
         ["/usr/sbin/spctl", "--assess", "--type", "exec", "--verbose=4", app_bundle],
         "assess bundle with Gatekeeper (spctl)",
         timeout=120,
     )
+    spctl_output = spctl_stdout + spctl_stderr
+    if "source=Notarized Developer ID" not in spctl_output:
+        raise RuntimeError(
+            "Gatekeeper spctl assessment did not report source=Notarized Developer ID"
+        )
     verify_signed_bundle(app_bundle, team_id, runner=runner)
 
 
@@ -1305,7 +1378,7 @@ def verify_packaged_tar_gz(archive_path: Path, version: str) -> dict[str, object
                 raise ValueError(f"Archive member has setuid/setgid bits: {member.name}")
             if member.mode & 0o022:
                 raise ValueError(f"Archive member is group/world writable: {member.name} ({oct(member.mode)})")
-            if (member.mode & 0o777) not in {0o755, 0o644}:
+            if member.mode not in {0o755, 0o644}:
                 raise ValueError(f"Non-deterministic mode on {member.name}: {oct(member.mode)}")
             if member.uid != 0 or member.gid != 0 or member.mtime != 0 or member.uname != "" or member.gname != "":
                 raise ValueError(f"Non-deterministic tar header metadata on {member.name}")
@@ -1423,7 +1496,7 @@ def build_screen_helper(
 
         signed = False
         notarized = False
-        archs = ["arm64"]
+        archs: list[str] = []
 
         if not skip_signing:
             team_id = validate_apple_team_id(os.environ.get("APPLE_TEAM_ID", ""))
@@ -1438,6 +1511,7 @@ def build_screen_helper(
             ):
                 sign_helper_bundle(app_bundle, keychain, fingerprint, machos)
             verify_signed_bundle(app_bundle, team_id)
+            archs = ["arm64"]
             signed = True
 
             if not skip_notarization:

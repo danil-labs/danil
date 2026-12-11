@@ -3,6 +3,9 @@
 
 from __future__ import annotations
 
+import base64
+import email.message
+import gzip
 import hashlib
 import importlib.util
 import io
@@ -17,6 +20,9 @@ import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
+import urllib.error
+import urllib.request
+import urllib.response
 
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -141,9 +147,110 @@ class ScreenHelperMacosTests(unittest.TestCase):
             "https://example.invalid/a b",
             "https://",
             "",
+            "https://user:pass@github.com/x",
+            "https://github.com@evil.invalid/x",
+            "https://:443/x",
+            "https://@/x",
+            "https://github.com:99999/x",
+            "https://github.com:0/x",
+            "https://github.com:abc/x",
+            "https://github.com/a\x7fb",
+            "https://github.com/a\nb",
         ]:
             with self.subTest(bad_url=bad_url), self.assertRaises(ValueError):
                 helper.validate_https_url(bad_url)
+
+        # URLs HTTPS válidas con o sin puerto explícito.
+        self.assertEqual(
+            helper.validate_https_url("https://github.com:443/trycua/cua"),
+            "https://github.com:443/trycua/cua",
+        )
+
+    def test_https_only_opener_and_redirect_handler_block_insecure_hops_before_connect(self):
+        opener = helper.build_https_only_opener()
+        handler_types = tuple(type(h) for h in opener.handlers)
+        self.assertIn(urllib.request.HTTPSHandler, handler_types)
+        self.assertIn(helper._HttpsOnlyRedirectHandler, handler_types)
+        self.assertNotIn(urllib.request.HTTPHandler, handler_types)
+        self.assertNotIn(urllib.request.FTPHandler, handler_types)
+        self.assertNotIn(urllib.request.FileHandler, handler_types)
+
+        def make_redirect_response(url: str, code: int, location: str):
+            hdrs = email.message.Message()
+            hdrs["Location"] = location
+            resp = urllib.response.addinfourl(io.BytesIO(b""), hdrs, url, code=code)
+            resp.msg = "Found"
+            return resp
+
+        # Simula servidor HTTPS que redirige a http, ftp, o cadena https -> http -> https:
+        # ninguna conexión debe llegar al salto inseguro.
+        for label, redirect_map in [
+            (
+                "https_to_http",
+                {"https://start.invalid/a": (302, "http://downgrade.invalid/b")},
+            ),
+            (
+                "https_to_ftp",
+                {"https://start.invalid/a": (302, "ftp://downgrade.invalid/b")},
+            ),
+            (
+                "https_to_http_to_https",
+                {
+                    "https://start.invalid/a": (302, "http://middle.invalid/b"),
+                    "http://middle.invalid/b": (302, "https://final.invalid/c"),
+                },
+            ),
+            (
+                "https_to_userinfo",
+                {"https://start.invalid/a": (302, "https://user:pass@github.com/b")},
+            ),
+        ]:
+            with self.subTest(case=label):
+                requested_urls: list[str] = []
+
+                class _FakeHttpsHandler(urllib.request.BaseHandler):
+                    def https_open(self, req):
+                        requested_urls.append(req.full_url)
+                        code, location = redirect_map[req.full_url]
+                        return make_redirect_response(req.full_url, code, location)
+
+                    def http_open(self, req):  # pragma: no cover - jamás debe llamarse
+                        requested_urls.append(req.full_url)
+                        raise AssertionError(f"Insecure HTTP hop was contacted: {req.full_url}")
+
+                    def ftp_open(self, req):  # pragma: no cover - jamás debe llamarse
+                        requested_urls.append(req.full_url)
+                        raise AssertionError(f"Insecure FTP hop was contacted: {req.full_url}")
+
+                test_opener = urllib.request.OpenerDirector()
+                test_opener.add_handler(_FakeHttpsHandler())
+                test_opener.add_handler(helper._HttpsOnlyRedirectHandler())
+                test_opener.add_handler(urllib.request.HTTPErrorProcessor())
+                test_opener.add_handler(urllib.request.HTTPDefaultErrorHandler())
+
+                with self.assertRaises(ValueError):
+                    test_opener.open("https://start.invalid/a", timeout=5)
+                # Solo el primer salto HTTPS fue consultado; jamás se abrió el destino inseguro.
+                self.assertEqual(requested_urls, ["https://start.invalid/a"])
+
+        # Límite de > 5 redirecciones HTTPS debe fallar cerrado.
+        hop_count = {"n": 0}
+
+        class _LoopHttpsHandler(urllib.request.BaseHandler):
+            def https_open(self, req):
+                hop_count["n"] += 1
+                next_url = f"https://hop.invalid/step-{hop_count['n']}"
+                return make_redirect_response(req.full_url, 302, next_url)
+
+        loop_opener = urllib.request.OpenerDirector()
+        loop_opener.add_handler(_LoopHttpsHandler())
+        loop_opener.add_handler(helper._HttpsOnlyRedirectHandler())
+        loop_opener.add_handler(urllib.request.HTTPErrorProcessor())
+        loop_opener.add_handler(urllib.request.HTTPDefaultErrorHandler())
+
+        with self.assertRaises(urllib.error.HTTPError):
+            loop_opener.open("https://hop.invalid/step-0", timeout=5)
+        self.assertLessEqual(hop_count["n"], 6)
 
     def test_download_rejects_http_redirect_and_sha256_tampering(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -151,27 +258,35 @@ class ScreenHelperMacosTests(unittest.TestCase):
             dest = root / "upstream.tar.gz"
             expected = hashlib.sha256(b"expected-bytes").hexdigest()
 
-            # Redirect a HTTP debe rechazarse.
-            with patch.object(helper.urllib.request, "urlopen") as mock_open:
-                stream = io.BytesIO(b"expected-bytes")
-                stream.url = "http://insecure.invalid/archive.tar.gz"  # type: ignore[attr-defined]
-                mock_open.return_value.__enter__.return_value = stream
-                with self.assertRaisesRegex(ValueError, "non-HTTPS"):
-                    helper.download_verified_upstream(
-                        "https://example.invalid/archive.tar.gz", expected, dest
-                    )
+            class _FakeOpener:
+                def __init__(self, payload: bytes, final_url: str) -> None:
+                    self._payload = payload
+                    self._final_url = final_url
+
+                def open(self, request, timeout=120):
+                    stream = io.BytesIO(self._payload)
+                    stream.url = self._final_url  # type: ignore[attr-defined]
+                    return stream
+
+            # Defensa en profundidad: final_url HTTP rechazado.
+            with self.assertRaisesRegex(ValueError, "non-HTTPS"):
+                helper.download_verified_upstream(
+                    "https://example.invalid/archive.tar.gz",
+                    expected,
+                    dest,
+                    opener=_FakeOpener(b"expected-bytes", "http://insecure.invalid/archive.tar.gz"),  # type: ignore[arg-type]
+                )
             self.assertFalse(dest.exists())
             self.assertEqual(list(root.iterdir()), [])
 
             # SHA-256 alterado debe rechazarse antes de promover el archivo.
-            with patch.object(helper.urllib.request, "urlopen") as mock_open:
-                stream = io.BytesIO(b"tampered-bytes")
-                stream.url = "https://example.invalid/archive.tar.gz"  # type: ignore[attr-defined]
-                mock_open.return_value.__enter__.return_value = stream
-                with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
-                    helper.download_verified_upstream(
-                        "https://example.invalid/archive.tar.gz", expected, dest
-                    )
+            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                helper.download_verified_upstream(
+                    "https://example.invalid/archive.tar.gz",
+                    expected,
+                    dest,
+                    opener=_FakeOpener(b"tampered-bytes", "https://example.invalid/archive.tar.gz"),  # type: ignore[arg-type]
+                )
             self.assertFalse(dest.exists())
             self.assertEqual(list(root.iterdir()), [])
 
@@ -277,6 +392,34 @@ class ScreenHelperMacosTests(unittest.TestCase):
                 helper.extract_tar_gz_safe(archive, root / "out1", max_entries=2)
             with self.assertRaisesRegex(ValueError, "expanded"):
                 helper.extract_tar_gz_safe(archive, root / "out2", max_expanded=32)
+            with self.assertRaisesRegex(ValueError, "safety budget"):
+                helper.extract_tar_gz_safe(archive, root / "out3", max_stream_bytes=128)
+
+        # _BoundedStream directo y permiso mínimo 0o600 en archivos regulares con modo 0o000.
+        raw_gz = io.BytesIO()
+        with gzip.GzipFile(fileobj=raw_gz, mode="wb") as gz:
+            gz.write(b"Z" * 1024)
+        raw_gz.seek(0)
+        with gzip.GzipFile(fileobj=raw_gz, mode="rb") as gz:
+            bounded = helper._BoundedStream(gz, max_bytes=64)
+            with self.assertRaisesRegex(ValueError, "safety budget"):
+                bounded.read(128)
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = root / "zero-mode.tar.gz"
+            with tarfile.open(archive, "w:gz") as tar:
+                info = tarfile.TarInfo("dir/readable.txt")
+                info.mode = 0o000
+                info.size = 2
+                tar.addfile(info, io.BytesIO(b"hi"))
+            out = root / "out"
+            helper.extract_tar_gz_safe(archive, out)
+            extracted_file = out / "dir" / "readable.txt"
+            self.assertEqual(extracted_file.read_bytes(), b"hi")
+            mode = extracted_file.lstat().st_mode & 0o777
+            self.assertEqual(mode & 0o600, 0o600)
+            self.assertEqual(mode & 0o022, 0)
 
     # 4. Ensamblado del bundle Danil Screen Helper.app
     def test_bundle_assembly_clean_plist_licenses_and_missing_license_failure(self):
@@ -518,6 +661,22 @@ class ScreenHelperMacosTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "lacks arm64"):
                 helper.thin_bundle_to_arm64(app, runner=x86_only_runner)
 
+            # Si el ejecutable principal no es Mach-O (solo hay una dylib aparte), debe fallar cerrado.
+            (app / "Contents" / "MacOS" / "cua-driver").write_bytes(b"#!/bin/sh\necho nope\n")
+            helper_lib = app / "Contents" / "MacOS" / "libextra.dylib"
+            helper_lib.write_bytes(b"\xcf\xfa\xed\xfe" + b"\x00" * 32)
+
+            def dylib_only_runner(args, label, *, timeout=120):
+                cmd = [str(a) for a in args]
+                if cmd[0] == "/usr/bin/file":
+                    return ("Mach-O 64-bit dynamically linked shared library arm64", "")
+                if cmd[0] == "/usr/bin/lipo" and cmd[1] == "-archs":
+                    return ("arm64\n", "")
+                raise AssertionError(f"Unexpected command: {cmd}")
+
+            with self.assertRaisesRegex(ValueError, "Main helper executable was not detected"):
+                helper.thin_bundle_to_arm64(app, runner=dylib_only_runner)
+
     # 6. Empaquetado determinista bit-a-bit + layout E1
     def test_deterministic_tar_gz_reproducible_and_e1_compatible(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -552,15 +711,28 @@ class ScreenHelperMacosTests(unittest.TestCase):
             sums_text = (out_a / "SHA256SUMS.txt").read_text(encoding="utf-8")
             self.assertEqual(sums_text, f"{receipt_a['sha256']}  {archive_name}\n")
 
-            # build-receipt.json tiene campos esperados y cero rutas privadas.
+            # build-receipt.json tiene campos esperados y cero rutas privadas (con --skip-signing, archs=[]).
             receipt_json = json.loads((out_a / "build-receipt.json").read_text(encoding="utf-8"))
             self.assertEqual(receipt_json["version"], "0.32.0")
             self.assertEqual(receipt_json["archive"], archive_name)
             self.assertEqual(receipt_json["bundle_id"], "ai.danil.desktop.screen-helper")
-            self.assertEqual(receipt_json["archs"], ["arm64"])
+            self.assertEqual(receipt_json["archs"], [])
             self.assertFalse(receipt_json["signed"])
             self.assertFalse(receipt_json["notarized"])
             self.assertNotIn(str(root), json.dumps(receipt_json))
+
+            # verify_packaged_tar_gz rechaza bit sticky (0o1755).
+            sticky_tar = root / "sticky.tar.gz"
+            with tarfile.open(sticky_tar, "w:gz") as tar:
+                info = tarfile.TarInfo("danil-screen-helper-0.32.0-darwin-arm64/LICENSE")
+                info.mode = 0o1644
+                info.uid = 0
+                info.gid = 0
+                info.mtime = 0
+                info.size = 3
+                tar.addfile(info, io.BytesIO(b"MIT"))
+            with self.assertRaisesRegex(ValueError, "Non-deterministic mode"):
+                helper.verify_packaged_tar_gz(sticky_tar, "0.32.0")
 
             # Inspección directa de miembros tar.
             with tarfile.open(tar_a, "r:gz") as tar:
@@ -611,6 +783,13 @@ class ScreenHelperMacosTests(unittest.TestCase):
         self.assertIs(inputs["publish"]["required"], True)
 
         self.assertEqual(wf.get("permissions"), {"contents": "read"})
+        self.assertEqual(
+            wf.get("concurrency"),
+            {
+                "group": "build-screen-helper-macos-${{ inputs.cua_version }}",
+                "cancel-in-progress": False,
+            },
+        )
 
         jobs = wf["jobs"]
         self.assertEqual(set(jobs.keys()), {"build", "publish"})
@@ -622,6 +801,22 @@ class ScreenHelperMacosTests(unittest.TestCase):
         self.assertIn("inputs.publish == true", jobs["publish"]["if"])
         self.assertIn("refs/heads/dev", jobs["publish"]["if"])
         self.assertIn("refs/heads/main", jobs["publish"]["if"])
+
+        # Orden y limpieza del job build: tests antes de credenciales Apple, limpieza con if: always().
+        build_steps = jobs["build"]["steps"]
+        step_names = [s.get("name", "") for s in build_steps]
+        test_idx = next(i for i, n in enumerate(step_names) if "unit tests" in n.lower())
+        creds_idx = next(i for i, n in enumerate(step_names) if "apple signing" in n.lower())
+        self.assertLess(test_idx, creds_idx, "Unit tests must run before touching Apple secrets")
+        cleanup_steps = [s for s in build_steps if "clean up temporary apple api key" in s.get("name", "").lower()]
+        self.assertEqual(len(cleanup_steps), 1)
+        self.assertEqual(cleanup_steps[0].get("if"), "always()")
+        creds_run = build_steps[creds_idx]["run"]
+        self.assertIn("^[A-Z0-9]{8,20}$", creds_run)
+        self.assertIn("notary_api_key.p8", creds_run)
+        self.assertNotIn("AuthKey_${APPLE_API_KEY}", creds_run)
+        validate_step = next(s for s in build_steps if s.get("id") == "validate")
+        self.assertNotIn("got '$CUA_VERSION'", validate_step["run"])
 
         # Jamás referenciar updater-stable ni latest-*.json.
         self.assertNotIn("updater-stable", raw_text)
@@ -667,6 +862,8 @@ class ScreenHelperMacosTests(unittest.TestCase):
         self.assertIn("--prerelease", publish_run)
         self.assertIn("--latest=false", publish_run)
         self.assertIn("sha256sum -c SHA256SUMS.txt", publish_run)
+        self.assertIn("HTTP/[0-9.]+ 404", publish_run)
+        self.assertIn("hmac.compare_digest", publish_run)
 
     def test_sign_and_notarize_orchestration_uses_no_entitlements_and_verifies_post_staple(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -678,7 +875,9 @@ class ScreenHelperMacosTests(unittest.TestCase):
             app = helper.assemble_helper_bundle(
                 inputs["app_dir"], inputs["license_path"], inputs["notices_text"], "0.32.0", root / "staged"
             )
-            fake_p8 = root / "AuthKey_TEST.p8"
+            inner_dylib = app / "Contents" / "MacOS" / "libhelper.dylib"
+            inner_dylib.write_bytes(b"\xcf\xfa\xed\xfe" + b"\x00" * 32)
+            fake_p8 = root / "notary_api_key.p8"
             fake_p8.write_text("-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\n", encoding="utf-8")
             valid_dv = (
                 "Identifier=ai.danil.desktop.screen-helper\n"
@@ -700,39 +899,188 @@ class ScreenHelperMacosTests(unittest.TestCase):
                     return ("Mach-O 64-bit executable arm64", "")
                 if cmd[0] == "/usr/bin/lipo" and cmd[1] == "-archs":
                     return ("arm64\n", "")
+                if cmd[0] == "/usr/bin/xcrun" and cmd[1] == "notarytool":
+                    return (json.dumps({"id": "sub-123", "status": "Accepted"}), "")
+                if cmd[0] == "/usr/sbin/spctl":
+                    return ("", f"{app}: accepted\nsource=Notarized Developer ID\n")
                 return ("ok", "")
 
-            machos = [app / "Contents" / "MacOS" / "cua-driver"]
+            machos = [app / "Contents" / "MacOS" / "cua-driver", inner_dylib]
             helper.sign_helper_bundle(app, root / "temp.keychain-db", "A" * 40, machos, runner=fake_runner)
             sign_calls = [c for c in calls if c[0] == "/usr/bin/codesign" and "--sign" in c]
-            self.assertEqual(len(sign_calls), 1)
-            self.assertIn("--timestamp", sign_calls[0])
-            self.assertIn("--options", sign_calls[0])
-            self.assertIn("runtime", sign_calls[0])
-            self.assertIn("--identifier", sign_calls[0])
-            self.assertIn("ai.danil.desktop.screen-helper", sign_calls[0])
-            self.assertNotIn("--entitlements", sign_calls[0])
+            self.assertEqual(len(sign_calls), 2)
+            for sc in sign_calls:
+                self.assertIn("--timestamp", sc)
+                self.assertIn("--options", sc)
+                self.assertIn("runtime", sc)
+                self.assertNotIn("--entitlements", sc)
+            self.assertIn("--identifier", sign_calls[-1])
+            self.assertIn("ai.danil.desktop.screen-helper", sign_calls[-1])
 
             calls.clear()
             helper.notarize_and_staple_bundle(
                 app,
                 team_id="AB12CD34EF",
                 api_key_path=str(fake_p8),
-                api_key_id="KEY123",
+                api_key_id="KEY12345",
                 api_issuer="00000000-0000-0000-0000-000000000000",
                 runner=fake_runner,
             )
             flat = [" ".join(c) for c in calls]
             self.assertTrue(any("/usr/bin/ditto -c -k --keepParent" in line for line in flat))
-            self.assertTrue(any("notarytool submit" in line and "--wait" in line for line in flat))
+            self.assertTrue(
+                any("notarytool submit" in line and "--wait" in line and "--output-format json" in line for line in flat)
+            )
             self.assertTrue(any("stapler staple" in line for line in flat))
             self.assertTrue(any("stapler validate" in line for line in flat))
             self.assertTrue(any("/usr/sbin/spctl --assess --type exec" in line for line in flat))
-            # Debe re-verificar codesign --verify --deep --strict y -R después de stapler.
+            # Debe re-verificar codesign --verify --deep --strict, -R y entitlements de Mach-O internos tras stapler.
             staple_idx = next(i for i, line in enumerate(flat) if "stapler validate" in line)
             post_staple = flat[staple_idx + 1 :]
             self.assertTrue(any("codesign --verify --deep --strict --verbose=2" in line for line in post_staple))
             self.assertTrue(any("codesign --verify --deep --strict -R" in line for line in post_staple))
+            self.assertTrue(any("--entitlements - --xml" in line and "libhelper.dylib" in line for line in post_staple))
+
+            # notarytool status != Accepted debe fallar cerrado.
+            def rejected_notary_runner(args, label, *, timeout=120):
+                cmd = [str(a) for a in args]
+                if cmd[0] == "/usr/bin/xcrun" and cmd[1] == "notarytool":
+                    return (json.dumps({"id": "sub-999", "status": "Invalid"}), "")
+                return fake_runner(args, label, timeout=timeout)
+
+            with self.assertRaisesRegex(RuntimeError, "Invalid"):
+                helper.notarize_and_staple_bundle(
+                    app,
+                    team_id="AB12CD34EF",
+                    api_key_path=str(fake_p8),
+                    api_key_id="KEY12345",
+                    api_issuer="00000000-0000-0000-0000-000000000000",
+                    runner=rejected_notary_runner,
+                )
+
+            # spctl sin source=Notarized Developer ID debe fallar cerrado.
+            def bad_spctl_runner(args, label, *, timeout=120):
+                cmd = [str(a) for a in args]
+                if cmd[0] == "/usr/sbin/spctl":
+                    return ("", f"{app}: accepted\nsource=Developer ID\n")
+                return fake_runner(args, label, timeout=timeout)
+
+            with self.assertRaisesRegex(RuntimeError, "source=Notarized Developer ID"):
+                helper.notarize_and_staple_bundle(
+                    app,
+                    team_id="AB12CD34EF",
+                    api_key_path=str(fake_p8),
+                    api_key_id="KEY12345",
+                    api_issuer="00000000-0000-0000-0000-000000000000",
+                    runner=bad_spctl_runner,
+                )
+
+            # Entitlement prohibido en Mach-O interno debe fallar cerrado.
+            def bad_inner_entitlement_runner(args, label, *, timeout=120):
+                cmd = [str(a) for a in args]
+                if cmd[0] == "/usr/bin/codesign" and "--entitlements" in cmd and str(inner_dylib) in cmd:
+                    return (
+                        "<plist version=\"1.0\"><dict>"
+                        "<key>com.apple.security.cs.disable-library-validation</key><true/>"
+                        "</dict></plist>",
+                        "",
+                    )
+                return fake_runner(args, label, timeout=timeout)
+
+            with self.assertRaisesRegex(ValueError, "Disallowed helper entitlements"):
+                helper.verify_signed_bundle(app, "AB12CD34EF", runner=bad_inner_entitlement_runner)
+
+    def test_resolve_signing_identity_and_temporary_keychain_cleanup(self):
+        fp1 = "A" * 40
+        fp2 = "B" * 40
+        one_match = (
+            f'  1) {fp1} "Developer ID Application: Software y Servicios Danil S.A.P.I. de C.V. (AB12CD34EF)"\n'
+            "     1 valid identities found\n"
+        )
+        two_matches = (
+            f'  1) {fp1} "Developer ID Application: Software y Servicios Danil S.A.P.I. de C.V. (AB12CD34EF)"\n'
+            f'  2) {fp2} "Developer ID Application: Software y Servicios Danil S.A.P.I. de C.V. (AB12CD34EF)"\n'
+            "     2 valid identities found\n"
+        )
+
+        # 1 coincidencia con whitespace en configured -> recorta y resuelve.
+        self.assertEqual(
+            helper.resolve_signing_identity(
+                Path("/tmp/kc"),
+                "  Developer ID Application: Software y Servicios Danil  ",
+                "AB12CD34EF",
+                runner=lambda args, label, *, timeout=120: (one_match, ""),
+            ),
+            fp1,
+        )
+        # 0 coincidencias -> falla.
+        with self.assertRaises(ValueError):
+            helper.resolve_signing_identity(
+                Path("/tmp/kc"),
+                "Developer ID Application: Software y Servicios Danil",
+                "AB12CD34EF",
+                runner=lambda args, label, *, timeout=120: ("0 valid identities found\n", ""),
+            )
+        # 2 coincidencias -> falla.
+        with self.assertRaises(ValueError):
+            helper.resolve_signing_identity(
+                Path("/tmp/kc"),
+                "Developer ID Application: Software y Servicios Danil",
+                "AB12CD34EF",
+                runner=lambda args, label, *, timeout=120: (two_matches, ""),
+            )
+        # configured vacío -> falla.
+        with self.assertRaises(ValueError):
+            helper.resolve_signing_identity(
+                Path("/tmp/kc"),
+                "   ",
+                "AB12CD34EF",
+                runner=lambda args, label, *, timeout=120: (one_match, ""),
+            )
+
+        # temporary_signing_keychain borra certificate.p12 tras import y limpia keychain en finally ante error.
+        recorded: list[list[str]] = []
+        cert_existed_after_import = {"checked": False, "exists": None}
+        imported_cert_path: dict[str, Path | None] = {"path": None}
+
+        def kc_runner(args, label, *, timeout=120):
+            cmd = [str(a) for a in args]
+            recorded.append(cmd)
+            if cmd[1] == "list-keychains" and "-s" not in cmd:
+                return ('    "/Users/ci/Library/Keychains/login.keychain-db"\n', "")
+            if cmd[1] == "import":
+                imported_cert_path["path"] = Path(cmd[2])
+                self.assertTrue(imported_cert_path["path"].is_file())
+            if cmd[1] == "set-key-partition-list":
+                cert_existed_after_import["checked"] = True
+                assert imported_cert_path["path"] is not None
+                cert_existed_after_import["exists"] = imported_cert_path["path"].exists()
+            if cmd[1] == "find-identity":
+                return (one_match, "")
+            return ("", "")
+
+        cert_b64 = base64.b64encode(b"fake-p12-bytes").decode("ascii")
+        with self.assertRaisesRegex(RuntimeError, "simulated signing error"):
+            with helper.temporary_signing_keychain(
+                cert_b64,
+                "secret-pass",
+                "Developer ID Application: Software y Servicios Danil",
+                "AB12CD34EF",
+                runner=kc_runner,
+            ) as (kc, fp):
+                self.assertEqual(fp, fp1)
+                self.assertTrue(str(kc).endswith("helper-signing.keychain-db"))
+                raise RuntimeError("simulated signing error")
+
+        self.assertTrue(cert_existed_after_import["checked"])
+        self.assertFalse(cert_existed_after_import["exists"])
+        subcommands = [c[1] for c in recorded]
+        self.assertIn("create-keychain", subcommands)
+        self.assertEqual(subcommands[-2:], ["list-keychains", "delete-keychain"])
+        self.assertEqual(
+            recorded[-2],
+            ["/usr/bin/security", "list-keychains", "-d", "user", "-s", "/Users/ci/Library/Keychains/login.keychain-db"],
+        )
 
     def test_cli_end_to_end_packaging_and_error_handling(self):
         with tempfile.TemporaryDirectory() as temp:
