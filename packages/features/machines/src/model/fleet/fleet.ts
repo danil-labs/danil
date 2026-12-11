@@ -593,7 +593,7 @@ export class Fleet {
     return this.member(machine, context)?.link.blocked?.() ?? null;
   }
 
-  /** `license_required` si alguna máquina está detenida por la licencia: la UI enseña el aviso de Terminus de pago. */
+  /** `license_required` si alguna máquina está detenida por la licencia: la UI enseña el aviso de Danil de pago. */
   license(context?: string): "license_required" | null {
     return this.scoped(context).some((m) => this.blocked(m.id, context) === "license_required") ? "license_required" : null;
   }

@@ -1,4 +1,4 @@
-//! Terminus abierto desde el disco del .dmg (o trasladado por Gatekeeper) no se
+//! Danil abierto desde el disco del .dmg (o trasladado por Gatekeeper) no se
 //! actualiza y desaparece al expulsarlo: antes de lanzar el motor ofrece copiarlo
 //! a Aplicaciones, lo abre desde ahí y expulsa el disco al salir.
 use super::util::{output_with_timeout, Frase};
@@ -51,7 +51,7 @@ pub fn offer() -> bool {
         return false;
     }
     let lab = std::env::var_os("TERMINUS_LAB_ROOT").filter(|root| !root.is_empty());
-    // El laboratorio copia a su propia carpeta: nunca reemplaza el Terminus instalado.
+    // El laboratorio copia a su propia carpeta: nunca reemplaza el Danil instalado.
     let applications = lab.as_ref().map_or(PathBuf::from(APPLICATIONS), |root| {
         Path::new(root).join("Applications")
     });

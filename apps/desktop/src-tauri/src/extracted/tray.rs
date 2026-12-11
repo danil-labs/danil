@@ -581,7 +581,7 @@ fn in_front(window: &tauri::Window) -> bool {
     window.is_focused().unwrap_or(false)
 }
 
-/// Esquema con el que Windows abre `terminus.exe` al pulsar un aviso, aunque ya
+/// Esquema con el que Windows abre `Danil.exe` al pulsar un aviso, aunque ya
 /// esté en el centro de notificaciones; la ventana abierta recibe la tarea.
 pub(super) const NOTICE_SCHEME: &str = "terminus-notice";
 
@@ -648,7 +648,7 @@ pub(super) fn register_notice_scheme() {
         };
     };
     let base = format!(r"Software\Classes\{NOTICE_SCHEME}");
-    set(&base, None, "URL:Terminus");
+    set(&base, None, "URL:Danil");
     set(&base, Some("URL Protocol"), "");
     let command = format!("\"{}\" \"%1\"", exe.display());
     set(&format!(r"{base}\shell\open\command"), None, &command);

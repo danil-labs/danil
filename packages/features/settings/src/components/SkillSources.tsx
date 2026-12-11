@@ -36,7 +36,7 @@ type FuenteDeSkills = {
   branch: string;
   path: string;
   missing: boolean;
-  /** La dio de alta Terminus: no se quita, se apaga. */
+  /** La dio de alta Danil: no se quita, se apaga. */
   managed: boolean;
   /** Apagada sigue en disco y no se proyecta a ningún agente. */
   enabled: boolean;

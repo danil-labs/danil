@@ -127,7 +127,7 @@ export function groupLabel(
     case "folder":
     default: {
       const folder = group.key ? folderName(group.key) : t("shell.sidebar.view.no_folder");
-      // Partida por máquina: «Terminus · Esta Mac», «Terminus · vm-principal».
+      // Partida por máquina: «Danil · Esta Mac», «Danil · vm-principal».
       if (group.machine === undefined) return folder;
       return `${folder} · ${machineName(group.machine) || t("shell.sidebar.view.this_machine")}`;
     }

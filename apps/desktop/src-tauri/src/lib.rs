@@ -1,4 +1,4 @@
-//! The Terminus window. It is a client of an external engine (`danil-engine`)
+//! The Danil window. It is a client of an external engine (`danil-engine`)
 //! selected at launch; the domain lives in the engine, not here.
 
 mod console;

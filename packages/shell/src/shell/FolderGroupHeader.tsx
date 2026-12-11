@@ -30,7 +30,7 @@ export default function FolderGroupHeader(pp: {
   p: Project;
   dragFolder?: string | null;
   /**
-   * El rótulo cuando la carpeta se parte por máquina («Terminus · vm-principal»);
+   * El rótulo cuando la carpeta se parte por máquina («Danil · vm-principal»);
    * sin él, el nombre de la carpeta. Renombrar y borrar siguen nombrando la carpeta.
    */
   rotulo?: string;

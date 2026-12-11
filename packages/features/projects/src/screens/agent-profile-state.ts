@@ -30,7 +30,7 @@ export function createAgentProfile(props: AgentProfileProps) {
 
   const [agentChoice, setAgentChoice] = createSignal(props.profile.provider);
   const [modelChoice, setModelChoice] = createSignal(props.profile.model);
-  // `terminus handler update` cambia el perfil con esta pantalla abierta. Solo
+  // `danil handler update` cambia el perfil con esta pantalla abierta. Solo
   // el campo cuyo valor cambió: cualquier recarga trae un objeto nuevo, y
   // pisar el nombre a medio escribir lo perdería.
   createEffect(

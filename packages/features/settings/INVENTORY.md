@@ -166,7 +166,7 @@ Un import de otra feature. R3: solo shell compone features. En su lugar entran p
 
 - `packages/features/onboarding/src/model/bundled.ts:3` → settings (`src/model/environment-store.ts`). EnvReport y ORIGEN_SISTEMA viven en machines; onboarding recibe el informe por props.
 - `packages/features/onboarding/src/screens/ConnectAccount.tsx:11` → settings (`src/components/danil-session.tsx`). sube a packages/session; la feature importa session, no settings.
-- `packages/features/onboarding/src/screens/ConnectAccount.tsx:12` → settings (`src/screens/TerminusLicense.tsx`). entra por props o slot desde shell.
+- `packages/features/onboarding/src/screens/ConnectAccount.tsx:12` → settings (`src/screens/DanilLicense.tsx`). entra por props o slot desde shell.
 - `packages/features/onboarding/src/components/ConnectAI.tsx:19` → settings (`src/components/FreeRouterConsentDialog.tsx`). entra por props o slot desde shell.
 - `packages/features/onboarding/src/components/ConnectAI.tsx:20` → settings (`src/components/LoginDialog.tsx`). entra por props o slot desde shell.
 - `packages/features/onboarding/src/queries/connect-store.ts:13` → settings (`src/components/free-router-consent.tsx`). entra por props o slot desde shell.
@@ -232,5 +232,5 @@ shell puede componer features. session y host no deben importar una feature: lo 
 - `packages/shell/src/app/App.tsx:140` (shell) importa `src/screens/ManageProjects.tsx`. composición: shell sigue importando la feature dueña.
 - `packages/shell/src/app/App.tsx:143` (shell) importa `src/screens/Settings.tsx`. composición: shell sigue importando la feature dueña.
 - `packages/shell/src/app/main.tsx:6` (shell) importa `src/screens/Setup.tsx`. composición: shell sigue importando la feature dueña.
-- `packages/shell/src/app/App.tsx:95` (shell) importa `src/screens/TerminusLicense.tsx`. composición: shell sigue importando la feature dueña.
+- `packages/shell/src/app/App.tsx:95` (shell) importa `src/screens/DanilLicense.tsx`. composición: shell sigue importando la feature dueña.
 - `packages/shell/src/app/App.tsx:162` (shell) importa `src/screens/Tools.tsx`. composición: shell sigue importando la feature dueña.
