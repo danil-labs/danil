@@ -10,7 +10,7 @@ Exporta desde sus módulos en `src/`:
 - Puentes RPC del shell: `callShellEngine` en `shell-queries.ts` y `callShellViewEngine` en `shell-view-queries.ts` (encapsulan `invoke` de `@danil/engine-client` para `packages/shell`).
 - Sesión de ventana y organizaciones: `organization-session.ts` y las piezas que el arranque web de `packages/shell/src/web/` compone (`window-context.ts`, `window-billing.tsx`, `window-active-context.ts`, `web-session-contexts.ts`).
   - `windowContext.inventory` (`window-context.ts`) guarda el rechazo definitivo de cada contexto (licencia o `403` de `isDefinitiveWorkspace403`, nunca un `401`) junto con su `suppressionKey` (en la web: sus workspaces y el abierto). Mientras la clave no cambie, no vuelve a pedir `/v1/machines` ni avisa `onContextState`. `force`, `clearSuppressed(context?)` o una clave nueva lo vuelven a pedir; `allSuppressed()` dice si todos los contextos están así.
-- Facturación web: `BillingPlan.tsx`, `BillingPromotionField.tsx` y el correo de ventas Business (`sales-contact.ts`).
+- Facturación web: `BillingPlan.tsx`, `BillingPlanStatus.tsx` (la línea de estado del plan, decidida en `billing-v2-status.ts`), `BillingPromotionField.tsx` y el correo de ventas Business (`sales-contact.ts`).
 - Configuración, preferencias, paquetes de lengua y almacenamiento: `prefs.ts`, `preferenceKeys.ts`, `packs.ts`, `session-config.ts`, `session-storage.ts`, `session-wait.ts`, `sessionRefresh.ts`.
 
 ## Qué consume

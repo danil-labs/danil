@@ -18,6 +18,9 @@ import { hostedCheckoutUrl, PAYMENT_URL_DEADLINE_MS, paymentInProgress, waitForP
 import { rememberBillingReturn } from "../../platform-client/src/billing-route";
 import { BillingCard, BillingLoading, BillingNotice, CreditFigure, displayMoney, Eyebrow, INK, PlanStrip, PlanTier, PlanTypePicker, SECONDARY, TransactionRow } from "./BillingPageView";
 import { transactionAmount } from "./billing-v2-transactions";
+import { planStatus } from "./billing-v2-status";
+import { BillingPlanStatus } from "./BillingPlanStatus";
+import { df } from "../../ui/src/lib/format";
 
 type Api = ReturnType<typeof billingV2>;
 type Page = Awaited<ReturnType<Api["transactions"]>>;
@@ -73,11 +76,11 @@ function PagedRows(props: { initial: Page; load: (cursor: string) => Promise<Pag
   </>;
 }
 
-/** Una marca con hora se muestra en la zona y la lengua de quien mira; una fecha sola, tal cual. */
+/** En la lengua de la interfaz y la zona de quien mira: «11 ene 2027, 10:30»; una fecha sola, «22 nov 2026». Lo ilegible, tal cual. */
 function moment(value: string) {
-  if (!value.includes("T")) return value;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const date = day ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])) : new Date(value);
+  return Number.isNaN(date.getTime()) ? value : df(day ? { dateStyle: "medium" } : { dateStyle: "medium", timeStyle: "short" }).format(date);
 }
 const fulfilled = <T,>(result: PromiseSettledResult<T>): T | null => result.status === "fulfilled" ? result.value : null;
 const failed = (result: PromiseSettledResult<unknown>) => result.status === "rejected" ? result.reason : null;
@@ -265,6 +268,7 @@ export default function BillingPlan(props: { api: Api; role: () => string; conte
           </Show>
           <Show when={manage()}><Button variant="secondary" class={SECONDARY} disabled={busy()} onClick={() => void portal()}>{t("web.billing_v2.manage_subscription")}</Button></Show>
         </div>
+        <Show when={plan().id ? planStatus(fulfilled(value().organization)) : null}>{status => <BillingPlanStatus status={status()} plan={plan().label} canManage={!!manage()} busy={busy()} onPortal={() => void portal()} />}</Show>
         <p class="m-0 max-w-[600px] text-lead leading-[1.55] text-neutral-700">{t("web.billing_v2.lead")}</p>
       </header>
       <Show when={outage(value())} fallback={<>
@@ -334,8 +338,8 @@ export default function BillingPlan(props: { api: Api; role: () => string; conte
             <BillingCard title={t("web.billing_v2.balance")}>
               <Show when={fulfilled(value().balance)} fallback={<Show when={failed(value().balance)}>{error => sectionError(error())}</Show>}>{balance => <>
                 <div class="grid grid-cols-3 gap-4">
-                  <CreditFigure lead label={t("web.billing_v2.available")} value={`$${displayMoney(balance().available)}`} />
-                  <For each={(["included", "gift", "purchased"] as const)}>{kind => <CreditFigure label={t(`web.billing_v2.${kind}`)} value={`$${displayMoney(balance()[kind])}`} />}</For>
+                  <CreditFigure lead label={t("web.billing_v2.available")} value={`$${displayMoney(balance().available)}`} hint={t("web.billing_v2.available_hint")} />
+                  <For each={(["included", "gift", "purchased"] as const)}>{kind => <CreditFigure label={t(`web.billing_v2.${kind}`)} value={`$${displayMoney(balance()[kind])}`} hint={t(`web.billing_v2.${kind}_hint`)} />}</For>
                 </div>
               </>}</Show>
                 <Show when={permitted("credits.purchase") && fulfilled(value().catalog)}>{catalog => {

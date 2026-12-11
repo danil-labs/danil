@@ -29,12 +29,19 @@ if (params.get("short") === "1") {
   };
 }
 Object.assign(window, { billingCalls: calls });
+/** `?status=`: la línea de estado del plan sobre la organización suspendida del fixture. */
+const active = { state: "active", suspension_reason: null, suspended_at: null, data_retention_until: null, plan_key: "team", current_period_end: "2027-01-14T18:00:00Z" };
+const STATUS: Record<string, Record<string, unknown>> = {
+  "payment-method": { ...active, cancel_at: "2027-01-11T18:00:00Z", payment_method_required: true },
+  ends: { ...active, cancel_at_period_end: true },
+  renews: active,
+};
 const api = {
   catalog: async () => { calls.push("catalog"); if (params.get("catalog") === "retry" && ++catalogReads === 1) throw new PlatformSessionError(503, null); return { ...catalog.value, plans: catalog.value.plans.map(plan => plan.plan_key === "team" ? {
       ...plan, sellable: true, price: { currency: "MXN", amount_micro: "1999000000" },
       display_variants: params.has("variants") ? [{ variant: "business", plan_key: "team", edition: "business", display_name: "Business" }] : undefined,
     } : plan), credit_packs: catalog.value.credit_packs.map(pack => ({ ...pack, sellable: pendingPayment === "credits" })) }; },
-  organization: async () => ({ ...organization.value, payer: { is_you: params.get("payer") === "yes" } }),
+  organization: async () => ({ ...organization.value, ...STATUS[params.get("status") ?? ""], payer: { is_you: params.get("payer") === "yes" } }),
   balance: async () => balance.value,
   transactions: async (cursor?: string) => {
     calls.push(`transactions:${cursor ?? "first"}`);

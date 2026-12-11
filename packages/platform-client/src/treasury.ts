@@ -12,7 +12,8 @@ import { fetchReply, type QueryClient, queryKeys, STALE_MS } from "./queries.ts"
  * Las respuestas del dominio salen del OpenAPI de billing-v2 vendorizado (`contract/billing-v2/`, R2 y R7). Los
  * esquemas tipados de abajo siguen validando en tiempo de ejecución lo que el front lee; `Fits` comprueba al compilar
  * que cada campo que leen está en el contrato con un tipo compatible. `price_pending` del plan y `edition` de la
- * organización no están en el contrato (hallazgo para danil-contracts): se leen opcionales, como antes. Lo que la
+ * organización no están en el contrato (hallazgo para danil-contracts): se leen opcionales, como antes. `cancel_at` y
+ * `payment_method_required` de la organización son aditivos y opcionales: sin ellos la página cae a la renovación. Lo que la
  * página de planes solo muestra (`seats_included`, `included_credits`, `resource_spec.ram_mib`) se lee con `catch`: un
  * valor raro lo oculta de la tarjeta y nunca tumba el catálogo (R10).
  */
@@ -39,7 +40,11 @@ const checkoutStatus = s.union(
   fits<CheckoutStatusActive>()(s.object({ ...checkoutStatusBase, kind: s.literal("plan"), state: s.literal("active"), terminal: s.literal(true), organization_id: s.string({ regex: /^org_[A-Za-z0-9]{1,64}$/ }) })),
   fits<CheckoutStatusNotActive>()(s.object({ ...checkoutStatusBase, kind: s.enumOf(["plan", "credits"]), state: s.enumOf(["pending", "paid", "canceled", "expired", "error"]), terminal: s.boolean(), organization_id: s.optional(s.never()) })),
 );
-const organization = fits<OrganizationBilling>()(s.object({ organization_id: s.string(), plan_key: s.string(), edition: s.nullish(s.string()), state: s.string(), payer: s.object({ is_you: s.boolean() }) }));
+/** Lo que la línea de estado del plan lee (fechas y motivo) se lee con `catch`: un valor raro la oculta, no tumba la página. */
+const when = s.catchFallback(s.nullish(s.string()), null);
+const flag = s.catchFallback(s.optional(s.boolean()), undefined);
+const organization = fits<OrganizationBilling>()(s.object({ organization_id: s.string(), plan_key: s.string(), edition: s.nullish(s.string()), state: s.string(), payer: s.object({ is_you: s.boolean() }),
+  suspension_reason: when, current_period_end: when, cancel_at_period_end: flag, cancel_at: when, payment_method_required: flag }));
 const catalog = fits<Catalog>()(s.object({ catalog_version: s.number({ int: true }), plans: s.array(s.object({ plan_key: s.string(), sellable: s.boolean(), price: s.nullable(money), price_pending: s.optional(s.boolean()), seats_included: s.catchFallback(s.optional(s.number({ int: true, nonnegative: true })), undefined), included_credits: s.catchFallback(s.nullish(money), null), resource_spec: s.catchFallback(s.optional(s.object({ ram_mib: s.catchFallback(s.optional(s.number({ nonnegative: true })), undefined) })), undefined), display_variants: s.optional(s.array(s.object({ variant: s.string(), plan_key: s.string(), edition: s.string(), display_name: s.string() }))) })), credit_packs: s.array(s.object({ pack_id: s.string(), sellable: s.boolean(), credits: money })) }));
 const balance = fits<Balance>()(s.object({ organization_id: s.string(), available: money, included: money, gift: money, purchased: money }));
 const page = fits<TransactionPage>()(s.object({ items: s.array(s.record(s.unknown())), next_cursor: s.nullable(s.string()) }));
