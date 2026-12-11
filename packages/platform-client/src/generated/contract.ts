@@ -33,7 +33,7 @@ export const OPERATIONS = {
 } as const;
 
 /** sha256 de billing-v2 (public.openapi.json y luego common.v1.schema.json); si no coincide, se regenera. */
-export const BILLING_CONTRACT_HASH = "b70643f3dafc28ec2eb2725c1d35bded3b871163aaa884c800cde0b2123092d7";
+export const BILLING_CONTRACT_HASH = "e2b79156d7d2dcf8c96274d11da5cb9cd09d32d1b65b3667436dcae75847c360";
 export const BILLING_CONTRACT_VERSION = "2.13.0-draft";
 
 /** Método y ruta de cada operación de billing-v2 generada. */
