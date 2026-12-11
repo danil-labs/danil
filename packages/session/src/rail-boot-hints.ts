@@ -271,6 +271,7 @@ export type BootUsageSnapshot = {
 type StoredUsageMap = {
   last?: BootUsageSnapshot;
   byWorkspace?: Record<string, BootUsageSnapshot>;
+  byCreditsScope?: Record<string, number>;
 };
 
 /** Sorts AI providers into canonical sidebar order, with unknown ids sorted alphabetically afterward. */
@@ -356,8 +357,44 @@ function readStoredUsageMap(): StoredUsageMap {
       if (snap) byWorkspace[k] = snap;
     }
   }
+  const byCreditsScope: Record<string, number> = {};
+  if (obj.byCreditsScope && typeof obj.byCreditsScope === "object" && !Array.isArray(obj.byCreditsScope)) {
+    for (const [k, v] of Object.entries(obj.byCreditsScope as Record<string, unknown>)) {
+      if (!k) continue;
+      const credits = sanitizeCreditsValue(v);
+      if (credits !== null) byCreditsScope[k] = credits;
+    }
+  }
   const last = sanitizeUsageSnapshot(obj.last) ?? undefined;
-  return { ...(last ? { last } : {}), byWorkspace };
+  return { ...(last ? { last } : {}), byWorkspace, byCreditsScope };
+}
+
+/** Reads persisted organization/context-scoped Danil Credits balance; never falls back to another org. */
+export function readBootCredits(scope?: string | null): number | null {
+  if (!scope) return null;
+  return readStoredUsageMap().byCreditsScope?.[scope] ?? null;
+}
+
+/** Persists Danil Credits balance keyed by organization/context scope without leaking across orgs. */
+export function writeBootCredits(scope: string, credits: number | null): void {
+  if (!scope || typeof localStorage === "undefined") return;
+  const currentMap = readStoredUsageMap();
+  const nextByScope: Record<string, number> = { ...(currentMap.byCreditsScope ?? {}) };
+  const sanitized = sanitizeCreditsValue(credits);
+  if (sanitized === null) delete nextByScope[scope];
+  else nextByScope[scope] = sanitized;
+  const next: StoredUsageMap = {
+    ...(currentMap.last ? { last: currentMap.last } : {}),
+    byWorkspace: currentMap.byWorkspace ?? {},
+    byCreditsScope: nextByScope,
+  };
+  try {
+    const serialized = JSON.stringify(next);
+    if (localStorage.getItem(BOOT_USAGE_KEY) === serialized) return;
+    localStorage.setItem(BOOT_USAGE_KEY, serialized);
+  } catch {
+    // Ignore storage quota or sandbox access errors; boot hints are best-effort.
+  }
 }
 
 /** Reads persisted sidebar usage/credits snapshot for strict workspace isolation or early boot fallback. */
@@ -387,6 +424,7 @@ export function writeBootUsageSnapshot(
       ...(currentMap.byWorkspace ?? {}),
       [workspaceId]: merged,
     },
+    ...(currentMap.byCreditsScope ? { byCreditsScope: currentMap.byCreditsScope } : {}),
   };
   try {
     const serialized = JSON.stringify(next);
