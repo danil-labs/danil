@@ -1712,6 +1712,21 @@
           "cancel_at_period_end": {
             "type": "boolean"
           },
+          "cancel_at": {
+            "oneOf": [
+              {
+                "$ref": "../schemas/common.v1.schema.json#/$defs/timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Cuándo termina el plan si nadie hace nada (fin programado en Stripe). null si se renueva solo."
+          },
+          "payment_method_required": {
+            "type": "boolean",
+            "description": "true cuando el plan está activo por una promoción del 100 % sin método de pago: termina en cancel_at salvo que se agregue uno."
+          },
           "suspended_at": {
             "oneOf": [
               {

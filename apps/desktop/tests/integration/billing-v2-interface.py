@@ -37,6 +37,19 @@ with sync_playwright() as p:
     assert page.get_by_role("button", name="Administrar suscripción").count() == 1
     assert page.get_by_text("Facturas", exact=True).count() == 0
     assert page.get_by_role("button", name="Reanudar suscripción").count() == 0
+    # La línea de estado del plan: el fixture está suspendido por impago.
+    page.get_by_text("Tu plan está en pausa porque no pudimos cobrar el último pago.", exact=False).wait_for()
+    assert page.get_by_role("button", name="Pagar factura pendiente").count() == 1
+    page.goto(BASE + "?role=owner&payer=yes&status=payment-method", wait_until="networkidle")
+    page.get_by_text("Plan Team activo hasta 11 ene 2027", exact=False).wait_for()
+    assert page.get_by_role("button", name="Agregar método de pago").count() == 1
+    page.goto(BASE + "?role=owner&status=payment-method", wait_until="networkidle")
+    page.get_by_text("Pide a quien paga que agregue un método de pago", exact=False).wait_for()
+    assert page.get_by_role("button", name="Agregar método de pago").count() == 0
+    page.goto(BASE + "?role=owner&status=renews", wait_until="networkidle")
+    page.get_by_text("Se renueva el 14 ene 2027", exact=True).wait_for()
+    page.goto(BASE + "?role=owner&status=ends", wait_until="networkidle")
+    page.get_by_text("Tu plan termina el 14 ene 2027", exact=True).wait_for()
     for operation, label in [
         ("plan", "Cambiar de plan"),
         ("credits", "Comprar créditos"),
@@ -52,7 +65,7 @@ with sync_playwright() as p:
         payment.close()
     page.goto(BASE + "?role=owner", wait_until="networkidle")
     page.get_by_role("button", name="Mostrar más").first.click(timeout=5000)
-    page.get_by_text("2026-11-22", exact=True).wait_for()
+    page.get_by_text("22 nov 2026", exact=True).wait_for()
     assert "transactions:next_page" in page.evaluate("window.billingCalls")
     page.goto(BASE + "?new=1&role=member", wait_until="networkidle")
     page.get_by_role("button", name="Crear organización").click()
