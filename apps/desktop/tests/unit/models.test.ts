@@ -184,9 +184,21 @@ test("missing, failed or incompatible balance data never becomes zero", () => {
   for (const value of [undefined, null, {}, { balance: 99 },
     response(1), response("01"), response("-1"), response("1e3"),
     response("9223372036854775808"), response("1", "USD"),
-    { ...response("0"), available: null }]) {
+    { ...response("0"), available: null },
+    { ...response("996000000"), balance: null },
+    { ...response("996000000"), balance: { currency: "USD", amount_micro: "998500000" } }]) {
     assert.equal(availableDanilCredits(value, billingOrg), null);
   }
+  // Stable single `balance` field wins when present (never does front-end math on holds);
+  // falls back to `available` only when `balance` is absent on older Treasury deploys.
+  assert.equal(
+    availableDanilCredits(
+      { ...response("996000000"), balance: { currency: "MXN", amount_micro: "998500000" } },
+      billingOrg,
+    ),
+    998.5,
+  );
+  assert.equal(availableDanilCredits(response("996000000"), billingOrg), 996);
   assert.equal(DANIL_CREDITS.modelId, "danil-credits/danil/equilibrado");
   assert.deepEqual(DANIL_CREDITS.tiers, [
     "danil-credits/danil/ligero",

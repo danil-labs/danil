@@ -9,6 +9,7 @@ import {
   isRailGroupPending,
   pickActiveWorkspaceName,
   readBootAgentsCount,
+  readBootCredits,
   readBootProjectsCount,
   readBootRailCollapsed,
   readBootUsageSnapshot,
@@ -18,6 +19,7 @@ import {
   SIDEBAR_PROVIDER_ORDER,
   sortSidebarProviders,
   writeBootAgentsCount,
+  writeBootCredits,
   writeBootProjectsCount,
   writeBootUsageSnapshot,
   writeBootWorkspaceGroups,
@@ -256,6 +258,36 @@ test("readBootUsageSnapshot and writeBootUsageSnapshot merge partial updates, is
   store.set(BOOT_USAGE_KEY, "{broken");
   assert.equal(readBootUsageSnapshot("ws-a"), null);
   assert.equal(readBootUsageSnapshot(), null);
+});
+
+test("readBootCredits and writeBootCredits scope Danil Credits strictly by organization/context without cross-org fallback", () => {
+  store.clear();
+  assert.equal(readBootCredits(), null);
+  assert.equal(readBootCredits(null), null);
+  assert.equal(readBootCredits("ctx-org-a"), null);
+
+  writeBootCredits("ctx-org-a", 998.44);
+  assert.equal(readBootCredits("ctx-org-a"), 998.44);
+  assert.equal(readBootCredits("ctx-org-b"), null, "must never leak org A credits into org B");
+  assert.equal(readBootCredits(null), null, "unknown scope must never fall back to another org");
+
+  // Writing workspace provider snapshots preserves organization-scoped credits.
+  writeBootUsageSnapshot("ws-a1", {
+    providers: [{ id: "antigravity", connected: true, remaining: 89, resetsAt: null }],
+  });
+  assert.equal(readBootCredits("ctx-org-a"), 998.44);
+
+  writeBootCredits("ctx-org-b", 42.5);
+  assert.equal(readBootCredits("ctx-org-a"), 998.44);
+  assert.equal(readBootCredits("ctx-org-b"), 42.5);
+
+  // Clearing removes only that scope.
+  writeBootCredits("ctx-org-a", null);
+  assert.equal(readBootCredits("ctx-org-a"), null);
+  assert.equal(readBootCredits("ctx-org-b"), 42.5);
+
+  store.set(BOOT_USAGE_KEY, "{broken");
+  assert.equal(readBootCredits("ctx-org-b"), null);
 });
 
 test("resolveBootWorkspaceGroupSizes preserves saved counts while groups or catalogs are settling", () => {
