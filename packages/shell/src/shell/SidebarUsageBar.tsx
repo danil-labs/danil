@@ -13,9 +13,11 @@ import { Pressable } from "../../../ui/src/Pressable";
 import { capabilities, isNoMachines } from "../../../host/src/platform";
 import {
   type BootProviderUsage,
+  readBootCredits,
   readBootUsageSnapshot,
   resolveCachedRemaining,
   sortSidebarProviders,
+  writeBootCredits,
   writeBootUsageSnapshot,
 } from "../../../session/src/rail-boot-hints";
 import { displayWorkspaceContext } from "../../../session/src/workspace-context";
@@ -52,7 +54,9 @@ export default function SidebarUsageBar(props: {
   const [selectedAgent, setSelectedAgent] = createSignal<string | null>(null);
   const showCredits = () => hasDanilCreditsCapability();
   const credits = useDanilCreditsStatus(showCredits);
+  const creditsScope = () => capabilities().danilCredits?.scope?.() ?? displayWorkspaceContext() ?? null;
   const cached = createMemo(() => readBootUsageSnapshot(props.workspace));
+  const cachedCredits = createMemo(() => readBootCredits(creditsScope()));
 
   const cardRead = (card: ActiveCard) => {
     const k = usageKey(card.agent, card.cuenta.id);
@@ -71,7 +75,7 @@ export default function SidebarUsageBar(props: {
   const displayCreditsAmount = () => {
     const live = credits.amount();
     if (typeof live === "number" && Number.isFinite(live)) return live;
-    return cached()?.credits ?? null;
+    return cachedCredits();
   };
 
   const displayCreditsCompact = () => {
@@ -171,15 +175,16 @@ export default function SidebarUsageBar(props: {
     });
   });
 
-  // Persist latest Danil Credits amount into workspace-scoped cache.
+  // Persist latest Danil Credits amount into organization/context-scoped cache (never per-workspace).
   createEffect(() => {
-    const ws = props.activeWorkspace;
     const live = credits.amount();
-    if (!ws || typeof live !== "number" || !Number.isFinite(live)) return;
+    if (typeof live !== "number" || !Number.isFinite(live)) return;
     const cScope = capabilities().danilCredits?.scope?.() ?? null;
     const wCtx = displayWorkspaceContext() ?? null;
     if (cScope && wCtx && cScope !== wCtx) return;
-    writeBootUsageSnapshot(ws, { credits: live });
+    const scope = cScope ?? wCtx;
+    if (!scope) return;
+    writeBootCredits(scope, live);
   });
 
   // Persist settled provider connection & latest quota readings without wiping on transient failures.

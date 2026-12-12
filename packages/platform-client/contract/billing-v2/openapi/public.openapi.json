@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Danil billing v2 — API pública por el borde",
-    "version": "2.13.0-draft",
+    "version": "2.14.0-draft",
     "description": "Servicio billing (aud=billing), repo treasury. Todo el tráfico de clientes pasa por el borde; la organización de upgrade/operaciones existentes sale del JWT interno (`org`), nunca del cuerpo. Excepción: checkout intent=new_organization autentica a la persona en cualquier contexto y identity reserva la org nueva; no usa la org actual del JWT. Escrituras con Idempotency-Key (alcance: organización; huella = JCS de {method, plantilla de ruta, todos los parámetros de ruta, organization_id, body}; misma clave y otra huella → 409 idempotency_key_reused; vive ≥ 30 días). Errores application/problem+json con códigos cerrados. IDs opacos y listas con cursor. Importes como cadenas de micro-unidades (contract.mjs). Contrato PROPUESTO: no acredita implementación. Para new_organization la idempotencia pública se liga a (sub,intent,Idempotency-Key), sin org/contexto, con huella del cuerpo normalizado; cambiar de contexto no crea otra alta. El checkout_id propio se persiste antes de reservar y es la clave idempotente de identity. Consulta de checkout de alta nueva: creador por sub, en cualquier contexto y sin scope; las consultas de upgrade conservan org/billing.read. organization_id solo aparece en CheckoutStatus activo y terminal."
   },
   "x-danil-service": {
@@ -260,7 +260,7 @@
             }
           }
         },
-        "description": "Intent obligatorio. upgrade exige org del JWT y billing.manage, prohíbe organization_name y no reserva identity. new_organization exige solo persona verificada (incluso ctx=none, org nula y scopes vacíos), requiere organization_name y reserva exitosa. Primero rechazar controles, después normalizar nombre NFC/trim y validar 1..80 caracteres; owner_person_id viene exclusivamente de sub. No acepta URLs ni campos extra: 400 invalid_request. Treasury no despacha Stripe antes de la reserva ligada a owner/checkout y vigente. Los retornos siguen saliendo de WEB_ORIGIN configurado y permitido con ?checkout=<bchk propio>&result=success|cancel; result nunca acredita el pago.",
+        "description": "Intent obligatorio. upgrade exige org del JWT y billing.manage, prohíbe organization_name y no reserva identity. new_organization exige solo persona verificada (incluso ctx=none, org nula y scopes vacíos), admite organization_name opcional (si se omite, treasury reserva con el nombre provisional \"Nueva organización\"; si se envía, no puede ser null ni vacío) y exige reserva exitosa. Primero rechazar controles, después normalizar nombre NFC/trim y validar 1..80 caracteres; owner_person_id viene exclusivamente de sub. No acepta URLs ni campos extra: 400 invalid_request. Treasury no despacha Stripe antes de la reserva ligada a owner/checkout y vigente. Los retornos siguen saliendo de WEB_ORIGIN configurado y permitido con ?checkout=<bchk propio>&result=success|cancel; result nunca acredita el pago.",
         "security": [
           {
             "edgePersonCheckout": []
@@ -1144,6 +1144,7 @@
         "x-danil-scope": "credits.use",
         "x-danil-problems": [
           "invalid_request",
+          "inference_request_rejected",
           "unauthenticated",
           "insufficient_scope",
           "idempotency_key_required",
@@ -1152,7 +1153,11 @@
           "billing_unavailable",
           "inference_not_admitted",
           "inference_uncertain",
+          "inference_retry_suppressed",
+          "inference_provider_rate_limited",
+          "producer_cap_exceeded",
           "inference_provider_unavailable",
+          "inference_timeout",
           "inference_fx_unavailable",
           "inference_catalog_unavailable"
         ],
@@ -1163,7 +1168,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Resultado",
+            "description": "Resultado. Con generation_id ya persistido, la respuesta 200 OK puede entregarse mientras la liquidación final del cobro real se completa en conciliación asíncrona (la retención cubre el máximo estimado); si el costo real supera lo reservado o sus cotas, la liquidación queda en held conforme a rev. 12.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1191,6 +1196,16 @@
               }
             }
           },
+          "400": {
+            "description": "invalid_request, idempotency_key_required o inference_request_rejected (rechazo determinista del request sin consumo de generación; no reintentable automáticamente).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../schemas/common.v1.schema.json#/$defs/problem"
+                }
+              }
+            }
+          },
           "402": {
             "description": "problem+json con un código cerrado de x-danil-problems",
             "content": {
@@ -1202,7 +1217,49 @@
             }
           },
           "409": {
-            "description": "problem+json con un código cerrado de x-danil-problems",
+            "description": "inference_uncertain (mismo Idempotency-Key mientras el despacho sigue en curso o en estado incierto) u otro conflicto cerrado de x-danil-problems.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../schemas/common.v1.schema.json#/$defs/problem"
+                }
+              }
+            }
+          },
+          "425": {
+            "description": "inference_retry_suppressed: mismo cuerpo normalizado enviado con una Idempotency-Key distinta dentro de RETRY_SUPPRESSION_WINDOW_SECONDS (600 s, registry/inference-policy.v1.json) mientras existe un intento idéntico en curso o incierto. La clave de la guarda es HMAC(ephemeral_key, org || sub || sha256(cuerpo canónico)) (sin persistir cuerpo ni PII), aislando personas (sub) dentro de la misma organización para impedir tanto oráculos de prompt entre miembros como DoS cross-persona; no reintentable automáticamente. Incluye cabecera Retry-After obligatoria.",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos mínimos antes de un nuevo intento manual (obligatorio en inference_retry_suppressed; coherente con retry_after_s cuando está presente).",
+                "required": true,
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 86400
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../schemas/common.v1.schema.json#/$defs/problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "producer_cap_exceeded, inference_provider_rate_limited (límite del proveedor upstream, distinto de producer_cap_exceeded, emitido solo con la reserva liberada por ausencia de uso confirmada; un 429 upstream sin prueba de ausencia de uso permanece incierto como 409 inference_uncertain) o rate_limited. Retry-After es opcional en el esquema global de 429 para compatibilidad con emisores existentes de rate_limited, pero obligatorio en producer_cap_exceeded (emitido como 429 por treasury src/inference/http.ts:436), workspace_rate_limited (emitido como 429 por edge) y en inference_provider_rate_limited cuando el gateway lo emite con reserva liberada.",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos sugeridos antes de reintentar. Opcional a nivel global de 429; obligatorio en producer_cap_exceeded, workspace_rate_limited y en inference_provider_rate_limited emitido con reserva liberada (sin uso confirmado).",
+                "required": false,
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 86400
+                }
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1213,6 +1270,16 @@
           },
           "503": {
             "description": "problem+json con un código cerrado de x-danil-problems",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../schemas/common.v1.schema.json#/$defs/problem"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "inference_timeout: tiempo límite agotado sin entrega (PROVIDER_TIMEOUT_SECONDS = 90, danil-labs/terminus-workspace#547 § 2: NON_STREAM_BUDGET_MS = 90_000 para reemplazar el corte de 60 s del incidente #246, bajo los ~100 s de Cloudflare y 120 s de edge).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1232,7 +1299,311 @@
             }
           }
         },
-        "description": "JWT interno del borde aud=billing y org/persona verificadas. Misma identidad idempotente conserva nivel, catálogo, modelo, reservation_id y report_id, aun si cambia el catálogo. Repetición de una operación terminada entrega resultado/reproducción almacenados sin despachar otra vez; en curso o incierta da 409 inference_uncertain. No se reintenta por otra ruta ni con clave nueva. Antes del despacho se reserva; costo real liquida una vez por las rutas internas existentes. Proveedor caído sin despacho: 503; sin admisión: 402. Corte de cliente: cancelar upstream con plazo; uso real se liquida, ausencia probada se libera, desconocido retiene para conciliar. No se guardan prompts/respuestas en el ledger ni logs de dinero. Gastar exige credits.use; credits.read solo permite lectura. Además de scope, siempre se aplican admisión y presupuesto por persona. Antes de reservar/despachar se exige tarifa publicada y FX vigente en [max(effective_from, fx_observed_at), fx_valid_until). Sin datos, ventana o versión vigente: 503 inference_fx_unavailable, problem+json, sin despacho ni reserva. No se usa un FX vencido de respaldo. Billing fija la versión en la reserva y en cada reporte; una conciliación posterior conserva esa instantánea. Rev. 12: la reserva usa el precio de mercado USD por millón de tokens y max_output_tokens del modelo del nivel en esa tarifa; si falta alguno de los dos, 503 inference_catalog_unavailable, problem+json, sin reserva ni despacho."
+        "description": "JWT interno del borde aud=billing y org/persona verificadas. Misma identidad idempotente conserva nivel, catálogo, modelo, reservation_id y report_id, aun si cambia el catálogo. Repetición de una operación terminada entrega resultado/reproducción almacenados sin despachar otra vez; con el mismo Idempotency-Key en curso o incierto responde 409 inference_uncertain; con una Idempotency-Key distinta para el mismo cuerpo normalizado dentro de RETRY_SUPPRESSION_WINDOW_SECONDS (600 s, registry/inference-policy.v1.json) bajo clave HMAC(ephemeral_key, org || sub || sha256(cuerpo canónico)) (aislada por sub en la org, sin persistir cuerpo ni PII) responde 425 inference_retry_suppressed con Retry-After obligatorio (no reintentable automáticamente). No se reintenta por otra ruta ni con clave nueva. Antes del despacho se reserva; costo real liquida una vez por las rutas internas existentes. Con generation_id ya persistido, una respuesta 200 OK puede entregarse mientras la liquidación final se completa en conciliación asíncrona (si el costo real supera lo reservado o sus cotas, queda en held conforme a rev. 12). Lista cerrada 4xx no_usage (400, 401, 402, 403, 404, 413, 422; 401/402/403 emiten además alerta provider_auth_failed) con prueba negativa acotada. Errores HTTP cerrados de inferencia: 400 inference_request_rejected (no reintentable automáticamente), 425 inference_retry_suppressed, 429 producer_cap_exceeded, 429 inference_provider_rate_limited (solo con reserva liberada sin uso confirmado; un 429 upstream sin prueba de ausencia de uso permanece como 409 inference_uncertain) y 504 inference_timeout (PROVIDER_TIMEOUT_SECONDS = 90, danil-labs/terminus-workspace#547 § 2). Proveedor caído sin despacho: 503; sin admisión: 402. Corte de cliente: cancelar upstream con plazo; uso real se liquida, ausencia probada se libera, desconocido retiene para conciliar. No se guardan prompts/respuestas en el ledger ni logs de dinero. Gastar exige credits.use; credits.read solo permite lectura. Además de scope, siempre se aplican admisión y presupuesto por persona. Antes de reservar/despachar se exige tarifa publicada y FX vigente en [max(effective_from, fx_observed_at), fx_valid_until). Sin datos, ventana o versión vigente: 503 inference_fx_unavailable, problem+json, sin despacho ni reserva. No se usa un FX vencido de respaldo. Billing fija la versión en la reserva y en cada reporte; una conciliación posterior conserva esa instantánea. Rev. 12: la reserva usa el precio de mercado USD por millón de tokens y max_output_tokens del modelo del nivel en esa tarifa; si falta alguno de los dos, 503 inference_catalog_unavailable, problem+json, sin reserva ni despacho."
+      }
+    },
+    "/v1/credits/inference/v1/messages": {
+      "post": {
+        "operationId": "createInferenceMessage",
+        "summary": "Inferencia Anthropic Messages con reserva/liquidación y aislamiento de caché por org y persona",
+        "x-danil-scope": "credits.use",
+        "x-danil-problems": [
+          "invalid_request",
+          "inference_request_rejected",
+          "unauthenticated",
+          "insufficient_scope",
+          "idempotency_key_required",
+          "idempotency_key_reused",
+          "rate_limited",
+          "producer_cap_exceeded",
+          "billing_unavailable",
+          "inference_not_admitted",
+          "inference_uncertain",
+          "inference_retry_suppressed",
+          "inference_provider_rate_limited",
+          "inference_provider_unavailable",
+          "inference_timeout",
+          "inference_fx_unavailable",
+          "inference_catalog_unavailable"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "name": "anthropic-version",
+            "in": "header",
+            "required": false,
+            "description": "Versión del protocolo Anthropic (SEC-INF-15, revisión de seguridad / diseño W2-T7). Si se envía, solo se acepta 2023-06-01; si se omite, el servidor aplica 2023-06-01.",
+            "schema": {
+              "const": "2023-06-01"
+            }
+          },
+          {
+            "name": "anthropic-beta",
+            "in": "header",
+            "required": false,
+            "description": "Lista opcional separada por comas (<= 16 tokens ^[a-z0-9-]+$, sin vacíos ni duplicados) restringida a la allowlist cerrada ANTHROPIC_BETA_ALLOWLIST en registry/inference-policy.v1.json (interleaved-thinking-2025-05-14, prompt-caching-2024-07-31, extended-cache-ttl-2025-04-11, fine-grained-tool-streaming-2025-05-14, claude-code-20250219, effort-2025-11-24). Cualquier otro token responde 400 invalid_request (SEC-INF-15, revisión de seguridad / diseño W2-T7).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]+(,\\s*[a-z0-9-]+){0,15}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnthropicMessageCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Resultado Anthropic Messages (JSON o SSE). Con generation_id ya persistido, la respuesta 200 OK puede entregarse mientras la liquidación final del cobro real se completa en conciliación asíncrona; si el costo real supera lo reservado o sus cotas, queda en held conforme a rev. 12.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnthropicMessage"
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Flujo SSE Anthropic Messages. Tras headers, un error del proveedor se sanitiza sin convertirse en no_usage; un corte no prueba ausencia de uso."
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request (incluyendo server tools, source.type=url incluso anidado, claves ajenas o anthropic-version/anthropic-beta fuera de allowlist), idempotency_key_required o inference_request_rejected.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../schemas/common.v1.schema.json#/$defs/problem"
+                }
+              }
+            }
+          },
+          "402": {
+            "description": "problem+json con un código cerrado de x-danil-problems",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../schemas/common.v1.schema.json#/$defs/problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "inference_uncertain (mismo Idempotency-Key en curso o incierto) u otro conflicto cerrado de x-danil-problems.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../schemas/common.v1.schema.json#/$defs/problem"
+                }
+              }
+            }
+          },
+          "425": {
+            "description": "inference_retry_suppressed: mismo cuerpo normalizado enviado con distinta Idempotency-Key dentro de RETRY_SUPPRESSION_WINDOW_SECONDS (600 s) bajo clave HMAC(ephemeral_key, org || sub || sha256(cuerpo canónico)). Incluye cabecera Retry-After obligatoria.",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos mínimos antes de un nuevo intento manual (obligatorio en inference_retry_suppressed).",
+                "required": true,
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 86400
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../schemas/common.v1.schema.json#/$defs/problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "producer_cap_exceeded, inference_provider_rate_limited (solo con reserva liberada sin uso confirmado) o rate_limited. Retry-After es opcional en el esquema global de 429 y obligatorio en producer_cap_exceeded, workspace_rate_limited e inference_provider_rate_limited emitido con reserva liberada.",
+            "headers": {
+              "Retry-After": {
+                "description": "Segundos sugeridos antes de reintentar. Opcional a nivel global de 429; obligatorio en producer_cap_exceeded, workspace_rate_limited e inference_provider_rate_limited emitido con reserva liberada.",
+                "required": false,
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 86400
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../schemas/common.v1.schema.json#/$defs/problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "problem+json con un código cerrado de x-danil-problems",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../schemas/common.v1.schema.json#/$defs/problem"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "inference_timeout: tiempo límite agotado sin entrega (PROVIDER_TIMEOUT_SECONDS = 90, danil-labs/terminus-workspace#547 § 2).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../schemas/common.v1.schema.json#/$defs/problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "problem+json con un código cerrado de x-danil-problems",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../schemas/common.v1.schema.json#/$defs/problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "Reglas del sistema y separación de caché cerradas por Alejandro (2026-12-02, Q3–Q4): misma autenticación (credits.use, Idempotency-Key), presupuesto 90 s, guarda 425 (600 s, HMAC por org y sub), lista 4xx no_usage (400, 401, 402, 403, 404, 413, 422; 401/402/403 emiten además alerta provider_auth_failed), entrega 200 OK diferida con generation_id persistido, catálogo de errores cerrados (incluido 429 producer_cap_exceeded), bloqueo de server tools (solo custom tools) y aislamiento obligatorio de prompt caching por organización y persona (SEC-INF-13: sin credencial inference.cache-salt en CREDENTIALS_DIRECTORY el servidor retira todo cache_control del payload al proveedor; con la credencial activa >= 32 chars deriva HMAC-SHA256(salt, org \\0 sub) -> [danil-cache-scope:<hmac24>] en system[0], retira cache_control de tools y coloca breakpoints <= 4 solo detrás de la sal). Hardening estructural y cabeceras (revisión de seguridad / diseño W2-T7, SEC-INF-14/15): solo fuentes inline (base64/text/content con bloques anidados cerrados en document.source.content y tool_result.content; source.type=url rechazado), anthropic-version 2023-06-01 y allowlist cerrada de anthropic-beta."
+      }
+    },
+    "/v1/credits/inference/v1/messages/count_tokens": {
+      "post": {
+        "operationId": "countInferenceMessageTokens",
+        "summary": "Conteo de tokens Anthropic Messages sin reserva ni cobro",
+        "x-danil-scope": "credits.use",
+        "x-danil-problems": [
+          "invalid_request",
+          "idempotency_key_required",
+          "unauthenticated",
+          "insufficient_scope",
+          "rate_limited",
+          "inference_catalog_unavailable",
+          "billing_unavailable"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "name": "anthropic-version",
+            "in": "header",
+            "required": false,
+            "description": "Versión del protocolo Anthropic (SEC-INF-15, revisión de seguridad / diseño W2-T7). Si se envía, solo se acepta 2023-06-01; si se omite, el servidor aplica 2023-06-01.",
+            "schema": {
+              "const": "2023-06-01"
+            }
+          },
+          {
+            "name": "anthropic-beta",
+            "in": "header",
+            "required": false,
+            "description": "Lista opcional separada por comas (<= 16 tokens ^[a-z0-9-]+$, sin vacíos ni duplicados) restringida a la allowlist cerrada ANTHROPIC_BETA_ALLOWLIST en registry/inference-policy.v1.json (interleaved-thinking-2025-05-14, prompt-caching-2024-07-31, extended-cache-ttl-2025-04-11, fine-grained-tool-streaming-2025-05-14, claude-code-20250219, effort-2025-11-24). Cualquier otro token responde 400 invalid_request (SEC-INF-15, revisión de seguridad / diseño W2-T7).",
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]+(,\\s*[a-z0-9-]+){0,15}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnthropicMessageCountTokensCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Conteo exacto de tokens de entrada para el nivel solicitado tras aplicar la misma política de aislamiento de caché SEC-INF-13 que /v1/messages. No crea reserva ni cobra créditos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnthropicMessageCountTokensResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request (incluyendo stream, server tools, source.type=url incluso anidado, claves ajenas o anthropic-version/anthropic-beta fuera de allowlist) o idempotency_key_required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../schemas/common.v1.schema.json#/$defs/problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "unauthenticated.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../schemas/common.v1.schema.json#/$defs/problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "insufficient_scope.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../schemas/common.v1.schema.json#/$defs/problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../schemas/common.v1.schema.json#/$defs/problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "inference_catalog_unavailable o billing_unavailable.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../schemas/common.v1.schema.json#/$defs/problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "problem+json con un código cerrado de x-danil-problems",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../schemas/common.v1.schema.json#/$defs/problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "Conteo de tokens de /v1/credits/inference/v1/messages sin reserva ni cobro (alineado 1 a 1 con treasury src/inference/http.ts COUNT_TOKENS_ALLOWED_KEYS). Exige JWT interno del borde aud=billing con credits.use e Idempotency-Key. Acepta la misma allowlist estructural cerrada que AnthropicMessageCreate pero sin la clave stream (rechazada con 400 invalid_request). Aplica la misma política de aislamiento de caché SEC-INF-13 (HMAC-SHA256(salt, org \\0 sub) -> [danil-cache-scope:<hmac24>] en system[0] con sal activa, o retiro de todo cache_control sin sal) para que el conteo refleje el cuerpo exacto enviado al proveedor, más el bloqueo de server tools (Alejandro 2026-12-02, Q3–Q4) y el hardening de fuentes inline y cabeceras Anthropic (revisión de seguridad / diseño W2-T7, SEC-INF-14/15)."
       }
     },
     "/v1/credits/inference/v1/models": {
@@ -1721,11 +2092,11 @@
                 "type": "null"
               }
             ],
-            "description": "Cuándo termina el plan si nadie hace nada (fin programado en Stripe). null si se renueva solo."
+            "description": "Opcional y aditivo (rev. 14.1). Instante en que el plan termina si nadie hace nada: el `cancel_at` de Stripe o, si `cancel_at_period_end=true`, `current_period_end`. `null` cuando la suscripción se renueva sola o no hay suscripción. Un consumidor que no lo reciba lo trata como `null`."
           },
           "payment_method_required": {
             "type": "boolean",
-            "description": "true cuando el plan está activo por una promoción del 100 % sin método de pago: termina en cancel_at salvo que se agregue uno."
+            "description": "Opcional y aditivo (rev. 14.1). `true` cuando el plan sigue activo gracias a una promoción sin método de pago y terminará en `cancel_at` salvo que se agregue uno (fila con `cancel_at_managed_by_promo`). `false` en cualquier otro caso. Un consumidor que no lo reciba lo trata como `false`."
           },
           "suspended_at": {
             "oneOf": [
@@ -1864,7 +2235,7 @@
             "$ref": "#/components/schemas/CheckoutNewOrganizationCreate"
           }
         ],
-        "description": "Intent obligatorio. upgrade exige org del JWT y billing.manage, prohíbe organization_name y no reserva identity. new_organization exige solo persona verificada (incluso ctx=none, org nula y scopes vacíos), requiere organization_name y reserva exitosa. Primero rechazar controles, después normalizar nombre NFC/trim y validar 1..80 caracteres; owner_person_id viene exclusivamente de sub. No acepta URLs ni campos extra: 400 invalid_request."
+        "description": "Intent obligatorio. upgrade exige org del JWT y billing.manage, prohíbe organization_name y no reserva identity. new_organization exige solo persona verificada (incluso ctx=none, org nula y scopes vacíos), admite organization_name opcional (si se omite, treasury reserva con el nombre provisional \"Nueva organización\"; si se envía, no puede ser null ni vacío) y exige reserva exitosa. Primero rechazar controles, después normalizar nombre NFC/trim y validar 1..80 caracteres; owner_person_id viene exclusivamente de sub. No acepta URLs ni campos extra: 400 invalid_request."
       },
       "Checkout": {
         "type": "object",
@@ -2097,6 +2468,9 @@
           "organization_id": {
             "$ref": "../schemas/common.v1.schema.json#/$defs/organization_id"
           },
+          "balance": {
+            "$ref": "../schemas/common.v1.schema.json#/$defs/money"
+          },
           "available": {
             "$ref": "../schemas/common.v1.schema.json#/$defs/money"
           },
@@ -2173,7 +2547,7 @@
             }
           }
         },
-        "description": "Disponible = included + purchased + gift + compensation; inference_hold y dispute_hold no son gastables. lots expone source y vencimiento por lote."
+        "description": "Saldo contable (balance) = available + inference_hold (valor estable para mostrar en UI, sin saltos por pre-autorizaciones de turnos en curso). Disponible (available) = included + purchased + gift + compensation (gastable para admisión); inference_hold y dispute_hold no son gastables. lots expone source y vencimiento por lote."
       },
       "LedgerTransaction": {
         "type": "object",
@@ -3360,15 +3734,14 @@
           }
         },
         "additionalProperties": false,
-        "description": "Intent obligatorio. upgrade exige org del JWT y billing.manage, prohíbe organization_name y no reserva identity. new_organization exige solo persona verificada (incluso ctx=none, org nula y scopes vacíos), requiere organization_name y reserva exitosa. Primero rechazar controles, después normalizar nombre NFC/trim y validar 1..80 caracteres; owner_person_id viene exclusivamente de sub. No acepta URLs ni campos extra: 400 invalid_request."
+        "description": "Intent obligatorio. upgrade exige org del JWT y billing.manage, prohíbe organization_name y no reserva identity. new_organization exige solo persona verificada (incluso ctx=none, org nula y scopes vacíos), admite organization_name opcional (si se omite, treasury reserva con el nombre provisional \"Nueva organización\"; si se envía, no puede ser null ni vacío) y exige reserva exitosa. Primero rechazar controles, después normalizar nombre NFC/trim y validar 1..80 caracteres; owner_person_id viene exclusivamente de sub. No acepta URLs ni campos extra: 400 invalid_request."
       },
       "CheckoutNewOrganizationCreate": {
         "type": "object",
         "required": [
           "plan_key",
           "catalog_version",
-          "intent",
-          "organization_name"
+          "intent"
         ],
         "properties": {
           "promotion_code": {
@@ -3403,7 +3776,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "Intent obligatorio. upgrade exige org del JWT y billing.manage, prohíbe organization_name y no reserva identity. new_organization exige solo persona verificada (incluso ctx=none, org nula y scopes vacíos), requiere organization_name y reserva exitosa. Primero rechazar controles, después normalizar nombre NFC/trim y validar 1..80 caracteres; owner_person_id viene exclusivamente de sub. No acepta URLs ni campos extra: 400 invalid_request."
+        "description": "Intent obligatorio. upgrade exige org del JWT y billing.manage, prohíbe organization_name y no reserva identity. new_organization exige solo persona verificada (incluso ctx=none, org nula y scopes vacíos), admite organization_name opcional (si se omite, treasury reserva con el nombre provisional \"Nueva organización\"; si se envía, no puede ser null ni vacío) y exige reserva exitosa. Primero rechazar controles, después normalizar nombre NFC/trim y validar 1..80 caracteres; owner_person_id viene exclusivamente de sub. No acepta URLs ni campos extra: 400 invalid_request."
       },
       "CheckoutStatusActive": {
         "type": "object",
@@ -3518,6 +3891,867 @@
         },
         "additionalProperties": false,
         "description": "Estado durable autorizado por el intent guardado y el creador/org correspondiente. organization_id SOLO existe con state=active y terminal=true (organización activada); se omite en pending, paid, canceled, expired y error, incluso si terminal=true. Sirve para que la web seleccione la nueva org, sin conceder membresía por conocer el ID."
+      },
+      "AnthropicCacheControl": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "const": "ephemeral"
+          },
+          "ttl": {
+            "type": "string",
+            "enum": [
+              "5m",
+              "1h"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "AnthropicTextCitation": {
+        "description": "SEC-INF-14 (revisión de seguridad / diseño W2-T7): unión cerrada de citas inline reproducidas en bloques text de messages (char_location, page_location, content_block_location). Rechaza url, web_search_result_location y propiedades extra; el servidor valida además end_* >= start_*. Prohibido en system, document.source.content y tool_result.content.",
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "cited_text",
+              "document_index",
+              "start_char_index",
+              "end_char_index"
+            ],
+            "properties": {
+              "type": {
+                "const": "char_location"
+              },
+              "cited_text": {
+                "type": "string"
+              },
+              "document_index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "document_title": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "start_char_index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "end_char_index": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "cited_text",
+              "document_index",
+              "start_page_number",
+              "end_page_number"
+            ],
+            "properties": {
+              "type": {
+                "const": "page_location"
+              },
+              "cited_text": {
+                "type": "string"
+              },
+              "document_index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "document_title": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "start_page_number": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "end_page_number": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "cited_text",
+              "document_index",
+              "start_block_index",
+              "end_block_index"
+            ],
+            "properties": {
+              "type": {
+                "const": "content_block_location"
+              },
+              "cited_text": {
+                "type": "string"
+              },
+              "document_index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "document_title": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "start_block_index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "end_block_index": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "additionalProperties": false
+          }
+        ]
+      },
+      "AnthropicPlainTextBlock": {
+        "type": "object",
+        "description": "Bloque text sin citations (usado en system, document.source.content y tool_result.content).",
+        "required": [
+          "type",
+          "text"
+        ],
+        "properties": {
+          "type": {
+            "const": "text"
+          },
+          "text": {
+            "type": "string"
+          },
+          "cache_control": {
+            "$ref": "#/components/schemas/AnthropicCacheControl"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AnthropicMessageTextBlock": {
+        "type": "object",
+        "description": "Bloque text dentro de messages[].content[]; admite citations cerradas (char_location, page_location, content_block_location) o null.",
+        "required": [
+          "type",
+          "text"
+        ],
+        "properties": {
+          "type": {
+            "const": "text"
+          },
+          "text": {
+            "type": "string"
+          },
+          "citations": {
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AnthropicTextCitation"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cache_control": {
+            "$ref": "#/components/schemas/AnthropicCacheControl"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AnthropicImageBlock": {
+        "type": "object",
+        "description": "SEC-INF-14 (revisión de seguridad / diseño W2-T7): bloque image exclusivamente inline (source.type=base64 y media_type cerrado); rechaza source.type=url o file.",
+        "required": [
+          "type",
+          "source"
+        ],
+        "properties": {
+          "type": {
+            "const": "image"
+          },
+          "source": {
+            "type": "object",
+            "required": [
+              "type",
+              "media_type",
+              "data"
+            ],
+            "properties": {
+              "type": {
+                "const": "base64"
+              },
+              "media_type": {
+                "type": "string",
+                "enum": [
+                  "image/jpeg",
+                  "image/png",
+                  "image/gif",
+                  "image/webp"
+                ]
+              },
+              "data": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          "cache_control": {
+            "$ref": "#/components/schemas/AnthropicCacheControl"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AnthropicDocumentContentBlock": {
+        "description": "SEC-INF-14 (revisión de seguridad / diseño W2-T7): unión cerrada de bloques permitidos dentro de document.source.content cuando source.type=content (solo text sin citations o image base64).",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/AnthropicPlainTextBlock"
+          },
+          {
+            "$ref": "#/components/schemas/AnthropicImageBlock"
+          }
+        ]
+      },
+      "AnthropicDocumentBlock": {
+        "type": "object",
+        "description": "SEC-INF-14 (revisión de seguridad / diseño W2-T7): bloque document exclusivamente inline (base64, text o content con bloques cerrados); rechaza source.type=url.",
+        "required": [
+          "type",
+          "source"
+        ],
+        "properties": {
+          "type": {
+            "const": "document"
+          },
+          "source": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "type",
+                  "media_type",
+                  "data"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "base64",
+                      "text"
+                    ]
+                  },
+                  "media_type": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  },
+                  "data": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "required": [
+                  "type",
+                  "content"
+                ],
+                "properties": {
+                  "type": {
+                    "const": "content"
+                  },
+                  "content": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                          "$ref": "#/components/schemas/AnthropicDocumentContentBlock"
+                        }
+                      }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              }
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "context": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "citations": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          },
+          "cache_control": {
+            "$ref": "#/components/schemas/AnthropicCacheControl"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AnthropicToolUseBlock": {
+        "type": "object",
+        "required": [
+          "type",
+          "id",
+          "name",
+          "input"
+        ],
+        "properties": {
+          "type": {
+            "const": "tool_use"
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "input": {
+            "type": "object"
+          },
+          "cache_control": {
+            "$ref": "#/components/schemas/AnthropicCacheControl"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AnthropicToolResultContentBlock": {
+        "description": "SEC-INF-14 (revisión de seguridad / diseño W2-T7): unión cerrada de bloques permitidos dentro de tool_result.content cuando es arreglo (text sin citations, image base64 o document inline).",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/AnthropicPlainTextBlock"
+          },
+          {
+            "$ref": "#/components/schemas/AnthropicImageBlock"
+          },
+          {
+            "$ref": "#/components/schemas/AnthropicDocumentBlock"
+          }
+        ]
+      },
+      "AnthropicToolResultBlock": {
+        "type": "object",
+        "required": [
+          "type",
+          "tool_use_id"
+        ],
+        "properties": {
+          "type": {
+            "const": "tool_result"
+          },
+          "tool_use_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "content": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AnthropicToolResultContentBlock"
+                }
+              }
+            ]
+          },
+          "is_error": {
+            "type": "boolean"
+          },
+          "cache_control": {
+            "$ref": "#/components/schemas/AnthropicCacheControl"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AnthropicThinkingBlock": {
+        "type": "object",
+        "required": [
+          "type",
+          "thinking"
+        ],
+        "properties": {
+          "type": {
+            "const": "thinking"
+          },
+          "thinking": {
+            "type": "string"
+          },
+          "signature": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AnthropicRedactedThinkingBlock": {
+        "type": "object",
+        "required": [
+          "type",
+          "data"
+        ],
+        "properties": {
+          "type": {
+            "const": "redacted_thinking"
+          },
+          "data": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AnthropicCustomTool": {
+        "type": "object",
+        "description": "SEC-INF-14 (decisión cerrada de Alejandro 2026-12-02, Q3): únicamente custom tools (type ausente o custom). Server tools (web_search_*, web_fetch_*, bash_*, computer_*, text_editor_*, code_execution_*) se rechazan con 400 invalid_request.",
+        "required": [
+          "name",
+          "input_schema"
+        ],
+        "properties": {
+          "type": {
+            "const": "custom"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "description": {
+            "type": "string"
+          },
+          "input_schema": {
+            "type": "object"
+          },
+          "cache_control": {
+            "$ref": "#/components/schemas/AnthropicCacheControl"
+          },
+          "strict": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AnthropicToolChoice": {
+        "description": "Unión cerrada para tool_choice alineada 1 a 1 con treasury src/inference/http.ts.",
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "auto",
+                  "any",
+                  "none"
+                ]
+              },
+              "disable_parallel_tool_use": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "name"
+            ],
+            "properties": {
+              "type": {
+                "const": "tool"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "disable_parallel_tool_use": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          }
+        ]
+      },
+      "AnthropicThinkingConfig": {
+        "description": "Unión cerrada para thinking top-level alineada 1 a 1 con treasury src/inference/http.ts.",
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "type",
+              "budget_tokens"
+            ],
+            "properties": {
+              "type": {
+                "const": "enabled"
+              },
+              "budget_tokens": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "disabled",
+                  "adaptive"
+                ]
+              }
+            },
+            "additionalProperties": false
+          }
+        ]
+      },
+      "AnthropicMetadata": {
+        "type": "object",
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "Identificador opaco opcional enviado por el cliente. El cliente no debe incluir PII (correos, nombres, teléfonos ni identificadores personales en claro)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AnthropicOutputConfig": {
+        "type": "object",
+        "properties": {
+          "effort": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "max"
+            ]
+          },
+          "format": {
+            "type": "object"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AnthropicContentBlock": {
+        "description": "SEC-INF-14 (revisión de seguridad / diseño W2-T7): bloques cerrados de messages[].content[]; image, document y los bloques anidados de document.source.content y tool_result.content solo admiten fuentes inline, rechazando source.type=url.",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/AnthropicMessageTextBlock"
+          },
+          {
+            "$ref": "#/components/schemas/AnthropicImageBlock"
+          },
+          {
+            "$ref": "#/components/schemas/AnthropicDocumentBlock"
+          },
+          {
+            "$ref": "#/components/schemas/AnthropicToolUseBlock"
+          },
+          {
+            "$ref": "#/components/schemas/AnthropicToolResultBlock"
+          },
+          {
+            "$ref": "#/components/schemas/AnthropicThinkingBlock"
+          },
+          {
+            "$ref": "#/components/schemas/AnthropicRedactedThinkingBlock"
+          }
+        ]
+      },
+      "AnthropicMessageInput": {
+        "type": "object",
+        "required": [
+          "role",
+          "content"
+        ],
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "user",
+              "assistant"
+            ]
+          },
+          "content": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/components/schemas/AnthropicContentBlock"
+                }
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "AnthropicSystem": {
+        "description": "Prompt de sistema (cadena o arreglo no vacío de bloques text sin citations).",
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/AnthropicPlainTextBlock"
+            }
+          }
+        ]
+      },
+      "AnthropicMessageCreate": {
+        "type": "object",
+        "description": "Allowlist estructural cerrada de /v1/credits/inference/v1/messages alineada 1 a 1 con treasury src/inference/http.ts (MESSAGES_ALLOWED_KEYS, SEC-INF-13/14). Rechaza claves ajenas, server tools y fuentes URL incluso anidadas.",
+        "required": [
+          "model",
+          "messages"
+        ],
+        "properties": {
+          "model": {
+            "$ref": "../schemas/common.v1.schema.json#/$defs/inference_tier_id"
+          },
+          "max_tokens": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "messages": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/AnthropicMessageInput"
+            }
+          },
+          "system": {
+            "$ref": "#/components/schemas/AnthropicSystem"
+          },
+          "stream": {
+            "type": "boolean"
+          },
+          "temperature": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "top_p": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "top_k": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "stop_sequences": {
+            "type": "array",
+            "maxItems": 64,
+            "items": {
+              "type": "string"
+            }
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnthropicCustomTool"
+            }
+          },
+          "tool_choice": {
+            "$ref": "#/components/schemas/AnthropicToolChoice"
+          },
+          "thinking": {
+            "$ref": "#/components/schemas/AnthropicThinkingConfig"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/AnthropicMetadata"
+          },
+          "output_config": {
+            "$ref": "#/components/schemas/AnthropicOutputConfig"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AnthropicMessageCountTokensCreate": {
+        "type": "object",
+        "description": "Allowlist estructural cerrada de /v1/credits/inference/v1/messages/count_tokens alineada 1 a 1 con treasury src/inference/http.ts (COUNT_TOKENS_ALLOWED_KEYS): idéntica a AnthropicMessageCreate pero sin stream.",
+        "required": [
+          "model",
+          "messages"
+        ],
+        "properties": {
+          "model": {
+            "$ref": "../schemas/common.v1.schema.json#/$defs/inference_tier_id"
+          },
+          "max_tokens": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "messages": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/AnthropicMessageInput"
+            }
+          },
+          "system": {
+            "$ref": "#/components/schemas/AnthropicSystem"
+          },
+          "temperature": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "top_p": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "top_k": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "stop_sequences": {
+            "type": "array",
+            "maxItems": 64,
+            "items": {
+              "type": "string"
+            }
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AnthropicCustomTool"
+            }
+          },
+          "tool_choice": {
+            "$ref": "#/components/schemas/AnthropicToolChoice"
+          },
+          "thinking": {
+            "$ref": "#/components/schemas/AnthropicThinkingConfig"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/AnthropicMetadata"
+          },
+          "output_config": {
+            "$ref": "#/components/schemas/AnthropicOutputConfig"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AnthropicMessageCountTokensResponse": {
+        "type": "object",
+        "required": [
+          "input_tokens"
+        ],
+        "properties": {
+          "input_tokens": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "AnthropicMessage": {
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "role",
+          "content",
+          "model"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "const": "message"
+          },
+          "role": {
+            "const": "assistant"
+          },
+          "content": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "model": {
+            "type": "string"
+          },
+          "stop_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "usage": {
+            "type": "object"
+          }
+        }
       }
     }
   }

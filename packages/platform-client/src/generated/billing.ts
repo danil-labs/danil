@@ -15,9 +15,10 @@ export type Actor = {
 
 export type AmountMicro = string;
 
-/** Disponible = included + purchased + gift + compensation; inference_hold y dispute_hold no son gastables. lots expone source y vencimiento por lote. */
+/** Saldo contable (balance) = available + inference_hold (valor estable para mostrar en UI, sin saltos por pre-autorizaciones de turnos en curso). Disponible (available) = included + purchased + gift + compensation (gastable para admisión); inference_hold y dispute_hold no son gastables. lots expone source y vencimiento por lote. */
 export type Balance = {
   organization_id: OrganizationId;
+  balance?: Money;
   available: Money;
   included: Money;
   purchased: Money;
@@ -114,12 +115,12 @@ export type Checkout = {
   [key: string]: unknown;
 };
 
-/** Intent obligatorio. upgrade exige org del JWT y billing.manage, prohíbe organization_name y no reserva identity. new_organization exige solo persona verificada (incluso ctx=none, org nula y scopes vacíos), requiere organization_name y reserva exitosa. Primero rechazar controles, después normalizar nombre NFC/trim y validar 1..80 caracteres; owner_person_id viene exclusivamente de sub. No acepta URLs ni campos extra: 400 invalid_request. */
+/** Intent obligatorio. upgrade exige org del JWT y billing.manage, prohíbe organization_name y no reserva identity. new_organization exige solo persona verificada (incluso ctx=none, org nula y scopes vacíos), admite organization_name opcional (si se omite, treasury reserva con el nombre provisional "Nueva organización"; si se envía, no puede ser null ni vacío) y exige reserva exitosa. Primero rechazar controles, después normalizar nombre NFC/trim y validar 1..80 caracteres; owner_person_id viene exclusivamente de sub. No acepta URLs ni campos extra: 400 invalid_request. */
 export type CheckoutCreate = CheckoutUpgradeCreate | CheckoutNewOrganizationCreate;
 
 export type CheckoutId = string;
 
-/** Intent obligatorio. upgrade exige org del JWT y billing.manage, prohíbe organization_name y no reserva identity. new_organization exige solo persona verificada (incluso ctx=none, org nula y scopes vacíos), requiere organization_name y reserva exitosa. Primero rechazar controles, después normalizar nombre NFC/trim y validar 1..80 caracteres; owner_person_id viene exclusivamente de sub. No acepta URLs ni campos extra: 400 invalid_request. */
+/** Intent obligatorio. upgrade exige org del JWT y billing.manage, prohíbe organization_name y no reserva identity. new_organization exige solo persona verificada (incluso ctx=none, org nula y scopes vacíos), admite organization_name opcional (si se omite, treasury reserva con el nombre provisional "Nueva organización"; si se envía, no puede ser null ni vacío) y exige reserva exitosa. Primero rechazar controles, después normalizar nombre NFC/trim y validar 1..80 caracteres; owner_person_id viene exclusivamente de sub. No acepta URLs ni campos extra: 400 invalid_request. */
 export type CheckoutNewOrganizationCreate = {
   promotion_code?: string;
   /** Rev. 13, opcional. Una variant de display_variants del plan en esa catalog_version (p. ej. business con team). Treasury la traduce a su edición, que debe estar en allowed_editions del plan (si no, 409 edition_not_allowed), y agrega el ítem de 0 MXN de la edición; una edición por suscripción. El plan vendido sigue siendo plan_key. Variante no ofrecida en esa versión: 409 variant_not_sellable. */
@@ -128,7 +129,7 @@ export type CheckoutNewOrganizationCreate = {
   catalog_version: CatalogVersion;
   extra_seats?: number;
   intent: "new_organization";
-  organization_name: OrganizationName;
+  organization_name?: OrganizationName;
 };
 
 /** Estado durable autorizado por el intent guardado y el creador/org correspondiente. organization_id SOLO existe con state=active y terminal=true (organización activada); se omite en pending, paid, canceled, expired y error, incluso si terminal=true. Sirve para que la web seleccione la nueva org, sin conceder membresía por conocer el ID. */
@@ -156,7 +157,7 @@ export type CheckoutStatusNotActive = {
   terminal: boolean;
 };
 
-/** Intent obligatorio. upgrade exige org del JWT y billing.manage, prohíbe organization_name y no reserva identity. new_organization exige solo persona verificada (incluso ctx=none, org nula y scopes vacíos), requiere organization_name y reserva exitosa. Primero rechazar controles, después normalizar nombre NFC/trim y validar 1..80 caracteres; owner_person_id viene exclusivamente de sub. No acepta URLs ni campos extra: 400 invalid_request. */
+/** Intent obligatorio. upgrade exige org del JWT y billing.manage, prohíbe organization_name y no reserva identity. new_organization exige solo persona verificada (incluso ctx=none, org nula y scopes vacíos), admite organization_name opcional (si se omite, treasury reserva con el nombre provisional "Nueva organización"; si se envía, no puede ser null ni vacío) y exige reserva exitosa. Primero rechazar controles, después normalizar nombre NFC/trim y validar 1..80 caracteres; owner_person_id viene exclusivamente de sub. No acepta URLs ni campos extra: 400 invalid_request. */
 export type CheckoutUpgradeCreate = {
   promotion_code?: string;
   /** Rev. 13, opcional. Una variant de display_variants del plan en esa catalog_version (p. ej. business con team). Treasury la traduce a su edición, que debe estar en allowed_editions del plan (si no, 409 edition_not_allowed), y agrega el ítem de 0 MXN de la edición; una edición por suscripción. El plan vendido sigue siendo plan_key. Variante no ofrecida en esa versión: 409 variant_not_sellable. */
@@ -297,9 +298,9 @@ export type OrganizationBilling = {
   subscription_id?: SubscriptionId | null;
   current_period_end?: Timestamp | null;
   cancel_at_period_end: boolean;
-  /** Cuándo termina el plan si nadie hace nada (fin programado en Stripe). null si se renueva solo. */
+  /** Opcional y aditivo (rev. 14.1). Instante en que el plan termina si nadie hace nada: el `cancel_at` de Stripe o, si `cancel_at_period_end=true`, `current_period_end`. `null` cuando la suscripción se renueva sola o no hay suscripción. Un consumidor que no lo reciba lo trata como `null`. */
   cancel_at?: Timestamp | null;
-  /** true cuando el plan está activo por una promoción del 100 % sin método de pago: termina en cancel_at salvo que se agregue uno. */
+  /** Opcional y aditivo (rev. 14.1). `true` cuando el plan sigue activo gracias a una promoción sin método de pago y terminará en `cancel_at` salvo que se agregue uno (fila con `cancel_at_managed_by_promo`). `false` en cualquier otro caso. Un consumidor que no lo reciba lo trata como `false`. */
   payment_method_required?: boolean;
   suspended_at?: Timestamp | null;
   data_retention_until?: Timestamp | null;
