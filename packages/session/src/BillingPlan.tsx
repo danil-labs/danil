@@ -338,7 +338,7 @@ export default function BillingPlan(props: { api: Api; role: () => string; conte
             <BillingCard title={t("web.billing_v2.balance")}>
               <Show when={fulfilled(value().balance)} fallback={<Show when={failed(value().balance)}>{error => sectionError(error())}</Show>}>{balance => <>
                 <div class="grid grid-cols-3 gap-4">
-                  <CreditFigure lead label={t("web.billing_v2.available")} value={`$${displayMoney(balance().available)}`} hint={t("web.billing_v2.available_hint")} />
+                  <CreditFigure lead label={t("web.billing_v2.available")} value={`$${displayMoney(balance().balance ?? balance().available)}`} hint={t("web.billing_v2.available_hint")} />
                   <For each={(["included", "gift", "purchased"] as const)}>{kind => <CreditFigure label={t(`web.billing_v2.${kind}`)} value={`$${displayMoney(balance()[kind])}`} hint={t(`web.billing_v2.${kind}_hint`)} />}</For>
                 </div>
               </>}</Show>
@@ -384,7 +384,7 @@ export default function BillingPlan(props: { api: Api; role: () => string; conte
           <Show when={failed(value().organization)}>{error => <SettingsSection title={t("web.billing_v2.plan")}><p role="status">{t(message(error()))}</p></SettingsSection>}</Show>
           <Show when={failed(value().balance)}>{error => <SettingsSection title={t("web.billing_v2.balance")}><p role="status">{t(message(error()))}</p></SettingsSection>}</Show>
           <Show when={fulfilled(value().balance)}>{balance => <SettingsSection title={t("web.billing_v2.balance")}>
-            <For each={(["available", "included", "gift", "purchased"] as const)}>{kind => <SettingsRow label={t(`web.billing_v2.${kind}`)}><span>{displayMoney(balance()[kind])}</span></SettingsRow>}</For>
+            <For each={(["available", "included", "gift", "purchased"] as const)}>{kind => <SettingsRow label={t(`web.billing_v2.${kind}`)}><span>{displayMoney(kind === "available" ? (balance().balance ?? balance().available) : balance()[kind])}</span></SettingsRow>}</For>
           </SettingsSection>}</Show>
         </>}</Show>
       </Show>
