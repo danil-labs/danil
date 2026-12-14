@@ -103,14 +103,10 @@ def sign_tree(directory, target, signer):
     """Firma en su sitio el código Mach-O del árbol y vuelve a sellar inventario y manifiesto."""
     manifest = tools.verify_output(directory, target)
     tree = directory / manifest["tree"]
-    tools.verify_cua(tree / "computer-use", target)
     signed = []
     seen = set()
     for p, executable in native_files(tree):
         rel = p.relative_to(tree).as_posix()
-        # Cua conserva la firma original de su bundle.
-        if rel.startswith("computer-use/"):
-            continue
         inode = (p.stat().st_dev, p.stat().st_ino)
         if inode in seen:
             continue
@@ -162,14 +158,11 @@ def verify_signed(directory, target, team):
     if not team or receipt.get("schema") != 2 or receipt.get("team_id") != team:
         raise ValueError("Native signing provenance/team mismatch")
     tree = directory / manifest["tree"]
-    tools.verify_cua(tree / "computer-use", target)
     ours = {row["path"]: row for row in receipt["signed"]}
     native = {p.relative_to(tree).as_posix(): (p, executable) for p, executable in native_files(tree)}
     if not set(ours) <= set(native):
         raise ValueError("Native code inventory mismatch")
     for rel, (p, executable) in native.items():
-        if rel.startswith("computer-use/"):
-            continue
         if rel in ours and ours[rel]["sha256"] != tools.digest(p):
             raise ValueError("Native code checksum mismatch")
         signature(p, executable, team if rel in ours else None)

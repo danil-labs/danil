@@ -24,7 +24,6 @@ import io
 import json
 import os
 from pathlib import Path, PurePosixPath
-import platform
 import re
 import shutil
 import stat
@@ -40,7 +39,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RESOURCES = ROOT / "resources" / "work-tools"
 LANGUAGES = ROOT / "plugins" / "languages"
 OUTPUT = ROOT / "build" / "work-tools"
-REQUIRED = {"git", "python", "uv", "ripgrep", "agent-browser", "computer-use"}
+REQUIRED = {"git", "python", "uv", "ripgrep", "agent-browser"}
 IMPORTS = ["openpyxl", "docx", "pptx", "pypdf", "pdfplumber", "PIL", "reportlab"]
 PLATFORMS = {"x86_64-unknown-linux-gnu": "x86_64-manylinux_2_28", "aarch64-apple-darwin": "aarch64-apple-darwin",
              "x86_64-pc-windows-msvc": "x86_64-pc-windows-msvc"}
@@ -87,7 +86,7 @@ def load_pins(directory, target):
         raise ValueError("Pins schema/target mismatch")
     entries = data["entries"]
     if {e["id"] for e in entries} != REQUIRED or len(entries) != len(REQUIRED):
-        raise ValueError("Base must contain exactly the six authorized tools")
+        raise ValueError("Base must contain exactly the five authorized tools")
     relative(data["documents"]["requirements"])
     if not re.fullmatch(r"[0-9a-f]{64}", data["documents"]["requirements_sha256"]):
         raise ValueError("Expected a pinned requirements SHA-256")
@@ -154,44 +153,6 @@ def inspect_archive(path, item):
         if not found:
             raise ValueError(f"Executable {executable} missing in {path.name}")
     return size
-
-
-def verify_cua(root, target):
-    if "apple-darwin" not in target:
-        return "not-applicable"
-    if platform.system() != "Darwin":
-        raise ValueError("Cua macOS signature verification requires a macOS packaging runner")
-    apps = [root / "CuaDriver.app"]
-    if not apps[0].is_dir():
-        raise ValueError("Expected one intact CuaDriver.app")
-    subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", "--verbose=2", str(apps[0])],
-                   check=True, timeout=60)
-    return "codesign-deep-strict"
-
-
-# Lo que Cua usa al correr, igual que KEEP en environment/computer_use.rs del motor;
-# el resto del archivo es su SDK para embeberlo.
-CUA_KEEP = {
-    "apple-darwin": ["CuaDriver.app", "LICENSE", "THIRD_PARTY_NOTICES.md"],
-    "windows-msvc": ["cua-driver.exe", "cua-driver-uia.exe", "cua-cursor-theme.exe", "LICENSE", "THIRD_PARTY_NOTICES.md"],
-    "linux-gnu": ["cua-driver", "cua-cursor-theme", "wayland-helper", "LICENSE", "THIRD_PARTY_NOTICES.md"],
-}
-
-
-def keep_cua(root, target):
-    """Aplana la única carpeta del archivo de Cua y deja solo lo que el driver usa."""
-    keep = next(names for suffix, names in CUA_KEEP.items() if target.endswith(suffix))
-    inner = [p for p in root.iterdir()]
-    if len(inner) != 1 or not inner[0].is_dir() or inner[0].is_symlink():
-        raise ValueError("Expected one top-level Cua folder")
-    for name in keep:
-        if (inner[0] / name).exists() or (inner[0] / name).is_symlink():
-            (inner[0] / name).rename(root / name)
-    shutil.rmtree(inner[0])
-    binary = "CuaDriver.app/Contents/MacOS/cua-driver" if "apple-darwin" in target else (
-        "cua-driver.exe" if windows(target) else "cua-driver")
-    if not (root / binary).is_file():
-        raise ValueError(f"Cua archive lacks {binary}")
 
 
 def obtain(item, destination, caches, download, budget):
@@ -480,6 +441,9 @@ def seal(directory, target, pins, packages, extra=None):
     if len(trees) != 1:
         raise ValueError("Expected exactly one staged tree")
     staged = trees[0]
+    top_entries = {p.name for p in staged.iterdir()}
+    if top_entries != REQUIRED:
+        raise ValueError(f"Tree must contain only the five authorized tools: {sorted(top_entries)}")
     files, symlinks = scan(staged)
     if windows(target):
         if symlinks:
@@ -515,7 +479,7 @@ def load_manifest(directory, target):
     if data["inventory"] != "inventory.json" or not re.fullmatch(r"[0-9a-f]{12}", data["tree"]):
         raise ValueError("Unexpected inventory reference")
     if [e["id"] for e in data["entries"]] != [e["id"] for e in load_pins(RESOURCES / target, target)["entries"]]:
-        raise ValueError("Manifest must list exactly the six authorized tools")
+        raise ValueError("Manifest must list exactly the five authorized tools")
     for entry in data["entries"]:
         if entry["path"] != entry["id"] or (entry["executable"] is not None and not isinstance(entry["executable"], str)):
             raise ValueError("Unexpected tool path")
@@ -541,6 +505,9 @@ def verify_output(directory, target):
     if raw != inventory_bytes(files, symlinks):
         raise ValueError("Inventory is not canonical")
     tree = directory / manifest["tree"]
+    top_entries = {p.name for p in tree.iterdir()}
+    if top_entries != REQUIRED:
+        raise ValueError(f"Tree must contain only the five authorized tools: {sorted(top_entries)}")
     actual_files, actual_links = scan(tree)
     if actual_files != files or actual_links != symlinks:
         raise ValueError("Tree differs from its inventory")
@@ -633,10 +600,6 @@ def prepare(args, target, budget, compilers):
                 raise ValueError(f'Payload checksum mismatch: {item["id"]}')
             inspect_archive(path, item)
             extract(path, item, tree / item["id"])
-            if item["id"] == "computer-use":
-                keep_cua(tree / item["id"], target)
-        if "apple-darwin" in target and not args.cross:
-            verify_cua(tree / "computer-use", target)
         compiler = compiler_for(tree, target, compilers)
         packages = install_documents(tree, pins, store, source, target, compiler)
         normalize_modes(tree)
@@ -683,7 +646,7 @@ def main():
     parser.add_argument("--cache", action="append", type=Path, default=[])
     parser.add_argument("--download", action="store_true", help="Permit downloading missing base payloads (never Chrome)")
     parser.add_argument("--max-download-bytes", type=int, default=600 * 1024 * 1024)
-    parser.add_argument("--cross", action="store_true", help="Build a macOS tree off macOS without checking Cua's signature; never for packaging")
+    parser.add_argument("--cross", action="store_true", help="Build a macOS tree off macOS without native signing; never for packaging")
     parser.add_argument("--tauri-config", type=Path, help="Generate a resource-only overlay; merge with platform/signing config")
     args = parser.parse_args()
     args.output = args.output.resolve()
