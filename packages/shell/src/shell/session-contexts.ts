@@ -114,6 +114,6 @@ export function createSessionContexts(rpc: ContextInvoke, changed: () => void, o
     groups: () => unsupported ? null : groups,
     families: () => families,
     emptyReason: empty.reason, removed: empty.removed, dismissRemoved: (context: string) => { empty.dismiss(context); changed(); },
-    addAccount: () => addSessionAccount(rpc, refresh, () => groups),
+    addAccount: () => addSessionAccount(rpc, refresh, () => groups, () => families),
   };
 }

@@ -227,8 +227,27 @@ impl<V: FamilyVault> Families<V> {
         let mut url = temp.authorize_url(challenge, state, redirect);
         if add {
             url.push_str("&mode=add");
+            let have = self.connected_orgs();
+            if !have.is_empty() {
+                url.push_str("&have=");
+                url.push_str(&super::pkce::encode(&have.join(",")));
+            }
         }
         url
+    }
+    /// `have` de `desk/authorize`: identity rechaza el login entero si un id no es `org_…` o si son más de 50.
+    fn connected_orgs(&self) -> Vec<String> {
+        let set = lock(&self.set);
+        let mut orgs: Vec<String> = Vec::new();
+        for context in set.families.iter().flat_map(|f| &f.metadata.contexts) {
+            let valid = context.org.strip_prefix("org_").is_some_and(|rest| {
+                !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_alphanumeric())
+            });
+            if valid && !orgs.contains(&context.org) && orgs.len() < 50 {
+                orgs.push(context.org.clone());
+            }
+        }
+        orgs
     }
     pub fn prepare_authorize(&self, url: String, add: bool) -> Result<String, Fail> {
         if add {
