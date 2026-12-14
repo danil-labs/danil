@@ -163,11 +163,11 @@ export default function ComputerUse(props: {
                 : t("settings.computer_use.on_demand_status")
             }
           >
-            <Show when={!integration()?.installed && integration()?.supported !== false}>
+            <Show when={integration() && !integration()!.installed && integration()!.supported}>
               <Button
                 variant="primary"
                 size="sm"
-                disabled={busy().install || Boolean(integration()?.installing)}
+                disabled={busy().install || busy().refresh || Boolean(integration()?.installing)}
                 onClick={() => void store().install()}
               >
                 {busy().install || integration()?.installing

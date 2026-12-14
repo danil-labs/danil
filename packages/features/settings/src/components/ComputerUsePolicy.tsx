@@ -17,13 +17,9 @@ import { t } from "../../../../ui/src/lib/i18n";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { Select } from "../../../../ui/src/Select";
 import { SettingsBlock, SettingsRow, SettingsSection } from "../../../../ui/src/SettingsLayout";
+import { looksLikeInternalBinaryPath } from "../model/computer-use-port";
 
-const INTERNAL_BINARY_PATTERN = /(?:^\/|\/Contents\/MacOS\/|\\|\.(?:exe|bin|dylib|so)$)/i;
-
-/** Detecta rutas internas de ejecutables para guiar hacia `CFBundleIdentifier` o nombre `.app`. */
-export function looksLikeInternalBinaryPath(raw: string): boolean {
-  return INTERNAL_BINARY_PATTERN.test(raw.trim());
-}
+export { looksLikeInternalBinaryPath };
 
 function addNormalized(list: readonly string[], candidate: string): string[] | null {
   const clean = candidate.trim();
@@ -40,6 +36,7 @@ export default function ComputerUsePolicy(props: { store: ComputerUseStore }) {
   );
   const builtin = createMemo(() => store().policyView()?.builtin_blocked_apps ?? []);
   const busy = () => store().busy().policy;
+  const controlsDisabled = () => busy() || store().busy().refresh || !store().policyView();
 
   const [blockedDraft, setBlockedDraft] = createSignal("");
   const [allowedDraft, setAllowedDraft] = createSignal("");
@@ -48,39 +45,44 @@ export default function ComputerUsePolicy(props: { store: ComputerUseStore }) {
   const blockedPathWarn = createMemo(() => looksLikeInternalBinaryPath(blockedDraft()));
   const allowedPathWarn = createMemo(() => looksLikeInternalBinaryPath(allowedDraft()));
 
-  const save = (next: MachinePolicy) => {
-    void store().savePolicy(next);
+  const save = (next: MachinePolicy): Promise<boolean> => {
+    if (!store().policyView()) return Promise.resolve(false);
+    return store().savePolicy(next);
   };
 
   const setAppMode = (appMode: AppPolicyMode) => {
-    save({ ...policy(), app_mode: appMode });
+    void save({ ...policy(), app_mode: appMode });
   };
 
-  const addBlocked = () => {
-    if (blockedPathWarn()) return;
+  const addBlocked = async () => {
+    if (controlsDisabled() || blockedPathWarn()) return;
     const next = addNormalized(policy().blocked_apps, blockedDraft());
     if (!next) return;
-    setBlockedDraft("");
-    save({ ...policy(), blocked_apps: next });
+    if (await save({ ...policy(), blocked_apps: next })) {
+      setBlockedDraft("");
+    }
   };
 
   const removeBlocked = (entry: string) => {
-    save({
+    if (controlsDisabled()) return;
+    void save({
       ...policy(),
       blocked_apps: policy().blocked_apps.filter((item) => item !== entry),
     });
   };
 
-  const addAllowed = () => {
-    if (allowedPathWarn()) return;
+  const addAllowed = async () => {
+    if (controlsDisabled() || allowedPathWarn()) return;
     const next = addNormalized(policy().allowed_apps, allowedDraft());
     if (!next) return;
-    setAllowedDraft("");
-    save({ ...policy(), allowed_apps: next });
+    if (await save({ ...policy(), allowed_apps: next })) {
+      setAllowedDraft("");
+    }
   };
 
   const removeAllowed = (entry: string) => {
-    save({
+    if (controlsDisabled()) return;
+    void save({
       ...policy(),
       allowed_apps: policy().allowed_apps.filter((item) => item !== entry),
     });
@@ -95,7 +97,7 @@ export default function ComputerUsePolicy(props: { store: ComputerUseStore }) {
         <Select
           aria-label={t("settings.computer_use.app_mode_label")}
           value={policy().app_mode}
-          disabled={busy()}
+          disabled={controlsDisabled()}
           onChange={(event) => setAppMode(event.currentTarget.value as AppPolicyMode)}
         >
           <option value="denylist_only">{t("settings.computer_use.app_mode_denylist")}</option>
@@ -117,20 +119,20 @@ export default function ComputerUsePolicy(props: { store: ComputerUseStore }) {
             <Input
               value={allowedDraft()}
               placeholder={t("settings.computer_use.app_placeholder")}
-              disabled={busy()}
+              disabled={controlsDisabled()}
               onInput={(event) => setAllowedDraft(event.currentTarget.value)}
               onKeyDown={(event) => {
                 if (event.key === "Enter") {
                   event.preventDefault();
-                  addAllowed();
+                  void addAllowed();
                 }
               }}
             />
             <Button
               variant="secondary"
               size="sm"
-              disabled={busy() || !allowedDraft().trim() || allowedPathWarn()}
-              onClick={addAllowed}
+              disabled={controlsDisabled() || !allowedDraft().trim() || allowedPathWarn()}
+              onClick={() => void addAllowed()}
             >
               <Plus size={14} aria-hidden="true" />
               {t("settings.computer_use.add_app")}
@@ -149,7 +151,7 @@ export default function ComputerUsePolicy(props: { store: ComputerUseStore }) {
                   <Pressable
                     class="inline-flex size-4 items-center justify-center rounded-sm text-neutral-500 outline-none hover:text-neutral-950"
                     aria-label={t("settings.computer_use.remove_app", { app: entry })}
-                    disabled={busy()}
+                    disabled={controlsDisabled()}
                     onClick={() => removeAllowed(entry)}
                   >
                     <X size={11} aria-hidden="true" />
@@ -179,20 +181,20 @@ export default function ComputerUsePolicy(props: { store: ComputerUseStore }) {
           <Input
             value={blockedDraft()}
             placeholder={t("settings.computer_use.app_placeholder")}
-            disabled={busy()}
+            disabled={controlsDisabled()}
             onInput={(event) => setBlockedDraft(event.currentTarget.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter") {
                 event.preventDefault();
-                addBlocked();
+                void addBlocked();
               }
             }}
           />
           <Button
             variant="secondary"
             size="sm"
-            disabled={busy() || !blockedDraft().trim() || blockedPathWarn()}
-            onClick={addBlocked}
+            disabled={controlsDisabled() || !blockedDraft().trim() || blockedPathWarn()}
+            onClick={() => void addBlocked()}
           >
             <Plus size={14} aria-hidden="true" />
             {t("settings.computer_use.add_app")}
@@ -211,7 +213,7 @@ export default function ComputerUsePolicy(props: { store: ComputerUseStore }) {
                 <Pressable
                   class="inline-flex size-4 items-center justify-center rounded-sm text-neutral-500 outline-none hover:text-neutral-950"
                   aria-label={t("settings.computer_use.remove_app", { app: entry })}
-                  disabled={busy()}
+                  disabled={controlsDisabled()}
                   onClick={() => removeBlocked(entry)}
                 >
                   <X size={11} aria-hidden="true" />

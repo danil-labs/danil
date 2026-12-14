@@ -11,6 +11,7 @@ import {
 import { createComputerUseStore } from "../../../../packages/session/src/computer-use.ts";
 import { hasNativeComputerUse } from "../../../../packages/host/src/computerUse.ts";
 import { capabilities, setCapabilities } from "../../../../packages/host/src/platform.ts";
+import { looksLikeInternalBinaryPath } from "../../../../packages/features/settings/src/model/computer-use-port.ts";
 
 test("computer-use store manages state, D-2A policy, actor lock, killswitch conflict and never touches localStorage", async () => {
   const originalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
@@ -216,4 +217,110 @@ test("hasNativeComputerUse is false when nativeWindow is false (Danil Web / Mobi
   } finally {
     setCapabilities(prev);
   }
+});
+
+test("Sec-B1 & CR-B5: failed kill switch keeps active sessions and surfaces visible error; workspace guard sets error", async () => {
+  await new Promise<void>((resolve, reject) => {
+    createRoot(async (dispose) => {
+      try {
+        let statusShouldFail = false;
+        const store = createComputerUseStore({
+          isNative: () => true,
+          readKillSwitch: async () => ({
+            registered: true,
+            shortcut: "Cmd+Shift+Esc",
+            conflict: false,
+            detail: null,
+            supported: true,
+          }),
+          rpc: async <T>(command: string) => {
+            if (command === "cua_status") {
+              if (statusShouldFail) throw { code: "cua_status_failed", message: "status down" };
+              return {
+                schema_version: 2,
+                session_scope: "local_gui",
+                active_sessions: [
+                  { task_id: "t1", scope: "act", started_at: 1, last_tool: "click", last_activity_at: 2 },
+                ],
+                daemon_running: true,
+                revocation_epoch: 1,
+                recent_audit: [],
+              } as T;
+            }
+            if (command === "cua_get_policy") {
+              return {
+                policy: {
+                  schema_version: 1,
+                  allow_act: true,
+                  default_mode: "observe",
+                  app_mode: "denylist_only",
+                  blocked_apps: [],
+                  allowed_apps: [],
+                },
+                builtin_blocked_apps: [],
+              } as T;
+            }
+            if (command === "list_integrations") {
+              return { workspace: "", plugins: [] } as T;
+            }
+            throw new Error(`unexpected ${command}`);
+          },
+        });
+
+        await store.refresh();
+        assert.equal(store.activeSessions().length, 1);
+
+        // Sec-B1: stopped === false must NOT wipe active_sessions and must surface an error
+        store.applyKillSwitchFired({
+          shortcut: "Cmd+Shift+Esc",
+          stopped: false,
+          source: "shortcut",
+          error: "timeout",
+        });
+        assert.equal(store.activeSessions().length, 1);
+        assert.equal(store.error(), "timeout");
+        assert.equal(store.errorCode(), "cua_killswitch_failed");
+
+        // Sec-B4: startup status push updates killSwitch immediately
+        store.setKillSwitch({
+          registered: false,
+          shortcut: "Cmd+Shift+Esc",
+          conflict: true,
+          detail: "taken",
+          supported: true,
+        });
+        assert.equal(store.killSwitch()?.conflict, true);
+
+        // CR-B5: setMachineEnabled without workspace sets a clear error
+        const ok = await store.setMachineEnabled(true, null);
+        assert.equal(ok, false);
+        assert.equal(store.errorCode(), "cua_workspace_required");
+
+        // CR-B5: refresh must NOT wipe error if statusRes fails even when policyRes succeeds
+        store.clearError();
+        statusShouldFail = true;
+        await store.refresh();
+        assert.equal(store.errorCode(), "cua_status_failed");
+
+        dispose();
+        resolve();
+      } catch (err) {
+        dispose();
+        reject(err);
+      }
+    });
+  });
+});
+
+test("Sec-B5: looksLikeInternalBinaryPath rejects absolute, relative, tilde and executable paths while allowing bundle IDs and .app names", () => {
+  assert.equal(looksLikeInternalBinaryPath("/Applications/Safari.app/Contents/MacOS/Safari"), true);
+  assert.equal(looksLikeInternalBinaryPath("~/bin/helper"), true);
+  assert.equal(looksLikeInternalBinaryPath("relative/path/app"), true);
+  assert.equal(looksLikeInternalBinaryPath("C:\\Program Files\\App\\app.exe"), true);
+  assert.equal(looksLikeInternalBinaryPath("script.sh"), true);
+  assert.equal(looksLikeInternalBinaryPath("runner.py"), true);
+  assert.equal(looksLikeInternalBinaryPath("launch.command"), true);
+  assert.equal(looksLikeInternalBinaryPath("com.apple.Safari"), false);
+  assert.equal(looksLikeInternalBinaryPath("Safari.app"), false);
+  assert.equal(looksLikeInternalBinaryPath("1Password"), false);
 });

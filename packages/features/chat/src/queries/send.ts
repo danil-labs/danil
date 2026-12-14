@@ -69,7 +69,11 @@ export type SendDeps = {
   marcarViva: ReturnType<typeof createThreadStream>["marcarViva"];
   modelosEnVivo: Record<string, string | null>;
   onProjectSessionCreated?: (projectId: string, sessionId: string, folderId: string) => void;
-  onSessionCreated?: (sessionId: string) => void;
+  captureDraftComputerUse?: (claveBorrador: string) => { enabled: boolean; workspace: string | null; claveBorrador: string } | null;
+  prepareDraftComputerUseSession?: (
+    captured: { enabled: boolean; workspace: string | null; claveBorrador: string },
+    input: { provider: string; project: string; title: string; baseRef: string | null; agent: string | null; options?: { headers: Record<string, string> } },
+  ) => Promise<string>;
   opcionesDeLaTarea: (id: string | null | undefined, workspace: string | null | undefined) => { headers: { [k: string]: string; }; };
   pendingStarts: ReturnType<typeof createThreadStream>["pendingStarts"];
   pintarNaciendo: ReturnType<typeof createHandover>["pintarNaciendo"];
@@ -163,6 +167,7 @@ export function createSend(deps: SendDeps) {
     // camino, y hay que soltar la clave con la que se mandó.
     const clave = abierta ?? "";
     const claveBorrador = destination?.session ?? claveAbierta();
+    const capturedCua = !abierta ? deps.captureDraftComputerUse?.(claveBorrador) ?? null : null;
     const selectedBase = draftBases()[claveBorrador] ?? null;
     const pendientes = destination ? drafts.peek(claveBorrador)?.sourceIds ?? [] : sourceIds();
     const excluidas = destination ? drafts.peek(claveBorrador)?.excludedSourceIds ?? [] : excludedSourceIds();
@@ -283,8 +288,19 @@ export function createSend(deps: SendDeps) {
         if (catalog && (!selected || selected.gratis === true)) throw new Error(t("surfaces.free_off"));
       }
       const supportsWorkspaceProjects = targetMachine?.features?.includes("workspace_projects_v1") === true;
+      let preparedSession: string | null = null;
+      if (!abierta && capturedCua?.enabled && deps.prepareDraftComputerUseSession) {
+        preparedSession = await deps.prepareDraftComputerUseSession(capturedCua, {
+          provider: resolvedProvider,
+          project: proyecto,
+          title: tituloProvisional(m.text),
+          baseRef: llevado?.baseRef ?? selectedBase,
+          agent: agenteDelBorrador,
+          options: opciones,
+        });
+      }
       const sendArgs = {
-        provider: resolvedProvider, project: proyecto, session: abierta, prompt: m.text,
+        provider: resolvedProvider, project: proyecto, session: preparedSession ?? abierta, prompt: m.text,
         taskMentions: m.task_mentions ?? [], recipients: m.recipients ?? [],
         model: resolvedModel, effort: resolvedEffort, permissionMode: m.permission_mode, attachments,
         sources: pendientes, excludedSources: excluidas, respuestas: respuestas?.manda ?? null,
@@ -373,7 +389,6 @@ export function createSend(deps: SendDeps) {
         // Antes de adoptarla: su encabezado lee de dónde vino al pintarse.
         if (llevado) carryModule()?.adoptOrigin(claveBorrador, id);
         if (!abierta) adoptarNacida(id, { provisional, proyecto, titulo: tituloProvisional(m.text), claveBorrador });
-        if (!abierta) deps.onSessionCreated?.(id);
         if (!abierta && activeWorkspaceProjectId) onProjectSessionCreated?.(activeWorkspaceProjectId, id, proyecto);
         if (!finishedTurns.has(id)) {
           // Protege el turno recién aceptado hasta que `started` o `list_active_turns`

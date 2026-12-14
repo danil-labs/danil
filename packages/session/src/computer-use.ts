@@ -142,9 +142,19 @@ export function createComputerUseStore(deps: ComputerUseStoreDeps = {}) {
         setRuntime((prev) =>
           prev ? { ...prev, active_sessions: [], actor_lock: null, daemon_running: false } : prev,
         );
+        setError(null);
+        setLastErrorCode(null);
+      } else {
+        const detail = event.error?.trim() || "cua_killswitch_failed";
+        setLastErrorCode("cua_killswitch_failed");
+        setError(detail);
       }
     });
     void refresh({ includeReadiness: false });
+  }
+
+  function updateKillSwitch(status: KillSwitchStatus) {
+    setKillSwitch(status);
   }
 
   async function refresh(options: { includeReadiness?: boolean } = {}): Promise<void> {
@@ -170,8 +180,16 @@ export function createComputerUseStore(deps: ComputerUseStoreDeps = {}) {
         if (policyRes.ok) {
           setPolicyView(policyRes.value);
           setEngineSupport("supported");
-          setError(null);
-          setLastErrorCode(null);
+          if (statusRes.ok && catalogRes.ok) {
+            if (lastErrorCode() !== "cua_killswitch_failed") {
+              setError(null);
+              setLastErrorCode(null);
+            }
+          } else if (!statusRes.ok) {
+            recordFailure(statusRes);
+          } else if (!catalogRes.ok) {
+            recordFailure(catalogRes);
+          }
         } else if (policyRes.kind === "unsupported_engine") {
           setEngineSupport("unsupported_engine");
         } else if (!statusRes.ok && statusRes.kind === "unsupported_engine") {
@@ -225,7 +243,11 @@ export function createComputerUseStore(deps: ComputerUseStoreDeps = {}) {
   const setMachineEnabled = (enabled: boolean, workspace?: string | null) =>
     runBusy("toggle", false, async () => {
       const targetWorkspace = workspace ?? workspaceId();
-      if (!targetWorkspace) return false;
+      if (!targetWorkspace) {
+        setLastErrorCode("cua_workspace_required");
+        setError("cua_workspace_required");
+        return false;
+      }
       const res = await setIntegrationEnabled({ id: "computer-use", workspace: targetWorkspace, enabled }, rpc);
       if (recordFailure(res)) return false;
       await refresh({ includeReadiness: enabled });
@@ -257,7 +279,10 @@ export function createComputerUseStore(deps: ComputerUseStoreDeps = {}) {
       if (res.kind === "unsupported_engine") {
         // Motores anteriores sin `cua_check_readiness`: sondeo de respaldo con `check_integration`.
         setEngineSupport("unsupported_engine");
-        await checkIntegration("computer-use", rpc);
+        const fallback = await checkIntegration("computer-use", rpc);
+        if (!fallback.ok && fallback.kind !== "unsupported_engine") {
+          recordFailure(fallback);
+        }
         return null;
       }
       recordFailure(res);
@@ -322,6 +347,7 @@ export function createComputerUseStore(deps: ComputerUseStoreDeps = {}) {
     syncTaskSession,
     applyRuntimeEvent,
     applyKillSwitchFired,
+    setKillSwitch: updateKillSwitch,
     refresh,
     install,
     update,

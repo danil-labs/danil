@@ -4,7 +4,7 @@ import type { TaskMention } from "./taskMentions";
 export type HandoverPending = { from: string; to: string };
 
 export type HistoryEntry = { text: string; task_mentions?: TaskMention[]; recipients?: Recipient[] };
-export type DraftConfiguration = { agent: string; surface: string; model: string; effort: string; mode?: string };
+export type DraftConfiguration = { agent: string; surface: string; model: string; effort: string; mode?: string; computerUse?: "off" | "observe" | "act" };
 export type Draft = {
   input: string;
   task_mentions?: TaskMention[];

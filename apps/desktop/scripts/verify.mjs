@@ -509,6 +509,12 @@ const steps = [
     root,
   ],
   [
+    "Computer Use shell preserves live opt-in, prepares drafts before send_message, respects default_mode and isolates split panels",
+    process.execPath,
+    ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/computer-use-shell.test.ts")],
+    root,
+  ],
+  [
     "A site's layer shows when due",
     process.execPath,
     ["--test", "--experimental-strip-types", join(root, "tests/unit/sites.test.ts")],

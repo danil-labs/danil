@@ -1,7 +1,7 @@
 import { aplicarLenguaDeWorkspace, t } from "../../../ui/src/lib/i18n";
 import { type OpenTaskLinkDetail } from "../../../ui/src/lib/chat/links";
 import { capabilities } from "../../../host/src/platform.ts";
-import { hasNativeComputerUse, type KillSwitchFiredEvent } from "../../../host/src/computerUse.ts";
+import { hasNativeComputerUse, type KillSwitchFiredEvent, type KillSwitchStatus } from "../../../host/src/computerUse.ts";
 import { listen } from "../../../host/src/serviceEvents.ts";
 import type { CuaRuntimeState } from "../../../engine-client/src/computerUse.ts";
 import { getComputerUseStore } from "../../../session/src/computer-use.ts";
@@ -319,7 +319,10 @@ export function createServiceListeners(deps: ServiceListenersDeps) {
     onCleanup(() => void sesionEv.then((f) => f()));
     // Los eventos de otra máquina llegan por el relay, no por `service_poll`:
     // un hueco ahí se llevó sus `session` y el sondeo de esta ventana no lo ve.
-    const trasHueco = () => releerTrasHueco();
+    const trasHueco = () => {
+      releerTrasHueco();
+      if (hasNativeComputerUse()) void getComputerUseStore().refresh({ includeReadiness: false });
+    };
     window.addEventListener("harness:service-gap", trasHueco);
     onCleanup(() => window.removeEventListener("harness:service-gap", trasHueco));
     const cuaStateEv = listen<CuaRuntimeState>("cua_state_changed", (e) => {
@@ -330,7 +333,12 @@ export function createServiceListeners(deps: ServiceListenersDeps) {
       if (hasNativeComputerUse()) getComputerUseStore().applyKillSwitchFired(e.payload);
     });
     onCleanup(() => void cuaKillSwitchEv.then((f) => f()));
+    const cuaKillSwitchStatusEv = listen<KillSwitchStatus>("cua-killswitch-status", (e) => {
+      if (hasNativeComputerUse()) getComputerUseStore().setKillSwitch(e.payload);
+    });
+    onCleanup(() => void cuaKillSwitchStatusEv.then((f) => f()));
     const cuaFocusEv = listen<{ taskId?: string }>("cua-focus-task", (e) => {
+      if (!hasNativeComputerUse()) return;
       const taskId = e.payload?.taskId;
       if (!taskId) return;
       const row = filaDe(taskId);
@@ -340,6 +348,6 @@ export function createServiceListeners(deps: ServiceListenersDeps) {
     if (hasNativeComputerUse()) {
       void getComputerUseStore().refresh({ includeReadiness: false });
     }
-    deps.serviceListenersReady = Promise.all([chat, question, usageEv, agentsEv, cuentaEv, cliChanged, cliOpen, sourcesEv, sesionEv, cuaStateEv, cuaKillSwitchEv, cuaFocusEv]);
+    deps.serviceListenersReady = Promise.all([chat, question, usageEv, agentsEv, cuentaEv, cliChanged, cliOpen, sourcesEv, sesionEv, cuaStateEv, cuaKillSwitchEv, cuaKillSwitchStatusEv, cuaFocusEv]);
   });
 }
