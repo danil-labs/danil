@@ -53,12 +53,32 @@ const INTERNAL_RUNTIME_FILES = new Set([
   "seldon-runtime.lock",
 ]);
 
-function isInternalRuntimeFile(normalized: string): boolean {
-  const withoutPrefix = stripLeadingIdPrefix(normalized);
-  const candidate = withoutPrefix.split(":")[0]?.trim().toLowerCase() ?? "";
-  if (INTERNAL_RUNTIME_FILES.has(candidate)) return true;
-  const basename = candidate.split(/[/\\]/).pop()?.trim() ?? "";
+const WINDOWS_DRIVE_PREFIX = /^[a-z]:[/\\]/i;
+
+function extractRuntimeFileCandidate(text: string): string {
+  const trimmed = text.trim();
+  const searchFrom = WINDOWS_DRIVE_PREFIX.test(trimmed) ? 2 : 0;
+  const colon = trimmed.indexOf(":", searchFrom);
+  if (colon > 0) {
+    return trimmed.slice(0, colon).trim().toLowerCase();
+  }
+  return trimmed.toLowerCase();
+}
+
+function matchesInternalRuntimeFile(value: string): boolean {
+  if (!value) return false;
+  if (INTERNAL_RUNTIME_FILES.has(value)) return true;
+  const basename = value.split(/[/\\]/).pop()?.trim() ?? "";
   return INTERNAL_RUNTIME_FILES.has(basename);
+}
+
+function isInternalRuntimeFile(normalized: string): boolean {
+  if (matchesInternalRuntimeFile(extractRuntimeFileCandidate(normalized))) {
+    return true;
+  }
+  const withoutPrefix = stripLeadingIdPrefix(normalized);
+  if (withoutPrefix === normalized) return false;
+  return matchesInternalRuntimeFile(extractRuntimeFileCandidate(withoutPrefix));
 }
 
 function isInternalFileExt(value: string): boolean {

@@ -926,6 +926,10 @@ test("groupReconnectItems excluye los archivos internos de runtime danil-* y sel
     "/data/danil-token",
     "/data/danil-endpoint.json",
     "danil-endpoint.json: descriptor del motor",
+    "danil-token: secreto",
+    "seldon-token: secreto",
+    "4pbfdw8w: C:\\data\\danil-token",
+    "C:\\data\\seldon-endpoint.json: descriptor",
   ].map((label, idx) => ({ id: String(idx), label }));
 
   assert.deepEqual(groupReconnectItems(internalOnly), []);
