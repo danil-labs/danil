@@ -664,3 +664,247 @@ test("groupReconnectItems procesa entradas patológicas en tiempo lineal sin ReD
   assert.ok(grouped.some((item) => item.kind === "other" && item.label === "Servicio (prod)"));
   assert.ok(grouped.some((item) => item.kind === "mcp" && item.label === "mcp: Stripe"));
 });
+
+/** La marca «esta máquina ya no tiene nada que migrar», como la guarda `MigrationGate` en `prefs`. */
+function clearMark(initial: boolean) {
+  const mark = { value: initial, writes: [] as boolean[] };
+  return {
+    mark,
+    clear: {
+      get: () => mark.value,
+      set: (value: boolean) => {
+        mark.value = value;
+        mark.writes.push(value);
+      },
+    },
+  };
+}
+
+function slowEngine() {
+  const pending: Array<(value: unknown) => void> = [];
+  const invoke: MigrationInvoke = () => new Promise((resolve) => void pending.push(resolve));
+  return { invoke, answer: (value: unknown) => pending.shift()?.(value) };
+}
+
+const incomplete = () =>
+  makeStartup(
+    makeStatus({
+      state: "Incomplete",
+      progress: { units_moved: 1, paths_rewritten: 0, worktrees_repaired: 1, worktrees_total: 4, claude_folders_renamed: 0 },
+    }),
+  );
+
+test("arranque con la marca de nada-que-migrar y el motor lento: deja pasar sin pintar el panel y consulta en segundo plano", async () => {
+  const { mark, clear } = clearMark(true);
+  const engine = slowEngine();
+  const { store, dispose } = createRoot((dispose) => ({
+    store: createMigrationStore({ invoke: engine.invoke, pollMs: 0, revealMs: 20, clear }),
+    dispose,
+  }));
+
+  try {
+    // Ni al montar ni pasado el plazo de detección: el motor sigue sin contestar.
+    assert.equal(store.blocksStartup(), false);
+    assert.equal(store.showsPanel(), false);
+    await tick(50);
+    assert.deepEqual(store.state(), { estado: "nada-que-migrar" });
+    assert.equal(store.blocksStartup(), false);
+    assert.equal(store.showsPanel(), false);
+
+    engine.answer(makeStartup(null));
+    await tick();
+    assert.equal(store.blocksStartup(), false);
+    assert.equal(mark.value, true);
+  } finally {
+    dispose();
+  }
+});
+
+test("primer arranque sin marca: detectando no se pinta antes del plazo y una migración pendiente sí se pinta", async () => {
+  // Detección lenta: la pantalla de carga se queda hasta el plazo; después, el panel.
+  {
+    const { mark, clear } = clearMark(false);
+    const engine = slowEngine();
+    const { store, dispose } = createRoot((dispose) => ({
+      store: createMigrationStore({ invoke: engine.invoke, pollMs: 0, revealMs: 40, clear }),
+      dispose,
+    }));
+    try {
+      await tick(10);
+      assert.deepEqual(store.state(), { estado: "detectando" });
+      assert.equal(store.blocksStartup(), true);
+      assert.equal(store.showsPanel(), false);
+
+      await tick(50);
+      assert.equal(store.showsPanel(), true);
+
+      engine.answer(incomplete());
+      await tick();
+      assert.equal(store.state().estado, "migrando");
+      assert.equal(store.blocksStartup(), true);
+      assert.equal(store.showsPanel(), true);
+      assert.equal(mark.value, false);
+    } finally {
+      dispose();
+    }
+  }
+
+  // Trabajo real que llega antes del plazo se pinta en cuanto llega.
+  {
+    const { store, dispose } = createRoot((dispose) => ({
+      store: createMigrationStore({ invoke: async () => incomplete(), pollMs: 0, revealMs: 10_000, ...clearMark(false) }),
+      dispose,
+    }));
+    try {
+      await tick(10);
+      assert.equal(store.state().estado, "migrando");
+      assert.equal(store.showsPanel(), true);
+    } finally {
+      dispose();
+    }
+  }
+
+  // «Nada que migrar» que llega antes del plazo: ningún panel en ningún momento, y queda la marca.
+  {
+    const { mark, clear } = clearMark(false);
+    const engine = slowEngine();
+    const seenPanel: boolean[] = [];
+    const { store, dispose } = createRoot((dispose) => ({
+      store: createMigrationStore({ invoke: engine.invoke, pollMs: 0, revealMs: 60, clear }),
+      dispose,
+    }));
+    try {
+      seenPanel.push(store.showsPanel());
+      await tick(20);
+      seenPanel.push(store.showsPanel());
+      engine.answer(makeStartup(null));
+      await tick(70);
+      seenPanel.push(store.showsPanel());
+      assert.deepEqual(seenPanel, [false, false, false]);
+      assert.equal(store.blocksStartup(), false);
+      assert.equal(mark.value, true);
+    } finally {
+      dispose();
+    }
+  }
+});
+
+test("arranque con la marca: si el motor responde migrando o un fallo de migración, se pinta y bloquea", async () => {
+  for (const [response, estado] of [
+    [incomplete(), "migrando"],
+    [makeStartup(makeStatus({ state: "Failed", error_code: "EXDEV", error_message: "volúmenes distintos" })), "fallido"],
+    [makeStartup(makeStatus({ state: "Completed", reauth_required: ["GitHub"] })), "requiere-reautenticar"],
+  ] as const) {
+    const { mark, clear } = clearMark(true);
+    const engine = slowEngine();
+    const { store, dispose } = createRoot((dispose) => ({
+      store: createMigrationStore({ invoke: engine.invoke, pollMs: 0, revealMs: 0, clear }),
+      dispose,
+    }));
+    try {
+      await tick(10);
+      assert.equal(store.blocksStartup(), false);
+
+      engine.answer(response);
+      await tick();
+      assert.equal(store.state().estado, estado);
+      assert.equal(store.blocksStartup(), true);
+      assert.equal(store.showsPanel(), true);
+      // El siguiente arranque vuelve a esperar al motor.
+      assert.equal(mark.value, false);
+    } finally {
+      dispose();
+    }
+  }
+});
+
+test("con la marca, no poder leer al motor no bloquea; sin la marca sigue siendo fallido; motor sin comando deja la marca", async () => {
+  const broken: MigrationInvoke = async () => {
+    throw new Error("socket cerrado");
+  };
+  {
+    const { mark, clear } = clearMark(true);
+    const { store, dispose } = createRoot((dispose) => ({
+      store: createMigrationStore({ invoke: broken, pollMs: 0, clear }),
+      dispose,
+    }));
+    try {
+      await tick();
+      assert.deepEqual(store.state(), { estado: "nada-que-migrar" });
+      assert.equal(store.blocksStartup(), false);
+      assert.deepEqual(mark.writes, []);
+    } finally {
+      dispose();
+    }
+  }
+  {
+    const { store, dispose } = createRoot((dispose) => ({
+      store: createMigrationStore({ invoke: broken, pollMs: 0, ...clearMark(false) }),
+      dispose,
+    }));
+    try {
+      await tick();
+      assert.deepEqual(store.state(), { estado: "fallido", causa: "socket cerrado" });
+      assert.equal(store.blocksStartup(), true);
+    } finally {
+      dispose();
+    }
+  }
+  {
+    const { mark, clear } = clearMark(false);
+    const { store, dispose } = createRoot((dispose) => ({
+      store: createMigrationStore({
+        invoke: async () => {
+          throw { code: "unknown_command", message: "unknown command workspaces_startup" };
+        },
+        pollMs: 0,
+        clear,
+      }),
+      dispose,
+    }));
+    try {
+      await tick();
+      assert.equal(store.blocksStartup(), false);
+      assert.equal(mark.value, true);
+    } finally {
+      dispose();
+    }
+  }
+});
+
+test("confirmar una mudanza terminada deja la marca para que el siguiente arranque no espere al motor", async () => {
+  const { mark, clear } = clearMark(false);
+  const { store, dispose } = createRoot((dispose) => ({
+    store: createMigrationStore({
+      invoke: async () => makeStartup(makeStatus({ state: "Completed", requires_confirmation: true })),
+      pollMs: 0,
+      clear,
+    }),
+    dispose,
+  }));
+  try {
+    await tick();
+    assert.equal(store.state().estado, "listo");
+    assert.equal(mark.value, false);
+    store.acknowledge();
+    assert.equal(mark.value, true);
+  } finally {
+    dispose();
+  }
+});
+
+test("deshabilitado (web) ignora la marca y no la escribe", async () => {
+  const { mark, clear } = clearMark(false);
+  const { store, dispose } = createRoot((dispose) => ({
+    store: createMigrationStore({ invoke: async () => makeStartup(null), enabled: () => false, pollMs: 0, clear }),
+    dispose,
+  }));
+  try {
+    await tick();
+    assert.equal(store.blocksStartup(), false);
+    assert.equal(store.showsPanel(), false);
+    assert.deepEqual(mark.writes, []);
+  } finally {
+    dispose();
+  }
+});
