@@ -13,7 +13,7 @@ export function contextGroups(status: SessionStatus | null): ContextGroup[] | nu
   return status.sessions.flatMap((s) => s.contexts.flatMap((c) => {
     if (!c.context_id || !c.org || seen.has(c.context_id)) return [];
     seen.add(c.context_id);
-    return [{ ...c, family: s.family, email: s.email, available_contexts: s.available_contexts }];
+    return [{ ...c, family: s.family, email: s.email, available_contexts: s.available_contexts, ...(s.expired ? { expired: true as const, sub: s.sub } : {}) }];
   }));
 }
 
@@ -55,6 +55,7 @@ export function createSessionContexts(rpc: ContextInvoke, changed: () => void, o
       }
       families = status.sessions ?? [];
       empty.update({ ...status, removed: status.removed?.map((item) => ({ ...item, org: groups?.find((g) => g.context_id === item.context_id)?.org_name ?? item.org })) });
+      for (const c of families.flatMap((f) => f.expired ? f.contexts : [])) empty.note(c.context_id, { status: 401, empty_reason: "session_expired" });
       groups = contextGroups(status)?.filter((g) => !empty.excludes(g.context_id)) ?? null;
       unsupported = false;
       notify();

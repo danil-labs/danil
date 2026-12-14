@@ -3,7 +3,8 @@ import { accountReturn } from "./account-return-state.ts";
 import type { ContextGroup, ContextInvoke, SessionFamily } from "./session-context-types.ts";
 
 export async function addSessionAccount(rpc: ContextInvoke, refresh: () => Promise<void>, groups: () => ContextGroup[] | null, families: () => readonly SessionFamily[] = () => []) {
-  const current = groups() ?? [];
+  // Volver a entrar a una familia vencida trae sus organizaciones como nuevas.
+  const current = (groups() ?? []).filter((g) => !g.expired);
   const had = new Set(families().map((f) => f.family));
   const attempt = accountReturn.begin(current.map((g) => g.context_id), current.map(accountOrgKey));
   try {

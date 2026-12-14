@@ -130,6 +130,7 @@
   "shell.workspaces.catalog_error": "Could not load the list.",
   "shell.workspaces.add_failed": "Could not add this workspace. Try again.",
   "shell.workspaces.offline": "offline",
+  "shell.workspaces.reconnect": "Reconnect",
   "shell.workspaces.offline_failed": "Couldn’t open the workspace: its organization’s session isn’t responding. Try again.",
   "shell.workspaces.add_refused": "The account didn’t accept adding this workspace to this organization.",
   "shell.workspaces.danil_tile": "{name}, Danil workspace",

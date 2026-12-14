@@ -74,6 +74,7 @@ export function SessionAddStep(props: { sessions: Rail; context?: string | null;
       <KeyedList each={groups()} by={(g) => g.context_id}>{(g) => <div data-session-context={g().context_id}>
         <p class={cn("m-0", TITULO_DE_GRUPO)}>{g().email} · {g().org_name ?? g().org}</p>
         <Show when={g().empty_reason === "session_expired"}><p role="status" class={NOTE}>{t(emptyReasonKey("session_expired"))}</p></Show>
+        <Show when={g().expired}><Pressable role="menuitem" class={RAIL_MENU_ITEM} disabled={busy()} data-session-reconnect={g().context_id} onClick={props.onConnect}>{t("shell.workspaces.reconnect")}</Pressable></Show>
         <Show when={sessionDestination(g()) === "create_first"}>
           <Show when={naming() === g().context_id} fallback={
             <Pressable role="menuitem" class={cn(RAIL_MENU_ITEM, "flex min-w-0 items-center gap-2")} disabled={busy()} data-session-create-first={g().context_id}

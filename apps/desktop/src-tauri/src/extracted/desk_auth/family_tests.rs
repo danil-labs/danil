@@ -940,6 +940,9 @@ mod family_death_tests;
 #[path = "promo_tests.rs"]
 mod promo_tests;
 
+#[path = "reauth_tests.rs"]
+mod reauth_tests;
+
 #[path = "free_router_tests.rs"]
 mod free_router_tests;
 
