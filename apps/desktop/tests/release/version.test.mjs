@@ -13,7 +13,7 @@ function fixture() {
   }
   writeFileSync(join(root, "package.json"), '{"type":"module",\n"version": "0.2.89"\n}\n');
   writeFileSync(join(root, "src-tauri/tauri.conf.json"), '{\n"version": "0.2.89",\n"identifier":"ai.danil.desktop"\n}\n');
-  writeFileSync(join(root, "src-tauri/Cargo.toml"), '[package]\nname = "danil"\nversion = "0.2.89"\nedition = "2021"\n[dependencies]\nsentinel = { path = "sentinel" }\n');
+  writeFileSync(join(root, "src-tauri/Cargo.toml"), '[package]\nname = "danil-desktop"\nversion = "0.2.89"\nedition = "2021"\n[dependencies]\nsentinel = { path = "sentinel" }\n');
   writeFileSync(join(root, "src-tauri/src/main.rs"), 'fn main() {}\n');
   writeFileSync(join(root, "src-tauri/sentinel/Cargo.toml"), '[package]\nname = "sentinel"\nversion = "0.2.89"\nedition = "2021"\n');
   writeFileSync(join(root, "src-tauri/sentinel/src/lib.rs"), 'pub fn sentinel() {}\n');
@@ -30,7 +30,7 @@ function versions(root, expected) {
   assert.equal(tauri.identifier, "ai.danil.desktop");
   assert.match(readFileSync(join(root, "src-tauri/Cargo.toml"), "utf8"), new RegExp(`version = "${expected.replaceAll(".", "\\.")}"`));
   const lock = readFileSync(join(root, "src-tauri/Cargo.lock"), "utf8");
-  assert.ok(lock.includes(`name = "danil"\nversion = "${expected}"`));
+  assert.ok(lock.includes(`name = "danil-desktop"\nversion = "${expected}"`));
   assert.ok(lock.includes('name = "sentinel"\nversion = "0.2.89"'));
 }
 
@@ -44,7 +44,7 @@ test("prepares rc, subsequent rc and stable without compiling or verifying", () 
       assert.match(result.stdout, /quedan pendientes/);
     }
     assert.throws(() => readFileSync(join(f.root, "commands.log")), { code: "ENOENT" });
-    assert.throws(() => readFileSync(join(f.root, "target/debug/danil")), { code: "ENOENT" });
+    assert.throws(() => readFileSync(join(f.root, "target/debug/danil-desktop")), { code: "ENOENT" });
   } finally { rmSync(f.root, { recursive: true, force: true }); }
 });
 

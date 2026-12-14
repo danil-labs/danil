@@ -80,7 +80,7 @@ Con proyectos pasa lo mismo: el mismo id en todas las máquinas.
 
 Con los spaces también, desde el 2026-10-23 (decisión de Alberto): un space
 compartido es del workspace, con el mismo id en todas las máquinas
-(`workspace_spaces` en el registro; en seldon-host, el documento del conector, «Spaces de
+(`workspace_spaces` en el registro; en danil-engine, el documento del conector, «Spaces de
 la cuenta»). Nace compartido el que se crea en un workspace unido, y los que
 ya existían en una máquina **pasan a la cuenta con su mismo id** en cuanto su
 workspace queda unido (el motor los publica; segunda decisión del mismo día,
@@ -138,7 +138,7 @@ Sobre machines#10 (`feat/workspace-owners`); ver «Conciliación».
 
 ### 2. `danil-labs/danil-engine` — materializar con el id de la cuenta
 
-Sobre seldon-host#72 (`feat/workspace-danil-link`); ver «Conciliación».
+Sobre danil-engine#72 (`feat/workspace-danil-link`); ver «Conciliación».
 
 1. **Workspace con id dado.**
    - `add_workspace` recibe `id: Option<String>`. Lo valida con `safe_segment` y
@@ -286,7 +286,7 @@ cambiarla, se cambia aquí primero.
 ### Quién es dueño de qué (enmienda del 2026-10-21)
 
 Decidido por la persona el 2026-10-21, ya fusionado en machines#10 y
-seldon-host#72: **solo la dueña, como sincronizar una carpeta de Drive.**
+danil-engine#72: **solo la dueña, como sincronizar una carpeta de Drive.**
 
 - Un workspace se liga solo a la cuenta de Danil dueña de la computadora. No hay
   miembros, «Otra cuenta», códigos de dispositivo por workspace ni modo
@@ -317,7 +317,7 @@ Week con otro. Cada uno se sincroniza solo con su cuenta: se ve en la web y el
 teléfono de esa cuenta, nunca en otra. Sigue sin haber interruptor de
 sincronizar.
 
-- **Motor** (seldon-host `feat/danil-session-per-account`, ver «Una sesión
+- **Motor** (danil-engine `feat/danil-session-per-account`, ver «Una sesión
   por cuenta» en [connector.md](https://github.com/danil-labs/danil-engine/blob/dev/docs/connector.md)): una credencial y un relay por cuenta,
   y el mapa workspace → cuenta. La primera sesión es la principal: los
   workspaces nuevos y los que no tienen cuenta anotada son suyos.

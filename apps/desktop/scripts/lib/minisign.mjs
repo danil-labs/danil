@@ -1,24 +1,9 @@
-// Verificación minisign completa, sin dependencias externas.
-//
-// Danil firma sus instaladores con minisign en modo "hashed" (prehash
-// BLAKE2b-512 + Ed25519), que es lo que genera el updater de Tauri. La clave
-// pública está embebida en el binario de la app (tauri.conf.json -> pubkey) y
-// se copia aquí como constante: es pública por diseño y sella la cadena.
-//
-// Node 18+ trae todo lo necesario en su módulo `crypto`:
-//   - `blake2b512` como hash (lo provee OpenSSL).
-//   - verificación Ed25519 nativa (`crypto.verify(null, ...)`).
-// Por eso este archivo no importa nada fuera de Node.
-//
-// Un archivo .sig de minisign (base64 sobre TODO su contenido) tiene 4 líneas:
-//   1) untrusted comment: ...
-//   2) <firma>            = 2 bytes algo ("ED") + 8 bytes keyId + 64 bytes firma
-//   3) trusted comment: timestamp:... file:<nombre>
-//   4) <firma global>     = Ed25519 sobre (firma_bytes || texto_trusted_comment)
-//
-// La línea 2 firma el CONTENIDO del archivo (su hash BLAKE2b-512): es la prueba
-// de integridad. La línea 4 firma el comentario de confianza (incluye el nombre
-// del archivo): autentica ese metadato. Verificamos las dos.
+/**
+ * Verificación minisign en modo hashed (BLAKE2b-512 + Ed25519) con `node:crypto`.
+ * Valida la firma del contenido (línea 2 del `.sig`) y la firma global del
+ * comentario de confianza con el nombre del artefacto (línea 4) contra la clave
+ * pública de `src-tauri/tauri.conf.json`.
+ */
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';

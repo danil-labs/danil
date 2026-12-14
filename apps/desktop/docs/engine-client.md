@@ -84,7 +84,7 @@ las computadoras cada diez minutos y al volver a la pestaña, así que un
 vínculo nuevo aparece sin recargar.
 
 Para probarlo contra el motor nuevo antes de su release: compila
-`danil-engine` (`cargo build --release -p seldon-runtime`),
+`danil-engine` (`cargo build --release -p danil-runtime --bin danil-engine`),
 cópialo con `node scripts/engine.mjs download --from <ruta>` y abre el
 laboratorio con `node scripts/engine.mjs start`. Las pruebas de `pnpm verify`
 usan motores simulados y no lo necesitan.
