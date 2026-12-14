@@ -230,11 +230,6 @@ jobs:
             "$(jq -r .productName src-tauri/tauri.conf.json)" \
             "La actualización instala al lado de la copia vieja: dos entradas en Programas y características. windows/hooks.nsh adopta solo la copia Terminus; otro nombre necesita su propia migración."
 
-          compare_value "La llave pública que usa npx" \
-            "$PUBLIC_KEY" \
-            "$(sed -n "s/^ *'\(dW50cnVzdGVk[^']*\)';$/\1/p" npx/bin.mjs | head -1)" \
-            "npx dejaría de poder instalar aunque la app se actualice bien."
-
           [ "$failed" = 0 ] || {
             echo ""
             echo "Si el cambio es deliberado, va en el mismo PR que actualiza estos valores"
@@ -1248,7 +1243,7 @@ jobs:
           APP="Danil_${V}_amd64.AppImage"
           export APP PUBLIC_KEY
           node --input-type=module <<'JS'
-          import { verifyFile } from './apps/desktop/npx/lib/minisign.mjs';
+          import { verifyFile } from './apps/desktop/scripts/lib/minisign.mjs';
           import { readFileSync } from 'node:fs';
           await verifyFile({
             filePath: `release-assets/${process.env.APP}`,

@@ -246,14 +246,14 @@ Sobre seldon-host#72 (`feat/workspace-danil-link`); ver «Conciliación».
 
 ## Conciliación con los PRs de vínculos (2026-10-21)
 
-Mientras se escribía este plan, otra tarea abrió machines#10, seldon-host#72 y
-terminus#185: cada `(computadora, workspace)` atado a una cuenta de Danil, el
+Mientras se escribía este plan, otra tarea abrió machines#10, danil-engine#72 y
+danil#185: cada `(computadora, workspace)` atado a una cuenta de Danil, el
 relay que lo hace cumplir, eventos con `workspace` y el fondo del chat por
 workspace. La revisión encontró errores graves en los tres y un modelo que
 permite varias personas por computadora. Este plan se construye **encima** de
 esos PRs: se queda con lo que sirve, corrige sus errores y agrega el workspace
 compartido. #10 y #72 se fusionaron con la enmienda del 2026-10-21 (abajo);
-las ramas de este plan salen de `main`/`dev` ya con ellos, y la de terminus de
+las ramas de este plan salen de `main`/`dev` ya con ellos, y la de `danil` de
 la cabeza de #185.
 
 Se conserva de esos PRs:
@@ -384,7 +384,7 @@ Relay — conjunto permitido `L(persona, computadora)`:
   el evento `workspace.changed`.
 - `INTENT_COMMANDS` suma `materialize_workspace` y `ensure_project`.
 
-### Motor (`seldon-host`)
+### Motor (`danil-engine`)
 
 Corrige de #72:
 
@@ -422,7 +422,7 @@ Agrega:
   `project_not_here`. `send_message` y `run_shell_command` de una tarea nueva lo
   llaman antes de `prepare_cwd`.
 
-### Clientes (`terminus`)
+### Clientes (`danil`)
 
 Corrige de #185:
 

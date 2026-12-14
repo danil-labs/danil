@@ -13,8 +13,8 @@ const triple = { win32: "x86_64-pc-windows-msvc", darwin: "aarch64-apple-darwin"
 const sidecar = fileURLToPath(new URL(`../../src-tauri/binaries/danil-engine-${triple}${windows ? ".exe" : ""}`, import.meta.url));
 
 test("el main de producción reenvía la CLI con pipes, archivos, salida descartada y sin consola nueva", async (t) => {
-  const scratch = mkdtempSync(join(tmpdir(), "terminus-forward-"));
-  const binary = join(scratch, windows ? "terminus.exe" : "terminus");
+  const scratch = mkdtempSync(join(tmpdir(), "danil-forward-"));
+  const binary = join(scratch, windows ? "danil.exe" : "danil");
   const engine = join(scratch, windows ? "danil-engine.exe" : "danil-engine");
   const run = (args, options = {}) => {
     const result = spawnSync(binary, args, { encoding: "utf8", timeout: 10_000, windowsHide: true, ...options });
@@ -148,7 +148,7 @@ fn main() {
   } finally {
     const checked = resolve(scratch);
     assert.equal(dirname(checked), resolve(tmpdir()));
-    assert.ok(relative(tmpdir(), checked).startsWith("terminus-forward-"));
+    assert.ok(relative(tmpdir(), checked).startsWith("danil-forward-"));
     rmSync(checked, { recursive: true, force: true });
   }
 });

@@ -14,7 +14,7 @@ import test from "node:test";
 import { boot, dist, sleep } from "../helpers/jsdom-app.mjs";
 
 const FILE = "sidebar-acciones-v2.html";
-const ANSWER = `Aquí está otra vez:\n\n::terminus-visual{file="${FILE}" title="Sidebar"}\n\nArriba puedes cambiar entre las dos variantes.`;
+const ANSWER = `Aquí está otra vez:\n\n::danil-visual{file="${FILE}" title="Sidebar"}\n\nArriba puedes cambiar entre las dos variantes.`;
 const row = (id) => ({ id, title: `Tarea ${id}`, last_message: "", provider: "codex", model: "gpt-5.6", refs: [], updated_at: 0, turns: 2, parent: null, esperando: false });
 const session = (id, turns) => ({ id, provider: "codex", sources: [], model: "gpt-5.6", effort: null, permission_mode: null, turns });
 const USER = { role: "user", id: "u0", at: 0, text: "muéstrame la simulación" };

@@ -1,7 +1,7 @@
 {
-  "name": "terminus-monorepo",
+  "name": "danil-monorepo",
   "private": true,
-  "description": "Terminus: the desktop app (apps/desktop), the mobile app (apps/mobile) and what they share (packages/).",
+  "description": "Danil: the desktop app (apps/desktop), the mobile app (apps/mobile) and what they share (packages/).",
   "scripts": {
     "dev": "pnpm -C apps/desktop dev",
     "build": "pnpm -C apps/desktop build",

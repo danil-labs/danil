@@ -48,7 +48,7 @@ Pendientes de integración: revisión arquitectónica final del motor/cliente;
 manifest y checksums multiplataforma antes de cambiar el pin. No se autorizaron
 publicación, instalaciones productivas ni pruebas de actualización instalada.
 Los resultados de Linux no acreditan cmd, PowerShell, Git Bash, macOS ni móvil
-nativo. Los nombres de distribución Terminus siguen siendo intencionales.
+nativo. Los nombres de distribución siguen siendo intencionales.
 
 ## Delta: CLI operativo exclusivo
 
@@ -68,7 +68,7 @@ Medición: README, guía CLI, desarrollo, guards y README npm suman 614 líneas 
 | Invariantes | pasa | Pin, RPC e identidades persistidas tienen diff vacío contra `c8ba7a63`. |
 | Arquitectura | pasa | Architect revisó los siete archivos de `47e8b56b`; la guía distingue forwarding interno de comandos instalables. |
 | Decisiones | pasa | El encargo explícito retira compatibilidad CLI legacy y conserva los contratos de distribución y datos. |
-| Arranque | pasa | Ayuda del launcher ejecutada; npx resuelve el único bin local `danil-terminus` sin instalar la app. |
+| Arranque | pasa | Ayuda del launcher ejecutada; la resolución local no instala la app. |
 | Límites operativos | pasa | La guía declara colisiones, propiedad, PATH, helper con `--data`, pin y límites nativos. |
 | Coherencia global | sin comprobar | Se revisó este delta; no se auditó todo el histórico documental. |
 | Navegación | pasa | README y README npm enlazan la guía; doc-paths pasa. |

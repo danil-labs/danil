@@ -343,7 +343,7 @@ function leavePhone(pathname: string, small: boolean, session: Record<string, st
 
 test("una tablet que abre la PWA del teléfono va a la versión normal, una vez por visita", () => {
   assert.equal(leavePhone("/m/", false), "/");
-  assert.equal(leavePhone("/terminus/m/task/1", false), "/terminus/");
+  assert.equal(leavePhone("/danil/m/task/1", false), "/danil/");
   assert.equal(leavePhone("/m/", true), null, "un teléfono se queda");
   assert.equal(leavePhone("/m/", true, { [WEB_LAYOUT_KEY]: "desktop" }), "/", "pidió escritorio en esta visita");
   assert.equal(leavePhone("/m/", false, { [WEB_LAYOUT_KEY]: "mobile" }), null);

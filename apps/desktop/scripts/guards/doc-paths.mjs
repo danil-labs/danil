@@ -14,14 +14,14 @@ const roots = [
   "tests/AGENTS.md",
   ...["AGENTS.md", "README.md", "CONTRIBUTING.md", "SECURITY.md", "CREDITS.md", "NOTICE", "apps/mobile/AGENTS.md", "apps/mobile/docs/mobile.md"].map((path) => join(REPO, path)),
 ];
-const directories = ["docs", "plugins", "tests", "src-tauri/icons", "src-tauri/crates", "npx"];
+const directories = ["docs", "plugins", "tests", "src-tauri/icons", "src-tauri/crates"];
 const documents = [
   ...roots,
   ...directories.flatMap((directory) =>
     [...walkFiles(join(ROOT, directory), [".md"])].map((path) => relative(ROOT, path)),
   ),
 ].filter((path) => path !== "docs/PHRASES.md");
-const sourcePath = /`((?:apps|packages|src|src-tauri|scripts|tests|plugins|docs|npx|\.github)\/[A-Za-z0-9_.@-]+(?:\/[A-Za-z0-9_.@-]+)*\/?)`/g;
+const sourcePath = /`((?:apps|packages|src|src-tauri|scripts|tests|plugins|docs|\.github)\/[A-Za-z0-9_.@-]+(?:\/[A-Za-z0-9_.@-]+)*\/?)`/g;
 const frontendPath = /`((?:features|lib|ui|app|locales|styles)\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*\/?)`/g;
 
 function references() {

@@ -120,7 +120,7 @@ const loopback = (value) => {
 };
 
 /**
- * Engine and Terminus variables of the calling shell never reach the lab. On an agent
+ * Engine and Danil variables of the calling shell never reach the lab. On an agent
  * host they carry the real Danil machine credential (`SELDON_DANIL_MACHINE_FILE`) and
  * the calling task's connection: inherited, the throwaway lab signs in to the real
  * account and links its workspace there.

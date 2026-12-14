@@ -134,7 +134,7 @@ def main():
                 if chrome is None:
                     raise RuntimeError("The activated Chrome is not where its pin says")
                 page = lab / "page.html"
-                page.write_text("<title>Terminus smoke</title><p>ok</p>")
+                page.write_text("<title>Danil smoke</title><p>ok</p>")
                 browser = tree_tool(directory, manifest, "agent-browser")
                 browser_env = dict(env, AGENT_BROWSER_EXECUTABLE_PATH=str(chrome), AGENT_BROWSER_SOCKET_DIR=str(lab / "ab"))
                 try:
@@ -143,7 +143,7 @@ def main():
                                            capture_output=True, text=True).stdout
                 finally:
                     subprocess.run([str(browser), "close"], env=browser_env, timeout=60)
-                if "Terminus smoke" not in title:
+                if "Danil smoke" not in title:
                     raise RuntimeError(f"agent-browser did not open the page: {title!r}")
             if smoke.tools.verify_output(directory, target)["inventory_sha256"] != manifest["inventory_sha256"]:
                 raise RuntimeError("The tree changed while the engine used it")

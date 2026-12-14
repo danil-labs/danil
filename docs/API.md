@@ -2,8 +2,7 @@
 
 Qué pide el front de Danil al borde `/v1` y al motor (RPC1), tal como está **hoy** en `dev`
 (con F4.2 y F4.4 cerradas). Cada afirmación cita su archivo; lo que no está construido dice
-**propuesta**. Regla R16 de
-[03-structure.md](https://github.com/danil-labs/terminus-workspace/blob/main/docs/plans/2026-11-20-front-rebuild/03-structure.md).
+**propuesta**. Ver criterios de modularidad en `danil-workspace` (`docs/engineering/fleet-front-invariants.md`).
 
 El front es uno: `packages/shell` + `packages/features/*`, compilado desde `apps/desktop`.
 - Desk (ventana Tauri): `apps/desktop/index.html:81` carga `packages/shell/src/app/desk-entry.tsx`, que llama a `mountApp` de `packages/shell/src/app/main.tsx`.
@@ -116,8 +115,7 @@ framework `packages/features/settings/src/agent-packages.ts`):
   sale de ella sin esperar al borde y la relectura va en reposo (`requestIdleCallback`); con el mismo `commit` es
   una sola petición (`agents/files`) y con otro solo se piden los archivos cuyo `oid` cambió.
 
-**Niveles de agentes y alcance por contexto** (Alejandro, 2026-11-30; `terminus-workspace`
-`docs/decisions/2026-11-30-agent-levels-precedence.md`): `repo`, `project` y `workspace` son el mismo tipo de agente.
+**Niveles de agentes y alcance por contexto** (decisión `2026-11-30-agent-levels-precedence.md`): `repo`, `project` y `workspace` son el mismo tipo de agente.
 Funcionan como las skills: no hay agentes globales y el alcance lo da el **contexto de la tarea**. Sin proyecto
 (tarea de workspace) solo se ven los del workspace; con proyecto, los de ese proyecto (su repo `.agents/` y su
 instalación de proyecto) más los del workspace, y la precedencia repo > proyecto > workspace aplica solo dentro de
@@ -153,7 +151,7 @@ ruta por su cuenta (`src/workspace-agents.ts`, `agentsPathFrom`).
 
 #### Subidas de archivos de tareas (`src/uploads.ts`, `src/multipartUpload.ts`, `src/partsDownload.ts`)
 
-Contrato `terminus-workspace` `docs/plans/2026-11-29-archivos-sin-limite.md` (#1322 `6761f6ea`, #1324
+Contrato de archivos sin límite (#1322 `6761f6ea`, #1324
 `303d48a3`, #1326 `9df3cc2f`, #1328 `a2ffc24f`, #1337 `f313363a`). Los archivos de las tareas **no tienen tope
 de tamaño**: solo cuenta la cuota de disco del plan. Por el borde solo pasan JSON pequeños; los bytes van
 directo a S3 con URL prefirmadas, que nunca se registran (llevan firma).
