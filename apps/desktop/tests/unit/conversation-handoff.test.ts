@@ -4,7 +4,7 @@ import { batch, createRoot, createSignal } from "solid-js";
 import { createConversationHandoff, type ConversationScope } from "../../../../packages/features/conversation-handoff/src/index.ts";
 import { createTaskQueues } from "../../../../packages/features/task-queues/src/index.ts";
 
-const scope: ConversationScope = { workspace: "A", generation: 1, project: "p", session: "s", route: { headers: { "x-terminus-machine": "m1" } } };
+const scope: ConversationScope = { workspace: "A", generation: 1, project: "p", session: "s", route: { headers: { "x-danil-machine": "m1" } } };
 function fixture() {
   return createRoot(dispose => {
     let current = { workspace: scope.workspace, generation: scope.generation }, active = true;

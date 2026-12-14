@@ -130,7 +130,7 @@ fn lock(folder: &Path, name: &str, within: Duration) -> Option<File> {
 }
 
 /// Cualquier perfil de la misma raíz conserva la autoridad del supervisor.
-pub fn managed(data: &Path) -> terminus_engine_protocol::Result<bool> {
+pub fn managed(data: &Path) -> danil_engine_protocol::Result<bool> {
     let read = || -> std::io::Result<bool> {
         let Some(folder) = dir() else {
             return Err(std::io::ErrorKind::NotFound.into());
@@ -142,7 +142,7 @@ pub fn managed(data: &Path) -> terminus_engine_protocol::Result<bool> {
         let root: Value = serde_json::from_slice(&bytes)?;
         managed_in(&root, data)
     };
-    read().map_err(|_| terminus_engine_protocol::Error::new("managed_profile_invalid"))
+    read().map_err(|_| danil_engine_protocol::Error::new("managed_profile_invalid"))
 }
 
 fn supervised(profile: &Value) -> std::io::Result<bool> {

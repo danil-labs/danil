@@ -112,7 +112,7 @@ test("el loader relee en el workspace y máquina capturados y descarta la polít
       { command: "workspaces_startup", options: undefined },
       { command: "machine_list", options: undefined },
       { command: "workspaces_startup", options: { headers: {
-        "x-terminus-workspace": "workspace-a", "x-terminus-machine": "machine-a",
+        "x-danil-workspace": "workspace-a", "x-danil-machine": "machine-a",
       } } },
     ]);
   });

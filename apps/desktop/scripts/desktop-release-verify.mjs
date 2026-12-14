@@ -145,7 +145,7 @@ function acceptedEngines(plan, scratch) {
   if (!existsSync(sidecar) || sha256(sidecar) !== pinned) {
     throw new Error(`falta ${sidecar} con el motor del lock: corre node scripts/engine.mjs sidecar`);
   }
-  const patchelf = process.env.TERMINUS_REAL_PATCHELF || "patchelf";
+  const patchelf = process.env.DANIL_REAL_PATCHELF || "patchelf";
   const expected = join(scratch, "expected-engine");
   copyFileSync(sidecar, expected);
   run(patchelf, ["--set-rpath", "$ORIGIN/../lib", expected]);
@@ -161,7 +161,7 @@ export function resolveCompanions(
   {
     lock = JSON.parse(readFileSync(join(ROOT, "danil-engine.lock"), "utf8")),
     binariesDir = join(ROOT, "src-tauri/binaries"),
-    patchelf = process.env.TERMINUS_REAL_PATCHELF || "patchelf",
+    patchelf = process.env.DANIL_REAL_PATCHELF || "patchelf",
     runCommand = run,
   } = {},
 ) {

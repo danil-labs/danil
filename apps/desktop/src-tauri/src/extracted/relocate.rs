@@ -50,7 +50,7 @@ pub fn offer() -> bool {
     if !accepted {
         return false;
     }
-    let lab = std::env::var_os("TERMINUS_LAB_ROOT").filter(|root| !root.is_empty());
+    let lab = std::env::var_os("DANIL_LAB_ROOT").filter(|root| !root.is_empty());
     // El laboratorio copia a su propia carpeta: nunca reemplaza el Danil instalado.
     let applications = lab.as_ref().map_or(PathBuf::from(APPLICATIONS), |root| {
         Path::new(root).join("Applications")

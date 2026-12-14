@@ -149,7 +149,7 @@ const storage = (now: number) => ({
 export function route(mode: Mode) {
   return async (command: string, args?: unknown, options?: { headers?: Record<string, string> }) => {
     const now = Date.now();
-    const machine = options?.headers?.["x-terminus-machine"] ?? "local";
+    const machine = options?.headers?.["x-danil-machine"] ?? "local";
     const list = machines();
     const m = list.find((x) => x.id === machine);
     if (command === "machine_list") return list;

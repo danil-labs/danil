@@ -67,8 +67,8 @@ export function createComposerStore(deps: {
   const options = (workspaceOverride?: string | null) => {
     const machine = composerMachine(), workspace = workspaceOverride ?? workspaceActivo();
     return { headers: {
-      ...(machine && machine !== "local" ? { "x-terminus-machine": machine } : {}),
-      ...(workspace ? { "x-terminus-workspace": workspace } : {}),
+      ...(machine && machine !== "local" ? { "x-danil-machine": machine } : {}),
+      ...(workspace ? { "x-danil-workspace": workspace } : {}),
     } };
   };
   const scopeKey = () => `${machineKey(composerMachine())}\0${workspaceActivo() ?? ""}`;

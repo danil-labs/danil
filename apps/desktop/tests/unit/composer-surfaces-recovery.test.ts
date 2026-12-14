@@ -81,7 +81,7 @@ test("workspace or machine change while disconnected recovers automatically once
     workspace: "A",
     invoke: async <T>(command: string, args?: Record<string, unknown>, routed?: { headers: Record<string, string> }) => {
       if (command === "list_surfaces") {
-        const id = routed?.headers?.["x-terminus-machine"] === "m2" ? "codex" : "claude";
+        const id = routed?.headers?.["x-danil-machine"] === "m2" ? "codex" : "claude";
         return [makeSurface(id)] as T;
       }
       if (command === "list_models") return catalog(String(args?.provider), "first") as T;
@@ -102,8 +102,8 @@ test("workspace or machine change while disconnected recovers automatically once
   f.setConnected(true);
   await tick();
   assert.equal(f.surfaceCalls().length, 1, "exactly one list_surfaces RPC on reconnect");
-  assert.equal(f.surfaceCalls()[0].headers?.["x-terminus-machine"], "m2");
-  assert.equal(f.surfaceCalls()[0].headers?.["x-terminus-workspace"], "B");
+  assert.equal(f.surfaceCalls()[0].headers?.["x-danil-machine"], "m2");
+  assert.equal(f.surfaceCalls()[0].headers?.["x-danil-workspace"], "B");
   assert.deepEqual(f.store.superficies()?.map((s) => s.id), ["codex"]);
   assert.equal(f.store.superficie(), "codex");
 
@@ -119,13 +119,13 @@ test("same-machine workspace switch retains existing surfaces while revalidating
     workspace: "A",
     invoke: async <T>(command: string, args?: Record<string, unknown>, routed?: { headers: Record<string, string> }) => {
       if (command === "list_surfaces") {
-        const mach = routed?.headers?.["x-terminus-machine"];
-        const ws = routed?.headers?.["x-terminus-workspace"];
+        const mach = routed?.headers?.["x-danil-machine"];
+        const ws = routed?.headers?.["x-danil-workspace"];
         if (mach === "m2") return m2.promise as Promise<T>;
         if (ws === "B") return wsB.promise as Promise<T>;
         return [makeSurface("claude")] as T;
       }
-      if (command === "list_models") return catalog(String(args?.provider), routed?.headers?.["x-terminus-workspace"] === "B" ? "b-model" : "a-model") as T;
+      if (command === "list_models") return catalog(String(args?.provider), routed?.headers?.["x-danil-workspace"] === "B" ? "b-model" : "a-model") as T;
       if (command === "list_providers") return [makeProvider("claude")] as T;
       if (command === "list_permission_modes") return permissionModes as T;
       return (command === "list_slash_menu" ? { commands: [], skills: [] } : []) as T;
@@ -202,7 +202,7 @@ test("batched workspace switch + refreshSurfaces(true) issues one list_surfaces 
     workspace: "A",
     invoke: async <T>(command: string, args?: Record<string, unknown>, routed?: { headers: Record<string, string> }) => {
       if (command === "list_surfaces") {
-        if (routed?.headers?.["x-terminus-workspace"] === "B") return wsB.promise as Promise<T>;
+        if (routed?.headers?.["x-danil-workspace"] === "B") return wsB.promise as Promise<T>;
         return [makeSurface("claude")] as T;
       }
       if (command === "list_models") return catalog(String(args?.provider), "first") as T;
@@ -302,7 +302,7 @@ test("installEffects defers reading composerMachine until effects flush (App.tsx
       invoke: async <T>(command: string, args?: Record<string, unknown>, routed?: { headers: Record<string, string> }) => {
         calls.push({ command, headers: routed?.headers });
         if (command === "list_surfaces") {
-          const id = routed?.headers?.["x-terminus-machine"] === "m2" ? "codex" : "claude";
+          const id = routed?.headers?.["x-danil-machine"] === "m2" ? "codex" : "claude";
           return [makeSurface(id)] as T;
         }
         if (command === "list_models") return catalog(String(args?.provider), "first") as T;
@@ -348,7 +348,7 @@ test("installEffects defers reading composerMachine until effects flush (App.tsx
   f.setMachine("m2");
   await tick();
   const m2SurfaceCalls = f.calls.filter(
-    (c) => c.command === "list_surfaces" && c.headers?.["x-terminus-machine"] === "m2",
+    (c) => c.command === "list_surfaces" && c.headers?.["x-danil-machine"] === "m2",
   );
   assert.equal(m2SurfaceCalls.length, 1);
   assert.deepEqual(f.store.superficies()?.map((s) => s.id), ["codex"]);

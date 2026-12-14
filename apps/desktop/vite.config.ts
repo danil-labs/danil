@@ -227,7 +227,7 @@ function webBuild(serve: boolean): UserConfig {
   return {
     base,
     define: {
-      __TERMINUS_VERSION__: JSON.stringify(version),
+      __DANIL_VERSION__: JSON.stringify(version),
       __DANIL_WEB_API__: JSON.stringify(session),
       __DANIL_WEB_RELAY_ORIGINS__: JSON.stringify(relayOrigins),
       __DANIL_WEB_PHONE__: JSON.stringify(env.DANIL_WEB_PHONE === "1"),

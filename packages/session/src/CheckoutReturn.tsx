@@ -128,7 +128,7 @@ export default function CheckoutReturn(props: { api: Api; onActive?: (organizati
       <Show when={message() === "checkout_active" || message() === "checkout_paid"}
         fallback={<Button as="a" variant="ghost" href={target().billing} onClick={() => sessionStorage.removeItem(BILLING_RETURN_KEY)}>{t("web.billing_v2.back_to_plans")}</Button>}>
         <div class="flex flex-wrap gap-2">
-          <Button as="a" href={target().desk ? "terminus-notice://open" : target().app}>{t(target().desk ? "web.billing_v2.back_to_desk" : "web.billing_v2.open_app")}</Button>
+          <Button as="a" href={target().desk ? "danil-notice://open" : target().app}>{t(target().desk ? "web.billing_v2.back_to_desk" : "web.billing_v2.open_app")}</Button>
           <Show when={target().desk}><Button as="a" href={target().app} variant="ghost">{t("web.billing_v2.open_app")}</Button></Show>
         </div>
         <Show when={target().desk}><p>{t("web.billing_v2.desk_fallback")}</p></Show>

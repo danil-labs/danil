@@ -9,7 +9,11 @@
  * (obliga a reinstalar); el `id` no es `/`, que es el de la app de Danil.
  */
 
+import { LEGACY_NAME } from "../../../packages/ui/src/lib/legacyCompat.ts";
+
 export const PHONE_DIR = "m";
+const SIGN_IN_TOKEN = '"__DANIL_SIGN_IN__"';
+const LEGACY_SIGN_IN_TOKEN = `"__${LEGACY_NAME.toUpperCase()}_SIGN_IN__"`;
 
 /** Íconos copiados de `apps/mobile/public/icons/`, rutas relativas a `<base>m/`. */
 export const PHONE_ICONS = [
@@ -68,9 +72,14 @@ export function phoneHeaders(base) {
 
 /** `sw.js` con la entrada de este build: el aviso de inicio de sesión vuelve al teléfono. */
 export function phoneWorker(source, login, base) {
-  if (!source.includes('"__TERMINUS_SIGN_IN__"')) throw new Error("sw.js sin __TERMINUS_SIGN_IN__");
+  const token = source.includes(SIGN_IN_TOKEN)
+    ? SIGN_IN_TOKEN
+    : source.includes(LEGACY_SIGN_IN_TOKEN)
+      ? LEGACY_SIGN_IN_TOKEN
+      : null;
+  if (!token) throw new Error("sw.js sin __DANIL_SIGN_IN__");
   const url = new URL(login, "https://danil.invalid");
   if (url.origin !== "https://danil.invalid") throw new Error(`la entrada ${login} no es del mismo origen`);
   url.searchParams.set("next", `${base}${PHONE_DIR}/`);
-  return source.replace('"__TERMINUS_SIGN_IN__"', JSON.stringify(`${url.pathname}${url.search}`));
+  return source.replace(token, JSON.stringify(`${url.pathname}${url.search}`));
 }

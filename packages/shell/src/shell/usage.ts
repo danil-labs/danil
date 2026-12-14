@@ -148,7 +148,7 @@ export function createUsage(props: {
         alive = false;
       });
       const workspace = props.workspace();
-      const accountOptions = workspace ? { headers: { "x-terminus-workspace": workspace } } : undefined;
+      const accountOptions = workspace ? { headers: { "x-danil-workspace": workspace } } : undefined;
       void (async () => {
         if (Date.now() < bootUntil) {
           await afterDelayAndIdle(bootUntil - Date.now());

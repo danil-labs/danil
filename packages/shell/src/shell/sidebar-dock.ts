@@ -71,7 +71,7 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
     const roster = watchRoster(
       machine ? `${project}@${machine}` : project,
       async () => {
-        const { agents } = await sharedRead(agentsReadKey(project, machine || null), () => callShellEngine<HandlerList>("list_agents", { project }, machine ? { headers: { "x-terminus-machine": machine } } : undefined));
+        const { agents } = await sharedRead(agentsReadKey(project, machine || null), () => callShellEngine<HandlerList>("list_agents", { project }, machine ? { headers: { "x-danil-machine": machine } } : undefined));
         return project ? agents : agents.filter((agent) => agent.own_scope?.kind === "workspace");
       },
       refreshKey,

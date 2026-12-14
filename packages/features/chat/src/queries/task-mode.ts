@@ -5,7 +5,7 @@
  * `destino` es el ruteo de la tarea (`deLaTarea`), nunca el motor local por omisión.
  */
 export type TaskModeState = { permission_mode?: string | null; effective_permission_mode?: string | null; permission_mode_limit?: { source: string; mode: string } | null };
-type Route = { headers: { "x-terminus-machine": string } } | undefined;
+type Route = { headers: { "x-danil-machine": string } } | undefined;
 type Call = <T>(command: string, args: Record<string, unknown>, routed?: Route) => Promise<T>;
 
 export async function saveTaskMode(input: {

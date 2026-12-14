@@ -2,12 +2,12 @@
 //! mantiene viva, reconecta con espera creciente y junta lo empujado en lotes
 //! que la ventana recoge con [`Feed::next`].
 use crate::{link::Link, Backoff, Client};
+use danil_engine_protocol::{Error, Push, Result};
 use serde_json::{json, Value};
 use std::{
     sync::{mpsc, Arc, Condvar, Mutex},
     time::{Duration, Instant},
 };
-use terminus_engine_protocol::{Error, Push, Result};
 
 // El motor manda `keepalive` tras 15 s sin marcos; tres sin nada es una conexión muerta.
 const SILENCE: Duration = Duration::from_secs(45);

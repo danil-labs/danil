@@ -58,7 +58,7 @@ async function serve(t, queue) {
 
 /** Corre `verify.mjs --remote` como lo haría `pnpm verify --remote`. */
 async function client(cwd, host, args = [], env = {}) {
-  const child = spawn(process.execPath, [verify, "--remote", ...args], { cwd, env: { ...gitEnv, VERIFY_REMOTE_HOST: host, VERIFY_REMOTE_TERMINUS: "/nonexistent/terminus", VERIFY_REMOTE_AWS: "/nonexistent/aws", VERIFY_REMOTE_INSTANCE: "i-1", ...env } });
+  const child = spawn(process.execPath, [verify, "--remote", ...args], { cwd, env: { ...gitEnv, VERIFY_REMOTE_HOST: host, VERIFY_REMOTE_DANIL: "/nonexistent/terminus", VERIFY_REMOTE_AWS: "/nonexistent/aws", VERIFY_REMOTE_INSTANCE: "i-1", ...env } });
   let output = "";
   child.stdout.on("data", (chunk) => { output += chunk; });
   child.stderr.on("data", (chunk) => { output += chunk; });
@@ -356,7 +356,7 @@ function wakeWith(t, answers, host = "vm-verify") {
   const { dir } = workspace(t);
   const terminus = fakeCli(dir, "terminus", answers);
   const aws = fakeCli(dir, "aws", [{ code: 0 }]);
-  const wake = createWake(host, { VERIFY_REMOTE_TERMINUS: terminus.path, VERIFY_REMOTE_AWS: aws.path, VERIFY_REMOTE_INSTANCE: "i-1" });
+  const wake = createWake(host, { VERIFY_REMOTE_DANIL: terminus.path, VERIFY_REMOTE_AWS: aws.path, VERIFY_REMOTE_INSTANCE: "i-1" });
   return { wake, terminus, aws };
 }
 
@@ -430,7 +430,7 @@ test("access_denied se explica y no cae a aws", { skip }, (t) => {
 test("sin el ID de la instancia no llama a aws y dice qué falta", { skip }, (t) => {
   const { dir } = workspace(t);
   const aws = fakeCli(dir, "aws", [{ code: 0 }]);
-  const { state, message } = createWake("vm-verify", { VERIFY_REMOTE_TERMINUS: join(dir, "no-existe"), VERIFY_REMOTE_AWS: aws.path })();
+  const { state, message } = createWake("vm-verify", { VERIFY_REMOTE_DANIL: join(dir, "no-existe"), VERIFY_REMOTE_AWS: aws.path })();
   assert.equal(state, "failed");
   assert.match(message, /VERIFY_REMOTE_INSTANCE/);
   assert.deepEqual(aws.calls(), []);
@@ -439,7 +439,7 @@ test("sin el ID de la instancia no llama a aws y dice qué falta", { skip }, (t)
 test("aws reintenta IncorrectInstanceState y falla enseguida con lo demás", { skip }, (t) => {
   const { dir } = workspace(t);
   const aws = fakeCli(dir, "aws", [{ stderr: "An error occurred (IncorrectInstanceState) when calling StartInstances\n", code: 254 }, { stderr: "Unable to locate credentials\n", code: 253 }]);
-  const wake = createWake("vm-verify", { VERIFY_REMOTE_TERMINUS: join(dir, "no-existe"), VERIFY_REMOTE_AWS: aws.path, VERIFY_REMOTE_INSTANCE: "i-1" });
+  const wake = createWake("vm-verify", { VERIFY_REMOTE_DANIL: join(dir, "no-existe"), VERIFY_REMOTE_AWS: aws.path, VERIFY_REMOTE_INSTANCE: "i-1" });
   assert.equal(wake().state, "retry");
   const { state, message } = wake();
   assert.equal(state, "failed");

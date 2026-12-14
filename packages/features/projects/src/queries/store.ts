@@ -22,8 +22,8 @@ type ReadyScope = ProjectsScope & { revision: number };
 type Invoke = <T>(command: string, args?: Record<string, unknown>, options?: { headers: Record<string, string> }) => Promise<T>;
 const scopeKey = (scope: ProjectsScope) => JSON.stringify([scope.workspace, scope.machine]);
 const route = (scope: ProjectsScope) => ({ headers: {
-  ...(scope.workspace !== null ? { "x-terminus-workspace": scope.workspace } : {}),
-  ...(scope.machine ? { "x-terminus-machine": scope.machine } : {}),
+  ...(scope.workspace !== null ? { "x-danil-workspace": scope.workspace } : {}),
+  ...(scope.machine ? { "x-danil-machine": scope.machine } : {}),
 } });
 
 /** Project rows have one writer; selection and task workflow remain with their own owners. */

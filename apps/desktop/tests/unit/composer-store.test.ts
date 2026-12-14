@@ -108,9 +108,9 @@ test("providers recover when switching workspace, waking a machine, or falling b
     machineOn: false,
     invoke: async <T>(command: string, args?: Record<string, unknown>, routed?: { headers: Record<string, string> }) => {
       if (command === "list_providers") {
-        if (routed?.headers?.["x-terminus-workspace"] === "A" && failMachine) throw new Error("machine_off");
-        if (routed?.headers?.["x-terminus-machine"] === "m-off") throw new Error("machine_off");
-        return [provider(routed?.headers?.["x-terminus-workspace"] === "B" ? "codex" : "claude")] as T;
+        if (routed?.headers?.["x-danil-workspace"] === "A" && failMachine) throw new Error("machine_off");
+        if (routed?.headers?.["x-danil-machine"] === "m-off") throw new Error("machine_off");
+        return [provider(routed?.headers?.["x-danil-workspace"] === "B" ? "codex" : "claude")] as T;
       }
       if (command === "list_models") return catalog(String(args?.provider), "first") as T;
       if (command === "list_surfaces") return [surface] as T;
@@ -131,7 +131,7 @@ test("providers recover when switching workspace, waking a machine, or falling b
   f.setWorkspace("B");
   await tick();
   assert.deepEqual(f.store.agents().map(a => a.id), ["codex"]);
-  assert.ok(f.calls.some(c => c.command === "list_providers" && c.headers?.["x-terminus-workspace"] === "B" && !c.headers?.["x-terminus-machine"]));
+  assert.ok(f.calls.some(c => c.command === "list_providers" && c.headers?.["x-danil-workspace"] === "B" && !c.headers?.["x-danil-machine"]));
   f.dispose();
 });
 
@@ -286,7 +286,7 @@ test("a hidden tab waiting to retry danil credits issues no RPC for the previous
   try {
     const listed: (string | undefined)[] = [];
     const f = fixture({ connected: true, install: true, invoke: async <T>(command: string, args?: Record<string, unknown>, routed?: { headers: Record<string, string> }) => {
-      if (command === "list_surfaces") { listed.push(routed?.headers["x-terminus-workspace"]); return [surface, { ...surface, id: "danil-credits", usable: false }] as T; }
+      if (command === "list_surfaces") { listed.push(routed?.headers["x-danil-workspace"]); return [surface, { ...surface, id: "danil-credits", usable: false }] as T; }
       return (command === "list_models" ? catalog(String(args?.provider), "first") : command === "list_permission_modes" ? permissionModes : command === "list_slash_menu" ? { commands: [], skills: [] } : []) as T;
     } });
     await f.store.refreshSurfaces(true); await tick();

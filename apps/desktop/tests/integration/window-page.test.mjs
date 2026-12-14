@@ -6,7 +6,7 @@ import { boot } from '../helpers/jsdom-app.mjs';
 import { RESPONSES } from '../helpers/mount-guard.mjs';
 
 const origin = new URL(process.env.DANIL_WEB_API_ORIGIN).origin;
-const webBase = (process.env.TERMINUS_WEB_BASE ?? '/terminus/').replace(/^\/+|\/+$/g, '');
+const webBase = (process.env.DANIL_WEB_BASE ?? '/terminus/').replace(/^\/+|\/+$/g, '');
 const returnTo = webBase ? `http://localhost/${webBase}/` : 'http://localhost/';
 async function until(read) {
   const deadline = Date.now() + 8000;
@@ -767,7 +767,7 @@ test('Desk adds a catalog workspace with the organization machine offline', asyn
       return { status: 404 };
     },
     list_workspaces: (_args, options) => {
-      assert.equal(new Headers(options?.headers).get('x-terminus-machine'), null);
+      assert.equal(new Headers(options?.headers).get('x-danil-machine'), null);
       return RESPONSES.list_workspaces;
     },
   });

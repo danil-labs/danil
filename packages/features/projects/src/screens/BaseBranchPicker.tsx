@@ -44,7 +44,7 @@ export default function BaseBranchPicker(props: {
   const [opened, setOpened] = createSignal(false);
   const [query, setQuery] = createSignal("");
   const [scope, setScope] = createSignal("");
-  const options = () => props.machine ? { headers: { "x-terminus-machine": props.machine } } : undefined;
+  const options = () => props.machine ? { headers: { "x-danil-machine": props.machine } } : undefined;
   let generation = 0;
   onCleanup(() => {
     generation += 1;

@@ -103,7 +103,7 @@ export default function PlanWelcome(props: {
     finally { if (alive()) setBusy(false); }
   }
 
-  const appHref = () => (props.desk ? "terminus-notice://open" : welcomeAppHref(props.app, location.origin, props.organizationId, props.accountId, known()?.engine_workspace_id));
+  const appHref = () => (props.desk ? "danil-notice://open" : welcomeAppHref(props.app, location.origin, props.organizationId, props.accountId, known()?.engine_workspace_id));
   const rememberDestination = () => { if (!props.desk) rememberWelcomeDestination(props.organizationId, props.accountId, known()?.engine_workspace_id); };
 
   /** Entra directo a la app; desde Desk se queda la tarjeta para volver (el protocolo no cambia esta pestaña). */

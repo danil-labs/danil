@@ -9,7 +9,7 @@ export async function readChatVisual(scope: Scope, file: string): Promise<string
   if (!scope.workspace || !scope.session || file.length > 128 || !VISUAL_FILE.test(file)) {
     throw { what: t("chat.visual.invalid"), detail: "invalid_visual_file" };
   }
-  const options = { headers: { ...scope.machine?.headers, "x-terminus-workspace": scope.workspace } };
+  const options = { headers: { ...scope.machine?.headers, "x-danil-workspace": scope.workspace } };
   try {
     return await readVisualHtml({
       part: (offset, size, revision) => callEngine<VisualPart>("chat_visual_part", {
@@ -35,5 +35,5 @@ export async function openChatVisual(scope: Scope, file: string): Promise<void> 
   }
   await callEngine("tree_open_external", {
     project: scope.project, session: scope.session, tree: VISUAL_TREE, path: file,
-  }, { headers: { ...scope.machine?.headers, "x-terminus-workspace": scope.workspace } });
+  }, { headers: { ...scope.machine?.headers, "x-danil-workspace": scope.workspace } });
 }

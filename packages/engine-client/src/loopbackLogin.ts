@@ -91,7 +91,7 @@ export function createLoopbackLoginBridge(deps: LoopbackBridgeDeps = defaultDeps
     const entry: ActiveEntry = { account: accountOf(payload.origin), cancelled: false };
     active.set(loginId, entry);
 
-    const headers: Record<string, string> = { "x-terminus-machine": machine };
+    const headers: Record<string, string> = { "x-danil-machine": machine };
     if (typeof payload.context === "string" && payload.context) {
       headers["x-danil-context"] = payload.context;
     }

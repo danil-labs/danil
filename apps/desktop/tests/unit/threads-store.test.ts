@@ -19,7 +19,7 @@ function fixture(read?: Parameters<typeof createThreadsStore>[0]["invoke"], extr
     const live = new Set<string>(); const calls: unknown[] = [];
     const store = createThreadsStore({ scope: { workspace, generation: () => generation, paged: () => false }, activeSession, project: () => "p",
       invoke: async <T>(command: string, args?: Record<string, unknown>, options?: { headers?: Record<string, string> }) => { calls.push({ command, args, options }); return read ? read<T>(command, args, options) : session() as T; },
-      route: () => ({ headers: { "x-terminus-machine": "m1" } }), liveThreads: () => live, ...extra });
+      route: () => ({ headers: { "x-danil-machine": "m1" } }), liveThreads: () => live, ...extra });
     return { store, live, calls, setActive, generation: () => generation,
       move: (id: string) => { store.saveWorkspace(workspace()); generation++; setWorkspace(id); store.activateWorkspace(id); },
       dispose: () => { store.dispose(); dispose(); } };

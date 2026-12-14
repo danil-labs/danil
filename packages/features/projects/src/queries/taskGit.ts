@@ -82,7 +82,7 @@ function drainRemote() {
 
 export function watchSessionGit(project: string, routing?: { workspace: string; machine?: string }) {
   const key = routing?.machine ? JSON.stringify([routing.workspace, routing.machine, project]) : project;
-  const options = routing?.machine ? { headers: { "x-terminus-workspace": routing.workspace, "x-terminus-machine": routing.machine } } : undefined;
+  const options = routing?.machine ? { headers: { "x-danil-workspace": routing.workspace, "x-danil-machine": routing.machine } } : undefined;
   let entry = projects.get(key);
   if (!entry) {
     const [rows, setRows] = createSignal<Record<string, GitStatus>>(unpark(key));

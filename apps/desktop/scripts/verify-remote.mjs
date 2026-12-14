@@ -153,7 +153,7 @@ async function openLink(host) {
 /** El orden de intento; un `.cmd` o `.bat` no arranca sin shell y cuenta como ausente, el `.exe` lo resuelve spawnSync. */
 function machineClis(machine, env) {
   const start = ["machine", "start", machine, "--json"];
-  if (env.VERIFY_REMOTE_TERMINUS) return [[env.VERIFY_REMOTE_TERMINUS, start]];
+  if (env.VERIFY_REMOTE_DANIL) return [[env.VERIFY_REMOTE_DANIL, start]];
   // El grupo público es `machines`. `terminus machine start` se queda: el motor
   // instalado puede no conocer `machines` todavía, y ese caso sigue de largo.
   return [[env.DANIL_CLI || "danil", ["machines", ...start]], [env.TERMINUS_CLI || "terminus", start]];

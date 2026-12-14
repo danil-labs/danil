@@ -43,8 +43,8 @@ const contract = hash(join(root, "src-tauri/crates/engine-protocol/commands.json
 const bundleEnvironment = process.platform === "linux" ? {
   NO_STRIP: "1",
   PATCHELF: join(root, "scripts/work-tools-patchelf.py"),
-  TERMINUS_REAL_PATCHELF: resolve(required("patchelf")),
-  TERMINUS_WORK_TOOLS_ROOT: join(root, "src-tauri/target/release/bundle/appimage/Danil.AppDir/usr/share/Danil/work-tools"),
+  DANIL_REAL_PATCHELF: resolve(required("patchelf")),
+  DANIL_WORK_TOOLS_ROOT: join(root, "src-tauri/target/release/bundle/appimage/Danil.AppDir/usr/share/Danil/work-tools"),
 } : {};
 const output = join(root, ".engine", `work-tools-candidate-${version}-${target}`);
 if (existsSync(output)) throw new Error("Candidate directory already exists; use a new version or inspect it first.");

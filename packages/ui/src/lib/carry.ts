@@ -35,5 +35,5 @@ export type Carry = {
   ready: CarryResult | null;
 };
 
-/** Con qué nace la tarea: la base y en qué máquina (`x-terminus-machine`). */
+/** Con qué nace la tarea: la base y en qué máquina (`x-danil-machine`). */
 export type CarriedBase = CarryResult & { target: string };

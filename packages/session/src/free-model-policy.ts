@@ -68,4 +68,4 @@ export function acceptedFreeModelPolicy(policy: FreeModelPolicy, consent?: FreeM
     !!consent.policy_id && !!consent.acceptance_id && sameProviders(consent.providers, policy.providers);
 }
 
-export const freeModelScope = (policy: Pick<FreeModelPolicy, "workspace_id" | "destination_machine">) => ({ headers: { "x-terminus-workspace": policy.workspace_id, ...(policy.destination_machine ? { "x-terminus-machine": policy.destination_machine } : {}) } });
+export const freeModelScope = (policy: Pick<FreeModelPolicy, "workspace_id" | "destination_machine">) => ({ headers: { "x-danil-workspace": policy.workspace_id, ...(policy.destination_machine ? { "x-danil-machine": policy.destination_machine } : {}) } });

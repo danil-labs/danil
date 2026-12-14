@@ -84,7 +84,7 @@ async function porPartesSinRecargar(
       status: (id) => callEngine("attachment_fetch_status", { id }, destino),
       cancel: async (id) => { await callEngine("attachment_fetch_cancel", { id }, destino); },
     }, { signal, onProgress: (hecho, total) => progreso({ fase: "llevando", hecho, total }) });
-    const machine = destino?.headers["x-terminus-machine"];
+    const machine = destino?.headers["x-danil-machine"];
     if (machine) pegadasEn.set(ruta, machine);
     return ruta;
   } catch (e) {

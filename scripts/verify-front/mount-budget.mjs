@@ -41,7 +41,7 @@ const { attachFixtures } = await import(join(PARITY, "edge-fixtures.mjs"));
 
 const indexOf = () => [join(DIST, "index.html"), join(DIST, "terminus", "index.html")].find(existsSync);
 if (process.env.MOUNT_BUILD || !indexOf()) {
-  execSync("pnpm -C apps/desktop web:build", { cwd: ROOT, stdio: "inherit", env: { ...process.env, DANIL_WEB_API_ORIGIN: "https://edge.danil.ai", TERMINUS_WEB_BASE: "/" } });
+  execSync("pnpm -C apps/desktop web:build", { cwd: ROOT, stdio: "inherit", env: { ...process.env, DANIL_WEB_API_ORIGIN: "https://edge.danil.ai", DANIL_WEB_BASE: "/" } });
 }
 const webBase = /(?:src|href)="(\/(?:[^"/]+\/)*)assets\//.exec(readFileSync(indexOf(), "utf8"))?.[1] ?? "/";
 

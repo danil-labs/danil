@@ -32,7 +32,7 @@ export default function VisorDeArtefacto(props: {
   renderImage: (props: { src: string; alt: string }) => JSX.Element;
   renderTable: (props: { text: string; delim: string }) => JSX.Element;
 }) {
-  const machine = createMemo(() => machineOf(props.session)?.headers["x-terminus-machine"]);
+  const machine = createMemo(() => machineOf(props.session)?.headers["x-danil-machine"]);
   const [preview, setPreview] = createSignal<Preview | null>(null);
   const [fallo, setFallo] = createSignal<string | null>(null);
 

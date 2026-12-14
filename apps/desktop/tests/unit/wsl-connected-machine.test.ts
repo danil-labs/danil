@@ -211,7 +211,7 @@ test("Desk scoped Free and Paid contexts include local WSL, route commands, and 
   const taskId = await router.handle(
     "send_message",
     { text: "run on wsl" },
-    { headers: { "x-danil-context": "free", "x-terminus-machine": "wsl:Ubuntu" } },
+    { headers: { "x-danil-context": "free", "x-danil-machine": "wsl:Ubuntu" } },
   );
   assert.equal(taskId, "wsl:Ubuntu~wsl-t1");
   assert.deepEqual(wakeCalls, ["wsl:Ubuntu"]);
@@ -328,7 +328,7 @@ test("Web discovers remote WSL through personal Windows host, tunnels guest_call
   const sent = await router.handle(
     "send_message",
     { text: "hola wsl desde web" },
-    { headers: { "x-danil-context": "ctx1", "x-terminus-machine": virtualId } },
+    { headers: { "x-danil-context": "ctx1", "x-danil-machine": virtualId } },
   );
   assert.equal(sent, `${virtualId}~wsl-task-1`);
   assert.equal(fleet.power(virtualId, "ctx1"), "on");
@@ -370,7 +370,7 @@ test("Web discovers remote WSL through personal Windows host, tunnels guest_call
     router.handle(
       "send_message",
       { text: "offline check" },
-      { headers: { "x-danil-context": "ctx1", "x-terminus-machine": virtualId } },
+      { headers: { "x-danil-context": "ctx1", "x-danil-machine": virtualId } },
     ),
     (err: { detail?: string }) => err.detail === "machine_off",
   );
@@ -379,7 +379,7 @@ test("Web discovers remote WSL through personal Windows host, tunnels guest_call
     await router.handle(
       "send_message",
       { text: "cloud works" },
-      { headers: { "x-danil-context": "ctx1", "x-terminus-machine": "mch_cloud" } },
+      { headers: { "x-danil-context": "ctx1", "x-danil-machine": "mch_cloud" } },
     ),
     "mch_cloud~cloud-task-2",
   );

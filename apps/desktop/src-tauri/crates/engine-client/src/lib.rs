@@ -14,11 +14,11 @@ mod link;
 pub mod push;
 #[cfg(windows)]
 mod windows;
-use link::{Failure, Link, Pushes};
-use terminus_engine_protocol::{
+use danil_engine_protocol::{
     Endpoint, Error, Request, Response, Result, Selection, MAX_FRAME, PRODUCT, PUSH_STREAM_FEATURE,
     VERSION,
 };
+use link::{Failure, Link, Pushes};
 
 // Una conexión con más peticiones en vuelo que esto abre otra: pasadas 32 el
 // motor deja de leer y una orden lenta frenaría a las demás.
@@ -31,7 +31,7 @@ const RECHECK: Duration = Duration::from_secs(5);
 pub fn contract() -> String {
     format!(
         "{:x}",
-        Sha256::digest(terminus_engine_protocol::MANIFEST.as_bytes())
+        Sha256::digest(danil_engine_protocol::MANIFEST.as_bytes())
     )
 }
 

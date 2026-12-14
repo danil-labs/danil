@@ -32,7 +32,7 @@ import { pageUnavailable } from "./page-unavailable";
 import { watchRelayReturn } from "./relay-return";
 import { webMachineCall } from "./workspace-runtime";
 
-declare const __TERMINUS_VERSION__: string;
+declare const __DANIL_VERSION__: string;
 type Base = { billing: ReturnType<typeof import("../../../session/src/window-billing").windowBilling>; contextMachines: (context: string) => MachinesQuery; sessions: import("../../../session/src/web-session-contexts").WebSessionCommands; active: ReturnType<typeof import("../../../session/src/window-active-context").windowActiveContext>; rail?: Capabilities["webRailCatalog"]; relayOrigin: string; origin?: string; transport?: EdgeTransport; assets?: Capabilities["accountAssets"]; projects?: Capabilities["accountProjects"]; credentials?: Capabilities["accountCredentials"]; permits: (name: string) => boolean; organizations?: Capabilities["organizations"]; promo?: Capabilities["webPromo"]; groupAccount?: Capabilities["groupAccount"]; reauth?: Capabilities["webReauth"]; preparing?: () => boolean; profile: AccountProfileSource; services: Pick<Capabilities, "webWorkspacePicker" | "danilCredits">; onAppMounted?: () => void; onUnavailable: () => void; };
 const Picker = lazy(() => import("../../../features/machines/src/screens/MachinePicker").then(m => ({ default: m.MachinePicker })));
 const AccountMachines = lazy(() => import("../../../features/machines/src/screens/AccountMachines"));
@@ -368,7 +368,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
       return result;
     },
   };
-  installIpc(window, createWebTransport(ipcEngine, __TERMINUS_VERSION__, browser, composeControlPlane(base.sessions, github)));
+  installIpc(window, createWebTransport(ipcEngine, __DANIL_VERSION__, browser, composeControlPlane(base.sessions, github)));
   let disposeApp: (() => void) | undefined;
   let disposeNotice: (() => void) | undefined;
   let noticeLayer: HTMLElement | undefined;

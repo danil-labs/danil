@@ -30,7 +30,7 @@ export type ThreadStreamDeps = {
   createConversationHandoff: CreateConversationHandoff;
   createEngineQueue: CreateEngineQueue;
   createTaskQueues: CreateTaskQueues;
-  deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string; }; } | undefined;
+  deLaTarea: (id: string | null | undefined) => { headers: { "x-danil-machine": string; }; } | undefined;
   enviarFiltro: ReturnType<typeof createResync>["enviarFiltro"];
   filaDe: (id: string) => SessionRow | undefined;
   input: () => string;
@@ -38,7 +38,7 @@ export type ThreadStreamDeps = {
   lifecycleRevision: number;
   loadResult: (id: string, session: Session, clear: boolean, generation: number) => void;
   machineName: (id: string, local?: boolean) => string;
-  machineOf: (id: string | null | undefined) => { headers: { "x-terminus-machine": string; }; } | undefined;
+  machineOf: (id: string | null | undefined) => { headers: { "x-danil-machine": string; }; } | undefined;
   machineWaits: Accessor<Readonly<Record<string, MachineWait>>>;
   machineWakes: (id: string) => boolean;
   machines: MachinesPort;

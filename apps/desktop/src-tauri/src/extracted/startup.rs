@@ -3,8 +3,8 @@
 //! del front; sin workspace, la lengua es la del sistema, como en `src/lib/i18n.ts`.
 //! El aviso sale solo si nadie lee stderr: un guion o una terminal reciben la clave.
 use super::util::Frase;
+use danil_engine_protocol::Error;
 use serde_json::Value;
-use terminus_engine_protocol::Error;
 
 const ES: &str = include_str!("../../../src/locales/es/shell.json");
 const EN: &str = include_str!("../../../src/locales/en/shell.json");

@@ -821,6 +821,70 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "914a755b7c2d4af2bdcff7ce1739e2db9a1b81a9b07123d8015786ae03c0980d"
 
 [[package]]
+name = "danil-desktop"
+version = "0.3.6"
+dependencies = [
+ "base64 0.22.1",
+ "block2",
+ "core-foundation 0.10.1",
+ "danil-engine-client",
+ "danil-engine-protocol",
+ "dirs 6.0.0",
+ "dunce",
+ "getrandom 0.3.4",
+ "gtk",
+ "httparse",
+ "keyring",
+ "libc",
+ "log",
+ "objc2",
+ "reqwest",
+ "rfd",
+ "security-framework 3.7.0",
+ "security-framework-sys",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-clipboard-manager",
+ "tauri-plugin-deep-link",
+ "tauri-plugin-dialog",
+ "tauri-plugin-global-shortcut",
+ "tauri-plugin-log",
+ "tauri-plugin-notification",
+ "tauri-plugin-process",
+ "tauri-plugin-updater",
+ "tempfile",
+ "tokio",
+ "ureq",
+ "uuid",
+ "windows",
+ "windows-sys 0.61.2",
+ "zeroize",
+]
+
+[[package]]
+name = "danil-engine-client"
+version = "0.1.0"
+dependencies = [
+ "danil-engine-protocol",
+ "libc",
+ "serde_json",
+ "sha2",
+ "uuid",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "danil-engine-protocol"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "darling"
 version = "0.23.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4790,70 +4854,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5fed54709c5b3a53d09bb1c113ea4f5ceafd1e772ddcb0030a82e1d56c087b08"
 dependencies = [
  "new_debug_unreachable",
-]
-
-[[package]]
-name = "terminus"
-version = "0.3.6"
-dependencies = [
- "base64 0.22.1",
- "block2",
- "core-foundation 0.10.1",
- "dirs 6.0.0",
- "dunce",
- "getrandom 0.3.4",
- "gtk",
- "httparse",
- "keyring",
- "libc",
- "log",
- "objc2",
- "reqwest",
- "rfd",
- "security-framework 3.7.0",
- "security-framework-sys",
- "serde",
- "serde_json",
- "sha2",
- "tauri",
- "tauri-build",
- "tauri-plugin-clipboard-manager",
- "tauri-plugin-deep-link",
- "tauri-plugin-dialog",
- "tauri-plugin-global-shortcut",
- "tauri-plugin-log",
- "tauri-plugin-notification",
- "tauri-plugin-process",
- "tauri-plugin-updater",
- "tempfile",
- "terminus-engine-client",
- "terminus-engine-protocol",
- "tokio",
- "ureq",
- "uuid",
- "windows",
- "windows-sys 0.61.2",
- "zeroize",
-]
-
-[[package]]
-name = "terminus-engine-client"
-version = "0.1.0"
-dependencies = [
- "libc",
- "serde_json",
- "sha2",
- "terminus-engine-protocol",
- "uuid",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "terminus-engine-protocol"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
 ]
 
 [[package]]
