@@ -97,6 +97,8 @@ enum Signal {
     Wake,
 }
 
+pub type EventHook = Arc<dyn Fn(&Value) + Send + Sync>;
+
 #[derive(Clone)]
 pub struct Feed {
     shared: Arc<Shared>,
@@ -104,6 +106,10 @@ pub struct Feed {
 
 impl Feed {
     pub fn start(client: Arc<Client>, start: Start) -> Self {
+        Self::start_with_hook(client, start, None)
+    }
+
+    pub fn start_with_hook(client: Arc<Client>, start: Start, on_event: Option<EventHook>) -> Self {
         let shared = Arc::new(Shared {
             state: Mutex::new(State {
                 cursor: start.cursor,
@@ -115,7 +121,7 @@ impl Feed {
         let worker = shared.clone();
         let spawned = std::thread::Builder::new()
             .name("engine-feed".into())
-            .spawn(move || run(&client, &worker, start));
+            .spawn(move || run(&client, &worker, start, on_event.as_ref()));
         if spawned.is_err() {
             shared.fail(Error::new("service_busy"));
         }
@@ -185,7 +191,7 @@ struct Position {
     replay: bool,
 }
 
-fn run(client: &Client, shared: &Arc<Shared>, start: Start) {
+fn run(client: &Client, shared: &Arc<Shared>, start: Start, on_event: Option<&EventHook>) {
     let mut position = Position {
         replay: start.replay && start.cursor.is_none(),
         cursor: start.cursor,
@@ -210,7 +216,15 @@ fn run(client: &Client, shared: &Arc<Shared>, start: Start) {
                 continue;
             }
         };
-        let outcome = follow(client, shared, &link, &signals, &mut position, &mut backoff);
+        let outcome = follow(
+            client,
+            shared,
+            &link,
+            &signals,
+            &mut position,
+            &mut backoff,
+            on_event,
+        );
         link.close();
         if let Err(error) = outcome {
             shared.fail(error);
@@ -227,6 +241,7 @@ fn follow(
     signals: &mpsc::Receiver<Signal>,
     position: &mut Position,
     backoff: &mut Backoff,
+    on_event: Option<&EventHook>,
 ) -> Result<()> {
     let (mut id, mut applied) = subscribe(client, shared, link, position)?;
     backoff.reset();
@@ -282,7 +297,14 @@ fn follow(
             }
         }
         match push.push.as_str() {
-            "events" => shared.deliver(Some(json!({"events": push.events})), push.cursor),
+            "events" => {
+                if let Some(hook) = on_event {
+                    for event in &push.events {
+                        hook(event);
+                    }
+                }
+                shared.deliver(Some(json!({"events": push.events})), push.cursor);
+            }
             "keepalive" => shared.deliver(None, push.cursor),
             "catchup" => shared.deliver(
                 Some(json!({"catchup": push.session, "events": push.events})),

@@ -10,7 +10,7 @@ use std::{
 };
 use tauri::{Emitter, Manager};
 use terminus_engine_client::{
-    push::{Feed, Start},
+    push::{EventHook, Feed, Start},
     Client,
 };
 use terminus_engine_protocol::{Error, StreamPage};
@@ -302,12 +302,21 @@ pub(super) fn desktop_command(name: &str) -> bool {
                 | "guest_events"
                 | "loopback_login_listen"
                 | "loopback_login_cancel"
+                | "open_macos_privacy_pane"
+                | "cua_killswitch_status"
+                | "cua_focus_main"
         )
 }
 pub(super) fn with_desktop(
     local: impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static,
 ) -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
     move |invoke| {
+        if invoke.message.webview().label() == super::cua_hud::HUD_LABEL
+            && !matches!(invoke.message.command(), "cua_stop" | "cua_focus_main")
+        {
+            invoke.resolver.reject(failure(&Error::new("command")));
+            return true;
+        }
         if !local_machine_header(invoke.message.headers()) {
             invoke
                 .resolver
@@ -381,6 +390,18 @@ pub(super) fn invoke(state: &State, command: &str, arguments: Value) -> Result<V
     state
         .client()
         .invoke(command, state.workspace(), arguments)
+        .map_err(|e| failure(&e))
+        .and_then(reply)
+}
+pub(super) fn invoke_with_timeout(
+    state: &State,
+    command: &str,
+    arguments: Value,
+    timeout: Duration,
+) -> Result<Value, Value> {
+    state
+        .client()
+        .invoke_with_timeout(command, state.workspace(), arguments, timeout)
         .map_err(|e| failure(&e))
         .and_then(reply)
 }
@@ -823,6 +844,9 @@ pub(super) fn service_poll(
             if !known_event(name) {
                 return Err(failure(&Error::new("invalid_request")));
             }
+            if name == "cua_state_changed" {
+                super::cua_hud::on_cua_state_changed(&app, &event["payload"]);
+            }
             // El alta (Setup) conecta cuentas e integraciones: necesita `account`, `install`, `mcp`…
             // App no está montada mientras sondea, así que nada llega dos veces.
             let _ = app.emit(name, &event["payload"]);
@@ -892,7 +916,13 @@ fn pushed(
                     .lock()
                     .unwrap_or_else(|p| p.into_inner())
                     .clone();
-                let feed = Feed::start(
+                let hud_app = app.clone();
+                let on_event: EventHook = Arc::new(move |event: &Value| {
+                    if event["name"].as_str() == Some("cua_state_changed") {
+                        super::cua_hud::on_cua_state_changed(&hud_app, &event["payload"]);
+                    }
+                });
+                let feed = Feed::start_with_hook(
                     client.clone(),
                     Start {
                         cursor,
@@ -900,6 +930,7 @@ fn pushed(
                         runtime,
                         sessions,
                     },
+                    Some(on_event),
                 );
                 *fed = Some(Fed {
                     client: client.clone(),

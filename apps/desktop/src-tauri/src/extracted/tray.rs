@@ -14,6 +14,7 @@ const ID: &str = "terminus-background";
 const MENU_BAR_ICON: &[u8] = include_bytes!("../../icons/tray@2x.png");
 pub(super) static FRONT_READY: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
+static CUA_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// Se ocultó desde pantalla completa: al volver la recupera.
 #[cfg(target_os = "macos")]
 static HID_FULLSCREEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -69,7 +70,12 @@ pub(super) fn show_window(app: &AppHandle) {
     }
 }
 
-fn menu(app: &AppHandle, labels: &Labels, items: &[Item]) -> tauri::Result<Menu<tauri::Wry>> {
+fn menu(
+    app: &AppHandle,
+    labels: &Labels,
+    items: &[Item],
+    cua_active: bool,
+) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::new(app)?;
     menu.append(&MenuItem::with_id(
         app,
@@ -89,6 +95,16 @@ fn menu(app: &AppHandle, labels: &Labels, items: &[Item]) -> tauri::Result<Menu<
         )?)?;
     }
     menu.append(&PredefinedMenuItem::separator(app)?)?;
+    if cua_active {
+        let cua_stop = super::startup::phrase(super::util::Frase::new("shell.tray.cua_stop"));
+        menu.append(&MenuItem::with_id(
+            app,
+            "tray-cua-stop",
+            &cua_stop,
+            true,
+            None::<&str>,
+        )?)?;
+    }
     menu.append(&MenuItem::with_id(
         app,
         "tray-open",
@@ -424,15 +440,32 @@ fn arm_exit_observer(window: &tauri::Window) -> bool {
 }
 
 /// Lo último que se pintó en la bandeja: la ventana repite el mismo menú cada pocos segundos.
-static SHOWN_MENU: std::sync::Mutex<Option<(Labels, Vec<Item>)>> = std::sync::Mutex::new(None);
+static SHOWN_MENU: std::sync::Mutex<Option<(Labels, Vec<Item>, bool)>> =
+    std::sync::Mutex::new(None);
+
+pub(super) fn set_cua_active(app: &AppHandle, active: bool) {
+    let prev = CUA_ACTIVE.swap(active, std::sync::atomic::Ordering::SeqCst);
+    if prev == active {
+        return;
+    }
+    let snapshot = SHOWN_MENU
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .as_ref()
+        .map(|(labels, items, _)| (labels.clone(), items.clone()));
+    if let Some((labels, items)) = snapshot {
+        let _ = update(app, &labels, &items);
+    }
+}
 
 fn update(app: &AppHandle, labels: &Labels, items: &[Item]) -> Result<(), String> {
+    let cua_active = CUA_ACTIVE.load(std::sync::atomic::Ordering::SeqCst);
     let mut shown = SHOWN_MENU.lock().unwrap_or_else(|p| p.into_inner());
     let tray = app.tray_by_id(ID);
-    if tray.is_some() && unchanged(shown.as_ref(), labels, items) {
+    if tray.is_some() && unchanged(shown.as_ref(), labels, items, cua_active) {
         return Ok(());
     }
-    let menu = menu(app, labels, items).map_err(|error| error.to_string())?;
+    let menu = menu(app, labels, items, cua_active).map_err(|error| error.to_string())?;
     if let Some(tray) = tray {
         tray.set_menu(Some(menu))
             .map_err(|error| error.to_string())?;
@@ -445,6 +478,9 @@ fn update(app: &AppHandle, labels: &Labels, items: &[Item]) -> Result<(), String
             .show_menu_on_left_click(true)
             .on_menu_event(|app, event| match event.id().as_ref() {
                 "tray-open" => show_window(app),
+                "tray-cua-stop" => {
+                    super::cua_killswitch::trigger_emergency_stop(app.clone(), "tray");
+                }
                 "tray-stop-all" => {
                     show_window(app);
                     let _ = app.emit("tray-stop-all", ());
@@ -468,12 +504,17 @@ fn update(app: &AppHandle, labels: &Labels, items: &[Item]) -> Result<(), String
         }
         builder.build(app).map_err(|error| error.to_string())?;
     }
-    *shown = Some((labels.clone(), items.to_vec()));
+    *shown = Some((labels.clone(), items.to_vec(), cua_active));
     Ok(())
 }
 
-fn unchanged(shown: Option<&(Labels, Vec<Item>)>, labels: &Labels, items: &[Item]) -> bool {
-    shown.is_some_and(|(l, i)| l == labels && i.as_slice() == items)
+fn unchanged(
+    shown: Option<&(Labels, Vec<Item>, bool)>,
+    labels: &Labels,
+    items: &[Item],
+    cua_active: bool,
+) -> bool {
+    shown.is_some_and(|(l, i, c)| l == labels && i.as_slice() == items && *c == cua_active)
 }
 
 #[tauri::command]
@@ -722,18 +763,31 @@ mod tests {
                 .map(|t| Item { title: (*t).into() })
                 .collect::<Vec<_>>()
         };
-        let shown = (labels("Danil"), items(&["A"]));
-        assert!(!unchanged(None, &labels("Danil"), &items(&["A"])));
-        assert!(unchanged(Some(&shown), &labels("Danil"), &items(&["A"])));
+        let shown = (labels("Danil"), items(&["A"]), false);
+        assert!(!unchanged(None, &labels("Danil"), &items(&["A"]), false));
+        assert!(unchanged(
+            Some(&shown),
+            &labels("Danil"),
+            &items(&["A"]),
+            false
+        ));
         assert!(!unchanged(
             Some(&shown),
             &labels("Danil"),
-            &items(&["A", "B"])
+            &items(&["A"]),
+            true
+        ));
+        assert!(!unchanged(
+            Some(&shown),
+            &labels("Danil"),
+            &items(&["A", "B"]),
+            false
         ));
         assert!(!unchanged(
             Some(&shown),
             &labels("Danil · 2"),
-            &items(&["A"])
+            &items(&["A"]),
+            false
         ));
     }
 

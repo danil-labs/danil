@@ -1,5 +1,49 @@
 //! Acciones de escritorio originales de harness-app 96dba061, Apache-2.0.
+use serde::Deserialize;
 use tauri::{Emitter, Manager};
+
+/// Paneles cerrados de Privacidad de macOS abribles desde Danil Desk (cero URLs arbitrarias).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum MacPrivacyPane {
+    ScreenCapture,
+    Accessibility,
+}
+
+impl MacPrivacyPane {
+    #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+    pub(super) const fn system_settings_url(self) -> &'static str {
+        match self {
+            Self::ScreenCapture => {
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+            }
+            Self::Accessibility => {
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+            }
+        }
+    }
+}
+
+#[tauri::command]
+pub(super) fn open_macos_privacy_pane(pane: MacPrivacyPane) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let mut cmd = std::process::Command::new("/usr/bin/open");
+        cmd.arg(pane.system_settings_url());
+        let status = crate::util::output_with_timeout(&mut cmd, std::time::Duration::from_secs(5))
+            .map_err(|error| error.to_string())?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err("open_privacy_pane_failed".into())
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = pane;
+        Err("unsupported_platform".into())
+    }
+}
 #[tauri::command]
 pub(super) fn request_close(window: tauri::Window) -> Result<(), String> {
     window.close().map_err(|error| error.to_string())
@@ -128,4 +172,31 @@ pub(super) fn configure_close_menu(app: &tauri::App) -> tauri::Result<()> {
         }
     });
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::MacPrivacyPane;
+
+    #[test]
+    fn mac_privacy_pane_only_allows_closed_system_settings_urls() {
+        assert_eq!(
+            MacPrivacyPane::ScreenCapture.system_settings_url(),
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+        );
+        assert_eq!(
+            MacPrivacyPane::Accessibility.system_settings_url(),
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+        );
+        assert_eq!(
+            serde_json::from_str::<MacPrivacyPane>("\"screen_capture\"").ok(),
+            Some(MacPrivacyPane::ScreenCapture)
+        );
+        assert_eq!(
+            serde_json::from_str::<MacPrivacyPane>("\"accessibility\"").ok(),
+            Some(MacPrivacyPane::Accessibility)
+        );
+        assert!(serde_json::from_str::<MacPrivacyPane>("\"https://evil.example\"").is_err());
+        assert!(serde_json::from_str::<MacPrivacyPane>("\"Privacy_AllFiles\"").is_err());
+    }
 }
