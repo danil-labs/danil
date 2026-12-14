@@ -4,6 +4,7 @@ import X from "lucide-solid/icons/x";
 import { Dialog, DialogContent, DialogTitle } from "../../../../ui/src/Dialog";
 import FileText from "lucide-solid/icons/file-text";
 import { t } from "../../../../ui/src/lib/i18n";
+import { cn } from "../../../../ui/src/lib/utils";
 import { extensionDe, nombreDe } from "../../../../ui/src/lib/steps";
 import type { Preview } from "../../../../ui/src/lib/preview.ts";
 import { Pressable } from "../../../../ui/src/Pressable";
@@ -160,7 +161,7 @@ export function Adjunto(props: {
       </Pressable>
       <Dialog open={abierta()} onOpenChange={setAbierta}>
         <DialogContent
-          class="flex max-h-full w-full max-w-[1100px] flex-col gap-3"
+          class={cn("flex max-h-full w-full max-w-[1100px] flex-col gap-3", pdf() && "h-[85vh]")}
           onKeyDown={(e: KeyboardEvent) => {
             if (e.key === "Escape") e.stopPropagation();
           }}
@@ -190,7 +191,7 @@ export function Adjunto(props: {
               </Show>
             }>
               {(data) => (
-                <div class="min-h-0 flex-1 rounded-md border border-border bg-surface-muted">
+                <div class="min-h-0 flex-1 overflow-hidden rounded-md border border-border bg-surface-muted">
                   <Suspense fallback={null}>
                     {props.renderPdf({ base64: data(), name: props.rel })}
                   </Suspense>
