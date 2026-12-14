@@ -510,9 +510,9 @@ const steps = [
     root,
   ],
   [
-    "Computer Use shell preserves live opt-in, prepares drafts before send_message, respects default_mode and isolates split panels",
+    "Computer Use error translator maps all known codes and raw exit status 75 to friendly i18n copy",
     process.execPath,
-    ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/computer-use-shell.test.ts")],
+    ["--test", "--experimental-strip-types", join(root, "tests/unit/cua-error-toast.test.ts")],
     root,
   ],
   [

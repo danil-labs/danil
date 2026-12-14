@@ -14,8 +14,10 @@ import McpSignInNotice from "../../../features/settings/src/screens/McpSignInNot
 import { type ActivityEvent } from "../../../engine-client/src/activity.ts";
 import { capabilities } from "../../../host/src/platform";
 import { hasNativeComputerUse } from "../../../host/src/computerUse";
+import { getComputerUseStore } from "../../../session/src/computer-use";
 import { Button } from "../../../ui/src/Button";
 import { Toast, ToastStack } from "../../../ui/src/Toast";
+import { formatCuaErrorToast } from "../shell/cua-error-toast";
 import AvisoDeCarpeta from "../shell/FolderNotice";
 import AvisoDeDisco from "../shell/StorageNotice";
 import AvisoDeMaterial from "../shell/MaterialNotice";
@@ -131,6 +133,19 @@ export function createPrincipal(deps: PrincipalDeps) {
         <AvisoDeMaterial />
         {/* El disco de la máquina: `warn` se cierra, `critical` y `full` se quedan. */}
         <AvisoDeDisco />
+        <Show when={hasNativeComputerUse() ? getComputerUseStore().error() : null}>
+          {(cuaError) => (
+            <Toast
+              data-cua-error-toast=""
+              tone="error"
+              onDismiss={() => getComputerUseStore().clearError()}
+            >
+              <p class="m-0 break-words text-xs text-error-strong">
+                {formatCuaErrorToast(getComputerUseStore().errorCode(), cuaError())}
+              </p>
+            </Toast>
+          )}
+        </Show>
         <AvisoDeCarpeta project={project()} session={sessionId()} />
         <McpSignInNotice session={sessionId()} />
         <Show when={activityNotice()}>{notice => <Toast onDismiss={() => setActivityNotice(null)}>
