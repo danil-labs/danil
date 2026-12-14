@@ -23,7 +23,7 @@ permissions:
 
 jobs:
   build:
-    name: Build, sign and notarize Danil Screen Helper (macOS arm64)
+    name: Build, sign and notarize Danil Cua Machine Use (macOS arm64)
     if: github.repository == 'danil-labs/danil'
     runs-on: macos-latest
     timeout-minutes: 30
@@ -89,7 +89,7 @@ jobs:
           [ "$(tail -c1 "$P8" | wc -l)" -eq 1 ] || echo >> "$P8"
           echo "APPLE_API_KEY_PATH=$P8" >> "$GITHUB_ENV"
 
-      - name: Build, thin, sign, notarize and package Danil Screen Helper
+      - name: Build, thin, sign, notarize and package Danil Cua Machine Use
         env:
           CUA_VERSION: ${{ steps.validate.outputs.cua_version }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -189,7 +189,7 @@ jobs:
           assert isinstance(receipt.get("sha256"), str) and hmac.compare_digest(receipt["sha256"], actual_hash), (
               "receipt sha256 does not match archive hash"
           )
-          assert receipt.get("bundle_id") == "ai.danil.desktop.screen-helper", f"bundle_id mismatch: {receipt}"
+          assert receipt.get("bundle_id") == "ai.danil.desktop.cua-machine-use", f"bundle_id mismatch: {receipt}"
           assert receipt.get("archs") == ["arm64"], f"archs mismatch: {receipt}"
           assert receipt.get("signed") is True, f"artifact is not signed: {receipt}"
           assert receipt.get("notarized") is True, f"artifact is not notarized: {receipt}"
@@ -212,7 +212,7 @@ jobs:
           check_not_found "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" "Release $TAG"
           check_not_found "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" "Git tag $TAG"
 
-          BODY=$(printf 'Signed and notarized macOS arm64 `Danil Screen Helper.app` (`ai.danil.desktop.screen-helper`) built from pinned `cua-driver-rs` v%s.\n\nBuilt from `%s` in run `%s`.\n' "$CUA_VERSION" "$TARGET_SHA" "$GITHUB_RUN_ID")
+          BODY=$(printf 'Signed and notarized macOS arm64 `Danil Cua Machine Use.app` (`ai.danil.desktop.cua-machine-use`) built from pinned `cua-driver-rs` v%s.\n\nBuilt from `%s` in run `%s`.\n' "$CUA_VERSION" "$TARGET_SHA" "$GITHUB_RUN_ID")
 
           gh release create "$TAG" \
             --repo "$GITHUB_REPOSITORY" \
