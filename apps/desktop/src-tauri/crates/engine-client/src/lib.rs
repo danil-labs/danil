@@ -275,17 +275,59 @@ pub fn call(
     reply(exchange(&address, &request, timeout)?)
 }
 
+fn validate_private_dir(path: &Path, missing_ok: bool) -> Result<bool> {
+    if !path.is_absolute() {
+        return Err(Error::new("invalid_request"));
+    }
+    let meta = match std::fs::symlink_metadata(path) {
+        Ok(meta) => meta,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return if missing_ok {
+                Ok(false)
+            } else {
+                Err(Error::new("io"))
+            };
+        }
+        Err(_) => return Err(Error::new("invalid_token")),
+    };
+    if !meta.is_dir() || meta.file_type().is_symlink() {
+        return Err(Error::new("invalid_token"));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if meta.uid() != unsafe { libc::geteuid() } || meta.mode() & 0o077 != 0 {
+            return Err(Error::new("invalid_token"));
+        }
+    }
+    #[cfg(windows)]
+    {
+        let directory = match windows::open(path) {
+            Ok(directory) => directory,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return if missing_ok {
+                    Ok(false)
+                } else {
+                    Err(Error::new("io"))
+                };
+            }
+            Err(_) => return Err(Error::new("invalid_token")),
+        };
+        let opened = windows::identity(&directory).ok_or_else(|| Error::new("invalid_token"))?;
+        if !opened.directory || !windows::owned_exclusively(&directory) {
+            return Err(Error::new("invalid_token"));
+        }
+    }
+    #[cfg(not(any(unix, windows)))]
+    return Err(Error::new("unsupported"));
+    Ok(true)
+}
+
 /// Comprueba ambos candados (`danil-runtime.lock` y `seldon-runtime.lock`) sin seguir
 /// symlinks ni reparse points; falla cerrado si cualquiera está manipulado.
 pub fn runtime_lock_held(data_dir: &Path) -> Result<bool> {
-    if !data_dir.is_absolute() {
-        return Err(Error::new("invalid_request"));
-    }
-    match std::fs::symlink_metadata(data_dir) {
-        Ok(meta) if meta.is_dir() && !meta.file_type().is_symlink() => {}
-        Ok(_) => return Err(Error::new("invalid_token")),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
-        Err(_) => return Err(Error::new("invalid_token")),
+    if !validate_private_dir(data_dir, true)? {
+        return Ok(false);
     }
     let mut held = false;
     for name in [RUNTIME_LOCK_FILE, LEGACY_RUNTIME_LOCK_FILE] {
@@ -315,17 +357,7 @@ fn expected_token_for(endpoint_path: &Path) -> Option<&'static str> {
 }
 
 fn canonical_data_dir(data_dir: &Path) -> Result<PathBuf> {
-    if !data_dir.is_absolute() {
-        return Err(Error::new("invalid_request"));
-    }
-    let meta = match std::fs::symlink_metadata(data_dir) {
-        Ok(meta) => meta,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Err(Error::new("io")),
-        Err(_) => return Err(Error::new("invalid_token")),
-    };
-    if !meta.is_dir() || meta.file_type().is_symlink() {
-        return Err(Error::new("invalid_token"));
-    }
+    validate_private_dir(data_dir, false)?;
     std::fs::canonicalize(data_dir).map_err(|_| Error::new("invalid_token"))
 }
 
@@ -676,6 +708,21 @@ impl Client {
         {
             return Err(Error::new("version_mismatch"));
         }
+        if let Some(expected_token_name) = expected_token_for(&selection.endpoint) {
+            let canonical_dir = canonical_data_dir(&selection.data_directory)?;
+            if has_dot_components(&selection.endpoint) {
+                return Err(Error::new("invalid_token"));
+            }
+            let endpoint_parent = selection
+                .endpoint
+                .parent()
+                .ok_or_else(|| Error::new("invalid_token"))?;
+            let canonical_parent = canonical_data_dir(endpoint_parent)?;
+            if canonical_parent != canonical_dir {
+                return Err(Error::new("invalid_token"));
+            }
+            validate_contained_token(&endpoint, &canonical_dir, expected_token_name)?;
+        }
         let credential = private_file(&selection.credential)?;
         let token = std::str::from_utf8(&credential.bytes)
             .map_err(|_| Error::new("invalid_token"))?
@@ -932,12 +979,11 @@ impl Client {
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::{
         net::{SocketAddr, TcpListener},
-        os::unix::fs::{symlink, PermissionsExt},
         sync::atomic::{AtomicUsize, Ordering},
     };
 
@@ -946,8 +992,7 @@ mod tests {
         fn new(tag: &str) -> Self {
             let path = std::env::temp_dir()
                 .join(format!("danil-ec-{tag}-{}", uuid::Uuid::new_v4().simple()));
-            std::fs::create_dir_all(&path).unwrap();
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+            make_private_directory(&path).unwrap();
             Self(path)
         }
         fn path(&self) -> &Path {
@@ -962,7 +1007,15 @@ mod tests {
 
     fn write_private(path: &Path, bytes: &[u8]) {
         std::fs::write(path, bytes).unwrap();
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        }
+        #[cfg(windows)]
+        {
+            windows::make_private(path).unwrap();
+        }
     }
 
     fn spawn_status_server(
@@ -1129,7 +1182,144 @@ mod tests {
     }
 
     #[test]
-    fn poisoned_primary_fails_closed_without_touching_valid_legacy() {
+    fn poisoned_primary_portable_vectors_fail_closed_without_touching_valid_legacy() {
+        let hash = contract();
+
+        // 1. JSON malformado en danil-endpoint.json
+        {
+            let dir = TempDir::new("poison-json");
+            let (_, legacy_hits) = setup_valid_legacy(dir.path());
+            write_private(&dir.path().join(ENDPOINT_FILE), b"{broken");
+            let err = probe_data_dir(dir.path()).unwrap_err();
+            assert_eq!(err.code, "invalid_token");
+            assert_eq!(legacy_hits.load(Ordering::SeqCst), 0);
+        }
+
+        // 2. IP no loopback en danil-endpoint.json
+        {
+            let dir = TempDir::new("poison-ip");
+            let (_, legacy_hits) = setup_valid_legacy(dir.path());
+            let token_path = dir.path().join(TOKEN_FILE);
+            write_private(&token_path, b"danil-secret");
+            let remote: SocketAddr = "192.0.2.10:4242".parse().unwrap();
+            write_private(
+                &dir.path().join(ENDPOINT_FILE),
+                &endpoint_json(remote, "rt-danil", dir.path(), &token_path, &hash),
+            );
+            let err = probe_data_dir(dir.path()).unwrap_err();
+            assert_eq!(err.code, "invalid_token");
+            assert_eq!(legacy_hits.load(Ordering::SeqCst), 0);
+        }
+
+        // 3. token_file fuera de data_dir
+        {
+            let dir = TempDir::new("poison-token-outside");
+            let outside = TempDir::new("poison-outside-dir");
+            let (_, legacy_hits) = setup_valid_legacy(dir.path());
+            let foreign_token = outside.path().join(TOKEN_FILE);
+            write_private(&foreign_token, b"foreign-secret");
+            write_private(
+                &dir.path().join(ENDPOINT_FILE),
+                &endpoint_json(dead_addr(), "rt-danil", dir.path(), &foreign_token, &hash),
+            );
+            let err = probe_data_dir(dir.path()).unwrap_err();
+            assert_eq!(err.code, "invalid_token");
+            assert_eq!(legacy_hits.load(Ordering::SeqCst), 0);
+        }
+
+        // 4. token_file con traversal `..`
+        {
+            let dir = TempDir::new("poison-token-dotdot");
+            let (_, legacy_hits) = setup_valid_legacy(dir.path());
+            write_private(&dir.path().join(TOKEN_FILE), b"danil-secret");
+            let traversal = dir
+                .path()
+                .join("..")
+                .join(dir.path().file_name().unwrap())
+                .join(TOKEN_FILE);
+            write_private(
+                &dir.path().join(ENDPOINT_FILE),
+                &endpoint_json(dead_addr(), "rt-danil", dir.path(), &traversal, &hash),
+            );
+            let err = probe_data_dir(dir.path()).unwrap_err();
+            assert_eq!(err.code, "invalid_token");
+            assert_eq!(legacy_hits.load(Ordering::SeqCst), 0);
+        }
+
+        // 5. token_file cruzado (danil-endpoint.json -> seldon-token)
+        {
+            let dir = TempDir::new("poison-token-cross");
+            let (_, legacy_hits) = setup_valid_legacy(dir.path());
+            let crossed = dir.path().join(LEGACY_TOKEN_FILE);
+            write_private(
+                &dir.path().join(ENDPOINT_FILE),
+                &endpoint_json(dead_addr(), "rt-danil", dir.path(), &crossed, &hash),
+            );
+            let err = probe_data_dir(dir.path()).unwrap_err();
+            assert_eq!(err.code, "invalid_token");
+            assert_eq!(legacy_hits.load(Ordering::SeqCst), 0);
+        }
+
+        // 6. data_directory distinto de canonical(data_dir)
+        {
+            let dir = TempDir::new("poison-data-dir");
+            let other = TempDir::new("poison-data-dir-other");
+            let (_, legacy_hits) = setup_valid_legacy(dir.path());
+            let token_path = dir.path().join(TOKEN_FILE);
+            write_private(&token_path, b"danil-secret");
+            write_private(
+                &dir.path().join(ENDPOINT_FILE),
+                &endpoint_json(dead_addr(), "rt-danil", other.path(), &token_path, &hash),
+            );
+            let err = probe_data_dir(dir.path()).unwrap_err();
+            assert_eq!(err.code, "invalid_token");
+            assert_eq!(legacy_hits.load(Ordering::SeqCst), 0);
+        }
+
+        // 7. danil-endpoint.json mayor a MAX_FRAME
+        {
+            let dir = TempDir::new("poison-too-large");
+            let (_, legacy_hits) = setup_valid_legacy(dir.path());
+            let primary = dir.path().join(ENDPOINT_FILE);
+            let file = File::create(&primary).unwrap();
+            file.set_len(MAX_FRAME + 1).unwrap();
+            drop(file);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&primary, std::fs::Permissions::from_mode(0o600)).unwrap();
+            }
+            #[cfg(windows)]
+            {
+                windows::make_private(&primary).unwrap();
+            }
+            let err = probe_data_dir(dir.path()).unwrap_err();
+            assert_eq!(err.code, "invalid_token");
+            assert_eq!(legacy_hits.load(Ordering::SeqCst), 0);
+        }
+
+        // 8. Hardlink (nlink == 2) en danil-endpoint.json
+        {
+            let dir = TempDir::new("poison-nlink");
+            let (_, legacy_hits) = setup_valid_legacy(dir.path());
+            let token_path = dir.path().join(TOKEN_FILE);
+            write_private(&token_path, b"danil-secret");
+            let primary = dir.path().join(ENDPOINT_FILE);
+            write_private(
+                &primary,
+                &endpoint_json(dead_addr(), "rt-danil", dir.path(), &token_path, &hash),
+            );
+            std::fs::hard_link(&primary, dir.path().join("alias.json")).unwrap();
+            let err = probe_data_dir(dir.path()).unwrap_err();
+            assert_eq!(err.code, "invalid_token");
+            assert_eq!(legacy_hits.load(Ordering::SeqCst), 0);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn poisoned_primary_unix_vectors_fail_closed_without_touching_valid_legacy() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
         let hash = contract();
 
         // 1. Symlink en danil-endpoint.json
@@ -1164,99 +1354,7 @@ mod tests {
             assert_eq!(legacy_hits.load(Ordering::SeqCst), 0);
         }
 
-        // 3. Hardlink (nlink == 2) en danil-endpoint.json
-        {
-            let dir = TempDir::new("poison-nlink");
-            let (_, legacy_hits) = setup_valid_legacy(dir.path());
-            let token_path = dir.path().join(TOKEN_FILE);
-            write_private(&token_path, b"danil-secret");
-            let primary = dir.path().join(ENDPOINT_FILE);
-            write_private(
-                &primary,
-                &endpoint_json(dead_addr(), "rt-danil", dir.path(), &token_path, &hash),
-            );
-            std::fs::hard_link(&primary, dir.path().join("alias.json")).unwrap();
-            let err = probe_data_dir(dir.path()).unwrap_err();
-            assert_eq!(err.code, "invalid_token");
-            assert_eq!(legacy_hits.load(Ordering::SeqCst), 0);
-        }
-
-        // 4. JSON malformado en danil-endpoint.json
-        {
-            let dir = TempDir::new("poison-json");
-            let (_, legacy_hits) = setup_valid_legacy(dir.path());
-            write_private(&dir.path().join(ENDPOINT_FILE), b"{broken");
-            let err = probe_data_dir(dir.path()).unwrap_err();
-            assert_eq!(err.code, "invalid_token");
-            assert_eq!(legacy_hits.load(Ordering::SeqCst), 0);
-        }
-
-        // 5. IP no loopback en danil-endpoint.json
-        {
-            let dir = TempDir::new("poison-ip");
-            let (_, legacy_hits) = setup_valid_legacy(dir.path());
-            let token_path = dir.path().join(TOKEN_FILE);
-            write_private(&token_path, b"danil-secret");
-            let remote: SocketAddr = "192.0.2.10:4242".parse().unwrap();
-            write_private(
-                &dir.path().join(ENDPOINT_FILE),
-                &endpoint_json(remote, "rt-danil", dir.path(), &token_path, &hash),
-            );
-            let err = probe_data_dir(dir.path()).unwrap_err();
-            assert_eq!(err.code, "invalid_token");
-            assert_eq!(legacy_hits.load(Ordering::SeqCst), 0);
-        }
-
-        // 6. token_file fuera de data_dir
-        {
-            let dir = TempDir::new("poison-token-outside");
-            let outside = TempDir::new("poison-outside-dir");
-            let (_, legacy_hits) = setup_valid_legacy(dir.path());
-            let foreign_token = outside.path().join(TOKEN_FILE);
-            write_private(&foreign_token, b"foreign-secret");
-            write_private(
-                &dir.path().join(ENDPOINT_FILE),
-                &endpoint_json(dead_addr(), "rt-danil", dir.path(), &foreign_token, &hash),
-            );
-            let err = probe_data_dir(dir.path()).unwrap_err();
-            assert_eq!(err.code, "invalid_token");
-            assert_eq!(legacy_hits.load(Ordering::SeqCst), 0);
-        }
-
-        // 7. token_file con traversal `..`
-        {
-            let dir = TempDir::new("poison-token-dotdot");
-            let (_, legacy_hits) = setup_valid_legacy(dir.path());
-            write_private(&dir.path().join(TOKEN_FILE), b"danil-secret");
-            let traversal = dir
-                .path()
-                .join("..")
-                .join(dir.path().file_name().unwrap())
-                .join(TOKEN_FILE);
-            write_private(
-                &dir.path().join(ENDPOINT_FILE),
-                &endpoint_json(dead_addr(), "rt-danil", dir.path(), &traversal, &hash),
-            );
-            let err = probe_data_dir(dir.path()).unwrap_err();
-            assert_eq!(err.code, "invalid_token");
-            assert_eq!(legacy_hits.load(Ordering::SeqCst), 0);
-        }
-
-        // 8. token_file cruzado (danil-endpoint.json -> seldon-token)
-        {
-            let dir = TempDir::new("poison-token-cross");
-            let (_, legacy_hits) = setup_valid_legacy(dir.path());
-            let crossed = dir.path().join(LEGACY_TOKEN_FILE);
-            write_private(
-                &dir.path().join(ENDPOINT_FILE),
-                &endpoint_json(dead_addr(), "rt-danil", dir.path(), &crossed, &hash),
-            );
-            let err = probe_data_dir(dir.path()).unwrap_err();
-            assert_eq!(err.code, "invalid_token");
-            assert_eq!(legacy_hits.load(Ordering::SeqCst), 0);
-        }
-
-        // 9. danil-token es symlink a seldon-token
+        // 3. danil-token es symlink a seldon-token
         {
             let dir = TempDir::new("poison-token-symlink");
             let (_, legacy_hits) = setup_valid_legacy(dir.path());
@@ -1271,39 +1369,111 @@ mod tests {
             assert_eq!(legacy_hits.load(Ordering::SeqCst), 0);
         }
 
-        // 10. data_directory distinto de canonical(data_dir)
+        // 4. data_dir con permisos 0755 -> falla cerrado
         {
-            let dir = TempDir::new("poison-data-dir");
-            let other = TempDir::new("poison-data-dir-other");
+            let dir = TempDir::new("poison-dir-mode");
             let (_, legacy_hits) = setup_valid_legacy(dir.path());
-            let token_path = dir.path().join(TOKEN_FILE);
-            write_private(&token_path, b"danil-secret");
-            write_private(
-                &dir.path().join(ENDPOINT_FILE),
-                &endpoint_json(dead_addr(), "rt-danil", other.path(), &token_path, &hash),
-            );
+            std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
             let err = probe_data_dir(dir.path()).unwrap_err();
             assert_eq!(err.code, "invalid_token");
             assert_eq!(legacy_hits.load(Ordering::SeqCst), 0);
-        }
-
-        // 11. danil-endpoint.json mayor a MAX_FRAME
-        {
-            let dir = TempDir::new("poison-too-large");
-            let (_, legacy_hits) = setup_valid_legacy(dir.path());
-            let primary = dir.path().join(ENDPOINT_FILE);
-            let file = File::create(&primary).unwrap();
-            file.set_len(MAX_FRAME + 1).unwrap();
-            std::fs::set_permissions(&primary, std::fs::Permissions::from_mode(0o600)).unwrap();
-            let err = probe_data_dir(dir.path()).unwrap_err();
-            assert_eq!(err.code, "invalid_token");
-            assert_eq!(legacy_hits.load(Ordering::SeqCst), 0);
+            std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
         }
     }
 
     #[test]
-    fn runtime_lock_held_probes_both_locks_and_fails_closed_on_tampering() {
-        let dir = TempDir::new("locks");
+    fn client_select_rejects_uncontained_or_crossed_token_for_canonical_endpoints() {
+        let dir = TempDir::new("select-containment");
+        let window = TempDir::new("select-window");
+        let outside = TempDir::new("select-outside");
+        let hash = contract();
+        let (addr, hits) = spawn_status_server("danil-secret", "rt-danil", dir.path(), &hash);
+
+        // Caso A: danil-endpoint.json apuntando a seldon-token (cruzado)
+        let crossed_token = dir.path().join(LEGACY_TOKEN_FILE);
+        write_private(&crossed_token, b"danil-secret");
+        let ep_path = dir.path().join(ENDPOINT_FILE);
+        write_private(
+            &ep_path,
+            &endpoint_json(addr, "rt-danil", dir.path(), &crossed_token, &hash),
+        );
+        let sel_path = window.path().join("selection-crossed.json");
+        write_private(
+            &sel_path,
+            &serde_json::to_vec(&json!({
+                "version": VERSION,
+                "endpoint": ep_path,
+                "credential": crossed_token,
+                "runtime": "rt-danil",
+                "data_directory": dir.path(),
+                "contract": hash,
+                "service_build": "b1",
+                "window_data": window.path(),
+            }))
+            .unwrap(),
+        );
+        assert_eq!(
+            Client::select(&sel_path).err().unwrap().code,
+            "invalid_token"
+        );
+
+        // Caso B: danil-endpoint.json ubicado fuera de selection.data_directory
+        let valid_token = dir.path().join(TOKEN_FILE);
+        write_private(&valid_token, b"danil-secret");
+        let displaced_ep = outside.path().join(ENDPOINT_FILE);
+        write_private(
+            &displaced_ep,
+            &endpoint_json(addr, "rt-danil", dir.path(), &valid_token, &hash),
+        );
+        let sel_displaced = window.path().join("selection-displaced.json");
+        write_private(
+            &sel_displaced,
+            &serde_json::to_vec(&json!({
+                "version": VERSION,
+                "endpoint": displaced_ep,
+                "credential": valid_token,
+                "runtime": "rt-danil",
+                "data_directory": dir.path(),
+                "contract": hash,
+                "service_build": "b1",
+                "window_data": window.path(),
+            }))
+            .unwrap(),
+        );
+        assert_eq!(
+            Client::select(&sel_displaced).err().unwrap().code,
+            "invalid_token"
+        );
+        assert_eq!(hits.load(Ordering::SeqCst), 0);
+
+        // Caso C: par canónico válido -> Client::select acepta y autentica
+        write_private(
+            &ep_path,
+            &endpoint_json(addr, "rt-danil", dir.path(), &valid_token, &hash),
+        );
+        let sel_ok = window.path().join("selection-ok.json");
+        write_private(
+            &sel_ok,
+            &serde_json::to_vec(&json!({
+                "version": VERSION,
+                "endpoint": ep_path,
+                "credential": valid_token,
+                "runtime": "rt-danil",
+                "data_directory": dir.path(),
+                "contract": hash,
+                "service_build": "b1",
+                "window_data": window.path(),
+            }))
+            .unwrap(),
+        );
+        let client = Client::select(&sel_ok).unwrap();
+        assert_eq!(client.runtime(), "rt-danil");
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn runtime_lock_held_detects_both_locks() {
+        let dir = TempDir::new("locks-portable");
         assert!(!runtime_lock_held(dir.path()).unwrap());
 
         let danil_lock = dir.path().join(RUNTIME_LOCK_FILE);
@@ -1311,8 +1481,29 @@ mod tests {
         let held_danil = File::open(&danil_lock).unwrap();
         held_danil.lock().unwrap();
         assert!(runtime_lock_held(dir.path()).unwrap());
+        drop(held_danil);
+        assert!(!runtime_lock_held(dir.path()).unwrap());
 
-        // Incluso con danil-runtime.lock retenido, un seldon-runtime.lock symlink debe fallar cerrado.
+        let legacy_lock = dir.path().join(LEGACY_RUNTIME_LOCK_FILE);
+        write_private(&legacy_lock, b"");
+        let held_legacy = File::open(&legacy_lock).unwrap();
+        held_legacy.lock().unwrap();
+        assert!(runtime_lock_held(dir.path()).unwrap());
+        drop(held_legacy);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn runtime_lock_held_fails_closed_on_unix_tampering() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let dir = TempDir::new("locks-unix");
+
+        let danil_lock = dir.path().join(RUNTIME_LOCK_FILE);
+        write_private(&danil_lock, b"");
+        let held_danil = File::open(&danil_lock).unwrap();
+        held_danil.lock().unwrap();
+
+        // Incluso con danil-runtime.lock retenido, un seldon-runtime.lock symlink falla cerrado.
         let legacy_lock = dir.path().join(LEGACY_RUNTIME_LOCK_FILE);
         symlink(&danil_lock, &legacy_lock).unwrap();
         assert_eq!(
@@ -1321,13 +1512,6 @@ mod tests {
         );
         std::fs::remove_file(&legacy_lock).unwrap();
         drop(held_danil);
-        assert!(!runtime_lock_held(dir.path()).unwrap());
-
-        write_private(&legacy_lock, b"");
-        let held_legacy = File::open(&legacy_lock).unwrap();
-        held_legacy.lock().unwrap();
-        assert!(runtime_lock_held(dir.path()).unwrap());
-        drop(held_legacy);
 
         // Permisos inseguros (0644) en cualquiera de los dos candados fallan cerrado.
         std::fs::set_permissions(&danil_lock, std::fs::Permissions::from_mode(0o644)).unwrap();
@@ -1335,5 +1519,14 @@ mod tests {
             runtime_lock_held(dir.path()).unwrap_err().code,
             "invalid_token"
         );
+        std::fs::set_permissions(&danil_lock, std::fs::Permissions::from_mode(0o600)).unwrap();
+
+        // Permisos inseguros (0755) en data_dir fallan cerrado.
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(
+            runtime_lock_held(dir.path()).unwrap_err().code,
+            "invalid_token"
+        );
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
     }
 }
