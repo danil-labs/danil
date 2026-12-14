@@ -126,7 +126,7 @@
   "shell.workspaces.add_row": "Add",
   "shell.workspaces.danil_loading": "Loading…",
   "shell.workspaces.connect_failed": "Could not connect the account. Try again.",
-  "shell.workspaces.connect_account": "Connect another account",
+  "shell.workspaces.connect_account": "Add workspace from another account",
   "shell.workspaces.catalog_error": "Could not load the list.",
   "shell.workspaces.add_failed": "Could not add this workspace. Try again.",
   "shell.workspaces.offline": "offline",
