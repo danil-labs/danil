@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "name": "computer_use_control_v2",
+  "description": "Control local ampliado de Computer Use (Ola 1 E3): política por máquina y Capa 0 (cua_get_policy, cua_set_policy), opt-in por tarea (cua_set_task_enabled), diagnóstico agnóstico de plataforma (cua_check_readiness), ActorLease exclusivo por sesión gráfica, bloqueo fail-closed de pantalla bloqueada / Secure Input y audit trail redactado en memoria. Solo ventana local (relay: false, nunca en PASSIVE_READS). Fuera del hash de compatibilidad (status.contract).",
+  "features": [
+    "computer_use_control_v2"
+  ],
+  "events": [],
+  "commands": [
+    {
+      "async": false,
+      "channel": null,
+      "ids": {},
+      "kind": "invoke",
+      "name": "cua_get_policy",
+      "output": "-> Result < CuaPolicyView , Failure >",
+      "parameters": [],
+      "path": "computer_use::cua_get_policy",
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "relay": false,
+      "enforcement": "server"
+    },
+    {
+      "async": false,
+      "channel": null,
+      "ids": {},
+      "kind": "invoke",
+      "name": "cua_set_policy",
+      "output": "-> Result < CuaPolicyView , Failure >",
+      "parameters": [
+        {
+          "key": "policy",
+          "name": "policy",
+          "type": "MachinePolicy"
+        }
+      ],
+      "path": "computer_use::cua_set_policy",
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "relay": false,
+      "enforcement": "server"
+    },
+    {
+      "async": false,
+      "channel": null,
+      "ids": {
+        "workspace": [
+          "workspace"
+        ]
+      },
+      "kind": "invoke",
+      "name": "cua_set_task_enabled",
+      "output": "-> Result < CuaTaskState , Failure >",
+      "parameters": [
+        {
+          "key": "workspace",
+          "name": "workspace",
+          "type": "String"
+        },
+        {
+          "key": "taskId",
+          "name": "task_id",
+          "type": "String"
+        },
+        {
+          "key": "enabled",
+          "name": "enabled",
+          "type": "bool"
+        }
+      ],
+      "path": "computer_use::cua_set_task_enabled",
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "relay": false,
+      "enforcement": "server"
+    },
+    {
+      "async": false,
+      "channel": null,
+      "ids": {},
+      "kind": "invoke",
+      "name": "cua_check_readiness",
+      "output": "-> Result < serde_json :: Value , Failure >",
+      "parameters": [
+        {
+          "key": "restartIfUnready",
+          "name": "restart_if_unready",
+          "type": "Option < bool >"
+        }
+      ],
+      "path": "computer_use::cua_check_readiness",
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "relay": false,
+      "enforcement": "server"
+    }
+  ]
+}

@@ -1,0 +1,219 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createRoot } from "solid-js";
+import {
+  DEFAULT_MACHINE_POLICY,
+  type CuaPolicyView,
+  type CuaRuntimeState,
+  type IntegrationCatalog,
+  type MachinePolicy,
+} from "../../../../packages/engine-client/src/computerUse.ts";
+import { createComputerUseStore } from "../../../../packages/session/src/computer-use.ts";
+import { hasNativeComputerUse } from "../../../../packages/host/src/computerUse.ts";
+import { capabilities, setCapabilities } from "../../../../packages/host/src/platform.ts";
+
+test("computer-use store manages state, D-2A policy, actor lock, killswitch conflict and never touches localStorage", async () => {
+  const originalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  let storageWrites = 0;
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: () => null,
+      setItem: () => {
+        storageWrites++;
+        throw new Error("domain state must never be written to localStorage");
+      },
+      removeItem: () => {
+        storageWrites++;
+      },
+    },
+  });
+
+  try {
+    await createRoot(async (dispose) => {
+      let currentPolicy: MachinePolicy = { ...DEFAULT_MACHINE_POLICY };
+      const catalog: IntegrationCatalog = {
+        workspace: "ws-local",
+        plugins: [
+          {
+            id: "computer-use",
+            installed: true,
+            installing: false,
+            enabled: true,
+            version: "0.32.0",
+            latest: "0.32.0",
+            update_available: false,
+            bytes: 35_000_000,
+            supported: true,
+          },
+        ],
+      };
+
+      const baseRuntime: CuaRuntimeState = {
+        schema_version: 2,
+        session_scope: "local_gui",
+        active_sessions: [],
+        daemon_running: false,
+        revocation_epoch: 0,
+        actor_lock: null,
+        last_audit_entry: null,
+        recent_audit: [],
+      };
+
+      const store = createComputerUseStore({
+        isNative: () => true,
+        readKillSwitch: async () => ({
+          registered: false,
+          shortcut: "Cmd+Shift+Esc",
+          conflict: true,
+          detail: "hotkey already taken",
+          supported: true,
+        }),
+        openPrivacyPane: async () => true,
+        rpc: async <T,>(command: string, args?: unknown): Promise<T> => {
+          if (command === "cua_status") return baseRuntime as T;
+          if (command === "cua_get_policy") {
+            const view: CuaPolicyView = {
+              policy: currentPolicy,
+              builtin_blocked_apps: [{ id: "com.apple.Passwords", category: "password_manager", act_only: false }],
+            };
+            return view as T;
+          }
+          if (command === "cua_set_policy") {
+            currentPolicy = (args as { policy: MachinePolicy }).policy;
+            const view: CuaPolicyView = {
+              policy: currentPolicy,
+              builtin_blocked_apps: [{ id: "com.apple.Passwords", category: "password_manager", act_only: false }],
+            };
+            return view as T;
+          }
+          if (command === "cua_set_task_enabled") {
+            const { taskId, enabled } = args as { taskId: string; enabled: boolean };
+            return {
+              task_id: taskId,
+              enabled,
+              effective_scope: currentPolicy.allow_act ? "act" : "observe",
+            } as T;
+          }
+          if (command === "cua_stop") {
+            return { ...baseRuntime, revocation_epoch: 1 } as T;
+          }
+          if (command === "list_integrations") return catalog as T;
+          return undefined as T;
+        },
+      });
+
+      await store.refresh();
+      assert.equal(store.engineSupport(), "supported");
+      assert.equal(store.installed(), true);
+      assert.equal(store.enabledOnMachine(), true);
+      assert.equal(store.effectiveCeiling(), "observe");
+      assert.equal(store.killSwitch()?.conflict, true);
+      assert.equal(store.killSwitch()?.registered, false);
+
+      // Update D-2A policy to allow Act + allowlist mode.
+      const saved = await store.savePolicy({
+        version: 1,
+        default_mode: "observe",
+        allow_act: true,
+        app_mode: "allowlist_only",
+        allowed_apps: ["com.apple.Safari"],
+        blocked_apps: ["Slack"],
+      });
+      assert.equal(saved, true);
+      assert.equal(store.effectiveCeiling(), "act");
+      assert.deepEqual(store.policyView()?.policy.allowed_apps, ["com.apple.Safari"]);
+
+      // Per-task opt-in & sync from load_session.
+      assert.equal(store.isTaskEnabled("task-a"), false);
+      assert.equal(await store.setTaskEnabled("ws-local", "task-a", true), true);
+      assert.equal(store.isTaskEnabled("task-a"), true);
+      store.syncTaskSession("task-b", true);
+      assert.equal(store.isTaskEnabled("task-b"), true);
+
+      // Live cua_state_changed updates active sessions, actor lock, and appends audit entry.
+      store.applyRuntimeEvent({
+        ...baseRuntime,
+        active_sessions: [
+          { task_id: "task-b", scope: "act", started_at: 1000, last_tool: "click", last_activity_at: 1001 },
+        ],
+        daemon_running: true,
+        actor_lock: {
+          session_scope: "local_gui",
+          task_id: "task-b",
+          acquired_at: 1000,
+          last_activity_at: 1001,
+          in_flight_act: 1,
+          last_tool: "click",
+          ttl_secs: 30,
+        },
+        last_audit_entry: {
+          seq: 1,
+          timestamp: 1001,
+          task_id: "task-b",
+          scope: "act",
+          tool: "click",
+          target_app: "Safari",
+          outcome: "allowed",
+          error_code: null,
+          duration_ms: 14,
+        },
+        recent_audit: [],
+      });
+
+      assert.equal(store.isActive(), true);
+      assert.equal(store.lockedByTask("task-a")?.task_id, "task-b");
+      assert.equal(store.lockedByTask("task-b"), null);
+      assert.equal(store.recentAudit().length, 1);
+      assert.equal(store.recentAudit()[0].target_app, "Safari");
+
+      // Kill switch fired clears active sessions immediately.
+      store.applyKillSwitchFired({ shortcut: "Cmd+Shift+Esc", stopped: true, source: "shortcut" });
+      assert.equal(store.isActive(), false);
+      assert.equal(store.actorLock(), null);
+
+      assert.equal(storageWrites, 0, "domain state must never write to localStorage");
+      dispose();
+    });
+  } finally {
+    if (originalStorage) Object.defineProperty(globalThis, "localStorage", originalStorage);
+    else delete (globalThis as { localStorage?: unknown }).localStorage;
+  }
+});
+
+test("computer-use store degrades cleanly on older engines without v2 commands", async () => {
+  await createRoot(async (dispose) => {
+    const store = createComputerUseStore({
+      isNative: () => true,
+      readKillSwitch: async () => ({
+        registered: false,
+        shortcut: "",
+        conflict: false,
+        detail: null,
+        supported: false,
+      }),
+      rpc: async <T,>(command: string): Promise<T> => {
+        if (command === "list_integrations") return { workspace: "ws-1", plugins: [] } as T;
+        throw { what: { clave: "shell.service.command" }, detail: "command" };
+      },
+    });
+    await store.refresh();
+    assert.equal(store.engineSupport(), "unsupported_engine");
+    assert.equal(store.error(), null);
+    dispose();
+  });
+});
+
+test("hasNativeComputerUse is false when nativeWindow is false (Danil Web / Mobile)", () => {
+  const prev = capabilities();
+  try {
+    setCapabilities({ ...prev, nativeWindow: false, computerUseNative: false });
+    assert.equal(hasNativeComputerUse(), false);
+    setCapabilities({ ...prev, nativeWindow: false, computerUseNative: true });
+    assert.equal(hasNativeComputerUse(), false);
+    setCapabilities({ ...prev, nativeWindow: true, computerUseNative: true });
+    assert.equal(hasNativeComputerUse(), true);
+  } finally {
+    setCapabilities(prev);
+  }
+});

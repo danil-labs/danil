@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "name": "computer_use_control",
+  "description": "Control local y kill switch de computer use (Ola 4A): estado en memoria de sesiones activas y daemon (cua_status -> {active_sessions, daemon_running}), revocación inmediata de sesión y parada de daemon (cua_stop {taskId?, revokeDaemon?} -> CuaRuntimeState) y evento local cua_state_changed. Solo ventana y CLI local (relay: false, nunca en PASSIVE_READS). Fuera del hash de compatibilidad (status.contract).",
+  "features": [
+    "computer_use_control_v1"
+  ],
+  "events": [
+    "cua_state_changed"
+  ],
+  "commands": [
+    {
+      "async": false,
+      "channel": null,
+      "ids": {},
+      "kind": "invoke",
+      "name": "cua_status",
+      "output": "-> Result < CuaRuntimeState , Failure >",
+      "parameters": [],
+      "path": "computer_use::cua_status",
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "relay": false,
+      "enforcement": "server"
+    },
+    {
+      "async": false,
+      "channel": null,
+      "ids": {},
+      "kind": "invoke",
+      "name": "cua_stop",
+      "output": "-> Result < CuaRuntimeState , Failure >",
+      "parameters": [
+        {
+          "key": "taskId",
+          "name": "task_id",
+          "type": "Option < String >"
+        },
+        {
+          "key": "revokeDaemon",
+          "name": "revoke_daemon",
+          "type": "Option < bool >"
+        }
+      ],
+      "path": "computer_use::cua_stop",
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "relay": false,
+      "enforcement": "server"
+    }
+  ]
+}
