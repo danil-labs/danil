@@ -582,7 +582,7 @@ for (const scenario of ['one account with two organizations', 'two accounts', 'r
   await until(() => doc.querySelectorAll('[data-picker-workspace]').length === (single ? 2 : 3));
   assert.deepEqual([...doc.querySelectorAll('[data-web-workspace-picker] section > p')].map(w => w.textContent),
     single ? ['Danil', 'Azul'] : ['Danil · a@example.test', 'Azul', 'Danil · b@example.test']);
-  assert.match(doc.querySelector('[data-picker-account]').textContent, /Conectar otra cuenta/);
+  assert.match(doc.querySelector('[data-picker-account]').textContent, /Agregar otro workspace/);
   assert.doesNotMatch(doc.querySelector('[data-web-workspace-picker]').textContent, /engine4|org_|WorkOS|Elige una organización/);
   assert.deepEqual(writes, []);
   if (single) dirs[0].contexts.pop(); else dirs.pop();
