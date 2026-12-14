@@ -103,6 +103,55 @@ export const JS_INLINE = String.raw`
 })();
 `;
 
+/**
+ * Runs in `<head>` before any agent `<script>` inside the artifact/visual iframe.
+ * Neutralizes two patterns that freeze the shared renderer thread:
+ * 1. Redundant `setAttribute` on `<html>` with the exact same value (which in the DOM
+ *    spec still fires a `MutationObserver` and causes an infinite microtask loop).
+ * 2. Any runaway `MutationObserver` firing > 50 times in a single macrotask without
+ *    yielding to the event loop.
+ */
+export const JS_SANDBOX_GUARD = String.raw`
+(function () {
+  var elemProto = typeof Element !== "undefined" && Element.prototype;
+  var origSetAttr = elemProto && elemProto.setAttribute;
+  if (typeof origSetAttr === "function") {
+    elemProto.setAttribute = function (name, value) {
+      if (this === document.documentElement && this.hasAttribute(name) && this.getAttribute(name) === String(value)) {
+        return;
+      }
+      return origSetAttr.call(this, name, value);
+    };
+  }
+  var NativeMO = typeof MutationObserver === "function" ? MutationObserver : null;
+  if (NativeMO) {
+    var MAX_BURST = 50;
+    function GuardedMutationObserver(callback) {
+      if (typeof callback !== "function") return new NativeMO(callback);
+      var burst = 0;
+      var scheduled = false;
+      return new NativeMO(function (records, obs) {
+        burst += 1;
+        if (!scheduled) {
+          scheduled = true;
+          setTimeout(function () {
+            burst = 0;
+            scheduled = false;
+          }, 0);
+        }
+        if (burst > MAX_BURST) {
+          obs.disconnect();
+          return;
+        }
+        return callback.call(this, records, obs);
+      });
+    }
+    GuardedMutationObserver.prototype = NativeMO.prototype;
+    window.MutationObserver = GuardedMutationObserver;
+  }
+})();
+`;
+
 export function inlineVisualStyles(font: string, theme: VisualTheme): string {
   const cssValue = (value: string) => value.replace(/[<>{};]/g, "");
   const tokens = VISUAL_THEME_TOKENS.map((key) => `${key}:${cssValue(theme.tokens[key] ?? "")}`).join(";");

@@ -6,6 +6,8 @@ import { BACKGROUND_MAX, fitWithin, SHRINK_STEPS, ShrinkError, shrinkLadder } fr
 import { createRoot } from "solid-js";
 import { createWorkspaceStore } from "../../../../packages/features/workspace/src/index.ts";
 import { createWorkspaceLoading } from "../../../../packages/features/chat/src/queries/workspace-loading.ts";
+import { mayHaveImageThumbnail } from "../../../../packages/ui/src/lib/attachment-mime.ts";
+import { AUTO_PAGE_PREVIEW_MAX_BYTES, shouldAutoPreviewPage } from "../../../../packages/ui/src/lib/preview.ts";
 
 {
 {
@@ -160,5 +162,22 @@ test("stale generation cannot clear loadingWorkspace of a newer workspace switch
     store.dispose();
     dispose();
   });
+});
+
+test("mayHaveImageThumbnail rejects PDFs and non-image extensions while keeping images and extensionless names", () => {
+  for (const img of ["/tmp/a.png", "foto.JPEG", "logo.svg", "icono.ico", "captura.webp", "entradas/sin-extension"]) {
+    assert.equal(mayHaveImageThumbnail(img), true, `expected ${img} to allow thumbnail`);
+  }
+  for (const doc of ["/tmp/Proyecto_Identificacion_Lenguas.pdf", "informe.PDF", "datos.xlsx", "archivo.har", "backup.zip", "notas.md"]) {
+    assert.equal(mayHaveImageThumbnail(doc), false, `expected ${doc} to skip thumbnail fetch`);
+  }
+});
+
+test("shouldAutoPreviewPage defers large PDF/Office files until explicitly clicked", () => {
+  assert.equal(shouldAutoPreviewPage(undefined, true, false), false, "waits for file_size before auto-fetching");
+  assert.equal(shouldAutoPreviewPage(AUTO_PAGE_PREVIEW_MAX_BYTES, false, false), true, "allows auto-preview at threshold");
+  assert.equal(shouldAutoPreviewPage(AUTO_PAGE_PREVIEW_MAX_BYTES + 1, false, false), false, "defers files above threshold");
+  assert.equal(shouldAutoPreviewPage(9_216_445, false, true), true, "loads on explicit click");
+  assert.equal(shouldAutoPreviewPage(null, false, false), true, "falls back when file_size is unavailable");
 });
 }
