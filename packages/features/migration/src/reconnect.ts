@@ -30,8 +30,9 @@ type ProviderMeta = {
 const KNOWN_PROVIDERS: Record<string, ProviderMeta> = {
   claude: { provider: "claude", label: "Claude", order: 10 },
   "claude code": { provider: "claude", label: "Claude", order: 10 },
-  codex: { provider: "codex", label: "Codex", order: 11 },
-  openai: { provider: "codex", label: "Codex", order: 11 },
+  codex: { provider: "codex", label: "ChatGPT/Codex", order: 11 },
+  "chatgpt/codex": { provider: "codex", label: "ChatGPT/Codex", order: 11 },
+  openai: { provider: "codex", label: "ChatGPT/Codex", order: 11 },
   antigravity: { provider: "antigravity", label: "Antigravity", order: 12 },
   gemini: { provider: "antigravity", label: "Antigravity", order: 12 },
   opencode: { provider: "opencode", label: "OpenCode", order: 13 },

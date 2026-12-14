@@ -61,7 +61,7 @@ test("agrupar por proveedor IA normaliza ids, pone Sin proveedor IA al final y f
   assert.equal(scopeLabel("en", { ...DEFAULT_SIDEBAR_VIEW, group: "provider" }, (id) => id), "All folders · by AI provider");
   assert.deepEqual(
     grouped.map((g) => groupLabel("es", g, (id) => id)),
-    ["Claude Code", "Codex", "Free Router · OpenCode", "Antigravity", "Grok", "OpenCode", "custom-llm", "Sin proveedor IA"],
+    ["Claude Code", "ChatGPT/Codex", "Free Router · OpenCode", "Antigravity", "Grok", "OpenCode", "custom-llm", "Sin proveedor IA"],
   );
   assert.equal(groupLabel("en", grouped[grouped.length - 1], (id) => id), "No AI provider");
   assert.equal(providerDisplayLabel("claude"), "Claude Code");

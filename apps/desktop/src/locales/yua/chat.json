@@ -72,7 +72,7 @@
   "chat.queue.send": "túuxtej",
   "chat.suggestions.truncated": "Le tsʼáabiloʼoboʼ yaan maas juʼun tiʼ baʼax ku chʼíikil tiʼ le tsoolilaʼ.",
   "chat.surface.gone": "Le meyajaʼ meyajnaj yéetel jumpʼéel ajmeyaj maʼ tu kaʼa tsʼáaik le appaʼ. Yéeyej uláakʼ utiʼal u táanilkuunsaʼal.",
-  "chat.timeline.edit.codex_no_content": "Codexeʼ maʼ tu jóoksik baʼax yaan ichil le kʼexoʼ.",
+  "chat.timeline.edit.codex_no_content": "ChatGPT/Codexeʼ maʼ tu jóoksik baʼax yaan ichil le kʼexoʼ.",
   "chat.timeline.edit.no_content": "Le ajmeyajoʼ maʼ tu jóoksaj baʼax yaan ichil le kʼexoʼ.",
   "chat.timeline.exit_code": "código {code}",
   "chat.timeline.failed": "kʼaastal",
