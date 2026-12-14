@@ -25,13 +25,18 @@ export function WebFrame({ html, minHeight = 48, maxHeight = 4096, inset = 0, on
   useEffect(() => () => clearTimeout(fallback.current), []);
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
-      if (event.source !== frame.current?.contentWindow) return;
+      if (!frame.current?.contentWindow || event.source !== frame.current.contentWindow || event.origin !== "null") return;
       const message = event.data as { type?: string; height?: number } | null;
-      if (message?.type === "terminus:visual-height" && typeof message.height === "number") {
+      if (!message || typeof message !== "object") return;
+      if (
+        (message.type === "danil:visual-height" || message.type === "terminus:visual-height") &&
+        typeof message.height === "number" &&
+        Number.isFinite(message.height)
+      ) {
         setHeight(Math.max(minHeight, Math.min(maxHeight, message.height)));
         announce();
       }
-      if (message?.type === "terminus:visual-error") onError?.();
+      if (message.type === "danil:visual-error" || message.type === "terminus:visual-error") onError?.();
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);

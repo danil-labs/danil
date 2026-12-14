@@ -337,12 +337,46 @@ pub(super) fn with_desktop(
     }
 }
 
+const DANIL_CHAT_VISUALS_TREE: &str = "danil-chat-visuals";
+const LEGACY_CHAT_VISUALS_TREE: &str = "terminus-chat-visuals";
+
 fn local_machine_header(headers: &tauri::http::HeaderMap) -> bool {
     let mut values = headers.get_all("x-danil-machine").iter();
     match values.next() {
         None => true,
         Some(value) => value.to_str().ok() == Some("local") && values.next().is_none(),
     }
+}
+
+fn resolve_visual_workspace_guard(
+    command: &str,
+    args: &Value,
+    headers: &tauri::http::HeaderMap,
+) -> Option<Result<String, Error>> {
+    if !matches!(command, "tree_show" | "tree_open_external")
+        || !matches!(
+            args["tree"].as_str(),
+            Some(DANIL_CHAT_VISUALS_TREE | LEGACY_CHAT_VISUALS_TREE)
+        )
+    {
+        return None;
+    }
+    let mut values = headers.get_all("x-danil-workspace").iter();
+    let Some(first) = values.next() else {
+        return Some(Err(Error::new("invalid_request")));
+    };
+    if values.next().is_some() {
+        return Some(Err(Error::new("invalid_request")));
+    }
+    let Some(workspace) = first
+        .to_str()
+        .ok()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    else {
+        return Some(Err(Error::new("invalid_request")));
+    };
+    Some(Ok(workspace.to_owned()))
 }
 pub(super) fn failure(error: &Error) -> Value {
     if error.code == "operation_failed"
@@ -468,23 +502,17 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke) {
     let slot = Slot(state.clone());
     let workspace = if name == "list_workspaces" {
         None
-    } else if matches!(name.as_str(), "tree_show" | "tree_open_external")
-        && args["tree"] == "terminus-chat-visuals"
+    } else if let Some(visual_workspace) =
+        resolve_visual_workspace_guard(&name, &args, invoke.message.headers())
     {
         // El scope pertenece al sobre RPC1, no a los parámetros congelados del comando.
-        let Some(workspace) = invoke
-            .message
-            .headers()
-            .get("x-danil-workspace")
-            .and_then(|value| value.to_str().ok())
-            .filter(|value| !value.is_empty())
-        else {
-            invoke
-                .resolver
-                .reject(failure(&Error::new("invalid_request")));
-            return;
-        };
-        Some(workspace.to_owned())
+        match visual_workspace {
+            Ok(workspace) => Some(workspace),
+            Err(error) => {
+                invoke.resolver.reject(failure(&error));
+                return;
+            }
+        }
     } else if matches!(
         name.as_str(),
         "stop_turn"
@@ -1204,5 +1232,73 @@ mod tests {
         let f = failure(&Error::new("response_too_large"));
         assert_eq!(f["what"]["clave"], "shell.service.too_large");
         assert_eq!(f["detail"], "response_too_large");
+    }
+
+    #[test]
+    fn chat_visuals_exige_header_de_workspace_en_ambos_arboles_y_comandos() {
+        use tauri::http::{HeaderMap, HeaderValue};
+        for command in ["tree_show", "tree_open_external"] {
+            for tree in [DANIL_CHAT_VISUALS_TREE, LEGACY_CHAT_VISUALS_TREE] {
+                let args = json!({ "tree": tree, "path": "chart.html" });
+
+                let empty_headers = HeaderMap::new();
+                let missing = resolve_visual_workspace_guard(command, &args, &empty_headers)
+                    .expect("debe exigir header");
+                assert_eq!(
+                    missing.expect_err("sin header").code,
+                    "invalid_request",
+                    "{command} {tree}"
+                );
+
+                for bad in ["", "   "] {
+                    let mut headers = HeaderMap::new();
+                    headers.insert("x-danil-workspace", HeaderValue::from_str(bad).unwrap());
+                    let rejected = resolve_visual_workspace_guard(command, &args, &headers)
+                        .expect("debe rechazar vacío");
+                    assert_eq!(
+                        rejected.expect_err("vacío").code,
+                        "invalid_request",
+                        "{command} {tree} {bad:?}"
+                    );
+                }
+
+                let mut duplicate = HeaderMap::new();
+                duplicate.insert("x-danil-workspace", HeaderValue::from_static("ws_1"));
+                duplicate.append("x-danil-workspace", HeaderValue::from_static("ws_2"));
+                let rejected = resolve_visual_workspace_guard(command, &args, &duplicate)
+                    .expect("debe rechazar duplicado");
+                assert_eq!(
+                    rejected.expect_err("duplicado").code,
+                    "invalid_request",
+                    "{command} {tree}"
+                );
+
+                let mut valid = HeaderMap::new();
+                valid.insert("x-danil-workspace", HeaderValue::from_static("ws_42"));
+                let accepted = resolve_visual_workspace_guard(command, &args, &valid)
+                    .expect("debe aceptar header válido");
+                assert_eq!(accepted.expect("workspace"), "ws_42", "{command} {tree}");
+            }
+        }
+
+        let no_headers = HeaderMap::new();
+        assert!(resolve_visual_workspace_guard(
+            "tree_show",
+            &json!({ "tree": "worktree", "path": "README.md" }),
+            &no_headers
+        )
+        .is_none());
+        assert!(resolve_visual_workspace_guard(
+            "tree_show",
+            &json!({ "tree": "danil-chat-visuals-extra", "path": "x.html" }),
+            &no_headers
+        )
+        .is_none());
+        assert!(resolve_visual_workspace_guard(
+            "tree_list",
+            &json!({ "tree": DANIL_CHAT_VISUALS_TREE }),
+            &no_headers
+        )
+        .is_none());
     }
 }

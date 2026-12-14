@@ -1,4 +1,4 @@
-import { SCREEN_CONTROL_DESKTOP } from "../model/screen.ts";
+import { isScreenControlDesktop } from "../model/screen.ts";
 import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { Button } from "../../../../ui/src/Button";
@@ -26,7 +26,7 @@ export default function Screen(props: { open: () => Promise<WebSocket> }) {
         const controls = screenInput(target);
         const named = (event: Event) => {
           // Los motores anteriores mantienen su visor de solo lectura.
-          const supported = (event as CustomEvent<{ name: string }>).detail.name === SCREEN_CONTROL_DESKTOP;
+          const supported = isScreenControlDesktop((event as CustomEvent<{ name?: unknown }>).detail?.name);
           controls.release();
           view.viewOnly = !supported;
           setControllable(supported);

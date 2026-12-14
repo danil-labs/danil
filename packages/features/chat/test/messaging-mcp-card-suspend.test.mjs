@@ -122,3 +122,116 @@ test("MessagingMcpCard aborts in-flight danil/http requests on suspend and drops
     dispose();
   }
 });
+
+test("MessagingMcpCard accepts danil/legacy visual-height only from exact origin + source with finite clamped heights and never posts to '*' (C18)", async () => {
+  const root = harness.reset();
+  harness.installFakeObservers();
+
+  const dispose = harness.fixture.mountMessagingCard(root);
+  try {
+    const [mountObs, keepAliveObs] = harness.state.observers;
+    keepAliveObs.fire(true);
+    mountObs.fire(true);
+    await flushMicrotasks();
+
+    const card = root.querySelector('[data-messaging-mcp-card="conversation:conv_1"]');
+    const frame = root.querySelector("iframe");
+    assert.ok(card && frame);
+
+    const posted = [];
+    const frameWindow = frame.contentWindow;
+    const origPost = frameWindow.postMessage.bind(frameWindow);
+    frameWindow.postMessage = (data, origin) => {
+      posted.push({ data, origin });
+      return origPost(data, origin);
+    };
+
+    const dispatch = (origin, source, data) => {
+      harness.dom.window.dispatchEvent(new harness.dom.window.MessageEvent("message", { origin, source, data }));
+    };
+
+    // Wrong origin ("null" or foreign) or wrong source must be ignored.
+    dispatch("null", frameWindow, { type: "danil:visual-height", height: 400 });
+    dispatch("https://evil.example", frameWindow, { type: "danil:visual-height", height: 400 });
+    dispatch("https://messaging.danil.ai", harness.dom.window, { type: "danil:visual-height", height: 400 });
+    await flushMicrotasks();
+    assert.equal(card.style.height, "220px");
+
+    // Non-finite heights must be ignored.
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, "400"]) {
+      dispatch("https://messaging.danil.ai", frameWindow, { type: "danil:visual-height", height: bad });
+    }
+    await flushMicrotasks();
+    assert.equal(card.style.height, "220px");
+
+    // Accepts danil:visual-height clamped to [120, 720].
+    dispatch("https://messaging.danil.ai", frameWindow, { type: "danil:visual-height", height: 50 });
+    await flushMicrotasks();
+    assert.equal(card.style.height, "120px");
+
+    dispatch("https://messaging.danil.ai", frameWindow, { type: "danil:visual-height", height: 950 });
+    await flushMicrotasks();
+    assert.equal(card.style.height, "720px");
+
+    // Accepts legacy visual-height as well.
+    dispatch("https://messaging.danil.ai", frameWindow, { type: harness.fixture.VISUAL_HEIGHT_EVENT, height: 315.4 });
+    await flushMicrotasks();
+    assert.equal(card.style.height, "316px");
+
+    // Ready triggers postMessage strictly to exact target origin (never "*") and preserves E4a theme emission.
+    dispatch("https://messaging.danil.ai", frameWindow, { type: "danil:ready" });
+    await flushMicrotasks();
+    assert.ok(posted.length >= 3);
+    assert.ok(posted.every((p) => p.origin === "https://messaging.danil.ai"));
+    assert.ok(posted.some((p) => p.data?.type === harness.fixture.VISUAL_THEME_EVENT));
+  } finally {
+    dispose();
+  }
+});
+
+test("MessagingMcpCard rejects opaque about:blank ('null' origin) on both onLoad and postMessage (C18)", async () => {
+  const root = harness.reset();
+  harness.installFakeObservers();
+
+  const dispose = harness.fixture.mountMessagingCard(root, { url: "about:blank" });
+  try {
+    const [mountObs, keepAliveObs] = harness.state.observers;
+    keepAliveObs.fire(true);
+    mountObs.fire(true);
+    await flushMicrotasks();
+
+    const card = root.querySelector('[data-messaging-mcp-card="conversation:conv_1"]');
+    const frame = root.querySelector("iframe");
+    assert.ok(card && frame);
+    assert.equal(card.style.height, "220px");
+
+    const posted = [];
+    const frameWindow = frame.contentWindow;
+    frameWindow.postMessage = (data, origin) => {
+      posted.push({ data, origin });
+    };
+
+    // onLoad (syncContextAndTheme) must not post to an opaque "null" origin.
+    frame.dispatchEvent(new harness.dom.window.Event("load"));
+    await flushMicrotasks();
+    assert.equal(posted.length, 0);
+
+    // Incoming MessageEvents with origin "null" must neither post nor resize.
+    for (const data of [
+      { type: "danil:ready" },
+      { type: "danil:visual-height", height: 480 },
+      { type: harness.fixture.VISUAL_HEIGHT_EVENT, height: 480 },
+    ]) {
+      harness.dom.window.dispatchEvent(new harness.dom.window.MessageEvent("message", {
+        origin: "null",
+        source: frameWindow,
+        data,
+      }));
+    }
+    await flushMicrotasks();
+    assert.equal(posted.length, 0);
+    assert.equal(card.style.height, "220px");
+  } finally {
+    dispose();
+  }
+});

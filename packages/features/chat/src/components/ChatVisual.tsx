@@ -182,11 +182,20 @@ export default function ChatVisual(props: {
       if (!opened() || !frame?.contentWindow || event.source !== frame.contentWindow || event.origin !== "null") return;
       const message = event.data;
       if (!message || typeof message !== "object") return;
-      if (message.type === "terminus:visual-height" && typeof message.height === "number" && Number.isFinite(message.height)) {
+      if (
+        (message.type === "danil:visual-height" || message.type === "terminus:visual-height") &&
+        typeof message.height === "number" &&
+        Number.isFinite(message.height)
+      ) {
         if (!expanded()) setHeight(Math.max(48, Math.min(4096, Math.ceil(message.height))));
         paint();
       }
-      if (message.type === "terminus:visual-escape" && expanded()) resize(false);
+      if (
+        (message.type === "danil:visual-escape" || message.type === "terminus:visual-escape") &&
+        expanded()
+      ) {
+        resize(false);
+      }
     };
     window.addEventListener("message", receive);
     const theme = new MutationObserver(syncTheme);

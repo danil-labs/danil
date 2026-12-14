@@ -52,7 +52,7 @@ export default function PluginFrame(props: {
 
   const postToFrame = (payload: unknown): boolean => {
     const origin = targetOrigin();
-    if (!origin || !frame?.contentWindow) return false;
+    if (!origin || origin === "null" || !frame?.contentWindow) return false;
     frame.contentWindow.postMessage(payload, origin);
     return true;
   };
@@ -186,7 +186,7 @@ export default function PluginFrame(props: {
   onMount(() => {
     const onMessage = (event: MessageEvent) => {
       const origin = targetOrigin();
-      if (!origin || !frame?.contentWindow || event.source !== frame.contentWindow || event.origin !== origin) return;
+      if (!origin || origin === "null" || !frame?.contentWindow || event.source !== frame.contentWindow || event.origin !== origin) return;
       const msg = event.data;
       if (!msg || typeof msg !== "object") return;
 

@@ -40,7 +40,7 @@ export default function MessagingMcpCard(props: {
 
   const syncContextAndTheme = () => {
     const origin = targetOrigin();
-    if (!origin || !frame?.contentWindow) return;
+    if (!origin || origin === "null" || !frame?.contentWindow) return;
     const theme = readTheme();
     frame.contentWindow.postMessage(
       { type: "danil:context", mode: "proxy", workspaceId: props.workspaceId ?? null, theme: theme.mode },
@@ -75,7 +75,7 @@ export default function MessagingMcpCard(props: {
     const pending = new AbortController();
     const onMessage = (event: MessageEvent) => {
       const origin = targetOrigin();
-      if (!origin || !frame?.contentWindow || event.source !== frame.contentWindow || event.origin !== origin) return;
+      if (!origin || origin === "null" || !frame?.contentWindow || event.source !== frame.contentWindow || event.origin !== origin) return;
       const msg = event.data;
       if (!msg || typeof msg !== "object") return;
 
@@ -105,7 +105,7 @@ export default function MessagingMcpCard(props: {
       }
 
       const nextHeight =
-        msg.type === "terminus:visual-height"
+        msg.type === "danil:visual-height" || msg.type === "terminus:visual-height"
           ? msg.height
           : msg.method === "ui/notifications/size-changed"
             ? msg.params?.height
