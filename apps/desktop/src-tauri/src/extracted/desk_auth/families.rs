@@ -48,6 +48,9 @@ struct Metadata {
     )]
     empty_reason: Option<String>,
     contexts: Vec<Context>,
+    /// `identity` la dio por muerta: sin secreto en el llavero, se queda en el riel hasta que la persona vuelva a entrar o la cierre.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    expired: bool,
 }
 #[derive(Default, Serialize, Deserialize)]
 struct Index {
@@ -369,8 +372,15 @@ impl<V: FamilyVault> Families<V> {
                 empty_reason: None,
                 contexts,
                 available_contexts: reply.body["available_contexts"].as_u64(),
+                expired: false,
             },
             desk,
+        });
+        // Volver a entrar como la misma persona reemplaza su familia vencida.
+        let newest = set.families.last().expect("just pushed").metadata.clone();
+        set.families.retain(|f| {
+            !f.metadata.expired
+                || !(same_person(&f.metadata, &newest) || same_email(&f.metadata, &newest))
         });
         if !add || set.default_family.is_none() {
             set.default_family = Some(id);
@@ -406,6 +416,7 @@ impl<V: FamilyVault> Families<V> {
             let id = metadata.family.clone();
             let state = desk.status();
             if state["state"] == "disconnected" {
+                supported.push(id.clone());
                 lost.push((id, desk));
                 continue;
             }
@@ -519,19 +530,11 @@ impl<V: FamilyVault> Families<V> {
             }
         }
         let mut set = lock(&self.set);
-        if !lost.is_empty() {
-            if set
-                .legacy_family
-                .as_ref()
-                .is_some_and(|legacy| lost.iter().any(|(id, _)| id == legacy))
-            {
-                set.legacy_family = None;
-            }
-            set.families.retain(|f| {
-                !lost
-                    .iter()
-                    .any(|(id, desk)| &f.metadata.family == id && Arc::ptr_eq(&f.desk, desk))
-            });
+        let mut expired = false;
+        for (id, desk) in &lost {
+            expired |= Self::expire(&mut set, id, desk);
+        }
+        if expired {
             self.persist(&set);
         }
         drop(set);
@@ -551,7 +554,11 @@ impl<V: FamilyVault> Families<V> {
             }
         }
         self.persist(&set);
-        if !set.families.is_empty() && supported.len() == set.families.len() {
+        // Sin ninguna familia viva no hay riel: la ventana vuelve al login.
+        if value["state"] != "disconnected"
+            && !set.families.is_empty()
+            && supported.len() == set.families.len()
+        {
             value["sessions"] = json!(set
                 .families
                 .iter()
@@ -559,6 +566,10 @@ impl<V: FamilyVault> Families<V> {
                     let mut value = json!({"family":f.metadata.family,"email":f.metadata.email,"contexts":f.metadata.contexts});
                     if let Some(reason) = &f.metadata.empty_reason { value["empty_reason"] = json!(reason); }
                     if let Some(count) = f.metadata.available_contexts { value["available_contexts"] = json!(count); }
+                    if f.metadata.expired {
+                        value["expired"] = json!(true);
+                        value["sub"] = json!(f.metadata.sub);
+                    }
                     value
                 })
                 .collect::<Vec<_>>());
@@ -638,22 +649,32 @@ impl<V: FamilyVault> Families<V> {
         let family = set
             .families
             .iter()
-            .find(|f| Arc::ptr_eq(&f.desk, desk))
+            .find(|f| Arc::ptr_eq(&f.desk, desk) && !f.metadata.expired)
             .map(|f| f.metadata.family.clone());
         let Some(family) = family else {
             return;
         };
-        set.families.retain(|f| f.metadata.family != family);
-        if set.default_family.as_ref() == Some(&family) {
-            set.default_family = None;
-            set.default_context = None;
-        }
-        if set.legacy_family.as_ref() == Some(&family) {
-            set.legacy_family = None;
-        }
+        Self::expire(&mut set, &family, desk);
         self.persist(&set);
         drop(set);
         (self.changed)();
+    }
+    /// La familia sigue en el índice, sin secreto, con sus contextos: el riel la pinta «sin conexión».
+    fn expire(set: &mut Set<V>, family: &str, desk: &Arc<Desk<V>>) -> bool {
+        let Some(f) = set.families.iter_mut().find(|f| {
+            f.metadata.family == family && Arc::ptr_eq(&f.desk, desk) && !f.metadata.expired
+        }) else {
+            return false;
+        };
+        f.metadata.expired = true;
+        if set.default_family.as_deref() == Some(family) {
+            set.default_family = None;
+            set.default_context = None;
+        }
+        if set.legacy_family.as_deref() == Some(family) {
+            set.legacy_family = None;
+        }
+        true
     }
     fn retire_context(&self, desk: &Arc<Desk<V>>, context: &str, reason: Option<&str>) {
         let metadata = {
@@ -740,7 +761,8 @@ impl<V: FamilyVault> Families<V> {
             for newer in (0..set.families.len()).rev() {
                 for old in &set.families[..newer] {
                     let newest = &set.families[newer].metadata;
-                    if !same_person(newest, &old.metadata) {
+                    if newest.expired || old.metadata.expired || !same_person(newest, &old.metadata)
+                    {
                         continue;
                     }
                     for context in &old.metadata.contexts {
@@ -798,19 +820,25 @@ impl<V: FamilyVault> Families<V> {
             let Ok(desk) = self.selected(None, Some(context)) else {
                 return Ok(());
             };
-            let reply = desk.fetch(
+            // Una familia vencida ya no tiene sesión en `identity`: su contexto se quita aquí.
+            match desk.fetch(
                 "POST",
                 &format!("/v1/identity/contexts/{context}/logout"),
                 None,
                 key,
-            )?;
-            if !matches!(reply.status, 200..=299 | 404) {
-                return Err(session::failure(&reply, "request_failed"));
+            ) {
+                Ok(reply) if !matches!(reply.status, 200..=299 | 404) => {
+                    return Err(session::failure(&reply, "request_failed"));
+                }
+                Ok(_) | Err(Fail::NoSession) => {}
+                Err(fail) => return Err(fail),
             }
             let mut set = lock(&self.set);
             for f in &mut set.families {
                 f.metadata.contexts.retain(|c| c.context_id != context);
             }
+            set.families
+                .retain(|f| !(f.metadata.expired && f.metadata.contexts.is_empty()));
             if set.default_context.as_deref() == Some(context) {
                 set.default_context = None;
                 set.default_family = None;
@@ -896,6 +924,13 @@ impl<V: FamilyVault> Families<V> {
         (self.changed)();
         Ok(())
     }
+}
+
+fn same_email(a: &Metadata, b: &Metadata) -> bool {
+    a.email
+        .as_deref()
+        .zip(b.email.as_deref())
+        .is_some_and(|(a, b)| !a.is_empty() && a.eq_ignore_ascii_case(b))
 }
 
 fn same_person(a: &Metadata, b: &Metadata) -> bool {

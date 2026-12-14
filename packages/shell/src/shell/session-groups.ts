@@ -20,7 +20,7 @@ import type { EmptyReason } from "./session-empty.ts";
 import { coalesceSessionReturn as createSessionReturn, onWindowReturn } from "./session-return.ts";
 import { sessionSeedInputs, sessionSyncKey } from "./session-seeding.ts";
 import { createAddedSync } from "./workspace-added-sync.ts";
-import { createKnownGroups, forgetKnown, isOfflineContext, KNOWN_GROUPS_KEY, keptTiles, offlineGroups, recoverOffline, rememberGroups } from "./rail-known-groups.ts";
+import { createKnownGroups, forgetKnown, isOfflineContext, KNOWN_GROUPS_KEY, keptFields, offlineGroups, recoverOffline, rememberGroups } from "./rail-known-groups.ts";
 import { addRoute } from "./workspace-add-route.ts";
 import { ADDED_KEY, deferredSessionContext, prefsAddedStore, sessionAddedTransport } from "./workspace-added-transport.ts";
 import { activeWorkspaceContext, clearWorkspacePersonalPolicy, setWorkspacePersonalPolicy } from "../../../session/src/workspace-context.ts";
@@ -251,7 +251,7 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
       added: added ?? (empty_reason === "session_expired" ? lastAdded.get(g.context_id) ?? null : null),
       person: record?.person ?? null,
       settled: Boolean(empty_reason) || (availableSettled && (available === null || addedSettled)),
-      ...(catalog || !record?.person ? {} : { kept: keptTiles(memory.value(), { person: record.person, org: g.org }) }),
+      ...(catalog ? {} : keptFields(memory.value(), g, record?.person ?? null)),
     };
     }) ?? null;
     return live && !catalog ? [...live, ...offlineGroups(memory.value(), live)] : live;

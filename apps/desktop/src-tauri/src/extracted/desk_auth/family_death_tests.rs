@@ -1,7 +1,21 @@
 use super::*;
 
+/// La familia vencida sigue en el índice, sin secreto y con sus contextos.
+fn assert_expired(vault: &VaultSet, family: &str) {
+    let index: Value = serde_json::from_str(&vault.index().unwrap()).unwrap();
+    let item = index["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["family"] == family)
+        .expect("expired family kept in the index");
+    assert_eq!(item["expired"], true);
+    assert!(!item["contexts"].as_array().unwrap().is_empty());
+    assert!(vault.family(family).load().is_none());
+}
+
 #[test]
-fn expired_family_is_removed_after_forced_refresh_fails_on_a_non_identity_route() {
+fn expired_family_stays_offline_after_forced_refresh_fails_on_a_non_identity_route() {
     for refresh_status in [400, 401, 403] {
         let vault = VaultSet::default();
         catalog(&vault);
@@ -29,7 +43,7 @@ fn expired_family_is_removed_after_forced_refresh_fails_on_a_non_identity_route(
             Fail::NoSession
         );
         assert!(vault.family("family_a").load().is_none());
-        assert!(!vault.index().unwrap().contains("family_a"));
+        assert_expired(&vault, "family_a");
         assert!(vault.family("family_b").load().is_some());
         assert!(families
             .fetch("GET", "/v1/workspaces", None, "key", Some("context_b"))
@@ -127,7 +141,7 @@ fn missing_context_followed_by_unauthorized_sessions_retires_the_family() {
         2
     );
     assert!(vault.family("family_a").load().is_none());
-    assert!(!vault.index().unwrap().contains("family_a"));
+    assert_expired(&vault, "family_a");
     assert!(families
         .fetch("GET", "/v1/workspaces", None, "key", Some("context_b"))
         .is_ok());
@@ -358,7 +372,7 @@ fn expiry_with_successful_refresh_retries_once_and_only_repeated_expiry_retires(
         } else {
             assert_eq!(result.unwrap_err(), Fail::NoSession);
             assert!(vault.family("family_a").load().is_none());
-            assert!(!vault.index().unwrap().contains("family_a"));
+            assert_expired(&vault, "family_a");
         }
         assert!(vault.family("family_b").load().is_some());
     }

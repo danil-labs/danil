@@ -1115,7 +1115,7 @@ fn stored_session() -> MemoryVault {
 
 #[test]
 fn a_revoked_stored_session_announces_once_from_status() {
-    let (base, log) = serve(Arc::new(|_, _| (401, Value::Null)));
+    let (base, log) = serve(Arc::new(|_, _| (401, json!({"code":"invalid_grant"}))));
     let vault = stored_session();
     let (desk, notices) = with_notices(base, vault.clone());
 
@@ -1156,11 +1156,11 @@ fn concurrent_identity_rejections_announce_once() {
         "/v1/identity/desk/refresh" => (200, issued(2, 300)),
         "/v1/identity/me" if r.authorization.as_deref() == Some("Bearer acc_2") => {
             pause_retry();
-            (401, Value::Null)
+            (401, json!({"code":"invalid_session"}))
         }
         "/v1/identity/me" => {
             pause_initial();
-            (401, Value::Null)
+            (401, json!({"code":"invalid_session"}))
         }
         _ => (404, Value::Null),
     }));
