@@ -1,8 +1,11 @@
+import { accountOrgKey } from "../../../session/src/account-add-return.ts";
 import { accountReturn } from "./account-return-state.ts";
-import type { ContextGroup, ContextInvoke } from "./session-context-types.ts";
+import type { ContextGroup, ContextInvoke, SessionFamily } from "./session-context-types.ts";
 
-export async function addSessionAccount(rpc: ContextInvoke, refresh: () => Promise<void>, groups: () => ContextGroup[] | null) {
-  const attempt = accountReturn.begin((groups() ?? []).map((g) => g.context_id));
+export async function addSessionAccount(rpc: ContextInvoke, refresh: () => Promise<void>, groups: () => ContextGroup[] | null, families: () => readonly SessionFamily[] = () => []) {
+  const current = groups() ?? [];
+  const had = new Set(families().map((f) => f.family));
+  const attempt = accountReturn.begin(current.map((g) => g.context_id), current.map(accountOrgKey));
   try {
     let result: { error?: string | null };
     try { result = await rpc("danil_sign_in", { mode: "add" }); }
@@ -13,7 +16,7 @@ export async function addSessionAccount(rpc: ContextInvoke, refresh: () => Promi
     }
     await refresh();
     if (result?.error) throw { detail: result.error };
-    accountReturn.returned(attempt);
+    accountReturn.returned(attempt, families().filter((f) => !had.has(f.family)).map((f) => f.email));
   } catch (cause) {
     accountReturn.failed(attempt, cause);
     throw cause;

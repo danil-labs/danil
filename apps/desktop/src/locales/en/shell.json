@@ -464,6 +464,8 @@
   "shell.workspaces.add_failed_title": "Couldn’t add the account",
   "shell.workspaces.add_failed_body": "Check your connection and try again.",
   "shell.workspaces.add_retry": "Try again",
+  "shell.workspaces.already_connected_title": "That account was already connected",
+  "shell.workspaces.already_connected_body": "To add workspaces from another account, sign in with a different email.",
   "shell.workspaces.added_toast_title": "You added {orgs}",
   "shell.workspaces.added_toast_body": {
     "one": "{n} new workspace in the sidebar.",
