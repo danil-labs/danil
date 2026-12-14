@@ -39,12 +39,12 @@ test("sin conexión todo es null, y reautorizar se distingue", async () => {
 
 test("autorizar manda return_to solo si lo hay; sin él credentials usa su página", async () => {
   const seen: Seen[] = [];
-  const web = await githubAuthorize(source(200, { url: "https://github.com/login/oauth/authorize?x=1", expires_at: "2026-10-23T01:00:00Z" }, seen), "https://app.danil.ai/terminus/");
+  const web = await githubAuthorize(source(200, { url: "https://github.com/login/oauth/authorize?x=1", expires_at: "2026-10-23T01:00:00Z" }, seen), "https://app.danil.ai/");
   assert.deepEqual(web, { kind: "ok", value: { url: "https://github.com/login/oauth/authorize?x=1", expires_at: "2026-10-23T01:00:00Z", opened: false } });
   assert.equal(seen[0]?.url, "https://edge.example/v1/credentials/github/authorize");
   assert.equal(seen[0]?.method, "POST");
   assert.equal(seen[0]?.headers?.["content-type"], "application/json");
-  assert.deepEqual(JSON.parse(seen[0]?.body ?? "null"), { return_to: "https://app.danil.ai/terminus/" });
+  assert.deepEqual(JSON.parse(seen[0]?.body ?? "null"), { return_to: "https://app.danil.ai/" });
   await githubAuthorize(source(200, { url: "https://github.com/x" }, seen));
   assert.deepEqual(JSON.parse(seen[1]?.body ?? "null"), {});
   const bad = await githubAuthorize(source(400, { type: "about:blank", status: 400, code: "invalid_return_to" }), "https://evil.example/");

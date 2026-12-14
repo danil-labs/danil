@@ -10,7 +10,7 @@
  * Los casos se montan con git de verdad sobre carpetas temporales, porque lo que
  * hay que comprobar es justo lo que una comprobación de rutas no ve: que la
  * metadata que se encuentra **conteste** sobre el árbol que se le pone delante.
- * Por eso el caso de Terminus planta un byte nulo y exige que el guarda lo cace:
+ * Por eso el caso de Danil planta un byte nulo y exige que el guarda lo cace:
  * localizar el `GIT_DIR` no sirve de nada si el diff sale del repositorio de al
  * lado.
  */
@@ -78,8 +78,8 @@ function temporal(nombre) {
   return mkdtempSync(join(tmpdir(), `harness-${nombre}-`));
 }
 
-/** Monta la disposición de una copia de trabajo de Terminus y devuelve las dos puntas. */
-function comoTerminus({ proyecto }) {
+/** Monta la disposición de una copia de trabajo de Danil y devuelve las dos puntas. */
+function comoDanil({ proyecto }) {
   const ws = temporal("ws");
   const sesion = "q8jj2zzg";
   const sessions = proyecto
@@ -100,7 +100,7 @@ test("un clon normal usa su propio git, sin variables de más", () => {
 });
 
 test("una tarea sin proyecto guarda su control bajo `_`, y también se encuentra", () => {
-  const { trabajo, control } = comoTerminus({ proyecto: null });
+  const { trabajo, control } = comoDanil({ proyecto: null });
   conGit(arbol(trabajo), control);
   assert.equal(locateGit(trabajo).entorno.GIT_DIR, control);
 });

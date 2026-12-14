@@ -11,7 +11,7 @@ El agente escribe HTML UTF-8 autocontenido en `exchange/visuals/` de su tarea
 y publica una línea fuera de código, citas y listas:
 
 ```text
-::terminus-visual{file="chart-unique.html" title="Turnos por día"}
+::danil-visual{file="chart-unique.html" title="Turnos por día"}
 ```
 
 `file` es un basename ASCII de hasta 128 bytes terminado en `.html`. No acepta

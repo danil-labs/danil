@@ -43,11 +43,11 @@ REQUIRED = {"git", "python", "uv", "ripgrep", "agent-browser"}
 IMPORTS = ["openpyxl", "docx", "pptx", "pypdf", "pdfplumber", "PIL", "reportlab"]
 PLATFORMS = {"x86_64-unknown-linux-gnu": "x86_64-manylinux_2_28", "aarch64-apple-darwin": "aarch64-apple-darwin",
              "x86_64-pc-windows-msvc": "x86_64-pc-windows-msvc"}
-# NSIS installs per user in %LOCALAPPDATA%\Terminus; the guard assumes a long profile name.
-WINDOWS_PREFIX = "C:\\Users\\" + "u" * 32 + "\\AppData\\Local\\Terminus\\work-tools\\x86_64-pc-windows-msvc\\" + "0" * 12 + "\\"
+# NSIS installs per user in %LOCALAPPDATA%\Danil; the guard assumes a long profile name.
+WINDOWS_PREFIX = "C:\\Users\\" + "u" * 35 + "\\AppData\\Local\\Danil\\work-tools\\x86_64-pc-windows-msvc\\" + "0" * 12 + "\\"
 WINDOWS_MAX_PATH = 259
 EXTERNALLY_MANAGED = """[externally-managed]
-Error=This Python is part of Terminus and is read-only.
+Error=This Python is part of Danil and is read-only.
  Install extra packages in a virtual environment (uv venv) or with uv tool.
 """
 
@@ -190,7 +190,7 @@ def obtain(item, destination, caches, download, budget):
                 with source.open("rb") as inp:
                     shutil.copyfileobj(inp, out)
             else:
-                request = urllib.request.Request(item["url"], headers={"User-Agent": "Terminus-work-tools/1"})
+                request = urllib.request.Request(item["url"], headers={"User-Agent": "Danil-work-tools/1"})
                 with urllib.request.urlopen(request, timeout=60) as inp:
                     if not inp.url.startswith("https://"):
                         raise ValueError("Refusing insecure download redirect")
@@ -339,7 +339,7 @@ def install_documents(tree, pins, store, source, target, compiler):
     env = dict(os.environ)
     if target == "aarch64-apple-darwin":
         env["MACOSX_DEPLOYMENT_TARGET"] = "11.0"
-    with tempfile.TemporaryDirectory(prefix="terminus-uv-cache-") as cache:
+    with tempfile.TemporaryDirectory(prefix="danil-uv-cache-") as cache:
         subprocess.run([str(host_uv), "pip", "install", "--offline", "--no-index", "--only-binary", ":all:",
                         "--require-hashes", "--no-deps", "--quiet", "--link-mode", "copy", "--no-config", "--cache-dir", cache,
                         "--target", str(site), "--python-platform", PLATFORMS[target],

@@ -33,21 +33,21 @@ const RAMPA = [0.3, 0.35, 0.5, 0.6, 0.7, 0.85, 1, 0.95, 0.9, 1];
 type Seed = { session: string; title: string; project: string; state: MachineTaskUsage["state"]; gb: number; processes: number; top: [string, number, number?][]; ended?: number; archived?: boolean; browsers?: string[] };
 
 const ALBERTO: Seed[] = [
-  { session: "s-machines", title: "Diseño de la tarjeta de máquinas", project: "Terminus", state: "running", gb: 2.4, processes: 23,
+  { session: "s-machines", title: "Diseño de la tarjeta de máquinas", project: "Danil", state: "running", gb: 2.4, processes: 23,
     top: [["chrome", 0.5], ["chrome", 0.3], ["chrome", 0.25], ["chrome", 0.15], ["node · mount-frontend", 0.6]], browsers: ["s-machines"] },
   { session: "s-support", title: "Acceso de soporte para clientes", project: "danil-workspace", state: "running", gb: 1.6, processes: 17,
     top: [["chrome", 0.32], ["chrome", 0.3], ["node · expo start", 0.55], ["claude", 0.24]] },
-  { session: "s-emails", title: "Correos en Configuración", project: "Terminus", state: "running", gb: 1.1, processes: 9,
+  { session: "s-emails", title: "Correos en Configuración", project: "Danil", state: "running", gb: 1.1, processes: 9,
     top: [["biome lint", 0.44], ["node · verify", 0.3], ["claude", 0.21]] },
-  { session: "s-search", title: "Búsqueda global ⌘K", project: "Terminus", state: "idle", gb: 0.4, processes: 3,
+  { session: "s-search", title: "Búsqueda global ⌘K", project: "Danil", state: "idle", gb: 0.4, processes: 3,
     top: [["claude", 0.25], ["node", 0.11]] },
 ];
 
 const LEFT: Seed[] = [
-  { session: "s-inbox", title: "Revisión del rediseño del Inbox", project: "Terminus", state: "finished", gb: 0.9, processes: 14,
+  { session: "s-inbox", title: "Revisión del rediseño del Inbox", project: "Danil", state: "finished", gb: 0.9, processes: 14,
     top: [["chrome · agent-browser «gs261030»", 0.3], ["chrome · agent-browser «gs261030»", 0.25], ["chrome · agent-browser «gs261030»", 0.2], ["chrome · agent-browser «gs261030»", 0.1], ["chrome · agent-browser «gs261030»", 0.05]],
     ended: 2 * 60, browsers: ["gs261030"] },
-  { session: "s-ports", title: "Arreglo de la vista de puertos", project: "Terminus", state: "finished", gb: 0.35, processes: 2,
+  { session: "s-ports", title: "Arreglo de la vista de puertos", project: "Danil", state: "finished", gb: 0.35, processes: 2,
     top: [["node · fake-computers :8787", 0.35]], ended: 5 * 60, archived: true },
 ];
 
@@ -96,7 +96,7 @@ export function resources(mode: Mode, now = Date.now()): Record<string, MachineR
       engine: { rss_bytes: 0.6 * GB, threads: 31, version: "0.2.74", build: "5be01d2a90" },
       attribution: "best_effort",
       tasks: [
-        task({ session: "s-local-a", title: "Notas de la versión 0.2.89", project: "Terminus", state: "running", gb: 2.2, processes: 8, top: [["node · vite", 1.1], ["claude", 0.3]] }, 1, now),
+        task({ session: "s-local-a", title: "Notas de la versión 0.2.89", project: "Danil", state: "running", gb: 2.2, processes: 8, top: [["node · vite", 1.1], ["claude", 0.3]] }, 1, now),
         task({ session: "s-local-b", title: "Revisión del contrato de soporte", project: "brand", state: "idle", gb: 0.9, processes: 2, top: [["claude", 0.4]] }, 1, now),
       ],
       other: { memory_bytes: 5.7 * GB, processes: 540 },
@@ -133,7 +133,7 @@ export function machines() {
 
 const storage = (now: number) => ({
   tareas: [
-    { session: "s-machines", project: "p-terminus", tarea: "Diseño de la tarjeta de máquinas", proyecto: "Terminus", bytes: 6.2 * GB, recuperable: 4.8 * GB, actividad: now - 20 * MIN,
+    { session: "s-machines", project: "p-danil", tarea: "Diseño de la tarjeta de máquinas", proyecto: "Danil", bytes: 6.2 * GB, recuperable: 4.8 * GB, actividad: now - 20 * MIN,
       bloques: [{ rel: "worktree/target", clase: "recuperable", bytes: 4.1 * GB }, { rel: "worktree/node_modules", clase: "recuperable", bytes: 0.7 * GB }, { rel: "worktree", clase: "fuente", bytes: 1.4 * GB }] },
     { session: "s-support", project: "p-workspace", tarea: "Acceso de soporte para clientes", proyecto: "danil-workspace", bytes: 1.9 * GB, recuperable: 1.1 * GB, actividad: now - 3 * MIN,
       bloques: [{ rel: "worktree/node_modules", clase: "recuperable", bytes: 1.1 * GB }, { rel: "worktree", clase: "fuente", bytes: 0.8 * GB }] },

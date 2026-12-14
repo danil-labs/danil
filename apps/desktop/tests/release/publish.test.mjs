@@ -24,12 +24,11 @@ const loadYaml = (relPath) =>
 const workflow = loadYaml('.github/workflows/publish.yml');
 const promoteWorkflow = loadYaml('.github/workflows/promote-update.yml');
 const tauriConf = JSON.parse(readFileSync(join(repo, 'src-tauri/tauri.conf.json'), 'utf8'));
-const { verifyFile } = await import(pathToFileURL(join(repo, 'npx/lib/minisign.mjs')));
-const { detectLocale, t } = await import(pathToFileURL(join(repo, 'npx/lib/i18n.mjs')));
+const { verifyFile } = await import(pathToFileURL(join(repo, 'scripts/lib/minisign.mjs')));
 const releaseManifest = await import(pathToFileURL(join(repo, 'scripts/release-manifest.mjs')));
 const { LEGACY_NAME } = await import(pathToFileURL(join(monorepo, 'packages/ui/src/lib/legacyCompat.ts')));
 
-const scratch = mkdtempSync(join(tmpdir(), 'terminus-release-test-'));
+const scratch = mkdtempSync(join(tmpdir(), 'danil-release-test-'));
 const pnpm = execFileSync('which', ['pnpm'], { encoding: 'utf8' }).trim();
 const cli = ['--package=@tauri-apps/cli@2.11.4', 'dlx', 'tauri'];
 const step = (wf, job, id) => wf.jobs[job].steps.find((s) => s.id === id).run;
@@ -216,38 +215,10 @@ try {
       publicKeyB64,
       assetPath: join(merged, 'release-assets', name),
     });
-    console.log(`PASS ${platformName} (${manifestFile}): correct asset, valid Tauri signature, accepted by npx`);
+    console.log(`PASS ${platformName} (${manifestFile}): correct asset, valid Tauri signature, verified by minisign`);
   }
 
-  // 7) npx: selección de plataforma y URL por SO (`updater-stable/latest-<target>.json`).
-  const platformSource = readFileSync(join(repo, 'npx/lib/platform.mjs'), 'utf8');
-  const detect = async (platform, arch) => {
-    const { detectPlatform } = await import(
-      `data:text/javascript,${encodeURIComponent(
-        platformSource
-          .replace('const platform = process.platform;', `const platform = '${platform}';`)
-          .replace('const arch = process.arch;', `const arch = '${arch}';`),
-      )}`
-    );
-    return detectPlatform();
-  };
-  const mac = await detect('darwin', 'arm64');
-  assert.equal(mac.key, 'darwin-aarch64');
-  assert.equal(mac.target, 'darwin');
-  assert.equal(mac.installerKind, 'macos');
-  const macIntel = await detect('darwin', 'x64');
-  assert.equal(macIntel.key, null);
-  assert.equal(macIntel.target, null);
-  assert.equal(macIntel.installerKind, 'unknown');
-  const win = await detect('win32', 'x64');
-  assert.equal(win.key, 'windows-x86_64');
-  assert.equal(win.target, 'windows');
-  const linux = await detect('linux', 'x64');
-  assert.equal(linux.key, 'linux-x86_64');
-  assert.equal(linux.target, 'linux');
-  assert.equal(linux.installerKind, 'linux-appimage');
-
-  // Control negativo criptográfico: un byte alterado en el artefacto falla verifyManifest.
+  // 7) Control negativo criptográfico: un byte alterado en el artefacto falla verifyManifest.
   const tamperedPath = join(macOnlyDir, 'release-assets/Danil.app.tar.gz.tampered');
   writeFileSync(tamperedPath, 'Tampered bytes');
   await assert.rejects(
@@ -261,26 +232,7 @@ try {
     }),
     /firma|signature/i,
   );
-
-  const npxBin = readFileSync(join(repo, 'npx/bin.mjs'), 'utf8');
-  assert.match(npxBin, /https:\/\/github\.com\/danil-labs\/danil\/releases\/download\/updater-stable/);
-  assert.match(npxBin, /\$\{UPDATER_STABLE_BASE\}\/latest-\$\{plat\.target\}\.json/);
-  console.log('PASS npx platform selection & per-OS updater-stable manifest URL');
-
-  // El idioma de los mensajes de `npx`: el entorno manda y el inglés es el
-  // valor por defecto.
-  assert.equal(detectLocale({ LC_ALL: 'es_MX.UTF-8', LANG: 'en_US.UTF-8' }), 'es');
-  assert.equal(detectLocale({ LANG: 'es_ES.UTF-8' }), 'es');
-  assert.equal(detectLocale({ LC_ALL: 'en_GB.UTF-8', LANG: 'es_MX.UTF-8' }), 'en');
-  assert.equal(detectLocale({ LC_ALL: 'fr_FR.UTF-8' }), 'en');
-  assert.equal(detectLocale({ LANG: 'C' }), detectLocale({}));
-  const before = { LC_ALL: process.env.LC_ALL };
-  process.env.LC_ALL = 'es_MX.UTF-8';
-  assert.match(t('otherKey', { got: 'a', expected: 'b' }), /otra clave/);
-  process.env.LC_ALL = 'en_US.UTF-8';
-  assert.match(t('otherKey', { got: 'a', expected: 'b' }), /different key/);
-  if (before.LC_ALL === undefined) delete process.env.LC_ALL; else process.env.LC_ALL = before.LC_ALL;
-  console.log('PASS npx language: Spanish or English by system locale, English by default');
+  console.log('PASS cryptographic tamper check: altered artifact rejected by minisign');
 
   // 8) Seguridad en workflows: sin carpeta `dist/`, sin `gh release delete` en publish.yml,
   //    binario principal consistente con `tauri.conf.json` en Windows y macOS,

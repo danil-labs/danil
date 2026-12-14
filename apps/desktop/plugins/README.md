@@ -1,4 +1,4 @@
-# Plugins de Terminus
+# Plugins de Danil
 
 Los plugins aportan capacidades opcionales. La instalación de binarios es
 compartida; su activación pertenece a cada workspace. La lengua seleccionada
@@ -23,4 +23,4 @@ Maayatʼaan (`yua`) viaja embebido en `src/locales/yua/` junto con `es` y `en`,
 listo por defecto en Desk y Web sin instalación aparte.
 
 Los plugins binarios (descarga, hash, instalación y activación) los gestiona el
-motor de Terminus; la ventana ya no monta el panel anterior de Conexiones.
+motor de Danil; la ventana ya no monta el panel anterior de Conexiones.

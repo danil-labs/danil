@@ -63,11 +63,11 @@ test("si no caben todos, el último hueco libre es «+k» y el «+» de nuevo ag
 });
 
 test("el chat con un agente se abre en la carpeta de lo abierto, en la única que lo tiene, o se pregunta", () => {
-  assert.equal(agentFolder(["web", "terminus"], "terminus"), "terminus");
-  assert.equal(agentFolder(["web"], "terminus"), "web");
+  assert.equal(agentFolder(["web", "danil"], "danil"), "danil");
+  assert.equal(agentFolder(["web"], "danil"), "web");
   assert.equal(agentFolder(["web"], null), "web");
-  assert.equal(agentFolder(["web", "terminus"], "otra"), null);
-  assert.equal(agentFolder(["web", "terminus"], null), null);
+  assert.equal(agentFolder(["web", "danil"], "otra"), null);
+  assert.equal(agentFolder(["web", "danil"], null), null);
   assert.equal(agentFolder([], "web"), null);
 });
 

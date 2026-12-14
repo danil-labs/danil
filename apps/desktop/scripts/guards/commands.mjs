@@ -105,9 +105,9 @@ const SIN_INTERFAZ = {
   git_host_pending_setup: "el CLI del motor lo usa para completar la conexión; permanece en el contrato congelado",
   finish_git_host_setup: "el CLI del motor espera la instalación; la ventana actualiza al regresar",
   set_session_pinned: "el gesto de fijar lo implementa la tarea de frontend en paralelo",
-  // Lo pide el conector del motor al recibir `memory.changed` del relay (seldon-host #108).
+  // Lo pide el conector del motor al recibir `memory.changed` del relay (danil-engine #108).
   sync_workspace_memory: "la sincronización de la memoria la programa el conector; ninguna pantalla la pide",
-  // Los pide el conector al recibir `credentials.changed` y `credentials.reseal` del relay (seldon-host #144, #145).
+  // Los pide el conector al recibir `credentials.changed` y `credentials.reseal` del relay (danil-engine #144, #145).
   sync_account_credentials: "la reconciliación de las credenciales la programa el conector; ninguna pantalla la pide",
   reseal_account_credential: "sellar para otra máquina lo pide el relay al conector; ninguna pantalla lo hace",
   github_account_changed: "tirar la caché del token de GitHub lo pide el conector con `credentials.changed`; ninguna pantalla lo hace",
@@ -118,12 +118,12 @@ const SIN_INTERFAZ = {
   // Lo incluido se repara entero con `install_tool {"tool":"bundled-work-tools"}`.
   set_workspace_terminal_theme: "el selector de terminal no se ofrece hoy (docs/visual-system.md); el comando es del motor",
   install_base_tool: "lo usa bootstrap::prepare_runtime; la ventana repara lo incluido con install_tool",
-  remove_tool: "lo incluido con Terminus no se desinstala; queda en el contrato congelado",
+  remove_tool: "lo incluido con Danil no se desinstala; queda en el contrato congelado",
   remove_google_drive: "quitar el binario de Drive es de Configuración; el onboarding solo desconecta",
-  // Del contrato de seldon-host dev; la ventana los llama en terminus#243.
-  google_drive_desktop_status: "lo llama el alta de Drive con la app oficial (terminus#243)",
-  install_google_drive_desktop: "lo llama el alta de Drive con la app oficial (terminus#243)",
-  open_google_drive_desktop: "lo llama el alta de Drive con la app oficial (terminus#243)",
+  // Del contrato de danil-engine dev; la ventana los llama en danil#243.
+  google_drive_desktop_status: "lo llama el alta de Drive con la app oficial (danil#243)",
+  install_google_drive_desktop: "lo llama el alta de Drive con la app oficial (danil#243)",
+  open_google_drive_desktop: "lo llama el alta de Drive con la app oficial (danil#243)",
   list_local_models: "modelos locales retirados: el motor lo conserva en el contrato y contesta chat.failure.local_models_removed",
   local_runtime: "modelos locales retirados: el motor lo conserva en el contrato y contesta chat.failure.local_models_removed",
   install_local_runtime: "modelos locales retirados: el motor lo conserva en el contrato y contesta chat.failure.local_models_removed",
@@ -142,8 +142,8 @@ const SIN_INTERFAZ = {
   ].map(command => [command, "draw.io y Typst se retiraron de la ventana y del teléfono; el comando queda en el contrato congelado del motor"])),
   danil_client_token: "lo pide proxy::account_relay_token desde el Rust de la ventana: la credencial de máquina no sale del motor",
   import_chat_background_data: "lo usaba «Usar este workspace aquí», ya borrado; el fondo llegará desde la cuenta de Danil en la fase 2 (docs/account-workspace.md)",
-  remove_provider: "sin forma confiable de saber qué instaló Terminus, se quitó el botón",
-  remove_gh: "sin forma confiable de saber qué instaló Terminus, se quitó el botón",
+  remove_provider: "sin forma confiable de saber qué instaló Danil, se quitó el botón",
+  remove_gh: "sin forma confiable de saber qué instaló Danil, se quitó el botón",
   // Sin pantalla hasta el metabuscador del workspace: una archivada no se
   // desarchiva ni tiene historial por carpeta.
   list_archived: "el índice de archivadas por carpeta espera al metabuscador del workspace",

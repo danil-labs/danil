@@ -22,7 +22,7 @@ export const PHONE_ICONS = [
   { src: "icons/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
 ];
 
-/** El manifest del teléfono para la base de la web (`/terminus/` por omisión). */
+/** El manifest del teléfono para la base de la web (`/` en producción). */
 export function phoneManifest(base) {
   const phone = `${base}${PHONE_DIR}/`;
   return {

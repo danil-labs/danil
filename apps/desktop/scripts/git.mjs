@@ -81,7 +81,7 @@ function arbolDeGit(arbol, entorno) {
 }
 
 /**
- * La carpeta de control que le tocaría a un checkout de Terminus, si este árbol
+ * La carpeta de control que le tocaría a un checkout de Danil, si este árbol
  * lo es. Es la vuelta de `development.rs::gitdir_dir` sobre las dos formas que
  * arma `workspace/sessions.rs`:
  *
@@ -163,7 +163,7 @@ export function locateGit(arbol = ROOT) {
       : "  · este árbol — no hay `.git` ni `GIT_DIR` en el entorno",
     control
       ? `  · ${control} — existe, pero git no la reconoce como el git de este árbol`
-      : "  · la carpeta de control de Terminus — este árbol no es una copia de trabajo suya",
+      : "  · la carpeta de control de Danil — este árbol no es una copia de trabajo suya",
   ];
   return { ok: false, motivo: `Buscada en dos sitios:\n${buscado.join("\n")}` };
 }

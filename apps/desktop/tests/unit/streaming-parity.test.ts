@@ -24,7 +24,7 @@ const FIXTURES: Record<string, string> = {
   listaMixta: "- a\n- b\n\n* c\n\n+ d\n\n10) diez\n\nTexto\n- no es lista al empezar",
   citas: "> uno\n\n> dos\n>\n> tres\n\nFuera\n\n> otra",
   sangrado: "Texto\n\n  sigue\n\n\tcon tab\n\nnuevo",
-  visual: 'Mira:\n\n::terminus-visual{file="chart-a.html" title="Uno"}\n\nY `::terminus-visual{file="x.html"}` en línea.\n\n::terminus-visual{file="b.html"}',
+  visual: 'Mira:\n\n::danil-visual{file="chart-a.html" title="Uno"}\n\nY `::danil-visual{file="x.html"}` en línea.\n\n::danil-visual{file="b.html"}',
   nextSteps: "Hecho.\n\n<NEXT_STEPS>\nElige:\n- [ ] Uno\n- [ ] Dos\n</NEXT_STEPS>\n",
   nextStepsAbierto: "Hecho.\n<NEXT_STEPS>\n- [ ] Un",
   nextStepsEnCodigo: "```\n<NEXT_STEPS>\n- [ ] no\n```\n\nY <NEXT_ST",
@@ -105,7 +105,7 @@ test("las partes de visuales y respuestas rápidas no cambian con el atajo", () 
         const partes = splitChatVisuals(p, streaming).flatMap<unknown>((parte) =>
           parte.kind === "visual" ? [parte] : splitNextSteps(parte.markdown, streaming),
         );
-        const sinEtiqueta = !p.includes("<NEXT_STEPS>") && !p.includes("::terminus-visual");
+        const sinEtiqueta = !p.includes("<NEXT_STEPS>") && !p.includes("::danil-visual");
         if (sinEtiqueta && !(streaming && /(^|\n)\s*<N?E?X?T?_?S?T?E?P?S?$/.test(p)))
           assert.deepEqual(partes, [{ kind: "markdown", id: "markdown:0", markdown: p }]);
       }
@@ -117,7 +117,7 @@ test("las partes de visuales y respuestas rápidas no cambian con el atajo", () 
 
 test("el límite de visuales incluye la última directiva durante el streaming", () => {
   const directives = Array.from({ length: MAX_CHAT_VISUALS + 1 }, (_, i) =>
-    `::terminus-visual{file="chart-${i}.html"}`);
+    `::danil-visual{file="chart-${i}.html"}`);
   const atLimit = splitChatVisuals(directives.slice(0, MAX_CHAT_VISUALS).join("\n\n"), true);
   assert.equal(atLimit.filter((part) => part.kind === "visual").length, MAX_CHAT_VISUALS);
   const overLimit = splitChatVisuals(directives.join("\n\n"), true);

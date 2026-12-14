@@ -796,7 +796,7 @@ function slots(total) {
 
 /** Dos cadenas juntas saturan memoria y disco; el candado de un proceso muerto se limpia. */
 async function takeLock() {
-  const dir = join(tmpdir(), "terminus-verify.lock");
+  const dir = join(tmpdir(), "danil-verify.lock");
   const owner = join(dir, "pid");
   for (let warned = false; ; await sleep(2000)) {
     try {

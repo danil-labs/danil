@@ -31,7 +31,7 @@ Object.assign(globalThis, {
 const task = (id: string, extra: Partial<SidebarTask> = {}): SidebarTask => ({
   id,
   esperando: false,
-  folder: "terminus",
+  folder: "danil",
   agent: null,
   ...extra,
 });
@@ -42,17 +42,17 @@ const view = (extra: Partial<SidebarView>): SidebarView => ({ ...DEFAULT_SIDEBAR
 
 test("folders and agent filter before grouping", () => {
   const tasks = [
-    task("a", { folder: "terminus", agent: "ada" }),
+    task("a", { folder: "danil", agent: "ada" }),
     task("b", { folder: "web", agent: "ada" }),
-    task("c", { folder: "terminus", agent: "bob" }),
+    task("c", { folder: "danil", agent: "bob" }),
     task("d", { folder: null }),
   ];
   const all = (v: SidebarView) => applySidebarView(tasks, v, idle).flatMap((g) => ids(g.tasks));
-  assert.deepEqual(all(view({ folders: ["terminus"] })), ["a", "c"]);
+  assert.deepEqual(all(view({ folders: ["danil"] })), ["a", "c"]);
   assert.deepEqual(all(view({ folders: [""] })), ["d"]);
   assert.deepEqual(all(view({ folders: ["", "web"] })), ["b", "d"]);
   assert.deepEqual(all(view({ agent: "ada" })), ["a", "b"]);
-  assert.deepEqual(all(view({ folders: ["web", "terminus"], agent: "bob" })), ["c"]);
+  assert.deepEqual(all(view({ folders: ["web", "danil"], agent: "bob" })), ["c"]);
   assert.deepEqual(
     applySidebarView(tasks, view({ folders: ["x"] }), { ...idle, folderOf: (x) => (x.id === "d" ? "x" : null) })
       .flatMap((g) => ids(g.tasks)),
@@ -64,7 +64,7 @@ test("the view survives a restart and bad data falls back to the default", () =>
   store.clear();
   const key = sidebarViewKey("w");
   assert.deepEqual(loadSidebarView(key), DEFAULT_SIDEBAR_VIEW);
-  const chosen = view({ folders: ["terminus"], agent: "ada", group: "status" });
+  const chosen = view({ folders: ["danil"], agent: "ada", group: "status" });
   saveSidebarView(key, chosen);
   assert.deepEqual(loadSidebarView(key), chosen);
   store.set("harness.layout.sidebar.view.w", "{broken");
@@ -108,12 +108,12 @@ test("each workspace keeps its own view; the old global one is ignored", () => {
 });
 
 test("the scope line says what is shown, in the app language", () => {
-  const name = (id: string) => ({ f1: "terminus", f2: "web" })[id] ?? id;
+  const name = (id: string) => ({ f1: "danil", f2: "web" })[id] ?? id;
   elegirLengua("es");
   assert.equal(scopeLabel(DEFAULT_SIDEBAR_VIEW, name), "Todas las carpetas · por carpeta");
   assert.equal(scopeLabel(view({ group: "none" }), name), "Todas las carpetas");
-  assert.equal(scopeLabel(view({ folders: ["f1"], group: "status" }), name), "terminus · por estado del código");
-  assert.equal(scopeLabel(view({ folders: ["f1", "f2"], agent: "ada", group: "none" }), name), "terminus, web · ada");
+  assert.equal(scopeLabel(view({ folders: ["f1"], group: "status" }), name), "danil · por estado del código");
+  assert.equal(scopeLabel(view({ folders: ["f1", "f2"], agent: "ada", group: "none" }), name), "danil, web · ada");
   assert.equal(scopeLabel(view({ folders: [""], group: "folder" }), name), "Chat · por carpeta");
   assert.equal(groupLabel({ kind: "folder", key: "", tasks: [] }, name), "Chat");
   assert.equal(groupLabel({ kind: "agent", key: "qa", tasks: [] }, name, undefined, (a) => (a === "qa" ? "QA Bot" : a)), "QA Bot");

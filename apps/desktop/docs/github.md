@@ -57,8 +57,8 @@ agentes» está plegado y permite descargar una versión compatible si un agente
 la necesita. Los errores de descarga siguen visibles al plegarlo y una versión
 incompatible muestra «Requiere atención». El motor descarga el artefacto
 oficial y comprueba su SHA-256; no depende de Homebrew ni winget. El agente
-puede solicitarlo con `terminus github install` y consultar su disponibilidad
-con `terminus github status`.
+puede solicitarlo con `danil github install` y consultar su disponibilidad
+con `danil github status`.
 
 El `gh` gestionado consulta un intermediario local del motor. Recibe un permiso
 de sesión del workspace y no la credencial externa de GitHub. El motor limita

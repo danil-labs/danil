@@ -344,7 +344,7 @@ test("carry: a bare task id never travels to another machine, work_export wakes 
   assert.deepEqual(woken, ["cmp_vm"], "an awake machine is not started again");
 });
 
-test("without a Terminus license a machine keeps its slice with a named state, asks nothing more, and «Reintentar» reopens it", async () => {
+test("without a Danil license a machine keeps its slice with a named state, asks nothing more, and «Reintentar» reopens it", async () => {
   const { fleet, link, changes } = setup({ cmp_vm: { answers: { list_live_sessions: [row("t1")] } } }, [VM]);
   const envelope = { machine: "cmp_vm", workspace: "w", command: "list_live_sessions", args: { project: "p1" } };
   await fleet.read(envelope);
@@ -475,7 +475,7 @@ test("the git of the tasks of a folder: each machine gets only its own priority 
 });
 
 test("a task of another machine can be mentioned: listed with its panel id and sent where it does not live as elsewhere", async () => {
-  const candidate = (id: string, title: string) => ({ target: { kind: "task", projectId: "p1", sessionId: id }, title, projectName: "Terminus", alias: "", branch: "feat/x", available: true, archived: false, updatedAt: 1 });
+  const candidate = (id: string, title: string) => ({ target: { kind: "task", projectId: "p1", sessionId: id }, title, projectName: "Danil", alias: "", branch: "feat/x", available: true, archived: false, updatedAt: 1 });
   const { fleet, link } = setup({ cmp_vm: { answers: { list_task_mentions: [candidate("t1", "En la VM")] } } }, [VM]);
   const vm = await fleet.read({ machine: "cmp_vm", workspace: "w", command: "list_task_mentions", args: {} });
   const merged = fleet.merge("list_task_mentions", [local([candidate("t1", "Aquí")]), vm], "w") as { target: { sessionId: string }; machine?: string }[];

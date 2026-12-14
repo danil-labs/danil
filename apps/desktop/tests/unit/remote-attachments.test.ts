@@ -31,7 +31,7 @@ function motores(mac: Record<string, { data_url?: string | null; pdf?: string | 
     },
     async prepare(rutas) {
       llamadas.push(`vm:prepare_attachments ${rutas.join(",")}`);
-      return rutas.map((r) => `/home/alberto/.terminus/attachments/x/${r.split("/").pop()}`);
+      return rutas.map((r) => `/home/alberto/.danil/attachments/x/${r.split("/").pop()}`);
     },
   };
   return { c, vm, llamadas };
@@ -52,9 +52,9 @@ test("un archivo que no es imagen ni PDF, o que ya no está, no sale", async () 
 
 test("una imagen pegada que ya está en la VM no viaja otra vez; las de la Mac sí, y el orden se conserva", async () => {
   const { c, llamadas } = motores({ "/Users/alberto/b.png": { data_url: "data:image/png;base64,BBBB" } });
-  const enLaVm = "/home/alberto/.terminus/attachments/y/pegada.png";
+  const enLaVm = "/home/alberto/.danil/attachments/y/pegada.png";
   const rutas = await attachmentsOn([enLaVm, "/Users/alberto/b.png"], (ruta) => ruta === enLaVm, c);
-  assert.deepEqual(rutas, [enLaVm, "/home/alberto/.terminus/attachments/x/adjunto-0-b.png"]);
+  assert.deepEqual(rutas, [enLaVm, "/home/alberto/.danil/attachments/x/adjunto-0-b.png"]);
   assert.equal(llamadas.some((l) => l.includes(enLaVm)), false);
   assert.deepEqual(await attachmentsOn([enLaVm], () => true, c), [enLaVm]);
   assert.equal(llamadas.length, 3);
@@ -78,7 +78,7 @@ test("un texto que pasa del tope, uno sin extensión de texto, o sin la extensi�
 
 // Merged from remote-path.test.ts
 {
-/** Rutas de otra máquina: `/home/<usuario>` se ve como `~` (danil-labs/terminus-workspace#11). */
+/** Rutas de otra máquina: `/home/<usuario>` se ve como `~`. */
 
 test("labels the path with its machine", () => {
   assert.equal(remotePathLabel("/home/alberto/Documents/Danil", "Nube IA"), "Nube IA · ~/Documents/Danil");

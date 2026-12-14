@@ -151,7 +151,7 @@ test("an unknown state or absent connection never makes a machine connectable or
   assert.equal(machineToComputer({ ...machine, state: 'future' }).wakeable, false);
 });
 
-// Ejemplos de los contratos mvp-v1 (terminus-workspace#35); sin el directorio, la prueba se omite.
+// Ejemplos de los contratos mvp-v1; sin el directorio, la prueba se omite.
 const EXAMPLES = process.env.MVP_CONTRACTS ?? "/home/alejandro/danil/mvp/contracts/mvp-v1/examples/machines";
 const example = (name: string) => JSON.parse(readFileSync(`${EXAMPLES}/${name}`, "utf8"));
 const withExamples = existsSync(EXAMPLES) ? test : test.skip;

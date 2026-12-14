@@ -16,7 +16,7 @@ export function backend(options) {
         text: `Respuesta ${i} de ${id}. ${lorem(turnBytes * (1 + (i * 13) % 5) / 3, i)}\n\n- uno\n- dos ${i % 3 === 0 ? `\n\n\`\`\`ts\nconst a${i} = ${i};\n\`\`\`` : ""}` };
   const withVisual = (id, i) => {
     const row = turn(id, i);
-    if (visuals && row.role === "agent" && i % visuals === 1) row.text += `\n\n::terminus-visual{file="v${i}.html" title="Visual ${i}"}\n`;
+    if (visuals && row.role === "agent" && i % visuals === 1) row.text += `\n\n::danil-visual{file="v${i}.html" title="Visual ${i}"}\n`;
     return row;
   };
   for (const id of taskIds) store.set(id, Array.from({ length: count }, (_, i) => withVisual(id, i)));

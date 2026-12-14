@@ -31,7 +31,7 @@ ignoran en R1–R5, R8 y R10 (no en R6 ni R9).
 
 Una carga de la web pide cada ruta del borde **una vez por carga de página, sin importar el contexto**
 (danil-workspace `docs/plans/2026-12-05-front-estado-y-arranque.md`). Sirve el `apps/desktop/dist-web` que haya
-(con la base con que se compiló: `/` o `/terminus/`; sin build, compila con base `/`) con el borde simulado de
+(con la base con que se compiló: `/` por omisión en producción; sin build, compila con base `/`) con el borde simulado de
 `scripts/verify-parity/edge-fixtures.mjs`: una persona con **tres organizaciones** (personal, Danil y Acme, tres
 contextos `X-Danil-Session`), la activa es Danil (la última activa, `default_context` del conjunto) y hay máquinas
 en las tres. Por la ADR de danil-workspace `2026-12-06-una-organizacion-activa-un-contexto`, la carga son las

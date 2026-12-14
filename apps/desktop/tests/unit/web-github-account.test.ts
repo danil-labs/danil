@@ -29,7 +29,7 @@ const host: BrowserHost = {
   readText: async () => "",
 };
 
-function setup(reply: (seen: Seen) => { status: number; body: unknown }, href = "https://app.danil.ai/terminus/?github=connected#ajustes") {
+function setup(reply: (seen: Seen) => { status: number; body: unknown }, href = "https://app.danil.ai/?github=connected#ajustes") {
   const seen: Seen[] = [];
   const engine: string[] = [];
   let unauthorized = 0;
@@ -77,7 +77,7 @@ test("github_account_* va a credentials con la sesión y no a una máquina", asy
 
   const authorize = (await transport.handle("github_account_authorize", { scope: "fqgx1w8m" })) as { url: string };
   assert.equal(authorize.url, "https://github.com/login/oauth/authorize?state=s");
-  assert.deepEqual(JSON.parse(seen[1]?.body ?? "null"), { return_to: "https://app.danil.ai/terminus/" }, "vuelve a esta página, sin la marca de la vuelta anterior");
+  assert.deepEqual(JSON.parse(seen[1]?.body ?? "null"), { return_to: "https://app.danil.ai/" }, "vuelve a esta página, sin la marca de la vuelta anterior");
 
   assert.deepEqual(await transport.handle("github_account_disconnect", { scope: "fqgx1w8m" }), { ok: true });
   assert.equal(seen[2]?.method, "DELETE");
@@ -181,7 +181,7 @@ test("webEdgeGithubAccount routes github_account_* commands over EdgeTransport w
     answers: (cmd: string) => cmd === "danil_session_status",
     handle: async () => ({ state: "connected", sessions: [] }),
   };
-  const githubHandler = webEdgeGithubAccount("https://api.danil.ai", transport, () => "https://beta.danil.ai/terminus/?github=ok");
+  const githubHandler = webEdgeGithubAccount("https://api.danil.ai", transport, () => "https://alfa.danil.ai/?github=ok");
   const web = m1_createWebTransport(
     { handle: async () => { engineCalls++; throw { detail: "no_machine" }; } },
     "0.3.5",
@@ -197,7 +197,7 @@ test("webEdgeGithubAccount routes github_account_* commands over EdgeTransport w
   assert.equal(auth.url, "https://github.com/login/oauth/authorize");
   const authCall = calls.find((c) => c.path === "credentials/github/authorize");
   const authBody = JSON.parse(authCall?.body ?? "{}") as { return_to?: string };
-  assert.equal(authBody.return_to, "https://beta.danil.ai/terminus/");
+  assert.equal(authBody.return_to, "https://alfa.danil.ai/");
 
   const session = await web.handle("danil_session_status") as { state: string };
   assert.equal(session.state, "connected");

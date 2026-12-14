@@ -11,7 +11,7 @@ code.
 
 This repository holds the **Danil window**: the desktop app (Tauri + SolidJS)
 and its release tooling. The **engine** that runs projects, tasks and agents,
-`seldon-runtime`, is a proprietary binary by Danil; it is not in this
+`danil-engine`, is a proprietary binary by Danil; it is not in this
 repository and is downloaded pinned by version and SHA-256.
 
 ## Install
@@ -21,9 +21,6 @@ Download the latest installer from [danil.ai/download](https://danil.ai/download
 - **[Danil-Windows-Setup.exe](https://danil.ai/download/Danil-Windows-Setup.exe)** — Windows 10 or 11, 64-bit
 - **[Danil-macOS.dmg](https://danil.ai/download/Danil-macOS.dmg)** — macOS (Apple Silicon)
 - **[Danil-Linux-x86_64.AppImage](https://danil.ai/download/Danil-Linux-x86_64.AppImage)** — Linux x86_64 (Ubuntu 22.04 or later)
-
-Until 0.2.x the app was called Terminus; a copy installed with that name updates
-in place and keeps its folder.
 
 On Linux there is nothing to install: the AppImage is a portable executable.
 
@@ -37,24 +34,16 @@ with `--appimage-extract-and-run`.
 
 The app updates itself from this repository's releases; you install it once.
 
-Or, with Node:
-
-```sh
-npx @danil-labs/terminus
-```
-
 The Windows installer is signed by Software y Servicios Danil, S.A.P.I. de C.V.
 While the certificate builds reputation, SmartScreen may warn the first time:
 **More info → Run anyway**. The macOS app is signed and notarized with the same
-company's Developer ID. The `npx` path also verifies the minisign signature the
-app uses to update itself. Its code is in [`apps/desktop/npx/`](apps/desktop/npx).
+company's Developer ID.
 
 ## Operational CLI
 
 `danil` is the primary command; `dn` is its official abbreviation. These are
 the only operational command names. The physical desktop executable keeps its
-distribution identity and forwards CLI calls internally. The npm command above
-installs the desktop app; it is not the operational CLI.
+distribution identity and forwards CLI calls internally.
 See [CLI installation and compatibility](apps/desktop/docs/danil-cli.md)
 for explicit launcher installation, collision checks and engine dependencies.
 
@@ -83,10 +72,9 @@ It never touches the data, keychain or accounts of an installed Danil. Stop
 the engine with `pnpm engine:stop` (it also stops by itself five minutes after
 the last window closes). `node scripts/engine.mjs help` lists every command.
 
-The engine is published as a prerelease of this repository
-([`seldon-runtime-v0.2.73-4b8714c`](https://github.com/danil-labs/danil/releases/tag/seldon-runtime-v0.2.73-4b8714c)).
-By downloading it you accept its [terms](https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.2.73-4b8714c/TERMS.md).
-The lock pins builds for Windows x86_64, macOS arm64/x86_64 and Linux x86_64.
+The engine is published as a prerelease of this repository and pinned in
+`apps/desktop/danil-engine.lock` with its `TERMS.md` and platform SHA-256
+checksums for Windows x86_64, macOS arm64/x86_64 and Linux x86_64.
 To use a local engine build instead, run
 `node scripts/engine.mjs download --from <path>`.
 
@@ -121,7 +109,6 @@ apps/desktop/             the window (this is what the installers ship)
     crates/engine-client    RPC client for the engine, no Tauri dependency
     crates/engine-protocol  contract: commands, events, phrase keys
   scripts/                guards, tests and dev tooling (pnpm verify)
-  npx/                    the npx installer
 apps/mobile/              the phone web app (Expo for web, at <base>m/) and its dev bridge
 packages/design           shim for apps/mobile only; the tokens live in packages/ui
 packages/tasks            shim for apps/mobile: re-exports packages/ui/src/lib/tasks/index.ts
@@ -147,16 +134,13 @@ The code in this repository is licensed under the [Apache License 2.0](LICENSE).
 See [NOTICE](NOTICE) and [CREDITS.md](CREDITS.md) for third-party code, fonts
 and generated dependency notices.
 
-The `seldon-runtime` engine is proprietary software by Danil and is not covered
-by this license. Its terms and third-party notices are published with each
-engine release: [TERMS.md](https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.2.73-4b8714c/TERMS.md) and
-[third-party notices by platform](https://github.com/danil-labs/danil/releases/tag/seldon-runtime-v0.2.73-4b8714c)
-for the version pinned in `apps/desktop/danil-engine.lock`.
+The `danil-engine` binary is proprietary software by Danil and is not covered
+by this license. Its terms (`TERMS.md`) and third-party notices by platform are
+published with each engine release referenced in `apps/desktop/danil-engine.lock`.
 
-"Danil" and its logo are trademarks of Danil. Some installers and installed
-identifiers still carry the Terminus name, also a trademark of Danil; the
-license does not grant permission to use either. Forks must use their own
-name, icons and update endpoint.
+"Danil" and its logo are trademarks of Danil; the license does not grant
+permission to use them. Forks must use their own name, icons and update
+endpoint.
 
 ---
 

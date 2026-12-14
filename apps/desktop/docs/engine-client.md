@@ -5,7 +5,7 @@ Danil has two processes:
 - **The window** (this repository): a Tauri app with a SolidJS front. It draws
   the interface, hosts native site views, local images, dialogs, clipboard and
   the client updater.
-- **The engine** (`seldon-runtime`): a proprietary binary by Danil. It owns the
+- **The engine** (`danil-engine`): a proprietary binary by Danil. It owns the
   domain: workspaces, projects, tasks, agent turns, accounts, credentials and
   plugins. Its source is not in this repository. Development builds download it
   pinned by version and SHA-256 (`danil-engine.lock`, `scripts/engine.mjs`).
@@ -33,11 +33,10 @@ el motor fijado en `danil-engine.lock`.
 
 La cuenta de Danil (Configuración → Cuenta de Danil) usa `danil_connect_start`,
 `danil_connect_status`, `danil_connect_options`, `danil_disconnect` y el evento
-`danil-connect` (seldon-host#66, [connector.md](https://github.com/danil-labs/danil-engine/blob/dev/docs/connector.md)). Iniciar sesión registra
+`danil-connect` (danil-engine#66, [connector.md](https://github.com/danil-labs/danil-engine/blob/dev/docs/connector.md)). Iniciar sesión registra
 esta computadora en la cuenta: con un workspace de Harness entra sin navegador;
-sin él, la ventana abre `verification_uri_complete` y la persona aprueba en
-`alfa-app.danil.ai/connect` (antes `app.danil.ai/terminus/connect`, que
-ahora redirige allí). Un motor sin estos comandos recibe `command` del
+sin él, la ventana abre `verification_uri_complete` y la persona aprueba en la
+página de conexión de Danil Web. Un motor sin estos comandos recibe `command` del
 proxy y la sección lo dice. El campo editable del alta y de la página de
 aprobación es el nombre de **esta computadora**, no el de la cuenta.
 
@@ -51,13 +50,12 @@ La persona de la cuenta (nombre, correo, foto) sale del motor:
 `danil_connect_status` trae `account_name`, `avatar` (ruta de la foto guardada
 en la máquina, pintada con `preview_file`) y `avatar_source`;
 `danil_account_refresh`, `danil_account_set_photo` y `danil_account_remove_photo`
-la vuelven a pedir o cambian la foto **en la cuenta** (seldon-host#70). El pie
+la vuelven a pedir o cambian la foto **en la cuenta** (danil-engine#70). El pie
 de la barra lateral y la sección la muestran. La web no tiene la sesión de
 máquina (`danilAccount`); con `accountProfile` (`src/web/account.ts`) lee y
 cambia la misma persona en el plano de control con la sesión de Supabase.
 
-Una sesión de Danil por cuenta (decisión del 2026-10-21, seldon-host
-`feat/danil-session-per-account`): la computadora tiene una sesión por cuenta
+Una sesión de Danil por cuenta (`danil-engine`): la computadora tiene una sesión por cuenta
 y cada workspace es de una sola cuenta, con la que se sincroniza y en ninguna
 otra. Configuración → Cuentas de Danil (`DanilAccount.tsx`) lista
 `danil_sessions` (foto, nombre, correo, esta computadora en esa cuenta, en
@@ -86,7 +84,7 @@ las computadoras cada diez minutos y al volver a la pestaña, así que un
 vínculo nuevo aparece sin recargar.
 
 Para probarlo contra el motor nuevo antes de su release: compila
-`seldon-runtime` en seldon-host (`cargo build --release -p seldon-runtime`),
+`danil-engine` (`cargo build --release -p danil-runtime --bin danil-engine`),
 cópialo con `node scripts/engine.mjs download --from <ruta>` y abre el
 laboratorio con `node scripts/engine.mjs start`. Las pruebas de `pnpm verify`
 usan motores simulados y no lo necesitan.
@@ -123,7 +121,7 @@ platform, and a CRLF copy has a different hash.
 ### Extensión `provider_handoff_v1`
 
 Cambiar de CLI (Claude, Codex, OpenCode) dentro de una tarea normal
-(seldon-host#304, [provider-handoff.md](https://github.com/danil-labs/danil-engine/blob/dev/docs/provider-handoff.md)).
+(danil-engine#304, [provider-handoff.md](https://github.com/danil-labs/danil-engine/blob/dev/docs/provider-handoff.md)).
 La extensión
 `crates/engine-manifest/extensions/provider_handoff_v1.json` se copia byte a
 byte en `src-tauri/crates/engine-protocol/extensions/` y se registra en
@@ -254,7 +252,7 @@ is a new folder name. `scripts/work-tools.py` builds it from the pins in
   `Contents/Resources/work-tools/`. Its Mach-O files are signed in place
   before the app is signed and notarized.
 - **Windows:** NSIS installs the tree per user in
-  `%LOCALAPPDATA%\Terminus\work-tools\<target>\<tree>\`. The build fails if a
+  `%LOCALAPPDATA%\Danil\work-tools\<target>\<tree>\`. The build fails if a
   path would pass `MAX_PATH` under a 32-character profile name. The engine
   removes older sibling trees once nothing uses them; a real uninstall runs
   `RMDir /r` on `work-tools`.
@@ -278,10 +276,10 @@ what belongs to the window lives beside it, in
 `engine-launch.log`, `launch.lock`), never inside the data root.
 
 The lab uses `ai.danil.desktop.dev`: a debug build, or any build with
-`TERMINUS_LAB_ROOT` (an absolute folder) or `TERMINUS_LAB_IDENTITY` (any
+`DANIL_LAB_ROOT` (an absolute folder) or a custom lab identity (any
 identity except `ai.danil.desktop`). Then everything lives under one root:
 
-| Path under `<local data>/ai.danil.desktop.dev/` (or `TERMINUS_LAB_ROOT`) | What it is |
+| Path under `<local data>/ai.danil.desktop.dev/` (or `DANIL_LAB_ROOT`) | What it is |
 |---|---|
 | `engine/` | the engine's `--data-dir` (its log is `engine/host.log`) |
 | `resource-versions/` | inside an AppImage, one verified copy of the bundled resources per build (`resources/` for builds without `resources-inventory.json`) |
@@ -294,11 +292,12 @@ identity except `ai.danil.desktop`). Then everything lives under one root:
 `<local data>` is `%LOCALAPPDATA%` on Windows, `~/Library/Application Support`
 on macOS and `$XDG_DATA_HOME` (or `~/.local/share`) on Linux. The engine always
 gets that lab identity: it never reads the data or the keychain entries of
-`ai.danil.terminus`. Its keychain names derive from that identity.
+production (`ai.danil.desktop`). Its keychain names derive from that identity.
 
 With `launch.lock` held, the window also takes the start lock it shares with
-the `terminus` CLI (below), so a window and a terminal never start two engines
-on one root. Then it asks the engine named by `engine/seldon-endpoint.json` for
+the `danil` CLI (below), so a window and a terminal never start two engines
+on one root. Then it asks the engine named by `engine/danil-endpoint.json`
+(falling back to the legacy descriptor) for
 its `status`, whatever its contract (`request_any_contract`). If its
 `data_directory` is this root (both canonical) and it speaks the contract of
 the engine that travels with this window, the window connects to it, whoever
@@ -317,7 +316,7 @@ engine's own handoff. The engine the window has just started is always taken,
 even if its contract differs from the window's.
 
 If nothing answers, the window does not trust a probe: the engine holds
-`seldon-runtime.lock` in the data root exclusively for as long as it lives, so
+`danil-runtime.lock` (or its legacy lockfile) in the data root exclusively for as long as it lives, so
 the window opens it without creating it and tries to lock it, as the engine's
 `running()` does. Held means an engine is starting, closing or saturated: the
 window keeps probing every half second for up to 5 minutes and does not start
@@ -336,11 +335,11 @@ code and point to `engine-launch.log`.
 ### `engine.json` for the CLI
 
 Each time it selects an engine, the window writes its profile into the
-person's `engine.json`, so `terminus` in a terminal knows which binary and
+person's `engine.json`, so `danil` in a terminal knows which binary and
 which root to use without a window:
 
-- Windows: `%APPDATA%\terminus\engine.json`; macOS and Linux:
-  `$XDG_CONFIG_HOME/terminus/engine.json` or `~/.config/terminus/engine.json`.
+- Windows: `%APPDATA%\danil\engine.json`; macOS and Linux:
+  `$XDG_CONFIG_HOME/danil/engine.json` or `~/.config/danil/engine.json`.
 - A release writes the profile `desktop`; the lab writes `desktop-lab`.
 - Other profiles (`host` from `install.sh`, `vm` from `remote-host`) and
   unknown fields are kept. Only `desktop` takes `default`, and only when it is
@@ -361,11 +360,11 @@ which root to use without a window:
   "default": "desktop",
   "profiles": {
     "desktop": {
-      "engine": "C:\\Users\\<user>\\AppData\\Local\\Terminus\\seldon-runtime.exe",
+      "engine": "C:\\Users\\<user>\\AppData\\Local\\Danil\\danil-engine.exe",
       "sha256": "<SHA-256 of that binary>",
-      "data_dir": "C:\\Users\\<user>\\AppData\\Local\\ai.danil.terminus",
-      "resource_dir": "C:\\Users\\<user>\\AppData\\Local\\Terminus",
-      "identity": "ai.danil.terminus",
+      "data_dir": "C:\\Users\\<user>\\AppData\\Local\\ai.danil.desktop",
+      "resource_dir": "C:\\Users\\<user>\\AppData\\Local\\Danil",
+      "identity": "ai.danil.desktop",
       "production": true,
       "managed": null
     }
@@ -428,7 +427,7 @@ the window restarts or adopts another engine.
 
 ## RPC, events and channels
 
-`terminus-engine-client` (`src-tauri/crates/engine-client`) does not depend on
+`danil-engine-client` (`src-tauri/crates/engine-client`) does not depend on
 Tauri. It keeps RPC1, the 16 MiB frame limit, correlated `request_id`,
 camelCase arguments and `{value}/{error}` replies. A `pending` operation is
 polled with the same `request_id`; a failure after sending stays uncertain and
@@ -456,7 +455,7 @@ engine. Before the front is ready, explicit exit only detaches the client.
 
 The engine retains its own lifecycle. A normal engine can stop after five
 minutes without clients or work; that timeout never cancels active turns. The
-resident mode implemented separately in seldon-host is opt-in and observable
+resident mode implemented separately in `danil-engine` is opt-in and observable
 as `status.resident`; an absent field does not establish residency. A hidden
 window is not an installed or supervised service.
 
@@ -482,10 +481,10 @@ lanza un solo hijo sin detach, entrega la maestra existente mediante un pipe
 privado y permanece hasta recogerlo. No consulta ni crea otra identidad.
 
 Este recorrido exige la instalación firmada en `/Applications` o
-`~/Applications`, la identidad `ai.danil.terminus` y su raíz de datos ya
+`~/Applications`, la identidad `ai.danil.desktop` y su raíz de datos ya
 existente y privada. Resuelve el home por UID, sin usar `HOME`, `XDG_CONFIG_HOME`
 ni variables de laboratorio heredadas para elegir la raíz. La configuración
-activa `~/.config/terminus/engine.json` debe declarar `managed` para esa raíz y
+activa `~/.config/danil/engine.json` debe declarar `managed` para esa raíz y
 coincidir en identidad, binario, SHA-256 y recursos. Un motor ya vivo conserva
 su autoridad: el wrapper no lo detiene, adopta ni reemplaza.
 
@@ -502,7 +501,7 @@ cierre de treinta segundos antes de terminarlo.
 
 `--prepare-background-host <directorio-absoluto-nuevo>` valida estos requisitos
 y escribe **solo en ese directorio** un `engine.json` propuesto y
-`ai.danil.terminus.background-host.plist`. Conserva los otros perfiles y campos
+`ai.danil.desktop.background-host.plist`. Conserva los otros perfiles y campos
 desconocidos; rechaza autoridades administradas en conflicto. No escribe la
 configuración real, no copia nada a `Library/LaunchAgents`, no cambia bundles y
 no ejecuta `launchctl`. Tampoco obtiene la maestra durante la preparación.
@@ -545,7 +544,7 @@ en el teléfono. Un kind nuevo se agrega primero al cliente y después al motor.
 ## Stream empujado
 
 Con un motor que anuncia `push_stream_v1` en `status.service_features`
-(seldon-host#52, contrato en
+(danil-engine#52, contrato en
 [push-stream-contract.md](https://github.com/danil-labs/danil-engine/blob/dev/docs/push-stream-contract.md)), el
 cliente deja de abrir una conexión TCP por petición:
 
@@ -579,8 +578,8 @@ removed from the window and nothing serves or calls it.
 ## Updating on Windows
 
 Windows does not overwrite a running `.exe`, but it renames one. The installer
-(`src-tauri/windows/hooks.nsh`) renames `terminus.exe`, `danil-engine.exe` and
-`seldon-runtime.exe` to `old_*` and writes the new ones, so the open window and its engine keep
+(`src-tauri/windows/hooks.nsh`) renames `danil-desktop.exe`, `danil-engine.exe`
+(and any legacy binary present during upgrade) to `old_*` and writes the new ones, so the open window and its engine keep
 working. The template's step that closes Danil only runs on a real
 uninstall; an installer replacing the copy runs the uninstaller in place
 (`_?=$INSTDIR`), and that run also sets the files aside. The app does not use
@@ -588,11 +587,11 @@ uninstall; an installer replacing the copy runs the uninstaller in place
 the plugin's signature check and runs the installer with `/S /UPDATE`.
 
 `update_pending` reports when this window's image was set aside and the new
-`terminus.exe` is already in its place, whether the app or a manual installer
+`danil-desktop.exe` is already in its place, whether the app or a manual installer
 did it, and the front asks for a restart. A manual installer that finds
 Danil open shows the same notice and ends there, instead of running a second
 window from its finish page. `restart_app` from a window running from `old_*`
-opens the installed `terminus.exe`, not itself.
+opens the installed `danil-desktop.exe`, not itself.
 
 The installer sets the window and the engine aside with one prefix
 (`old_`, or `old_<tick>_` when one of those names is still taken), and it
@@ -676,7 +675,7 @@ this update does not register a new client principal.
 The desktop CLI forwards `task create --as peer|worker` arguments unchanged to
 the bundled engine executable. Rank semantics and negotiation of `peer_rank_v1`
 belong to that CLI and engine; the window does not derive rank from parent ids.
-The contract snapshot comes from seldon-host `b8e7fcd`. Its compatible engine
+The contract snapshot comes from `danil-engine`. Its compatible engine
 release is not pinned yet: `MOTOR_PENDIENTE` preserves the publication block.
 
 `handler list` describes memory configuration, not effective turn availability.

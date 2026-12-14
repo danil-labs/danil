@@ -49,7 +49,7 @@ test("verify-front keeps zero R6 oversized files in packages/shell and packages/
 });
 
 test("ui/src/lib/url validates origins and rejects unsafe external URL schemes", () => {
-  assert.equal(originOf("https://beta.danil.ai/terminus/?x=1"), "https://beta.danil.ai");
+  assert.equal(originOf("https://alfa.danil.ai/?x=1"), "https://alfa.danil.ai");
   assert.equal(originOf("http://localhost:5173/test"), "http://localhost:5173");
   assert.equal(originOf("not a url"), null);
 

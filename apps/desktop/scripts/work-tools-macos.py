@@ -179,7 +179,7 @@ def main():
     identity, team = os.environ["APPLE_SIGNING_IDENTITY"], os.environ["APPLE_TEAM_ID"]
     if not identity or not team:
         raise ValueError("Expected the configured Danil Developer ID")
-    with tempfile.TemporaryDirectory(prefix="terminus-signing-keychain-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="danil-signing-keychain-") as temporary:
         root = Path(temporary)
         keychain, certificate = root / "payloads.keychain-db", root / "certificate.p12"
         password = secrets.token_hex(32)
