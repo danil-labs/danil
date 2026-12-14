@@ -8,7 +8,7 @@ import type { ActiveViewStore, createComposerStore, createDraftsStore, createThr
 import type { WorkspaceStore } from "../screens/workspace-session.ts";
 import type { SessionRow } from "../screens/Sessions.tsx";
 
-const enMaquina = (machine: string | undefined) => (machine ? { headers: { "x-terminus-machine": machine } } : undefined);
+const enMaquina = (machine: string | undefined) => (machine ? { headers: { "x-danil-machine": machine } } : undefined);
 
 export type DeskStripDeps = {
   activeView: ActiveViewStore;
@@ -18,7 +18,7 @@ export type DeskStripDeps = {
   createComposerStore: typeof createComposerStore;
   createDraftsStore: typeof createDraftsStore;
   createThreadsStore: typeof createThreadsStore;
-  deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string } } | undefined;
+  deLaTarea: (id: string | null | undefined) => { headers: { "x-danil-machine": string } } | undefined;
   grupos: Accessor<string[]>;
   hablandoCon: Accessor<{ project: string; name: string } | null>;
   irAlBlanco: (enProyecto?: string, agent?: string | null) => void;
@@ -173,7 +173,7 @@ export function createDeskStrip(deps: DeskStripDeps) {
       const machine = paths.length ? pegadasEn.get(paths[0]) : undefined;
       const routed = machine && paths.every(path => pegadasEn.get(path) === machine) ? enMaquina(machine) : undefined;
       const workspace = workspaceActivo();
-      const options = { headers: { ...routed?.headers, ...(workspace ? { "x-terminus-workspace": workspace } : {}) } };
+      const options = { headers: { ...routed?.headers, ...(workspace ? { "x-danil-workspace": workspace } : {}) } };
       const prepared = await callEngine<string[]>("prepare_attachments", { project, paths }, options);
       if (machine) for (const path of prepared) adjuntosEn.set(path, machine);
       return prepared;

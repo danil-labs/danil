@@ -40,7 +40,7 @@ export async function localCandidateCount(rpc: Invoke, features?: () => Promise<
     const announced = features ? await features().catch(() => null) : self?.features ?? null;
     if (!self || !announced) return null;
     if (!announced.includes("account_adoption_v1") || !announced.includes("account_adoption_proof_v1")) return 0;
-    return (await rpc<{ adoptable?: boolean }[]>("adoption_candidates", { "x-terminus-machine": self.id })).filter((c) => c.adoptable !== false).length;
+    return (await rpc<{ adoptable?: boolean }[]>("adoption_candidates", { "x-danil-machine": self.id })).filter((c) => c.adoptable !== false).length;
   } catch {
     return null;
   }

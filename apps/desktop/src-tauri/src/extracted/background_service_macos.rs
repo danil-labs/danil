@@ -36,7 +36,7 @@ pub fn run(output: Option<&Path>) -> io::Result<i32> {
         return Ok(0);
     }
     let metadata = captured?;
-    service_plan::metadata(&metadata, &terminus_engine_client::contract())?;
+    service_plan::metadata(&metadata, &danil_engine_client::contract())?;
     let current = configuration(&installation.config, output.is_some())?;
     if let Some(output) = output {
         let profile = service_plan::profile(
@@ -92,7 +92,7 @@ fn installation() -> io::Result<Installation> {
     let data = home
         .join("Library/Application Support")
         .join(service_plan::IDENTITY);
-    terminus_engine_client::private_directory(&data)
+    danil_engine_client::private_directory(&data)
         .map_err(|_| io::Error::other("background_existing_root_required"))?;
     let data = data.canonicalize()?;
     let config = home.join(".config/danil");
@@ -337,7 +337,7 @@ fn launch(installation: &Installation) -> io::Result<i32> {
             "--require-master-fd",
             "--expected-contract",
         ])
-        .arg(terminus_engine_client::contract())
+        .arg(danil_engine_client::contract())
         .stdout(Stdio::null())
         .stderr(Stdio::inherit());
     let (read, write) = master_handoff::waiting_pipe(&mut command)?;
@@ -382,14 +382,14 @@ fn await_ready(child: &mut Child, installation: &Installation) -> io::Result<()>
         if SIGNAL.load(Ordering::SeqCst) != 0 {
             return Err(io::Error::other("background_start_interrupted"));
         }
-        if let Ok((found, status)) = terminus_engine_client::probe(&endpoint) {
+        if let Ok((found, status)) = danil_engine_client::probe(&endpoint) {
             return service_plan::ready(
                 &found,
                 &status,
                 child.id(),
                 &installation.data,
                 &installation.engine,
-                &terminus_engine_client::contract(),
+                &danil_engine_client::contract(),
             );
         }
         if Instant::now() >= until {

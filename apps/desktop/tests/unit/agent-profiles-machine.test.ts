@@ -9,7 +9,7 @@ Object.assign(globalThis, {
   window: Object.assign(target, {
     __TAURI_INTERNALS__: {
       invoke: async (cmd: string, args: Record<string, unknown>, options?: { headers?: Record<string, string> }) => {
-        const machine = options?.headers?.["x-terminus-machine"];
+        const machine = options?.headers?.["x-danil-machine"];
         calls.push({ cmd, args, machine });
         return { ventas: { display_name: null, background: null, veil: 0.82, provider: null, model: null, effort: null, hidden: false, icon: machine === "m2" ? "comet" : "bubble" } };
       },

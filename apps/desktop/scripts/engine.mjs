@@ -5,7 +5,7 @@
  *
  *   node scripts/engine.mjs download [--from <danil-engine>] [--cli-from <danil>] [--kn-from <kn>]
  *   node scripts/engine.mjs sidecar  [--from <danil-engine>] [--cli-from <danil>] [--kn-from <kn>] [--target <triple>]
- *   node scripts/engine.mjs start    [--window <terminus>] [--lab <dir>]
+ *   node scripts/engine.mjs start    [--window <danil-desktop>] [--lab <dir>]
  *   node scripts/engine.mjs engine | select | window | status | stop  [--lab <dir>]
  *
  * `window --cdp-port <port>` opens WebView2 remote debugging (Windows) for UI tests.
@@ -56,7 +56,7 @@ const rawOption = (name, fallback) => {
 const ENGINE_DIR = join(ROOT, ".engine");
 const ENGINE = join(ENGINE_DIR, "bin", `danil-engine${EXE}`);
 const LAB = option("lab", join(ENGINE_DIR, "lab"));
-const WINDOW = option("window", join(ROOT, "src-tauri", "target", "debug", `terminus${EXE}`));
+const WINDOW = option("window", join(ROOT, "src-tauri", "target", "debug", `danil-desktop${EXE}`));
 const DATA = join(LAB, "data");
 const SELECTION = join(LAB, "selection.json");
 const WINDOW_DATA = join(LAB, "window");

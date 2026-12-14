@@ -34,7 +34,7 @@ export function createOfflineCopyHarness() {
     mount: (root: HTMLElement) => render(() => {
       store = createThreadsStore({
         scope: { workspace: () => "w1", generation: () => 1, paged: () => false }, activeSession: () => "t1", project: () => "p",
-        invoke, route: () => ({ headers: { "x-terminus-machine": "mac" } }), liveThreads: () => new Set(),
+        invoke, route: () => ({ headers: { "x-danil-machine": "mac" } }), liveThreads: () => new Set(),
         machineOn: () => on(), copies, outbox, person: () => "ana", tick: null,
       });
       return (

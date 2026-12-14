@@ -18,7 +18,7 @@ import {
 } from "../../../../engine-client/src/queries.ts";
 
 export type ThreadMentionsDeps = {
-  deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string } } | undefined;
+  deLaTarea: (id: string | null | undefined) => { headers: { "x-danil-machine": string } } | undefined;
   input: () => string;
   project: Accessor<string>;
   projectList: Accessor<Project[]>;

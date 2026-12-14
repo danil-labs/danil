@@ -2,6 +2,7 @@
 //! y esperar a la versión anterior si sigue con turnos. El arranque y la reutilización
 //! son de `engine::ensure`.
 use super::{engine, proxy};
+use danil_engine_client::Client;
 use serde::Serialize;
 use std::{
     path::{Path, PathBuf},
@@ -10,7 +11,6 @@ use std::{
     time::{Duration, Instant},
 };
 use tauri::{Emitter, Manager};
-use terminus_engine_client::Client;
 
 // Una ventana que no puede arrancar (sin WebView2, ejecutable roto) sale antes.
 const HANDOVER_WITHIN: Duration = Duration::from_secs(2);

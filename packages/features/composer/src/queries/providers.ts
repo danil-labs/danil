@@ -41,7 +41,7 @@ export function createProvidersLoader(deps: {
     if (inFlight && inFlight.revision === revision) return inFlight.promise;
     const workspace = deps.workspace();
     const routed = deps.options();
-    const machine = routed.headers["x-terminus-machine"] ?? null;
+    const machine = routed.headers["x-danil-machine"] ?? null;
     const cached = deps.peekLastAnswer?.<Agent[]>(machine, "list_providers", workspace);
     if (Array.isArray(cached) && cached.length > 0) deps.setAgents(cached);
     const entry = { revision, promise: Promise.resolve() };
@@ -63,7 +63,7 @@ export function createProvidersLoader(deps: {
           if (deps.isDisposed() || revision !== deps.revision() || !machine) return;
         }
         try {
-          const headers: Record<string, string> = workspace ? { "x-terminus-workspace": workspace } : {};
+          const headers: Record<string, string> = workspace ? { "x-danil-workspace": workspace } : {};
           const rows = await fetchEngineQuery(queries, {
             queryKey: engineQueryKeys.providers(null, workspace),
             queryFn: () => deps.rpc<Agent[]>("list_providers", {}, { headers }),

@@ -35,11 +35,11 @@ export type ShellCommandDeps = {
   composer: ComposerPort;
   configDeLaSesion: ReturnType<typeof createHandover>["configDeLaSesion"];
   conversationScope: ReturnType<typeof createThreadStream>["conversationScope"];
-  deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string; }; } | undefined;
+  deLaTarea: (id: string | null | undefined) => { headers: { "x-danil-machine": string; }; } | undefined;
   detenerYEnviar: ReturnType<typeof createSendNow>["detenerYEnviar"];
   draftBases: Accessor<Record<string, string>>;
   draftMachine: () => string | null;
-  draftOptions: () => { headers: { "x-terminus-machine": string; }; } | undefined;
+  draftOptions: () => { headers: { "x-danil-machine": string; }; } | undefined;
   effort: Accessor<string>;
   enCache: Accessor<boolean>;
   engineCanDispatch: ReturnType<typeof createThreadStream>["engineCanDispatch"];
@@ -52,7 +52,7 @@ export type ShellCommandDeps = {
   injecting: ReturnType<typeof createThreadStream>["injecting"];
   lanzados: ReturnType<typeof createThreadStream>["lanzados"];
   lifecycleRevision: number;
-  machineOf: (id: string | null | undefined) => { headers: { "x-terminus-machine": string; }; } | undefined;
+  machineOf: (id: string | null | undefined) => { headers: { "x-danil-machine": string; }; } | undefined;
   machines: MachinesPort;
   marcarQuieta: ReturnType<typeof createThreadStream>["marcarQuieta"];
   marcarViva: ReturnType<typeof createThreadStream>["marcarViva"];
@@ -398,7 +398,7 @@ export function createShellCommand(deps: ShellCommandDeps) {
     const id = sessionId();
     const active = machines().find((m) => m.active)?.id ?? null;
     return id
-      ? machineOf(id)?.headers["x-terminus-machine"] ?? active
+      ? machineOf(id)?.headers["x-danil-machine"] ?? active
       : draftMachine();
   });
   composer.installEffects();

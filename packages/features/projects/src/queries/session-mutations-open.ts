@@ -14,13 +14,13 @@ export type SessionMutationsOpenDeps = {
   arbolesDe: (project: string, session: string) => Promise<ArbolEnTarea[]>;
   archivosDeTarea: TaskFilesStore;
   contiene: (carpeta: string, absoluta: string) => boolean;
-  deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string } } | undefined;
+  deLaTarea: (id: string | null | undefined) => { headers: { "x-danil-machine": string } } | undefined;
   drafts: DraftsStore;
   esDeCodigo: (kind: string) => boolean;
   filaDe: (id: string) => SessionRow | undefined;
   folder: Accessor<string | null>;
   llaveDeBorrador: (proyecto: string | undefined) => string;
-  machineOf: (id: string | null | undefined) => { headers: { "x-terminus-machine": string } } | undefined;
+  machineOf: (id: string | null | undefined) => { headers: { "x-danil-machine": string } } | undefined;
   maquinaDeLaVentana: () => string;
   materialTarget: () => string;
   nuevaSesion: (enProyecto?: string) => void;
@@ -55,7 +55,7 @@ export function createSessionMutationOpen(deps: SessionMutationsOpenDeps) {
     const target = materialTarget();
     if (sessionId() && !taskMaterialOptions()) throw { what: t("projects.context.task_unavailable") };
     const machine = sessionId() ? filaDe(sessionId()!)?.machine : null;
-    const options = machine ? { headers: { "x-terminus-machine": machine } } : taskMaterialOptions();
+    const options = machine ? { headers: { "x-danil-machine": machine } } : taskMaterialOptions();
     const nueva = await callEngine<{ id: string }>("add_repo_url", {
       cloneUrl: fuente.location,
       branch: rama,
@@ -219,7 +219,7 @@ export function createSessionMutationOpen(deps: SessionMutationsOpenDeps) {
       : t("chat.continuation.focused_prompt", {
           path: context.path, prompt: context.last_prompt, reply: context.last_reply,
         });
-    const machine = machineOf(id)?.headers["x-terminus-machine"] ?? maquinaDeLaVentana();
+    const machine = machineOf(id)?.headers["x-danil-machine"] ?? maquinaDeLaVentana();
     setRunOn(workspace, machine);
     // Con agente, el borrador es el suyo, como al pulsar su fila en el riel:
     // la tarea nace con él y con el proveedor y modelo de su perfil.

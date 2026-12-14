@@ -56,7 +56,7 @@ test("invalidation churn cannot exceed the read budget", async () => {
 test("machine-specific reads deduplicate without replacing the aggregate rows", async () => {
   const remote = pending<Project[]>(); let calls = 0;
   const store = createProjectsStore({ scope: () => ({ workspace: "A", machine: null }), invoke: async <T>(_command: string, _args?: Record<string, unknown>, options?: { headers: Record<string, string> }) => {
-    if (!options?.headers["x-terminus-machine"]) return [row("aggregate")] as T;
+    if (!options?.headers["x-danil-machine"]) return [row("aggregate")] as T;
     calls++; return await remote.promise as T;
   } });
   await store.refresh();
@@ -81,7 +81,7 @@ test("project mutations pin both workspace and machine before awaiting the reply
   } });
   const writing = store.rename("one", "renamed");
   scope = { workspace: "B", machine: "m2" }; store.workspaceChanged(); reply.resolve(null); await writing;
-  assert.deepEqual(calls, [{ command: "rename_project", headers: { "x-terminus-workspace": "A", "x-terminus-machine": "m1" } }]); store.dispose();
+  assert.deepEqual(calls, [{ command: "rename_project", headers: { "x-danil-workspace": "A", "x-danil-machine": "m1" } }]); store.dispose();
 });
 
 test("confirmed scope announces an empty project catalog once per workspace transition", async () => {

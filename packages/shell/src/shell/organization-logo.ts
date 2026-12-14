@@ -112,8 +112,8 @@ export function readOrganizationLogo(context: string, workspace: string, path: s
         }
       }
       const machine = machinePrefix(resolvedPath, machines);
-      const headers: Record<string, string> = { "x-danil-context": context, "x-terminus-workspace": workspace };
-      if (machine) headers["x-terminus-machine"] = machine;
+      const headers: Record<string, string> = { "x-danil-context": context, "x-danil-workspace": workspace };
+      if (machine) headers["x-danil-machine"] = machine;
       try {
         const reply = await callShellEngine<{ data_url: string | null }>(
           "preview_file",

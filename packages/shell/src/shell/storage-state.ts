@@ -68,8 +68,8 @@ export function createStorageState(props: StorageProps) {
   const current = (target: Target) => !disposed && target.generation === generation
     && target.workspace === props.workspace && target.machine === machine();
   const destination = (target: Target) => ({ headers: {
-    "x-terminus-machine": target.machine,
-    "x-terminus-workspace": target.workspace,
+    "x-danil-machine": target.machine,
+    "x-danil-workspace": target.workspace,
   } });
   const target = (): Target | null => {
     const m = selected();
@@ -93,7 +93,7 @@ export function createStorageState(props: StorageProps) {
     try {
       // Startup directo: el resumen de disco no requiere ni materializa un workspace.
       const startup = await callShellEngine<Partial<Startup>>("list_workspaces", {}, {
-        headers: { "x-terminus-machine": m.id },
+        headers: { "x-danil-machine": m.id },
       });
       remember(m.id, startup.machine_resources);
       // El nivel de disco va a la pila y a la tarea; de una copia (apagada) no se avisa.
@@ -215,7 +215,7 @@ export function createStorageState(props: StorageProps) {
    */
   async function updateEngine(m: Machine, force: boolean): Promise<string> {
     try {
-      await callShellEngine("engine_update", { release: null, force }, { headers: { "x-terminus-machine": m.id } });
+      await callShellEngine("engine_update", { release: null, force }, { headers: { "x-danil-machine": m.id } });
       await refreshEngine(m, false);
       return "";
     } catch (error) {
@@ -226,7 +226,7 @@ export function createStorageState(props: StorageProps) {
   /** `engine_update_status`: el bloque `engine` de la tarjeta, sin esperar al próximo resumen. */
   async function refreshEngine(m: Machine, refresh = true) {
     try {
-      const engine = await callShellEngine<EngineUpdate>("engine_update_status", { refresh }, { headers: { "x-terminus-machine": m.id } });
+      const engine = await callShellEngine<EngineUpdate>("engine_update_status", { refresh }, { headers: { "x-danil-machine": m.id } });
       setSummaries((prev) => {
         const s = prev[m.id];
         if (!s?.resources) return prev;
@@ -254,8 +254,8 @@ export function createStorageState(props: StorageProps) {
     setStopFailure((prev) => ({ ...prev, [key]: "" }));
     try {
       await callShellEngine("stop_task_processes", { session: task.session, workspace: task.workspace }, { headers: {
-        "x-terminus-machine": m.id,
-        "x-terminus-workspace": task.workspace,
+        "x-danil-machine": m.id,
+        "x-danil-workspace": task.workspace,
       } });
     } catch (error) {
       setStopFailure((prev) => ({ ...prev, [key]: prosaDe(error) }));
@@ -281,7 +281,7 @@ export function createStorageState(props: StorageProps) {
     setInventoryError("");
     try {
       const list = await callShellEngine<Machine[]>("machine_list", {}, workspace
-        ? { headers: { "x-terminus-workspace": workspace } } : undefined);
+        ? { headers: { "x-danil-workspace": workspace } } : undefined);
       if (disposed || context !== generation || workspace !== props.workspace || request !== inventoryRequest) return;
       setInventory((previous) => conservar(previous, list, (m) => m.id));
       if (!list.some((m) => m.id === machine())) {

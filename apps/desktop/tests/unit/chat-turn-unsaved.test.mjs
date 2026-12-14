@@ -79,7 +79,7 @@ for (const legacy of [false, true]) {
     const asked = [];
     const remote = (command, value) => (args, options) => {
       asked.push({ command, args, headers: options?.headers });
-      if (options?.headers?.["x-terminus-machine"] !== "vm") throw { detail: "cross_machine" };
+      if (options?.headers?.["x-danil-machine"] !== "vm") throw { detail: "cross_machine" };
       if (command === "chat_visual_part" && legacy) throw { detail: "command" };
       return value;
     };
@@ -98,8 +98,8 @@ for (const legacy of [false, true]) {
     assert.ok(frame.getAttribute("srcdoc").includes("Figura de la VM"));
     assert.deepEqual(asked.map((c) => c.command), legacy ? ["chat_visual_part", "tree_show"] : ["chat_visual_part"]);
     for (const call of asked) {
-      assert.equal(call.headers["x-terminus-machine"], "vm");
-      assert.equal(call.headers["x-terminus-workspace"], "w");
+      assert.equal(call.headers["x-danil-machine"], "vm");
+      assert.equal(call.headers["x-danil-workspace"], "w");
       assert.equal(call.args.session, "vm~t1");
     }
     assert.deepEqual(app.failures, [], "cargar ChatVisual en diferido no debe emitir errores de SolidJS");
@@ -150,7 +150,7 @@ for (const machine of [null, "vm"]) {
       load_session: ({ id }) => session(id, [USER, { role: "agent", id: "a1", at: 1, text: ANSWER }]),
       tree_show: () => Promise.reject({ detail: "visual_read_failed" }),
       tree_open_external: (args, options) => {
-        opened.push({ args, workspace: options?.headers?.["x-terminus-workspace"], machine: options?.headers?.["x-terminus-machine"] ?? null });
+        opened.push({ args, workspace: options?.headers?.["x-danil-workspace"], machine: options?.headers?.["x-danil-machine"] ?? null });
         return null;
       },
     }), undefined, {}, visible);

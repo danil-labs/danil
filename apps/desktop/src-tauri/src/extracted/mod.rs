@@ -34,10 +34,10 @@ mod startup;
 mod tray;
 mod update;
 pub mod util;
+use danil_engine_client::Client;
+use danil_engine_protocol::{Error, Result};
 use std::{path::PathBuf, sync::Arc};
 use tauri::{Emitter, Manager};
-use terminus_engine_client::Client;
-use terminus_engine_protocol::{Error, Result};
 
 pub use background_service::dispatch as background_dispatch;
 pub use engine::beside as bundled_engine;
@@ -50,16 +50,28 @@ pub fn launch() -> Result<()> {
     result
 }
 
-fn open() -> Result<()> {
-    let mut args: Vec<_> = std::env::args_os().collect();
+fn consume_notice_arg<F>(args: &mut Vec<std::ffi::OsString>, open_notice: F) -> Result<bool>
+where
+    F: FnOnce(&str) -> Result<bool>,
+{
     if args.len() == 2 && tray::is_notice(&args[1]) {
         if let Some(key) = tray::notice_key(&args[1]) {
-            if instance::open_notice(&engine::paths()?.window, &key) {
-                return Ok(());
+            if open_notice(&key)? {
+                return Ok(true);
             }
         }
         // Sin ventana abierta o sin clave legible, el enlace arranca Danil como siempre.
         args.truncate(1);
+    }
+    Ok(false)
+}
+
+fn open() -> Result<()> {
+    let mut args: Vec<_> = std::env::args_os().collect();
+    if consume_notice_arg(&mut args, |key| {
+        Ok(instance::open_notice(&engine::paths()?.window, key))
+    })? {
+        return Ok(());
     }
     let selection = match args.as_slice() {
         // La ventana abre ya; el motor se busca o se lanza detrás (`launcher::connect`).
@@ -94,7 +106,7 @@ fn connect(selection: &std::path::Path) -> Result<Client> {
     update::sweep();
     let client = Client::select(selection)?;
     let directory = &client.selection().window_data;
-    terminus_engine_client::private_directory(directory)?;
+    danil_engine_client::private_directory(directory)?;
     let window = std::fs::canonicalize(directory)?;
     let data = std::fs::canonicalize(&client.selection().data_directory)?;
     if window.starts_with(&data) || data.starts_with(&window) {
@@ -586,4 +598,53 @@ fn start(client: Option<Arc<Client>>, autostart: bool, launcher: launcher::Launc
                 }
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{consume_notice_arg, tray};
+    use std::ffi::OsString;
+
+    #[test]
+    fn notice_arg_truncates_for_both_schemes_when_not_handed_off() {
+        for scheme in [
+            tray::NOTICE_SCHEME.to_owned(),
+            tray::NOTICE_SCHEME.to_ascii_uppercase(),
+            tray::LEGACY_NOTICE_SCHEME.to_owned(),
+            tray::LEGACY_NOTICE_SCHEME.to_ascii_uppercase(),
+        ] {
+            let mut seen = Vec::new();
+            let mut valid_args = vec![
+                OsString::from("danil-desktop"),
+                OsString::from(format!("{scheme}://open?key=ws1/task1")),
+            ];
+            let handed_off = consume_notice_arg(&mut valid_args, |key| {
+                seen.push(key.to_owned());
+                Ok(false)
+            })
+            .expect("consume valid notice");
+            assert!(!handed_off);
+            assert_eq!(seen, vec!["ws1/task1"]);
+            assert_eq!(valid_args, vec![OsString::from("danil-desktop")]);
+
+            let mut malformed_args = vec![
+                OsString::from("danil-desktop"),
+                OsString::from(format!("{scheme}://open?key=a/../b")),
+            ];
+            let handed_off = consume_notice_arg(&mut malformed_args, |_| {
+                panic!("malformed key must not invoke open_notice")
+            })
+            .expect("consume malformed notice");
+            assert!(!handed_off);
+            assert_eq!(malformed_args, vec![OsString::from("danil-desktop")]);
+        }
+
+        let mut foreign_args = vec![
+            OsString::from("danil-desktop"),
+            OsString::from("evil-notice://open?key=ws1/task1"),
+        ];
+        let handed_off = consume_notice_arg(&mut foreign_args, |_| Ok(true)).expect("foreign");
+        assert!(!handed_off);
+        assert_eq!(foreign_args.len(), 2);
+    }
 }

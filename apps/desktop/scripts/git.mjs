@@ -93,7 +93,7 @@ function arbolDeGit(arbol, entorno) {
  * Devuelve `null` en cuanto un segmento no encaja, que es lo que pasa en un
  * clon normal y en el runner de Actions.
  */
-function controlDeTerminus(arbol) {
+function controlDeDanil(arbol) {
   const fuente = basename(arbol);
   const repos = dirname(arbol);
   if (basename(repos) !== ".repos") return null;
@@ -139,10 +139,10 @@ export function locateGit(arbol = ROOT) {
     return { ok: true, entorno: { ...SIN_CANDADO }, origen: "el árbol tiene su propio git" };
   }
 
-  // 2. Una copia de trabajo de Terminus: la metadata está fuera del árbol.
-  const control = controlDeTerminus(repo) ?? controlDeTerminus(arbol);
+  // 2. Una copia de trabajo de Danil: la metadata está fuera del árbol.
+  const control = controlDeDanil(repo) ?? controlDeDanil(arbol);
   if (control) {
-    const raiz = controlDeTerminus(repo) ? repo : arbol;
+    const raiz = controlDeDanil(repo) ? repo : arbol;
     const entorno = { ...SIN_CANDADO, GIT_DIR: control, GIT_WORK_TREE: raiz };
     if (mismaRuta(arbolDeGit(arbol, entorno) ?? "", raiz)) {
       return { ok: true, entorno, origen: `la carpeta de control de la tarea (${control})` };

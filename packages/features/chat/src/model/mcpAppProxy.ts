@@ -5,7 +5,7 @@ let view;
 window.addEventListener('message', event => {
   if (event.source === window.parent) {
     const data = event.data;
-    if (data === '__terminus_start') {
+    if (data === '__danil_start') {
       window.parent.postMessage({jsonrpc:'2.0',method:'ui/notifications/sandbox-proxy-ready',params:{}}, '*');
     } else if (data?.method === 'ui/notifications/sandbox-resource-ready') {
       if (view) view.remove();

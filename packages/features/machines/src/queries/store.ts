@@ -30,7 +30,7 @@ export function unavailable(m: Machine, project: ProjectPlace, all: Machine[] = 
 }
 
 export const removeMachineAccount = (provider: string, id: string, machine: string) =>
-  callEngine("remove_account", { provider, id }, { headers: { "x-terminus-machine": machine } });
+  callEngine("remove_account", { provider, id }, { headers: { "x-danil-machine": machine } });
 
 // Una sola lista para toda la ventana. Señal y no `createResource`, que
 // suspendería la vista entera mientras contestan.
@@ -85,7 +85,7 @@ export function setRunOn(workspace: string | null, id: string | null) {
 /** Con esta cabecera la orden va a esa máquina sin salir del workspace (`router.ts`). */
 export function runOnOptions(workspace: string | null, project?: ProjectPlace) {
   const id = runOn(workspace, project);
-  return id ? { headers: { "x-terminus-machine": id } } : undefined;
+  return id ? { headers: { "x-danil-machine": id } } : undefined;
 }
 
 /** Cómo lee la ventana las hijas remotas (`model/remote-scope.ts`), con su lista de máquinas. */

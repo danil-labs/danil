@@ -132,11 +132,11 @@ test("an AppImage build gets linuxdeploy's environment, or does not start withou
     assert.deepEqual(env, {
       NO_STRIP: "1",
       PATCHELF: join(root, "scripts/work-tools-patchelf.py"),
-      TERMINUS_REAL_PATCHELF: join(bin, "patchelf"),
-      TERMINUS_WORK_TOOLS_ROOT: join(root, "src-tauri/target/release/bundle/appimage/Danil.AppDir/usr/share/Danil/work-tools"),
+      DANIL_REAL_PATCHELF: join(bin, "patchelf"),
+      DANIL_WORK_TOOLS_ROOT: join(root, "src-tauri/target/release/bundle/appimage/Danil.AppDir/usr/share/Danil/work-tools"),
     });
     const moved = bundleEnvironment([], { ...linux, env: { PATH: bin, CARGO_TARGET_DIR: "/t" } }).env;
-    assert.equal(moved.TERMINUS_WORK_TOOLS_ROOT, "/t/release/bundle/appimage/Danil.AppDir/usr/share/Danil/work-tools");
+    assert.equal(moved.DANIL_WORK_TOOLS_ROOT, "/t/release/bundle/appimage/Danil.AppDir/usr/share/Danil/work-tools");
     assert.match(bundleEnvironment([], { ...linux, env: { PATH: join(l.dir, "none") } }).error, /patchelf/);
     assert.deepEqual(bundleEnvironment([], { platform: "win32", env: {} }).env, {});
     assert.deepEqual(bundleEnvironment(["--debug"], { ...linux, env: {} }).env, {});

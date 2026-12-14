@@ -31,9 +31,9 @@ export function createTaskRouting(deps: TaskRoutingDeps) {
 
   /** La máquina de esa tarea o carpeta y su workspace, para lo que responde o actúa en ellas. */
   const opcionesDeLaTarea = (id: string | null | undefined, workspace: string | null | undefined) =>
-    captureWorkspaceContext({ headers: { ...machineOf(id)?.headers, ...(workspace ? { "x-terminus-workspace": workspace } : {}) } });
+    captureWorkspaceContext({ headers: { ...machineOf(id)?.headers, ...(workspace ? { "x-danil-workspace": workspace } : {}) } });
 
-  const enMaquina = (machine: string | undefined) => (machine ? { headers: { "x-terminus-machine": machine } } : undefined);
+  const enMaquina = (machine: string | undefined) => (machine ? { headers: { "x-danil-machine": machine } } : undefined);
 
   // En qué máquina vive cada adjunto que no está en el motor de la ventana.
   const pegadasEn = new Map<string, string>();

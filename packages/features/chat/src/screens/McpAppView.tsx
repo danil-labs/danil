@@ -125,7 +125,7 @@ export default function McpAppView(props: {
         })().catch((error) => setFailure(asFailure(error)));
       };
       await current.connect(new PostMessageTransport(frame.contentWindow, frame.contentWindow));
-      frame.contentWindow.postMessage("__terminus_start", "*");
+      frame.contentWindow.postMessage("__danil_start", "*");
     } catch (error) {
       if (!disposed) setFailure(asFailure(error));
     } finally {

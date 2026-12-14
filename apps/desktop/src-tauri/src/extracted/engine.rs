@@ -3,6 +3,7 @@
 //! ejecutable. Un release abre la raíz de `ai.danil.desktop`; el
 //! laboratorio usa `ai.danil.desktop.dev` y nunca esa raíz. Un candado evita que
 //! dos ventanas arranquen dos motores. Ver `docs/engine-client.md`.
+use danil_engine_protocol::{Error, Result, Selection, VERSION};
 use std::{
     fs::{File, OpenOptions},
     io::Write,
@@ -10,7 +11,6 @@ use std::{
     process::{Child, Command, Stdio},
     time::{Duration, Instant},
 };
-use terminus_engine_protocol::{Error, Result, Selection, VERSION};
 
 pub const PRODUCTION: &str = "ai.danil.desktop";
 pub const LAB_IDENTITY: &str = "ai.danil.desktop.dev";
@@ -61,13 +61,13 @@ pub fn paths() -> Result<Paths> {
     })
 }
 
-/// El laboratorio: `TERMINUS_LAB_ROOT` o `TERMINUS_LAB_IDENTITY` en cualquier build, o
+/// El laboratorio: `DANIL_LAB_ROOT` o `TERMINUS_LAB_IDENTITY` en cualquier build, o
 /// un build de desarrollo. Nunca con la identidad de producción.
 fn lab(base: &Path) -> Option<(String, PathBuf)> {
     let identity = std::env::var("TERMINUS_LAB_IDENTITY")
         .ok()
         .filter(|i| !i.is_empty() && i != PRODUCTION);
-    let root = std::env::var_os("TERMINUS_LAB_ROOT")
+    let root = std::env::var_os("DANIL_LAB_ROOT")
         .map(PathBuf::from)
         .filter(|root| root.is_absolute());
     if identity.is_none() && root.is_none() && !cfg!(debug_assertions) {
@@ -226,14 +226,13 @@ fn attach_managed(paths: &Paths, within: Duration) -> Result<PathBuf> {
     }
 }
 
-fn managed_endpoint(
-    data: &Path,
-) -> Result<(terminus_engine_protocol::Endpoint, serde_json::Value)> {
-    let (found, status) = terminus_engine_client::probe(&data.join("seldon-endpoint.json"))
-        .map_err(|error| match error.code.as_str() {
+fn managed_endpoint(data: &Path) -> Result<(danil_engine_protocol::Endpoint, serde_json::Value)> {
+    let (found, status) = danil_engine_client::probe(&data.join("seldon-endpoint.json")).map_err(
+        |error| match error.code.as_str() {
             "io" | "app_unavailable" => Error::new("managed_service_unavailable"),
             _ => error,
-        })?;
+        },
+    )?;
     if super::engine_profile::canonical(&found.data_directory)
         != super::engine_profile::canonical(data)
     {
@@ -244,8 +243,8 @@ fn managed_endpoint(
 
 /// Recupera sólo el cliente del servicio; cada nuevo descriptor y token se validan de nuevo.
 pub fn reconnect_managed(
-    current: &terminus_engine_client::Client,
-) -> Result<terminus_engine_client::Client> {
+    current: &danil_engine_client::Client,
+) -> Result<danil_engine_client::Client> {
     let previous = current.selection();
     let (found, status) = managed_endpoint(&previous.data_directory)?;
     let file = previous.window_data.join("managed-selection.json");
@@ -256,11 +255,11 @@ pub fn reconnect_managed(
         &found,
         &status,
     )?;
-    terminus_engine_client::Client::select(&file)
+    danil_engine_client::Client::select(&file)
 }
 
 /// Un descriptor dentro de la raíz que nombra otra (una raíz copiada) no es de esta ventana.
-fn ours(paths: &Paths, found: &terminus_engine_protocol::Endpoint) -> bool {
+fn ours(paths: &Paths, found: &danil_engine_protocol::Endpoint) -> bool {
     use super::engine_profile::canonical;
     canonical(&found.data_directory) == canonical(&paths.data)
 }
@@ -277,7 +276,7 @@ fn root_held(data: &Path) -> bool {
 fn selected(
     paths: &Paths,
     endpoint: &Path,
-    found: &terminus_engine_protocol::Endpoint,
+    found: &danil_engine_protocol::Endpoint,
     status: &serde_json::Value,
 ) -> Result<PathBuf> {
     let selection = write_selection(paths, endpoint, found, status)?;
@@ -332,7 +331,7 @@ pub fn stop() -> Stopped {
     // Una orden de una ventana que se acaba de cerrar termina sola; un turno o una descarga, no.
     let settle = Instant::now() + Duration::from_secs(20);
     loop {
-        match terminus_engine_client::request_any_contract(
+        match danil_engine_client::request_any_contract(
             &endpoint,
             "service stop",
             Duration::from_secs(5),
@@ -384,7 +383,7 @@ pub fn force_previous(paths: &Paths) -> Result<()> {
     }
     let endpoint = paths.data.join("seldon-endpoint.json");
     let (found, _) = previous(&endpoint)?;
-    let asked = terminus_engine_client::force_stop_any_contract(&endpoint, Duration::from_secs(5));
+    let asked = danil_engine_client::force_stop_any_contract(&endpoint, Duration::from_secs(5));
     log::info!(
         "[engine] update now: previous pid={} force_stop={}",
         found.pid,
@@ -406,9 +405,9 @@ pub fn force_previous(paths: &Paths) -> Result<()> {
 }
 
 /// El motor vivo sobre la raíz aunque sea de otro contrato, con su `status`.
-fn previous(endpoint: &Path) -> Result<(terminus_engine_protocol::Endpoint, serde_json::Value)> {
+fn previous(endpoint: &Path) -> Result<(danil_engine_protocol::Endpoint, serde_json::Value)> {
     let (found, status) =
-        terminus_engine_client::request_any_contract(endpoint, "status", Duration::from_secs(3))?;
+        danil_engine_client::request_any_contract(endpoint, "status", Duration::from_secs(3))?;
     if status["runtime"] != found.runtime.as_str() || status["service"] != true {
         return Err(Error::new("version_mismatch"));
     }
@@ -421,7 +420,7 @@ fn other_version(paths: &Paths, contract: &str) -> bool {
     differs(
         contract,
         bundled_contract(paths).as_deref(),
-        &terminus_engine_client::contract(),
+        &danil_engine_client::contract(),
     )
 }
 
@@ -461,7 +460,7 @@ fn bundled_contract(paths: &Paths) -> Option<String> {
 }
 
 fn remember_bundled_contract(paths: &Paths, contract: &str) {
-    let window = terminus_engine_client::contract();
+    let window = danil_engine_client::contract();
     if contract != window {
         log::warn!(
             "[engine] bundled engine speaks contract {contract}, window {window}: tolerated"
@@ -484,11 +483,8 @@ fn remember_bundled_contract(paths: &Paths, contract: &str) {
 
 /// Una sola petición: al abrir la ventana no se espera a que acaben las órdenes.
 fn retire(endpoint: &Path, pid: u32) -> bool {
-    let stopped = terminus_engine_client::request_any_contract(
-        endpoint,
-        "service stop",
-        Duration::from_secs(5),
-    );
+    let stopped =
+        danil_engine_client::request_any_contract(endpoint, "service stop", Duration::from_secs(5));
     log::info!(
         "[engine] replaced engine pid={pid} stop={}",
         stopped.is_ok()
@@ -696,7 +692,7 @@ fn failed(paths: &Paths, offset: u64) -> Error {
 fn write_selection(
     paths: &Paths,
     endpoint: &Path,
-    found: &terminus_engine_protocol::Endpoint,
+    found: &danil_engine_protocol::Endpoint,
     status: &serde_json::Value,
 ) -> Result<PathBuf> {
     write_selection_at(&paths.window, &paths.selection, endpoint, found, status)
@@ -706,7 +702,7 @@ fn write_selection_at(
     window: &Path,
     file: &Path,
     endpoint: &Path,
-    found: &terminus_engine_protocol::Endpoint,
+    found: &danil_engine_protocol::Endpoint,
     status: &serde_json::Value,
 ) -> Result<PathBuf> {
     let selection = Selection {
@@ -738,7 +734,7 @@ fn write_selection_at(
 }
 
 fn private_dir(dir: &Path) -> Result<()> {
-    terminus_engine_client::make_private_directory(dir)
+    danil_engine_client::make_private_directory(dir)
 }
 
 fn private_file(path: &Path) -> Result<File> {

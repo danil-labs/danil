@@ -148,7 +148,7 @@ El motor la anuncia en `status.service_features`; el cliente la reconoce con
   `can_hand_over`: `canHandOver()` lo normaliza con `=== true`, así que
   ausente es que la tarea no puede cambiar.
 - Una tarea de otra máquina también cambia de CLI. `set_session_provider` va
-  con la cabecera `x-terminus-machine` de su fila y el workspace explícito; el
+  con la cabecera `x-danil-machine` de su fila y el workspace explícito; el
   motor de esa máquina es quien decide con `can_hand_over` y
   `hand_over_blocked`. La ventana la enciende antes de mandar la acción; el
   relay solo despierta con sus comandos de intención. El cliente no la bloquea

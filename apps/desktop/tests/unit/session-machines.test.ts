@@ -80,7 +80,7 @@ test("Free needs native window, advertised E1, matching context org and server e
     assert.equal(!!accounts.free("free"), native && feature && serverId);
     if (native && feature && serverId) {
       await accounts.create(group, async () => {});
-      assert.deepEqual(calls.at(-1), { command: "create_account_workspace", args: { "x-terminus-machine": "local", id: "engine-free", name: "Free", account: { org: "A", account_id: "42" } } });
+      assert.deepEqual(calls.at(-1), { command: "create_account_workspace", args: { "x-danil-machine": "local", id: "engine-free", name: "Free", account: { org: "A", account_id: "42" } } });
       assert.deepEqual(accounts.available("A").map((w) => w.id), ["local-free"]);
       assert.deepEqual(accounts.available("B"), []);
     } else await assert.rejects(accounts.create(group, async () => {}), { detail: "not_available_yet" });
@@ -755,7 +755,7 @@ test("accounts.materialize resolves local machine and account_workspace_v1 on de
   await accounts.materialize("org_1", "77", "ws_new", "Nuevo");
   assert.deepEqual(calls.at(-1), {
     command: "create_account_workspace",
-    args: { "x-terminus-machine": "local", id: "ws_new", name: "Nuevo", account: { org: "org_1", account_id: "77" } },
+    args: { "x-danil-machine": "local", id: "ws_new", name: "Nuevo", account: { org: "org_1", account_id: "77" } },
   });
 });
 

@@ -70,7 +70,7 @@ with tempfile.TemporaryDirectory(prefix='candidate-appimage-') as temporary:
         raise ValueError('Packaged browser catalog SHA-256 mismatch')
     metadata['appimage'] = {'file': str(appimage), 'bytes': appimage.stat().st_size, 'sha256': digest(appimage)}
     metadata['packaged_engine_sha256'] = digest(engine)
-    metadata['packaged_window_sha256'] = digest(unpacked / 'usr/bin/terminus')
+    metadata['packaged_window_sha256'] = digest(unpacked / 'usr/bin/danil-desktop')
     metadata['engine_transform'] = {'command': 'patchelf --set-rpath $ORIGIN/../lib', 'patchelf_sha256': digest(patchelf), 'byte_exact': True}
     metadata['packaged_resources_byte_exact'] = True
 staged = metadata_path.with_suffix('.verified.tmp')

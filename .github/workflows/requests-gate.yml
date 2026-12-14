@@ -47,7 +47,7 @@ jobs:
         run: pnpm -C apps/desktop web:build
         env:
           DANIL_WEB_API_ORIGIN: https://edge.danil.ai
-          TERMINUS_WEB_BASE: /
+          DANIL_WEB_BASE: /
 
       - name: Build Danil Mobile Web (/m/)
         run: npm --prefix apps/mobile ci && pnpm -C apps/desktop web:phone

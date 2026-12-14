@@ -380,15 +380,15 @@ test("reseal goes first and a failed union is retried on the next pass with the 
   const pending = memoryPending();
   const move = { id: "qmoved01", context: "c-new", from: { org: "org_old", account_id: "10" }, to: { org: "org_new", account_id: "20" } };
   const person = (context: string) => (context === "c-new" ? "user_1" : null);
-  assert.equal(await applyMoves(invoke, { "x-terminus-machine": "m1" }, [move], pending), 1);
-  await retryUnions(invoke, { "x-terminus-machine": "m1" }, pending, person);
+  assert.equal(await applyMoves(invoke, { "x-danil-machine": "m1" }, [move], pending), 1);
+  await retryUnions(invoke, { "x-danil-machine": "m1" }, pending, person);
   assert.deepEqual(calls.map(([c]) => c), ["reseal_account_workspace", "set_free_router_union"]);
   assert.deepEqual(pending.list(), [{ id: "qmoved01", context: "c-new", org: "org_new", account_id: "20" } satisfies PendingUnion]);
   // El siguiente repaso: el catálogo ya no declara traslado (ya está sellado), pero la unión sigue pendiente.
   calls.length = 0;
   unionFails = false;
-  await retryUnions(invoke, { "x-terminus-machine": "m1" }, pending, person);
-  assert.deepEqual(calls, [["set_free_router_union", { "x-terminus-machine": "m1", workspace: "qmoved01", platformAccount: "20", org: "org_new", sub: "user_1" }]]);
+  await retryUnions(invoke, { "x-danil-machine": "m1" }, pending, person);
+  assert.deepEqual(calls, [["set_free_router_union", { "x-danil-machine": "m1", workspace: "qmoved01", platformAccount: "20", org: "org_new", sub: "user_1" }]]);
   assert.deepEqual(pending.list(), []);
   // Un re-sellado que falla no deja unión pendiente.
   calls.length = 0;

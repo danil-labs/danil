@@ -14,7 +14,7 @@ export function useFileMachine(): () => FileMachineOptions | undefined {
   const machine = useContext(FileMachine);
   return () => {
     const id = machine();
-    return id ? { headers: { "x-terminus-machine": id } } : undefined;
+    return id ? { headers: { "x-danil-machine": id } } : undefined;
   };
 }
 

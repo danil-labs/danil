@@ -1,5 +1,10 @@
 //! Proxy cerrado del contrato habitual; cada solicitud captura su workspace.
 //! Los canales Tauri quedan en la ventana y el host conserva progreso y ejecución.
+use danil_engine_client::{
+    push::{EventHook, Feed, Start},
+    Client,
+};
+use danil_engine_protocol::{Error, StreamPage};
 use serde_json::{json, Value};
 use std::{
     sync::{
@@ -9,11 +14,6 @@ use std::{
     time::{Duration, Instant},
 };
 use tauri::{Emitter, Manager};
-use terminus_engine_client::{
-    push::{EventHook, Feed, Start},
-    Client,
-};
-use terminus_engine_protocol::{Error, StreamPage};
 
 /// Su workspace y su corte.
 type OwnedWatch = (Option<String>, Arc<AtomicBool>);
@@ -227,7 +227,7 @@ impl State {
 }
 fn manifest() -> &'static Value {
     static M: OnceLock<Value> = OnceLock::new();
-    M.get_or_init(terminus_engine_protocol::full_manifest)
+    M.get_or_init(danil_engine_protocol::full_manifest)
 }
 fn command(name: &str) -> Option<&'static Value> {
     manifest()["commands"]
@@ -338,7 +338,7 @@ pub(super) fn with_desktop(
 }
 
 fn local_machine_header(headers: &tauri::http::HeaderMap) -> bool {
-    let mut values = headers.get_all("x-terminus-machine").iter();
+    let mut values = headers.get_all("x-danil-machine").iter();
     match values.next() {
         None => true,
         Some(value) => value.to_str().ok() == Some("local") && values.next().is_none(),
@@ -475,7 +475,7 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke) {
         let Some(workspace) = invoke
             .message
             .headers()
-            .get("x-terminus-workspace")
+            .get("x-danil-workspace")
             .and_then(|value| value.to_str().ok())
             .filter(|value| !value.is_empty())
         else {
@@ -504,7 +504,7 @@ pub(super) fn handle(invoke: tauri::ipc::Invoke) {
         invoke
             .message
             .headers()
-            .get("x-terminus-workspace")
+            .get("x-danil-workspace")
             .and_then(|value| value.to_str().ok())
             .filter(|value| !value.is_empty())
             .map(str::to_owned)
@@ -1152,14 +1152,14 @@ mod tests {
         use tauri::http::{HeaderMap, HeaderValue};
         let mut headers = HeaderMap::new();
         assert!(local_machine_header(&headers));
-        headers.insert("x-terminus-machine", HeaderValue::from_static("local"));
+        headers.insert("x-danil-machine", HeaderValue::from_static("local"));
         assert!(local_machine_header(&headers));
         for id in ["lima:vm", "wsl:Ubuntu", "cmp_remote", ""] {
-            headers.insert("x-terminus-machine", HeaderValue::from_str(id).unwrap());
+            headers.insert("x-danil-machine", HeaderValue::from_str(id).unwrap());
             assert!(!local_machine_header(&headers), "{id}");
         }
-        headers.insert("x-terminus-machine", HeaderValue::from_static("local"));
-        headers.append("x-terminus-machine", HeaderValue::from_static("lima:vm"));
+        headers.insert("x-danil-machine", HeaderValue::from_static("local"));
+        headers.append("x-danil-machine", HeaderValue::from_static("lima:vm"));
         assert!(!local_machine_header(&headers));
     }
 

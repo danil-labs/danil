@@ -94,7 +94,7 @@ export default function AccountMachines(props: AccountMachinesProps & { machines
                 <DropdownMenuItem
                   class="flex items-center gap-2"
                   data-sign-in-on={m.id}
-                  onSelect={() => void props.add({ headers: { "x-terminus-machine": m.id } })}
+                  onSelect={() => void props.add({ headers: { "x-danil-machine": m.id } })}
                 >
                   <SignalDot tone={m.status === "online" ? "success" : "off"} />
                   <span class="truncate">{m.name}</span><MachineOrganizations organizations={m.organizations} />

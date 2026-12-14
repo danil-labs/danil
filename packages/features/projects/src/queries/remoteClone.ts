@@ -18,7 +18,7 @@ type CloneEvent = { operation?: string; phase?: string; percent?: number | null;
 /** Los eventos pueden perderse con el relay caído: el estado se pregunta también cada tanto. */
 const STATUS_EVERY = 5_000;
 
-const on = (machine: string) => ({ headers: { "x-terminus-machine": machine } });
+const on = (machine: string) => ({ headers: { "x-danil-machine": machine } });
 const saved = () => leerPref<RemoteClone[]>(REMOTE_CLONES, []);
 
 function remember(clone: RemoteClone) {

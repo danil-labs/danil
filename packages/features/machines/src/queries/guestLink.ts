@@ -76,7 +76,7 @@ export function createGuestLink(machine: string, native?: Invoke): Link {
 
   const localRead = <T,>(command: string, workspace: string | null): Promise<T> =>
     native
-      ? (native(command, {}, workspace ? { headers: { "x-terminus-workspace": workspace } } : undefined) as Promise<T>)
+      ? (native(command, {}, workspace ? { headers: { "x-danil-workspace": workspace } } : undefined) as Promise<T>)
       : invokeNative<T>(command);
 
   /** El workspace de la ventana, con el mismo id, en la distribución (la hija no tiene cuenta que lo traiga). */

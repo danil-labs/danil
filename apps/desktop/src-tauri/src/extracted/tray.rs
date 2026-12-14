@@ -8,7 +8,7 @@ use tauri::{
     AppHandle, Emitter, Manager,
 };
 
-const ID: &str = "terminus-background";
+const ID: &str = "danil-background";
 /// El isotipo en una sola tinta (`icons/src/tray.svg`) a 22 pt @2x.
 #[cfg(target_os = "macos")]
 const MENU_BAR_ICON: &[u8] = include_bytes!("../../icons/tray@2x.png");
@@ -570,6 +570,9 @@ pub(super) fn tray_notify(
     needs_you: bool,
     key: String,
 ) -> Result<&'static str, String> {
+    if !valid_notice_key(&key) {
+        return Err("invalid_notice_key".into());
+    }
     #[cfg(not(windows))]
     use tauri_plugin_notification::NotificationExt;
     // El foco lo dice la ventana nativa: el del documento no ve el de las vistas hijas.
@@ -627,33 +630,91 @@ fn in_front(window: &tauri::Window) -> bool {
 
 /// Esquema con el que Windows abre `Danil.exe` al pulsar un aviso, aunque ya
 /// esté en el centro de notificaciones; la ventana abierta recibe la tarea.
-pub(super) const NOTICE_SCHEME: &str = "terminus-notice";
+pub(super) const NOTICE_SCHEME: &str = "danil-notice";
+/// Esquema anterior aceptado durante la transición (hasta Ola C-1).
+pub(super) const LEGACY_NOTICE_SCHEME: &str = "terminus-notice";
+#[cfg(any(windows, test))]
+pub(super) const NOTICE_SCHEMES: [&str; 2] = [NOTICE_SCHEME, LEGACY_NOTICE_SCHEME];
+
+fn strip_notice_scheme(arg: &str) -> Option<&str> {
+    let (scheme, rest) = arg.split_once(':')?;
+    (scheme.eq_ignore_ascii_case(NOTICE_SCHEME)
+        || scheme.eq_ignore_ascii_case(LEGACY_NOTICE_SCHEME))
+    .then_some(rest)
+}
+
+/// Whitelist cerrada de claves de aviso (`<espacio>/<tarea>`): hasta 200 caracteres
+/// ASCII `[A-Za-z0-9\-_/]`, sin `..` ni segmentos vacíos.
+pub(super) fn valid_notice_key(key: &str) -> bool {
+    !key.is_empty()
+        && key.len() <= 200
+        && !key.contains("..")
+        && key
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "-_/".contains(c))
+        && key.split('/').all(|segment| !segment.is_empty())
+}
 
 /// Cualquier enlace del aviso, aunque su clave no se entienda: nunca es una selección de motor.
 pub(super) fn is_notice(arg: &std::ffi::OsStr) -> bool {
-    arg.to_str()
-        .and_then(|arg| arg.strip_prefix(NOTICE_SCHEME))
-        .is_some_and(|rest| rest.starts_with(':'))
+    arg.to_str().and_then(strip_notice_scheme).is_some()
 }
 
-/// La clave del aviso en `terminus-notice://open?key=<espacio>/<tarea>`; Windows
+/// La clave del aviso en `danil-notice://open?key=<espacio>/<tarea>`; Windows
 /// normaliza el enlace antes de lanzarlo y llega como `open/?key=`.
 pub(super) fn notice_key(arg: &std::ffi::OsStr) -> Option<String> {
-    let rest = arg
-        .to_str()?
-        .strip_prefix(NOTICE_SCHEME)?
-        .strip_prefix("://open")?;
+    let rest = strip_notice_scheme(arg.to_str()?)?.strip_prefix("//open")?;
     let key = rest
         .strip_prefix('/')
         .unwrap_or(rest)
         .strip_prefix("?key=")?
         .trim_end_matches('/');
-    let valid = !key.is_empty()
-        && key.len() <= 200
-        && key
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "-_/".contains(c));
-    valid.then(|| key.to_owned())
+    valid_notice_key(key).then(|| key.to_owned())
+}
+
+#[cfg(any(windows, test))]
+fn notice_scheme_command(exe: &std::path::Path) -> Option<String> {
+    let path = exe.to_str()?;
+    if path.is_empty() || path.contains('"') || path.chars().any(char::is_control) {
+        return None;
+    }
+    Some(format!("\"{path}\" \"%1\""))
+}
+
+#[cfg(any(windows, test))]
+fn notice_scheme_registry_entries(
+    exe: &std::path::Path,
+) -> Option<Vec<(String, Option<&'static str>, String)>> {
+    let command = notice_scheme_command(exe)?;
+    let mut entries = Vec::with_capacity(NOTICE_SCHEMES.len() * 3);
+    for scheme in NOTICE_SCHEMES {
+        let base = format!(r"Software\Classes\{scheme}");
+        entries.push((base.clone(), None, "URL:Danil".to_owned()));
+        entries.push((base.clone(), Some("URL Protocol"), String::new()));
+        entries.push((format!(r"{base}\shell\open\command"), None, command.clone()));
+    }
+    Some(entries)
+}
+
+#[cfg(any(windows, test))]
+fn build_windows_toast_xml(title: &str, body: &str, key: &str, can_launch: bool) -> String {
+    let escape = |text: &str| {
+        text.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+            .replace('"', "&quot;")
+    };
+    let launch = if can_launch && valid_notice_key(key) {
+        let link = format!("{NOTICE_SCHEME}://open?key={key}");
+        format!(r#" activationType="protocol" launch="{}""#, escape(&link))
+    } else {
+        String::new()
+    };
+    format!(
+        r#"<toast{launch}><visual><binding template="ToastGeneric"><text>{}</text><text>{}</text></binding></visual></toast>"#,
+        escape(title),
+        escape(body)
+    )
 }
 
 #[cfg(windows)]
@@ -674,6 +735,10 @@ pub(super) fn register_notice_scheme() {
     if !installed() {
         return;
     }
+    let Some(entries) = notice_scheme_registry_entries(&exe) else {
+        log::warn!("[aviso] ruta de ejecutable rechazada al registrar esquemas de aviso");
+        return;
+    };
     let wide = |text: &str| text.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
     let set = |key: &str, name: Option<&str>, value: &str| {
         let (key, value) = (wide(key), wide(value));
@@ -691,34 +756,25 @@ pub(super) fn register_notice_scheme() {
             )
         };
     };
-    let base = format!(r"Software\Classes\{NOTICE_SCHEME}");
-    set(&base, None, "URL:Danil");
-    set(&base, Some("URL Protocol"), "");
-    let command = format!("\"{}\" \"%1\"", exe.display());
-    set(&format!(r"{base}\shell\open\command"), None, &command);
+    for (key, name, value) in entries {
+        set(&key, name, &value);
+    }
 }
 
 #[cfg(windows)]
 fn windows_toast(app: &AppHandle, title: &str, body: &str, key: &str) {
-    let escape = |text: &str| {
-        text.replace('&', "&amp;")
-            .replace('<', "&lt;")
-            .replace('>', "&gt;")
-            .replace('"', "&quot;")
-    };
+    if !valid_notice_key(key) {
+        log::warn!("[aviso] clave rechazada al construir toast de Windows");
+        return;
+    }
     // Sin instalar no hay AppUserModelID ni esquema registrados: avisa sin abrir nada.
-    let (app_id, launch) = if installed() {
-        let link = format!("{NOTICE_SCHEME}://open?key={key}");
-        let launch = format!(r#" activationType="protocol" launch="{}""#, escape(&link));
-        (app.config().identifier.clone(), launch)
+    let is_installed = installed();
+    let app_id = if is_installed {
+        app.config().identifier.clone()
     } else {
-        (POWERSHELL_APP_ID.to_owned(), String::new())
+        POWERSHELL_APP_ID.to_owned()
     };
-    let xml = format!(
-        r#"<toast{launch}><visual><binding template="ToastGeneric"><text>{}</text><text>{}</text></binding></visual></toast>"#,
-        escape(title),
-        escape(body)
-    );
+    let xml = build_windows_toast_xml(title, body, key, is_installed);
     // Como el plugin: WinRT fuera del hilo de la ventana, que no publica el aviso.
     std::thread::spawn(move || match show_toast(&app_id, &xml) {
         Ok(()) => log::info!("[aviso] mostrado app_id={app_id}"),
@@ -746,10 +802,12 @@ fn show_toast(app_id: &str, xml: &str) -> windows::core::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::{
-        hide_plan, is_notice, notice_key, unchanged, HidePlan, Item, Labels, LeaveStep, LeaveWatch,
-        BLIND_HIDE_MS, EXIT_GIVE_UP_MS, EXIT_SETTLE_MS,
+        build_windows_toast_xml, hide_plan, is_notice, notice_key, notice_scheme_registry_entries,
+        unchanged, valid_notice_key, HidePlan, Item, Labels, LeaveStep, LeaveWatch, BLIND_HIDE_MS,
+        EXIT_GIVE_UP_MS, EXIT_SETTLE_MS, LEGACY_NOTICE_SCHEME, NOTICE_SCHEME, NOTICE_SCHEMES,
     };
     use std::ffi::OsStr;
+    use std::path::Path;
 
     #[test]
     fn the_same_menu_is_not_rebuilt() {
@@ -798,21 +856,74 @@ mod tests {
     fn notice_link_keeps_its_key_after_windows_normalizes_it() {
         let key = |link: &str| notice_key(OsStr::new(link));
         let expected = Some("x647g4vc/880mmwzk".to_owned());
-        assert_eq!(
-            key("terminus-notice://open?key=x647g4vc/880mmwzk"),
-            expected
-        );
-        assert_eq!(
-            key("terminus-notice://open/?key=x647g4vc/880mmwzk"),
-            expected
-        );
-        assert_eq!(
-            key("terminus-notice://open/?key=x647g4vc/880mmwzk/"),
-            expected
-        );
-        assert_eq!(key("terminus-notice://open/?key=a%20b"), None);
-        assert!(is_notice(OsStr::new("terminus-notice://otra")));
+        for scheme in [
+            NOTICE_SCHEME.to_owned(),
+            NOTICE_SCHEME.to_ascii_uppercase(),
+            LEGACY_NOTICE_SCHEME.to_owned(),
+            LEGACY_NOTICE_SCHEME.to_ascii_uppercase(),
+        ] {
+            assert_eq!(
+                key(&format!("{scheme}://open?key=x647g4vc/880mmwzk")),
+                expected
+            );
+            assert_eq!(
+                key(&format!("{scheme}://open/?key=x647g4vc/880mmwzk")),
+                expected
+            );
+            assert_eq!(
+                key(&format!("{scheme}://open/?key=x647g4vc/880mmwzk/")),
+                expected
+            );
+            assert_eq!(key(&format!("{scheme}://open/?key=a%20b")), None);
+            assert_eq!(key(&format!("{scheme}://open?key=a/../b")), None);
+            assert_eq!(key(&format!("{scheme}://open?key=a//b")), None);
+            assert_eq!(key(&format!("{scheme}://open?key=/a/b")), None);
+            assert_eq!(
+                key(&format!("{scheme}://open?key={}", "a".repeat(201))),
+                None
+            );
+            assert!(is_notice(OsStr::new(&format!("{scheme}://otra"))));
+        }
+        assert!(!is_notice(OsStr::new("danil-notice-extra://open?key=a/b")));
+        assert!(!is_notice(OsStr::new("x-danil-notice://open?key=a/b")));
         assert!(!is_notice(OsStr::new("--external-host")));
+    }
+
+    #[test]
+    fn notice_registry_registers_both_schemes_and_rejects_unsafe_exe_paths() {
+        let exe = Path::new(r"C:\Program Files\Danil\danil-desktop.exe");
+        let entries = notice_scheme_registry_entries(exe).expect("valid exe path");
+        assert_eq!(entries.len(), NOTICE_SCHEMES.len() * 3);
+        for scheme in NOTICE_SCHEMES {
+            let base = format!(r"Software\Classes\{scheme}");
+            assert!(entries.contains(&(base.clone(), None, "URL:Danil".to_owned())));
+            assert!(entries.contains(&(base.clone(), Some("URL Protocol"), String::new())));
+            assert!(entries.contains(&(
+                format!(r"{base}\shell\open\command"),
+                None,
+                r#""C:\Program Files\Danil\danil-desktop.exe" "%1""#.to_owned()
+            )));
+        }
+        assert!(notice_scheme_registry_entries(Path::new(r#"C:\bad"path\danil.exe"#)).is_none());
+        assert!(notice_scheme_registry_entries(Path::new("C:\\bad\npath\\danil.exe")).is_none());
+        assert!(notice_scheme_registry_entries(Path::new("C:\\bad\rpath\\danil.exe")).is_none());
+        assert!(notice_scheme_registry_entries(Path::new("")).is_none());
+    }
+
+    #[test]
+    fn windows_toast_xml_validates_key_before_building_launch_uri() {
+        assert!(valid_notice_key("x647g4vc/880mmwzk"));
+        assert!(!valid_notice_key(""));
+        assert!(!valid_notice_key("a//b"));
+        assert!(!valid_notice_key("/a/b"));
+        assert!(!valid_notice_key("a/../b"));
+        assert!(!valid_notice_key(&"a".repeat(201)));
+        let valid = build_windows_toast_xml("T", "B", "x647g4vc/880mmwzk", true);
+        assert!(valid.contains(r#"launch="danil-notice://open?key=x647g4vc/880mmwzk""#));
+        let rejected = build_windows_toast_xml("T", "B", "bad\"key", true);
+        assert!(!rejected.contains("launch="));
+        let uninstalled = build_windows_toast_xml("T", "B", "x647g4vc/880mmwzk", false);
+        assert!(!uninstalled.contains("launch="));
     }
 
     #[test]

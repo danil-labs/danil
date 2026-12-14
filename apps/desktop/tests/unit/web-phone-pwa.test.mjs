@@ -91,4 +91,5 @@ test("el aviso de inicio de sesión va a la entrada de ese build y vuelve al tel
   await alfa.fire("push", pushed({ kind: "sign_in" }));
   assert.equal(alfa.shown[0].data.url, "https://alfa-app.danil.ai/sign-in?next=%2Fm%2F");
   assert.throws(() => built("/", "https://evil.test/sign-in"), /mismo origen/);
+  assert.equal(phoneWorker('const SIGN_IN = "__DANIL_SIGN_IN__";', "/sign-in", "/"), 'const SIGN_IN = "/sign-in?next=%2Fm%2F";');
 });

@@ -13,10 +13,10 @@
 // Imprime `ruta=N` de cada ruta y sale 1 si alguna pasa de 1 y no está en `ALLOWED` (con su razón). Sin Playwright
 // sale 3 (SKIPPED de `pnpm verify`): `npm ci` en scripts/verify-parity.
 // Sin build la compila con base `/`; REQUESTS_BUILD=1 recompila siempre:
-//   DANIL_WEB_API_ORIGIN=https://edge.danil.ai TERMINUS_WEB_BASE=/ pnpm -C apps/desktop web:build
+//   DANIL_WEB_API_ORIGIN=https://edge.danil.ai DANIL_WEB_BASE=/ pnpm -C apps/desktop web:build
 // Después del arranque (que no cambia), abre una tarea de una organización no activa (Acme) como lo hace el
-// compositor: un comando a su máquina con las cabeceras de la tarea (`x-danil-context`, `x-terminus-machine`,
-// `x-terminus-workspace`). Debe hacer exactamente una lectura de `/v1/machines` con el contexto de Acme y un ticket
+// compositor: un comando a su máquina con las cabeceras de la tarea (`x-danil-context`, `x-danil-machine`,
+// `x-danil-workspace`). Debe hacer exactamente una lectura de `/v1/machines` con el contexto de Acme y un ticket
 // de su máquina, nada con la organización personal, y nunca `POST /v1/identity/organizations/select` (diseño
 // danil-workspace «la máquina de una tarea se resuelve por la tarea»).
 // REQUESTS_VERBOSE=1 lista todas las peticiones al borde y el detalle por contexto. REQUESTS_LATENCY_MS (800 por
@@ -95,7 +95,7 @@ const normalize = (pathname) => pathname.split("/").map((part) => (ID.test(part)
 // La base sale del index compilado (`/` en web:build de despliegue, `/terminus/` por omisión).
 const indexOf = () => [join(DIST, "index.html"), ...["terminus"].map((b) => join(DIST, b, "index.html"))].find(existsSync);
 if (process.env.REQUESTS_BUILD || !indexOf()) {
-  execSync("pnpm -C apps/desktop web:build", { cwd: ROOT, stdio: "inherit", env: { ...process.env, DANIL_WEB_API_ORIGIN: "https://edge.danil.ai", TERMINUS_WEB_BASE: "/" } });
+  execSync("pnpm -C apps/desktop web:build", { cwd: ROOT, stdio: "inherit", env: { ...process.env, DANIL_WEB_API_ORIGIN: "https://edge.danil.ai", DANIL_WEB_BASE: "/" } });
 }
 const index = indexOf();
 const webBase = /(?:src|href)="(\/(?:[^"/]+\/)*)assets\//.exec(readFileSync(index, "utf8"))?.[1] ?? "/";
@@ -232,7 +232,7 @@ await page.waitForTimeout(Math.max(0, WATCH_MS - (Date.now() - loaded)) + LATENC
 // Lo que abre la tarea de otra organización se cuenta aparte: el arranque ya quedó medido.
 phase = "task";
 const taskOutcome = await page.evaluate(async (task) => {
-  const options = { headers: { "x-danil-context": task.context, "x-terminus-machine": task.machine, "x-terminus-workspace": task.workspace } };
+  const options = { headers: { "x-danil-context": task.context, "x-danil-machine": task.machine, "x-danil-workspace": task.workspace } };
   try { await window.__TAURI_INTERNALS__.invoke("load_session", { project: "", session: "t1" }, options); return "ok"; }
   catch (error) { return `error ${JSON.stringify(error)}`; }
 }, TASK);
