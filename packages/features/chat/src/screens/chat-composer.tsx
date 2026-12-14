@@ -13,7 +13,6 @@ import { Pressable } from "../../../../ui/src/Pressable";
 import { MARCA_SIN_ELEGIR } from "../../../../ui/src/lib/surfaceMarks";
 import { sharedLazy } from "../../../../ui/src/lib/sharedLazy";
 import VentanaDeContexto from "../components/ContextWindow";
-import ComputerUseToggle from "../components/ComputerUseToggle";
 import SelectorDeModo from "../components/ModePicker";
 import { ComposerAction } from "../components/composer/ComposerAction";
 
@@ -85,10 +84,6 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
               pulso={pulsoDeModo()}
               onChange={cambiarModo}
             />
-          </Show>
-
-          <Show when={props.computerUse && props.computerUse.kind !== "hidden" && !modoTerminal()}>
-            <ComputerUseToggle control={props.computerUse!} disabled={!listo()} />
           </Show>
 
           {/* Con qué responde, a la derecha: ajusta la respuesta y no es la
