@@ -554,6 +554,8 @@ fn start(client: Option<Arc<Client>>, autostart: bool, launcher: launcher::Launc
             loopback_login::loopback_login_cancel,
             desktop::open_macos_privacy_pane,
             cua_killswitch::cua_killswitch_status,
+            cua_killswitch::cua_hud_stop,
+            cua_hud::cua_hud_snapshot,
             cua_killswitch::cua_focus_main
         ]))
         .build(context)

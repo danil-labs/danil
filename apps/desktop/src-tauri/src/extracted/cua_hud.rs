@@ -115,13 +115,43 @@ pub(super) fn on_cua_state_changed(app: &AppHandle, payload: &Value) {
     }
 }
 
+/// Restricts `"cua-hud"` navigation strictly to `/cua-hud.html` on Tauri origin (`Sec-B3`).
+pub(super) fn is_allowed_hud_navigation(url: &tauri::Url, debug: bool) -> bool {
+    if url.path() != "/cua-hud.html" {
+        return false;
+    }
+    let release_origin = (url.scheme() == "tauri" && url.host_str() == Some("localhost"))
+        || (matches!(url.scheme(), "http" | "https") && url.host_str() == Some("tauri.localhost"));
+    if release_origin {
+        return true;
+    }
+    debug && matches!(url.scheme(), "http" | "https") && url.host_str() == Some("localhost")
+}
+
+#[tauri::command]
+pub(super) fn cua_hud_snapshot() -> Option<HudSnapshot> {
+    LAST_SNAPSHOT
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .clone()
+}
+
 pub(super) fn hide(app: &AppHandle) {
+    *LAST_SNAPSHOT.lock().unwrap_or_else(|p| p.into_inner()) = None;
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         if let Some(window) = handle.get_webview_window(HUD_LABEL) {
             let _ = window.hide();
         }
     });
+}
+
+fn emit_hud_state(app: &AppHandle, snapshot: &HudSnapshot) {
+    let _ = app.emit_to(
+        tauri::EventTarget::webview_window(HUD_LABEL),
+        "cua-hud-state",
+        snapshot,
+    );
 }
 
 fn show_or_update(app: &AppHandle, snapshot: HudSnapshot) {
@@ -132,10 +162,11 @@ fn show_or_update(app: &AppHandle, snapshot: HudSnapshot) {
             #[cfg(target_os = "macos")]
             configure_macos_window(&window);
             let _ = window.show();
-            let _ = window.emit("cua-hud-state", &snapshot);
+            emit_hud_state(&handle, &snapshot);
             return;
         }
 
+        let load_handle = handle.clone();
         let built =
             WebviewWindowBuilder::new(&handle, HUD_LABEL, WebviewUrl::App("cua-hud.html".into()))
                 .title("Danil")
@@ -147,19 +178,15 @@ fn show_or_update(app: &AppHandle, snapshot: HudSnapshot) {
                 .focused(false)
                 .focusable(false)
                 .visible(false)
-                .on_navigation(|url| {
-                    url.scheme() == "tauri"
-                        || url.host_str() == Some("tauri.localhost")
-                        || url.host_str() == Some("localhost")
-                })
-                .on_page_load(|window, payload| {
+                .on_navigation(|url| is_allowed_hud_navigation(url, cfg!(debug_assertions)))
+                .on_page_load(move |_window, payload| {
                     if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
                         if let Some(current) = LAST_SNAPSHOT
                             .lock()
                             .unwrap_or_else(|p| p.into_inner())
                             .clone()
                         {
-                            let _ = window.emit("cua-hud-state", &current);
+                            emit_hud_state(&load_handle, &current);
                         }
                     }
                 })
@@ -171,7 +198,7 @@ fn show_or_update(app: &AppHandle, snapshot: HudSnapshot) {
                 #[cfg(target_os = "macos")]
                 configure_macos_window(&window);
                 let _ = window.show();
-                let _ = window.emit("cua-hud-state", &snapshot);
+                emit_hud_state(&handle, &snapshot);
             }
             Err(error) => {
                 log::warn!("[cua-hud] failed to create floating HUD window: {error}");
@@ -203,7 +230,7 @@ fn position_top_right(app: &AppHandle, window: &tauri::WebviewWindow) {
 #[cfg(target_os = "macos")]
 fn configure_macos_window(window: &tauri::WebviewWindow) {
     use objc2::msg_send;
-    use objc2::runtime::AnyObject;
+    use objc2::runtime::{AnyObject, Bool};
 
     // NSWindowCollectionBehaviorCanJoinAllSpaces (1 << 0)
     // | NSWindowCollectionBehaviorFullScreenAuxiliary (1 << 8)
@@ -224,7 +251,7 @@ fn configure_macos_window(window: &tauri::WebviewWindow) {
         let _: () = msg_send![ns, setCollectionBehavior: COLLECTION_BEHAVIOR];
         let _: () = msg_send![ns, setLevel: FLOATING_LEVEL];
         let _: () = msg_send![ns, setSharingType: SHARING_NONE];
-        let _: () = msg_send![ns, setHidesOnDeactivate: false];
+        let _: () = msg_send![ns, setHidesOnDeactivate: Bool::NO];
     }
 }
 
@@ -282,5 +309,38 @@ mod tests {
         let snap = snapshot_from_state(&json!("unexpected"), "Cmd+Shift+Esc");
         assert!(!snap.visible);
         assert_eq!(snap.session_count, 0);
+    }
+
+    #[test]
+    fn hud_navigation_only_allows_cua_hud_document() {
+        let parse = |raw: &str| tauri::Url::parse(raw).expect("valid url");
+        assert!(is_allowed_hud_navigation(
+            &parse("tauri://localhost/cua-hud.html"),
+            false
+        ));
+        assert!(is_allowed_hud_navigation(
+            &parse("https://tauri.localhost/cua-hud.html"),
+            false
+        ));
+        assert!(!is_allowed_hud_navigation(
+            &parse("http://localhost:1420/cua-hud.html"),
+            false
+        ));
+        assert!(is_allowed_hud_navigation(
+            &parse("http://localhost:1420/cua-hud.html"),
+            true
+        ));
+        assert!(!is_allowed_hud_navigation(
+            &parse("http://localhost:8080/"),
+            true
+        ));
+        assert!(!is_allowed_hud_navigation(
+            &parse("https://evil.example/cua-hud.html"),
+            true
+        ));
+        assert!(!is_allowed_hud_navigation(
+            &parse("tauri://localhost/index.html"),
+            true
+        ));
     }
 }

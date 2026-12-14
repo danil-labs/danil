@@ -61,3 +61,13 @@ export async function focusMainTask(taskId?: string | null): Promise<void> {
   if (!canInvokeDesktop()) return;
   await invokeNative("cua_focus_main", taskId ? { taskId } : {});
 }
+
+export async function triggerHudEmergencyStop(): Promise<void> {
+  if (!canInvokeDesktop()) return;
+  await invokeNative("cua_hud_stop");
+}
+
+export async function readHudSnapshot(): Promise<unknown | null> {
+  if (!canInvokeDesktop()) return null;
+  return invokeNative<unknown | null>("cua_hud_snapshot");
+}

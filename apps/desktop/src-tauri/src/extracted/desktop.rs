@@ -25,18 +25,23 @@ impl MacPrivacyPane {
 }
 
 #[tauri::command]
-pub(super) fn open_macos_privacy_pane(pane: MacPrivacyPane) -> Result<(), String> {
+pub(super) async fn open_macos_privacy_pane(pane: MacPrivacyPane) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
-        let mut cmd = std::process::Command::new("/usr/bin/open");
-        cmd.arg(pane.system_settings_url());
-        let status = crate::util::output_with_timeout(&mut cmd, std::time::Duration::from_secs(5))
-            .map_err(|error| error.to_string())?;
-        if status.success() {
-            Ok(())
-        } else {
-            Err("open_privacy_pane_failed".into())
-        }
+        tauri::async_runtime::spawn_blocking(move || {
+            let mut cmd = std::process::Command::new("/usr/bin/open");
+            cmd.arg(pane.system_settings_url());
+            let status =
+                super::util::output_with_timeout(&mut cmd, std::time::Duration::from_secs(5))
+                    .map_err(|error| error.to_string())?;
+            if status.success() {
+                Ok(())
+            } else {
+                Err("open_privacy_pane_failed".into())
+            }
+        })
+        .await
+        .map_err(|error| error.to_string())?
     }
     #[cfg(not(target_os = "macos"))]
     {

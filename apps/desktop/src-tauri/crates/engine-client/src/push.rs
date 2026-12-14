@@ -306,10 +306,17 @@ fn follow(
                 shared.deliver(Some(json!({"events": push.events})), push.cursor);
             }
             "keepalive" => shared.deliver(None, push.cursor),
-            "catchup" => shared.deliver(
-                Some(json!({"catchup": push.session, "events": push.events})),
-                None,
-            ),
+            "catchup" => {
+                if let Some(hook) = on_event {
+                    for event in &push.events {
+                        hook(event);
+                    }
+                }
+                shared.deliver(
+                    Some(json!({"catchup": push.session, "events": push.events})),
+                    None,
+                );
+            }
             "session_resync" => shared.deliver(Some(json!({"resync": push.session})), None),
             "resync" => {
                 position.cursor = push.latest;

@@ -6,7 +6,10 @@
 
 use serde::Serialize;
 use serde_json::json;
-use std::sync::{Arc, Mutex};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc, Mutex,
+};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -32,12 +35,44 @@ pub(super) struct KillSwitchState {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct ShortcutSpec {
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(super) accelerator: &'static str,
     pub(super) display: &'static str,
     pub(super) active_wave_1: bool,
 }
 
 static STATE: Mutex<Option<KillSwitchState>> = Mutex::new(None);
+static STOP_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
+
+struct InFlightGuard;
+impl Drop for InFlightGuard {
+    fn drop(&mut self) {
+        STOP_IN_FLIGHT.store(false, Ordering::SeqCst);
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct StopOutcome {
+    stopped: bool,
+    clear_ui: bool,
+    error: Option<String>,
+}
+
+/// Pure policy for emergency stop outcomes (`Sec-B1`): never hide HUD or tray if stop failed.
+fn resolve_stop_outcome(result: Result<(), String>) -> StopOutcome {
+    match result {
+        Ok(()) => StopOutcome {
+            stopped: true,
+            clear_ui: true,
+            error: None,
+        },
+        Err(detail) => StopOutcome {
+            stopped: false,
+            clear_ui: false,
+            error: Some(detail),
+        },
+    }
+}
 
 /// Pure platform mapping: active on macOS in Wave 1, reserved on Windows for Wave 2.
 pub(super) fn shortcut_spec_for_os(os: &str) -> ShortcutSpec {
@@ -62,6 +97,7 @@ pub(super) fn shortcut_spec_for_os(os: &str) -> ShortcutSpec {
 
 /// Pure state transition from an OS global-shortcut registration attempt.
 /// Never swallows OS registration collisions.
+#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
 pub(super) fn record_registration_result(
     display_shortcut: &str,
     result: Result<(), String>,
@@ -145,7 +181,8 @@ pub(super) fn register(app: &AppHandle) {
                 } else {
                     log::info!("[cua-killswitch] registered {}", recorded.shortcut);
                 }
-                set_state(recorded);
+                set_state(recorded.clone());
+                let _ = handle.emit_to("main", "cua-killswitch-status", &recorded);
             });
         if let Err(error) = spawned {
             let recorded = record_registration_result(
@@ -153,59 +190,79 @@ pub(super) fn register(app: &AppHandle) {
                 Err(format!("spawn_failed: {error}")),
             );
             log::warn!("[cua-killswitch] failed to spawn registration thread: {error}");
-            set_state(recorded);
+            set_state(recorded.clone());
+            let _ = app.emit_to("main", "cua-killswitch-status", &recorded);
         }
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = app;
-        set_state(default_state_for_current_os());
+        let recorded = default_state_for_current_os();
+        set_state(recorded.clone());
+        let _ = app.emit_to("main", "cua-killswitch-status", &recorded);
+    }
+}
+
+/// Runs the direct Rust kill switch (`< 1 s`), guarded against repeated presses.
+fn execute_emergency_stop(app: &AppHandle, source: &'static str) -> Result<(), String> {
+    if STOP_IN_FLIGHT
+        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+        .is_err()
+    {
+        return Ok(());
+    }
+    let _guard = InFlightGuard;
+    let shortcut = display_shortcut();
+    let stop_result = match app.try_state::<Arc<super::proxy::State>>() {
+        Some(state) => super::proxy::invoke_with_timeout(
+            state.inner(),
+            "cua_stop",
+            json!({ "revokeDaemon": true }),
+            KILLSWITCH_STOP_TIMEOUT,
+        )
+        .map(|_| ())
+        .map_err(|err| err.to_string()),
+        None => Err("engine_unavailable".into()),
+    };
+
+    let outcome = resolve_stop_outcome(stop_result);
+    if outcome.clear_ui {
+        super::cua_hud::hide(app);
+        super::tray::set_cua_active(app, false);
+    } else if let Some(err) = outcome.error.as_deref() {
+        log::warn!("[cua-killswitch] cua_stop failed ({source}): {err}");
+    }
+
+    let payload = json!({
+        "shortcut": shortcut,
+        "stopped": outcome.stopped,
+        "source": source,
+        "error": outcome.error,
+    });
+    // Strictly target "main" so killswitch state never broadcasts to "cua-hud" (`Sec-B1`).
+    let _ = app.emit_to("main", "cua-killswitch-fired", payload);
+    match outcome.error {
+        None => Ok(()),
+        Some(err) => Err(err),
     }
 }
 
 /// Executes the direct Rust kill switch path (`< 1 s`), bypassing JS/WebView.
 pub(super) fn trigger_emergency_stop(app: AppHandle, source: &'static str) {
-    let shortcut = display_shortcut();
     let spawned = std::thread::Builder::new()
         .name("cua-killswitch".into())
         .spawn(move || {
-            let stop_result = match app.try_state::<Arc<super::proxy::State>>() {
-                Some(state) => super::proxy::invoke_with_timeout(
-                    state.inner(),
-                    "cua_stop",
-                    json!({ "revokeDaemon": true }),
-                    KILLSWITCH_STOP_TIMEOUT,
-                )
-                .map(|_| ()),
-                None => Err(json!("engine_unavailable")),
-            };
-
-            super::cua_hud::hide(&app);
-            super::tray::set_cua_active(&app, false);
-
-            let (stopped, error) = match stop_result {
-                Ok(()) => (true, None),
-                Err(err) => {
-                    log::warn!("[cua-killswitch] cua_stop failed ({source}): {err}");
-                    (false, Some(err.to_string()))
-                }
-            };
-
-            let payload = json!({
-                "shortcut": shortcut,
-                "stopped": stopped,
-                "source": source,
-                "error": error,
-            });
-            if let Some(window) = app.get_window("main") {
-                let _ = window.emit("cua-killswitch-fired", payload);
-            } else {
-                let _ = app.emit("cua-killswitch-fired", payload);
-            }
+            let _ = execute_emergency_stop(&app, source);
         });
     if let Err(error) = spawned {
         log::warn!("[cua-killswitch] failed to spawn stop thread: {error}");
     }
+}
+
+#[tauri::command]
+pub(super) async fn cua_hud_stop(app: AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || execute_emergency_stop(&app, "hud"))
+        .await
+        .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -217,9 +274,7 @@ pub(super) fn cua_killswitch_status() -> KillSwitchState {
 pub(super) fn cua_focus_main(app: AppHandle, task_id: Option<String>) {
     super::tray::show_window(&app);
     if let Some(id) = task_id.filter(|v| !v.trim().is_empty()) {
-        if let Some(window) = app.get_window("main") {
-            let _ = window.emit("cua-focus-task", json!({ "taskId": id }));
-        }
+        let _ = app.emit_to("main", "cua-focus-task", json!({ "taskId": id }));
     }
 }
 
@@ -264,5 +319,18 @@ mod tests {
         );
         assert_eq!(collision.shortcut, MACOS_SHORTCUT_DISPLAY);
         assert!(collision.supported);
+    }
+
+    #[test]
+    fn failed_emergency_stop_keeps_hud_and_tray_visible() {
+        let ok = resolve_stop_outcome(Ok(()));
+        assert!(ok.stopped);
+        assert!(ok.clear_ui);
+        assert_eq!(ok.error, None);
+
+        let failed = resolve_stop_outcome(Err("timeout".into()));
+        assert!(!failed.stopped);
+        assert!(!failed.clear_ui);
+        assert_eq!(failed.error.as_deref(), Some("timeout"));
     }
 }

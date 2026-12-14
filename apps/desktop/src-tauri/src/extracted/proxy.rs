@@ -304,6 +304,8 @@ pub(super) fn desktop_command(name: &str) -> bool {
                 | "loopback_login_cancel"
                 | "open_macos_privacy_pane"
                 | "cua_killswitch_status"
+                | "cua_hud_stop"
+                | "cua_hud_snapshot"
                 | "cua_focus_main"
         )
 }
@@ -312,7 +314,10 @@ pub(super) fn with_desktop(
 ) -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
     move |invoke| {
         if invoke.message.webview().label() == super::cua_hud::HUD_LABEL
-            && !matches!(invoke.message.command(), "cua_stop" | "cua_focus_main")
+            && !matches!(
+                invoke.message.command(),
+                "cua_hud_stop" | "cua_hud_snapshot" | "cua_focus_main"
+            )
         {
             invoke.resolver.reject(failure(&Error::new("command")));
             return true;

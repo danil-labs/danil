@@ -448,14 +448,17 @@ pub(super) fn set_cua_active(app: &AppHandle, active: bool) {
     if prev == active {
         return;
     }
-    let snapshot = SHOWN_MENU
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
-        .as_ref()
-        .map(|(labels, items, _)| (labels.clone(), items.clone()));
-    if let Some((labels, items)) = snapshot {
-        let _ = update(app, &labels, &items);
-    }
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let snapshot = SHOWN_MENU
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .as_ref()
+            .map(|(labels, items, _)| (labels.clone(), items.clone()));
+        if let Some((labels, items)) = snapshot {
+            let _ = update(&handle, &labels, &items);
+        }
+    });
 }
 
 fn update(app: &AppHandle, labels: &Labels, items: &[Item]) -> Result<(), String> {

@@ -11,6 +11,7 @@
     targetApp: "",
     taskId: null,
     shortcut: "Cmd+Shift+Esc",
+    error: "",
   };
 
   function isEnglish() {
@@ -26,14 +27,20 @@
       modeLabel.textContent = act ? (en ? "Act" : "Actuar") : en ? "Observe" : "Observar";
     }
     if (detailLabel) {
-      var parts = [];
-      if (state.targetApp) parts.push(state.targetApp);
-      if (state.lastTool) parts.push(state.lastTool);
-      detailLabel.textContent = parts.length > 0
-        ? parts.join(" · ")
-        : en
-          ? "Screen control active"
-          : "Control de pantalla activo";
+      if (state.error) {
+        detailLabel.setAttribute("data-error", "true");
+        detailLabel.textContent = state.error;
+      } else {
+        detailLabel.removeAttribute("data-error");
+        var parts = [];
+        if (state.targetApp) parts.push(state.targetApp);
+        if (state.lastTool) parts.push(state.lastTool);
+        detailLabel.textContent = parts.length > 0
+          ? parts.join(" · ")
+          : en
+            ? "Screen control active"
+            : "Control de pantalla activo";
+      }
     }
     if (stopBtn) {
       stopBtn.textContent = en ? "Stop" : "Detener";
@@ -47,30 +54,44 @@
     state.lastTool = typeof payload.last_tool === "string" ? payload.last_tool : "";
     state.targetApp = typeof payload.target_app === "string" ? payload.target_app : "";
     state.taskId = typeof payload.task_id === "string" && payload.task_id ? payload.task_id : null;
+    state.error = "";
     if (typeof payload.shortcut === "string" && payload.shortcut) {
       state.shortcut = payload.shortcut;
     }
     render();
   }
 
+  function showError(message) {
+    state.error = message;
+    render();
+  }
+
   function invoke(command, args) {
     var internals = window.__TAURI_INTERNALS__;
-    if (!internals || typeof internals.invoke !== "function") return Promise.resolve();
+    if (!internals || typeof internals.invoke !== "function") {
+      return Promise.reject(new Error("tauri_unavailable"));
+    }
     return internals.invoke(command, args || {});
   }
 
   if (focusBtn) {
     focusBtn.addEventListener("click", function () {
       var args = state.taskId ? { taskId: state.taskId } : {};
-      void invoke("cua_focus_main", args).catch(function () {});
+      void invoke("cua_focus_main", args).catch(function () {
+        showError(isEnglish() ? "Unable to focus Danil" : "No se pudo abrir Danil");
+      });
     });
   }
 
   if (stopBtn) {
     stopBtn.addEventListener("click", function () {
       stopBtn.disabled = true;
-      void invoke("cua_stop", { revokeDaemon: true })
-        .catch(function () {})
+      state.error = "";
+      render();
+      void invoke("cua_hud_stop", {})
+        .catch(function () {
+          showError(isEnglish() ? "Stop failed — retry" : "No se detuvo — reintenta");
+        })
         .finally(function () {
           stopBtn.disabled = false;
         });
@@ -85,9 +106,16 @@
     });
     void invoke("plugin:event|listen", {
       event: "cua-hud-state",
-      target: { kind: "Any" },
+      target: { kind: "WebviewWindow", label: "cua-hud" },
       handler: handler,
-    }).catch(function () {});
+    })
+      .then(function () {
+        return invoke("cua_hud_snapshot", {});
+      })
+      .then(function (snapshot) {
+        if (snapshot) applyPayload(snapshot);
+      })
+      .catch(function () {});
   }
 
   window.__DANIL_CUA_HUD_APPLY__ = applyPayload;
