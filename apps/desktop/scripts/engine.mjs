@@ -22,10 +22,10 @@
  */
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createConnection } from "node:net";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -379,11 +379,119 @@ function findFile(dir, name) {
   return null;
 }
 
-const endpoint = () => JSON.parse(readFileSync(join(DATA, "seldon-endpoint.json"), "utf8"));
+const ENDPOINT_PAIRS = [
+  ["danil-endpoint.json", "danil-token"],
+  ["seldon-endpoint.json", "seldon-token"],
+];
+const ENDPOINT_FILES = ENDPOINT_PAIRS.map(([file]) => file);
+const LOOPBACK_ADDR_RE = /^(?:127\.0\.0\.1|\[::1\]):(\d+)$/;
+
+function processAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error?.code === "EPERM";
+  }
+}
+
+function hasEntry(path) {
+  try {
+    lstatSync(path);
+    return true;
+  } catch (error) {
+    return error?.code !== "ENOENT";
+  }
+}
+
+function hasDotSegments(path) {
+  return path.split(/[/\\]/).some((part) => part === "." || part === "..");
+}
+
+function isLoopbackAddress(address) {
+  if (typeof address !== "string") return false;
+  const match = LOOPBACK_ADDR_RE.exec(address);
+  if (!match) return false;
+  const port = Number(match[1]);
+  return Number.isInteger(port) && port >= 1 && port <= 65535;
+}
+
+function assertPrivateStat(stat, path, kind = "file") {
+  const validKind = kind === "dir" ? stat.isDirectory() : stat.isFile();
+  if (!validKind || stat.isSymbolicLink()) fail(`Untrusted ${kind}: ${path}`);
+  if (kind === "file" && stat.nlink !== 1) fail(`Untrusted hardlink: ${path}`);
+  if (!WINDOWS) {
+    if (typeof process.getuid === "function" && stat.uid !== process.getuid()) {
+      fail(`Untrusted owner: ${path}`);
+    }
+    if ((stat.mode & 0o077) !== 0) {
+      fail(`Untrusted permissions: ${path}`);
+    }
+  }
+}
+
+function readCandidate(dataDir, canonicalDir, endpointName, expectedTokenName) {
+  const path = join(dataDir, endpointName);
+  let stat;
+  try {
+    stat = lstatSync(path);
+  } catch (error) {
+    if (error?.code === "ENOENT") return null;
+    throw error;
+  }
+  assertPrivateStat(stat, path, "file");
+  const ep = JSON.parse(readFileSync(path, "utf8"));
+  if (!ep || typeof ep !== "object" || Array.isArray(ep)) {
+    fail(`Untrusted endpoint descriptor: ${path}`);
+  }
+  if (!isLoopbackAddress(ep.address)) {
+    fail(`Untrusted endpoint address: ${path}`);
+  }
+  if (typeof ep.data_directory !== "string" || !isAbsolute(ep.data_directory) || hasDotSegments(ep.data_directory)) {
+    fail(`Untrusted endpoint data_directory: ${path}`);
+  }
+  assertPrivateStat(lstatSync(ep.data_directory), ep.data_directory, "dir");
+  if (realpathSync(ep.data_directory) !== canonicalDir) {
+    fail(`Untrusted endpoint data_directory: ${path}`);
+  }
+  if (
+    typeof ep.token_file !== "string" ||
+    !isAbsolute(ep.token_file) ||
+    hasDotSegments(ep.token_file) ||
+    basename(ep.token_file) !== expectedTokenName
+  ) {
+    fail(`Untrusted endpoint token_file: ${path}`);
+  }
+  const tokenParent = dirname(ep.token_file);
+  assertPrivateStat(lstatSync(tokenParent), tokenParent, "dir");
+  if (realpathSync(tokenParent) !== canonicalDir) {
+    fail(`Untrusted endpoint token_file: ${path}`);
+  }
+  assertPrivateStat(lstatSync(ep.token_file), ep.token_file, "file");
+  return { path, ep };
+}
+
+export function readEndpoint(dataDir = DATA, isAlive = processAlive) {
+  assertPrivateStat(lstatSync(dataDir), dataDir, "dir");
+  const canonicalDir = realpathSync(dataDir);
+  const [primaryName, primaryToken] = ENDPOINT_PAIRS[0];
+  const [legacyName, legacyToken] = ENDPOINT_PAIRS[1];
+  const primary = readCandidate(dataDir, canonicalDir, primaryName, primaryToken);
+  if (primary) {
+    if (isAlive(primary.ep.pid)) return primary;
+    const legacy = readCandidate(dataDir, canonicalDir, legacyName, legacyToken);
+    if (legacy && isAlive(legacy.ep.pid)) return legacy;
+    return primary;
+  }
+  const legacy = readCandidate(dataDir, canonicalDir, legacyName, legacyToken);
+  if (legacy) return legacy;
+  fail(`No engine endpoint found in ${dataDir} (${ENDPOINT_FILES.join(" or ")}).`);
+}
 
 /** One RPC1 request over the engine's local socket. */
-function rpc(name, args = {}) {
-  const ep = endpoint();
+function rpc(name, args = {}, resolvedEp = null) {
+  const ep = resolvedEp ?? readEndpoint().ep;
   const separator = ep.address.lastIndexOf(":");
   const request = {
     version: 1,
@@ -456,8 +564,9 @@ async function startEngine() {
   child.unref();
   for (let i = 0; i < 300; i++) {
     if (exited !== null) fail(`The engine exited with ${exited}. See ${join(LAB, "engine.log")}.`);
-    if (existsSync(join(DATA, "seldon-endpoint.json")) && endpoint().pid === child.pid) {
-      const ep = endpoint();
+    const found = ENDPOINT_FILES.some((name) => hasEntry(join(DATA, name))) ? readEndpoint() : null;
+    if (found && found.ep.pid === child.pid) {
+      const { ep } = found;
       console.log(JSON.stringify({ pid: child.pid, runtime: ep.runtime, contract: ep.contract }));
       // The window speaks the vendored commands.json, which may be ahead of the lock (MOTOR_PENDIENTE).
       const vendored = sha256(join(ROOT, "src-tauri", "crates", "engine-protocol", "commands.json"));
@@ -470,12 +579,12 @@ async function startEngine() {
 }
 
 async function select() {
-  const ep = endpoint();
-  const status = await rpc("status");
+  const { path: endpointPath, ep } = readEndpoint();
+  const status = await rpc("status", {}, ep);
   if (status.error) fail(JSON.stringify(status.error));
   const value = {
     version: 1,
-    endpoint: join(DATA, "seldon-endpoint.json"),
+    endpoint: endpointPath,
     credential: ep.token_file,
     runtime: ep.runtime,
     data_directory: ep.data_directory,

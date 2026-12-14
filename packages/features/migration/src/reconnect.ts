@@ -42,6 +42,44 @@ const KNOWN_PROVIDERS: Record<string, ProviderMeta> = {
 const WORKSPACE_PREFIX_CHARS = /^[a-z0-9._-]+$/i;
 const IDENT_CHARS = /^[a-z0-9_-]+$/i;
 const PRESERVED_PREFIXES = new Set(["mcp", "git", "github", "ai", "oauth", "cli"]);
+const INTERNAL_RUNTIME_FILES = new Set([
+  "danil-token",
+  "danil-endpoint.json",
+  "danil-endpoint.capabilities.json",
+  "danil-runtime.lock",
+  "seldon-token",
+  "seldon-endpoint.json",
+  "seldon-endpoint.capabilities.json",
+  "seldon-runtime.lock",
+]);
+
+const WINDOWS_DRIVE_PREFIX = /^[a-z]:[/\\]/i;
+
+function extractRuntimeFileCandidate(text: string): string {
+  const trimmed = text.trim();
+  const searchFrom = WINDOWS_DRIVE_PREFIX.test(trimmed) ? 2 : 0;
+  const colon = trimmed.indexOf(":", searchFrom);
+  if (colon > 0) {
+    return trimmed.slice(0, colon).trim().toLowerCase();
+  }
+  return trimmed.toLowerCase();
+}
+
+function matchesInternalRuntimeFile(value: string): boolean {
+  if (!value) return false;
+  if (INTERNAL_RUNTIME_FILES.has(value)) return true;
+  const basename = value.split(/[/\\]/).pop()?.trim() ?? "";
+  return INTERNAL_RUNTIME_FILES.has(basename);
+}
+
+function isInternalRuntimeFile(normalized: string): boolean {
+  if (matchesInternalRuntimeFile(extractRuntimeFileCandidate(normalized))) {
+    return true;
+  }
+  const withoutPrefix = stripLeadingIdPrefix(normalized);
+  if (withoutPrefix === normalized) return false;
+  return matchesInternalRuntimeFile(extractRuntimeFileCandidate(withoutPrefix));
+}
 
 function isInternalFileExt(value: string): boolean {
   const lower = value.toLowerCase();
@@ -162,6 +200,7 @@ function classifyReconnectEntry(entry: MigrationReconnectItem): ClassifiedEntry 
   const raw = entry.label.trim();
   if (!raw) return null;
   const normalized = collapseWhitespace(raw);
+  if (isInternalRuntimeFile(normalized)) return null;
   const normalizedLower = normalized.toLowerCase();
 
   // 1. Cuenta de Danil y credenciales raíz (`seldon-authority.json: conexiones y credenciales de la raíz`).

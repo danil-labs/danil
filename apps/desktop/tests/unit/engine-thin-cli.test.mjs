@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { downloadBinaries, placeSidecar, sidecarPath } from "../../scripts/engine.mjs";
+import { downloadBinaries, placeSidecar, readEndpoint, sidecarPath } from "../../scripts/engine.mjs";
 import { parseLockSetArgs, updateLock } from "../../scripts/engine-lock-set.mjs";
 
 const root = resolve(fileURLToPath(import.meta.url), "../../..");
@@ -495,5 +495,98 @@ test("downloadBinaries unpacks both danil-engine and legacy seldon-runtime archi
     }
   } finally {
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("readEndpoint prefers danil-endpoint.json, falls back only on ENOENT or dead process, and fails closed on untrusted inputs", () => {
+  const dir = mkdtempSync(join(tmpdir(), "danil-endpoint-dual-"));
+  const outside = mkdtempSync(join(tmpdir(), "danil-endpoint-outside-"));
+  const writePrivate = (path, content) => {
+    writeFileSync(path, content);
+    if (process.platform !== "win32") chmodSync(path, 0o600);
+  };
+  try {
+    if (process.platform !== "win32") {
+      chmodSync(dir, 0o700);
+      chmodSync(outside, 0o700);
+    }
+    const legacyPath = join(dir, "seldon-endpoint.json");
+    const legacyToken = join(dir, "seldon-token");
+    const primaryPath = join(dir, "danil-endpoint.json");
+    const primaryToken = join(dir, "danil-token");
+    const makeEp = (pid, runtime, overrides = {}) =>
+      JSON.stringify({
+        pid,
+        runtime,
+        address: "127.0.0.1:4321",
+        data_directory: dir,
+        token_file: runtime === "legacy" ? legacyToken : primaryToken,
+        ...overrides,
+      });
+
+    writePrivate(legacyToken, "legacy-secret");
+    writePrivate(legacyPath, makeEp(200, "legacy"));
+
+    // 1. Primario ausente -> cae a seldon-endpoint.json.
+    const fromLegacy = readEndpoint(dir, (pid) => pid === 200);
+    assert.equal(fromLegacy.path, legacyPath);
+    assert.equal(fromLegacy.ep.runtime, "legacy");
+
+    // 2. Primario presente y vivo -> precedencia sobre legado.
+    writePrivate(primaryToken, "danil-secret");
+    writePrivate(primaryPath, makeEp(100, "danil"));
+    const fromPrimary = readEndpoint(dir, (pid) => pid === 100 || pid === 200);
+    assert.equal(fromPrimary.path, primaryPath);
+    assert.equal(fromPrimary.ep.runtime, "danil");
+
+    // 3. Primario muerto y legado vivo -> fallback controlado.
+    const fromDeadPrimary = readEndpoint(dir, (pid) => pid === 200);
+    assert.equal(fromDeadPrimary.path, legacyPath);
+    assert.equal(fromDeadPrimary.ep.runtime, "legacy");
+
+    // 4. IP no loopback -> falla cerrado sin caer a legado.
+    writePrivate(primaryPath, makeEp(100, "danil", { address: "192.0.2.10:4321" }));
+    assert.throws(() => readEndpoint(dir, (pid) => pid === 200), /Untrusted endpoint address/);
+
+    // 5. token_file cruzado (danil-endpoint.json -> seldon-token) -> falla cerrado.
+    writePrivate(primaryPath, makeEp(100, "danil", { token_file: legacyToken }));
+    assert.throws(() => readEndpoint(dir, (pid) => pid === 200), /Untrusted endpoint token_file/);
+
+    // 6. token_file fuera de raíz -> falla cerrado.
+    const foreignToken = join(outside, "danil-token");
+    writePrivate(foreignToken, "foreign");
+    writePrivate(primaryPath, makeEp(100, "danil", { token_file: foreignToken }));
+    assert.throws(() => readEndpoint(dir, (pid) => pid === 200), /Untrusted endpoint token_file/);
+
+    // 7. data_directory fuera de raíz -> falla cerrado.
+    writePrivate(primaryPath, makeEp(100, "danil", { data_directory: outside }));
+    assert.throws(() => readEndpoint(dir, (pid) => pid === 200), /Untrusted endpoint data_directory/);
+
+    // 8. Hardlink en danil-endpoint.json -> falla cerrado.
+    writePrivate(primaryPath, makeEp(100, "danil"));
+    const aliasPath = join(dir, "alias.json");
+    linkSync(primaryPath, aliasPath);
+    assert.throws(() => readEndpoint(dir, (pid) => pid === 200), /Untrusted hardlink/);
+    rmSync(aliasPath);
+
+    if (process.platform !== "win32") {
+      // 9. Permisos 0644 en danil-endpoint.json -> falla cerrado.
+      chmodSync(primaryPath, 0o644);
+      assert.throws(() => readEndpoint(dir, (pid) => pid === 200), /Untrusted permissions/);
+      chmodSync(primaryPath, 0o600);
+
+      // 10. Permisos 0644 en danil-token -> falla cerrado.
+      chmodSync(primaryToken, 0o644);
+      assert.throws(() => readEndpoint(dir, (pid) => pid === 200), /Untrusted permissions/);
+      chmodSync(primaryToken, 0o600);
+
+      // 11. Symlink en danil-endpoint.json -> falla cerrado.
+      rmSync(primaryPath);
+      symlinkSync(legacyPath, primaryPath);
+      assert.throws(() => readEndpoint(dir, (pid) => pid === 200), /Untrusted file/);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true });
   }
 });
