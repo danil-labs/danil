@@ -238,6 +238,7 @@ export function createThreadsCore(deps: {
         model: session.model ?? null,
         effort: session.effort ?? null,
         permissionMode: session.effective_permission_mode ?? session.permission_mode ?? null,
+        computerUse: session.computer_use,
       };
       if (
         previo &&
@@ -246,7 +247,8 @@ export function createThreadsCore(deps: {
         previo.provider === ahora.provider &&
         previo.model === ahora.model &&
         previo.effort === ahora.effort &&
-        previo.permissionMode === ahora.permissionMode
+        previo.permissionMode === ahora.permissionMode &&
+        previo.computerUse === ahora.computerUse
       ) return all;
       return { ...all, [id]: ahora };
     });

@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Danil</title>
+    <style>
+      :root {
+        --hud-bg: #18181b;
+        --hud-border: #3f3f46;
+        --hud-fg: #fafafa;
+        --hud-muted: #a1a1aa;
+        --hud-act: #f59e0b;
+        --hud-observe: #3b82f6;
+        --hud-danger-bg: #dc2626;
+        --hud-danger-bg-hover: #b91c1c;
+        --hud-danger-fg: #ffffff;
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          --hud-bg: #ffffff;
+          --hud-border: #d4d4d8;
+          --hud-fg: #18181b;
+          --hud-muted: #52525b;
+          --hud-act: #d97706;
+          --hud-observe: #2563eb;
+        }
+      }
+      * {
+        box-sizing: border-box;
+        outline: none;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: transparent;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      .hud {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        width: 100%;
+        height: 44px;
+        padding: 0 8px 0 10px;
+        background: var(--hud-bg);
+        color: var(--hud-fg);
+        border: 1px solid var(--hud-border);
+        border-radius: 10px;
+      }
+      .status {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        flex: 1;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        padding: 4px 2px;
+        text-align: left;
+        cursor: pointer;
+      }
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 999px;
+        flex-shrink: 0;
+        background: var(--hud-observe);
+      }
+      .dot[data-scope="act"] {
+        background: var(--hud-act);
+      }
+      .meta {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+      .mode {
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 14px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .detail {
+        font-size: 11px;
+        line-height: 13px;
+        color: var(--hud-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .detail[data-error="true"] {
+        color: var(--hud-danger-bg);
+        font-weight: 500;
+      }
+      .stop {
+        flex-shrink: 0;
+        height: 28px;
+        padding: 0 10px;
+        border: 0;
+        border-radius: 7px;
+        background: var(--hud-danger-bg);
+        color: var(--hud-danger-fg);
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .stop:hover {
+        background: var(--hud-danger-bg-hover);
+      }
+      .stop:disabled {
+        opacity: 0.6;
+        cursor: default;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="hud" role="status" aria-live="polite">
+      <button id="focus-btn" type="button" class="status">
+        <span id="scope-dot" class="dot" data-scope="observe" aria-hidden="true"></span>
+        <span class="meta">
+          <span id="mode-label" class="mode">Observar</span>
+          <span id="detail-label" class="detail">Control de pantalla</span>
+        </span>
+      </button>
+      <button id="stop-btn" type="button" class="stop" title="Cmd+Shift+Esc">Detener</button>
+    </div>
+    <script src="./cua-hud.js"></script>
+  </body>
+</html>

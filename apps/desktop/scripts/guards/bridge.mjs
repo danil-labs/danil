@@ -68,9 +68,8 @@ const WEB = [
     : []),
 ].filter((dir) => existsSync(dir));
 
-/** `app.emit("nombre"` / `.emit(\n  "nombre"` — el nombre puede ir en la línea
- *  siguiente, que es como quedó el de `secrets/accounts.rs`. */
-const EMITE = /\.emit\(\s*"([^"]+)"/g;
+/** `app.emit("nombre"` / `.emit(\n  "nombre"` / `.emit_to(destino, "nombre"`. */
+const EMITE = /\.emit\(\s*"([^"]+)"|\.emit_to\(\s*[^,]+,\s*"([^"]+)"/g;
 /** `listen<Tipo>("nombre"` y `listen("nombre"`. */
 const ESCUCHA = /\blisten\s*(?:<[^>]*>)?\s*\(\s*"([^"]+)"/g;
 /** Toda aparición de `listen`, para cazar las que la de arriba no explica. */
@@ -87,8 +86,10 @@ function nombres(dirs, exts, re) {
       for (const m of texto.matchAll(re)) {
         const antes = texto.slice(0, m.index);
         const linea = antes.split("\n").length;
-        if (!out.has(m[1])) out.set(m[1], []);
-        out.get(m[1]).push(`${relative(dir, f)}:${linea}`);
+        const nombre = m[1] ?? m[2];
+        if (!nombre) continue;
+        if (!out.has(nombre)) out.set(nombre, []);
+        out.get(nombre).push(`${relative(dir, f)}:${linea}`);
       }
     }
   }

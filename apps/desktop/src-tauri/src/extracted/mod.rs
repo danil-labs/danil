@@ -2,6 +2,8 @@
 //! Sin argumentos usa el motor empaquetado, que se resuelve con la ventana ya abierta.
 mod appearance;
 mod background_service;
+mod cua_hud;
+mod cua_killswitch;
 mod desk_auth;
 mod desktop;
 mod engine;
@@ -391,9 +393,12 @@ fn start(client: Option<Arc<Client>>, autostart: bool, launcher: launcher::Launc
             },
         )])
         .build();
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .manage(launcher)
-        .manage(desk_auth::SseManager::new())
+        .manage(desk_auth::SseManager::new());
+    #[cfg(target_os = "macos")]
+    let builder = builder.plugin(tauri_plugin_global_shortcut::Builder::new().build());
+    builder
         // Tauri guarda un solo manejador: colocación y cierre van juntos.
         .on_window_event(move |window, event| {
             placement::track(window, event, &placed);
@@ -448,6 +453,7 @@ fn start(client: Option<Arc<Client>>, autostart: bool, launcher: launcher::Launc
             if let Err(error) = tray::initialize(app.handle()) {
                 log::warn!("[tray] not initialized: {error}");
             }
+            cua_killswitch::register(app.handle());
             launcher::start(app.handle().clone(), starting.clone());
             if let Some(listener) = listener {
                 let handle = app.handle().clone();
@@ -545,7 +551,12 @@ fn start(client: Option<Arc<Client>>, autostart: bool, launcher: launcher::Launc
             guest_sync_spaces,
             guest_events,
             loopback_login::loopback_login_listen,
-            loopback_login::loopback_login_cancel
+            loopback_login::loopback_login_cancel,
+            desktop::open_macos_privacy_pane,
+            cua_killswitch::cua_killswitch_status,
+            cua_killswitch::cua_hud_stop,
+            cua_hud::cua_hud_snapshot,
+            cua_killswitch::cua_focus_main
         ]))
         .build(context)
         .expect("tauri extracted client")

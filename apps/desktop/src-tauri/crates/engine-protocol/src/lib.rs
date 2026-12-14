@@ -113,6 +113,8 @@ pub const EXTENSIONS: &[&str] = &[
     include_str!("../extensions/engine_adoption_v1.json"),
     include_str!("../extensions/account_rename_v1.json"),
     include_str!("../extensions/loopback_login_v1.json"),
+    include_str!("../extensions/computer_use_control_v1.json"),
+    include_str!("../extensions/computer_use_control_v2.json"),
 ];
 
 /// Las órdenes y eventos del contrato más los de las extensiones. La huella sigue siendo
@@ -208,4 +210,33 @@ pub struct Push {
     pub session: Option<String>,
     #[serde(default)]
     pub detail: Value,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn full_manifest_includes_computer_use_control_v1_and_v2() {
+        let manifest = full_manifest();
+        let commands = manifest["commands"].as_array().expect("commands array");
+        for expected in [
+            "cua_status",
+            "cua_stop",
+            "cua_get_policy",
+            "cua_set_policy",
+            "cua_set_task_enabled",
+            "cua_check_readiness",
+        ] {
+            assert!(
+                commands.iter().any(|c| c["name"] == expected),
+                "missing vendored command {expected}"
+            );
+        }
+        let events = manifest["events"].as_array().expect("events array");
+        assert!(
+            events.iter().any(|e| e == "cua_state_changed"),
+            "missing vendored event cua_state_changed"
+        );
+    }
 }

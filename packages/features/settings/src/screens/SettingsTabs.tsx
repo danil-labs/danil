@@ -8,12 +8,15 @@ import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
 import Sparkles from "lucide-solid/icons/sparkles";
 import Wrench from "lucide-solid/icons/wrench";
 import { type JSX, lazy, Suspense } from "solid-js";
+import { hasNativeComputerUse } from "../../../../host/src/computerUse";
 import { capabilities } from "../../../../host/src/platform";
 import { GitMark } from "../../../../ui/src/icons";
 import { t } from "../../../../ui/src/lib/i18n";
 import type { ModelChoices } from "../../../../ui/src/lib/model-choices";
 import { type Superficie } from "../../../../ui/src/lib/surfaces";
 import { SettingsPanel } from "../../../../ui/src/SettingsLayout";
+import { retryableLazy } from "../../../../ui/src/LazyPart";
+import { CuaMark } from "../../../../ui/src/toolMarks";
 import AIProviders from "../components/AIProviders";
 import Connections from "../components/Connections";
 import General from "../components/General";
@@ -21,6 +24,7 @@ import LoginSecurity from "../components/LoginSecurity";
 import Providers from "../components/Providers";
 import Skills from "../components/Skills";
 import type { SurfacesState } from "../model/ai-providers-view";
+import type { ComputerUseDeAjustes } from "../model/computer-use-port";
 import type { PiezasDeAjustes } from "../model/features-port";
 import type { MaquinasDeAjustes } from "../model/machines-port";
 import type { SesionesDeAjustes } from "../model/sessions-port";
@@ -36,6 +40,8 @@ const Agents = lazy(() => import("../components/Agents"));
 const Maintenance = lazy(() => import("../components/Maintenance"));
 
 const Connectors = lazy(() => import("../components/Connectors"));
+
+const ComputerUse = retryableLazy(() => import("../components/ComputerUse"));
 
 /**
  * Configuración: entradas y pestañas definidas en `settings-entries.ts`.
@@ -85,8 +91,10 @@ export const pestanasDe = (
     onOpenChannels: () => (() => void) | undefined;
     onOpenConnectors: () => (() => void) | undefined;
   },
+  computerUse?: ComputerUseDeAjustes,
 ): Record<string, Pestana | undefined> => {
   const cuenta = capabilities().danilAccount || capabilities().accountProfile;
+  const nativeCua = hasNativeComputerUse() && Boolean(computerUse);
   const tab = (id: string, name: () => string, panel: Pestana["panel"]): Pestana => ({ id, get name() { return name(); }, panel });
   return {
     "cuenta-danil": cuenta ? tab("cuenta-danil", () => t("settings.nav.danil_account"), () => <Suspense fallback={null}><SessionAccounts workspace={workspace()} context={context()} sesiones={sesiones} /></Suspense>) : undefined,
@@ -125,6 +133,13 @@ export const pestanasDe = (
       </SettingsPanel>
     )),
     external: cuenta ? tab("external", () => t("settings.entry.personal_ai_agent"), () => <Suspense fallback={null}><Connections /></Suspense>) : undefined,
+    "computer-use": nativeCua
+      ? tab("computer-use", () => t("settings.entry.computer_use"), () => (
+          <Suspense fallback={null}>
+            <ComputerUse store={computerUse!.store()} workspace={workspace()} />
+          </Suspense>
+        ))
+      : undefined,
     maintenance: tab("maintenance", () => t("settings.entry.maintenance"), () => <Suspense fallback={null}><Maintenance maquinas={maquinas} /></Suspense>),
   };
 };
@@ -143,6 +158,7 @@ const ENCABEZADOS: Record<SettingsEntryId, { name: () => string; subtitle?: () =
     subtitle: () => t("settings.entry.personal_ai_agent_subtitle"),
     icono: () => <BotMessageSquare size={15} />,
   },
+  "computer-use": { name: () => t("settings.entry.computer_use"), icono: () => <CuaMark size={15} /> },
   maintenance: { name: () => t("settings.entry.maintenance"), icono: () => <Wrench size={15} /> },
 };
 

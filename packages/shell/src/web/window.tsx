@@ -300,7 +300,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
   // A file dropped outside the chat would replace the page with it.
   for (const type of ["dragover", "drop"]) window.addEventListener(type, (e) => e.preventDefault());
   setCapabilities({
-    nativeWindow: false, updater: false, localSetup: false, computerStatus: true, browserFiles: true, appDownloads: true,
+    nativeWindow: false, computerUseNative: false, updater: false, localSetup: false, computerStatus: true, browserFiles: true, appDownloads: true,
     accountProfile: base.profile, personalAccount: base.billing.account,
     ...base.services,
     organizations: base.organizations,

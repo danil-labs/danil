@@ -45,11 +45,12 @@ test("old settings ids open the entry and tab that now hold them", () => {
   assert.equal(settingsTarget("support"), null);
   assert.equal(settingsTarget("customers"), null);
   assert.deepEqual(settingsTarget("connections"), { entry: "connections", tab: null });
+  assert.deepEqual(settingsTarget("computer-use"), { entry: "computer-use", tab: null });
   assert.deepEqual(settingsTarget("maintenance"), { entry: "maintenance", tab: null });
   assert.deepEqual(settingsTarget("download"), { entry: "maintenance", tab: null });
 });
 
-test("ten flat entries in final order, personal-ai-agent separated from connections, maintenance in footer, every tab in exactly one", () => {
+test("eleven flat entries in final order, computer-use before maintenance, maintenance in footer, every tab in exactly one", () => {
   assert.deepEqual(
     SETTINGS_ENTRIES.map((e) => e.id),
     [
@@ -62,6 +63,7 @@ test("ten flat entries in final order, personal-ai-agent separated from connecti
       "agents-skills",
       "connections",
       "personal-ai-agent",
+      "computer-use",
       "maintenance",
     ],
   );

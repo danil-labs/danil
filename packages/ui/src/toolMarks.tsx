@@ -21,7 +21,7 @@ export function ZoteroMark(props: { size?: number }) {
   return <MarcaServicio id="zotero" size={props.size} />;
 }
 
-function CuaMark(props: { size?: number }) {
+export function CuaMark(props: { size?: number }) {
   return <MarcaServicio id="cua" size={props.size} />;
 }
 

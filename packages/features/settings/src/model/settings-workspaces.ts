@@ -60,7 +60,7 @@ export type WorkspaceMetadataLabels = {
 };
 
 export type ScopeBadge = {
-  kind: "policy" | "org" | "workspace";
+  kind: "policy" | "org" | "workspace" | "machine";
   tone: "info" | "neutral";
   label: string;
 };
@@ -69,6 +69,7 @@ export type ScopeBadgeLabels = {
   orgPolicy: string;
   organization: string;
   workspace: string;
+  machine?: string;
 };
 
 const WORKSPACE_SCOPED_ENTRIES: ReadonlySet<SettingsEntryId> = new Set([
@@ -310,6 +311,9 @@ export function settingsScopeBadge(input: {
   const { entryId, workspace, governed, labels } = input;
   if (governed) {
     return { kind: "policy", tone: "info", label: labels.orgPolicy };
+  }
+  if (entryId === "computer-use" && labels.machine) {
+    return { kind: "machine", tone: "neutral", label: labels.machine };
   }
   if (workspace && !workspace.isContextOnly && WORKSPACE_SCOPED_ENTRIES.has(entryId)) {
     return { kind: "workspace", tone: "neutral", label: labels.workspace };

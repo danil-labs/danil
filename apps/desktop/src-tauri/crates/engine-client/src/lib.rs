@@ -588,6 +588,16 @@ impl Client {
         workspace: Option<String>,
         arguments: Value,
     ) -> Result<Value> {
+        self.invoke_with_timeout(command, workspace, arguments, Duration::from_secs(3600))
+    }
+
+    pub fn invoke_with_timeout(
+        &self,
+        command: &str,
+        workspace: Option<String>,
+        arguments: Value,
+        timeout: Duration,
+    ) -> Result<Value> {
         let args = json!({"command":command,"arguments":arguments});
         let request = Request {
             version: VERSION,
@@ -598,16 +608,25 @@ impl Client {
             args,
             request_id: uuid::Uuid::new_v4().to_string(),
         };
-        let deadline = std::time::Instant::now() + Duration::from_secs(3600);
+        let started = Instant::now();
+        let deadline = started + timeout;
+        let per_request_cap = timeout.min(Duration::from_secs(30));
         // Por una conexión abierta preguntar cuesta poco: se empieza pronto y se espacia.
         let mut wait = Duration::from_millis(if self.push { 25 } else { 200 });
         loop {
-            let value = self.request_exact(&request, Duration::from_secs(30))?;
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return Err(Error::new("io"));
+            }
+            let value = self.request_exact(&request, remaining.min(per_request_cap))?;
             if value["pending"] == true {
-                if std::time::Instant::now() > deadline {
+                if Instant::now() >= deadline {
                     return Err(Error::new("io"));
                 }
-                std::thread::sleep(wait);
+                let sleep_for = wait.min(deadline.saturating_duration_since(Instant::now()));
+                if !sleep_for.is_zero() {
+                    std::thread::sleep(sleep_for);
+                }
                 wait = (wait * 2).min(Duration::from_millis(200));
                 continue;
             }
