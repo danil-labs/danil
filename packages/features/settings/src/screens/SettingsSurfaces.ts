@@ -151,6 +151,7 @@ export function createSuperficiesDeAjustes(
       onOpenChannels: () => props.onOpenChannels,
       onOpenConnectors: () => props.onOpenConnectors,
     },
+    props.computerUse,
   );
   const ENTRADAS = entradasDe(pestanas);
   return { ENTRADAS };

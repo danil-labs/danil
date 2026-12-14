@@ -14,16 +14,12 @@ import { Pressable } from "../../../../ui/src/Pressable";
 import { Select } from "../../../../ui/src/Select";
 import { Sidebar, SidebarContent, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "../../../../ui/src/sidebar";
 import { SettingsWorkspaceSelector } from "../components/SettingsWorkspaceSelector";
+import type { ComputerUseDeAjustes } from "../model/computer-use-port";
 import type { PiezasDeAjustes } from "../model/features-port";
 import type { MaquinasDeAjustes } from "../model/machines-port";
 import type { SesionesDeAjustes } from "../model/sessions-port";
 import { type SettingsEntryId, settingsTarget } from "../model/settings-entries";
-import {
-  governedSectionFor,
-  resolveSettingsWorkspaces,
-  type SettingsWorkspaceOption,
-  settingsScopeBadge,
-} from "../model/settings-workspaces";
+import { governedSectionFor, resolveSettingsWorkspaces, type SettingsWorkspaceOption, settingsScopeBadge } from "../model/settings-workspaces";
 import { createAccountSessionContext } from "../queries/account-session";
 import { openConnectorIfValid } from "../queries/connector-intent";
 import { createWorkspaces } from "../queries/workspaces-store";
@@ -49,6 +45,7 @@ export default function Settings(props: {
   maquinas: MaquinasDeAjustes;
   piezas: PiezasDeAjustes;
   sesiones: SesionesDeAjustes;
+  computerUse?: ComputerUseDeAjustes;
 }) {
   const ws = createWorkspaces();
   const activeWorkspaceId = () => props.workspace ?? ws.activo() ?? null;
@@ -182,15 +179,11 @@ export default function Settings(props: {
   const scopeBadge = createMemo(() => {
     const section = governedSectionFor(entrada().id, pestana().id);
     const governed = section !== null && lockedBy(section) !== null;
+    const localMachineObj = props.maquinas.machines().find((m) => m.local);
+    const localMachine = (localMachineObj ? props.maquinas.machineName(localMachineObj.id, true).trim() : "") || t("settings.scope.this_machine");
     return settingsScopeBadge({
-      entryId: entrada().id,
-      workspace: workspaceSelection().active,
-      governed,
-      labels: {
-        orgPolicy: t("settings.scope.org_policy"),
-        organization: t("settings.scope.organization"),
-        workspace: t("settings.scope.workspace"),
-      },
+      entryId: entrada().id, workspace: workspaceSelection().active, governed,
+      labels: { orgPolicy: t("settings.scope.org_policy"), organization: t("settings.scope.organization"), workspace: t("settings.scope.workspace"), machine: localMachine },
     });
   });
 

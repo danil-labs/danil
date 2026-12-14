@@ -1,7 +1,10 @@
 import { aplicarLenguaDeWorkspace, t } from "../../../ui/src/lib/i18n";
 import { type OpenTaskLinkDetail } from "../../../ui/src/lib/chat/links";
 import { capabilities } from "../../../host/src/platform.ts";
+import { hasNativeComputerUse, type KillSwitchFiredEvent } from "../../../host/src/computerUse.ts";
 import { listen } from "../../../host/src/serviceEvents.ts";
+import type { CuaRuntimeState } from "../../../engine-client/src/computerUse.ts";
+import { getComputerUseStore } from "../../../session/src/computer-use.ts";
 import { openTaskLink, resolveTaskLinkTarget } from "./task-link.ts";
 import { type ActiveViewStore } from "../../../ui/src/lib/activeView.ts";
 import { type TaskFiles } from "../../../ui/src/lib/taskFiles.ts";
@@ -319,6 +322,24 @@ export function createServiceListeners(deps: ServiceListenersDeps) {
     const trasHueco = () => releerTrasHueco();
     window.addEventListener("harness:service-gap", trasHueco);
     onCleanup(() => window.removeEventListener("harness:service-gap", trasHueco));
-    deps.serviceListenersReady = Promise.all([chat, question, usageEv, agentsEv, cuentaEv, cliChanged, cliOpen, sourcesEv, sesionEv]);
+    const cuaStateEv = listen<CuaRuntimeState>("cua_state_changed", (e) => {
+      if (hasNativeComputerUse()) getComputerUseStore().applyRuntimeEvent(e.payload);
+    });
+    onCleanup(() => void cuaStateEv.then((f) => f()));
+    const cuaKillSwitchEv = listen<KillSwitchFiredEvent>("cua-killswitch-fired", (e) => {
+      if (hasNativeComputerUse()) getComputerUseStore().applyKillSwitchFired(e.payload);
+    });
+    onCleanup(() => void cuaKillSwitchEv.then((f) => f()));
+    const cuaFocusEv = listen<{ taskId?: string }>("cua-focus-task", (e) => {
+      const taskId = e.payload?.taskId;
+      if (!taskId) return;
+      const row = filaDe(taskId);
+      if (row) void abrirSesion(row.folder ?? "", taskId);
+    });
+    onCleanup(() => void cuaFocusEv.then((f) => f()));
+    if (hasNativeComputerUse()) {
+      void getComputerUseStore().refresh({ includeReadiness: false });
+    }
+    deps.serviceListenersReady = Promise.all([chat, question, usageEv, agentsEv, cuentaEv, cliChanged, cliOpen, sourcesEv, sesionEv, cuaStateEv, cuaKillSwitchEv, cuaFocusEv]);
   });
 }

@@ -558,5 +558,14 @@
   "shell.workspaces.create_first_soon": "You'll be able to create your workspace from here very soon. Meanwhile, use Danil Desk.",
   "shell.workspaces.create_first_preparing": "Your workspace exists and is being prepared. It will show up here in a moment.",
   "shell.sidebar.rail.collapse_section": "Collapse “{name}”",
-  "shell.sidebar.rail.expand_section": "Expand “{name}”"
+  "shell.sidebar.rail.expand_section": "Expand “{name}”",
+  "shell.tray.cua_stop": "Stop screen control",
+  "shell.cua.banner_title": "Screen control",
+  "shell.cua.mode_observe": "Observe",
+  "shell.cua.mode_act": "Act",
+  "shell.cua.actor_lock_active": "Exclusive control active",
+  "shell.cua.shortcut_conflict": "Shortcut {shortcut} conflict",
+  "shell.cua.audit_toggle": "Activity ({count})",
+  "shell.cua.stop": "Stop",
+  "shell.cua.dismiss": "Dismiss banner"
 }

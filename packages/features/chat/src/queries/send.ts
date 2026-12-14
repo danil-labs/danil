@@ -69,6 +69,7 @@ export type SendDeps = {
   marcarViva: ReturnType<typeof createThreadStream>["marcarViva"];
   modelosEnVivo: Record<string, string | null>;
   onProjectSessionCreated?: (projectId: string, sessionId: string, folderId: string) => void;
+  onSessionCreated?: (sessionId: string) => void;
   opcionesDeLaTarea: (id: string | null | undefined, workspace: string | null | undefined) => { headers: { [k: string]: string; }; };
   pendingStarts: ReturnType<typeof createThreadStream>["pendingStarts"];
   pintarNaciendo: ReturnType<typeof createHandover>["pintarNaciendo"];
@@ -372,6 +373,7 @@ export function createSend(deps: SendDeps) {
         // Antes de adoptarla: su encabezado lee de dónde vino al pintarse.
         if (llevado) carryModule()?.adoptOrigin(claveBorrador, id);
         if (!abierta) adoptarNacida(id, { provisional, proyecto, titulo: tituloProvisional(m.text), claveBorrador });
+        if (!abierta) deps.onSessionCreated?.(id);
         if (!abierta && activeWorkspaceProjectId) onProjectSessionCreated?.(activeWorkspaceProjectId, id, proyecto);
         if (!finishedTurns.has(id)) {
           // Protege el turno recién aceptado hasta que `started` o `list_active_turns`

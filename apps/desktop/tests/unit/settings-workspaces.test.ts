@@ -18,6 +18,7 @@ const SCOPE_LABELS = {
   orgPolicy: "Política de organización",
   organization: "Organización",
   workspace: "Workspace",
+  machine: "MacBook Pro",
 };
 
 test("never exposes raw Local engine workspaces when signed out (no groups and no fallbackAccount)", () => {
@@ -304,6 +305,16 @@ test("computes governed sections and discrete scope badges (including context-on
       labels: SCOPE_LABELS,
     }),
     null,
+  );
+
+  assert.deepEqual(
+    settingsScopeBadge({
+      entryId: "computer-use",
+      workspace: { isOrg: true },
+      governed: false,
+      labels: SCOPE_LABELS,
+    }),
+    { kind: "machine", tone: "neutral", label: "MacBook Pro" },
   );
 });
 

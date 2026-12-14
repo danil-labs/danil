@@ -547,5 +547,15 @@
   "chat.plan_notice.reactivate": "Reactivate plan",
   "chat.plan_notice.reactivate_pro": "Reactivate Pro",
   "chat.plan_notice.download": "Download Danil Desktop",
-  "chat.plan_notice.personal": "Go to my personal account"
+  "chat.plan_notice.personal": "Go to my personal account",
+  "chat.cua.label": "Screen",
+  "chat.cua.mode_off": "Off",
+  "chat.cua.mode_observe": "Observe",
+  "chat.cua.mode_act": "Act",
+  "chat.cua.setup_title": "Configure screen control",
+  "chat.cua.toggle_aria": "Screen control: {mode}",
+  "chat.cua.menu_aria": "Screen control options",
+  "chat.cua.busy_other": "Busy in another task",
+  "chat.cua.locked_other_task": "Another task currently holds exclusive screen control.",
+  "chat.cua.stop_now": "Stop screen control"
 }
