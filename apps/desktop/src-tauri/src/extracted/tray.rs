@@ -570,9 +570,6 @@ pub(super) fn tray_notify(
     needs_you: bool,
     key: String,
 ) -> Result<&'static str, String> {
-    if !valid_notice_key(&key) {
-        return Err("invalid_notice_key".into());
-    }
     #[cfg(not(windows))]
     use tauri_plugin_notification::NotificationExt;
     // El foco lo dice la ventana nativa: el del documento no ve el de las vistas hijas.
@@ -628,7 +625,7 @@ fn in_front(window: &tauri::Window) -> bool {
     window.is_focused().unwrap_or(false)
 }
 
-/// Esquema con el que Windows abre `Danil.exe` al pulsar un aviso, aunque ya
+/// Esquema con el que Windows abre `danil-desktop.exe` al pulsar un aviso, aunque ya
 /// esté en el centro de notificaciones; la ventana abierta recibe la tarea.
 pub(super) const NOTICE_SCHEME: &str = "danil-notice";
 /// Esquema anterior aceptado durante la transición (hasta Ola C-1).
@@ -643,15 +640,15 @@ fn strip_notice_scheme(arg: &str) -> Option<&str> {
     .then_some(rest)
 }
 
-/// Whitelist cerrada de claves de aviso (`<espacio>/<tarea>`): hasta 200 caracteres
-/// ASCII `[A-Za-z0-9\-_/]`, sin `..` ni segmentos vacíos.
+/// Whitelist cerrada de claves de aviso (`<espacio>/<tarea>` o `<espacio>/<maquina>~<tarea>`):
+/// hasta 200 caracteres ASCII `[A-Za-z0-9\-_/~:]`, sin `..` ni segmentos vacíos.
 pub(super) fn valid_notice_key(key: &str) -> bool {
     !key.is_empty()
         && key.len() <= 200
         && !key.contains("..")
         && key
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "-_/".contains(c))
+            .all(|c| c.is_ascii_alphanumeric() || "-_/~:".contains(c))
         && key.split('/').all(|segment| !segment.is_empty())
 }
 
@@ -740,12 +737,12 @@ pub(super) fn register_notice_scheme() {
         return;
     };
     let wide = |text: &str| text.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
-    let set = |key: &str, name: Option<&str>, value: &str| {
-        let (key, value) = (wide(key), wide(value));
+    let set = |key_path: &str, name: Option<&str>, value: &str| {
+        let (key, value) = (wide(key_path), wide(value));
         let name = name.map(wide);
         let name = name.as_ref().map_or(std::ptr::null(), |name| name.as_ptr());
         let size = (value.len() * 2) as u32;
-        unsafe {
+        let status = unsafe {
             RegSetKeyValueW(
                 HKEY_CURRENT_USER,
                 key.as_ptr(),
@@ -755,6 +752,9 @@ pub(super) fn register_notice_scheme() {
                 size,
             )
         };
+        if status != 0 {
+            log::warn!("[aviso] RegSetKeyValueW falló key={key_path} status={status}");
+        }
     };
     for (key, name, value) in entries {
         set(&key, name, &value);
@@ -763,12 +763,11 @@ pub(super) fn register_notice_scheme() {
 
 #[cfg(windows)]
 fn windows_toast(app: &AppHandle, title: &str, body: &str, key: &str) {
-    if !valid_notice_key(key) {
-        log::warn!("[aviso] clave rechazada al construir toast de Windows");
-        return;
-    }
     // Sin instalar no hay AppUserModelID ni esquema registrados: avisa sin abrir nada.
     let is_installed = installed();
+    if is_installed && !valid_notice_key(key) {
+        log::warn!("[aviso] clave omitida en launch del toast de Windows");
+    }
     let app_id = if is_installed {
         app.config().identifier.clone()
     } else {
@@ -856,6 +855,7 @@ mod tests {
     fn notice_link_keeps_its_key_after_windows_normalizes_it() {
         let key = |link: &str| notice_key(OsStr::new(link));
         let expected = Some("x647g4vc/880mmwzk".to_owned());
+        let remote_keys = ["ws_1/cmp_1~880mmwzk", "ws_1/wsl:Ubuntu~s1"];
         for scheme in [
             NOTICE_SCHEME.to_owned(),
             NOTICE_SCHEME.to_ascii_uppercase(),
@@ -874,10 +874,22 @@ mod tests {
                 key(&format!("{scheme}://open/?key=x647g4vc/880mmwzk/")),
                 expected
             );
-            assert_eq!(key(&format!("{scheme}://open/?key=a%20b")), None);
-            assert_eq!(key(&format!("{scheme}://open?key=a/../b")), None);
-            assert_eq!(key(&format!("{scheme}://open?key=a//b")), None);
-            assert_eq!(key(&format!("{scheme}://open?key=/a/b")), None);
+            for remote in remote_keys {
+                assert_eq!(
+                    key(&format!("{scheme}://open?key={remote}")),
+                    Some(remote.to_owned())
+                );
+                assert_eq!(
+                    key(&format!("{scheme}://open/?key={remote}/")),
+                    Some(remote.to_owned())
+                );
+            }
+            for bad in [
+                "a%20b", "a b", "a/../b", "a//b", "/a/b", "bad\"key", "bad<key", "bad>key",
+                "bad&key", "bad'key", "bad\nkey",
+            ] {
+                assert_eq!(key(&format!("{scheme}://open?key={bad}")), None);
+            }
             assert_eq!(
                 key(&format!("{scheme}://open?key={}", "a".repeat(201))),
                 None
@@ -912,16 +924,47 @@ mod tests {
 
     #[test]
     fn windows_toast_xml_validates_key_before_building_launch_uri() {
-        assert!(valid_notice_key("x647g4vc/880mmwzk"));
-        assert!(!valid_notice_key(""));
-        assert!(!valid_notice_key("a//b"));
-        assert!(!valid_notice_key("/a/b"));
-        assert!(!valid_notice_key("a/../b"));
-        assert!(!valid_notice_key(&"a".repeat(201)));
-        let valid = build_windows_toast_xml("T", "B", "x647g4vc/880mmwzk", true);
-        assert!(valid.contains(r#"launch="danil-notice://open?key=x647g4vc/880mmwzk""#));
-        let rejected = build_windows_toast_xml("T", "B", "bad\"key", true);
-        assert!(!rejected.contains("launch="));
+        for ok in [
+            "x647g4vc/880mmwzk",
+            "ws_1/cmp_1~880mmwzk",
+            "ws_1/wsl:Ubuntu~s1",
+        ] {
+            assert!(valid_notice_key(ok), "{ok} should be valid");
+            let xml = build_windows_toast_xml("T", "B", ok, true);
+            assert!(
+                xml.contains(&format!(
+                    r#"activationType="protocol" launch="danil-notice://open?key={ok}""#
+                )),
+                "{xml}"
+            );
+        }
+        let oversized = "a".repeat(201);
+        for bad in [
+            "",
+            "a//b",
+            "/a/b",
+            "a/../b",
+            "a b",
+            "bad\"key",
+            "bad<key",
+            "bad>key",
+            "bad&key",
+            "bad'key",
+            "bad\nkey",
+            oversized.as_str(),
+        ] {
+            assert!(!valid_notice_key(bad), "{bad:?} should be rejected");
+            let xml = build_windows_toast_xml("T", "B", bad, true);
+            assert!(!xml.contains("launch="), "{bad:?} must omit launch: {xml}");
+            assert!(
+                !xml.contains("activationType="),
+                "{bad:?} must omit activationType: {xml}"
+            );
+            assert!(
+                xml.starts_with("<toast><visual>"),
+                "{bad:?} must still render toast XML: {xml}"
+            );
+        }
         let uninstalled = build_windows_toast_xml("T", "B", "x647g4vc/880mmwzk", false);
         assert!(!uninstalled.contains("launch="));
     }
