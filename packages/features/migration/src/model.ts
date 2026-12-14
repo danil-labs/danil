@@ -244,21 +244,23 @@ export function normalizeMigrationPayload(raw: unknown): MigrationState {
 }
 
 /**
- * Huella de una mudanza de identidad ya terminada (`Completed`): la misma
- * mudanza vuelve en cada arranque mientras el motor conserve su resultado, y
- * la ventana la muestra una sola vez. `null` para lo que no terminó: eso se
- * muestra siempre.
+ * Huella de una mudanza de identidad ya terminada (`listo` o
+ * `requiere-reautenticar`): la misma mudanza vuelve en cada arranque mientras
+ * el motor conserve su resultado, y la ventana la muestra una sola vez. Nunca
+ * es `null` para lo terminado. `null` para lo que no terminó: eso se muestra siempre.
  */
 export function migrationFingerprint(raw: unknown): string | null {
-  const obj = asRecord(raw);
+  const obj = typeof raw === "string" ? { estado: raw } : asRecord(raw);
   if (!obj) return null;
   if ("identity_migration" in obj) return migrationFingerprint(obj.identity_migration);
-  const state = (asString(obj.state) ?? asString(obj.estado) ?? "").toLowerCase();
-  if (state !== "completed") return null;
+  const { estado } = normalizeMigrationPayload(obj);
+  if (estado !== "listo" && estado !== "requiere-reautenticar") return null;
   const source = asString(obj.source_id);
   const target = asString(obj.target_id);
   const root = asString(obj.target_root);
-  return source && target && root ? `${source}>${target}@${root}` : null;
+  if (source && target && root) return `${source}>${target}@${root}`;
+  // Respaldo sin raíz de destino: `machine_id` no entra porque cambia al iniciar sesión.
+  return `${source ?? "?"}>${target ?? "?"}#${asString(obj.source_root) ?? "?"}`;
 }
 
 /** Un motor previo que todavía no expone el comando de migración degrada sin bloquear. */

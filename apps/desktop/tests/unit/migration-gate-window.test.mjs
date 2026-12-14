@@ -126,3 +126,45 @@ test("with the mark, an engine that reports a migration in progress closes the g
   assert.ok((app.w.document.body.textContent ?? "").includes(MIGRATING));
   assert.equal(app.w.localStorage.getItem(CLEAR_KEY), null, "the next start waits for the engine again");
 });
+
+const SEEN_KEY = "harness.layout.migration.acknowledged";
+const READY = "Tus datos están listos";
+/** A finished move whose saved result has no `target_root`: before the fallback fingerprint it could never be acknowledged. */
+const readyWithoutRoot = {
+  ...STARTUP,
+  identity_migration: { ...incomplete.identity_migration, state: "Completed", target_root: "", requires_confirmation: true },
+};
+
+test("with the mark, a finished move without a full fingerprint is shown over the app once and not on the next start", async () => {
+  let seen;
+  const first = await boot("listo", "migration-gate-mark-ready-once", { ...BASE, workspaces_startup: after(200, readyWithoutRoot) }, undefined, { [CLEAR_KEY]: "true" }, {
+    beforeImport(w) {
+      seen = watch(w);
+    },
+  });
+  await sleep(400);
+  assert.ok((first.w.document.body.textContent ?? "").includes(READY), "the first time it is shown");
+  const open = [...first.w.document.querySelectorAll("button")].find((b) => b.textContent?.includes("Abrir Danil"));
+  assert.ok(open, "the panel offers to open Danil");
+  open.click();
+  await sleep(50);
+  assert.ok(!(first.w.document.body.textContent ?? "").includes(READY));
+  const acknowledged = first.w.localStorage.getItem(SEEN_KEY);
+  assert.equal(JSON.parse(acknowledged ?? "[]").length, 1, "the move is remembered");
+  assert.equal(first.w.localStorage.getItem(CLEAR_KEY), "true");
+  assert.equal(seen.detecting, null);
+
+  let again;
+  const second = await boot("listo", "migration-gate-mark-ready-again", { ...BASE, workspaces_startup: after(200, readyWithoutRoot) }, undefined, { [CLEAR_KEY]: "true", [SEEN_KEY]: acknowledged }, {
+    beforeImport(w) {
+      again = new w.MutationObserver(() => {
+        if ((w.document.body.textContent ?? "").includes(READY)) again.painted = true;
+      });
+      again.observe(w.document, { childList: true, subtree: true, characterData: true });
+    },
+  });
+  await sleep(500);
+  assert.ok(second.commands.includes("workspaces_startup"), "the engine was asked and repeated the same move");
+  assert.equal(again.painted, undefined, "nothing covers the open app on the next start");
+  assert.equal(second.w.localStorage.getItem(CLEAR_KEY), "true");
+});

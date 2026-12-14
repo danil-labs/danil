@@ -6,6 +6,7 @@ import {
   formatProgressPercent,
   groupReconnectItems,
   isUnsupportedMigrationError,
+  migrationFingerprint,
   normalizeMigrationPayload,
   type EngineIdentityMigrationStatus,
   type MigrationInvoke,
@@ -890,6 +891,137 @@ test("confirmar una mudanza terminada deja la marca para que el siguiente arranq
     assert.equal(mark.value, true);
   } finally {
     dispose();
+  }
+});
+
+/** Lo que `MigrationGate` guarda en `migration.acknowledged`, compartido entre arranques. */
+function seenStore() {
+  const remembered = new Set<string>();
+  return { remembered, seen: { has: (f: string) => remembered.has(f), add: (f: string) => void remembered.add(f) } };
+}
+
+/** Mudanzas terminadas que el motor podría reportar sin `target_root` (resultado guardado sin raíces) o sin ids. */
+const unfingerprinted = () => [
+  makeStartup(makeStatus({ state: "Completed", target_root: "" })),
+  makeStartup(makeStatus({ state: "Completed", target_root: "", reauth_required: ["GitHub"] })),
+  makeStartup({ state: "ready" } as unknown as EngineIdentityMigrationStatus),
+  makeStartup({ state: "reauth_required", reauth_required: ["GitHub"] } as unknown as EngineIdentityMigrationStatus),
+];
+
+test("toda mudanza terminada tiene huella estable aunque falte target_root; lo que no terminó no tiene", () => {
+  for (const payload of unfingerprinted()) {
+    const fingerprint = migrationFingerprint(payload);
+    assert.ok(fingerprint, JSON.stringify(payload));
+    assert.equal(migrationFingerprint(structuredClone(payload)), fingerprint);
+  }
+  // `machine_id` llega cuando la persona inicia sesión: no cambia la huella.
+  assert.equal(
+    migrationFingerprint(makeStartup(makeStatus({ target_root: "", machine_id: null }))),
+    migrationFingerprint(makeStartup(makeStatus({ target_root: "", machine_id: "m_new_02" }))),
+  );
+  // La huella completa no cambia de forma: lo ya confirmado sigue confirmado.
+  assert.equal(
+    migrationFingerprint(makeStartup(makeStatus())),
+    "ai.danil.legacy>ai.danil.desktop@/Users/test/Library/Application Support/ai.danil.desktop",
+  );
+  assert.notEqual(
+    migrationFingerprint(makeStartup(makeStatus({ target_root: "" }))),
+    migrationFingerprint(makeStartup(makeStatus({ target_root: "", source_root: "/otra/raiz" }))),
+  );
+  assert.equal(migrationFingerprint("ready"), migrationFingerprint({ state: "ready" }));
+  assert.equal(migrationFingerprint(incomplete()), null);
+  assert.equal(migrationFingerprint(makeStartup(makeStatus({ state: "Failed", target_root: "" }))), null);
+  assert.equal(migrationFingerprint(makeStartup(makeStatus({ requires_confirmation: false }))), null);
+  assert.equal(migrationFingerprint(makeStartup(null)), null);
+});
+
+test("con la marca, una mudanza terminada sin huella sale sobre la app una sola vez y no en el siguiente arranque", async () => {
+  for (const payload of unfingerprinted()) {
+    const { remembered, seen } = seenStore();
+    const { mark, clear } = clearMark(true);
+    const engine = slowEngine();
+    const first = createRoot((dispose) => ({
+      store: createMigrationStore({ invoke: engine.invoke, pollMs: 0, revealMs: 0, clear, seen }),
+      dispose,
+    }));
+    try {
+      await tick(10);
+      assert.equal(first.store.blocksStartup(), false, "la app entra sin esperar");
+      engine.answer(payload);
+      await tick();
+      assert.ok(["listo", "requiere-reautenticar"].includes(first.store.state().estado), JSON.stringify(payload));
+      assert.equal(first.store.showsPanel(), true, "la primera vez se avisa");
+      first.store.acknowledge();
+      assert.equal(first.store.blocksStartup(), false);
+      assert.equal(remembered.size, 1, "queda reconocida");
+      assert.equal(mark.value, true);
+    } finally {
+      first.dispose();
+    }
+
+    // Siguiente arranque, con la marca: el motor repite la misma mudanza y nada se superpone.
+    const writes = mark.writes.length;
+    const engine2 = slowEngine();
+    const panels: boolean[] = [];
+    const second = createRoot((dispose) => ({
+      store: createMigrationStore({ invoke: engine2.invoke, pollMs: 0, revealMs: 0, clear, seen }),
+      dispose,
+    }));
+    try {
+      panels.push(second.store.blocksStartup(), second.store.showsPanel());
+      engine2.answer(structuredClone(payload));
+      await tick();
+      panels.push(second.store.blocksStartup(), second.store.showsPanel());
+      assert.deepEqual(panels, [false, false, false, false], JSON.stringify(payload));
+      assert.deepEqual(second.store.state(), { estado: "nada-que-migrar" });
+      assert.equal(mark.value, true);
+      assert.deepEqual(mark.writes.slice(writes), [true]);
+    } finally {
+      second.dispose();
+    }
+  }
+});
+
+test("sin la marca, el primer arranque con una mudanza terminada sin huella la muestra una vez y luego queda reconocida", async () => {
+  const { remembered, seen } = seenStore();
+  const payload = makeStartup(makeStatus({ state: "Completed", target_root: "", machine_id: null }));
+  const { mark, clear } = clearMark(false);
+  const first = createRoot((dispose) => ({
+    store: createMigrationStore({ invoke: async () => payload, pollMs: 0, revealMs: 0, clear, seen }),
+    dispose,
+  }));
+  try {
+    await tick();
+    assert.equal(first.store.state().estado, "listo");
+    assert.equal(first.store.blocksStartup(), true);
+    assert.equal(first.store.showsPanel(), true);
+    first.store.acknowledge();
+    assert.equal(remembered.size, 1);
+  } finally {
+    first.dispose();
+  }
+
+  // Aunque la marca se hubiera perdido y el motor ya traiga `machine_id`, la mudanza sigue reconocida.
+  for (const markSet of [true, false]) {
+    mark.value = markSet;
+    const next = createRoot((dispose) => ({
+      store: createMigrationStore({
+        invoke: async () => makeStartup(makeStatus({ state: "Completed", target_root: "", machine_id: "m_new_01" })),
+        pollMs: 0,
+        revealMs: 0,
+        clear,
+        seen,
+      }),
+      dispose,
+    }));
+    try {
+      await tick();
+      assert.deepEqual(next.store.state(), { estado: "nada-que-migrar" });
+      assert.equal(next.store.blocksStartup(), false);
+      assert.equal(mark.value, true);
+    } finally {
+      next.dispose();
+    }
   }
 });
 
