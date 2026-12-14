@@ -367,3 +367,75 @@ test("ChatVisual mounts normally when IntersectionObserver is undefined (jsdom/S
   assert.equal(harness.state.messageListeners.size, 0);
   assert.equal(harness.state.activeMutationObservers.size, 0);
 });
+
+test("ChatVisual accepts danil/legacy visual-height and visual-escape only from exact null origin + frame source with finite clamped heights (C18)", async () => {
+  const root = harness.reset();
+  harness.installFakeObservers();
+
+  const mounted = harness.fixture.mountChatVisual(root, { read: async () => "<p>Dual</p>" });
+  try {
+    const [mountObs, keepAliveObs] = harness.state.observers;
+    keepAliveObs.fire(true);
+    mountObs.fire(true);
+    await flushMicrotasks();
+
+    const frame = root.querySelector("iframe");
+    assert.ok(frame);
+    const dispatch = (origin, source, data) => {
+      harness.dom.window.dispatchEvent(new harness.dom.window.MessageEvent("message", { origin, source, data }));
+    };
+
+    // Wrong origin or wrong source must be ignored (never paints or resizes).
+    dispatch("https://evil.example", frame.contentWindow, { type: "danil:visual-height", height: 500 });
+    dispatch("http://localhost", frame.contentWindow, { type: harness.fixture.VISUAL_HEIGHT_EVENT, height: 500 });
+    dispatch("null", harness.dom.window, { type: "danil:visual-height", height: 500 });
+    await flushMicrotasks();
+    assert.equal(frame.style.height, "320px");
+
+    // Non-finite heights must be ignored.
+    for (const bad of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, "500", null]) {
+      dispatch("null", frame.contentWindow, { type: "danil:visual-height", height: bad });
+    }
+    await flushMicrotasks();
+    assert.equal(frame.style.height, "320px");
+
+    // Accepts new danil:visual-height with [48, 4096] clamping.
+    dispatch("null", frame.contentWindow, { type: "danil:visual-height", height: 12 });
+    await flushMicrotasks();
+    assert.equal(frame.style.height, "48px");
+
+    dispatch("null", frame.contentWindow, { type: "danil:visual-height", height: 9999 });
+    await flushMicrotasks();
+    assert.equal(frame.style.height, "4096px");
+
+    // Accepts legacy visual-height as well.
+    dispatch("null", frame.contentWindow, { type: harness.fixture.VISUAL_HEIGHT_EVENT, height: 410.2 });
+    await flushMicrotasks();
+    assert.equal(frame.style.height, "411px");
+
+    // Expand modal and test both danil:visual-escape and legacy visual-escape with origin/source checks.
+    const expandBtn = root.querySelector("button[aria-expanded]");
+    expandBtn.click();
+    await flushMicrotasks();
+    assert.equal(expandBtn.getAttribute("aria-expanded"), "true");
+
+    dispatch("https://evil.example", frame.contentWindow, { type: "danil:visual-escape" });
+    dispatch("null", harness.dom.window, { type: "danil:visual-escape" });
+    await flushMicrotasks();
+    assert.equal(expandBtn.getAttribute("aria-expanded"), "true");
+
+    dispatch("null", frame.contentWindow, { type: "danil:visual-escape" });
+    await flushMicrotasks();
+    assert.equal(expandBtn.getAttribute("aria-expanded"), "false");
+
+    expandBtn.click();
+    await flushMicrotasks();
+    assert.equal(expandBtn.getAttribute("aria-expanded"), "true");
+
+    dispatch("null", frame.contentWindow, { type: harness.fixture.VISUAL_ESCAPE_EVENT });
+    await flushMicrotasks();
+    assert.equal(expandBtn.getAttribute("aria-expanded"), "false");
+  } finally {
+    mounted.dispose();
+  }
+});

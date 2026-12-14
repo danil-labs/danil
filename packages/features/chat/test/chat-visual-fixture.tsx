@@ -8,6 +8,7 @@ import { LEGACY_NAME } from "../../../ui/src/lib/legacyCompat";
 
 export const VISUAL_HEIGHT_EVENT = `${LEGACY_NAME}:visual-height`;
 export const VISUAL_ESCAPE_EVENT = `${LEGACY_NAME}:visual-escape`;
+export const VISUAL_THEME_EVENT = `${LEGACY_NAME}:visual-theme`;
 
 export type VisualIdentity = {
   owner: string;
