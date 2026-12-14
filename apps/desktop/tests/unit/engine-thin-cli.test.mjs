@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { downloadBinaries, placeSidecar, sidecarPath } from "../../scripts/engine.mjs";
+import { downloadBinaries, placeSidecar, readEndpoint, sidecarPath } from "../../scripts/engine.mjs";
 import { parseLockSetArgs, updateLock } from "../../scripts/engine-lock-set.mjs";
 
 const root = resolve(fileURLToPath(import.meta.url), "../../..");
@@ -493,6 +493,38 @@ test("downloadBinaries unpacks both danil-engine and legacy seldon-runtime archi
       assert.equal(downloaded.engine, join(engineDir, "bin", "danil-engine"));
       assert.equal(readFileSync(downloaded.engine, "utf8"), payload);
     }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("readEndpoint prefers danil-endpoint.json, falls back only on ENOENT or dead process, and rejects symlinks", () => {
+  const dir = mkdtempSync(join(tmpdir(), "danil-endpoint-dual-"));
+  try {
+    const legacyPath = join(dir, "seldon-endpoint.json");
+    const primaryPath = join(dir, "danil-endpoint.json");
+    writeFileSync(legacyPath, JSON.stringify({ pid: 200, runtime: "legacy" }));
+
+    // 1. Primario ausente -> cae a seldon-endpoint.json.
+    const fromLegacy = readEndpoint(dir, (pid) => pid === 200);
+    assert.equal(fromLegacy.path, legacyPath);
+    assert.equal(fromLegacy.ep.runtime, "legacy");
+
+    // 2. Primario presente y vivo -> precedencia sobre legado.
+    writeFileSync(primaryPath, JSON.stringify({ pid: 100, runtime: "danil" }));
+    const fromPrimary = readEndpoint(dir, (pid) => pid === 100 || pid === 200);
+    assert.equal(fromPrimary.path, primaryPath);
+    assert.equal(fromPrimary.ep.runtime, "danil");
+
+    // 3. Primario muerto y legado vivo -> fallback controlado.
+    const fromDeadPrimary = readEndpoint(dir, (pid) => pid === 200);
+    assert.equal(fromDeadPrimary.path, legacyPath);
+    assert.equal(fromDeadPrimary.ep.runtime, "legacy");
+
+    // 4. Primario symlink -> falla cerrado sin caer a legado.
+    rmSync(primaryPath);
+    symlinkSync(legacyPath, primaryPath);
+    assert.throws(() => readEndpoint(dir, (pid) => pid === 200), /Untrusted endpoint descriptor/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

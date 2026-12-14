@@ -664,3 +664,33 @@ test("groupReconnectItems procesa entradas patológicas en tiempo lineal sin ReD
   assert.ok(grouped.some((item) => item.kind === "other" && item.label === "Servicio (prod)"));
   assert.ok(grouped.some((item) => item.kind === "mcp" && item.label === "mcp: Stripe"));
 });
+
+test("groupReconnectItems excluye los archivos internos de runtime danil-* y seldon-* sin exponerlos como respaldo", () => {
+  const internalOnly = [
+    "danil-token",
+    "danil-endpoint.json",
+    "danil-endpoint.capabilities.json",
+    "danil-runtime.lock",
+    "seldon-token",
+    "seldon-endpoint.json",
+    "seldon-endpoint.capabilities.json",
+    "seldon-runtime.lock",
+    "4pbfdw8w: danil-token",
+    "4pbfdw8w: danil-endpoint.json",
+    "4pbfdw8w: danil-endpoint.capabilities.json",
+    "4pbfdw8w: danil-runtime.lock",
+    "/data/danil-token",
+    "/data/danil-endpoint.json",
+    "danil-endpoint.json: descriptor del motor",
+  ].map((label, idx) => ({ id: String(idx), label }));
+
+  assert.deepEqual(groupReconnectItems(internalOnly), []);
+
+  const mixed = [
+    ...internalOnly,
+    { id: "real", label: "4pbfdw8w: cuenta claude/5etefqeq" },
+  ];
+  assert.deepEqual(groupReconnectItems(mixed), [
+    { id: "ai:claude", kind: "ai", provider: "claude", label: "Claude" },
+  ]);
+});

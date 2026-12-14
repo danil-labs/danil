@@ -42,6 +42,24 @@ const KNOWN_PROVIDERS: Record<string, ProviderMeta> = {
 const WORKSPACE_PREFIX_CHARS = /^[a-z0-9._-]+$/i;
 const IDENT_CHARS = /^[a-z0-9_-]+$/i;
 const PRESERVED_PREFIXES = new Set(["mcp", "git", "github", "ai", "oauth", "cli"]);
+const INTERNAL_RUNTIME_FILES = new Set([
+  "danil-token",
+  "danil-endpoint.json",
+  "danil-endpoint.capabilities.json",
+  "danil-runtime.lock",
+  "seldon-token",
+  "seldon-endpoint.json",
+  "seldon-endpoint.capabilities.json",
+  "seldon-runtime.lock",
+]);
+
+function isInternalRuntimeFile(normalized: string): boolean {
+  const withoutPrefix = stripLeadingIdPrefix(normalized);
+  const candidate = withoutPrefix.split(":")[0]?.trim().toLowerCase() ?? "";
+  if (INTERNAL_RUNTIME_FILES.has(candidate)) return true;
+  const basename = candidate.split(/[/\\]/).pop()?.trim() ?? "";
+  return INTERNAL_RUNTIME_FILES.has(basename);
+}
 
 function isInternalFileExt(value: string): boolean {
   const lower = value.toLowerCase();
@@ -162,6 +180,7 @@ function classifyReconnectEntry(entry: MigrationReconnectItem): ClassifiedEntry 
   const raw = entry.label.trim();
   if (!raw) return null;
   const normalized = collapseWhitespace(raw);
+  if (isInternalRuntimeFile(normalized)) return null;
   const normalizedLower = normalized.toLowerCase();
 
   // 1. Cuenta de Danil y credenciales raíz (`seldon-authority.json: conexiones y credenciales de la raíz`).

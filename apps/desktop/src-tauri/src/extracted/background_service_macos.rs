@@ -372,9 +372,27 @@ fn failed_start(child: &mut Child, error: io::Error) -> io::Result<i32> {
     }
 }
 
+fn try_ready(data: &Path, pid: u32, engine: &Path, contract: &str) -> io::Result<Option<()>> {
+    match danil_engine_client::probe_data_dir(data) {
+        Ok(probed) => {
+            service_plan::ready(
+                &probed.endpoint,
+                &probed.status,
+                pid,
+                data,
+                engine,
+                contract,
+            )?;
+            Ok(Some(()))
+        }
+        Err(error) if error.code == "invalid_token" => Err(io::Error::other(error.code)),
+        Err(_) => Ok(None),
+    }
+}
+
 fn await_ready(child: &mut Child, installation: &Installation) -> io::Result<()> {
     let until = Instant::now() + Duration::from_secs(300);
-    let endpoint = installation.data.join("seldon-endpoint.json");
+    let contract = danil_engine_client::contract();
     loop {
         if child.try_wait()?.is_some() {
             return Err(io::Error::other("background_engine_exited_before_ready"));
@@ -382,15 +400,15 @@ fn await_ready(child: &mut Child, installation: &Installation) -> io::Result<()>
         if SIGNAL.load(Ordering::SeqCst) != 0 {
             return Err(io::Error::other("background_start_interrupted"));
         }
-        if let Ok((found, status)) = danil_engine_client::probe(&endpoint) {
-            return service_plan::ready(
-                &found,
-                &status,
-                child.id(),
-                &installation.data,
-                &installation.engine,
-                &danil_engine_client::contract(),
-            );
+        if try_ready(
+            &installation.data,
+            child.id(),
+            &installation.engine,
+            &contract,
+        )?
+        .is_some()
+        {
+            return Ok(());
         }
         if Instant::now() >= until {
             return Err(io::Error::other("background_start_timeout"));
@@ -462,5 +480,146 @@ fn terminate(child: &mut Child, number: i32) -> io::Result<ExitStatus> {
             return Err(io::Error::other("background_child_shutdown_timeout"));
         }
         std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::try_ready;
+    use serde_json::json;
+    use std::{
+        io::{BufRead, BufReader, Write},
+        net::TcpListener,
+        os::unix::fs::{symlink, PermissionsExt},
+        path::Path,
+    };
+
+    fn write_private(path: &Path, bytes: &[u8]) {
+        std::fs::write(path, bytes).expect("write");
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).expect("mode");
+    }
+
+    fn spawn_resident_status(
+        expected_token: &str,
+        pid: u32,
+        data: &Path,
+        contract: &str,
+    ) -> std::net::SocketAddr {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let token = expected_token.to_owned();
+        let data = data.to_path_buf();
+        let contract = contract.to_owned();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+                let mut line = Vec::new();
+                if reader.read_until(b'\n', &mut line).unwrap_or(0) == 0 {
+                    continue;
+                }
+                let req: serde_json::Value = serde_json::from_slice(&line).expect("req");
+                let id = req["request_id"].as_str().expect("id");
+                let resp = if req["token"].as_str() != Some(token.as_str()) {
+                    json!({
+                        "version": 1,
+                        "request_id": id,
+                        "result": null,
+                        "error": {"code": "invalid_token", "message_key": "cli.error.invalid_token", "detail": null},
+                    })
+                } else {
+                    json!({
+                        "version": 1,
+                        "request_id": id,
+                        "result": {
+                            "runtime": "rt-bg",
+                            "pid": pid,
+                            "data_directory": data,
+                            "product": "plan-seldon-existing-runtime",
+                            "protocol_version": 1,
+                            "contract": contract,
+                            "service": true,
+                            "resident": true,
+                            "service_build": "b1",
+                            "service_features": ["safe_maintenance_restart_v1"],
+                        },
+                        "error": null,
+                    })
+                };
+                let mut out = serde_json::to_vec(&resp).expect("resp");
+                out.push(b'\n');
+                let mut writer = stream;
+                let _ = writer.write_all(&out);
+            }
+        });
+        addr
+    }
+
+    #[test]
+    fn try_ready_reads_dual_endpoints_and_fails_closed_on_poisoned_primary() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let data = dunce::canonicalize(dir.path()).expect("canonical");
+        std::fs::set_permissions(&data, std::fs::Permissions::from_mode(0o700)).expect("mode");
+        let engine = data.join("danil-engine");
+        write_private(&engine, b"bin");
+        let contract = danil_engine_client::contract();
+        let child_pid = 4242;
+
+        // 1. Solo seldon-endpoint.json válido -> fallback exitoso.
+        let legacy_token = data.join(danil_engine_client::LEGACY_TOKEN_FILE);
+        write_private(&legacy_token, b"legacy-bg");
+        let legacy_addr = spawn_resident_status("legacy-bg", child_pid, &data, &contract);
+        let legacy_ep = data.join(danil_engine_client::LEGACY_ENDPOINT_FILE);
+        write_private(
+            &legacy_ep,
+            &serde_json::to_vec(&json!({
+                "version": 1,
+                "product": "plan-seldon-existing-runtime",
+                "runtime": "rt-bg",
+                "pid": child_pid,
+                "executable": engine,
+                "address": legacy_addr,
+                "contract": contract,
+                "data_directory": data,
+                "token_file": legacy_token,
+            }))
+            .expect("legacy ep"),
+        );
+        assert!(try_ready(&data, child_pid, &engine, &contract)
+            .expect("legacy ready")
+            .is_some());
+
+        // 2. PID distinto al hijo -> background_ready_identity_mismatch.
+        let err = try_ready(&data, child_pid + 1, &engine, &contract).expect_err("wrong pid");
+        assert_eq!(err.to_string(), "background_ready_identity_mismatch");
+
+        // 3. danil-endpoint.json envenenado (symlink) -> falla cerrado sin fallback.
+        let danil_ep = data.join(danil_engine_client::ENDPOINT_FILE);
+        symlink(&legacy_ep, &danil_ep).expect("symlink");
+        let err = try_ready(&data, child_pid, &engine, &contract).expect_err("poisoned primary");
+        assert_eq!(err.to_string(), "invalid_token");
+
+        // 4. danil-endpoint.json válido con danil-token -> aceptado.
+        std::fs::remove_file(&danil_ep).expect("rm symlink");
+        let danil_token = data.join(danil_engine_client::TOKEN_FILE);
+        write_private(&danil_token, b"danil-bg");
+        let danil_addr = spawn_resident_status("danil-bg", child_pid, &data, &contract);
+        write_private(
+            &danil_ep,
+            &serde_json::to_vec(&json!({
+                "version": 1,
+                "product": "plan-seldon-existing-runtime",
+                "runtime": "rt-bg",
+                "pid": child_pid,
+                "executable": engine,
+                "address": danil_addr,
+                "contract": contract,
+                "data_directory": data,
+                "token_file": danil_token,
+            }))
+            .expect("danil ep"),
+        );
+        assert!(try_ready(&data, child_pid, &engine, &contract)
+            .expect("danil ready")
+            .is_some());
     }
 }
