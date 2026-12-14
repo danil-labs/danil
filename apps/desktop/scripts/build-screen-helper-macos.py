@@ -71,6 +71,8 @@ FORBIDDEN_ENTITLEMENTS: frozenset[str] = frozenset(
 )
 
 # Claves benignas del `Info.plist` upstream permitidas al re-ensamblar el bundle.
+# `NSAccessibilityUsageDescription` y `NSScreenCaptureUsageDescription` se fijan
+# explícitamente con copy propio de Danil Screen Helper (nunca heredadas del upstream).
 BENIGN_UPSTREAM_PLIST_KEYS: frozenset[str] = frozenset(
     {
         "CFBundleDevelopmentRegion",
@@ -79,12 +81,20 @@ BENIGN_UPSTREAM_PLIST_KEYS: frozenset[str] = frozenset(
         "LSBackgroundOnly",
         "LSMinimumSystemVersion",
         "LSUIElement",
-        "NSAccessibilityUsageDescription",
         "NSHighResolutionCapable",
         "NSPrincipalClass",
-        "NSScreenCaptureUsageDescription",
         "NSSupportsAutomaticGraphicsSwitching",
     }
+)
+
+EMBEDDED_PROVISIONPROFILE = "embedded.provisionprofile"
+DANIL_SCREEN_CAPTURE_USAGE_DESCRIPTION = (
+    "Danil Screen Helper needs Screen Recording permission to capture your screen "
+    "when you enable Computer Use in Danil."
+)
+DANIL_ACCESSIBILITY_USAGE_DESCRIPTION = (
+    "Danil Screen Helper needs Accessibility permission to interact with windows "
+    "and controls when you enable Computer Use in Danil."
 )
 
 # Catálogo cerrado de artefactos upstream permitidos por versión.
@@ -578,13 +588,15 @@ def build_clean_info_plist(
             "CFBundlePackageType": "APPL",
             "CFBundleShortVersionString": version,
             "CFBundleVersion": version,
+            "NSAccessibilityUsageDescription": DANIL_ACCESSIBILITY_USAGE_DESCRIPTION,
+            "NSScreenCaptureUsageDescription": DANIL_SCREEN_CAPTURE_USAGE_DESCRIPTION,
         }
     )
 
     xml_bytes = plistlib.dumps(clean, fmt=plistlib.FMT_XML, sort_keys=True)
     xml_text = xml_bytes.decode("utf-8")
-    if LEGACY_HELPER_BUNDLE_ID in xml_text.lower():
-        raise ValueError("Generated Info.plist still contains legacy bundle identifier")
+    if LEGACY_HELPER_BUNDLE_ID in xml_text.lower() or "cua driver" in xml_text.lower():
+        raise ValueError("Generated Info.plist still contains legacy third-party identity")
     parsed_id = parse_info_plist_bundle_id_strict(xml_text)
     if parsed_id != DANIL_HELPER_BUNDLE_ID:
         raise ValueError(f"Generated Info.plist bundle ID mismatch: {parsed_id!r}")
@@ -644,7 +656,7 @@ def assemble_helper_bundle(
             src_file = current_path / filename
             if src_file.is_symlink():
                 raise ValueError(f"Symlink file rejected inside upstream bundle: {filename}")
-            if _is_ignored_macos_junk(filename):
+            if _is_ignored_macos_junk(filename) or filename == EMBEDDED_PROVISIONPROFILE:
                 continue
             if rel_dir == Path(".") and filename in {"Info.plist", "CodeResources"}:
                 continue
@@ -705,22 +717,36 @@ def validate_bundle_tree(app_bundle: Path) -> None:
                 raise ValueError(f"Bundle contains forbidden symlink: {entry.relative_to(app_bundle)}")
             if _is_ignored_macos_junk(name):
                 raise ValueError(f"Bundle contains forbidden macOS metadata file: {entry.relative_to(app_bundle)}")
+            if name == EMBEDDED_PROVISIONPROFILE:
+                raise ValueError(f"Bundle contains forbidden {EMBEDDED_PROVISIONPROFILE}: {entry.relative_to(app_bundle)}")
             mode = entry.lstat().st_mode
             if not (stat.S_ISDIR(mode) or stat.S_ISREG(mode)):
                 raise ValueError(f"Bundle contains non-regular entry: {entry.relative_to(app_bundle)}")
+
+    if list(app_bundle.rglob(EMBEDDED_PROVISIONPROFILE)):
+        raise ValueError(f"Bundle contains forbidden {EMBEDDED_PROVISIONPROFILE}")
 
     plist_path = app_bundle / "Contents" / "Info.plist"
     if not plist_path.is_file():
         raise ValueError("Bundle lacks Contents/Info.plist")
     plist_text = plist_path.read_text(encoding="utf-8")
-    if LEGACY_HELPER_BUNDLE_ID in plist_text.lower():
-        raise ValueError("Bundle Info.plist contains legacy com.trycua.driver reference")
+    if LEGACY_HELPER_BUNDLE_ID in plist_text.lower() or "cua driver" in plist_text.lower():
+        raise ValueError("Bundle Info.plist contains legacy third-party identity reference")
     bundle_id = parse_info_plist_bundle_id_strict(plist_text)
     if bundle_id != DANIL_HELPER_BUNDLE_ID:
         raise ValueError(f"Bundle CFBundleIdentifier mismatch: {bundle_id!r}")
     plist_obj = plistlib.loads(plist_text.encode("utf-8"))
     if plist_obj.get("CFBundleExecutable") != DEFAULT_EXECUTABLE_NAME:
         raise ValueError(f"Unexpected CFBundleExecutable: {plist_obj.get('CFBundleExecutable')!r}")
+    for usage_key in ("NSScreenCaptureUsageDescription", "NSAccessibilityUsageDescription"):
+        usage_val = plist_obj.get(usage_key)
+        if (
+            not isinstance(usage_val, str)
+            or not usage_val.strip()
+            or "Danil Screen Helper" not in usage_val
+            or "cua driver" in usage_val.lower()
+        ):
+            raise ValueError(f"Invalid or third-party {usage_key} in Info.plist")
 
     executable = app_bundle / "Contents" / "MacOS" / DEFAULT_EXECUTABLE_NAME
     if not executable.is_file() or executable.is_symlink():
@@ -775,6 +801,12 @@ def remove_existing_code_signatures(app_bundle: Path) -> None:
     for sig_dir in sorted(app_bundle.rglob("_CodeSignature"), reverse=True):
         if sig_dir.is_dir() and not sig_dir.is_symlink():
             shutil.rmtree(sig_dir)
+    for profile in sorted(app_bundle.rglob(EMBEDDED_PROVISIONPROFILE), reverse=True):
+        if profile.is_symlink() or profile.is_file():
+            profile.unlink()
+    code_resources = app_bundle / "Contents" / "CodeResources"
+    if code_resources.is_symlink() or code_resources.is_file():
+        code_resources.unlink()
 
 
 def thin_bundle_to_arm64(app_bundle: Path, *, runner=execute) -> list[Path]:
@@ -828,6 +860,11 @@ def build_codesign_requirement(team_id: str) -> str:
         f"and certificate leaf[field.1.2.840.113635.100.6.1.13] "
         f'and certificate leaf[subject.OU] = "{validated_team}"'
     )
+
+
+def codesign_verify_requirement_arg(team_id: str) -> str:
+    """Argumento `-R` con prefijo `=` requerido por macOS `codesign --verify` para expresiones inline."""
+    return f"={build_codesign_requirement(team_id)}"
 
 
 def parse_codesign_dv(output: str) -> dict[str, object]:
@@ -1170,13 +1207,15 @@ def sign_helper_bundle(
 def verify_signed_bundle(app_bundle: Path, team_id: str, *, runner=execute) -> dict[str, object]:
     """Verifica firma profunda, Designated Requirement `-R`, `-dv`, entitlements vacíos y `arm64`-only."""
     validated_team = validate_apple_team_id(team_id)
+    if list(app_bundle.rglob(EMBEDDED_PROVISIONPROFILE)):
+        raise ValueError(f"Signed bundle contains forbidden {EMBEDDED_PROVISIONPROFILE}")
     runner(
         ["/usr/bin/codesign", "--verify", "--deep", "--strict", "--verbose=2", app_bundle],
         "verify codesign deep strict",
     )
-    requirement = build_codesign_requirement(validated_team)
+    requirement_arg = codesign_verify_requirement_arg(validated_team)
     runner(
-        ["/usr/bin/codesign", "--verify", "--deep", "--strict", "-R", requirement, app_bundle],
+        ["/usr/bin/codesign", "--verify", "--deep", "--strict", "-R", requirement_arg, app_bundle],
         "verify codesign designated requirement",
     )
     dv_stdout, dv_stderr = runner(
@@ -1372,6 +1411,8 @@ def verify_packaged_tar_gz(archive_path: Path, version: str) -> dict[str, object
                 )
             if any(_is_ignored_macos_junk(part) for part in rel.parts):
                 raise ValueError(f"Archive contains forbidden macOS metadata entry: {member.name}")
+            if EMBEDDED_PROVISIONPROFILE in rel.parts:
+                raise ValueError(f"Archive contains forbidden {EMBEDDED_PROVISIONPROFILE}: {member.name}")
             if member.issym() or member.islnk() or not (member.isfile() or member.isdir()):
                 raise ValueError(f"Archive contains disallowed member type: {member.name}")
             if member.mode & 0o6000:
