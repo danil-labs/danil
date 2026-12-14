@@ -27,8 +27,6 @@ export function funcion(id: string | null): string {
       return t("setup.functions.ripgrep");
     case "uv":
       return t("setup.functions.uv");
-    case "computer-use":
-      return t("setup.functions.computer_use");
     default:
       return t("setup.functions.environment");
   }

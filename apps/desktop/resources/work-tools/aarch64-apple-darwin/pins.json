@@ -63,19 +63,6 @@
       "strip_components": 0,
       "unpacked_bytes": 15886176,
       "download_sha256": "0317ce35172905c775c25b393914bc259701a464877aab9753ec8896f6e38bf7"
-    },
-    {
-      "id": "computer-use",
-      "version": "0.32.0",
-      "archive": "payloads/cua-driver-rs-0.32.0-darwin-universal.tar.gz",
-      "sha256": "8ea16a3f533c056c0aaeb86e6dbf7f792c9cf43532f24595427d7ccde6921a3d",
-      "format": "tar.gz",
-      "executable": null,
-      "url": "https://github.com/trycua/cua/releases/download/cua-driver-rs-v0.32.0/cua-driver-rs-0.32.0-darwin-universal.tar.gz",
-      "license": "MIT AND LicenseRef-cua-third-party",
-      "source": "https://github.com/trycua/cua/tree/cua-driver-rs-v0.32.0",
-      "strip_components": 0,
-      "unpacked_bytes": 211897403
     }
   ],
   "documents": {

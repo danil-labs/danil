@@ -105,8 +105,8 @@ def main():
             if (store / "active.json").exists() or (store / "versions").exists():
                 raise RuntimeError("With a prepared tree the engine must not extract a copy")
             plugins = {item["id"]: item for item in invoke("list_integrations", {}, workspace)["plugins"]}
-            if not plugins["computer-use"]["installed"] or plugins["computer-use"]["enabled"]:
-                raise RuntimeError("Cua must be installed and initially inactive")
+            if "computer-use" in plugins and (plugins["computer-use"]["installed"] or plugins["computer-use"]["enabled"]):
+                raise RuntimeError("Cua must stay uninstalled (on-demand) and inactive")
             (lab / "tools").mkdir()
             tools = smoke.exercise(directory, target, lab / "tools", bare)
             if (store / "browser-navigation/active.json").exists():
@@ -151,7 +151,7 @@ def main():
                 subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", "--verbose=2", str(args.app)],
                                check=True, timeout=300)
             print(json.dumps({"packaged_engine": str(engine), "tools": tools, "health": "check.json ok",
-                              "cua": "installed, inactive",
+                              "cua": "not installed (on-demand), inactive",
                               "app_signature": "strict after use" if args.app else "not requested",
                               "public_clone": "passed" if args.clone else "not requested",
                               "browser": "activated; agent-browser opened a page" if args.browser else "not activated"}))
