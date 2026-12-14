@@ -82,7 +82,8 @@ def _make_synthetic_upstream_tarball(
         "LSMinimumSystemVersion": "13.0",
         "LSUIElement": True,
         "LSEnvironment": {"DYLD_INSERT_LIBRARIES": "/tmp/evil.dylib"},
-        "NSAccessibilityUsageDescription": "Controls screen for com.trycua.driver",
+        "NSAccessibilityUsageDescription": "Cua Driver needs Accessibility for com.trycua.driver",
+        "NSScreenCaptureUsageDescription": "Cua Driver needs Screen Recording to capture screen",
     }
     if extra_plist:
         plist_data.update(extra_plist)
@@ -108,6 +109,11 @@ def _make_synthetic_upstream_tarball(
                 mode=0o644,
             )
             add_bytes("CuaDriver.app/Contents/CodeResources", b"old", mode=0o644)
+            add_bytes(
+                "CuaDriver.app/Contents/embedded.provisionprofile",
+                b"PKCS7 Cua AI, Inc. YCK386LBJ7.com.trycua.driver",
+                mode=0o644,
+            )
         if include_apple_double:
             add_bytes("CuaDriver.app/Contents/._Info.plist", b"appledouble", mode=0o644)
             add_bytes("CuaDriver.app/.DS_Store", b"dsstore", mode=0o644)
@@ -443,6 +449,7 @@ class ScreenHelperMacosTests(unittest.TestCase):
             self.assertNotIn("<!--", plist_text)
             self.assertNotIn("-->", plist_text)
             self.assertNotIn("com.trycua.driver", plist_text.lower())
+            self.assertNotIn("cua driver", plist_text.lower())
             self.assertEqual(
                 helper.parse_info_plist_bundle_id_strict(plist_text),
                 "ai.danil.desktop.screen-helper",
@@ -458,15 +465,33 @@ class ScreenHelperMacosTests(unittest.TestCase):
             self.assertEqual(plist_obj["CFBundleVersion"], "0.32.0")
             self.assertEqual(plist_obj["LSMinimumSystemVersion"], "13.0")
             self.assertTrue(plist_obj["LSUIElement"])
-            # Claves peligrosas y valores con com.trycua.driver no se heredan.
+            # Claves peligrosas no se heredan; descripciones TCC son propias de Danil Screen Helper.
             self.assertNotIn("LSEnvironment", plist_obj)
-            self.assertNotIn("NSAccessibilityUsageDescription", plist_obj)
+            for usage_key in ("NSScreenCaptureUsageDescription", "NSAccessibilityUsageDescription"):
+                usage = plist_obj.get(usage_key, "")
+                self.assertIsInstance(usage, str)
+                self.assertTrue(usage.strip(), f"{usage_key} must be non-empty")
+                self.assertIn("Danil Screen Helper", usage)
+                self.assertNotIn("cua driver", usage.lower())
+                self.assertNotIn("com.trycua.driver", usage.lower())
 
-            # Firma previa y basura de macOS eliminadas.
+            # Firma previa, embedded.provisionprofile y basura de macOS eliminadas.
             self.assertFalse((app / "Contents" / "_CodeSignature").exists())
             self.assertFalse((app / "Contents" / "CodeResources").exists())
+            self.assertFalse((app / "Contents" / "embedded.provisionprofile").exists())
+            self.assertEqual(list(app.rglob("embedded.provisionprofile")), [])
             self.assertFalse((app / "Contents" / "._Info.plist").exists())
             self.assertFalse((app / ".DS_Store").exists())
+
+            # Si aparece un embedded.provisionprofile en el bundle, validate_bundle_tree falla cerrado
+            # y remove_existing_code_signatures lo limpia.
+            stray_profile = app / "Contents" / "embedded.provisionprofile"
+            stray_profile.write_bytes(b"Cua AI, Inc. YCK386LBJ7.com.trycua.driver")
+            with self.assertRaisesRegex(ValueError, "embedded.provisionprofile"):
+                helper.validate_bundle_tree(app)
+            helper.remove_existing_code_signatures(app)
+            self.assertEqual(list(app.rglob("embedded.provisionprofile")), [])
+            helper.validate_bundle_tree(app)
 
             # Licencias en raíz y dentro del bundle.
             for lic in [
@@ -529,7 +554,7 @@ class ScreenHelperMacosTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             helper.parse_lipo_archs("   \n")
 
-        # Designated Requirement (-R) idéntico al de danil-engine E1.
+        # Designated Requirement (-R) idéntico al de danil-engine E1 + prefijo '=' para CLI macOS.
         req = helper.build_codesign_requirement("AB12CD34EF")
         self.assertEqual(
             req,
@@ -538,6 +563,7 @@ class ScreenHelperMacosTests(unittest.TestCase):
             "and certificate leaf[field.1.2.840.113635.100.6.1.13] "
             'and certificate leaf[subject.OU] = "AB12CD34EF"',
         )
+        self.assertEqual(helper.codesign_verify_requirement_arg("AB12CD34EF"), f"={req}")
         with self.assertRaises(ValueError):
             helper.build_codesign_requirement("bad-team")
 
@@ -934,12 +960,29 @@ class ScreenHelperMacosTests(unittest.TestCase):
             self.assertTrue(any("stapler staple" in line for line in flat))
             self.assertTrue(any("stapler validate" in line for line in flat))
             self.assertTrue(any("/usr/sbin/spctl --assess --type exec" in line for line in flat))
-            # Debe re-verificar codesign --verify --deep --strict, -R y entitlements de Mach-O internos tras stapler.
+            # Debe re-verificar codesign --verify --deep --strict, -R =anchor... y entitlements de Mach-O internos tras stapler.
             staple_idx = next(i for i, line in enumerate(flat) if "stapler validate" in line)
+            post_staple_cmds = calls[staple_idx + 1 :]
             post_staple = flat[staple_idx + 1 :]
             self.assertTrue(any("codesign --verify --deep --strict --verbose=2" in line for line in post_staple))
-            self.assertTrue(any("codesign --verify --deep --strict -R" in line for line in post_staple))
+            req_cmds = [c for c in post_staple_cmds if c[0] == "/usr/bin/codesign" and "-R" in c]
+            self.assertEqual(len(req_cmds), 1)
+            r_idx = req_cmds[0].index("-R")
+            self.assertTrue(
+                req_cmds[0][r_idx + 1].startswith("=anchor apple generic "),
+                f"codesign -R argument must start with '=': {req_cmds[0][r_idx + 1]!r}",
+            )
+            self.assertEqual(req_cmds[0][r_idx + 1], helper.codesign_verify_requirement_arg("AB12CD34EF"))
             self.assertTrue(any("--entitlements - --xml" in line and "libhelper.dylib" in line for line in post_staple))
+
+            # Si existe embedded.provisionprofile en el .app, verify_signed_bundle falla cerrado.
+            stray_profile = app / "Contents" / "embedded.provisionprofile"
+            stray_profile.write_bytes(b"Cua AI, Inc.")
+            try:
+                with self.assertRaisesRegex(ValueError, "embedded.provisionprofile"):
+                    helper.verify_signed_bundle(app, "AB12CD34EF", runner=fake_runner)
+            finally:
+                stray_profile.unlink(missing_ok=True)
 
             # notarytool status != Accepted debe fallar cerrado.
             def rejected_notary_runner(args, label, *, timeout=120):
