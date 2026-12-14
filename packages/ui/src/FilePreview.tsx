@@ -29,7 +29,7 @@ const HTML_ANCHO = 1280;
 const HTML_ALTO = 800;
 
 /** Lo que `office_preview` sabe convertir; la misma lista que `delivery/preview.rs`. */
-const OFFICE = ["doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "rtf"];
+const OFFICE = ["doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "rtf", "pages", "numbers", "key"];
 const ANCHO = 240;
 
 const extension = (ruta: string) => ruta.split(/[\\/]/).pop()?.split(".").pop()?.toLowerCase() ?? "";
@@ -44,16 +44,16 @@ function tamano(bytes: number): string {
 function Icono(props: { ext: string }) {
   return (
     <Switch fallback={<FileIcon size={16} />}>
-      <Match when={["xls", "xlsx", "ods", "csv"].includes(props.ext)}>
+      <Match when={["xls", "xlsx", "ods", "csv", "numbers"].includes(props.ext)}>
         <FileSpreadsheet size={16} />
       </Match>
       <Match when={["html", "htm"].includes(props.ext)}>
         <FileCode size={16} />
       </Match>
-      <Match when={["ppt", "pptx", "odp"].includes(props.ext)}>
+      <Match when={["ppt", "pptx", "odp", "key"].includes(props.ext)}>
         <Presentation size={16} />
       </Match>
-      <Match when={["pdf", "doc", "docx", "odt", "rtf", "txt", "md"].includes(props.ext)}>
+      <Match when={["pdf", "doc", "docx", "odt", "rtf", "txt", "md", "pages"].includes(props.ext)}>
         <FileText size={16} />
       </Match>
     </Switch>
