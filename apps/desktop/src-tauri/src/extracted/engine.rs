@@ -129,22 +129,26 @@ pub fn ensure(paths: &Paths) -> Result<PathBuf> {
     lock.lock()?;
     // El CLI arranca bajo este mismo candado; sin él, el de la raíz evita igual un segundo motor.
     let _starting = super::engine_profile::start_lock(&paths.data, START_TIMEOUT);
-    let endpoint = paths.data.join("seldon-endpoint.json");
     let patience = Instant::now() + START_TIMEOUT;
     let mut waited = false;
     // Una ventana apartada por el instalador sigue con el motor de su versión y nunca toma el nuevo.
     let aside = super::legacy::set_aside(std::process::id());
     loop {
         // Cualquier contrato: la ventana tolera un motor que hable otro, como con las máquinas remotas.
-        let probed = previous(&endpoint);
-        if let Some((found, status)) = probed.as_ref().ok().filter(|(found, _)| ours(paths, found))
+        let probed = previous(&paths.data);
+        if let Some(probed) = probed
+            .as_ref()
+            .ok()
+            .filter(|probed| ours(paths, &probed.endpoint))
         {
+            let found = &probed.endpoint;
+            let status = &probed.status;
             if other_version(paths, &found.contract) {
                 if aside {
                     return Err(Error::new("window_replaced"));
                 }
                 // Tras actualizar el motor es de la versión anterior: se para en cuanto quede libre.
-                if working(&status["busy"]) || !retire(&endpoint, found.pid) {
+                if working(&status["busy"]) || !retire(&probed.path, found.pid) {
                     return Err(Error {
                         detail: serde_json::json!({"turns": status["busy"]["turns"], "pid": found.pid}),
                         ..Error::new("previous_engine_busy")
@@ -153,23 +157,28 @@ pub fn ensure(paths: &Paths) -> Result<PathBuf> {
             } else if aside
                 // Uno que trabaja sigue con su versión; la nueva entra cuando lo dejen parar.
                 || !replaced(found.pid, true)
-                || !retire(&endpoint, found.pid)
+                || !retire(&probed.path, found.pid)
             {
                 if waited {
                     log::info!("[engine] answered after waiting: pid={}", found.pid);
                 }
-                return selected(paths, &endpoint, found, status);
+                return selected(paths, &probed.path, found, status);
+            }
+        }
+        // Un descriptor envenenado o no privado aborta de inmediato sin arrancar ni caer al respaldo.
+        if let Err(error) = &probed {
+            if error.code == "invalid_token" {
+                return Err(error.clone());
             }
         }
         // El candado de la raíz es la prueba de vida: un motor que arranca, se cierra o está saturado lo retiene.
-        if !root_held(&paths.data) {
+        if !root_held(&paths.data)? {
             break;
         }
-        match &probed {
-            // Un descriptor que no es privado no se arregla esperando.
-            Err(error) if error.code == "invalid_token" => return Err(error.clone()),
-            Err(error) if !waited => log::info!("[engine] root held, {}: waiting", error.code),
-            _ => {}
+        if let Err(error) = &probed {
+            if !waited {
+                log::info!("[engine] root held, {}: waiting", error.code);
+            }
         }
         if Instant::now() >= patience {
             return Err(Error {
@@ -191,11 +200,13 @@ pub fn ensure(paths: &Paths) -> Result<PathBuf> {
             return Err(failed(paths, offset));
         }
         // El que acaba de lanzar es el motor empaquetado, hable el contrato que hable.
-        if let Ok((found, status)) = previous(&endpoint) {
-            if found.pid == child.id() {
-                remember_bundled_contract(paths, &found.contract);
-                return selected(paths, &endpoint, &found, &status);
+        match previous(&paths.data) {
+            Ok(probed) if probed.endpoint.pid == child.id() => {
+                remember_bundled_contract(paths, &probed.endpoint.contract);
+                return selected(paths, &probed.path, &probed.endpoint, &probed.status);
             }
+            Err(error) if error.code == "invalid_token" => return Err(error),
+            _ => {}
         }
         std::thread::sleep(Duration::from_millis(200));
     }
@@ -208,13 +219,8 @@ fn attach_managed(paths: &Paths, within: Duration) -> Result<PathBuf> {
     let deadline = Instant::now() + within;
     loop {
         match managed_endpoint(&paths.data) {
-            Ok((found, status)) => {
-                return write_selection(
-                    paths,
-                    &paths.data.join("seldon-endpoint.json"),
-                    &found,
-                    &status,
-                )
+            Ok(probed) => {
+                return write_selection(paths, &probed.path, &probed.endpoint, &probed.status);
             }
             Err(error)
                 if error.code == "managed_service_unavailable" && Instant::now() < deadline =>
@@ -226,19 +232,18 @@ fn attach_managed(paths: &Paths, within: Duration) -> Result<PathBuf> {
     }
 }
 
-fn managed_endpoint(data: &Path) -> Result<(danil_engine_protocol::Endpoint, serde_json::Value)> {
-    let (found, status) = danil_engine_client::probe(&data.join("seldon-endpoint.json")).map_err(
-        |error| match error.code.as_str() {
+fn managed_endpoint(data: &Path) -> Result<danil_engine_client::ProbedEndpoint> {
+    let probed =
+        danil_engine_client::probe_data_dir(data).map_err(|error| match error.code.as_str() {
             "io" | "app_unavailable" => Error::new("managed_service_unavailable"),
             _ => error,
-        },
-    )?;
-    if super::engine_profile::canonical(&found.data_directory)
+        })?;
+    if super::engine_profile::canonical(&probed.endpoint.data_directory)
         != super::engine_profile::canonical(data)
     {
         return Err(Error::new("invalid_token"));
     }
-    Ok((found, status))
+    Ok(probed)
 }
 
 /// Recupera sólo el cliente del servicio; cada nuevo descriptor y token se validan de nuevo.
@@ -246,14 +251,14 @@ pub fn reconnect_managed(
     current: &danil_engine_client::Client,
 ) -> Result<danil_engine_client::Client> {
     let previous = current.selection();
-    let (found, status) = managed_endpoint(&previous.data_directory)?;
+    let probed = managed_endpoint(&previous.data_directory)?;
     let file = previous.window_data.join("managed-selection.json");
     write_selection_at(
         &previous.window_data,
         &file,
-        &previous.data_directory.join("seldon-endpoint.json"),
-        &found,
-        &status,
+        &probed.path,
+        &probed.endpoint,
+        &probed.status,
     )?;
     danil_engine_client::Client::select(&file)
 }
@@ -264,12 +269,10 @@ fn ours(paths: &Paths, found: &danil_engine_protocol::Endpoint) -> bool {
     canonical(&found.data_directory) == canonical(&paths.data)
 }
 
-/// Como `running()` del motor: abre `seldon-runtime.lock` sin crearlo y prueba a tomarlo.
-fn root_held(data: &Path) -> bool {
-    let Ok(file) = File::open(data.join("seldon-runtime.lock")) else {
-        return false;
-    };
-    matches!(file.try_lock(), Err(std::fs::TryLockError::WouldBlock))
+/// Sondea ambos candados (`danil-runtime.lock` y `seldon-runtime.lock`) sin seguir enlaces;
+/// falla cerrado si cualquiera está manipulado.
+fn root_held(data: &Path) -> Result<bool> {
+    danil_engine_client::runtime_lock_held(data)
 }
 
 /// La selección, y `engine.json` para el CLI; un fallo de este no impide abrir la ventana.
@@ -327,7 +330,10 @@ pub fn stop() -> Stopped {
     if !matches!(super::engine_profile::managed(&paths.data), Ok(false)) {
         return Stopped::Busy;
     }
-    let endpoint = paths.data.join("seldon-endpoint.json");
+    let Ok(probed) = previous(&paths.data) else {
+        return Stopped::Unanswered;
+    };
+    let endpoint = probed.path;
     // Una orden de una ventana que se acaba de cerrar termina sola; un turno o una descarga, no.
     let settle = Instant::now() + Duration::from_secs(20);
     loop {
@@ -366,12 +372,11 @@ pub fn retire_if_replaced(paths: &Paths) {
     {
         return;
     }
-    let endpoint = paths.data.join("seldon-endpoint.json");
-    let Ok((found, status)) = previous(&endpoint) else {
+    let Ok(probed) = previous(&paths.data) else {
         return;
     };
-    if replaced(found.pid, false) && !working(&status["busy"]) {
-        retire(&endpoint, found.pid);
+    if replaced(probed.endpoint.pid, false) && !working(&probed.status["busy"]) {
+        retire(&probed.path, probed.endpoint.pid);
     }
 }
 
@@ -381,37 +386,31 @@ pub fn force_previous(paths: &Paths) -> Result<()> {
     if super::engine_profile::managed(&paths.data)? {
         return Err(Error::new("managed_service_unavailable"));
     }
-    let endpoint = paths.data.join("seldon-endpoint.json");
-    let (found, _) = previous(&endpoint)?;
-    let asked = danil_engine_client::force_stop_any_contract(&endpoint, Duration::from_secs(5));
+    let probed = previous(&paths.data)?;
+    let asked = danil_engine_client::force_stop_any_contract(&probed.path, Duration::from_secs(5));
     log::info!(
         "[engine] update now: previous pid={} force_stop={}",
-        found.pid,
+        probed.endpoint.pid,
         asked.is_ok()
     );
     if asked.is_err() {
-        super::legacy::terminate(found.pid);
+        super::legacy::terminate(probed.endpoint.pid);
     }
     // El motor corta los turnos con hasta 10 s para guardar cada transcripción.
     let deadline = Instant::now() + Duration::from_secs(60);
     while Instant::now() < deadline {
-        if !super::legacy::alive(found.pid) {
+        if !super::legacy::alive(probed.endpoint.pid) {
             return Ok(());
         }
         std::thread::sleep(Duration::from_millis(200));
     }
-    super::legacy::terminate(found.pid);
+    super::legacy::terminate(probed.endpoint.pid);
     Err(Error::new("service_busy"))
 }
 
 /// El motor vivo sobre la raíz aunque sea de otro contrato, con su `status`.
-fn previous(endpoint: &Path) -> Result<(danil_engine_protocol::Endpoint, serde_json::Value)> {
-    let (found, status) =
-        danil_engine_client::request_any_contract(endpoint, "status", Duration::from_secs(3))?;
-    if status["runtime"] != found.runtime.as_str() || status["service"] != true {
-        return Err(Error::new("version_mismatch"));
-    }
-    Ok((found, status))
+fn previous(data: &Path) -> Result<danil_engine_client::ProbedEndpoint> {
+    danil_engine_client::probe_data_dir_any_contract(data)
 }
 
 /// Otra versión del motor: no habla el contrato del que viaja con la ventana. Hasta que la
@@ -841,5 +840,130 @@ mod tests {
             let err = failed(&paths, 0);
             assert_eq!(err.code, expected);
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn root_held_detects_both_locks_and_fails_closed_on_symlink() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700)).expect("mode");
+        assert!(!super::root_held(dir.path()).expect("empty"));
+
+        let danil_lock = dir.path().join(danil_engine_client::RUNTIME_LOCK_FILE);
+        std::fs::write(&danil_lock, b"").expect("write danil lock");
+        std::fs::set_permissions(&danil_lock, std::fs::Permissions::from_mode(0o600))
+            .expect("mode");
+        let held = std::fs::File::open(&danil_lock).expect("open");
+        held.lock().expect("lock danil");
+        assert!(super::root_held(dir.path()).expect("danil held"));
+        drop(held);
+        assert!(!super::root_held(dir.path()).expect("danil released"));
+
+        let legacy_lock = dir
+            .path()
+            .join(danil_engine_client::LEGACY_RUNTIME_LOCK_FILE);
+        std::fs::write(&legacy_lock, b"").expect("write legacy lock");
+        std::fs::set_permissions(&legacy_lock, std::fs::Permissions::from_mode(0o600))
+            .expect("mode");
+        let held = std::fs::File::open(&legacy_lock).expect("open");
+        held.lock().expect("lock legacy");
+        assert!(super::root_held(dir.path()).expect("legacy held"));
+        drop(held);
+
+        std::fs::remove_file(&danil_lock).expect("rm danil lock");
+        symlink(&legacy_lock, &danil_lock).expect("symlink danil lock");
+        let err = super::root_held(dir.path()).expect_err("symlink danil lock must fail closed");
+        assert_eq!(err.code, "invalid_token");
+
+        std::fs::remove_file(&danil_lock).expect("rm symlink");
+        std::fs::remove_file(&legacy_lock).expect("rm legacy lock");
+        std::fs::write(&danil_lock, b"").expect("write danil lock");
+        std::fs::set_permissions(&danil_lock, std::fs::Permissions::from_mode(0o600))
+            .expect("mode");
+        symlink(&danil_lock, &legacy_lock).expect("symlink legacy lock");
+        let err = super::root_held(dir.path()).expect_err("symlink legacy lock must fail closed");
+        assert_eq!(err.code, "invalid_token");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn managed_endpoint_dual_reads_and_fails_closed_on_poisoned_primary() {
+        use std::{
+            io::{BufRead, BufReader, Write},
+            net::TcpListener,
+            os::unix::fs::{symlink, PermissionsExt},
+        };
+
+        let dir = tempfile::tempdir().expect("tempdir");
+        let data = dunce::canonicalize(dir.path()).expect("canonical");
+        std::fs::set_permissions(&data, std::fs::Permissions::from_mode(0o700)).expect("mode");
+        let contract = danil_engine_client::contract();
+
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let served_dir = data.clone();
+        let served_contract = contract.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+                let mut line = Vec::new();
+                if reader.read_until(b'\n', &mut line).unwrap_or(0) == 0 {
+                    continue;
+                }
+                let req: serde_json::Value = serde_json::from_slice(&line).expect("req");
+                let id = req["request_id"].as_str().expect("id");
+                let resp = json!({
+                    "version": super::VERSION,
+                    "request_id": id,
+                    "result": {
+                        "runtime": "rt-legacy",
+                        "product": "plan-seldon-existing-runtime",
+                        "contract": served_contract,
+                        "service": true,
+                        "protocol_version": super::VERSION,
+                        "service_build": "b1",
+                        "data_directory": served_dir,
+                    },
+                    "error": null,
+                });
+                let mut bytes = serde_json::to_vec(&resp).expect("resp");
+                bytes.push(b'\n');
+                let mut writer = stream;
+                let _ = writer.write_all(&bytes);
+            }
+        });
+
+        let legacy_token = data.join(danil_engine_client::LEGACY_TOKEN_FILE);
+        std::fs::write(&legacy_token, b"tok-legacy").expect("token");
+        std::fs::set_permissions(&legacy_token, std::fs::Permissions::from_mode(0o600))
+            .expect("mode");
+        let legacy_ep = data.join(danil_engine_client::LEGACY_ENDPOINT_FILE);
+        std::fs::write(
+            &legacy_ep,
+            serde_json::to_vec(&json!({
+                "version": super::VERSION,
+                "product": "plan-seldon-existing-runtime",
+                "runtime": "rt-legacy",
+                "pid": std::process::id(),
+                "executable": "/bin/true",
+                "address": addr,
+                "contract": contract,
+                "data_directory": data,
+                "token_file": legacy_token,
+            }))
+            .expect("ep"),
+        )
+        .expect("write");
+        std::fs::set_permissions(&legacy_ep, std::fs::Permissions::from_mode(0o600)).expect("mode");
+
+        let probed = super::managed_endpoint(&data).expect("fallback to legacy");
+        assert_eq!(probed.path, legacy_ep);
+
+        let danil_ep = data.join(danil_engine_client::ENDPOINT_FILE);
+        symlink(&legacy_ep, &danil_ep).expect("symlink");
+        let err = super::managed_endpoint(&data).expect_err("poisoned primary must fail closed");
+        assert_eq!(err.code, "invalid_token");
     }
 }

@@ -175,6 +175,8 @@ struct Descriptor {
     runtime: String,
     #[serde(default)]
     contract: String,
+    #[serde(default)]
+    data_directory: Option<String>,
 }
 
 #[derive(Clone)]
@@ -209,32 +211,227 @@ fn loopback(address: &str) -> Result<SocketAddr, Failure> {
     Ok(parsed)
 }
 
-/// WSL: por `\\wsl.localhost` (medio segundo, contra varios de `wsl.exe`).
-fn read_conn_unc(distro: &str, home: &str) -> Result<Conn, Failure> {
-    let path = unc(
-        distro,
-        &format!("{home}/.local/share/seldon-host/data/seldon-endpoint.json"),
-    );
-    let bytes = std::fs::read(&path).map_err(|_| fail("app_unavailable", "descriptor"))?;
-    let d: Descriptor =
-        serde_json::from_slice(&bytes).map_err(|_| fail("app_unavailable", "descriptor"))?;
-    let address: SocketAddr = d
-        .address
-        .parse()
-        .map_err(|_| fail("endpoint_untrusted", d.address.clone()))?;
-    if !address.ip().is_loopback() {
-        return Err(fail("endpoint_untrusted", d.address));
+const GUEST_ENDPOINT_FILE: &str = "danil-endpoint.json";
+const GUEST_LEGACY_ENDPOINT_FILE: &str = "seldon-endpoint.json";
+const GUEST_TOKEN_FILE: &str = "danil-token";
+const GUEST_LEGACY_TOKEN_FILE: &str = "seldon-token";
+
+fn has_posix_traversal(path: &str) -> bool {
+    !path.starts_with('/')
+        || path.contains('\\')
+        || path.contains('\0')
+        || path.contains("//")
+        || path.split('/').any(|part| matches!(part, "." | ".."))
+}
+
+fn normalized_guest_dir(path: &str) -> Option<&str> {
+    if has_posix_traversal(path) {
+        return None;
     }
-    let token = std::fs::read_to_string(unc(distro, &d.token_file))
-        .map_err(|_| fail("app_unavailable", "token"))?
+    let trimmed = path.trim_end_matches('/');
+    if trimmed.is_empty() {
+        Some("/")
+    } else {
+        Some(trimmed)
+    }
+}
+
+fn contained_guest_token(token_file: &str, guest_data_dir: &str, expected_name: &str) -> bool {
+    let Some(base) = normalized_guest_dir(guest_data_dir) else {
+        return false;
+    };
+    if has_posix_traversal(token_file) {
+        return false;
+    }
+    let expected = if base == "/" {
+        format!("/{expected_name}")
+    } else {
+        format!("{base}/{expected_name}")
+    };
+    token_file == expected
+}
+
+fn check_guest_data_dir(host_data_dir: &std::path::Path) -> Result<(), Failure> {
+    let meta = match std::fs::symlink_metadata(host_data_dir) {
+        Ok(meta) => meta,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Err(fail("app_unavailable", "descriptor"));
+        }
+        Err(_) => return Err(fail("endpoint_untrusted", "data_dir")),
+    };
+    if !meta.is_dir() || meta.file_type().is_symlink() {
+        return Err(fail("endpoint_untrusted", "data_dir"));
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+        use windows_sys::Win32::Foundation::HANDLE;
+        use windows_sys::Win32::Storage::FileSystem::{
+            GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_DIRECTORY,
+            FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+        };
+        let dir = std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS)
+            .open(host_data_dir)
+            .map_err(|_| fail("endpoint_untrusted", "data_dir"))?;
+        let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+        if unsafe { GetFileInformationByHandle(dir.as_raw_handle() as HANDLE, &mut info) } == 0
+            || info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0
+            || info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY == 0
+        {
+            return Err(fail("endpoint_untrusted", "data_dir"));
+        }
+    }
+    Ok(())
+}
+
+fn read_bounded_no_follow(path: &std::path::Path) -> Result<Option<Vec<u8>>, Failure> {
+    let before = match std::fs::symlink_metadata(path) {
+        Ok(meta) => meta,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err(fail("endpoint_untrusted", "descriptor")),
+    };
+    if !before.is_file() || before.file_type().is_symlink() {
+        return Err(fail("endpoint_untrusted", "symlink"));
+    }
+    #[cfg(unix)]
+    let file = {
+        use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+        let file = match std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW)
+            .open(path)
+        {
+            Ok(file) => file,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(_) => return Err(fail("endpoint_untrusted", "symlink")),
+        };
+        let after = file
+            .metadata()
+            .map_err(|_| fail("endpoint_untrusted", "descriptor"))?;
+        if !after.is_file() || before.dev() != after.dev() || before.ino() != after.ino() {
+            return Err(fail("endpoint_untrusted", "symlink"));
+        }
+        file
+    };
+    #[cfg(windows)]
+    let file = {
+        use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+        use windows_sys::Win32::Foundation::HANDLE;
+        use windows_sys::Win32::Storage::FileSystem::{
+            GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_DIRECTORY,
+            FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_OPEN_REPARSE_POINT,
+        };
+        let file = match std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(path)
+        {
+            Ok(file) => file,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(_) => return Err(fail("endpoint_untrusted", "symlink")),
+        };
+        let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+        if unsafe { GetFileInformationByHandle(file.as_raw_handle() as HANDLE, &mut info) } == 0
+            || info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0
+            || info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY != 0
+        {
+            return Err(fail("endpoint_untrusted", "symlink"));
+        }
+        file
+    };
+    #[cfg(not(any(unix, windows)))]
+    let file = std::fs::File::open(path).map_err(|_| fail("endpoint_untrusted", "descriptor"))?;
+    let mut bytes = Vec::new();
+    file.take(MAX_FRAME as u64 + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| fail("endpoint_untrusted", "descriptor"))?;
+    if bytes.len() > MAX_FRAME {
+        return Err(fail("endpoint_untrusted", "too_large"));
+    }
+    Ok(Some(bytes))
+}
+
+fn load_guest_candidate(
+    host_data_dir: &std::path::Path,
+    guest_data_dir: &str,
+    endpoint_name: &str,
+    token_name: &str,
+) -> Result<Option<Conn>, Failure> {
+    let Some(bytes) = read_bounded_no_follow(&host_data_dir.join(endpoint_name))? else {
+        return Ok(None);
+    };
+    let d: Descriptor =
+        serde_json::from_slice(&bytes).map_err(|_| fail("endpoint_untrusted", "descriptor"))?;
+    let address = loopback(&d.address)?;
+    if let Some(dir) = d.data_directory.as_deref() {
+        let Some(expected) = normalized_guest_dir(guest_data_dir) else {
+            return Err(fail("endpoint_untrusted", "data_directory"));
+        };
+        if normalized_guest_dir(dir) != Some(expected) {
+            return Err(fail("endpoint_untrusted", "data_directory"));
+        }
+    }
+    if !contained_guest_token(&d.token_file, guest_data_dir, token_name) {
+        return Err(fail("endpoint_untrusted", "token_file"));
+    }
+    let token_bytes = read_bounded_no_follow(&host_data_dir.join(token_name))?
+        .ok_or_else(|| fail("endpoint_untrusted", "token"))?;
+    let token = std::str::from_utf8(&token_bytes)
+        .map_err(|_| fail("endpoint_untrusted", "token"))?
         .trim()
         .to_string();
-    Ok(Conn {
+    if token.is_empty() || token.len() > 4096 || token.chars().any(char::is_whitespace) {
+        return Err(fail("endpoint_untrusted", "token"));
+    }
+    Ok(Some(Conn {
         address,
         token,
         runtime: d.runtime,
         contract: d.contract,
-    })
+    }))
+}
+
+fn read_conn_in(host_data_dir: &std::path::Path, guest_data_dir: &str) -> Result<Conn, Failure> {
+    check_guest_data_dir(host_data_dir)?;
+    if let Some(primary) = load_guest_candidate(
+        host_data_dir,
+        guest_data_dir,
+        GUEST_ENDPOINT_FILE,
+        GUEST_TOKEN_FILE,
+    )? {
+        if TcpStream::connect_timeout(&primary.address, Duration::from_millis(200)).is_ok() {
+            return Ok(primary);
+        }
+        if let Some(legacy) = load_guest_candidate(
+            host_data_dir,
+            guest_data_dir,
+            GUEST_LEGACY_ENDPOINT_FILE,
+            GUEST_LEGACY_TOKEN_FILE,
+        )? {
+            if TcpStream::connect_timeout(&legacy.address, Duration::from_millis(200)).is_ok() {
+                return Ok(legacy);
+            }
+        }
+        return Ok(primary);
+    }
+    load_guest_candidate(
+        host_data_dir,
+        guest_data_dir,
+        GUEST_LEGACY_ENDPOINT_FILE,
+        GUEST_LEGACY_TOKEN_FILE,
+    )?
+    .ok_or_else(|| fail("app_unavailable", "descriptor"))
+}
+
+/// WSL: por `\\wsl.localhost` (medio segundo, contra varios de `wsl.exe`).
+fn read_conn_unc(distro: &str, home: &str) -> Result<Conn, Failure> {
+    let guest_data_dir = format!(
+        "{}/.local/share/seldon-host/data",
+        home.trim_end_matches('/')
+    );
+    read_conn_in(&unc(distro, &guest_data_dir), &guest_data_dir)
 }
 
 fn connection(entry: &ChildEntry, fresh: bool) -> Result<Conn, Failure> {
@@ -312,7 +509,7 @@ fn rpc(
         let conn = match connection(entry, fresh) {
             Ok(c) => c,
             Err(e) => {
-                if Instant::now() > deadline {
+                if e["code"] == "endpoint_untrusted" || Instant::now() > deadline {
                     return Err(e);
                 }
                 std::thread::sleep(Duration::from_millis(500));
@@ -1399,5 +1596,128 @@ mod tests {
                 .contains_key(&id),
             "una distro detenida debe descartar el puerto previo en caché"
         );
+    }
+
+    #[test]
+    fn guest_read_conn_reads_dual_and_enforces_containment() {
+        let dir = tempfile::tempdir().expect("tmp");
+        let guest_dir = "/home/mau/.local/share/seldon-host/data";
+        let legacy_listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind legacy");
+        let legacy_addr = legacy_listener.local_addr().expect("addr");
+
+        // 1. Solo seldon-endpoint.json presente -> fallback exitoso.
+        std::fs::write(dir.path().join(GUEST_LEGACY_TOKEN_FILE), b"legacy-tok\n").expect("tok");
+        std::fs::write(
+            dir.path().join(GUEST_LEGACY_ENDPOINT_FILE),
+            serde_json::to_vec(&json!({
+                "address": legacy_addr.to_string(),
+                "token_file": format!("{guest_dir}/{GUEST_LEGACY_TOKEN_FILE}"),
+                "runtime": "rt-legacy",
+                "contract": "c1",
+                "data_directory": guest_dir,
+            }))
+            .expect("json"),
+        )
+        .expect("write");
+
+        let conn = read_conn_in(dir.path(), guest_dir).expect("legacy fallback");
+        assert_eq!(conn.address, legacy_addr);
+        assert_eq!(conn.token, "legacy-tok");
+        assert_eq!(conn.runtime, "rt-legacy");
+
+        // 2. danil-endpoint.json válido y vivo -> precedencia sobre legado.
+        let danil_listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind danil");
+        let danil_addr = danil_listener.local_addr().expect("addr");
+        std::fs::write(dir.path().join(GUEST_TOKEN_FILE), b"danil-tok\n").expect("tok");
+        std::fs::write(
+            dir.path().join(GUEST_ENDPOINT_FILE),
+            serde_json::to_vec(&json!({
+                "address": danil_addr.to_string(),
+                "token_file": format!("{guest_dir}/{GUEST_TOKEN_FILE}"),
+                "runtime": "rt-danil",
+                "contract": "c2",
+                "data_directory": guest_dir,
+            }))
+            .expect("json"),
+        )
+        .expect("write");
+
+        let conn = read_conn_in(dir.path(), guest_dir).expect("primary preferred");
+        assert_eq!(conn.address, danil_addr);
+        assert_eq!(conn.token, "danil-tok");
+        assert_eq!(conn.runtime, "rt-danil");
+
+        // 3. danil-endpoint.json válido pero puerto muerto con seldon-endpoint.json vivo -> fallback controlado.
+        drop(danil_listener);
+        let conn = read_conn_in(dir.path(), guest_dir).expect("dead primary falls back");
+        assert_eq!(conn.address, legacy_addr);
+        assert_eq!(conn.runtime, "rt-legacy");
+
+        // 4. danil-endpoint.json envenenado -> falla cerrado sin caer a seldon-endpoint.json.
+        for bad in [
+            json!({
+                "address": "192.0.2.5:1234",
+                "token_file": format!("{guest_dir}/{GUEST_TOKEN_FILE}"),
+                "runtime": "rt-bad",
+                "data_directory": guest_dir,
+            }),
+            json!({
+                "address": legacy_addr.to_string(),
+                "token_file": format!("{guest_dir}/{GUEST_LEGACY_TOKEN_FILE}"),
+                "runtime": "rt-cross",
+                "data_directory": guest_dir,
+            }),
+            json!({
+                "address": legacy_addr.to_string(),
+                "token_file": format!("{guest_dir}/../otro/{GUEST_TOKEN_FILE}"),
+                "runtime": "rt-dotdot",
+                "data_directory": guest_dir,
+            }),
+            json!({
+                "address": legacy_addr.to_string(),
+                "token_file": "/etc/passwd",
+                "runtime": "rt-outside",
+                "data_directory": guest_dir,
+            }),
+            json!({
+                "address": legacy_addr.to_string(),
+                "token_file": format!("{guest_dir}/{GUEST_TOKEN_FILE}"),
+                "runtime": "rt-wrong-dir",
+                "data_directory": "/tmp/otro",
+            }),
+        ] {
+            std::fs::write(
+                dir.path().join(GUEST_ENDPOINT_FILE),
+                serde_json::to_vec(&bad).expect("json"),
+            )
+            .expect("write");
+            let err = read_conn_in(dir.path(), guest_dir)
+                .err()
+                .expect("poisoned must fail closed");
+            assert_eq!(err["code"], "endpoint_untrusted", "{bad}");
+        }
+
+        // JSON malformado en danil-endpoint.json -> falla cerrado sin fallback.
+        std::fs::write(dir.path().join(GUEST_ENDPOINT_FILE), b"{broken").expect("write");
+        let err = read_conn_in(dir.path(), guest_dir)
+            .err()
+            .expect("bad json must fail closed");
+        assert_eq!(err["code"], "endpoint_untrusted");
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            std::fs::remove_file(dir.path().join(GUEST_ENDPOINT_FILE)).expect("rm");
+            symlink(
+                dir.path().join(GUEST_LEGACY_ENDPOINT_FILE),
+                dir.path().join(GUEST_ENDPOINT_FILE),
+            )
+            .expect("symlink");
+            let err = read_conn_in(dir.path(), guest_dir)
+                .err()
+                .expect("symlink must fail closed");
+            assert_eq!(err["code"], "endpoint_untrusted");
+        }
+        drop(legacy_listener);
     }
 }

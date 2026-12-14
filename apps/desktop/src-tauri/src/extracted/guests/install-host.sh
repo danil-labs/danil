@@ -340,7 +340,9 @@ unset P_DIR P_ENGINE P_SHA P_DATA P_RES P_ID P_MANAGED
 # El motor escribe su descriptor al quedar listo; `danil machines status` sale con 0
 # (conectada) o 3 (sin cuenta) cuando ya contesta.
 engine_up() {
-  [ -s "$home/data/seldon-endpoint.json" ] || return 1
+  { [ -s "$home/data/danil-endpoint.json" ] && [ ! -L "$home/data/danil-endpoint.json" ]; } \
+    || { [ -s "$home/data/seldon-endpoint.json" ] && [ ! -L "$home/data/seldon-endpoint.json" ]; } \
+    || return 1
   rc=0
   "$home/current/seldon-runtime" machines status --data "$home/data" --json >/dev/null 2>&1 || rc=$?
   [ "$rc" = 0 ] || [ "$rc" = 3 ]
