@@ -593,7 +593,7 @@ test("groupReconnectItems deduplica y limpia todas las entradas crudas reales de
   assert.deepEqual(grouped, [
     { id: "danil", kind: "danil", label: "Danil" },
     { id: "ai:claude", kind: "ai", provider: "claude", label: "Claude" },
-    { id: "ai:codex", kind: "ai", provider: "codex", label: "Codex" },
+    { id: "ai:codex", kind: "ai", provider: "codex", label: "ChatGPT/Codex" },
     { id: "ai:antigravity", kind: "ai", provider: "antigravity", label: "Antigravity" },
     { id: "ai:opencode", kind: "ai", provider: "opencode", label: "OpenCode" },
     { id: "connections", kind: "connections", label: "connections" },
