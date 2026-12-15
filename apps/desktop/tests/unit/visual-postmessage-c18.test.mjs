@@ -294,7 +294,21 @@ test("PluginFrame requires exact targetOrigin + frame source, rejects opaque 'nu
     const entrySource = `import { render } from "solid-js/web";
 import PluginFrame from ${JSON.stringify(pluginFramePath)};
 export function mountPlugin(root: HTMLElement, url: string) {
-  return render(() => <PluginFrame pluginId="test" title="Test" url={url} workspaceId="42" contextId="ctx_1" />, root);
+  return render(() => (
+    <PluginFrame
+      pluginId="test"
+      title="Test"
+      url={url}
+      workspaceId="42"
+      contextId="ctx_1"
+      orgId="org_1"
+      orgName="Acme"
+      orgKind="organization"
+      planKey="pro"
+      planLabel="Pro"
+      capabilities={["org-switcher"]}
+    />
+  ), root);
 }`;
     await build({
       configFile: false,
@@ -357,6 +371,44 @@ export function mountPlugin(root: HTMLElement, url: string) {
       assert.ok(posted.length >= 2);
       assert.ok(posted.every((p) => p.targetOrigin === "https://messaging.danil.ai"));
       assert.ok(posted.some((p) => p.data?.type === LEGACY_THEME));
+      const ctxPost = posted.find((p) => p.data?.type === "danil:context");
+      assert.ok(ctxPost);
+      assert.equal(ctxPost.data.orgName, "Acme");
+      assert.equal(ctxPost.data.orgKind, "organization");
+      assert.equal(ctxPost.data.planKey, "pro");
+      assert.equal(ctxPost.data.planLabel, "Pro");
+      assert.deepEqual(ctxPost.data.capabilities, ["org-switcher"]);
+
+      // ui/initialize responde hostContext con los mismos campos aditivos.
+      posted.length = 0;
+      dispatch("https://messaging.danil.ai", frameWin, { jsonrpc: "2.0", id: 7, method: "ui/initialize" });
+      const initReply = posted.find((p) => p.data?.id === 7);
+      assert.ok(initReply);
+      assert.equal(initReply.data.result.hostContext.orgName, "Acme");
+      assert.equal(initReply.data.result.hostContext.orgKind, "organization");
+      assert.equal(initReply.data.result.hostContext.planKey, "pro");
+      assert.equal(initReply.data.result.hostContext.planLabel, "Pro");
+      assert.deepEqual(initReply.data.result.hostContext.capabilities, ["org-switcher"]);
+
+      // danil/org-switcher:open solo se atiende desde origen y ventana exactos del iframe.
+      let switcherOpens = 0;
+      const onOpenSwitcher = () => { switcherOpens++; };
+      win.addEventListener("danil:open-organization-selector", onOpenSwitcher);
+      try {
+        dispatch("https://evil.example", frameWin, { type: "danil/org-switcher:open" });
+        dispatch("https://messaging.danil.ai", win, { type: "danil/org-switcher:open" });
+        assert.equal(switcherOpens, 0);
+
+        dispatch("https://messaging.danil.ai", frameWin, { type: "danil/org-switcher:open" });
+        assert.equal(switcherOpens, 1);
+
+        posted.length = 0;
+        dispatch("https://messaging.danil.ai", frameWin, { jsonrpc: "2.0", id: 9, method: "danil/org-switcher:open" });
+        assert.equal(switcherOpens, 2);
+        assert.ok(posted.some((p) => p.data?.id === 9 && p.data?.result?.ok === true));
+      } finally {
+        win.removeEventListener("danil:open-organization-selector", onOpenSwitcher);
+      }
     } finally {
       dispose();
     }

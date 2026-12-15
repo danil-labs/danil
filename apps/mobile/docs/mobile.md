@@ -171,8 +171,11 @@ workspaces, que va a la raíz que fijó la compilación,
   por `packages/platform-client/src/messaging-proxy.ts`, que decide las rutas
   (`/v1/messaging/*`, `/v1/agents/*`, `/v1/inventory/*` y `/v1/connectors/*`), y los
   eventos llegan como `danil/event`. El contexto (`danil:context` y `hostContext` de
-  MCP Apps) lleva organización, workspace, tema, `platform: "mobile"` y `viewport`, y
-  cambia sin recargar. El margen de abajo lo pone el teléfono, porque dentro del
+  MCP Apps) lleva organización (`orgId`, y los campos aditivos opcionales `orgName`,
+  `orgKind`, `planKey`, `planLabel` y `capabilities: ["org-switcher"]` cuando hay
+  selector disponible), workspace, tema, `platform: "mobile"` y `viewport`, y
+  cambia sin recargar; `danil/org-switcher:open` navega a `/settings` para cambiar
+  de organización. El margen de abajo lo pone el teléfono, porque dentro del
   `<iframe>` `env(safe-area-inset-bottom)` vale 0. Sin workspace
   pide elegir uno; sin red lo dice; sin respuesta en 20 s ofrece reintentar. Una
   petición cancelada contesta `request_cancelled`. La lógica vive en

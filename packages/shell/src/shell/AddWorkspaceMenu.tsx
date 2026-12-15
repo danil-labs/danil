@@ -51,7 +51,7 @@ export default function AddWorkspaceMenu(props: {
   createEffect(() => props.onOpenChange?.(open()));
   const openSelectorFromEvent = () => {
     setContext(null);
-    setStep("danil");
+    setStep(picker || props.sessions.groups()?.length ? "danil" : "menu");
     setOpen(true);
   };
   if (typeof window !== "undefined") {

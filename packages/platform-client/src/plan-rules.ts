@@ -11,6 +11,21 @@ const CHANNEL_PLANS: ReadonlySet<string> = new Set(["pro", "team", "enterprise"]
 const CHANNEL_STATES: ReadonlySet<string> = new Set(["active", "canceled_pending"]);
 
 export const PLAN_UPGRADE_REQUIRED_CODE = "plan_upgrade_required";
+export const ORG_SWITCHER_CAPABILITY = "org-switcher";
+export const ORG_SWITCHER_OPEN_MESSAGE = "danil/org-switcher:open";
+
+export type HostOrgKind = "personal" | "organization";
+export type HostPlanKey = "free" | "pro" | "team" | "enterprise";
+
+export type BridgeOrgContext = {
+  orgName?: string;
+  orgKind?: HostOrgKind;
+  planKey?: HostPlanKey;
+  planLabel?: string;
+  capabilities?: string[];
+};
+
+const HOST_PLAN_KEYS: ReadonlySet<string> = new Set<HostPlanKey>(["free", "pro", "team", "enterprise"]);
 
 export const DANIL_CHANNEL_PLUGIN_IDS: ReadonlySet<string> = new Set([
   "messaging",
@@ -95,4 +110,34 @@ export function formatOrganizationLabel(
   const name = (input.name ?? "").trim();
   if (!name) return "";
   return plan ? labels.orgWithPlan(name, plan) : name;
+}
+
+/**
+ * Normaliza los campos aditivos del puente `danil:context` / `hostContext` (contrato G4/G5):
+ * solo incluye los campos presentes para mantener compatibilidad con hosts y clientes previos.
+ */
+export function buildBridgeOrgContext(
+  input: OrganizationLabelInput & { capabilities?: readonly string[] },
+): BridgeOrgContext {
+  const out: BridgeOrgContext = {};
+  const orgName = (input.name ?? "").trim();
+  if (orgName) out.orgName = orgName;
+  const rawType = (input.type ?? "").trim().toLowerCase();
+  if (input.personal === true || rawType === "personal") {
+    out.orgKind = "personal";
+  } else if (input.personal === false || rawType.length > 0 || orgName.length > 0) {
+    out.orgKind = "organization";
+  }
+  const normalizedPlan = (input.plan ?? "").trim().toLowerCase();
+  if (normalizedPlan === "business") {
+    out.planKey = "team";
+  } else if (HOST_PLAN_KEYS.has(normalizedPlan)) {
+    out.planKey = normalizedPlan as HostPlanKey;
+  }
+  const planLabel = planDisplayName(input.plan, input.edition);
+  if (planLabel) out.planLabel = planLabel;
+  if (input.capabilities && input.capabilities.length > 0) {
+    out.capabilities = [...input.capabilities];
+  }
+  return out;
 }

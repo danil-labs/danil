@@ -8,7 +8,12 @@ import {
   unwrapPluginSseEvent,
   type PluginSseEvent,
 } from "../../../platform-client/src/messaging-proxy";
-import { isPlanUpgradeRequired } from "../../../platform-client/src/plan-rules.ts";
+import {
+  ORG_SWITCHER_CAPABILITY,
+  ORG_SWITCHER_OPEN_MESSAGE,
+  type HostOrgKind,
+  type HostPlanKey,
+} from "../../../platform-client/src/plan-rules.ts";
 import type { PluginNavigation } from "../../../ui/src/lib/activeView";
 import { VISUAL_THEME_TOKENS, type VisualTheme } from "../../../ui/src/lib/chat/inlineVisual";
 import { t } from "../../../ui/src/lib/i18n";
@@ -39,11 +44,15 @@ export default function PluginFrame(props: {
   contextId?: string | null;
   workspaceId?: string | null;
   orgId?: string | null;
+  orgName?: string | null;
+  orgKind?: HostOrgKind | null;
+  planKey?: HostPlanKey | null;
+  planLabel?: string | null;
+  capabilities?: readonly string[];
   onBadge?: (count: number) => void;
   onChannelConnected?: (payload: unknown) => void;
   onModuleChanged?: (module: string, agentId: string | null) => void;
   onAgentsChanged?: () => void;
-  onPlanUpgradeRequired?: () => void;
 }) {
   let container: HTMLDivElement | undefined;
   let frame: HTMLIFrameElement | undefined;
@@ -85,6 +94,24 @@ export default function PluginFrame(props: {
     sent.sendIfChanged("navigation", message, () => postToFrame(message));
   };
 
+  const bridgeOrgFields = () => {
+    const capabilities = props.capabilities ? [...props.capabilities] : [ORG_SWITCHER_CAPABILITY];
+    return {
+      ...(props.orgName ? { orgName: props.orgName } : {}),
+      ...(props.orgKind ? { orgKind: props.orgKind } : {}),
+      ...(props.planKey ? { planKey: props.planKey } : {}),
+      ...(props.planLabel ? { planLabel: props.planLabel } : {}),
+      ...(capabilities.length > 0 ? { capabilities } : {}),
+    };
+  };
+
+  const hostContextPayload = (themeMode: VisualTheme["mode"]) => ({
+    theme: themeMode,
+    orgId: props.orgId ?? null,
+    workspaceId: props.workspaceId ?? null,
+    ...bridgeOrgFields(),
+  });
+
   const sendContext = () => {
     const theme = readTheme();
     const message = {
@@ -94,6 +121,7 @@ export default function PluginFrame(props: {
       workspaceId: props.workspaceId ?? null,
       theme: theme.mode,
       navigation: props.navigation ?? null,
+      ...bridgeOrgFields(),
     };
     sent.sendIfChanged("context", message, () => postToFrame(message));
   };
@@ -104,7 +132,7 @@ export default function PluginFrame(props: {
     postToFrame({
       jsonrpc: "2.0",
       method: "ui/notifications/host-context-changed",
-      params: { theme: theme.mode },
+      params: hostContextPayload(theme.mode),
     });
   };
 
@@ -129,13 +157,6 @@ export default function PluginFrame(props: {
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
-      const bodyCode =
-        result.body && typeof result.body === "object" && !Array.isArray(result.body)
-          ? (result.body as { code?: unknown }).code
-          : undefined;
-      if (isPlanUpgradeRequired(result.status, typeof bodyCode === "string" ? bodyCode : null)) {
-        props.onPlanUpgradeRequired?.();
-      }
       postToFrame({ jsonrpc: "2.0", id, result });
     } catch (error) {
       if (controller.signal.aborted) return;
@@ -182,6 +203,28 @@ export default function PluginFrame(props: {
     on(
       [
         ready,
+        () => props.orgName,
+        () => props.orgKind,
+        () => props.planKey,
+        () => props.planLabel,
+        () => props.capabilities?.join(","),
+      ],
+      ([isReady]) => {
+        if (!isReady) return;
+        sendContext();
+        postToFrame({
+          jsonrpc: "2.0",
+          method: "ui/notifications/host-context-changed",
+          params: hostContextPayload(readTheme().mode),
+        });
+      },
+    ),
+  );
+
+  createEffect(
+    on(
+      [
+        ready,
         () => props.navigation?.module,
         () => props.navigation?.agentId,
         () => props.navigation?.hideAgentList,
@@ -222,11 +265,7 @@ export default function PluginFrame(props: {
               protocolVersion: "2025-11-25",
               hostInfo: { name: "Danil", version: "0.3.5" },
               hostCapabilities: { openLinks: {}, downloadFile: {}, proxyHttp: true },
-              hostContext: {
-                theme: readTheme().mode,
-                orgId: props.orgId ?? null,
-                workspaceId: props.workspaceId ?? null,
-              },
+              hostContext: hostContextPayload(readTheme().mode),
             },
           });
         }
@@ -264,8 +303,15 @@ export default function PluginFrame(props: {
         return;
       }
 
-      if (msg.type === "danil:open-organization-selector") {
+      if (
+        msg.type === ORG_SWITCHER_OPEN_MESSAGE ||
+        msg.method === ORG_SWITCHER_OPEN_MESSAGE ||
+        msg.type === "danil:open-organization-selector"
+      ) {
         openOrganizationSelector();
+        if (msg.method === ORG_SWITCHER_OPEN_MESSAGE && msg.id !== undefined) {
+          postToFrame({ jsonrpc: "2.0", id: msg.id, result: { ok: true } });
+        }
         return;
       }
 

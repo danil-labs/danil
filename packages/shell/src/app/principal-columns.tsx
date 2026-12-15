@@ -12,7 +12,7 @@ import { type PermissionRequest } from "../../../features/chat/src/screens/Chat.
 import { readLastWorkspace } from "../../../session/src/last-workspace";
 import { activeWorkspaceContext, displayWorkspaceContext } from "../../../session/src/workspace-context";
 import { machines } from "../../../features/machines/src/queries/store";
-import { resolveActivePlatformContext, resolveActiveWorkspaceName, sessionRailState } from "../shell/session-groups";
+import { resolveActivePlatformContext, resolveActiveWorkspaceName } from "../shell/session-groups";
 import { type createSessionMutations as T_createSessionMutations } from "../../../features/projects/src";
 import { type ClonEnCurso } from "../../../features/projects/src/screens/AddWorkdir.tsx";
 import { type SessionRow } from "../../../features/projects/src/screens/Sessions.tsx";
@@ -35,7 +35,7 @@ import { Show, Suspense, createEffect, type Accessor, type JSX, type Setter } fr
 import type { CreateWorkspaceProjectInput, WorkspaceProject } from "../../../platform-client/src/workspace-projects";
 import { INBOX_PLUGIN_ID, campaignsPlugin, channelsPlugin, connectorsPlugin, inboxAgentPlugin, inboxPlugin, inventoryPlugin } from "../shell/inbox-plugin";
 import type { ChannelsPlanState } from "../shell/business-channels";
-import { organizationDisplayLabel } from "../shell/organization-label";
+import { organizationDisplayLabel, resolveActiveOrganizationInfo } from "../shell/organization-label";
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
@@ -122,22 +122,13 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
     return readLastWorkspace()?.workspace ?? null;
   };
   const activeOrganizationLabel = () => {
-    const groups = sessionRailState()?.groups() ?? [];
-    const ctx = activeWorkspaceContext() ?? displayWorkspaceContext();
-    const ws = workspaceActivo();
-    const group =
-      (ctx ? groups.find((g) => g.context_id === ctx) : undefined) ??
-      (ws ? groups.find((g) => g.available?.some((w) => w.id === ws)) : undefined);
-    if (!group) return null;
-    const billing = channelsPlan.access();
-    const matchesBilling = billing && billing.organization_id === group.org ? billing : null;
-    const label = organizationDisplayLabel({
-      name: group.org_name ?? group.org,
-      plan: matchesBilling?.plan_key ?? group.plan,
-      edition: matchesBilling?.edition ?? null,
-      personal: group.personal,
-      type: group.org_type,
-    });
+    const info = resolveActiveOrganizationInfo(
+      workspaceActivo(),
+      activeWorkspaceContext() ?? displayWorkspaceContext(),
+      channelsPlan.access(),
+    );
+    if (!info) return null;
+    const label = organizationDisplayLabel(info);
     return label || null;
   };
   const ColumnasDePrincipal = () => (

@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   allowsChannels,
+  buildBridgeOrgContext,
   formatOrganizationLabel,
   hasBusinessChannels,
   isDanilChannelPlugin,
   isPlanUpgradeRequired,
+  ORG_SWITCHER_CAPABILITY,
   PLAN_UPGRADE_REQUIRED_CODE,
   planDisplayName,
 } from "../src/plan-rules.ts";
@@ -99,4 +101,49 @@ test("formatOrganizationLabel distingue cuenta personal de organización con su 
   assert.equal(formatOrganizationLabel({ name: "SinPlan", plan: null }, labels), "SinPlan");
   assert.equal(planDisplayName("team", "business"), "Business");
   assert.equal(planDisplayName("unknown"), null);
+});
+
+test("buildBridgeOrgContext construye campos opcionales del puente danil:context / hostContext", () => {
+  assert.deepEqual(
+    buildBridgeOrgContext({
+      name: "Personal",
+      plan: "free",
+      personal: true,
+      capabilities: [ORG_SWITCHER_CAPABILITY],
+    }),
+    {
+      orgName: "Personal",
+      orgKind: "personal",
+      planKey: "free",
+      planLabel: "Free",
+      capabilities: ["org-switcher"],
+    },
+  );
+  assert.deepEqual(
+    buildBridgeOrgContext({
+      name: "Acme",
+      plan: "team",
+      edition: "business",
+      personal: false,
+      capabilities: [ORG_SWITCHER_CAPABILITY],
+    }),
+    {
+      orgName: "Acme",
+      orgKind: "organization",
+      planKey: "team",
+      planLabel: "Business",
+      capabilities: ["org-switcher"],
+    },
+  );
+  assert.deepEqual(
+    buildBridgeOrgContext({ name: "Corp", plan: "enterprise", type: "organization" }),
+    {
+      orgName: "Corp",
+      orgKind: "organization",
+      planKey: "enterprise",
+      planLabel: "Enterprise",
+    },
+  );
+  // Sin datos, omite todos los campos opcionales para mantener compatibilidad aditiva.
+  assert.deepEqual(buildBridgeOrgContext({}), {});
 });

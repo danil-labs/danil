@@ -10,6 +10,15 @@
  * es un teléfono) y cómo se lee cada mensaje que manda.
  */
 
+import {
+  ORG_SWITCHER_CAPABILITY,
+  ORG_SWITCHER_OPEN_MESSAGE,
+  type HostOrgKind,
+  type HostPlanKey,
+} from "../../../../packages/platform-client/src/plan-rules.ts";
+
+export { ORG_SWITCHER_CAPABILITY, ORG_SWITCHER_OPEN_MESSAGE, type HostOrgKind, type HostPlanKey };
+
 export const DEFAULT_MESSAGING_URL = "https://messaging.danil.ai";
 export const MESSAGING_ORIGINS: ReadonlySet<string> = new Set([
   "https://messaging.danil.ai",
@@ -64,7 +73,27 @@ export type HostContext = {
   /** Lo que mide el `<iframe>` en px; sin medir, null. */
   viewport: { width: number; height: number } | null;
   touch: boolean;
+  /** Campos aditivos del contrato del puente (G4/G5): opcionales y compatibles con hosts previos. */
+  orgName?: string | null;
+  orgKind?: HostOrgKind | null;
+  planKey?: HostPlanKey | null;
+  planLabel?: string | null;
+  capabilities?: readonly string[];
 };
+
+function orgContextOf(context: HostContext) {
+  const orgName = context.orgName?.trim();
+  const planLabel = context.planLabel?.trim();
+  return {
+    ...(orgName ? { orgName } : {}),
+    ...(context.orgKind ? { orgKind: context.orgKind } : {}),
+    ...(context.planKey ? { planKey: context.planKey } : {}),
+    ...(planLabel ? { planLabel } : {}),
+    ...(context.capabilities && context.capabilities.length > 0
+      ? { capabilities: [...context.capabilities] }
+      : {}),
+  };
+}
 
 /**
  * El contexto en la forma de MCP Apps (`hostContext`): `platform: "mobile"` y `viewport` le
@@ -87,6 +116,7 @@ export function hostContextOf(context: HostContext) {
     orgId: context.orgId,
     workspaceId: context.workspaceId,
     displayMode: "fullscreen" as const,
+    ...orgContextOf(context),
     ...deviceOf(context),
   };
 }
@@ -99,6 +129,7 @@ export function contextMessage(context: HostContext) {
     orgId: context.orgId,
     workspaceId: context.workspaceId,
     theme: context.dark ? "dark" : "light",
+    ...orgContextOf(context),
     ...deviceOf(context),
   };
 }
@@ -132,6 +163,7 @@ export type FrameMessage =
   | { kind: "initialize"; id: unknown }
   | { kind: "http"; id: unknown; params: ProxyParams }
   | { kind: "open"; url: string }
+  | { kind: "open_org_switcher"; id?: unknown }
   | { kind: "ignored" };
 
 function proxyParamsOf(raw: unknown): ProxyParams {
@@ -185,6 +217,11 @@ export function readFrameMessage(
   if (data.method === "ui/open-link" || data.method === "ui/download") {
     const url = safeLink((data.params as { url?: unknown } | undefined)?.url);
     return url ? { kind: "open", url } : { kind: "ignored" };
+  }
+  if (data.type === ORG_SWITCHER_OPEN_MESSAGE || data.method === ORG_SWITCHER_OPEN_MESSAGE) {
+    return data.method === ORG_SWITCHER_OPEN_MESSAGE && data.id !== undefined
+      ? { kind: "open_org_switcher", id: data.id }
+      : { kind: "open_org_switcher" };
   }
   return { kind: "ignored" };
 }

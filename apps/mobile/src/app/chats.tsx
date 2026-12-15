@@ -8,6 +8,7 @@ import {
   unwrapPluginSseEvent,
   type PluginSseEvent,
 } from "../../../../packages/platform-client/src/messaging-proxy";
+import { buildBridgeOrgContext, ORG_SWITCHER_CAPABILITY } from "../../../../packages/platform-client/src/plan-rules";
 import { useAccount } from "../lib/account";
 import { useHomeLabel } from "../lib/homeLabel";
 import { t } from "../lib/i18n";
@@ -67,7 +68,9 @@ export default function MessagingScreen() {
   const { current, loading } = useWorkspaces();
   const online = useOnline();
 
-  const orgId = account.organizations?.state.kind === "ready" ? account.organizations.state.active : null;
+  const orgState = account.organizations?.state.kind === "ready" ? account.organizations.state : null;
+  const orgId = orgState?.active ?? null;
+  const activeOrg = orgState && orgId ? orgState.items.find((item) => item.id === orgId) ?? null : null;
   const workspaceId = current?.id ?? null;
 
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -77,6 +80,18 @@ export default function MessagingScreen() {
   const [timedOut, setTimedOut] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
+  const canSwitchOrg = Boolean(orgState);
+  const bridgeOrg = useMemo(
+    () =>
+      buildBridgeOrgContext({
+        name: activeOrg?.name,
+        plan: activeOrg?.plan,
+        type: activeOrg?.type,
+        ...(canSwitchOrg ? { capabilities: [ORG_SWITCHER_CAPABILITY] } : {}),
+      }),
+    [activeOrg?.name, activeOrg?.plan, activeOrg?.type, canSwitchOrg],
+  );
+
   const context = useMemo<HostContext>(
     () => ({
       orgId,
@@ -84,8 +99,9 @@ export default function MessagingScreen() {
       dark: theme.dark,
       viewport,
       touch: true,
+      ...bridgeOrg,
     }),
-    [orgId, workspaceId, theme.dark, viewport],
+    [orgId, workspaceId, theme.dark, viewport, bridgeOrg],
   );
   // El listener se registra una vez: lee el contexto vigente de aquí, sin volver a montarse.
   const contextRef = useRef(context);
@@ -133,6 +149,10 @@ export default function MessagingScreen() {
         }
         case "open":
           window.open(msg.url, "_blank", "noopener,noreferrer");
+          return;
+        case "open_org_switcher":
+          router.push("/settings");
+          if (msg.id !== undefined) post({ jsonrpc: "2.0", id: msg.id, result: { ok: true } });
           return;
         default:
           return;
