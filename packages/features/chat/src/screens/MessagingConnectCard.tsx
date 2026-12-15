@@ -118,12 +118,6 @@ export default function MessagingConnectCard(props: {
       if (disposed) return;
       if (res.ok && res.session) {
         applySessionUpdate(res.session);
-      } else if (
-        classifyConnectProblem(res.status, typeof res.problem?.code === "string" ? res.problem.code : null).phase ===
-        "plan_upgrade_required"
-      ) {
-        stopAll();
-        setPhase("plan_upgrade_required");
       } else if (res.status === 410 || res.problem?.code === "connect_session_expired") {
         stopAll();
         setErrorText(t("chat.messaging_connect.error_expired"));
