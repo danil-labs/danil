@@ -45,11 +45,12 @@ test("old settings ids open the entry and tab that now hold them", () => {
   assert.equal(settingsTarget("support"), null);
   assert.equal(settingsTarget("customers"), null);
   assert.deepEqual(settingsTarget("connections"), { entry: "connections", tab: null });
+  assert.deepEqual(settingsTarget("extensions"), { entry: "extensions", tab: null });
   assert.deepEqual(settingsTarget("maintenance"), { entry: "maintenance", tab: null });
   assert.deepEqual(settingsTarget("download"), { entry: "maintenance", tab: null });
 });
 
-test("ten flat entries in final order, personal-ai-agent separated from connections, maintenance in footer, every tab in exactly one", () => {
+test("eleven flat entries in final order, extensions after connections, personal-ai-agent separated from connections, maintenance in footer, every tab in exactly one", () => {
   assert.deepEqual(
     SETTINGS_ENTRIES.map((e) => e.id),
     [
@@ -61,6 +62,7 @@ test("ten flat entries in final order, personal-ai-agent separated from connecti
       "source-control",
       "agents-skills",
       "connections",
+      "extensions",
       "personal-ai-agent",
       "maintenance",
     ],
@@ -70,6 +72,7 @@ test("ten flat entries in final order, personal-ai-agent separated from connecti
   const accountIndex = SETTINGS_ENTRIES.findIndex((e) => e.id === "account");
   const securityIndex = SETTINGS_ENTRIES.findIndex((e) => e.id === "security");
   const connectionsIndex = SETTINGS_ENTRIES.findIndex((e) => e.id === "connections");
+  const extensionsIndex = SETTINGS_ENTRIES.findIndex((e) => e.id === "extensions");
   const personalAgentIndex = SETTINGS_ENTRIES.findIndex((e) => e.id === "personal-ai-agent");
   const maintenance = SETTINGS_ENTRIES.find((e) => e.id === "maintenance");
   assert.deepEqual([...SETTINGS_ENTRIES[accountIndex].tabs], ["cuenta-danil"]);
@@ -77,7 +80,9 @@ test("ten flat entries in final order, personal-ai-agent separated from connecti
   assert.deepEqual([...SETTINGS_ENTRIES[securityIndex].tabs], ["security"]);
   assert.ok(!(SETTINGS_ENTRIES[accountIndex].tabs as readonly string[]).includes("security"));
   assert.deepEqual([...SETTINGS_ENTRIES[connectionsIndex].tabs], ["connectors"]);
-  assert.equal(personalAgentIndex, connectionsIndex + 1);
+  assert.equal(extensionsIndex, connectionsIndex + 1);
+  assert.deepEqual([...SETTINGS_ENTRIES[extensionsIndex].tabs], ["extensions"]);
+  assert.equal(personalAgentIndex, extensionsIndex + 1);
   assert.deepEqual([...SETTINGS_ENTRIES[personalAgentIndex].tabs], ["external"]);
   assert.ok(maintenance && "footer" in maintenance && maintenance.footer === true);
   assert.deepEqual(maintenance ? [...maintenance.tabs] : [], ["maintenance"]);

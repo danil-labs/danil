@@ -337,6 +337,9 @@ export function settingsScopeBadge(input: {
   if (governed) {
     return { kind: "policy", tone: "info", label: labels.orgPolicy };
   }
+  if (entryId === "extensions" && workspace?.isOrg) {
+    return { kind: "org", tone: "neutral", label: labels.organization };
+  }
   if (workspace && WORKSPACE_SCOPED_ENTRIES.has(entryId)) {
     return { kind: "workspace", tone: "neutral", label: labels.workspace };
   }

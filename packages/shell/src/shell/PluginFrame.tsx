@@ -4,6 +4,7 @@ import { hasOrganizationSelector, openOrganizationSelector } from "../../../host
 import { listen } from "../../../host/src/serviceEvents";
 import {
   executePluginProxyHttp,
+  isInventoryProxyPath,
   subscribeMessagingEvents,
   unwrapPluginSseEvent,
   type PluginSseEvent,
@@ -44,6 +45,7 @@ export default function PluginFrame(props: {
   contextId?: string | null;
   workspaceId?: string | null;
   orgId?: string | null;
+  inventoryInstalled?: boolean;
   orgName?: string | null;
   orgKind?: HostOrgKind | null;
   planKey?: HostPlanKey | null;
@@ -149,11 +151,25 @@ export default function PluginFrame(props: {
 
   const handleHttpRpc = async (id: unknown, rawParams: unknown) => {
     const params = (rawParams && typeof rawParams === "object" ? rawParams : {}) as Record<string, unknown>;
+    const path = typeof params.path === "string" ? params.path : "";
+    if (props.inventoryInstalled === false && isInventoryProxyPath(path)) {
+      postToFrame({
+        jsonrpc: "2.0",
+        id,
+        result: {
+          status: 403,
+          ok: false,
+          headers: { "content-type": "application/problem+json" },
+          body: { status: 403, code: "extension_not_installed", title: "Inventory extension is not installed" },
+        },
+      });
+      return;
+    }
     const controller = pendingRequests;
     try {
       const result = await executePluginProxyHttp({
         method: typeof params.method === "string" ? params.method : "GET",
-        path: typeof params.path === "string" ? params.path : "",
+        path,
         headers:
           params.headers && typeof params.headers === "object" && !Array.isArray(params.headers)
             ? (params.headers as Record<string, string>)

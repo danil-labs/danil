@@ -1,0 +1,604 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createRoot, createSignal } from "solid-js";
+import {
+  approveExtensionProposal,
+  clearCachedResolvedExtensions,
+  CORE_EXTENSION_ID,
+  EXTENSIONS_CHANGED_EVENT,
+  EXTENSIONS_RESOLVED_TTL_MS,
+  ExtensionsApiError,
+  getResolvedExtensions,
+  installExtension,
+  INVENTORY_EXTENSION_ID,
+  listExtensionProposals,
+  listExtensions,
+  peekExtensionInstallation,
+  readCachedResolvedExtensions,
+  registerPrivateExtension,
+  rejectExtensionProposal,
+  removeExtension,
+  resetExtensionsReadCache,
+  resolveExtensionInstallation,
+  type ExtensionCatalogItem,
+} from "../../../../packages/platform-client/src/extensions.ts";
+import { isInventoryProxyPath } from "../../../../packages/platform-client/src/messaging-proxy.ts";
+import {
+  extensionActionErrorKind,
+  extensionFaces,
+  localizedExtensionText,
+  parsePrivateExtensionManifestInput,
+  partitionExtensions,
+  pendingExtensionProposals,
+  requiresPlanUpgrade,
+} from "../../../../packages/features/settings/src/model/extensions.ts";
+import {
+  resolveHiddenRailSections,
+  resolveInventoryExtensionScope,
+  watchInventoryExtension,
+} from "../../../../packages/shell/src/shell/extensions-gate-core.ts";
+import { loadExtensionsSnapshot } from "../../../../packages/features/settings/src/queries/extensions.ts";
+
+function makeStorage(): Storage {
+  const map = new Map<string, string>();
+  return {
+    getItem: (k: string) => map.get(k) ?? null,
+    setItem: (k: string, v: string) => void map.set(k, v),
+    removeItem: (k: string) => void map.delete(k),
+    clear: () => map.clear(),
+    key: (i: number) => [...map.keys()][i] ?? null,
+    get length() {
+      return map.size;
+    },
+  };
+}
+
+function jsonResponse(body: unknown, status = 200, contentType = "application/json"): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": contentType },
+  });
+}
+
+function sampleCatalogItem(overrides: Partial<ExtensionCatalogItem> = {}): ExtensionCatalogItem {
+  return {
+    id: INVENTORY_EXTENSION_ID,
+    slug: "inventory",
+    version: "1.0.0",
+    publisher: { id: "danil", name: "Danil", tier: "first_party" },
+    removable: true,
+    default_installed: false,
+    plan_minimum: "pro",
+    display: {
+      name: { es: "Inventario", en: "Inventory" },
+      summary: { es: "Catálogos y existencias.", en: "Catalogs and stock." },
+    },
+    installed: false,
+    status: null,
+    installation_id: null,
+    tools_count: 12,
+    has_channel_face: true,
+    has_ui_face: true,
+    has_connections_face: false,
+    ...overrides,
+  };
+}
+
+test("extensions client covers catalog, proposals, private registration and structured errors", async () => {
+  resetExtensionsReadCache();
+  const storage = makeStorage();
+  const calls: { method: string; url: string; csrf: string | null; idem: string | null; body: unknown }[] = [];
+
+  const fetcher: typeof fetch = async (input, init) => {
+    const url = String(input);
+    const method = (init?.method ?? "GET").toUpperCase();
+    const headers = new Headers(init?.headers);
+    const parsedBody = typeof init?.body === "string" && init.body ? JSON.parse(init.body) : null;
+    calls.push({
+      method,
+      url,
+      csrf: headers.get("x-csrf-token"),
+      idem: headers.get("idempotency-key"),
+      body: parsedBody,
+    });
+
+    if (url.endsWith("/v1/identity/csrf")) return jsonResponse({ csrf_token: "csrf-ext-1" });
+    if (method === "GET" && url.endsWith("/v1/extensions")) {
+      return jsonResponse({
+        organization_id: "org_1",
+        is_admin: true,
+        plan: "pro",
+        items: [sampleCatalogItem()],
+      });
+    }
+    if (method === "GET" && url.endsWith("/v1/extensions/proposals")) {
+      return jsonResponse({
+        items: [
+          {
+            proposal_id: "prop_1",
+            extension_id: INVENTORY_EXTENSION_ID,
+            requested_by_actor: "task",
+            reason: "Necesito consultar stock",
+            status: "pending",
+            created_at: "2026-12-15T00:00:00Z",
+          },
+        ],
+      });
+    }
+    if (method === "POST" && url.endsWith("/v1/extensions/ai.danil.inventory/install")) {
+      return jsonResponse(
+        {
+          installation_id: "inst_1",
+          organization_id: "org_1",
+          extension_id: INVENTORY_EXTENSION_ID,
+          version: "1.0.0",
+          status: "active",
+          connection_id: null,
+          tools_sha256: null,
+          installed_at: "2026-12-15T00:00:00Z",
+          updated_at: "2026-12-15T00:00:00Z",
+        },
+        201,
+      );
+    }
+    if (method === "POST" && url.endsWith("/v1/extensions/ai.danil.paid/install")) {
+      return jsonResponse({ code: "plan_upgrade_required", status: 403 }, 403, "application/problem+json");
+    }
+    if (method === "DELETE" && url.endsWith("/v1/extensions/ai.danil.core")) {
+      return jsonResponse({ code: "extension_not_removable", status: 403 }, 403, "application/problem+json");
+    }
+    if (method === "POST" && url.endsWith("/v1/extensions/proposals/prop_1:approve")) {
+      return jsonResponse({
+        proposal: { proposal_id: "prop_1", extension_id: INVENTORY_EXTENSION_ID, requested_by_actor: "task", reason: null, status: "approved", created_at: "2026-12-15T00:00:00Z" },
+      });
+    }
+    if (method === "POST" && url.endsWith("/v1/extensions/proposals/prop_2:reject")) {
+      return jsonResponse({
+        proposal: { proposal_id: "prop_2", extension_id: INVENTORY_EXTENSION_ID, requested_by_actor: "task", reason: null, status: "rejected", created_at: "2026-12-15T00:00:00Z" },
+      });
+    }
+    if (method === "POST" && url.endsWith("/v1/extensions/private")) {
+      return jsonResponse(
+        {
+          manifest: (parsedBody as { manifest: Record<string, unknown> }).manifest,
+          installation: {
+            installation_id: "inst_priv",
+            organization_id: "org_1",
+            extension_id: "org.acme.crm",
+            version: "1.0.0",
+            status: "active",
+            connection_id: null,
+            tools_sha256: null,
+            installed_at: "2026-12-15T00:00:00Z",
+            updated_at: "2026-12-15T00:00:00Z",
+          },
+        },
+        201,
+      );
+    }
+    return jsonResponse({ code: "not_found" }, 404, "application/problem+json");
+  };
+
+  const deps = { origin: "https://edge.danil.ai", fetcher, storage };
+  const opts = { context: "ctx_1", orgId: "org_1" };
+
+  const catalog = await listExtensions(opts, deps);
+  assert.equal(catalog.organization_id, "org_1");
+  assert.equal(catalog.is_admin, true);
+  assert.equal(catalog.items.length, 1);
+
+  const proposals = await listExtensionProposals(opts, deps);
+  assert.equal(proposals.length, 1);
+  assert.equal(proposals[0].proposal_id, "prop_1");
+
+  const installed = await installExtension(INVENTORY_EXTENSION_ID, {}, opts, deps);
+  assert.equal(installed.status, "active");
+
+  await assert.rejects(
+    () => installExtension("ai.danil.paid", {}, opts, deps),
+    (err: unknown) => err instanceof ExtensionsApiError && err.status === 403 && err.code === "plan_upgrade_required",
+  );
+
+  await assert.rejects(
+    () => removeExtension(CORE_EXTENSION_ID, opts, deps),
+    (err: unknown) => err instanceof ExtensionsApiError && err.status === 403 && err.code === "extension_not_removable",
+  );
+
+  const approved = await approveExtensionProposal("prop_1", opts, deps);
+  assert.equal(approved.proposal.status, "approved");
+
+  const rejected = await rejectExtensionProposal("prop_2", opts, deps);
+  assert.equal(rejected.proposal.status, "rejected");
+
+  const priv = await registerPrivateExtension({ manifest: { id: "org.acme.crm", version: "1.0.0" } }, opts, deps);
+  assert.equal(priv.installation.extension_id, "org.acme.crm");
+
+  const installCall = calls.find((c) => c.url.endsWith("/v1/extensions/ai.danil.inventory/install"));
+  assert.ok(installCall?.csrf, "write sends X-CSRF-Token");
+  assert.ok(installCall?.idem, "write sends Idempotency-Key");
+});
+
+test("resolved extensions cache lasts 24h, deduplicates reads and degrades safely when Hub is down", async () => {
+  resetExtensionsReadCache();
+  const storage = makeStorage();
+  let nowMs = 1_700_000_000_000;
+  const now = () => nowMs;
+  let fetchCount = 0;
+  let mode: "without_inventory" | "with_inventory" | "down_503" = "without_inventory";
+
+  const fetcher: typeof fetch = async (input) => {
+    const url = String(input);
+    if (url.includes("/v1/extensions/resolved")) {
+      fetchCount++;
+      if (mode === "down_503") return jsonResponse({ code: "service_unavailable" }, 503, "application/problem+json");
+      const nowSec = Math.floor(nowMs / 1000);
+      return jsonResponse({
+        jws: "signed.jws",
+        document: {
+          organization_id: "org_new",
+          issued_at: nowSec,
+          expires_at: nowSec + 86_400,
+          extensions: [
+            { extension: CORE_EXTENSION_ID, slug: "core", status: "active" },
+            ...(mode === "with_inventory"
+              ? [{ extension: INVENTORY_EXTENSION_ID, slug: "inventory", status: "active" }]
+              : []),
+          ],
+        },
+      });
+    }
+    return jsonResponse({}, 404);
+  };
+
+  const deps = { origin: "https://edge.danil.ai", fetcher, storage, now };
+
+  // Dos llamadas concurrentes comparten una sola lectura HTTP.
+  const [r1, r2] = await Promise.all([
+    resolveExtensionInstallation({ extensionId: INVENTORY_EXTENSION_ID, orgId: "org_new", context: "ctx_new" }, deps),
+    resolveExtensionInstallation({ extensionId: INVENTORY_EXTENSION_ID, orgId: "org_new", context: "ctx_new" }, deps),
+  ]);
+  assert.equal(fetchCount, 1);
+  assert.equal(r1.installed, false);
+  assert.equal(r1.source, "live");
+  assert.equal(r2.installed, false);
+  assert.equal(peekExtensionInstallation("org_new", INVENTORY_EXTENSION_ID, deps), false);
+
+  // Hub cae (503) dentro de 24 h: usa caché local (false).
+  resetExtensionsReadCache();
+  mode = "down_503";
+  nowMs += 60 * 60 * 1000;
+  const fromCache = await resolveExtensionInstallation(
+    { extensionId: INVENTORY_EXTENSION_ID, orgId: "org_new", context: "ctx_new" },
+    deps,
+  );
+  assert.equal(fromCache.installed, false);
+  assert.equal(fromCache.source, "cache");
+
+  // Pasan más de 24 h sin Hub: la caché caduca y primera parte degrada a visible; terceros a oculto.
+  resetExtensionsReadCache();
+  nowMs += EXTENSIONS_RESOLVED_TTL_MS;
+  assert.equal(readCachedResolvedExtensions("org_new", deps), null);
+  const degradedInventory = await resolveExtensionInstallation(
+    { extensionId: INVENTORY_EXTENSION_ID, orgId: "org_new", context: "ctx_new" },
+    deps,
+  );
+  assert.equal(degradedInventory.installed, true);
+  assert.equal(degradedInventory.source, "degraded_first_party");
+
+  resetExtensionsReadCache();
+  const degradedThirdParty = await resolveExtensionInstallation(
+    { extensionId: "com.google.calendar", orgId: "org_new", context: "ctx_new" },
+    deps,
+  );
+  assert.equal(degradedThirdParty.installed, false);
+  assert.equal(degradedThirdParty.source, "degraded_closed");
+
+  // Con Hub vivo e Inventario instalado, la caché se actualiza a true.
+  resetExtensionsReadCache();
+  clearCachedResolvedExtensions("org_new", deps);
+  mode = "with_inventory";
+  const liveInstalled = await getResolvedExtensions({ orgId: "org_new", context: "ctx_new" }, deps);
+  assert.equal(liveInstalled.document.extensions.length, 2);
+  assert.equal(peekExtensionInstallation("org_new", INVENTORY_EXTENSION_ID, deps), true);
+});
+
+test("settings extensions model partitions installed/needs_review/available, plan gate and private manifest", () => {
+  const core = sampleCatalogItem({
+    id: CORE_EXTENSION_ID,
+    slug: "core",
+    removable: false,
+    default_installed: true,
+    plan_minimum: "free",
+    installed: true,
+    status: "active",
+  });
+  const drifted = sampleCatalogItem({
+    id: "com.google.calendar",
+    slug: "google-calendar",
+    publisher: { id: "google", tier: "verified" },
+    installed: false,
+    status: "needs_review",
+  });
+  const inv = sampleCatalogItem({ installed: false, status: null });
+
+  const { installed, available } = partitionExtensions([inv, drifted, core]);
+  assert.deepEqual(installed.map((i) => i.id), [CORE_EXTENSION_ID, "com.google.calendar"]);
+  assert.deepEqual(available.map((i) => i.id), [INVENTORY_EXTENSION_ID]);
+
+  assert.equal(requiresPlanUpgrade(inv, "free"), true);
+  assert.equal(requiresPlanUpgrade(inv, "pro"), false);
+  assert.equal(requiresPlanUpgrade(core, "free"), false);
+
+  assert.deepEqual(extensionFaces(inv), ["mcp", "channel", "ui"]);
+  assert.equal(localizedExtensionText(inv.display.name, "en-US"), "Inventory");
+  assert.equal(localizedExtensionText(inv.display.name, "es-MX"), "Inventario");
+
+  assert.equal(
+    pendingExtensionProposals([
+      { proposal_id: "1", extension_id: INVENTORY_EXTENSION_ID, requested_by_actor: "task", reason: null, status: "pending", created_at: "" },
+      { proposal_id: "2", extension_id: INVENTORY_EXTENSION_ID, requested_by_actor: "task", reason: null, status: "approved", created_at: "" },
+    ]).length,
+    1,
+  );
+
+  assert.equal(extensionActionErrorKind(new ExtensionsApiError(403, "plan_upgrade_required")), "plan_upgrade_required");
+  assert.equal(extensionActionErrorKind(new ExtensionsApiError(403, "organization_admin_required")), "organization_admin_required");
+
+  assert.equal(parsePrivateExtensionManifestInput("").ok, false);
+  assert.equal(parsePrivateExtensionManifestInput("{bad").ok, false);
+  assert.equal(
+    parsePrivateExtensionManifestInput(
+      JSON.stringify({ id: "org.acme.crm", version: "1.0.0", display: { name: { es: "CRM" } }, servers: [{ runtime: "local_stdio" }] }),
+    ).ok,
+    false,
+  );
+  const validManifest = parsePrivateExtensionManifestInput(
+    JSON.stringify({
+      id: "org.acme.crm",
+      version: "1.0.0",
+      display: { name: { es: "CRM" }, summary: { es: "Interno" } },
+      servers: [{ id: "main", runtime: "remote_mcp", auth: "none", remote_url: "https://mcp.acme.example/mcp" }],
+    }),
+  );
+  assert.equal(validManifest.ok, true);
+});
+
+test("I6 rail gate hides inventory when uninstalled, blocks inventory API paths and updates live on install/remove", async () => {
+  resetExtensionsReadCache();
+  const storage = makeStorage();
+
+  // Regla pura del riel: Mensajería/Inbox/Campañas siguen visibles aunque falte Inventario.
+  assert.deepEqual(resolveHiddenRailSections({ channelsAllowed: true, inventoryInstalled: false }), ["inventory"]);
+  assert.equal(resolveHiddenRailSections({ channelsAllowed: true, inventoryInstalled: true }), undefined);
+  assert.deepEqual(resolveHiddenRailSections({ channelsAllowed: false, inventoryInstalled: true }), ["inventory", "campaigns"]);
+
+  assert.equal(isInventoryProxyPath("/v1/inventory/catalogs"), true);
+  assert.equal(isInventoryProxyPath("/api/v1/inventory/items?limit=10"), true);
+  assert.equal(isInventoryProxyPath("/v1/messaging/channels"), false);
+  assert.equal(isInventoryProxyPath("/v1/agents/definitions"), false);
+
+  // Entorno mínimo de eventos de ventana para verificar actualización reactiva tras instalar/quitar.
+  const target = new EventTarget();
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  Object.assign(globalThis, {
+    window: {
+      addEventListener: target.addEventListener.bind(target),
+      removeEventListener: target.removeEventListener.bind(target),
+      dispatchEvent: target.dispatchEvent.bind(target),
+    },
+  });
+
+  let inventoryActive = false;
+  const fetcher: typeof fetch = async (input, init) => {
+    const url = String(input);
+    const method = (init?.method ?? "GET").toUpperCase();
+    if (url.endsWith("/v1/identity/csrf")) return jsonResponse({ csrf_token: "csrf-live" });
+    if (method === "GET" && url.includes("/v1/extensions/resolved")) {
+      const nowSec = Math.floor(Date.now() / 1000);
+      return jsonResponse({
+        jws: "jws",
+        document: {
+          organization_id: "org_live",
+          issued_at: nowSec,
+          expires_at: nowSec + 86_400,
+          extensions: [
+            { extension: CORE_EXTENSION_ID, slug: "core", status: "active" },
+            ...(inventoryActive ? [{ extension: INVENTORY_EXTENSION_ID, slug: "inventory", status: "active" }] : []),
+          ],
+        },
+      });
+    }
+    if (method === "POST" && url.endsWith("/v1/extensions/ai.danil.inventory/install")) {
+      inventoryActive = true;
+      return jsonResponse(
+        {
+          installation_id: "inst_live",
+          organization_id: "org_live",
+          extension_id: INVENTORY_EXTENSION_ID,
+          version: "1.0.0",
+          status: "active",
+          connection_id: null,
+          tools_sha256: null,
+          installed_at: "",
+          updated_at: "",
+        },
+        201,
+      );
+    }
+    if (method === "DELETE" && url.endsWith("/v1/extensions/ai.danil.inventory")) {
+      inventoryActive = false;
+      return jsonResponse({
+        installation_id: "inst_live",
+        organization_id: "org_live",
+        extension_id: INVENTORY_EXTENSION_ID,
+        version: "1.0.0",
+        status: "removed",
+        connection_id: null,
+        tools_sha256: null,
+        installed_at: "",
+        updated_at: "",
+      });
+    }
+    return jsonResponse({}, 404);
+  };
+
+  const deps = { origin: "https://edge.danil.ai", fetcher, storage };
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 25));
+
+  try {
+    let dispose: (() => void) | undefined;
+    let isInstalled!: () => boolean;
+    createRoot((d) => {
+      dispose = d;
+      const [scope] = createSignal({ contextId: "ctx_live", orgId: "org_live", workspaceId: "1" });
+      isInstalled = watchInventoryExtension(scope, deps);
+    });
+
+    await flush();
+    assert.equal(isInstalled(), false, "new org without ai.danil.inventory hides Inventory");
+
+    await installExtension(INVENTORY_EXTENSION_ID, {}, { context: "ctx_live", orgId: "org_live" }, deps);
+    await flush();
+    assert.equal(isInstalled(), true, "installing ai.danil.inventory shows Inventory immediately");
+
+    await removeExtension(INVENTORY_EXTENSION_ID, { context: "ctx_live", orgId: "org_live" }, deps);
+    await flush();
+    assert.equal(isInstalled(), false, "removing ai.danil.inventory hides Inventory immediately");
+
+    // Evento de otra organización no debe disparar cambios espurios.
+    target.dispatchEvent(new CustomEvent(EXTENSIONS_CHANGED_EVENT, { detail: { orgId: "org_other" } }));
+    await flush();
+    assert.equal(isInstalled(), false);
+
+    dispose?.();
+  } finally {
+    if (prevWindow === undefined) delete (globalThis as { window?: unknown }).window;
+    else Object.assign(globalThis, { window: prevWindow });
+  }
+});
+
+test("I6 multi-org boot waits for confirmed active context and never queries ctx_personal (groups[0])", async () => {
+  resetExtensionsReadCache();
+  const storage = makeStorage();
+  const seenContexts: string[] = [];
+
+  const groups = [
+    { context_id: "ctx_personal", org: "org_personal" },
+    { context_id: "ctx_danil", org: "org_danil" },
+    { context_id: "ctx_acme", org: "org_acme" },
+  ];
+
+  // Antes de fijarse el contexto activo, no cae a groups[0] (`ctx_personal`).
+  assert.deepEqual(resolveInventoryExtensionScope({ context: null, groups }), {
+    contextId: null,
+    orgId: null,
+    workspaceId: null,
+  });
+  assert.deepEqual(resolveInventoryExtensionScope({ context: "ctx_danil", groups: [] }), {
+    contextId: null,
+    orgId: null,
+    workspaceId: null,
+  });
+  assert.deepEqual(resolveInventoryExtensionScope({ context: "ctx_danil", groups }), {
+    contextId: "ctx_danil",
+    orgId: "org_danil",
+    workspaceId: null,
+  });
+
+  const fetcher: typeof fetch = async (input, init) => {
+    const url = String(input);
+    const headers = new Headers(init?.headers);
+    if (url.includes("/v1/extensions/resolved")) {
+      seenContexts.push(headers.get("x-danil-session") ?? "-");
+      const nowSec = Math.floor(Date.now() / 1000);
+      return jsonResponse({
+        jws: "jws",
+        document: {
+          organization_id: "org_danil",
+          issued_at: nowSec,
+          expires_at: nowSec + 86_400,
+          extensions: [
+            { extension: CORE_EXTENSION_ID, slug: "core", status: "active" },
+            { extension: INVENTORY_EXTENSION_ID, slug: "inventory", status: "active" },
+          ],
+        },
+      });
+    }
+    return jsonResponse({}, 404);
+  };
+
+  const deps = { origin: "https://edge.danil.ai", fetcher, storage };
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 25));
+
+  let dispose: (() => void) | undefined;
+  let setContext!: (v: string | null) => void;
+  let setLoadedGroups!: (v: typeof groups) => void;
+  let isInstalled!: () => boolean;
+
+  createRoot((d) => {
+    dispose = d;
+    const [context, _setContext] = createSignal<string | null>(null);
+    const [loadedGroups, _setLoadedGroups] = createSignal<typeof groups>([]);
+    setContext = _setContext;
+    setLoadedGroups = _setLoadedGroups;
+    isInstalled = watchInventoryExtension(
+      () => resolveInventoryExtensionScope({ context: context(), groups: loadedGroups() }),
+      deps,
+    );
+  });
+
+  // Paso 1: llegan los grupos con ctx_personal primero, pero aún sin contexto activo.
+  setLoadedGroups(groups);
+  await flush();
+  assert.deepEqual(seenContexts, [], "must not fetch extensions while active context is null");
+
+  // Paso 2: la sesión confirma ctx_danil como organización activa.
+  setContext("ctx_danil");
+  await flush();
+  assert.deepEqual(seenContexts, ["ctx_danil"], "must fetch exactly once for active org ctx_danil");
+  assert.equal(isInstalled(), true);
+
+  dispose?.();
+});
+
+test("loadExtensionsSnapshot propagates 500 from /v1/extensions/proposals and degrades only on 404/403", async () => {
+  const storage = makeStorage();
+  let proposalsStatus = 500;
+  const fetcher: typeof fetch = async (input) => {
+    const url = String(input);
+    if (url.endsWith("/v1/extensions")) {
+      return jsonResponse({
+        organization_id: "org_1",
+        is_admin: true,
+        plan: "pro",
+        items: [sampleCatalogItem()],
+      });
+    }
+    if (url.endsWith("/v1/extensions/proposals")) {
+      return jsonResponse(
+        { code: proposalsStatus === 500 ? "internal_error" : proposalsStatus === 403 ? "forbidden" : "not_found" },
+        proposalsStatus,
+        "application/problem+json",
+      );
+    }
+    return jsonResponse({}, 404);
+  };
+
+  const deps = { origin: "https://edge.danil.ai", fetcher, storage };
+  const opts = { context: "ctx_1", orgId: "org_1" };
+
+  await assert.rejects(
+    () => loadExtensionsSnapshot(opts, deps),
+    (err: unknown) => err instanceof ExtensionsApiError && err.status === 500,
+    "500 on proposals must not be swallowed as empty list",
+  );
+
+  proposalsStatus = 404;
+  const on404 = await loadExtensionsSnapshot(opts, deps);
+  assert.deepEqual(on404.proposals, []);
+  assert.equal(on404.catalog.items.length, 1);
+
+  proposalsStatus = 403;
+  const on403 = await loadExtensionsSnapshot(opts, deps);
+  assert.deepEqual(on403.proposals, []);
+});

@@ -182,7 +182,7 @@ export function normalizePluginProxyPath(raw: string): string | null {
   const domain = rawSegments[1].toLowerCase();
   if (domain === "messaging") {
     if (decodedLower.length >= 3 && BLOCKED_MESSAGING_ROOTS.has(decodedLower[2])) return null;
-  } else if (domain === "agents" || domain === "inventory") {
+  } else if (domain === "agents" || domain === "inventory" || domain === "extensions") {
     // Prefijos permitidos salvo segmentos bloqueados más abajo.
   } else if (domain === "connectors") {
     if (rawSegments.length < 3 || !ALLOWED_CONNECTOR_ROOTS.has(rawSegments[2].toLowerCase())) {
@@ -199,6 +199,14 @@ export function normalizePluginProxyPath(raw: string): string | null {
   if (query !== null && !isValidQuery(query)) return null;
 
   return query !== null ? `${pathname}?${query}` : pathname;
+}
+
+/** Indica si una ruta del puente proxy apunta al dominio de Inventario. */
+export function isInventoryProxyPath(raw: string): boolean {
+  const normalized = normalizePluginProxyPath(raw);
+  if (!normalized) return false;
+  const pathname = normalized.split("?")[0]?.toLowerCase() ?? "";
+  return pathname === "/v1/inventory" || pathname.startsWith("/v1/inventory/");
 }
 
 export function normalizeProxyMethod(raw: string | undefined): EdgeMethod | null {
