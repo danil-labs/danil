@@ -39,7 +39,6 @@ export function parsePlanAccess(body: unknown): PlanAccess | null {
 }
 
 export {
-  allowsChannels,
   buildBridgeOrgContext,
   formatOrganizationLabel,
   hasBusinessChannels,
@@ -53,7 +52,6 @@ export {
   type HostPlanKey,
   type OrganizationLabelInput,
   type OrganizationLabelTemplates,
-  type PlanChannelAccess,
   type PlanEdition,
 } from "./plan-rules.ts";
 

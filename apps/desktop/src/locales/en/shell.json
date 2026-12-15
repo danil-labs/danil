@@ -589,7 +589,6 @@
   "shell.channels_upgrade.message": "Channels require a Pro or higher organization",
   "shell.channels_upgrade.switch_organization": "Switch organization",
   "shell.channels_upgrade.upgrade_plan": "Upgrade plan",
-  "shell.channels_upgrade.close": "Close",
   "shell.organization.personal": "Your personal account",
   "shell.organization.personal_with_plan": "Your personal account ({plan})",
   "shell.organization.with_plan": "{name} ({plan})"

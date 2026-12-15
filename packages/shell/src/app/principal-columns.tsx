@@ -106,15 +106,14 @@ export type ColumnasDePrincipalDeps = {
   onArchiveWorkspaceProject: (id: string) => void | Promise<void>;
   editingWorkspaceProject: () => WorkspaceProject | null;
   onCloseEditWorkspaceProject: () => void;
-  /** Plan de canales de la organización activa; las entradas del riel siempre se muestran. */
+  /** Plan de la organización activa para etiquetas de cabecera; no bloquea entradas ni acciones. */
   channelsPlan: ChannelsPlanState;
-  onChannelsUpgradeRequired: () => void;
   /** Si `ai.danil.inventory` está instalado en la organización activa (I6). */
   inventoryInstalled?: Accessor<boolean>;
 };
 
 export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
-  const { activeView, Conversacion, abrirLlevarCarpeta, abrirProyecto, abrirSesion, abrirTraer, agent, agents, alta, arrastrando, arrastrarTarea, attention, borrarProyecto, buscando, catalogReady, channelsPlan, clonEnCurso, consumo, deleteTask, editingWorkspaceProject, enCache, enLaMaquinaDelGrupo, etaparSesion, fijarSesion, hablandoCon, hablarConEncargado, loadingWorkspace, modelosParaAgentes, moverSesion, nuevaSesion, onArchiveWorkspaceProject, onChannelsUpgradeRequired, onCloseEditWorkspaceProject, onConfigureWorkspaceProject, onCreateWorkspaceProject, onNewTaskInWorkspaceProject, onSelectWorkspaceProject, onUpdateWorkspaceProject, openAgentProfile, permissions, project, projectList, proyectoAbierto, proyectosDelRiel, renombrarProyecto, renombrarSesion, selectedWorkspaceProject, sesiones, sesionesDelRiel, sessionId, sessionsRetrying, setAlta, setAnadiendoCarpeta, setBuscando, setInicioDeCarpeta, setInput, setSettings, settings, shellCacheWorkspace, sidebar, taskDrag, viewerDrawer, vivas, workspaceActivo, workspaceActual, workspaceProjects, workspaceProjectsLoading } = deps;
+  const { activeView, Conversacion, abrirLlevarCarpeta, abrirProyecto, abrirSesion, abrirTraer, agent, agents, alta, arrastrando, arrastrarTarea, attention, borrarProyecto, buscando, catalogReady, channelsPlan, clonEnCurso, consumo, deleteTask, editingWorkspaceProject, enCache, enLaMaquinaDelGrupo, etaparSesion, fijarSesion, hablandoCon, hablarConEncargado, loadingWorkspace, modelosParaAgentes, moverSesion, nuevaSesion, onArchiveWorkspaceProject, onCloseEditWorkspaceProject, onConfigureWorkspaceProject, onCreateWorkspaceProject, onNewTaskInWorkspaceProject, onSelectWorkspaceProject, onUpdateWorkspaceProject, openAgentProfile, permissions, project, projectList, proyectoAbierto, proyectosDelRiel, renombrarProyecto, renombrarSesion, selectedWorkspaceProject, sesiones, sesionesDelRiel, sessionId, sessionsRetrying, setAlta, setAnadiendoCarpeta, setBuscando, setInicioDeCarpeta, setInput, setSettings, settings, shellCacheWorkspace, sidebar, taskDrag, viewerDrawer, vivas, workspaceActivo, workspaceActual, workspaceProjects, workspaceProjectsLoading } = deps;
   // La búsqueda y el visor se piden la primera vez que hacen falta y luego siguen montados como antes.
   const buscoAlgunaVez = onceTrue(() => buscando() !== null);
   const visorAlgunaVez = onceTrue(() => viewerDrawer.items().length > 0);
@@ -198,8 +197,6 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
               onManage={() => setSettings("mcp")}
               onOpenChannels={() => activeView.openPlugin(channelsPlugin())}
               onOpenConnectors={() => activeView.openPlugin(connectorsPlugin())}
-              channelsUpgradeRequired={channelsPlan.upgradeRequired()}
-              onChannelsUpgradeRequired={onChannelsUpgradeRequired}
               platformContext={() => resolveActivePlatformContext(workspaceActivo(), activeWorkspaceContext() ?? displayWorkspaceContext())}
             />
             <AppTools
