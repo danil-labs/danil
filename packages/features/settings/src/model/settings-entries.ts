@@ -14,11 +14,11 @@ export const SETTINGS_ENTRIES = [
   { id: "connections", tabs: ["connectors"] },
   { id: "extensions", tabs: ["extensions"] },
   { id: "personal-ai-agent", tabs: ["external"] },
-  { id: "computer-use", tabs: ["computer-use"] },
   { id: "maintenance", footer: true, tabs: ["maintenance"] },
 ] as const;
 
 const MOVED: Record<string, string> = {
+  "computer-use": "general",
   operation: "connectors",
   plugins: "connectors",
   mcp: "connectors",

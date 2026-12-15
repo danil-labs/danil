@@ -248,6 +248,21 @@ export function createComputerUseStore(deps: ComputerUseStoreDeps = {}) {
         setError("cua_workspace_required");
         return false;
       }
+      const current = integration();
+      if (enabled && current && !current.supported) {
+        return false;
+      }
+      if (enabled && !current?.installed) {
+        setBusyFlag("install", true);
+        try {
+          if (recordFailure(await installIntegration("computer-use", rpc))) {
+            return false;
+          }
+          setIntegration((prev) => (prev ? { ...prev, installed: true, installing: false } : prev));
+        } finally {
+          setBusyFlag("install", false);
+        }
+      }
       const res = await setIntegrationEnabled({ id: "computer-use", workspace: targetWorkspace, enabled }, rpc);
       if (recordFailure(res)) return false;
       await refresh({ includeReadiness: enabled });

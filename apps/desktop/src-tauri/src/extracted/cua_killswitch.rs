@@ -1,8 +1,8 @@
 //! Global Kill Switch for local Computer Use sessions (`D-5A`).
 //! Registered strictly in Rust (never exposed to WebView capabilities).
 //! On macOS (`Cmd+Shift+Esc`), stops the driver directly in Rust with an 800 ms
-//! budget without going through JS/WebView, hides `"cua-hud"`, updates tray
-//! state, and notifies `"main"`. Windows reserves `Ctrl+Alt+Shift+Esc` for Wave 2.
+//! budget without going through JS/WebView, updates tray state, and notifies
+//! `"main"`. Windows reserves `Ctrl+Alt+Shift+Esc` for Wave 2.
 
 use serde::Serialize;
 use serde_json::json;
@@ -58,7 +58,7 @@ struct StopOutcome {
     error: Option<String>,
 }
 
-/// Pure policy for emergency stop outcomes (`Sec-B1`): never hide HUD or tray if stop failed.
+/// Pure policy for emergency stop outcomes (`Sec-B1`): never clear tray state if stop failed.
 fn resolve_stop_outcome(result: Result<(), String>) -> StopOutcome {
     match result {
         Ok(()) => StopOutcome {
@@ -226,7 +226,6 @@ fn execute_emergency_stop(app: &AppHandle, source: &'static str) -> Result<(), S
 
     let outcome = resolve_stop_outcome(stop_result);
     if outcome.clear_ui {
-        super::cua_hud::hide(app);
         super::tray::set_cua_active(app, false);
     } else if let Some(err) = outcome.error.as_deref() {
         log::warn!("[cua-killswitch] cua_stop failed ({source}): {err}");
@@ -238,7 +237,7 @@ fn execute_emergency_stop(app: &AppHandle, source: &'static str) -> Result<(), S
         "source": source,
         "error": outcome.error,
     });
-    // Strictly target "main" so killswitch state never broadcasts to "cua-hud" (`Sec-B1`).
+    // Strictly target "main" so killswitch state only reaches the primary window.
     let _ = app.emit_to("main", "cua-killswitch-fired", payload);
     match outcome.error {
         None => Ok(()),
@@ -259,23 +258,8 @@ pub(super) fn trigger_emergency_stop(app: AppHandle, source: &'static str) {
 }
 
 #[tauri::command]
-pub(super) async fn cua_hud_stop(app: AppHandle) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || execute_emergency_stop(&app, "hud"))
-        .await
-        .map_err(|error| error.to_string())?
-}
-
-#[tauri::command]
 pub(super) fn cua_killswitch_status() -> KillSwitchState {
     current_state()
-}
-
-#[tauri::command]
-pub(super) fn cua_focus_main(app: AppHandle, task_id: Option<String>) {
-    super::tray::show_window(&app);
-    if let Some(id) = task_id.filter(|v| !v.trim().is_empty()) {
-        let _ = app.emit_to("main", "cua-focus-task", json!({ "taskId": id }));
-    }
 }
 
 #[cfg(test)]
@@ -322,7 +306,7 @@ mod tests {
     }
 
     #[test]
-    fn failed_emergency_stop_keeps_hud_and_tray_visible() {
+    fn failed_emergency_stop_keeps_tray_visible() {
         let ok = resolve_stop_outcome(Ok(()));
         assert!(ok.stopped);
         assert!(ok.clear_ui);

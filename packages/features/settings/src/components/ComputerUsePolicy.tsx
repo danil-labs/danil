@@ -16,7 +16,7 @@ import { Input } from "../../../../ui/src/Input";
 import { t } from "../../../../ui/src/lib/i18n";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { Select } from "../../../../ui/src/Select";
-import { SettingsBlock, SettingsRow, SettingsSection } from "../../../../ui/src/SettingsLayout";
+import { SettingsBlock, SettingsRow } from "../../../../ui/src/SettingsLayout";
 import { looksLikeInternalBinaryPath } from "../model/computer-use-port";
 
 export { looksLikeInternalBinaryPath };
@@ -89,7 +89,10 @@ export default function ComputerUsePolicy(props: { store: ComputerUseStore }) {
   };
 
   return (
-    <SettingsSection title={t("settings.computer_use.policy_section")}>
+    <div class="grid min-w-0 gap-0.5 border-t border-border pt-3">
+      <h4 class="m-0 text-sm font-semibold text-neutral-950">
+        {t("settings.computer_use.policy_section")}
+      </h4>
       <SettingsRow
         label={t("settings.computer_use.app_mode_label")}
         description={t("settings.computer_use.app_mode_status")}
@@ -266,6 +269,6 @@ export default function ComputerUsePolicy(props: { store: ComputerUseStore }) {
           </div>
         </Show>
       </SettingsBlock>
-    </SettingsSection>
+    </div>
   );
 }

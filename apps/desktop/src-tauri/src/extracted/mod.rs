@@ -2,7 +2,6 @@
 //! Sin argumentos usa el motor empaquetado, que se resuelve con la ventana ya abierta.
 mod appearance;
 mod background_service;
-mod cua_hud;
 mod cua_killswitch;
 mod desk_auth;
 mod desktop;
@@ -565,10 +564,7 @@ fn start(client: Option<Arc<Client>>, autostart: bool, launcher: launcher::Launc
             loopback_login::loopback_login_listen,
             loopback_login::loopback_login_cancel,
             desktop::open_macos_privacy_pane,
-            cua_killswitch::cua_killswitch_status,
-            cua_killswitch::cua_hud_stop,
-            cua_hud::cua_hud_snapshot,
-            cua_killswitch::cua_focus_main
+            cua_killswitch::cua_killswitch_status
         ]))
         .build(context)
         .expect("tauri extracted client")

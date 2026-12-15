@@ -304,24 +304,12 @@ pub(super) fn desktop_command(name: &str) -> bool {
                 | "loopback_login_cancel"
                 | "open_macos_privacy_pane"
                 | "cua_killswitch_status"
-                | "cua_hud_stop"
-                | "cua_hud_snapshot"
-                | "cua_focus_main"
         )
 }
 pub(super) fn with_desktop(
     local: impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static,
 ) -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
     move |invoke| {
-        if invoke.message.webview().label() == super::cua_hud::HUD_LABEL
-            && !matches!(
-                invoke.message.command(),
-                "cua_hud_stop" | "cua_hud_snapshot" | "cua_focus_main"
-            )
-        {
-            invoke.resolver.reject(failure(&Error::new("command")));
-            return true;
-        }
         if !local_machine_header(invoke.message.headers()) {
             invoke
                 .resolver
@@ -878,7 +866,7 @@ pub(super) fn service_poll(
                 return Err(failure(&Error::new("invalid_request")));
             }
             if name == "cua_state_changed" {
-                super::cua_hud::on_cua_state_changed(&app, &event["payload"]);
+                super::tray::on_cua_state_changed(&app, &event["payload"]);
             }
             // El alta (Setup) conecta cuentas e integraciones: necesita `account`, `install`, `mcp`…
             // App no está montada mientras sondea, así que nada llega dos veces.
@@ -949,10 +937,10 @@ fn pushed(
                     .lock()
                     .unwrap_or_else(|p| p.into_inner())
                     .clone();
-                let hud_app = app.clone();
+                let tray_app = app.clone();
                 let on_event: EventHook = Arc::new(move |event: &Value| {
                     if event["name"].as_str() == Some("cua_state_changed") {
-                        super::cua_hud::on_cua_state_changed(&hud_app, &event["payload"]);
+                        super::tray::on_cua_state_changed(&tray_app, &event["payload"]);
                     }
                 });
                 let feed = Feed::start_with_hook(

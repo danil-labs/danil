@@ -337,17 +337,9 @@ export function createServiceListeners(deps: ServiceListenersDeps) {
       if (hasNativeComputerUse()) getComputerUseStore().setKillSwitch(e.payload);
     });
     onCleanup(() => void cuaKillSwitchStatusEv.then((f) => f()));
-    const cuaFocusEv = listen<{ taskId?: string }>("cua-focus-task", (e) => {
-      if (!hasNativeComputerUse()) return;
-      const taskId = e.payload?.taskId;
-      if (!taskId) return;
-      const row = filaDe(taskId);
-      if (row) void abrirSesion(row.folder ?? "", taskId);
-    });
-    onCleanup(() => void cuaFocusEv.then((f) => f()));
     if (hasNativeComputerUse()) {
       void getComputerUseStore().refresh({ includeReadiness: false });
     }
-    deps.serviceListenersReady = Promise.all([chat, question, usageEv, agentsEv, cuentaEv, cliChanged, cliOpen, sourcesEv, sesionEv, cuaStateEv, cuaKillSwitchEv, cuaKillSwitchStatusEv, cuaFocusEv]);
+    deps.serviceListenersReady = Promise.all([chat, question, usageEv, agentsEv, cuentaEv, cliChanged, cliOpen, sourcesEv, sesionEv, cuaStateEv, cuaKillSwitchEv, cuaKillSwitchStatusEv]);
   });
 }

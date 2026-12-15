@@ -182,8 +182,8 @@ export type CuaRpcCaller = <T>(command: string, args?: InvokeArgs) => Promise<T>
 
 export const DEFAULT_MACHINE_POLICY: MachinePolicy = {
   version: 1,
-  default_mode: "observe",
-  allow_act: false,
+  default_mode: "act",
+  allow_act: true,
   app_mode: "denylist_only",
   allowed_apps: [],
   blocked_apps: [],

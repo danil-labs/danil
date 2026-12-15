@@ -25,9 +25,6 @@ import TaskNotifier from "../shell/TaskNotifier";
 import { AnadirCarpeta, AvisoDeVersion, CarrySheet, CloseGuard, DeleteTaskDialog, HandoverDialog, Integraciones, onceTrue, Settings, WelcomeTour } from "./lazy-screens";
 import { Show, Suspense, batch, createSignal, type Accessor, type JSX, type Setter } from "solid-js";
 import { afterIdle } from "../../../ui/src/lib/idle";
-import { retryableLazy } from "../../../ui/src/LazyPart";
-
-const CuaLiveBanner = retryableLazy(() => import("../shell/CuaLiveBanner"));
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
@@ -234,9 +231,6 @@ export function createPrincipal(deps: PrincipalDeps) {
           todo, riel incluido. Es la única pantalla que lo hace —el
           estado vacío de contexto se puede usar; esto no tiene dónde
           guardar nada. */}
-      <Show when={hasNativeComputerUse()}>
-        <Suspense fallback={null}><CuaLiveBanner /></Suspense>
-      </Show>
       <ColumnasDePrincipal />
 
 

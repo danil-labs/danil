@@ -443,6 +443,17 @@ fn arm_exit_observer(window: &tauri::Window) -> bool {
 static SHOWN_MENU: std::sync::Mutex<Option<(Labels, Vec<Item>, bool)>> =
     std::sync::Mutex::new(None);
 
+fn payload_has_active_cua_sessions(payload: &serde_json::Value) -> bool {
+    payload
+        .get("active_sessions")
+        .and_then(serde_json::Value::as_array)
+        .is_some_and(|sessions| !sessions.is_empty())
+}
+
+pub(super) fn on_cua_state_changed(app: &AppHandle, payload: &serde_json::Value) {
+    set_cua_active(app, payload_has_active_cua_sessions(payload));
+}
+
 pub(super) fn set_cua_active(app: &AppHandle, active: bool) {
     let prev = CUA_ACTIVE.swap(active, std::sync::atomic::Ordering::SeqCst);
     if prev == active {
@@ -1029,5 +1040,16 @@ mod tests {
             watch.tick(BLIND_HIDE_MS, 1, false, false, true),
             LeaveStep::Hide
         );
+    }
+
+    #[test]
+    fn cua_state_payload_activates_tray_only_when_sessions_non_empty() {
+        assert!(!payload_has_active_cua_sessions(&serde_json::json!({})));
+        assert!(!payload_has_active_cua_sessions(&serde_json::json!({
+            "active_sessions": []
+        })));
+        assert!(payload_has_active_cua_sessions(&serde_json::json!({
+            "active_sessions": [{ "task_id": "t1", "scope": "act" }]
+        })));
     }
 }
