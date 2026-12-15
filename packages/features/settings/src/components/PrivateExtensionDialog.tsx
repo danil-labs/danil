@@ -33,8 +33,11 @@ function failureFromRegisterError(error: unknown): Failure {
   if (kind === "extension_manifest_invalid") {
     return { what: t("settings.extensions.error.manifest_invalid"), detail: "extension_manifest_invalid" };
   }
-  if (kind === "organization_admin_required" || kind === "carrier_not_allowed") {
+  if (kind === "organization_admin_required") {
     return { what: t("settings.extensions.error.admin_required"), detail: kind };
+  }
+  if (kind === "carrier_not_allowed") {
+    return { what: t("settings.extensions.error.carrier_not_allowed"), detail: kind };
   }
   return asFailure(error);
 }
@@ -74,6 +77,12 @@ export function PrivateExtensionDialog(props: {
   const validPreview = createMemo(() => {
     const current = parsed();
     return current.ok ? current : null;
+  });
+  const inlineParseFailure = createMemo<Failure | null>(() => {
+    if (!manifestText().trim()) return null;
+    const current = parsed();
+    if (current.ok) return null;
+    return { what: parseErrorText(current.error), detail: current.error };
   });
 
   function reset() {
@@ -188,7 +197,7 @@ export function PrivateExtensionDialog(props: {
               />
             </label>
 
-            <Show when={validationFailure()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
+            <Show when={validationFailure() ?? inlineParseFailure()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
             <Show when={submitFailure()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
           </div>
         </form>

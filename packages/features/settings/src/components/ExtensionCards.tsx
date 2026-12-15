@@ -93,6 +93,9 @@ export function InstalledExtensionCard(props: {
   onConfirmRemove: () => void;
 }) {
   const needsReview = () => props.item.status === "needs_review";
+  const needsReconnect = () => props.item.status === "needs_reconnect";
+  const paused = () => props.item.status === "paused";
+  const active = () => props.item.status === "active";
   return (
     <li
       class="flex min-w-0 flex-col gap-3.5 rounded-lg border border-border bg-surface-raised p-5 shadow-sm"
@@ -113,7 +116,18 @@ export function InstalledExtensionCard(props: {
               {t("settings.extensions.badge.needs_review")}
             </Badge>
           </Show>
-          <Show when={props.item.removable && !needsReview()}>
+          <Show when={needsReconnect()}>
+            <Badge tone="warning">
+              <AlertTriangle size={12} aria-hidden="true" />
+              {t("settings.extensions.badge.needs_reconnect")}
+            </Badge>
+          </Show>
+          <Show when={paused()}>
+            <Badge tone="warning">
+              {t("settings.extensions.badge.paused")}
+            </Badge>
+          </Show>
+          <Show when={props.item.removable && active()}>
             <Badge tone="success">{t("settings.extensions.badge.installed")}</Badge>
           </Show>
         </div>

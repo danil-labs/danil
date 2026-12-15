@@ -187,7 +187,9 @@ const resolvedReads = sharedReads<ResolvedExtensionsResponse>(
   (key) => {
     const payload = sharedResolveContexts.get(key);
     if (!payload) return Promise.reject(new ExtensionsApiError(0, "unavailable"));
-    return getResolvedExtensions({ ...payload.options, surface: "session" }, payload.deps);
+    return getResolvedExtensions({ ...payload.options, surface: "session" }, payload.deps).finally(() => {
+      if (sharedResolveContexts.get(key) === payload) sharedResolveContexts.delete(key);
+    });
   },
   { freshMs: RESOLVED_FRESH_MS },
 );

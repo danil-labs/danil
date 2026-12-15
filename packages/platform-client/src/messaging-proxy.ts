@@ -182,7 +182,7 @@ export function normalizePluginProxyPath(raw: string): string | null {
   const domain = rawSegments[1].toLowerCase();
   if (domain === "messaging") {
     if (decodedLower.length >= 3 && BLOCKED_MESSAGING_ROOTS.has(decodedLower[2])) return null;
-  } else if (domain === "agents" || domain === "inventory") {
+  } else if (domain === "agents" || domain === "inventory" || domain === "extensions") {
     // Prefijos permitidos salvo segmentos bloqueados más abajo.
   } else if (domain === "connectors") {
     if (rawSegments.length < 3 || !ALLOWED_CONNECTOR_ROOTS.has(rawSegments[2].toLowerCase())) {

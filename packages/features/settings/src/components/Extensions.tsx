@@ -37,8 +37,11 @@ function actionFailure(error: unknown): Failure {
   if (kind === "plan_upgrade_required") {
     return { what: t("settings.extensions.plan_required_pro"), detail: "plan_upgrade_required" };
   }
-  if (kind === "organization_admin_required" || kind === "carrier_not_allowed") {
+  if (kind === "organization_admin_required") {
     return { what: t("settings.extensions.error.admin_required"), detail: kind };
+  }
+  if (kind === "carrier_not_allowed") {
+    return { what: t("settings.extensions.error.carrier_not_allowed"), detail: kind };
   }
   if (kind === "extension_not_removable") {
     return { what: t("settings.extensions.error.not_removable"), detail: kind };

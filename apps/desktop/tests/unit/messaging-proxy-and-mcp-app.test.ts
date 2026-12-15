@@ -48,6 +48,14 @@ test("normalizePluginProxyPath permite solo rutas de messaging, agents, inventor
   assert.equal(normalizePluginProxyPath("/api/v1/agents/sales"), "/v1/agents/sales");
   assert.equal(normalizePluginProxyPath("/v1/inventory/items"), "/v1/inventory/items");
   assert.equal(normalizePluginProxyPath("/api/v1/inventory"), "/v1/inventory");
+  assert.equal(normalizePluginProxyPath("/v1/extensions"), "/v1/extensions");
+  assert.equal(normalizePluginProxyPath("/v1/extensions/resolved?surface=session"), "/v1/extensions/resolved?surface=session");
+  assert.equal(normalizePluginProxyPath("/api/v1/extensions/resolved?surface=session"), "/v1/extensions/resolved?surface=session");
+  assert.equal(normalizePluginProxyPath("/v1/extensions/ai.danil.inventory/install"), "/v1/extensions/ai.danil.inventory/install");
+  assert.equal(normalizePluginProxyPath("/v1/extensions/ai.danil.inventory"), "/v1/extensions/ai.danil.inventory");
+  assert.equal(normalizePluginProxyPath("/v1/extensions/internal/installed"), null);
+  assert.equal(normalizePluginProxyPath("/v1/extensions/admin/manifests"), null);
+  assert.equal(normalizePluginProxyPath("/v1/extensions/../identity/me"), null);
   assert.equal(normalizePluginProxyPath("/v1/connectors/catalog"), "/v1/connectors/catalog");
   assert.equal(normalizePluginProxyPath("/api/v1/connectors/installations"), "/v1/connectors/installations");
   assert.equal(
@@ -1118,4 +1126,49 @@ test("a failed read is an error, not an empty list: 403, 500 and no network reje
   controller.abort();
   const aborting = { origin: "https://edge.test", fetcher: (async (_i: RequestInfo | URL, init?: RequestInit) => { init?.signal?.throwIfAborted(); return new Response("[]"); }) as typeof fetch };
   await assert.rejects(listMessagingChannels({ context: "ctx_1", signal: controller.signal }, aborting), (error: unknown) => !(error instanceof MessagingConnectorsReadError), "an abort is not reported as a failed read");
+});
+
+test("executePluginProxyHttp permite GET/POST/DELETE en /v1/extensions/* para danil-messaging-ui embebido", async () => {
+  const seen: { method: string; url: string }[] = [];
+  const fetcher: typeof fetch = async (input, init) => {
+    const url = String(input);
+    const method = (init?.method ?? "GET").toUpperCase();
+    seen.push({ method, url });
+    if (url.endsWith("/v1/identity/csrf")) {
+      return new Response(JSON.stringify({ csrf_token: "csrf-ext-proxy" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    if (method === "GET" && url.includes("/v1/extensions/resolved")) {
+      return new Response(JSON.stringify({ jws: "j", document: { extensions: [] } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    if (method === "POST" && url.endsWith("/v1/extensions/ai.danil.inventory/install")) {
+      return new Response(JSON.stringify({ status: "active" }), {
+        status: 201,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    if (method === "DELETE" && url.endsWith("/v1/extensions/ai.danil.inventory")) {
+      return new Response(JSON.stringify({ status: "removed" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    return new Response(JSON.stringify({ code: "not_found" }), { status: 404, headers: { "content-type": "application/json" } });
+  };
+  const deps = { origin: "https://edge.danil.ai", fetcher };
+
+  const resolved = await executePluginProxyHttp({ method: "GET", path: "/v1/extensions/resolved?surface=session", context: "ctx_1" }, deps);
+  assert.equal(resolved.status, 200);
+  const installed = await executePluginProxyHttp({ method: "POST", path: "/v1/extensions/ai.danil.inventory/install", body: {}, context: "ctx_1" }, deps);
+  assert.equal(installed.status, 201);
+  const removed = await executePluginProxyHttp({ method: "DELETE", path: "/v1/extensions/ai.danil.inventory", context: "ctx_1" }, deps);
+  assert.equal(removed.status, 200);
+  const blocked = await executePluginProxyHttp({ method: "GET", path: "/v1/extensions/internal/installed", context: "ctx_1" }, deps);
+  assert.equal(blocked.status, 403);
+  assert.ok(seen.some((s) => s.method === "GET" && s.url.endsWith("/v1/extensions/resolved?surface=session")));
 });

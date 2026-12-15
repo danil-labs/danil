@@ -37,6 +37,7 @@ import {
   resolveInventoryExtensionScope,
   watchInventoryExtension,
 } from "../../../../packages/shell/src/shell/extensions-gate-core.ts";
+import { loadExtensionsSnapshot } from "../../../../packages/features/settings/src/queries/extensions.ts";
 
 function makeStorage(): Storage {
   const map = new Map<string, string>();
@@ -558,4 +559,46 @@ test("I6 multi-org boot waits for confirmed active context and never queries ctx
   assert.equal(isInstalled(), true);
 
   dispose?.();
+});
+
+test("loadExtensionsSnapshot propagates 500 from /v1/extensions/proposals and degrades only on 404/403", async () => {
+  const storage = makeStorage();
+  let proposalsStatus = 500;
+  const fetcher: typeof fetch = async (input) => {
+    const url = String(input);
+    if (url.endsWith("/v1/extensions")) {
+      return jsonResponse({
+        organization_id: "org_1",
+        is_admin: true,
+        plan: "pro",
+        items: [sampleCatalogItem()],
+      });
+    }
+    if (url.endsWith("/v1/extensions/proposals")) {
+      return jsonResponse(
+        { code: proposalsStatus === 500 ? "internal_error" : proposalsStatus === 403 ? "forbidden" : "not_found" },
+        proposalsStatus,
+        "application/problem+json",
+      );
+    }
+    return jsonResponse({}, 404);
+  };
+
+  const deps = { origin: "https://edge.danil.ai", fetcher, storage };
+  const opts = { context: "ctx_1", orgId: "org_1" };
+
+  await assert.rejects(
+    () => loadExtensionsSnapshot(opts, deps),
+    (err: unknown) => err instanceof ExtensionsApiError && err.status === 500,
+    "500 on proposals must not be swallowed as empty list",
+  );
+
+  proposalsStatus = 404;
+  const on404 = await loadExtensionsSnapshot(opts, deps);
+  assert.deepEqual(on404.proposals, []);
+  assert.equal(on404.catalog.items.length, 1);
+
+  proposalsStatus = 403;
+  const on403 = await loadExtensionsSnapshot(opts, deps);
+  assert.deepEqual(on403.proposals, []);
 });

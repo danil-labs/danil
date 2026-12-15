@@ -14,6 +14,7 @@ import {
   type ExtensionProposal,
   type ExtensionsCallOptions,
   type ExtensionsCatalogResponse,
+  type ExtensionsTransportDeps,
   type InstallExtensionPayload,
   type RegisterPrivateExtensionPayload,
 } from "../../../../platform-client/src/extensions.ts";
@@ -24,6 +25,7 @@ export type {
   ExtensionProposal,
   ExtensionsCallOptions,
   ExtensionsCatalogResponse,
+  ExtensionsTransportDeps,
   InstallExtensionPayload,
   RegisterPrivateExtensionPayload,
 };
@@ -33,12 +35,20 @@ export type ExtensionsSnapshot = {
   proposals: ExtensionProposal[];
 };
 
-export async function loadExtensionsSnapshot(options: ExtensionsCallOptions = {}): Promise<ExtensionsSnapshot> {
+export async function loadExtensionsSnapshot(
+  options: ExtensionsCallOptions = {},
+  deps?: ExtensionsTransportDeps,
+): Promise<ExtensionsSnapshot> {
   const [catalog, proposals] = await Promise.all([
-    listExtensions(options),
-    listExtensionProposals(options).catch((error) => {
-      if (error instanceof ExtensionsApiError && isNotAvailableStatus(error.status)) return [];
-      return [];
+    listExtensions(options, deps),
+    listExtensionProposals(options, deps).catch((error) => {
+      if (
+        error instanceof ExtensionsApiError &&
+        (isNotAvailableStatus(error.status) || error.status === 403 || error.code === "route_unavailable")
+      ) {
+        return [];
+      }
+      throw error;
     }),
   ]);
   return { catalog, proposals };
