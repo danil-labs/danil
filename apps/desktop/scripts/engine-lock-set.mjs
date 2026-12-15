@@ -20,6 +20,7 @@ const URL_RE = /^https?:\/\/\S+$/;
 const COMPANIONS = [
   { key: "cli", name: "danil" },
   { key: "kn", name: "kn" },
+  { key: "auth", name: "danil-auth" },
 ];
 
 function fail(message) {
@@ -60,9 +61,9 @@ export function parseLockSetArgs(args) {
   const options = {
     platforms: {},
     platformSizes: {},
-    companions: { cli: {}, kn: {} },
-    companionUrls: { cli: {}, kn: {} },
-    companionSizes: { cli: {}, kn: {} },
+    companions: { cli: {}, kn: {}, auth: {} },
+    companionUrls: { cli: {}, kn: {}, auth: {} },
+    companionSizes: { cli: {}, kn: {}, auth: {} },
   };
   for (let i = 0; i < args.length; i += 2) {
     const [flag, value] = [args[i], args[i + 1]];
@@ -79,15 +80,15 @@ export function parseLockSetArgs(args) {
     } else if (flag === "--platform-size") {
       const [triple, raw] = parsePair(flag, value, (v) => parsePositiveInt(v) !== null, "bytes");
       options.platformSizes[triple] = parsePositiveInt(raw);
-    } else if (flag === "--cli" || flag === "--kn") {
+    } else if (flag === "--cli" || flag === "--kn" || flag === "--auth") {
       const key = flag.slice(2);
       const [triple, sha256] = parsePair(flag, value, (v) => SHA256_RE.test(v), "sha256");
       options.companions[key][triple] = sha256;
-    } else if (flag === "--cli-url" || flag === "--kn-url") {
+    } else if (flag === "--cli-url" || flag === "--kn-url" || flag === "--auth-url") {
       const key = flag.slice(2, -4);
       const [triple, url] = parsePair(flag, value, (v) => URL_RE.test(v), "url");
       options.companionUrls[key][triple] = url;
-    } else if (flag === "--cli-size" || flag === "--kn-size") {
+    } else if (flag === "--cli-size" || flag === "--kn-size" || flag === "--auth-size") {
       const key = flag.slice(2, -5);
       const [triple, raw] = parsePair(flag, value, (v) => parsePositiveInt(v) !== null, "bytes");
       options.companionSizes[key][triple] = parsePositiveInt(raw);

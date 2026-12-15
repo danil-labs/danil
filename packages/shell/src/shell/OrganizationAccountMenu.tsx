@@ -5,6 +5,7 @@ import { canRedeemPromo } from "../../../session/src/promo-role";
 import { cn } from "../../../ui/src/lib/utils";
 import { SEPARADOR_DE_MENU } from "../../../ui/src/ContextMenu";
 import { openHarnessWorkspaces, RAIL_MENU_ITEM } from "./rail-menu";
+import { organizationDisplayLabel } from "./organization-label";
 import PromoRedeem from "./PromoRedeem";
 import { Pressable } from "../../../ui/src/Pressable";
 
@@ -34,7 +35,7 @@ export function OrganizationAccountMenu(props: {
     <div class="contents" data-account-menu-context={props.group?.context} onKeyDown={moveKey}>
       <header class="px-2 py-1.5">
         <div class="truncate text-ui font-semibold">{props.workspace}</div>
-        <Show when={props.group}>{(group) => <div class="truncate text-caption text-neutral-500">{[group().name, props.email].filter(Boolean).join(" · ")}</div>}</Show>
+        <Show when={props.group}>{(group) => <div class="truncate text-caption text-neutral-500">{[organizationDisplayLabel({ name: group().name, plan: group().plan, personal: group().personal }) || group().name, props.email].filter(Boolean).join(" · ")}</div>}</Show>
       </header>
       <Pressable role="menuitem" class={RAIL_MENU_ITEM} onClick={props.onOpen}>{t("shell.rail.open")}</Pressable>
       <Show when={props.group?.plan !== "free" && props.group?.org}>{(org) =>

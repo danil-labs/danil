@@ -30,7 +30,7 @@ Exporta desde `src/index.ts`:
   - `tourAudience`/`tourSteps`/`stepCopy`/`stepExamples`: por plan (`personal`, `team`, `business` = Team con edición Business o Enterprise) y rol (miembro = en un equipo no es quien paga). El paso `channels` solo sale en Business y Enterprise.
   - Ejemplos que se prueban: desplegar Proyectos o agentes (el recorrido sigue), abrir Inbox, Canales o el saldo, y escribir un pedido de ejemplo en el composer (estos cierran el recorrido para usarlo).
   - `placeCard`: la tarjeta va a la derecha del riel, encima o debajo de la pieza y nunca fuera de la ventana; por debajo de 640 px va abajo, a lo ancho. «Saltar», «Atrás», «Siguiente» y «Listo» con teclado; Esc cierra desde cualquier parte (escucha en `document`), Tab y Mayús+Tab no salen de la tarjeta, y al cerrar el foco vuelve a donde estaba.
-  - El plan sale de `readPlanAccess(activeWorkspaceContext())` (`platform-client/src/organization-access.ts`); sin respuesta de treasury (o en Desk, donde la ruta aún no está en `danil_edge_fetch`), recorrido `personal` sin canales.
+  - El plan sale de `readPlanAccess(activeWorkspaceContext())` (`platform-client/src/organization-access.ts`) vía `GET /v1/billing/organization` en web y en Desk (`desk_auth/session.rs` `allowed` admite `GET /v1/billing/organization` para `danil_edge_fetch`); sin respuesta de treasury, recorrido `personal` sin canales.
 
 ## Qué consume
 - `@danil/engine-client`, `@danil/ui`, `@danil/host`, `@danil/session` (`BillingPageView`), `features/settings`,

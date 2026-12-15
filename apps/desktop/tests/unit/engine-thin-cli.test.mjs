@@ -462,6 +462,58 @@ test("engine-lock-set accepts canonical danil-engine-v* releases and legacy seld
   );
 });
 
+test("engine-lock-set and placeSidecar support optional danil-auth companion binary", async () => {
+  const lock = baseLock();
+  const commit = "abcdef1222222222333333334444444455555555";
+  const release = "danil-engine-v0.3.2-abcdef12";
+  const authBytes = Buffer.from("fake-danil-auth-binary");
+  const authSha = sha256(authBytes);
+  const engBytes = Buffer.from("fake-danil-engine-binary");
+  const engSha = sha256(engBytes);
+
+  const { next } = updateLock(
+    lock,
+    parseLockSetArgs([
+      "--release",
+      release,
+      "--commit",
+      commit,
+      "--engine-version",
+      "0.3.2",
+      "--platform",
+      `x86_64-unknown-linux-gnu=${engSha}`,
+      "--auth",
+      `x86_64-unknown-linux-gnu=${authSha}`,
+      "--auth-size",
+      `x86_64-unknown-linux-gnu=${authBytes.length}`,
+    ]),
+  );
+  assert.equal(next.platforms["x86_64-unknown-linux-gnu"].auth.sha256, authSha);
+  assert.equal(next.platforms["x86_64-unknown-linux-gnu"].auth.size, authBytes.length);
+  assert.equal(
+    next.platforms["x86_64-unknown-linux-gnu"].auth.url,
+    `https://github.com/danil-labs/danil/releases/download/${release}/danil-auth-x86_64-unknown-linux-gnu`,
+  );
+
+  const dir = mkdtempSync(join(tmpdir(), "danil-auth-sidecar-"));
+  try {
+    const fetcher = async (url) => {
+      if (url.includes("danil-auth-")) return authBytes;
+      return engBytes;
+    };
+    await placeSidecar("x86_64-unknown-linux-gnu", {
+      lock: next,
+      root: dir,
+      fetcher,
+      log: () => {},
+    });
+    const placed = sidecarPath("x86_64-unknown-linux-gnu", "danil-auth", dir);
+    assert.equal(readFileSync(placed).toString(), "fake-danil-auth-binary");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("downloadBinaries unpacks both danil-engine and legacy seldon-runtime archives into .engine/bin/danil-engine", async () => {
   const dir = mkdtempSync(join(tmpdir(), "danil-archive-"));
   try {

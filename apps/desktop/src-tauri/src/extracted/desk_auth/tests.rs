@@ -656,10 +656,20 @@ fn only_the_mvp_routes_are_callable() {
         ("POST", "/v1/machines/cmp_1/start"),
         ("POST", "/v1/machines/cmp_1/tickets"),
         ("GET", "/v1/operations/op_01JD7Q3W4E5R6T7Y8U9I0O1P2A"),
+        ("GET", "/v1/billing/organization"),
     ] {
         assert!(allowed(m, p), "{m} {p}");
     }
     for (m, p) in [
+        ("POST", "/v1/billing/organization"),
+        ("PUT", "/v1/billing/organization"),
+        ("PATCH", "/v1/billing/organization"),
+        ("DELETE", "/v1/billing/organization"),
+        ("GET", "/v1/billing/organization/"),
+        ("GET", "/v1/billing/organization/plan"),
+        ("GET", "/v1/billing/organization?org=org_other"),
+        ("GET", "/v1/billing/catalog"),
+        ("POST", "/v1/billing/checkout-sessions"),
         ("DELETE", "/v1/workspaces/42/spaces"),
         ("PUT", "/v1/workspaces/ws_1/agents/file"),
         ("DELETE", "/v1/workspaces/ws_1/agents/file"),

@@ -15,6 +15,8 @@ import { type SessionRow } from "../../../features/projects/src/screens/Sessions
 import { BELOW_LOCATION } from "../../../host/src/window";
 import { activeWorkspaceContext, displayWorkspaceContext } from "../../../session/src/workspace-context";
 import { materialDeProyecto, visoresDeCodigo } from "../featureSlots";
+import type { ChannelsPlanState } from "../shell/business-channels";
+import { resolveActiveBridgeOrgContext } from "../shell/organization-label";
 import { resolveActivePlatformContext } from "../shell/session-groups";
 import type { createUsage } from "../shell/usage";
 import { createFreeRouterConsent } from "./chatSlots";
@@ -33,6 +35,7 @@ export type CeldasDeContenidoDeps = {
   archivosDeTarea: TaskFiles;
   carpetaDelProyecto: () => string | null;
   carpetaEditable: (id: string, dir: string | null) => Promise<void>;
+  channelsPlan: ChannelsPlanState;
   claveAbierta: () => string;
   compacta: Accessor<boolean>;
   consumo: ReturnType<typeof createUsage>;
@@ -63,7 +66,7 @@ export type CeldasDeContenidoDeps = {
 };
 
 export function createCeldasDeContenido(deps: CeldasDeContenidoDeps) {
-  const { PanelDeChat, abrirSesion, activeView, adjuntarAlProyecto, agent, agents, anchoDeArchivos, anchoDelArbol, archivosDeTarea, carpetaDelProyecto, carpetaEditable, claveAbierta, compacta, consumo, deleteTask, draftBases, etaparSesion, fijarSesion, hablarConEncargado, llaveDeBorrador, materialPedido, modelosParaAgentes, moverSesion, nuevaSesion, permissions, project, projectList, proyectoDeLaVista, quitarDelProyecto, renombrarSesion, sesionesConEstado, sessionId, setMaterialPedido, setSettings, sources, vivas, workspaceActivo } = deps;
+  const { PanelDeChat, abrirSesion, activeView, adjuntarAlProyecto, agent, agents, anchoDeArchivos, anchoDelArbol, archivosDeTarea, carpetaDelProyecto, carpetaEditable, channelsPlan, claveAbierta, compacta, consumo, deleteTask, draftBases, etaparSesion, fijarSesion, hablarConEncargado, llaveDeBorrador, materialPedido, modelosParaAgentes, moverSesion, nuevaSesion, permissions, project, projectList, proyectoDeLaVista, quitarDelProyecto, renombrarSesion, sesionesConEstado, sessionId, setMaterialPedido, setSettings, sources, vivas, workspaceActivo } = deps;
 
   const CeldasDeContenido = () => {
     const showingDraft = () => {
@@ -94,6 +97,12 @@ export function createCeldasDeContenido(deps: CeldasDeContenidoDeps) {
       resolveActivePlatformContext(
         workspaceActivo(),
         activeWorkspaceContext() ?? displayWorkspaceContext(),
+      );
+    const bridgeOrgCtx = () =>
+      resolveActiveBridgeOrgContext(
+        workspaceActivo(),
+        activeWorkspaceContext() ?? displayWorkspaceContext(),
+        channelsPlan.access(),
       );
 
     return (
@@ -157,6 +166,11 @@ export function createCeldasDeContenido(deps: CeldasDeContenidoDeps) {
                   workspaceId={platformCtx().workspaceId}
                   orgId={platformCtx().orgId}
                   inventoryInstalled={deps.inventoryInstalled?.() ?? true}
+                  orgName={bridgeOrgCtx().orgName}
+                  orgKind={bridgeOrgCtx().orgKind}
+                  planKey={bridgeOrgCtx().planKey}
+                  planLabel={bridgeOrgCtx().planLabel}
+                  capabilities={bridgeOrgCtx().capabilities}
                   onModuleChanged={(module, agentId) =>
                     activeView.updatePluginNavigation({ module, agentId, hideAgentList: true })}
                 />

@@ -134,6 +134,8 @@ export default function Connectors(props: {
   resolvePlatformContext?: PlatformScopeResolver;
   onOpenChannels?: () => void;
   onOpenConnectors?: () => void;
+  channelsUpgradeRequired?: boolean;
+  onChannelsUpgradeRequired?: () => void;
   maquinas?: MaquinasDeAjustes;
 }) {
   const store = connectionsStore();
@@ -230,7 +232,15 @@ export default function Connectors(props: {
                 channelType={channelType}
                 channels={channelsByType()[channelType]}
                 unknown={messagingUnknown()}
-                onOpen={() => props.onOpenChannels?.()}
+                onOpen={() => {
+                  // La tarjeta solo muestra «Conectar» cuando no hay canales de ese tipo; con canales existentes muestra «Administrar» y G5 bloquea cualquier alta nueva por plan.
+                  const isConnectAction = channelsByType()[channelType].length === 0 && !messagingUnknown();
+                  if (isConnectAction && props.channelsUpgradeRequired && props.onChannelsUpgradeRequired) {
+                    props.onChannelsUpgradeRequired();
+                  } else {
+                    props.onOpenChannels?.();
+                  }
+                }}
               />
             )}
           </For>
@@ -239,7 +249,14 @@ export default function Connectors(props: {
           <HttpApisCard
             connectors={messagingSnapshot().httpConnectors}
             unknown={messagingUnknown()}
-            onOpen={() => props.onOpenConnectors?.()}
+            onOpen={() => {
+              const isConfigureAction = messagingSnapshot().httpConnectors.length === 0 && !messagingUnknown();
+              if (isConfigureAction && props.channelsUpgradeRequired && props.onChannelsUpgradeRequired) {
+                props.onChannelsUpgradeRequired();
+              } else {
+                props.onOpenConnectors?.();
+              }
+            }}
           />
         </Show>
         <For each={CONNECTORS}>
