@@ -93,8 +93,6 @@ export const pestanasDe = (
   conexiones?: {
     onOpenChannels: () => (() => void) | undefined;
     onOpenConnectors: () => (() => void) | undefined;
-    channelsUpgradeRequired?: () => boolean;
-    onChannelsUpgradeRequired?: () => (() => void) | undefined;
   },
   computerUse?: ComputerUseDeAjustes,
 ): Record<string, Pestana | undefined> => {
@@ -132,8 +130,6 @@ export const pestanasDe = (
             resolvePlatformContext={sesiones.resolvePlatformContext}
             onOpenChannels={conexiones?.onOpenChannels()}
             onOpenConnectors={conexiones?.onOpenConnectors()}
-            channelsUpgradeRequired={conexiones?.channelsUpgradeRequired?.()}
-            onChannelsUpgradeRequired={conexiones?.onChannelsUpgradeRequired?.()}
             maquinas={maquinas}
           />
         </Suspense>

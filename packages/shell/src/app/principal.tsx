@@ -14,10 +14,8 @@ import McpSignInNotice from "../../../features/settings/src/screens/McpSignInNot
 import { type ActivityEvent } from "../../../engine-client/src/activity.ts";
 import { capabilities } from "../../../host/src/platform";
 import { hasNativeComputerUse } from "../../../host/src/computerUse";
-import { openOrganizationSelector, openUpgradePlan } from "../../../host/src/channels-upgrade";
 import { getComputerUseStore } from "../../../session/src/computer-use";
 import { Button } from "../../../ui/src/Button";
-import { ChannelsUpgradeDialog } from "../../../ui/src/ChannelsUpgradeNotice";
 import { Toast, ToastStack } from "../../../ui/src/Toast";
 import { formatCuaErrorToast } from "../shell/cua-error-toast";
 import AvisoDeCarpeta from "../shell/FolderNotice";
@@ -89,17 +87,12 @@ export type PrincipalDeps = {
   traspasoPendiente: Accessor<{ clave: string; sesion: string; desde: string; desdeModelo: string | null; opcion: OpcionDeModelo } | null>;
   veloDeVentana: () => number;
   workspaceActivo: Accessor<string | null>;
-  channelsUpgradeOpen: Accessor<boolean>;
-  channelsUpgradeOrgId: Accessor<string | null>;
-  channelsUpgradeRequired: Accessor<boolean>;
-  closeChannelsUpgrade: () => void;
-  onChannelsUpgradeRequired: () => void;
   openMessagingChannels?: () => void;
   openMessagingConnectors?: () => void;
 };
 
 export function createPrincipal(deps: PrincipalDeps) {
-  const { ColumnasDePrincipal, abrirSesion, activityNotice, agentesEnUso, agents, anadiendoCarpeta, archivos, attention, aviso, carryModule, cerrarAjustes, channelsUpgradeOpen, channelsUpgradeOrgId, channelsUpgradeRequired, claveAbierta, closeChannelsUpgrade, confirmarTraspaso, connectionError, deleteTarget, deletedTaskMembers, despuesDeTraer, dirtyTaskFiles, draftProjectError, errorVisible, filaDe, hojaDeLlevar, imagenDeVentana, inicioDeCarpeta, mandar, modelosParaAgentes, nuevaSesion, onChannelsUpgradeRequired, openAgentProfile, openMessagingChannels, openMessagingConnectors, project, projectCatalog, projectReadError, proyectoAbierto, recargarMaterial, retryStartupRead, sessionId, setActivityNotice, setAnadiendoCarpeta, setAviso, setClonEnCurso, setDeleteTarget, setDeletingEditors, setDraftProjectError, setError, setHojaDeLlevar, setInicioDeCarpeta, setProjectReadError, setReadRevision, setStartupReadError, setTraspasoPendiente, settings, startupReadError, traer, traspasoPendiente, veloDeVentana, workspaceActivo } = deps;
+  const { ColumnasDePrincipal, abrirSesion, activityNotice, agentesEnUso, agents, anadiendoCarpeta, archivos, attention, aviso, carryModule, cerrarAjustes, claveAbierta, confirmarTraspaso, connectionError, deleteTarget, deletedTaskMembers, despuesDeTraer, dirtyTaskFiles, draftProjectError, errorVisible, filaDe, hojaDeLlevar, imagenDeVentana, inicioDeCarpeta, mandar, modelosParaAgentes, nuevaSesion, openAgentProfile, openMessagingChannels, openMessagingConnectors, project, projectCatalog, projectReadError, proyectoAbierto, recargarMaterial, retryStartupRead, sessionId, setActivityNotice, setAnadiendoCarpeta, setAviso, setClonEnCurso, setDeleteTarget, setDeletingEditors, setDraftProjectError, setError, setHojaDeLlevar, setInicioDeCarpeta, setProjectReadError, setReadRevision, setStartupReadError, setTraspasoPendiente, settings, startupReadError, traer, traspasoPendiente, veloDeVentana, workspaceActivo } = deps;
   const anadioAlgunaVez = onceTrue(anadiendoCarpeta);
   // La bienvenida (su trozo y su lectura de identity) no sale con el arranque: espera al reposo tras el primer pintado.
   const [trasElArranque, setTrasElArranque] = createSignal(false);
@@ -313,26 +306,9 @@ export function createPrincipal(deps: PrincipalDeps) {
               cerrarAjustes();
               openMessagingConnectors();
             } : undefined}
-            channelsUpgradeRequired={channelsUpgradeRequired()}
-            onChannelsUpgradeRequired={() => {
-              cerrarAjustes();
-              onChannelsUpgradeRequired();
-            }}
           />
         </Suspense>
       </Show>
-
-      <ChannelsUpgradeDialog
-        open={channelsUpgradeOpen()}
-        onClose={closeChannelsUpgrade}
-        onSwitchOrganization={() => {
-          cerrarAjustes();
-          openOrganizationSelector();
-        }}
-        onUpgradePlan={() => {
-          void openUpgradePlan(channelsUpgradeOrgId()).catch(() => undefined);
-        }}
-      />
     </div>
   );
   return { Principal };
