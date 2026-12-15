@@ -150,6 +150,8 @@ export function createSuperficiesDeAjustes(
     {
       onOpenChannels: () => props.onOpenChannels,
       onOpenConnectors: () => props.onOpenConnectors,
+      channelsUpgradeRequired: () => Boolean(props.channelsUpgradeRequired),
+      onChannelsUpgradeRequired: () => props.onChannelsUpgradeRequired,
     },
     props.computerUse,
   );

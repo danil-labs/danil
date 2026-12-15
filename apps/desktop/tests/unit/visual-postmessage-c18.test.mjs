@@ -290,11 +290,26 @@ test("PluginFrame requires exact targetOrigin + frame source, rejects opaque 'nu
 
   try {
     const pluginFramePath = join(REPO, "packages/shell/src/shell/PluginFrame.tsx");
+    const channelsUpgradePath = join(REPO, "packages/host/src/channels-upgrade.ts");
     const virtualEntry = join(REPO, "apps/desktop/tests/unit/__plugin_frame_c18_entry__.tsx");
     const entrySource = `import { render } from "solid-js/web";
 import PluginFrame from ${JSON.stringify(pluginFramePath)};
+export { registerOrganizationSelector } from ${JSON.stringify(channelsUpgradePath)};
 export function mountPlugin(root: HTMLElement, url: string) {
-  return render(() => <PluginFrame pluginId="test" title="Test" url={url} workspaceId="42" contextId="ctx_1" />, root);
+  return render(() => (
+    <PluginFrame
+      pluginId="test"
+      title="Test"
+      url={url}
+      workspaceId="42"
+      contextId="ctx_1"
+      orgId="org_1"
+      orgName="Acme"
+      orgKind="organization"
+      planKey="pro"
+      planLabel="Pro"
+    />
+  ), root);
 }`;
     await build({
       configFile: false,
@@ -357,6 +372,64 @@ export function mountPlugin(root: HTMLElement, url: string) {
       assert.ok(posted.length >= 2);
       assert.ok(posted.every((p) => p.targetOrigin === "https://messaging.danil.ai"));
       assert.ok(posted.some((p) => p.data?.type === LEGACY_THEME));
+      const ctxPost = posted.find((p) => p.data?.type === "danil:context");
+      assert.ok(ctxPost);
+      assert.equal(ctxPost.data.orgName, "Acme");
+      assert.equal(ctxPost.data.orgKind, "organization");
+      assert.equal(ctxPost.data.planKey, "pro");
+      assert.equal(ctxPost.data.planLabel, "Pro");
+      // Sin selector de organizaciones montado, no se anuncia capabilities:['org-switcher'].
+      assert.equal(ctxPost.data.capabilities, undefined);
+
+      // ui/initialize responde hostContext sin org-switcher mientras el selector no está montado.
+      posted.length = 0;
+      dispatch("https://messaging.danil.ai", frameWin, { jsonrpc: "2.0", id: 7, method: "ui/initialize" });
+      const initReply = posted.find((p) => p.data?.id === 7);
+      assert.ok(initReply);
+      assert.equal(initReply.data.result.hostContext.orgName, "Acme");
+      assert.equal(initReply.data.result.hostContext.orgKind, "organization");
+      assert.equal(initReply.data.result.hostContext.planKey, "pro");
+      assert.equal(initReply.data.result.hostContext.planLabel, "Pro");
+      assert.equal(initReply.data.result.hostContext.capabilities, undefined);
+
+      // Al montar el selector, el puente anuncia capabilities:['org-switcher'] y atiende solo JSON-RPC 2.0
+      // `{ jsonrpc: '2.0', method: 'danil/org-switcher:open' }` desde origen y ventana exactos del iframe.
+      let switcherOpens = 0;
+      posted.length = 0;
+      const unregisterSelector = mod.registerOrganizationSelector(() => { switcherOpens++; });
+      try {
+        const ctxWithSwitcher = posted.find((p) => p.data?.type === "danil:context");
+        assert.deepEqual(ctxWithSwitcher?.data?.capabilities, ["org-switcher"]);
+        posted.length = 0;
+        dispatch("https://messaging.danil.ai", frameWin, { jsonrpc: "2.0", id: 8, method: "ui/initialize" });
+        const initWithSwitcher = posted.find((p) => p.data?.id === 8);
+        assert.deepEqual(initWithSwitcher?.data?.result?.hostContext?.capabilities, ["org-switcher"]);
+
+        dispatch("https://evil.example", frameWin, { jsonrpc: "2.0", method: "danil/org-switcher:open" });
+        dispatch("https://messaging.danil.ai", win, { jsonrpc: "2.0", method: "danil/org-switcher:open" });
+        dispatch("https://messaging.danil.ai", frameWin, { method: "danil/org-switcher:open" });
+        dispatch("https://messaging.danil.ai", frameWin, { jsonrpc: "1.0", method: "danil/org-switcher:open" });
+        dispatch("https://messaging.danil.ai", frameWin, { type: "danil/org-switcher:open" });
+        dispatch("https://messaging.danil.ai", frameWin, { type: "danil:open-organization-selector" });
+        dispatch("https://messaging.danil.ai", frameWin, { type: "danil:upgrade-plan" });
+        assert.equal(switcherOpens, 0);
+
+        posted.length = 0;
+        dispatch("https://messaging.danil.ai", frameWin, { jsonrpc: "2.0", method: "danil/org-switcher:open" });
+        assert.equal(switcherOpens, 1);
+        assert.equal(posted.length, 0);
+
+        dispatch("https://messaging.danil.ai", frameWin, { jsonrpc: "2.0", id: 9, method: "danil/org-switcher:open" });
+        assert.equal(switcherOpens, 2);
+        assert.ok(posted.some((p) => p.data?.id === 9 && p.data?.result?.ok === true));
+      } finally {
+        unregisterSelector();
+      }
+      // Al desmontar el selector, vuelve a omitirse capabilities:['org-switcher'].
+      posted.length = 0;
+      dispatch("https://messaging.danil.ai", frameWin, { jsonrpc: "2.0", id: 10, method: "ui/initialize" });
+      const initAfterUnmount = posted.find((p) => p.data?.id === 10);
+      assert.equal(initAfterUnmount?.data?.result?.hostContext?.capabilities, undefined);
     } finally {
       dispose();
     }

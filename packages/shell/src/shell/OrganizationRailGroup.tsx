@@ -39,7 +39,7 @@ export function OrganizationRailGroup(props: { org: RailOrganization; stacked: b
       <PopoverAnchor style={{ position: "fixed", left: `${menu()?.rect.left ?? 0}px`, top: `${menu()?.rect.top ?? 0}px`, width: `${menu()?.rect.width ?? 0}px`, height: `${menu()?.rect.height ?? 0}px`, "pointer-events": "none" }} />
       <PopoverContent role={promo() ? undefined : "menu"} class="w-56 p-1" onKeyDown={promo() ? undefined : menuArrows} onCloseAutoFocus={(event: Event) => { event.preventDefault(); const target = returnFocus?.isConnected ? returnFocus : [...document.querySelectorAll<HTMLButtonElement>("[data-workspace-context]")].find((button) => props.org.tiles.some((row) => row.context.context_id === button.dataset.workspaceContext && row.id === button.dataset.workspaceTile)) ?? document.querySelector<HTMLButtonElement>("[data-add-workspace]"); target?.focus(); }}>
         <Show when={tile()}>{(row) => <OrganizationAccountMenu
-          group={{ context: row().context.context_id, org: props.org.id, name: props.org.name, plan: row().context.plan, role: row().context.role }}
+          group={{ context: row().context.context_id, org: props.org.id, name: props.org.name, plan: row().context.plan, role: row().context.role, personal: row().context.personal }}
           email={row().context.email} workspace={row().name} promo={promo()}
           send={props.sessions.sessions.sendOptional} onPromo={() => setPromo(true)}
           canMoveUp={props.index > 0} canMoveDown={props.index < props.count - 1}

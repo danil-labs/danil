@@ -1,7 +1,9 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { creditsLine, planNotice } from "../../../../packages/features/chat/src/model/plan-notice.ts";
+import { setEdgeContext } from "../../../../packages/platform-client/src/client.ts";
 import { clearPlanAccessCache, hasBusinessChannels, parseCreditsSplit, parsePlanAccess, peekPlanAccess, readPlanAccess } from "../../../../packages/platform-client/src/organization-access.ts";
+import * as businessChannelsRule from "../../../../packages/shell/src/shell/business-channels-rule.ts";
 
 const access = (body: Record<string, unknown>) => parsePlanAccess({ organization_id: "org_1", plan_key: "team", state: "suspended", payer: { is_you: true }, ...body });
 
@@ -131,5 +133,34 @@ test("shared(): si todos cancelan, el siguiente arranca una lectura nueva en vez
   gone.abort();
   assert.equal(await readPlanAccess("ctx_z", null, { send: edge.send, signal: gone.signal }), null, "una señal ya cancelada no pide nada");
   assert.equal(edge.calls.length, 2);
+});
+
+test("CHANNELS_PLAN_GATE_ENABLED está retirado y requiresChannelsUpgrade solo bloquea planes sin canales", () => {
+  assert.equal("CHANNELS_PLAN_GATE_ENABLED" in businessChannelsRule, false);
+  assert.equal(businessChannelsRule.requiresChannelsUpgrade(access({ plan_key: "free", state: "none" })), true);
+  assert.equal(businessChannelsRule.requiresChannelsUpgrade(access({ plan_key: "pro", state: "suspended" })), true);
+  assert.equal(businessChannelsRule.requiresChannelsUpgrade(access({ plan_key: "pro", state: "active" })), false);
+  assert.equal(businessChannelsRule.requiresChannelsUpgrade(access({ plan_key: "team", edition: null, state: "active" })), false);
+  assert.equal(businessChannelsRule.requiresChannelsUpgrade(access({ plan_key: "team", edition: "business", state: "canceled_pending" })), false);
+  assert.equal(businessChannelsRule.requiresChannelsUpgrade(access({ plan_key: "enterprise", state: "active" })), false);
+  assert.equal(businessChannelsRule.requiresChannelsUpgrade(null), false);
+});
+
+test("en web readPlanAccess(null) comparte caché y petición con el contexto activo de edge", async () => {
+  clearPlanAccessCache();
+  setEdgeContext("https://edge.danil.ai", () => "ctx_web_1");
+  try {
+    const { send, calls } = fakeEdge([{ status: 200, body: org("org_1") }]);
+    const [withCtx, withNull] = await Promise.all([
+      readPlanAccess("ctx_web_1", "org_1", { send }),
+      readPlanAccess(null, null, { send }),
+    ]);
+    assert.deepEqual(calls, [{ path: "/v1/billing/organization", context: "ctx_web_1" }]);
+    assert.deepEqual(withNull, withCtx);
+    assert.equal(peekPlanAccess(null)?.organization_id, "org_1");
+  } finally {
+    setEdgeContext(null);
+    clearPlanAccessCache();
+  }
 });
 

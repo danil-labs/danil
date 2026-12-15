@@ -40,6 +40,7 @@
   "chat.messaging_connect.error_invalid_url": "No valid URL was received to start the connection.",
   "chat.messaging_connect.error_generic": "The channel could not be connected. Try again.",
   "chat.messaging_connect.error_cancelled": "The window was closed before completing the connection. The channel was not connected; you can try again.",
+  "chat.messaging_connect.error_plan_upgrade_required": "Channels require a Pro or higher organization",
   "chat.account.connect": "Connect an account",
   "chat.account.connect_required": "This machine has no connected account. Connect one in Settings → AI Accounts to send.",
   "chat.account.pick": "Pick an account",

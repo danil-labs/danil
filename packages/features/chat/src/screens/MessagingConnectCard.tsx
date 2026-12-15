@@ -1,8 +1,10 @@
 import Check from "lucide-solid/icons/check";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
 import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import { openOrganizationSelector, openUpgradePlan } from "../../../../host/src/channels-upgrade";
 import { openExternalTarget } from "../../../../host/src/file-preview";
 import { Button } from "../../../../ui/src/Button";
+import { ChannelsUpgradeNotice } from "../../../../ui/src/ChannelsUpgradeNotice";
 import { Spinner } from "../../../../ui/src/Spinner";
 import { t } from "../../../../ui/src/lib/i18n";
 import { cn } from "../../../../ui/src/lib/utils";
@@ -23,6 +25,8 @@ import {
 import { openConnectWindow, watchPopupClose } from "../model/messagingPopupWatch";
 import type { McpAppCall } from "../model/transcript";
 import {
+  activeUpgradeOrgId,
+  checkChannelsUpgradeRequired,
   fetchConnectSessionStatus,
   submitConnectSessionCompletion,
   type ConnectSessionState,
@@ -79,48 +83,25 @@ export default function MessagingConnectCard(props: {
   let pollStartedAt = 0;
   let disposed = false;
 
-  const stopPolling = () => {
-    if (pollTimer !== undefined) {
-      clearInterval(pollTimer);
-      pollTimer = undefined;
-    }
-  };
-
-  const stopPopupWatch = () => {
-    if (cancelPopupWatch) {
-      cancelPopupWatch();
-      cancelPopupWatch = undefined;
-    }
-  };
-
-  const stopAll = () => {
-    stopPolling();
-    stopPopupWatch();
-  };
+  const stopPolling = () => { if (pollTimer !== undefined) { clearInterval(pollTimer); pollTimer = undefined; } };
+  const stopPopupWatch = () => { if (cancelPopupWatch) { cancelPopupWatch(); cancelPopupWatch = undefined; } };
+  const stopAll = () => { stopPolling(); stopPopupWatch(); };
+  const handleUpgrade = () => void openUpgradePlan(activeUpgradeOrgId(props.contextId)).catch(() => undefined);
 
   const applySessionUpdate = (next: ConnectSessionState) => {
     if (next.channel_name) setChannelName(next.channel_name);
     if (next.publishable_key) setPublishableKey(next.publishable_key);
-    if (Array.isArray(next.discovered_assets) && next.discovered_assets.length > 0) {
-      setAssets(next.discovered_assets);
-    }
+    if (Array.isArray(next.discovered_assets) && next.discovered_assets.length > 0) setAssets(next.discovered_assets);
     if (next.status === "connected" || next.status === "completed") {
-      stopAll();
-      setErrorText(null);
-      setPhase("connected");
+      stopAll(); setErrorText(null); setPhase("connected");
     } else if (next.status === "selecting_asset") {
-      stopAll();
-      setErrorText(null);
-      setPhase("selecting_asset");
+      stopAll(); setErrorText(null); setPhase("selecting_asset");
     } else if (next.status === "expired") {
-      stopAll();
-      setErrorText(t("chat.messaging_connect.error_expired"));
-      setPhase("expired");
+      stopAll(); setErrorText(t("chat.messaging_connect.error_expired")); setPhase("expired");
     } else if (next.status === "failed") {
       stopAll();
       const mapped = resolveProblem(0, next.error_code, next.error_message);
-      setErrorText(mapped.message);
-      setPhase(mapped.phase);
+      setErrorText(mapped.message); setPhase(mapped.phase);
     }
   };
 
@@ -138,6 +119,9 @@ export default function MessagingConnectCard(props: {
       if (disposed) return;
       if (res.ok && res.session) {
         applySessionUpdate(res.session);
+      } else if (res.status === 403 && res.problem?.code === "plan_upgrade_required") {
+        stopAll();
+        setPhase("plan_upgrade_required");
       } else if (res.status === 410 || res.problem?.code === "connect_session_expired") {
         stopAll();
         setErrorText(t("chat.messaging_connect.error_expired"));
@@ -210,7 +194,12 @@ export default function MessagingConnectCard(props: {
     markCancelled();
   };
 
-  const openConnectPopup = () => {
+  const openConnectPopup = async () => {
+    if (await checkChannelsUpgradeRequired(props.contextId)) {
+      setPhase("plan_upgrade_required");
+      return;
+    }
+    if (disposed) return;
     if (!isSafeConnectUrl(initial.connectUrl)) {
       setErrorText(t("chat.messaging_connect.error_invalid_url"));
       setPhase("error");
@@ -223,18 +212,20 @@ export default function MessagingConnectCard(props: {
     if (opened) {
       popup = opened;
       popup.focus();
-      cancelPopupWatch = watchPopupClose(opened, {
-        onClosed: () => void handlePopupClosed(),
-      });
+      cancelPopupWatch = watchPopupClose(opened, { onClosed: () => void handlePopupClosed() });
     } else {
       popup = null;
-      // En Desk (Tauri) o si el navegador bloqueó el popup, abre en el navegador del sistema.
       void openExternalTarget(initial.connectUrl).catch(() => {});
     }
     startPolling();
   };
 
-  const submitWebChannel = () => {
+  const submitWebChannel = async () => {
+    if (await checkChannelsUpgradeRequired(props.contextId)) {
+      setPhase("plan_upgrade_required");
+      return;
+    }
+    if (disposed) return;
     const origins = parseAllowedOriginsInput(allowedOrigins());
     void completeWith({
       allowed_origins: origins,
@@ -326,19 +317,23 @@ export default function MessagingConnectCard(props: {
         </Show>
       </div>
 
-      <Show when={canCompleteWebInline() && phase() !== "connected" && phase() !== "expired"}>
+      <Show when={phase() === "plan_upgrade_required"}>
+        <ChannelsUpgradeNotice compact onSwitchOrganization={openOrganizationSelector} onUpgradePlan={handleUpgrade} />
+      </Show>
+
+      <Show when={canCompleteWebInline() && phase() !== "connected" && phase() !== "expired" && phase() !== "plan_upgrade_required"}>
         <MessagingConnectWebForm
           allowedOrigins={allowedOrigins()}
           onAllowedOrigins={setAllowedOrigins}
           welcomeMessage={welcomeMessage()}
           onWelcomeMessage={setWelcomeMessage}
           completing={phase() === "completing"}
-          onSubmit={submitWebChannel}
+          onSubmit={() => void submitWebChannel()}
         />
       </Show>
 
       <Show when={!canCompleteWebInline() && (phase() === "idle" || phase() === "error")}>
-        <Button variant="terminal" class="w-full" data-messaging-connect-action="" onClick={openConnectPopup}>
+        <Button variant="terminal" class="w-full" data-messaging-connect-action="" onClick={() => void openConnectPopup()}>
           {t("chat.messaging_connect.cta", { channel: name() })}
         </Button>
       </Show>
