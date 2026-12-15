@@ -1,5 +1,6 @@
 import { Pressable } from "../../../ui/src/Pressable";
 import { watchWorkspaceAddLinks } from "../../../host/src/native-workspace-add-link";
+import { OPEN_ORGANIZATION_SELECTOR_EVENT } from "../../../host/src/channels-upgrade";
 import Eye from "lucide-solid/icons/eye";
 import FolderPlus from "lucide-solid/icons/folder-plus";
 import LogIn from "lucide-solid/icons/log-in";
@@ -48,6 +49,15 @@ export default function AddWorkspaceMenu(props: {
   if (picker?.resume() || fromHarness()) { setStep("danil"); setOpen(true); }
   createEffect(() => openRequestedSessionMenu(props.sessions, { context: setContext, step: setStep, open: setOpen }));
   createEffect(() => props.onOpenChange?.(open()));
+  const openSelectorFromEvent = () => {
+    setContext(null);
+    setStep("danil");
+    setOpen(true);
+  };
+  if (typeof window !== "undefined") {
+    window.addEventListener(OPEN_ORGANIZATION_SELECTOR_EVENT, openSelectorFromEvent);
+    onCleanup(() => window.removeEventListener(OPEN_ORGANIZATION_SELECTOR_EVENT, openSelectorFromEvent));
+  }
   onCleanup(() => props.onOpenChange?.(false));
   function connect() {
     close();

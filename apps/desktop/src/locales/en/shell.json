@@ -583,5 +583,12 @@
   "shell.cua.error.act_not_allowed": "The current scope only allows observing. Enable Act in Settings to interact with the screen.",
   "shell.cua.error.helper_unhealthy": "The screen helper did not respond properly. Retry or re-check permissions in Settings.",
   "shell.cua.error.stopped_by_user": "Screen control was stopped.",
-  "shell.cua.error.generic": "Could not complete the screen control action. Try again or check Settings."
+  "shell.cua.error.generic": "Could not complete the screen control action. Try again or check Settings.",
+  "shell.channels_upgrade.message": "Channels require a Pro or higher organization",
+  "shell.channels_upgrade.switch_organization": "Switch organization",
+  "shell.channels_upgrade.upgrade_plan": "Upgrade plan",
+  "shell.channels_upgrade.close": "Close",
+  "shell.organization.personal": "Your personal account",
+  "shell.organization.personal_with_plan": "Your personal account ({plan})",
+  "shell.organization.with_plan": "{name} ({plan})"
 }

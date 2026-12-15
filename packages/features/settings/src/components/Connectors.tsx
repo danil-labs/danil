@@ -134,6 +134,8 @@ export default function Connectors(props: {
   resolvePlatformContext?: PlatformScopeResolver;
   onOpenChannels?: () => void;
   onOpenConnectors?: () => void;
+  channelsUpgradeRequired?: boolean;
+  onChannelsUpgradeRequired?: () => void;
   maquinas?: MaquinasDeAjustes;
 }) {
   const store = connectionsStore();
@@ -230,7 +232,18 @@ export default function Connectors(props: {
                 channelType={channelType}
                 channels={channelsByType()[channelType]}
                 unknown={messagingUnknown()}
-                onOpen={() => props.onOpenChannels?.()}
+                onOpen={() => {
+                  if (
+                    props.channelsUpgradeRequired &&
+                    channelsByType()[channelType].length === 0 &&
+                    !messagingUnknown() &&
+                    props.onChannelsUpgradeRequired
+                  ) {
+                    props.onChannelsUpgradeRequired();
+                  } else {
+                    props.onOpenChannels?.();
+                  }
+                }}
               />
             )}
           </For>
@@ -239,7 +252,18 @@ export default function Connectors(props: {
           <HttpApisCard
             connectors={messagingSnapshot().httpConnectors}
             unknown={messagingUnknown()}
-            onOpen={() => props.onOpenConnectors?.()}
+            onOpen={() => {
+              if (
+                props.channelsUpgradeRequired &&
+                messagingSnapshot().httpConnectors.length === 0 &&
+                !messagingUnknown() &&
+                props.onChannelsUpgradeRequired
+              ) {
+                props.onChannelsUpgradeRequired();
+              } else {
+                props.onOpenConnectors?.();
+              }
+            }}
           />
         </Show>
         <For each={CONNECTORS}>

@@ -84,6 +84,10 @@ export function ConexionesMenu(props: {
   onOpenChannels?: () => void;
   /** Abre Conectores HTTP de Danil Agents embebido. */
   onOpenConnectors?: () => void;
+  /** `true` si la organización activa requiere mejorar plan (Free o inactiva) para conectar canales nuevos. */
+  channelsUpgradeRequired?: boolean;
+  /** Muestra el aviso «Los canales necesitan una organización Pro o superior». */
+  onChannelsUpgradeRequired?: () => void;
   /** Contexto activo de plataforma (organización y workspace) para leer canales y APIs HTTP. */
   platformContext?: () => { contextId: string | null; orgId: string | null; workspaceId: string | null };
   /** El tamaño del disparador donde lo monten. */
@@ -336,7 +340,13 @@ export function ConexionesMenu(props: {
                     items={channelsByType()[ch]}
                     emptyAction={t("settings.connectors.connect")}
                     unknown={messagingUnknown()}
-                    onClick={() => props.onOpenChannels?.()}
+                    onClick={() => {
+                      if (props.channelsUpgradeRequired && channelsByType()[ch].length === 0 && !messagingUnknown() && props.onChannelsUpgradeRequired) {
+                        props.onChannelsUpgradeRequired();
+                      } else {
+                        props.onOpenChannels?.();
+                      }
+                    }}
                   />
                 )}
               </For>
@@ -350,7 +360,13 @@ export function ConexionesMenu(props: {
                 items={messagingSnapshot().httpConnectors}
                 emptyAction={t("settings.connectors.configure")}
                 unknown={messagingUnknown()}
-                onClick={() => props.onOpenConnectors?.()}
+                onClick={() => {
+                  if (props.channelsUpgradeRequired && messagingSnapshot().httpConnectors.length === 0 && !messagingUnknown() && props.onChannelsUpgradeRequired) {
+                    props.onChannelsUpgradeRequired();
+                  } else {
+                    props.onOpenConnectors?.();
+                  }
+                }}
               />
             </Show>
           </ul>

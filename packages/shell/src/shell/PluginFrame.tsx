@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show, untrack } from "solid-js";
 import { openExternalTarget } from "../../../host/src/file-preview";
+import { openOrganizationSelector, openUpgradePlan } from "../../../host/src/channels-upgrade";
 import { listen } from "../../../host/src/serviceEvents";
 import {
   executePluginProxyHttp,
@@ -7,6 +8,7 @@ import {
   unwrapPluginSseEvent,
   type PluginSseEvent,
 } from "../../../platform-client/src/messaging-proxy";
+import { isPlanUpgradeRequired } from "../../../platform-client/src/plan-rules.ts";
 import type { PluginNavigation } from "../../../ui/src/lib/activeView";
 import { VISUAL_THEME_TOKENS, type VisualTheme } from "../../../ui/src/lib/chat/inlineVisual";
 import { t } from "../../../ui/src/lib/i18n";
@@ -41,6 +43,7 @@ export default function PluginFrame(props: {
   onChannelConnected?: (payload: unknown) => void;
   onModuleChanged?: (module: string, agentId: string | null) => void;
   onAgentsChanged?: () => void;
+  onPlanUpgradeRequired?: () => void;
 }) {
   let container: HTMLDivElement | undefined;
   let frame: HTMLIFrameElement | undefined;
@@ -126,6 +129,13 @@ export default function PluginFrame(props: {
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
+      const bodyCode =
+        result.body && typeof result.body === "object" && !Array.isArray(result.body)
+          ? (result.body as { code?: unknown }).code
+          : undefined;
+      if (isPlanUpgradeRequired(result.status, typeof bodyCode === "string" ? bodyCode : null)) {
+        props.onPlanUpgradeRequired?.();
+      }
       postToFrame({ jsonrpc: "2.0", id, result });
     } catch (error) {
       if (controller.signal.aborted) return;
@@ -251,6 +261,16 @@ export default function PluginFrame(props: {
 
       if (msg.type === "danil:module-changed" && typeof msg.module === "string") {
         props.onModuleChanged?.(msg.module, typeof msg.agentId === "string" ? msg.agentId : null);
+        return;
+      }
+
+      if (msg.type === "danil:open-organization-selector") {
+        openOrganizationSelector();
+        return;
+      }
+
+      if (msg.type === "danil:upgrade-plan") {
+        void openUpgradePlan().catch(() => undefined);
         return;
       }
 

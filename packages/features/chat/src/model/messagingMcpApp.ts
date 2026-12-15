@@ -1,3 +1,4 @@
+import { isPlanUpgradeRequired } from "../../../../platform-client/src/plan-rules.ts";
 import type { McpAppCall } from "./transcript.ts";
 
 export type MessagingChannelType = "whatsapp" | "instagram" | "messenger" | "web";
@@ -181,8 +182,15 @@ export function parseConnectSessionPayload(call: McpAppCall): MessagingConnectSe
     ? `${messagingUiOrigin()}/?mode=connect&channel_type=${encodeURIComponent(channelType)}&session_id=${encodeURIComponent(id)}`
     : null;
   const connectUrl = isSafeConnectUrl(rawConnectUrl) ? rawConnectUrl : fallbackConnectUrl;
+  const errorRec = asRecord(sessionRec?.error) ?? asRecord(payload?.error);
+  const errorCode =
+    asString(sessionRec?.error_code) ??
+    asString(payload?.error_code) ??
+    asString(sessionRec?.code) ??
+    asString(payload?.code) ??
+    asString(errorRec?.code);
 
-  if (!id && !connectUrl) return null;
+  if (!id && !connectUrl && !isPlanUpgradeRequired(null, errorCode)) return null;
 
   return {
     id: id ?? "",
@@ -205,11 +213,7 @@ export function parseConnectSessionPayload(call: McpAppCall): MessagingConnectSe
       asString(channelRec?.publishable_key) ??
       asString(payload?.publishable_key),
     discoveredAssets: parseAssets(sessionRec?.discovered_assets ?? payload?.discovered_assets),
-    errorCode:
-      asString(sessionRec?.error_code) ??
-      asString(payload?.error_code) ??
-      asString(sessionRec?.code) ??
-      asString(payload?.code),
+    errorCode,
     errorMessage:
       asString(sessionRec?.error_message) ??
       asString(payload?.error_message) ??
@@ -244,18 +248,21 @@ export type ConnectCardPhase =
   | "selecting_asset"
   | "connected"
   | "expired"
+  | "plan_upgrade_required"
   | "error";
 
 export type ConnectProblemKey =
   | "chat.messaging_connect.error_expired"
   | "chat.messaging_connect.error_mismatch"
   | "chat.messaging_connect.error_type_mismatch"
+  | "chat.messaging_connect.error_plan_upgrade_required"
   | "chat.messaging_connect.error_generic";
 
 export function deriveInitialConnectPhase(session: MessagingConnectSession): ConnectCardPhase {
   if (session.status === "connected" || session.status === "completed") return "connected";
   if (session.status === "selecting_asset") return "selecting_asset";
   if (session.status === "expired") return "expired";
+  if (isPlanUpgradeRequired(null, session.errorCode)) return "plan_upgrade_required";
   if (session.status === "failed" || session.errorCode) return "error";
   return "idle";
 }
@@ -264,6 +271,12 @@ export function classifyConnectProblem(
   status: number,
   code: string | null | undefined,
 ): { phase: ConnectCardPhase; key: ConnectProblemKey } {
+  if (isPlanUpgradeRequired(status, code)) {
+    return {
+      phase: "plan_upgrade_required",
+      key: "chat.messaging_connect.error_plan_upgrade_required",
+    };
+  }
   if (status === 410 || code === "connect_session_expired") {
     return { phase: "expired", key: "chat.messaging_connect.error_expired" };
   }

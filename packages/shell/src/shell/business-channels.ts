@@ -1,43 +1,67 @@
-import { createEffect, createSignal, on, onCleanup, type Accessor } from "solid-js";
+import { createEffect, createMemo, createSignal, on, onCleanup, untrack, type Accessor } from "solid-js";
 import { capabilities } from "../../../host/src/platform";
-import { peekPlanAccess, readPlanAccess } from "../../../platform-client/src/organization-access.ts";
+import { peekPlanAccess, readPlanAccess, type PlanAccess } from "../../../platform-client/src/organization-access.ts";
 import { activeWorkspaceContext } from "../../../session/src/workspace-context.ts";
-import { CHANNELS_PLAN_GATE_ENABLED, showsBusinessChannels } from "./business-channels-rule.ts";
-import { CORE_RAIL_SECTION_IDS } from "./rail-layout";
+import { requiresChannelsUpgrade } from "./business-channels-rule.ts";
 import { resolveActivePlatformContext } from "./session-groups";
 
-/**
- * Las entradas del riel que abren módulos de canales de Danil Agents (Inventario y Campañas) y, en el menú de
- * Conexiones, Canales y Conectores: en la web solo Business (Team con edición Business) y Enterprise (decisión
- * de Mauricio, 2026-12-01). El Inbox único se queda para todos.
- */
-export const BUSINESS_RAIL_SECTIONS: readonly string[] = [CORE_RAIL_SECTION_IDS.INVENTORY, CORE_RAIL_SECTION_IDS.CAMPAIGNS];
+export type ChannelsPlanState = {
+  /** Plan de billing resuelto del contexto activo (`null` si aún no responde o no hay contexto). */
+  access: Accessor<PlanAccess | null>;
+  /** `true` si el plan conocido del contexto activo requiere mejorar plan (Free o suscripción no activa). */
+  upgradeRequired: Accessor<boolean>;
+};
 
 /**
- * Si el workspace activo enseña esas entradas. Con el filtro apagado (`CHANNELS_PLAN_GATE_ENABLED`, decisión de
- * Alejandro 2026-12-02), siempre y sin leer el plan. Desk: siempre (ver `business-channels-rule.ts`). Web: lee el plan
- * del contexto real y descarta una respuesta de otra organización. Con una lectura vigente de ese contexto se usa
- * al momento (sin parpadeo); mientras resuelve se conserva lo que se veía, y sin dato queda oculto (fail-closed).
- * Solo decide qué se pinta; la autorización la hace el servicio.
+ * Lee el plan de la organización del workspace activo (`GET /v1/billing/organization`, compartido por contexto
+ * en `organization-access.ts`) para Web y Desk. No oculta entradas del riel: solo informa si conectar un canal
+ * nuevo o instalar un plugin de Danil requiere organización Pro o superior.
  */
-export function createBusinessChannels(workspace: Accessor<string | null | undefined>): Accessor<boolean> {
-  if (!CHANNELS_PLAN_GATE_ENABLED || capabilities().nativeWindow) return () => true;
-  const [allowed, setAllowed] = createSignal(false);
+export function createChannelsPlanState(
+  workspace: Accessor<string | null | undefined>,
+): ChannelsPlanState {
+  const [access, setAccess] = createSignal<PlanAccess | null>(null);
   const scope = () => {
+    const ws = workspace();
     const context = activeWorkspaceContext();
-    const org = resolveActivePlatformContext(workspace(), context).orgId;
-    return context ? { context, org, key: `${context}|${org ?? ""}` } : null;
+    // Sin workspace ni contexto activo no se pide nada: evita leer una organización ajena durante el arranque.
+    if (!ws && !context) return null;
+    const resolved = resolveActivePlatformContext(ws, context);
+    const ctx = context ?? resolved.contextId;
+    if (ctx) return { context: ctx, key: ctx };
+    return capabilities().nativeWindow && ws
+      ? { context: null, key: `desk|${ws}` }
+      : null;
   };
-  createEffect(on(() => scope()?.key, () => {
-    const current = scope();
-    if (!current) return setAllowed(false);
-    const cached = peekPlanAccess(current.context, current.org);
-    if (cached) return setAllowed(showsBusinessChannels(false, cached));
-    const stop = new AbortController();
-    onCleanup(() => stop.abort());
-    void readPlanAccess(current.context, current.org, { signal: stop.signal }).then((access) => {
-      if (!stop.signal.aborted) setAllowed(showsBusinessChannels(false, access));
-    });
-  }));
-  return allowed;
+  // `createMemo` iguala claves primitivas: cambios ajenos en `sessionGroups` o `workspace` no reabren ni abortan la lectura.
+  const scopeKey = createMemo(() => scope()?.key ?? null);
+  createEffect(
+    on(
+      scopeKey,
+      () => {
+        const current = untrack(scope);
+        if (!current) {
+          setAccess(null);
+          return;
+        }
+        const orgNow = () => untrack(() => resolveActivePlatformContext(workspace(), current.context).orgId);
+        const cached = peekPlanAccess(current.context, orgNow());
+        if (cached) {
+          setAccess(cached);
+          return;
+        }
+        const stop = new AbortController();
+        onCleanup(() => stop.abort());
+        void readPlanAccess(current.context, null, { signal: stop.signal }).then((next) => {
+          if (stop.signal.aborted) return;
+          const expectedOrg = orgNow();
+          setAccess(next && expectedOrg && next.organization_id !== expectedOrg ? null : next);
+        });
+      },
+    ),
+  );
+  return {
+    access,
+    upgradeRequired: () => requiresChannelsUpgrade(access()),
+  };
 }

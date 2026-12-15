@@ -1,4 +1,4 @@
-import { edgeFetch } from "./client.ts";
+import { currentEdgeSession, edgeFetch } from "./client.ts";
 import { EdgeError } from "./edge.ts";
 import type { Balance, OrganizationBilling } from "./generated/billing.ts";
 
@@ -38,7 +38,20 @@ export function parsePlanAccess(body: unknown): PlanAccess | null {
   return { organization_id, plan_key, state, edition: text(raw.edition), payer: typeof payer === "boolean" ? payer : null };
 }
 
-export { hasBusinessChannels } from "./plan-rules.ts";
+export {
+  allowsChannels,
+  DANIL_CHANNEL_PLUGIN_IDS,
+  formatOrganizationLabel,
+  hasBusinessChannels,
+  isDanilChannelPlugin,
+  isPlanUpgradeRequired,
+  PLAN_UPGRADE_REQUIRED_CODE,
+  planDisplayName,
+  type OrganizationLabelInput,
+  type OrganizationLabelTemplates,
+  type PlanChannelAccess,
+  type PlanEdition,
+} from "./plan-rules.ts";
 
 function mxn(value: unknown): number | null {
   const money = value as { currency?: unknown; amount_micro?: unknown } | null | undefined;
@@ -116,15 +129,16 @@ function shared<T>(path: string, parse: (body: unknown) => T | null) {
 
   const read = (context: string | null, options: ReadOptions = {}): Promise<T | null> => {
     const now = options.now ?? Date.now;
-    const key = context ?? "";
-    const hit = context === null ? undefined : good.get(context);
+    const effective = context ?? currentEdgeSession();
+    const key = effective ?? "";
+    const hit = effective === null ? undefined : good.get(effective);
     if (hit && hit.until > now()) return Promise.resolve(hit.value);
     const signal = options.signal ?? null;
     if (signal?.aborted) return Promise.resolve(null);
     let entry = pending.get(key);
     if (!entry) {
       const stop = new AbortController();
-      const promise = load(context, { send: options.send ?? edgeFetch, now, sleep: options.sleep ?? wait }, stop.signal);
+      const promise = load(effective, { send: options.send ?? edgeFetch, now, sleep: options.sleep ?? wait }, stop.signal);
       const created = { promise, waiters: new Set<object>(), stop };
       entry = created;
       pending.set(key, created);
@@ -146,7 +160,8 @@ function shared<T>(path: string, parse: (body: unknown) => T | null) {
     read,
     /** Lo guardado y vigente de ese contexto, sin pedir nada; `undefined` si no hay (y siempre sin contexto). */
     peek: (context: string | null, now: () => number = Date.now): T | undefined => {
-      const hit = context === null ? undefined : good.get(context);
+      const effective = context ?? currentEdgeSession();
+      const hit = effective === null ? undefined : good.get(effective);
       return hit && hit.until > now() ? hit.value : undefined;
     },
     clear: () => { good.clear(); for (const entry of pending.values()) entry.stop.abort(); pending.clear(); },

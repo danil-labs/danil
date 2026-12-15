@@ -4,6 +4,7 @@ import { createResource, createSignal, For, onCleanup, Show } from "solid-js";
 import { t } from "../../../ui/src/lib/i18n";
 import { cn } from "../../../ui/src/lib/utils";
 import { ITEM_DE_MENU } from "../../../ui/src/Popover";
+import { organizationDisplayLabel } from "./organization-label";
 import { organizationMenuReady } from "./organization-menu-state";
 import { hasSessionGroups } from "./session-groups";
 import { Pressable } from "../../../ui/src/Pressable";
@@ -30,6 +31,8 @@ export function OrganizationSection(props: { load: () => Promise<OrganizationSel
 export default function OrganizationMenu(props: { selection: OrganizationSelection; onClose: () => void }) {
   const { state } = useOrganizations(props.selection);
   const ready = () => organizationMenuReady(state(), hasSessionGroups());
+  const labelOf = (org: { name: string; plan?: string; type?: string }) =>
+    organizationDisplayLabel({ name: org.name, plan: org.plan, type: org.type }) || org.name;
   return (
     <Show when={ready()}>
       {(s) => (
@@ -37,7 +40,7 @@ export default function OrganizationMenu(props: { selection: OrganizationSelecti
           <p class="m-0 px-2 pt-1 pb-1 text-caption font-medium text-neutral-500">{t("shell.organization.title")}</p>
           <Show
             when={s().items.length > 1}
-            fallback={<p class="m-0 truncate px-2 pb-1 text-ui" title={s().items[0].name}>{s().items[0].name}</p>}
+            fallback={<p class="m-0 truncate px-2 pb-1 text-ui" title={labelOf(s().items[0])}>{labelOf(s().items[0])}</p>}
           >
             <For each={s().items}>
               {(org) => (
@@ -46,7 +49,7 @@ export default function OrganizationMenu(props: { selection: OrganizationSelecti
                   aria-pressed={s().active === org.id}
                   disabled={s().busy}
                   data-organization={org.id}
-                  title={org.name}
+                  title={labelOf(org)}
                   onClick={() => {
                     if (s().active === org.id) return props.onClose();
                     void props.selection.choose(org.id).then(() => {
@@ -55,7 +58,7 @@ export default function OrganizationMenu(props: { selection: OrganizationSelecti
                     });
                   }}
                 >
-                  <span class="min-w-0 flex-1 truncate">{org.name}</span>
+                  <span class="min-w-0 flex-1 truncate">{labelOf(org)}</span>
                   <Show when={s().active === org.id}>
                     <Check size={14} aria-hidden="true" class="shrink-0 text-neutral-500" />
                   </Show>
