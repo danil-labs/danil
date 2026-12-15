@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Construye, adelgaza (arm64), firma, notariza y empaqueta Danil Cua Machine Use.app para macOS.
+"""Construye, adelgaza (arm64), firma, notariza y empaqueta Danil Computer Use.app para macOS.
 
 Contrato 1:1 con `danil-engine` (`environment/computer_use/{mod.rs,macos_diag.rs}`):
 - Pinning criptográfico cerrado de `cua-driver-rs` por versión (solo HTTPS + SHA-256).
 - Extracción endurecida del tarball upstream (sin `..`, rutas absolutas, symlinks,
   hardlinks, archivos especiales, setuid/setgid ni bombas gzip).
-- Bundle limpio `Danil Cua Machine Use.app` (`CFBundleIdentifier = ai.danil.desktop.cua-machine-use`,
+- Bundle limpio `Danil Computer Use.app` (`CFBundleIdentifier = ai.danil.desktop.computer-use`,
   XML `Info.plist` sin comentarios ni rastros de `com.trycua.driver`, ícono de Danil
   `Contents/Resources/icon.icns` y binario `Contents/MacOS/cua-driver` adelgazado a `arm64`-only).
 - Firma Developer ID de Danil + Hardened Runtime + cero entitlements permisivos,
@@ -41,13 +41,14 @@ import urllib.request
 import xml.etree.ElementTree as ET
 
 
-DANIL_HELPER_DISPLAY_NAME = "Danil Cua Machine Use"
-DANIL_HELPER_APP_NAME = "Danil Cua Machine Use.app"
+DANIL_HELPER_DISPLAY_NAME = "Danil Computer Use"
+DANIL_HELPER_APP_NAME = "Danil Computer Use.app"
 HELPER_APP_NAME = DANIL_HELPER_APP_NAME
 LEGACY_HELPER_APP_NAME = "CuaDriver.app"
-DANIL_HELPER_BUNDLE_ID = "ai.danil.desktop.cua-machine-use"
+DANIL_HELPER_BUNDLE_ID = "ai.danil.desktop.computer-use"
 HELPER_BUNDLE_ID = DANIL_HELPER_BUNDLE_ID
 LEGACY_HELPER_BUNDLE_ID = "com.trycua.driver"
+DANIL_HELPER_ARCHIVE_PREFIX = "danil-computer-use"
 DANIL_HELPER_ICON_FILENAME = "icon.icns"
 DEFAULT_HELPER_ICON_PATH = (
     Path(__file__).resolve().parents[1] / "src-tauri" / "icons" / DANIL_HELPER_ICON_FILENAME
@@ -79,7 +80,7 @@ FORBIDDEN_ENTITLEMENTS: frozenset[str] = frozenset(
 
 # Claves benignas del `Info.plist` upstream permitidas al re-ensamblar el bundle.
 # `NSAccessibilityUsageDescription` y `NSScreenCaptureUsageDescription` se fijan
-# explícitamente con copy propio de Danil Cua Machine Use (nunca heredadas del upstream).
+# explícitamente con copy propio de Danil Computer Use (nunca heredadas del upstream).
 BENIGN_UPSTREAM_PLIST_KEYS: frozenset[str] = frozenset(
     {
         "CFBundleDevelopmentRegion",
@@ -94,13 +95,25 @@ BENIGN_UPSTREAM_PLIST_KEYS: frozenset[str] = frozenset(
     }
 )
 
+# Identidades legadas o de terceros prohibidas en `Info.plist` (construidas por partes para evitar literales residuales).
+FORBIDDEN_PLIST_IDENTITIES: frozenset[str] = frozenset(
+    {
+        LEGACY_HELPER_BUNDLE_ID,
+        "cua driver",
+        " ".join(("danil", "screen", "helper")),
+        " ".join(("danil", "cua", "machine", "use")),
+        ".".join(("ai", "danil", "desktop", "-".join(("screen", "helper")))),
+        ".".join(("ai", "danil", "desktop", "-".join(("cua", "machine", "use")))),
+    }
+)
+
 EMBEDDED_PROVISIONPROFILE = "embedded.provisionprofile"
 DANIL_SCREEN_CAPTURE_USAGE_DESCRIPTION = (
-    "Danil Cua Machine Use needs Screen Recording permission to capture your screen "
+    "Danil Computer Use needs Screen Recording permission to capture your screen "
     "when you enable Computer Use in Danil."
 )
 DANIL_ACCESSIBILITY_USAGE_DESCRIPTION = (
-    "Danil Cua Machine Use needs Accessibility permission to interact with windows "
+    "Danil Computer Use needs Accessibility permission to interact with windows "
     "and controls when you enable Computer Use in Danil."
 )
 
@@ -278,7 +291,7 @@ def download_verified_upstream(
     try:
         request = urllib.request.Request(
             url,
-            headers={"User-Agent": "Danil-screen-helper-builder/1"},
+            headers={"User-Agent": "Danil-computer-use-builder/1"},
         )
         hasher = hashlib.sha256()
         total = 0
@@ -582,7 +595,7 @@ def build_clean_info_plist(
     for key in sorted(BENIGN_UPSTREAM_PLIST_KEYS):
         if key in upstream_data:
             value = upstream_data[key]
-            if not _contains_forbidden_string(value, LEGACY_HELPER_BUNDLE_ID):
+            if not any(_contains_forbidden_string(value, forbidden) for forbidden in FORBIDDEN_PLIST_IDENTITIES):
                 clean[key] = value
 
     clean.setdefault("CFBundleInfoDictionaryVersion", "6.0")
@@ -604,11 +617,7 @@ def build_clean_info_plist(
     xml_bytes = plistlib.dumps(clean, fmt=plistlib.FMT_XML, sort_keys=True)
     xml_text = xml_bytes.decode("utf-8")
     lower_xml = xml_text.lower()
-    if (
-        LEGACY_HELPER_BUNDLE_ID in lower_xml
-        or "cua driver" in lower_xml
-        or "danil screen helper" in lower_xml
-    ):
+    if any(forbidden in lower_xml for forbidden in FORBIDDEN_PLIST_IDENTITIES):
         raise ValueError("Generated Info.plist still contains legacy identity")
     parsed_id = parse_info_plist_bundle_id_strict(xml_text)
     if parsed_id != DANIL_HELPER_BUNDLE_ID:
@@ -629,7 +638,7 @@ def assemble_helper_bundle(
     *,
     icon_path: Path | None = None,
 ) -> Path:
-    """Ensambla `Danil Cua Machine Use.app` limpio con ícono de Danil, licencias embebidas y raíz del paquete."""
+    """Ensambla `Danil Computer Use.app` limpio con ícono de Danil, licencias embebidas y raíz del paquete."""
     validate_version(version)
     if staging_root.exists():
         shutil.rmtree(staging_root)
@@ -760,11 +769,7 @@ def validate_bundle_tree(app_bundle: Path) -> None:
         raise ValueError("Bundle lacks Contents/Info.plist")
     plist_text = plist_path.read_text(encoding="utf-8")
     lower_plist = plist_text.lower()
-    if (
-        LEGACY_HELPER_BUNDLE_ID in lower_plist
-        or "cua driver" in lower_plist
-        or "danil screen helper" in lower_plist
-    ):
+    if any(forbidden in lower_plist for forbidden in FORBIDDEN_PLIST_IDENTITIES):
         raise ValueError("Bundle Info.plist contains legacy identity reference")
     bundle_id = parse_info_plist_bundle_id_strict(plist_text)
     if bundle_id != DANIL_HELPER_BUNDLE_ID:
@@ -784,8 +789,7 @@ def validate_bundle_tree(app_bundle: Path) -> None:
             not isinstance(usage_val, str)
             or not usage_val.strip()
             or DANIL_HELPER_DISPLAY_NAME not in usage_val
-            or "cua driver" in usage_val.lower()
-            or "danil screen helper" in usage_val.lower()
+            or any(forbidden in usage_val.lower() for forbidden in FORBIDDEN_PLIST_IDENTITIES)
         ):
             raise ValueError(f"Invalid or legacy {usage_key} in Info.plist")
 
@@ -1244,7 +1248,7 @@ def sign_helper_bundle(
             DANIL_HELPER_BUNDLE_ID,
             app_bundle,
         ],
-        "sign Danil Cua Machine Use.app",
+        "sign Danil Computer Use.app",
         runner=runner,
     )
 
@@ -1312,7 +1316,7 @@ def notarize_and_staple_bundle(
         raise ValueError("APPLE_API_KEY and APPLE_API_ISSUER are required for notarization")
 
     with tempfile.TemporaryDirectory(prefix="danil-notarize-") as temp_dir:
-        submission_zip = Path(temp_dir) / "Danil-Cua-Machine-Use.zip"
+        submission_zip = Path(temp_dir) / "Danil-Computer-Use.zip"
         runner(
             ["/usr/bin/ditto", "-c", "-k", "--keepParent", app_bundle, submission_zip],
             "zip bundle for notarization",
@@ -1334,7 +1338,7 @@ def notarize_and_staple_bundle(
                 "--output-format",
                 "json",
             ],
-            "notarize Danil Cua Machine Use.app",
+            "notarize Danil Computer Use.app",
             timeout=1800,
         )
         try:
@@ -1444,7 +1448,7 @@ def create_deterministic_tar_gz(
 def verify_packaged_tar_gz(archive_path: Path, version: str) -> dict[str, object]:
     """Auto-verifica el `.tar.gz` generado simulando `extract_archive_safe` + `prepare_extracted_with_keep`."""
     validate_version(version)
-    expected_top = f"danil-screen-helper-{version}-darwin-arm64"
+    expected_top = f"{DANIL_HELPER_ARCHIVE_PREFIX}-{version}-darwin-arm64"
     entry_names: list[str] = []
 
     with tarfile.open(archive_path, "r:gz") as tar:
@@ -1559,10 +1563,10 @@ def build_screen_helper(
 
     output_dir = output_dir.resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
-    top_dir_name = f"danil-screen-helper-{version}-darwin-arm64"
+    top_dir_name = f"{DANIL_HELPER_ARCHIVE_PREFIX}-{version}-darwin-arm64"
     archive_path = output_dir / f"{top_dir_name}.tar.gz"
 
-    with tempfile.TemporaryDirectory(prefix="danil-screen-helper-build-") as work_dir_str:
+    with tempfile.TemporaryDirectory(prefix="danil-computer-use-build-") as work_dir_str:
         work_dir = Path(work_dir_str)
         if upstream_archive is not None:
             archive_input = upstream_archive.resolve()
