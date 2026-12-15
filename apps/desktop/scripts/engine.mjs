@@ -3,8 +3,8 @@
  * Downloads the Danil engine (`danil-engine`) pinned in `danil-engine.lock`
  * and runs the Danil window against it with throwaway data.
  *
- *   node scripts/engine.mjs download [--from <danil-engine>] [--cli-from <danil>] [--kn-from <kn>]
- *   node scripts/engine.mjs sidecar  [--from <danil-engine>] [--cli-from <danil>] [--kn-from <kn>] [--target <triple>]
+ *   node scripts/engine.mjs download [--from <danil-engine>] [--cli-from <danil>] [--kn-from <kn>] [--auth-from <danil-auth>]
+ *   node scripts/engine.mjs sidecar  [--from <danil-engine>] [--cli-from <danil>] [--kn-from <kn>] [--auth-from <danil-auth>] [--target <triple>]
  *   node scripts/engine.mjs start    [--window <danil-desktop>] [--lab <dir>]
  *   node scripts/engine.mjs engine | select | window | status | stop  [--lab <dir>]
  *

@@ -567,14 +567,112 @@ fn installed_engine(paths: &Paths, bundled: PathBuf) -> PathBuf {
 }
 
 /// Binario hermano `danil-auth` junto al motor empaquetado (perfil Desk).
+#[cfg_attr(not(unix), allow(dead_code))]
 pub const AUTH_SIDECAR_NAME: &str = "danil-auth";
 const DANIL_AUTH_SOCKET_ENV: &str = "DANIL_AUTH_SOCKET";
 const DANIL_AUTH_TOKEN_ENV: &str = "DANIL_AUTH_TOKEN";
+/// Tope seguro para `sockaddr_un.sun_path` (104 B en macOS, 108 B en Linux).
+#[cfg(any(unix, test))]
+const MAX_UNIX_SOCKET_BYTES: usize = 96;
 
 /// Busca el binario `danil-auth` junto al motor empaquetado.
+#[cfg_attr(not(unix), allow(dead_code))]
 pub fn bundled_auth_beside(engine_exe: &Path) -> Option<PathBuf> {
     let candidate = engine_file(engine_exe, AUTH_SIDECAR_NAME);
     candidate.is_file().then_some(candidate)
+}
+
+/// Calcula un directorio corto para el socket de `danil-auth` garantizando
+/// `sock_path.as_os_str().len() <= MAX_UNIX_SOCKET_BYTES` (seguro para `SUN_LEN`).
+#[cfg(any(unix, test))]
+fn auth_socket_dir(paths: &Paths) -> PathBuf {
+    use sha2::{Digest, Sha256};
+
+    let candidate_dir = paths.root.join("da");
+    let candidate_sock = candidate_dir.join("a.sock");
+    if candidate_sock.as_os_str().len() <= MAX_UNIX_SOCKET_BYTES {
+        return candidate_dir;
+    }
+    let mut hasher = Sha256::new();
+    hasher.update(paths.root.to_string_lossy().as_bytes());
+    let digest = hasher.finalize();
+    let tag: String = digest.iter().take(6).map(|b| format!("{b:02x}")).collect();
+    if let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR").filter(|v| !v.is_empty()) {
+        let dir = PathBuf::from(runtime).join(format!("da-{tag}"));
+        if dir.join("a.sock").as_os_str().len() <= MAX_UNIX_SOCKET_BYTES {
+            return dir;
+        }
+    }
+    PathBuf::from("/tmp").join(format!("da-{tag}"))
+}
+
+/// Copia estable fuera del montaje FUSE cuando corre dentro de un AppImage en Linux.
+#[cfg(target_os = "linux")]
+fn stable_auth_binary(bundled: &Path, root: &Path) -> std::io::Result<PathBuf> {
+    use std::os::unix::fs::PermissionsExt;
+    if std::env::var_os("APPIMAGE").is_none() {
+        return Ok(bundled.to_path_buf());
+    }
+    let folder = root.join("engine");
+    let target = folder.join(AUTH_SIDECAR_NAME);
+    let bytes = std::fs::read(bundled)?;
+    if !std::fs::read(&target).is_ok_and(|current| current == bytes) {
+        std::fs::create_dir_all(&folder)?;
+        let staged = folder.join(format!("{AUTH_SIDECAR_NAME}.next"));
+        std::fs::write(&staged, &bytes)?;
+        std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o700))?;
+        std::fs::rename(&staged, &target)?;
+    }
+    Ok(target)
+}
+
+#[cfg(all(unix, not(target_os = "linux")))]
+fn stable_auth_binary(bundled: &Path, _root: &Path) -> std::io::Result<PathBuf> {
+    Ok(bundled.to_path_buf())
+}
+
+/// Valida o crea atómicamente el archivo `0600` de token de par sin seguir symlinks.
+#[cfg(unix)]
+fn ensure_peer_token_file(token_path: &Path) -> std::result::Result<(), String> {
+    use std::os::unix::fs::MetadataExt;
+
+    match std::fs::symlink_metadata(token_path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                return Err("peer.token no es un archivo regular propio".into());
+            }
+            if (meta.mode() & 0o777) != 0o600 {
+                return Err(format!("peer.token tiene permisos {:o} != 0600", meta.mode() & 0o777));
+            }
+            if meta.len() > 0 {
+                return Ok(());
+            }
+            let _ = std::fs::remove_file(token_path);
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+        Err(err) => return Err(format!("stat peer.token: {err}")),
+    }
+
+    let token = format!(
+        "{}{}",
+        uuid::Uuid::new_v4().simple(),
+        uuid::Uuid::new_v4().simple()
+    );
+    let tmp = token_path.with_extension(format!("tmp.{}", std::process::id()));
+    let _ = std::fs::remove_file(&tmp);
+    let write_res = (|| -> std::io::Result<()> {
+        let mut file = private_file(&tmp).map_err(|e| std::io::Error::other(e.code))?;
+        file.write_all(token.as_bytes())?;
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(&tmp, token_path)?;
+        Ok(())
+    })();
+    if let Err(err) = write_res {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(format!("escritura atómica de peer.token: {err}"));
+    }
+    Ok(())
 }
 
 /// Si `danil-auth` viaja junto al motor en Unix, garantiza que esté corriendo en perfil Desk
@@ -586,63 +684,47 @@ fn ensure_desk_auth_sidecar(
     paths: &Paths,
     log: &mut File,
 ) -> Option<(PathBuf, PathBuf)> {
-    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
     use std::os::unix::net::UnixStream;
 
-    let auth_bin = bundled_auth_beside(engine_exe)
+    let bundled_auth = bundled_auth_beside(engine_exe)
         .or_else(|| bundled_engine().ok().and_then(|b| bundled_auth_beside(&b)))?;
-    let run_dir = paths.root.join("danil-auth-run");
-    if let Err(err) = std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(&run_dir)
-    {
-        log::warn!("[danil-auth] no se pudo crear {}: {err}", run_dir.display());
+    let auth_bin = match stable_auth_binary(&bundled_auth, &engine_root(paths)) {
+        Ok(p) => p,
+        Err(err) => {
+            log::warn!("[danil-auth] copia estable falló: {err}");
+            return None;
+        }
+    };
+    let run_dir = auth_socket_dir(paths);
+    if let Err(err) = private_dir(&run_dir) {
+        log::warn!("[danil-auth] directorio privado {} inválido: {}", run_dir.display(), err.code);
         return None;
     }
-    let _ = std::fs::set_permissions(&run_dir, std::fs::Permissions::from_mode(0o700));
-    let sock_path = run_dir.join("auth.sock");
+    let sock_path = run_dir.join("a.sock");
     let token_path = run_dir.join("peer.token");
-
-    if !token_path.is_file() {
-        let token = format!(
-            "{}{}",
-            uuid::Uuid::new_v4().simple(),
-            uuid::Uuid::new_v4().simple()
-        );
-        match OpenOptions::new()
-            .create_new(true)
-            .write(true)
-            .mode(0o600)
-            .open(&token_path)
-        {
-            Ok(mut file) => {
-                if let Err(err) = file.write_all(token.as_bytes()) {
-                    log::warn!("[danil-auth] error escribiendo peer.token: {err}");
-                    return None;
-                }
-            }
-            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(err) => {
-                log::warn!("[danil-auth] error creando peer.token: {err}");
-                return None;
-            }
-        }
+    if let Err(err) = ensure_peer_token_file(&token_path) {
+        log::warn!("[danil-auth] {err}");
+        return None;
     }
-    let _ = std::fs::set_permissions(&token_path, std::fs::Permissions::from_mode(0o600));
 
     if UnixStream::connect(&sock_path).is_ok() {
         return Some((sock_path, token_path));
     }
 
-    let auth_data = paths.data.join("danil-auth");
-    let _ = std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(&auth_data);
+    // Guarda datos de danil-auth bajo `paths.root` para no crear ni tocar `paths.data` antes del motor.
+    let auth_data = paths.root.join("danil-auth");
+    if let Err(err) = private_dir(&auth_data) {
+        log::warn!("[danil-auth] directorio de datos {} inválido: {}", auth_data.display(), err.code);
+        return None;
+    }
 
     // proceso largo: a propósito. danil-auth sobrevive a la ventana igual que el motor.
     let mut cmd = Command::new(&auth_bin);
+    #[cfg(target_os = "linux")]
+    if let Err(err) = super::linux_engine::prepare(&mut cmd, &paths.root) {
+        log::warn!("[danil-auth] linux_engine::prepare falló: {}", err.code);
+        return None;
+    }
     crate::util::no_console_window(&mut cmd)
         .arg("--profile")
         .arg("desk")
@@ -664,20 +746,32 @@ fn ensure_desk_auth_sidecar(
         cmd.stderr(Stdio::null());
     }
 
-    match spawn_detached(&mut cmd) {
+    let mut child = match spawn_detached(&mut cmd) {
         Ok((child, _)) => {
             let _ = writeln!(log, "window: launched danil-auth pid={}", child.id());
+            child
         }
         Err(err) => {
             log::warn!("[danil-auth] no se pudo arrancar {}: {err}", auth_bin.display());
             return None;
         }
-    }
+    };
 
     let deadline = Instant::now() + Duration::from_millis(2500);
     while Instant::now() < deadline {
         if UnixStream::connect(&sock_path).is_ok() {
             return Some((sock_path, token_path));
+        }
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                log::warn!("[danil-auth] terminó al arrancar ({status}); el motor continúa sin sidecar externo");
+                return None;
+            }
+            Ok(None) => {}
+            Err(err) => {
+                log::warn!("[danil-auth] error consultando estado del hijo: {err}");
+                return None;
+            }
         }
         std::thread::sleep(Duration::from_millis(50));
     }
@@ -715,6 +809,10 @@ fn spawn(paths: &Paths) -> Result<Child> {
         command
             .env(DANIL_AUTH_SOCKET_ENV, sock)
             .env(DANIL_AUTH_TOKEN_ENV, token);
+    } else {
+        command
+            .env_remove(DANIL_AUTH_SOCKET_ENV)
+            .env_remove(DANIL_AUTH_TOKEN_ENV);
     }
     crate::util::no_console_window(&mut command)
         .arg("--data-dir")
@@ -1102,5 +1200,104 @@ mod tests {
         symlink(&legacy_ep, &danil_ep).expect("symlink");
         let err = super::managed_endpoint(&data).expect_err("poisoned primary must fail closed");
         assert_eq!(err.code, "invalid_token");
+    }
+
+    #[test]
+    fn bundled_auth_beside_finds_sibling_and_socket_dir_respects_sun_len() {
+        let folder = tempfile::tempdir().unwrap();
+        let engine_bin = folder
+            .path()
+            .join(format!("danil-engine{}", std::env::consts::EXE_SUFFIX));
+        assert_eq!(super::bundled_auth_beside(&engine_bin), None);
+        let auth_bin = folder
+            .path()
+            .join(format!("danil-auth{}", std::env::consts::EXE_SUFFIX));
+        std::fs::write(&auth_bin, b"auth").unwrap();
+        assert_eq!(super::bundled_auth_beside(&engine_bin), Some(auth_bin));
+
+        let long_root = folder
+            .path()
+            .join("a_very_long_directory_name_exceeding_macos_sun_len_limit_segment_one")
+            .join("segment_two_still_exceeding_one_hundred_bytes");
+        let paths = Paths {
+            identity: super::LAB_IDENTITY.into(),
+            root: long_root.clone(),
+            data: long_root.join("engine"),
+            resources: long_root.join("res"),
+            window: long_root.join("win"),
+            selection: long_root.join("selection.json"),
+            launch_log: long_root.join("launch.log"),
+        };
+        let sock_path = super::auth_socket_dir(&paths).join("a.sock");
+        assert!(
+            sock_path.as_os_str().len() <= super::MAX_UNIX_SOCKET_BYTES,
+            "socket path too long ({}): {}",
+            sock_path.as_os_str().len(),
+            sock_path.display()
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn desk_auth_peer_token_is_atomic_0600_and_rejects_symlinks_and_early_exit_does_not_stall() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+
+        let folder = tempfile::tempdir().unwrap();
+        let tok = folder.path().join("peer.token");
+        super::ensure_peer_token_file(&tok).unwrap();
+        let meta = std::fs::symlink_metadata(&tok).unwrap();
+        assert!(!meta.file_type().is_symlink());
+        assert_eq!(meta.permissions().mode() & 0o777, 0o600);
+        let first_val = std::fs::read_to_string(&tok).unwrap();
+        assert_eq!(first_val.len(), 64);
+
+        // Idempotente cuando ya es válido.
+        super::ensure_peer_token_file(&tok).unwrap();
+        assert_eq!(std::fs::read_to_string(&tok).unwrap(), first_val);
+
+        // Rechaza permisos abiertos.
+        std::fs::set_permissions(&tok, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(super::ensure_peer_token_file(&tok).is_err());
+
+        // Rechaza symlink.
+        let link = folder.path().join("link.token");
+        symlink(&tok, &link).unwrap();
+        assert!(super::ensure_peer_token_file(&link).is_err());
+
+        // Hijo que termina con error no bloquea 2.5 s ni crea paths.data.
+        let bin_dir = folder.path().join("bin");
+        std::fs::create_dir_all(&bin_dir).unwrap();
+        let engine_bin = bin_dir.join("danil-engine");
+        let auth_bin = bin_dir.join("danil-auth");
+        std::fs::write(&engine_bin, b"#!/bin/sh\nexit 0\n").unwrap();
+        std::fs::write(&auth_bin, b"#!/bin/sh\nexit 1\n").unwrap();
+        std::fs::set_permissions(&auth_bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let root = folder.path().join("root");
+        std::fs::create_dir_all(&root).unwrap();
+        let data = folder.path().join("never-created-data");
+        let log_path = root.join("launch.log");
+        let mut log = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&log_path)
+            .unwrap();
+        let paths = Paths {
+            identity: super::LAB_IDENTITY.into(),
+            root: root.clone(),
+            data: data.clone(),
+            resources: root.join("res"),
+            window: root.join("win"),
+            selection: root.join("selection.json"),
+            launch_log: log_path,
+        };
+        let started = std::time::Instant::now();
+        let res = super::ensure_desk_auth_sidecar(&engine_bin, &paths, &mut log);
+        assert!(res.is_none());
+        assert!(
+            started.elapsed() < std::time::Duration::from_millis(1500),
+            "no debe agotar el timeout de 2.5s si el hijo ya salió"
+        );
+        assert!(!data.exists(), "no debe pre-crear paths.data antes del motor");
     }
 }

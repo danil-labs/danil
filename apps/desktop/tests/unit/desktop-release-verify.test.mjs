@@ -139,8 +139,10 @@ test("companion danil and kn binaries are skipped on Wave 1 locks and verified b
 
     const danilBytes = Buffer.from("danil-thin-cli");
     const knBytes = Buffer.from("kn-thin-cli");
+    const authBytes = Buffer.from("danil-auth-sidecar");
     const danilHash = createHash("sha256").update(danilBytes).digest("hex");
     const knHash = createHash("sha256").update(knBytes).digest("hex");
+    const authHash = createHash("sha256").update(authBytes).digest("hex");
     const wave2Lock = {
       platforms: {
         "x86_64-pc-windows-msvc": {
@@ -148,18 +150,21 @@ test("companion danil and kn binaries are skipped on Wave 1 locks and verified b
           sha256: "a".repeat(64),
           cli: { url: "https://example.invalid/danil.exe", sha256: danilHash, size: danilBytes.length },
           kn: { url: "https://example.invalid/kn.exe", sha256: knHash, size: knBytes.length },
+          auth: { url: "https://example.invalid/danil-auth.exe", sha256: authHash, size: authBytes.length },
         },
         "x86_64-unknown-linux-gnu": {
           url: "https://example.invalid/e",
           sha256: "a".repeat(64),
           cli: { url: "https://example.invalid/danil", sha256: danilHash, size: danilBytes.length },
           kn: { url: "https://example.invalid/kn", sha256: knHash, size: knBytes.length },
+          auth: { url: "https://example.invalid/danil-auth", sha256: authHash, size: authBytes.length },
         },
         "aarch64-apple-darwin": {
           url: "https://example.invalid/e",
           sha256: "a".repeat(64),
           cli: { url: "https://example.invalid/danil", sha256: danilHash, size: danilBytes.length },
           kn: { url: "https://example.invalid/kn", sha256: knHash, size: knBytes.length },
+          auth: { url: "https://example.invalid/danil-auth", sha256: authHash, size: authBytes.length },
         },
       },
     };
@@ -167,9 +172,10 @@ test("companion danil and kn binaries are skipped on Wave 1 locks and verified b
     const winBase = join(dir, "win");
     mkdirSync(winBase, { recursive: true });
     const winCompanions = resolveCompanions(winPlan, winBase, dir, { lock: wave2Lock });
-    assert.match(checkCompanions(winCompanions).join(), /no trae danil\.exe.*no trae kn\.exe/);
+    assert.match(checkCompanions(winCompanions).join(), /no trae danil\.exe.*no trae kn\.exe.*no trae danil-auth\.exe/);
     writeFileSync(join(winBase, "danil.exe"), danilBytes);
     writeFileSync(join(winBase, "kn.exe"), "wrong");
+    writeFileSync(join(winBase, "danil-auth.exe"), authBytes);
     assert.match(checkCompanions(winCompanions).join(), /kn\.exe \(sha256 \w+\) no es el binario kn fijado/);
     writeFileSync(join(winBase, "kn.exe"), knBytes);
     assert.deepEqual(checkCompanions(winCompanions), []);
@@ -181,6 +187,7 @@ test("companion danil and kn binaries are skipped on Wave 1 locks and verified b
     mkdirSync(join(linuxBase, "squashfs-root/usr/bin"), { recursive: true });
     writeFileSync(join(linuxBins, "danil-x86_64-unknown-linux-gnu"), danilBytes);
     writeFileSync(join(linuxBins, "kn-x86_64-unknown-linux-gnu"), knBytes);
+    writeFileSync(join(linuxBins, "danil-auth-x86_64-unknown-linux-gnu"), authBytes);
     const linuxCompanions = resolveCompanions(linuxPlan, linuxBase, dir, {
       lock: wave2Lock,
       binariesDir: linuxBins,
@@ -191,18 +198,21 @@ test("companion danil and kn binaries are skipped on Wave 1 locks and verified b
     });
     writeFileSync(join(linuxBase, "squashfs-root/usr/bin/danil"), Buffer.concat([danilBytes, Buffer.from("-rpath")]));
     writeFileSync(join(linuxBase, "squashfs-root/usr/bin/kn"), knBytes);
+    writeFileSync(join(linuxBase, "squashfs-root/usr/bin/danil-auth"), authBytes);
     assert.deepEqual(checkCompanions(linuxCompanions), []);
 
-    // macOS requires presence and own codesign Identifier (danil / kn).
+    // macOS requires presence and own codesign Identifier (danil / kn / danil-auth).
     const macBase = join(dir, "Danil.app");
     mkdirSync(join(macBase, "Contents/MacOS"), { recursive: true });
     const macCompanions = resolveCompanions(macPlan, macBase, dir, { lock: wave2Lock });
     writeFileSync(join(macBase, "Contents/MacOS/danil"), "signed-danil");
     writeFileSync(join(macBase, "Contents/MacOS/kn"), "signed-kn");
+    writeFileSync(join(macBase, "Contents/MacOS/danil-auth"), "signed-auth");
     assert.deepEqual(checkCompanions(macCompanions), []);
     const signed = {
       [join(macBase, "Contents/MacOS/danil")]: "Identifier=danil\n",
       [join(macBase, "Contents/MacOS/kn")]: "Identifier=kn\n",
+      [join(macBase, "Contents/MacOS/danil-auth")]: "Identifier=danil-auth\n",
     };
     assert.deepEqual(checkCompanionIdentifiers(macCompanions, (path) => signed[path]), []);
     signed[join(macBase, "Contents/MacOS/kn")] = "Identifier=seldon-runtime\n";

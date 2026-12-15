@@ -95,7 +95,13 @@ export function SessionAddStep(props: { sessions: Rail; context?: string | null;
         <For each={(g().available ?? []).filter((w) => !g().empty_reason && !g().added?.has(w.id) && matchesName(w.name, props.query))}>{(w) => <Pressable role="menuitem" class={cn(RAIL_MENU_ITEM, "flex min-w-0 items-center gap-2")} aria-label={t("shell.workspaces.add_named", { name: w.name })} data-add-danil={w.id} disabled={busy()} onClick={() => void add(g().context_id, w.id, freeSessionRow(g())?.id === w.id)}><span class="min-w-0 flex-1 truncate">{w.name}</span><span class="shrink-0 text-caption text-neutral-500">{t("shell.workspaces.add_row")}</span></Pressable>}</For>
       </div>}</KeyedList>
     </div>
-    <Pressable role="menuitem" class={RAIL_MENU_ITEM} disabled={busy()} data-connect-other-user={capabilities().nativeWindow ? "" : undefined} onClick={props.onConnect}>
+    <Pressable
+      role="menuitem"
+      class={RAIL_MENU_ITEM}
+      disabled={busy()}
+      data-connect-other-user={capabilities().nativeWindow && (props.sessions.groups()?.length ?? 0) > 0 ? "" : undefined}
+      onClick={props.onConnect}
+    >
       {capabilities().nativeWindow && (props.sessions.groups()?.length ?? 0) > 0 ? t("shell.workspaces.connect_other_user") : t("shell.workspaces.connect_account")}
     </Pressable>
     <Show when={capabilities().nativeWindow && (props.sessions.groups()?.length ?? 0) > 0}>

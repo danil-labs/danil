@@ -28,16 +28,13 @@ export default function SessionAccounts(props: {
   );
   const deskAccounts = createMemo(() => {
     const seen = new Set<string>();
-    const list: { email: string | null; family: string; orgs: string[] }[] = [];
+    const list: { email: string | null; family: string }[] = [];
     for (const g of groups()) {
-      const key = `${g.family}::${g.email ?? ""}`;
+      const normalized = g.email?.trim().toLowerCase();
+      const key = normalized ? `email:${normalized}` : `family:${g.family}`;
       if (!seen.has(key)) {
         seen.add(key);
-        list.push({ email: g.email, family: g.family, orgs: [g.org_name ?? g.org] });
-      } else {
-        const existing = list.find((item) => `${item.family}::${item.email ?? ""}` === key);
-        const orgLabel = g.org_name ?? g.org;
-        if (existing && !existing.orgs.includes(orgLabel)) existing.orgs.push(orgLabel);
+        list.push({ email: g.email, family: g.family });
       }
     }
     return list;

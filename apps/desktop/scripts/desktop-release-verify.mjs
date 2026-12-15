@@ -42,7 +42,7 @@ export function artifactPlan(artifact, host = process.platform) {
   return { platform, targets: TARGETS[platform], resources: layout.resources, engine: engines[0], engines };
 }
 
-/** Rutas relativas de los binarios hermanos delgados (`danil`, `kn`) dentro del paquete abierto. */
+/** Rutas relativas de los binarios hermanos (`danil`, `kn`, `danil-auth`) dentro del paquete abierto. */
 export function companionPaths(plan) {
   const layout = PLATFORM_LAYOUTS[plan.platform];
   return COMPANION_BINARIES.map(({ key, name }) => ({
