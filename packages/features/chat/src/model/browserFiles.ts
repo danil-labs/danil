@@ -41,6 +41,15 @@ type Conversacion = {
 
 const esAbort = (e: unknown) => (e as { name?: unknown } | null)?.name === "AbortError";
 
+// Mantener vivo el `<input>` montado en el DOM hasta que dispare `change` o `cancel`:
+// en iOS/iPadOS Safari un input huérfano fuera del DOM puede recolectarse antes de que
+// Fotos termine de preparar/exportar un video (.mov/HEVC), perdiendo `onchange` en silencio.
+let selectorActivo: HTMLInputElement | null = null;
+function soltarSelector(input: HTMLInputElement) {
+  input.remove();
+  if (selectorActivo === input) selectorActivo = null;
+}
+
 export function adjuntador(c: Conversacion) {
   /** Un archivo grande va solo: su caja al final, su progreso y su «×». No frena a los demás. */
   function subirUnGrande(f: File, subirGrande: SubirGrande) {
@@ -107,12 +116,29 @@ export function adjuntador(c: Conversacion) {
 
   return {
     elegir() {
+      if (selectorActivo) soltarSelector(selectorActivo);
       const input = document.createElement("input");
       input.type = "file";
       input.multiple = true;
+      input.tabIndex = -1;
+      input.setAttribute("aria-hidden", "true");
+      input.style.position = "fixed";
+      input.style.top = "-1px";
+      input.style.left = "-1px";
+      input.style.width = "1px";
+      input.style.height = "1px";
+      input.style.opacity = "0";
+      input.style.pointerEvents = "none";
       // Con `attachment_url_v1` se adjunta cualquier archivo: sin filtro de tipo.
       if (!(c.grandes() && c.subirGrande)) input.accept = attachmentAccept(c.documentos());
-      input.onchange = () => void subir([...(input.files ?? [])]);
+      input.addEventListener("change", () => {
+        const elegidos = [...(input.files ?? [])];
+        soltarSelector(input);
+        void subir(elegidos);
+      }, { once: true });
+      input.addEventListener("cancel", () => soltarSelector(input), { once: true });
+      selectorActivo = input;
+      document.body.appendChild(input);
       input.click();
     },
     /** El `drop` de HTML5 sobre la conversación; devuelve cómo quitarlo. */
