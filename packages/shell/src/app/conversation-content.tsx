@@ -7,6 +7,7 @@ import { moviendoHueco } from "../../../ui/src/lib/sites";
 import { type Superficie } from "../../../ui/src/lib/surfaces.ts";
 import { taskSideLayout, taskSideUsesSplitWidth, type TaskFiles } from "../../../ui/src/lib/taskFiles.ts";
 import { cn } from "../../../ui/src/lib/utils";
+import { originOf } from "../../../ui/src/lib/url";
 import { type PermissionRequest } from "../../../features/chat/src/screens/Chat.tsx";
 import { taskSideWidth } from "../../../features/code/src/screens/TaskFilesRow";
 import { createDockMotion, isCompactDock, TaskSideShell } from "../../../features/code/src/screens/TaskSide";
@@ -45,6 +46,7 @@ export type CeldasDeContenidoDeps = {
   fijarSesion: (proyecto: string, id: string, pinned: boolean) => Promise<void>;
   hablarConEncargado: (enProyecto: string, name: string) => void;
   inventoryInstalled?: Accessor<boolean>;
+  onPluginBadge?: (key: string, count: number) => void;
   llaveDeBorrador: (proyecto: string | undefined) => string;
   materialPedido: Accessor<string | null>;
   modelosParaAgentes: Accessor<{ superficies: Superficie[]; catalogos: CatalogosDeModelos }>;
@@ -151,14 +153,14 @@ export function createCeldasDeContenido(deps: CeldasDeContenidoDeps) {
           </div>
         </Show>
 
-        {/* El Inbox (el plugin de mensajería) ocupa la vista principal en su `<iframe>`. */}
-        <Show when={plugin()?.pluginId} keyed>
-          {(pluginId) => {
+        {/* Pantallas de plugins (nivel 1 iframe con puente), agrupadas por origen para navegar sin recargar. */}
+        <Show when={plugin() ? (originOf(plugin()!.url) || plugin()!.pluginId) : null} keyed>
+          {(_frameKey) => {
             const currentPlugin = () => plugin()!;
             return (
               <div class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col overflow-hidden" data-active-view="plugin">
                 <PluginFrame
-                  pluginId={pluginId}
+                  pluginId={currentPlugin().pluginId}
                   title={currentPlugin().title}
                   url={currentPlugin().url}
                   navigation={currentPlugin().navigation}
@@ -171,6 +173,10 @@ export function createCeldasDeContenido(deps: CeldasDeContenidoDeps) {
                   planKey={bridgeOrgCtx().planKey}
                   planLabel={bridgeOrgCtx().planLabel}
                   capabilities={bridgeOrgCtx().capabilities}
+                  onBadge={(count) => {
+                    const key = currentPlugin().railEntryKey ?? currentPlugin().extensionId ?? currentPlugin().pluginId;
+                    deps.onPluginBadge?.(key, count);
+                  }}
                   onModuleChanged={(module, agentId) =>
                     activeView.updatePluginNavigation({ module, agentId, hideAgentList: true })}
                 />

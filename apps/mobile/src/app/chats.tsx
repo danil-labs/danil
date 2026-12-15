@@ -1,7 +1,8 @@
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Linking, Platform, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { parsePluginEntryTarget } from "../../../../packages/platform-client/src/extensions.ts";
 import {
   executePluginProxyHttp,
   subscribeMessagingEvents,
@@ -15,6 +16,7 @@ import { t } from "../lib/i18n";
 import {
   FRAME_SANDBOX,
   FRAME_TIMEOUT_MS,
+  MESSAGING_ORIGINS,
   contextMessage,
   frameState,
   hostContextChanged,
@@ -26,6 +28,7 @@ import {
   readFrameMessage,
   type HostContext,
 } from "../lib/messagingFrame";
+import { usePluginRail } from "../lib/pluginRail";
 import { useWorkspaces } from "../lib/workspaces";
 import { NavBar, pageColor, Tap } from "../ui/list";
 import { useTheme } from "../ui/theme";
@@ -61,6 +64,7 @@ function useOnline(): boolean {
  * el workspace, el tema y que es un teléfono sin recargarse cuando cambian.
  */
 export default function MessagingScreen() {
+  const params = useLocalSearchParams<{ entry?: string; title?: string }>();
   const theme = useTheme();
   const back = useHomeLabel();
   const insets = useSafeAreaInsets();
@@ -72,6 +76,25 @@ export default function MessagingScreen() {
   const orgId = orgState?.active ?? null;
   const activeOrg = orgState && orgId ? orgState.items.find((item) => item.id === orgId) ?? null : null;
   const workspaceId = current?.id ?? null;
+  const pluginRail = usePluginRail(orgId, workspaceId);
+
+  const requestedEntry = typeof params.entry === "string" ? params.entry.trim() : "";
+  const screenTitle = typeof params.title === "string" && params.title.trim() ? params.title.trim() : t("drawer.inbox");
+  const effectiveFrameUrl = useMemo(() => {
+    if (!requestedEntry) return FRAME_URL;
+    const allowedFromManifest = pluginRail.items.some((item) => item.entry === requestedEntry);
+    const parsedOrigin = originOf(requestedEntry);
+    if (allowedFromManifest || (parsedOrigin && MESSAGING_ORIGINS.has(parsedOrigin))) {
+      return requestedEntry;
+    }
+    return FRAME_URL;
+  }, [requestedEntry, pluginRail.items]);
+  const effectiveFrameOrigin = useMemo(() => originOf(effectiveFrameUrl) ?? FRAME_ORIGIN, [effectiveFrameUrl]);
+  const entryTarget = useMemo(() => parsePluginEntryTarget(effectiveFrameUrl), [effectiveFrameUrl]);
+  const effectiveOriginRef = useRef(effectiveFrameOrigin);
+  effectiveOriginRef.current = effectiveFrameOrigin;
+  const entryTargetRef = useRef(entryTarget);
+  entryTargetRef.current = entryTarget;
 
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [viewport, setViewport] = useState<{ width: number; height: number } | null>(null);
@@ -112,7 +135,19 @@ export default function MessagingScreen() {
 
   const post = (payload: unknown) => {
     const target = iframeRef.current?.contentWindow;
-    if (target && FRAME_ORIGIN) target.postMessage(payload, FRAME_ORIGIN);
+    const origin = effectiveOriginRef.current;
+    if (target && origin) target.postMessage(payload, origin);
+  };
+
+  const postNavigation = () => {
+    const target = entryTargetRef.current;
+    if (!target.module && !target.agentId && !target.hideAgentList) return;
+    post({
+      type: "danil:navigate",
+      module: target.module ?? null,
+      agentId: target.agentId ?? null,
+      hideAgentList: Boolean(target.hideAgentList),
+    });
   };
 
   const state = frameState({ orgId, workspaceId, workspacesLoading: loading, online, loaded, timedOut });
@@ -121,13 +156,14 @@ export default function MessagingScreen() {
   useEffect(() => {
     if (Platform.OS !== "web" || typeof window === "undefined") return;
     const onMessage = (event: MessageEvent) => {
-      const msg = readFrameMessage(event, { origin: FRAME_ORIGIN, window: iframeRef.current?.contentWindow ?? null });
+      const msg = readFrameMessage(event, { origin: effectiveOriginRef.current, window: iframeRef.current?.contentWindow ?? null });
       switch (msg.kind) {
         case "ready":
           setReady(true);
           setLoaded(true);
           post(contextMessage(contextRef.current));
           post(hostContextChanged(contextRef.current));
+          postNavigation();
           return;
         case "initialize":
           setReady(true);
@@ -135,6 +171,7 @@ export default function MessagingScreen() {
           if (msg.id !== undefined) post(initializeResult(msg.id, contextRef.current));
           post(contextMessage(contextRef.current));
           post(hostContextChanged(contextRef.current));
+          postNavigation();
           return;
         case "http": {
           const signal = requestsRef.current.signal;
@@ -173,22 +210,24 @@ export default function MessagingScreen() {
     };
   }, [orgId, workspaceId]);
 
-  // Cualquier cambio de contexto llega al `<iframe>` ya abierto, sin recargarlo.
+  // Cualquier cambio de contexto o destino llega al `<iframe>` ya abierto, sin recargarlo.
   useEffect(() => {
     if (!ready) return;
     post(contextMessage(context));
     post(hostContextChanged(context));
-  }, [ready, context]);
+    postNavigation();
+  }, [ready, context, entryTarget]);
 
-  // Eventos en vivo de la mensajería del workspace, solo con el `<iframe>` listo.
+  // Eventos en vivo de la mensajería del workspace, solo con el `<iframe>` listo y origen de mensajería.
   useEffect(() => {
     if (Platform.OS !== "web" || !ready || !online) return;
+    if (!effectiveFrameOrigin || !MESSAGING_ORIGINS.has(effectiveFrameOrigin)) return;
     return subscribeMessagingEvents({
       workspaceId,
       origin: EDGE_ORIGIN,
       onEvent: (event: PluginSseEvent) => post({ type: "danil/event", event: unwrapPluginSseEvent(event) }),
     });
-  }, [ready, online, workspaceId, orgId]);
+  }, [ready, online, workspaceId, orgId, effectiveFrameOrigin]);
 
   // Un `<iframe>` nuevo (al entrar, al reintentar o al volver la red) empieza sin listo.
   useEffect(() => {
@@ -213,11 +252,11 @@ export default function MessagingScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: pageColor(theme) }]}>
-      <NavBar back={back} title={t("drawer.inbox")} />
+      <NavBar back={back} title={screenTitle} />
       {Platform.OS !== "web" ? (
         <View style={[styles.center, { paddingBottom: insets.bottom + 24 }]}>
           <Text style={muted}>{t("chats.native")}</Text>
-          {action(t("chats.open"), () => void Linking.openURL(FRAME_URL), "chats-open-browser")}
+          {action(t("chats.open"), () => void Linking.openURL(effectiveFrameUrl), "chats-open-browser")}
         </View>
       ) : state === "choose_workspace" ? (
         <View style={[styles.center, { paddingBottom: insets.bottom + 24 }]}>
@@ -238,10 +277,10 @@ export default function MessagingScreen() {
           }}
         >
           <iframe
-            key={attempt}
+            key={`${attempt}:${effectiveFrameOrigin ?? ""}`}
             ref={iframeRef}
-            src={FRAME_URL}
-            title={t("drawer.inbox")}
+            src={effectiveFrameUrl}
+            title={screenTitle}
             sandbox={FRAME_SANDBOX}
             referrerPolicy="no-referrer"
             allow="clipboard-write; microphone"

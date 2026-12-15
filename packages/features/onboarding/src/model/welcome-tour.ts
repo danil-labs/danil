@@ -23,7 +23,7 @@ export type WelcomeStep = (typeof WELCOME_STEPS)[number];
 /** Dónde apunta cada paso: atributos de la UI vigente, no maquetas. */
 export const STEP_TARGETS: Record<WelcomeStep, string> = {
   projects: "[data-sidebar-projects]",
-  inbox: "[data-sidebar-inbox]",
+  inbox: "[data-plugin-rail-id='inbox']",
   agents: "[data-sidebar-bots]",
   channels: "[data-mcp-trigger]",
   credits: "[data-sidebar-usage-bar]",

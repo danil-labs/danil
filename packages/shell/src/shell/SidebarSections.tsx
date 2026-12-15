@@ -1,9 +1,7 @@
-import Inbox from "lucide-solid/icons/inbox";
-import Megaphone from "lucide-solid/icons/megaphone";
-import Package from "lucide-solid/icons/package";
 import Plus from "lucide-solid/icons/plus";
 import Search from "lucide-solid/icons/search";
 import { lazy, Match, Show, Suspense, Switch, type Accessor, type JSX, type Setter } from "solid-js";
+import type { PluginRailItem } from "../../../platform-client/src/extensions.ts";
 import { KeyedList } from "../../../ui/src/KeyedList";
 import { t } from "../../../ui/src/lib/i18n";
 import { sharedLazy } from "../../../ui/src/lib/sharedLazy";
@@ -14,6 +12,7 @@ import { Pressable } from "../../../ui/src/Pressable";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "../../../ui/src/sidebar";
 import { AgentCollapsedStrip } from "./AgentCollapsedStrip";
 import type { AgentDockProps } from "./AgentDock";
+import { PluginRailSection } from "./PluginRailSection";
 import { ProjectsSection, type WorkspaceProjectItem } from "./ProjectsSection";
 import {
   CORE_RAIL_SECTION_IDS,
@@ -40,17 +39,14 @@ export const RAIL_PRIMARY_BUTTON_CLASS =
 
 /**
  * Expanded left-rail sections in their user-configured order:
- * Inbox, Danil Agents, Proyectos, Tareas, and registered feature/plugin buttons or sections.
+ * Plugins (from resolved org manifests), Danil Bots, Proyectos, Tareas, and registered sections.
  */
 export function SidebarSections(props: {
   sections: ResolvedRailSection[];
-  inboxActive: boolean;
-  inboxUnread: number;
-  onShowInbox: () => void;
-  inventoryActive: boolean;
-  onShowInventory: () => void;
-  campaignsActive: boolean;
-  onShowCampaigns: () => void;
+  pluginRailItems: readonly PluginRailItem[];
+  isPluginRailActive: (item: PluginRailItem) => boolean;
+  pluginRailBadge: (item: PluginRailItem) => number;
+  onOpenPluginRailItem: (item: PluginRailItem) => void;
   botsProps: AgentDockProps;
   workspaceId?: string | null;
   agentSearchOpen: Accessor<boolean>;
@@ -92,72 +88,17 @@ export function SidebarSections(props: {
       <KeyedList each={props.sections} by={(section) => section.id}>
         {(section) => (
           <Switch>
-            <Match when={section().id === CORE_RAIL_SECTION_IDS.INBOX}>
-              <div class="shrink-0 px-2" data-rail-section={section().id}>
-                <SidebarMenu>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      data-sidebar-inbox=""
-                      isActive={props.inboxActive}
-                      selectionMark={false}
-                      class={RAIL_PRIMARY_BUTTON_CLASS}
-                      aria-current={props.inboxActive ? "page" : undefined}
-                      onClick={() => props.onShowInbox()}
-                    >
-                      <Inbox size={16} aria-hidden="true" />
-                      <span>{t("shell.sidebar.inbox")}</span>
-                      <Show when={props.inboxUnread > 0}>
-                        <span
-                          data-inbox-unread=""
-                          class="ui-sidebar-menu-badge inline-flex min-w-[18px] items-center justify-center rounded-full bg-neutral-200 px-1.5 text-2xs font-semibold text-neutral-950 tabular-nums"
-                        >
-                          {props.inboxUnread}
-                        </span>
-                      </Show>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                </SidebarMenu>
-              </div>
-            </Match>
-
-            <Match when={section().id === CORE_RAIL_SECTION_IDS.INVENTORY}>
-              <div class="shrink-0 px-2" data-rail-section={section().id}>
-                <SidebarMenu>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      data-sidebar-inventory=""
-                      isActive={props.inventoryActive}
-                      selectionMark={false}
-                      class={RAIL_PRIMARY_BUTTON_CLASS}
-                      aria-current={props.inventoryActive ? "page" : undefined}
-                      onClick={() => props.onShowInventory()}
-                    >
-                      <Package size={16} aria-hidden="true" />
-                      <span>{t("shell.sidebar.inventory")}</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                </SidebarMenu>
-              </div>
-            </Match>
-
-            <Match when={section().id === CORE_RAIL_SECTION_IDS.CAMPAIGNS}>
-              <div class="shrink-0 px-2" data-rail-section={section().id}>
-                <SidebarMenu>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      data-sidebar-campaigns=""
-                      isActive={props.campaignsActive}
-                      selectionMark={false}
-                      class={RAIL_PRIMARY_BUTTON_CLASS}
-                      aria-current={props.campaignsActive ? "page" : undefined}
-                      onClick={() => props.onShowCampaigns()}
-                    >
-                      <Megaphone size={16} aria-hidden="true" />
-                      <span>{t("shell.sidebar.campaigns")}</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                </SidebarMenu>
-              </div>
+            <Match when={section().id === CORE_RAIL_SECTION_IDS.PLUGINS}>
+              <PluginRailSection
+                id={section().id}
+                title={section().descriptor.label()}
+                collapsed={section().collapsed}
+                onToggle={() => toggleRailSectionCollapsed(section().id)}
+                items={props.pluginRailItems}
+                isItemActive={props.isPluginRailActive}
+                badgeCount={props.pluginRailBadge}
+                onOpenItem={props.onOpenPluginRailItem}
+              />
             </Match>
 
             <Match when={section().id === CORE_RAIL_SECTION_IDS.AGENTS}>

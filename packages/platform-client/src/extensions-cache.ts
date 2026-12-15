@@ -51,6 +51,33 @@ export type ExtensionsCatalogResponse = {
   items: ExtensionCatalogItem[];
 };
 
+export type ResolvedExtensionRailBadge = {
+  source: "bridge" | "messaging_unread";
+};
+
+export type ResolvedExtensionRailEntry = {
+  id: string;
+  label: ExtensionLocalizedText;
+  icon: string;
+  screen: string;
+  entry: string;
+  auth_mode: "bridge" | "valet";
+  badge?: ResolvedExtensionRailBadge;
+};
+
+export type PluginRailItem = {
+  key: string;
+  extensionId: string;
+  extensionSlug: string;
+  id: string;
+  label: ExtensionLocalizedText;
+  icon: string;
+  screen: string;
+  entry: string;
+  authMode: "bridge" | "valet";
+  badge?: ResolvedExtensionRailBadge;
+};
+
 export type ResolvedExtensionEntry = {
   extension: string;
   slug: string;
@@ -59,7 +86,11 @@ export type ResolvedExtensionEntry = {
   removable?: boolean;
   status: ExtensionInstallationStatus;
   installation_id?: string | null;
-  ui?: { screens?: string[]; chat?: string[] };
+  ui?: {
+    screens?: string[];
+    chat?: string[];
+    rail?: ResolvedExtensionRailEntry[];
+  };
 };
 
 export type ResolvedExtensionsDocument = {
@@ -133,6 +164,14 @@ export type ResolvedExtensionCacheEntry = {
   cached_at: number;
   expires_at: number;
   installed_ids: string[];
+  rail_items?: PluginRailItem[];
+};
+
+export type ResolvedOrgExtensionsResult = {
+  installedIds: string[];
+  railItems: PluginRailItem[];
+  source: "live" | "cache" | "degraded";
+  organization_id: string | null;
 };
 
 export type ExtensionInstallationCheckResult = {
@@ -175,6 +214,114 @@ export function isFirstPartyExtensionId(extensionId: string): boolean {
   return extensionId.startsWith("ai.danil.");
 }
 
+const RAIL_ID_RE = /^[a-z][a-z0-9_-]{0,63}$/;
+const RAIL_ICON_RE = /^[a-z][a-z0-9-]{0,63}$/;
+
+function isSafeHttpsUrl(raw: unknown): raw is string {
+  if (typeof raw !== "string") return false;
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:" && !parsed.username && !parsed.password;
+  } catch {
+    return false;
+  }
+}
+
+function sanitizeLocalizedText(raw: unknown): ExtensionLocalizedText | null {
+  if (!isObject(raw)) return null;
+  if (typeof raw.es !== "string" || !raw.es.trim()) return null;
+  const es = raw.es.trim().slice(0, 240);
+  const en = typeof raw.en === "string" && raw.en.trim() ? raw.en.trim().slice(0, 240) : undefined;
+  return en ? { es, en } : { es };
+}
+
+function sanitizeBadge(raw: unknown): ResolvedExtensionRailBadge | undefined {
+  if (!isObject(raw)) return undefined;
+  if (raw.source === "bridge" || raw.source === "messaging_unread") {
+    return { source: raw.source };
+  }
+  return undefined;
+}
+
+function sanitizeCachedRailItem(raw: unknown): PluginRailItem | null {
+  if (!isObject(raw)) return null;
+  const extensionId = typeof raw.extensionId === "string" ? raw.extensionId.trim() : "";
+  const extensionSlug = typeof raw.extensionSlug === "string" ? raw.extensionSlug.trim() : "";
+  const id = typeof raw.id === "string" ? raw.id.trim() : "";
+  const icon = typeof raw.icon === "string" ? raw.icon.trim() : "";
+  const screen = typeof raw.screen === "string" ? raw.screen.trim() : "";
+  const label = sanitizeLocalizedText(raw.label);
+  const authMode = raw.authMode === "valet" ? "valet" : raw.authMode === "bridge" ? "bridge" : null;
+  if (!extensionId || !extensionSlug || !RAIL_ID_RE.test(id) || !RAIL_ICON_RE.test(icon) || !RAIL_ID_RE.test(screen)) {
+    return null;
+  }
+  if (!label || !authMode || !isSafeHttpsUrl(raw.entry)) return null;
+  const badge = sanitizeBadge(raw.badge);
+  return {
+    key: `${extensionId}:${id}`,
+    extensionId,
+    extensionSlug,
+    id,
+    label,
+    icon,
+    screen,
+    entry: raw.entry,
+    authMode,
+    ...(badge ? { badge } : {}),
+  };
+}
+
+/** Extrae y valida las entradas de riel (`ui.rail[]`) de las extensiones activas del documento resuelto. */
+export function extractResolvedRailItems(
+  doc: Pick<ResolvedExtensionsDocument, "extensions"> | null | undefined,
+): PluginRailItem[] {
+  if (!doc || !Array.isArray(doc.extensions)) return [];
+  const items: PluginRailItem[] = [];
+  const seen = new Set<string>();
+  for (const ext of doc.extensions) {
+    if (!ext || ext.status !== "active" || typeof ext.extension !== "string" || !ext.extension.trim()) continue;
+    const extensionId = ext.extension.trim();
+    const extensionSlug = typeof ext.slug === "string" && ext.slug.trim() ? ext.slug.trim() : extensionId;
+    const rail = ext.ui?.rail;
+    if (!Array.isArray(rail)) continue;
+    for (const raw of rail) {
+      if (!isObject(raw)) continue;
+      const id = typeof raw.id === "string" ? raw.id.trim() : "";
+      const icon = typeof raw.icon === "string" ? raw.icon.trim() : "";
+      const screen = typeof raw.screen === "string" ? raw.screen.trim() : "";
+      const label = sanitizeLocalizedText(raw.label);
+      const authMode = raw.auth_mode === "valet" ? "valet" : raw.auth_mode === "bridge" ? "bridge" : null;
+      if (!RAIL_ID_RE.test(id) || !RAIL_ICON_RE.test(icon) || !RAIL_ID_RE.test(screen) || !label || !authMode) {
+        continue;
+      }
+      if (!isSafeHttpsUrl(raw.entry)) continue;
+      const key = `${extensionId}:${id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const badge = sanitizeBadge(raw.badge);
+      items.push({
+        key,
+        extensionId,
+        extensionSlug,
+        id,
+        label,
+        icon,
+        screen,
+        entry: raw.entry,
+        authMode,
+        ...(badge ? { badge } : {}),
+      });
+    }
+  }
+  return items;
+}
+
+export function resolveLocalizedRailLabel(label: ExtensionLocalizedText, locale: string): string {
+  const lower = locale.toLowerCase();
+  if (lower.startsWith("en") && label.en?.trim()) return label.en.trim();
+  return label.es;
+}
+
 export function isExtensionInstalledInResolved(
   doc: Pick<ResolvedExtensionsDocument, "extensions"> | null | undefined,
   extensionId: string,
@@ -213,7 +360,16 @@ export function readCachedResolvedExtensions(
       return null;
     }
     const installed_ids = parsed.installed_ids.filter((id): id is string => typeof id === "string" && id.length > 0);
-    return { organization_id: orgId, cached_at: parsed.cached_at, expires_at: parsed.expires_at, installed_ids };
+    const rail_items = Array.isArray(parsed.rail_items)
+      ? parsed.rail_items.map(sanitizeCachedRailItem).filter((item): item is PluginRailItem => item !== null)
+      : undefined;
+    return {
+      organization_id: orgId,
+      cached_at: parsed.cached_at,
+      expires_at: parsed.expires_at,
+      installed_ids,
+      ...(rail_items !== undefined ? { rail_items } : {}),
+    };
   } catch {
     return null;
   }
@@ -222,7 +378,12 @@ export function readCachedResolvedExtensions(
 export function writeCachedResolvedExtensions(
   orgId: string,
   installedIds: readonly string[],
-  options?: { now?: () => number; expiresAtMs?: number; storage?: Storage | null },
+  options?: {
+    now?: () => number;
+    expiresAtMs?: number;
+    storage?: Storage | null;
+    railItems?: readonly PluginRailItem[];
+  },
 ): void {
   if (!orgId) return;
   const storage = resolveStorage(options);
@@ -239,6 +400,7 @@ export function writeCachedResolvedExtensions(
     cached_at: nowMs,
     expires_at: expiresAt,
     installed_ids: uniqueIds,
+    ...(options?.railItems ? { rail_items: [...options.railItems] } : {}),
   };
   try {
     storage.setItem(cacheKey(orgId), JSON.stringify(entry));

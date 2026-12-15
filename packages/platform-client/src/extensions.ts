@@ -6,6 +6,7 @@ import { currentEdgeOrigin, edgeFetch, platformFetch, type EdgeMethod } from "./
 import { csrfRequest } from "./csrf-cache.ts";
 import {
   clearCachedResolvedExtensions,
+  extractResolvedRailItems,
   EXTENSIONS_CHANGED_EVENT,
   ExtensionsApiError,
   isExtensionInstalledInResolved,
@@ -22,11 +23,13 @@ import {
   type InstallExtensionPayload,
   type RegisterPrivateExtensionPayload,
   type ResolvedExtensionsResponse,
+  type ResolvedOrgExtensionsResult,
 } from "./extensions-cache.ts";
 import { newIdempotencyKey } from "./idempotency.ts";
 import { sharedReads } from "./shared-read.ts";
 
 export * from "./extensions-cache.ts";
+export * from "./plugin-rail.ts";
 
 const REQUEST_TIMEOUT_MS = 15_000;
 const RESOLVED_FRESH_MS = 60_000;
@@ -250,11 +253,13 @@ export async function getResolvedExtensions(
     const activeIds = data.document.extensions
       .filter((entry) => entry.status === "active" && typeof entry.extension === "string")
       .map((entry) => entry.extension);
+    const railItems = extractResolvedRailItems(data.document);
     const expiresAtMs = typeof data.document.expires_at === "number" ? data.document.expires_at * 1000 : undefined;
     writeCachedResolvedExtensions(docOrg, activeIds, {
       now: deps.now,
       expiresAtMs,
       storage: deps && "storage" in deps ? deps.storage : undefined,
+      railItems,
     });
   }
   return data;
@@ -334,6 +339,60 @@ export async function registerPrivateExtension(
   }>("POST", "/v1/extensions/private", payload, options, deps);
   notifyExtensionsChanged(result.installation?.organization_id || options.orgId, deps);
   return result;
+}
+
+export async function resolveOrgExtensions(
+  params: {
+    orgId?: string | null;
+    context?: string | null;
+    workspaceId?: string | null;
+    signal?: AbortSignal;
+    force?: boolean;
+  },
+  deps: ExtensionsTransportDeps = {},
+): Promise<ResolvedOrgExtensionsResult> {
+  const key = params.context || params.orgId || "";
+  sharedResolveContexts.set(key, {
+    options: { context: params.context, workspaceId: params.workspaceId, orgId: params.orgId },
+    deps,
+  });
+
+  try {
+    const resolved = await resolvedReads.read(key, {
+      fresh: Boolean(params.force),
+      signal: params.signal,
+    });
+    const docOrg = resolved.document.organization_id || params.orgId || null;
+    if (params.orgId && docOrg && docOrg !== params.orgId) {
+      throw new ExtensionsApiError(502, "organization_mismatch");
+    }
+    const installedIds = resolved.document.extensions
+      .filter((entry) => entry.status === "active" && typeof entry.extension === "string")
+      .map((entry) => entry.extension);
+    return {
+      installedIds,
+      railItems: extractResolvedRailItems(resolved.document),
+      source: "live",
+      organization_id: docOrg,
+    };
+  } catch (error) {
+    if (params.signal?.aborted) throw error;
+    const cached = readCachedResolvedExtensions(params.orgId, deps);
+    if (cached) {
+      return {
+        installedIds: cached.installed_ids,
+        railItems: cached.rail_items ?? [],
+        source: "cache",
+        organization_id: cached.organization_id,
+      };
+    }
+    return {
+      installedIds: [],
+      railItems: [],
+      source: "degraded",
+      organization_id: params.orgId ?? null,
+    };
+  }
 }
 
 export async function resolveExtensionInstallation(

@@ -1,4 +1,4 @@
-import { t } from "../../../ui/src/lib/i18n";
+import { manifiesto, t } from "../../../ui/src/lib/i18n";
 import { type Agent, type Project } from "../../../ui/src/lib/model.ts";
 import { type ActiveViewStore } from "../../../ui/src/lib/activeView.ts";
 import { type CatalogosDeModelos } from "../../../ui/src/lib/models.ts";
@@ -32,9 +32,19 @@ import { createFreeRouterConsent } from "./chatSlots";
 import { ConexionesMenu, ControlesDeVentana, GlobalSearch, MachinesLicense, Onboarding, onceTrue, ViewerDrawer } from "./lazy-screens";
 import { WebPlanGates } from "./web-plan-gates";
 import { Show, Suspense, createEffect, type Accessor, type JSX, type Setter } from "solid-js";
+import type { PluginRailItem } from "../../../platform-client/src/extensions.ts";
 import type { CreateWorkspaceProjectInput, WorkspaceProject } from "../../../platform-client/src/workspace-projects";
-import { INBOX_PLUGIN_ID, campaignsPlugin, channelsPlugin, connectorsPlugin, inboxAgentPlugin, inboxPlugin, inventoryPlugin } from "../shell/inbox-plugin";
-import { resolveHiddenRailSections } from "../shell/extensions-gate";
+import {
+  INBOX_PLUGIN_ID,
+  channelsPlugin,
+  connectorsPlugin,
+  inboxAgentPlugin,
+  isPluginRailItemActive,
+  pluginTargetFromRailItem,
+  resolvePluginRailBadge,
+} from "../shell/inbox-plugin";
+import type { ResolvedExtensionsState } from "../shell/extensions-gate";
+import { CORE_RAIL_SECTION_IDS } from "../shell/rail-layout";
 import type { ChannelsPlanState } from "../shell/business-channels";
 import { organizationDisplayLabel, resolveActiveOrganizationInfo } from "../shell/organization-label";
 
@@ -108,8 +118,10 @@ export type ColumnasDePrincipalDeps = {
   onCloseEditWorkspaceProject: () => void;
   /** Plan de la organización activa para etiquetas de cabecera; no bloquea entradas ni acciones. */
   channelsPlan: ChannelsPlanState;
-  /** Si `ai.danil.inventory` está instalado en la organización activa (I6). */
-  inventoryInstalled?: Accessor<boolean>;
+  /** Extensiones resueltas (`installedIds` y `ui.rail[]`) de la organización activa. */
+  resolvedExtensions?: Accessor<ResolvedExtensionsState>;
+  /** Contadores emitidos por `PluginFrame` (`ui/badge`) indexados por clave de entrada. */
+  pluginBridgeBadges?: Accessor<Record<string, number>>;
 };
 
 export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
@@ -133,15 +145,20 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
     const label = organizationDisplayLabel(info);
     return label || null;
   };
-  const isInventoryInstalled = () => deps.inventoryInstalled?.() ?? true;
+  const pluginRailItems = () => deps.resolvedExtensions?.().railItems ?? [];
+  const isPluginRailActive = (item: PluginRailItem) => isPluginRailItemActive(activeView.view(), item);
+  const pluginRailBadge = (item: PluginRailItem) =>
+    resolvePluginRailBadge(item, attention.of(workspaceActivo()).length, deps.pluginBridgeBadges?.());
+  const openPluginRailItem = (item: PluginRailItem) =>
+    activeView.openPlugin(pluginTargetFromRailItem(item, manifiesto().codigo));
   createEffect(() => {
-    if (
-      !isInventoryInstalled() &&
-      activeView.activePluginId() === INBOX_PLUGIN_ID &&
-      activeView.activePluginNavigation()?.module === "inventory"
-    ) {
-      activeView.openPlugin(inboxPlugin());
-    }
+    const ext = deps.resolvedExtensions?.();
+    const current = activeView.view();
+    if (!ext?.ready || current.kind !== "plugin" || !current.extensionId) return;
+    if (ext.installedIds.includes(current.extensionId)) return;
+    const fallback = ext.railItems[0];
+    if (fallback) activeView.openPlugin(pluginTargetFromRailItem(fallback, manifiesto().codigo));
+    else activeView.openDraft(project());
   });
   const ColumnasDePrincipal = () => (
       <Show
@@ -312,31 +329,11 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
                 setInicioDeCarpeta(mode);
                 setAnadiendoCarpeta(true);
               }}
-              inboxActive={
-                activeView.activePluginId() === INBOX_PLUGIN_ID &&
-                activeView.activePluginNavigation()?.module !== "inventory" &&
-                activeView.activePluginNavigation()?.module !== "campaigns" &&
-                activeView.activePluginNavigation()?.module !== "templates" &&
-                activeView.activePluginNavigation()?.module !== "agents" &&
-                activeView.activePluginNavigation()?.module !== "channels" &&
-                activeView.activePluginNavigation()?.module !== "connectors"
-              }
-              inboxUnread={attention.of(workspaceActivo()).length}
-              hiddenSections={resolveHiddenRailSections({ channelsAllowed: true, inventoryInstalled: isInventoryInstalled() })}
-              onShowInbox={() => activeView.openPlugin(inboxPlugin())}
-              inventoryActive={
-                activeView.activePluginId() === INBOX_PLUGIN_ID &&
-                activeView.activePluginNavigation()?.module === "inventory"
-              }
-              onShowInventory={() => {
-                if (isInventoryInstalled()) activeView.openPlugin(inventoryPlugin());
-              }}
-              campaignsActive={
-                activeView.activePluginId() === INBOX_PLUGIN_ID &&
-                (activeView.activePluginNavigation()?.module === "campaigns" ||
-                  activeView.activePluginNavigation()?.module === "templates")
-              }
-              onShowCampaigns={() => activeView.openPlugin(campaignsPlugin())}
+              hiddenSections={pluginRailItems().length === 0 ? [CORE_RAIL_SECTION_IDS.PLUGINS] : undefined}
+              pluginRailItems={pluginRailItems()}
+              isPluginRailActive={isPluginRailActive}
+              pluginRailBadge={pluginRailBadge}
+              onOpenPluginRailItem={openPluginRailItem}
               selectedInboxAgentId={
                 activeView.activePluginId() === INBOX_PLUGIN_ID &&
                 activeView.activePluginNavigation()?.module === "agents"

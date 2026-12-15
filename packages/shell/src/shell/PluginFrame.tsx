@@ -206,7 +206,7 @@ export default function PluginFrame(props: {
     on([ready, () => props.contextId, () => props.workspaceId, () => props.orgId], ([isReady]) => {
       if (!isReady) return;
       sendContext();
-      if (props.pluginId !== "messaging") return;
+      if (targetOrigin() !== "https://messaging.danil.ai") return;
       const stopSse = subscribeMessagingEvents({
         context: props.contextId,
         workspaceId: props.workspaceId,

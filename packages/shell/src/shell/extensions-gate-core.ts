@@ -1,23 +1,17 @@
 /**
- * Núcleo puro y reactivo de la compuerta de Inventario en el riel (I6).
- * Separado de `session-groups`/`business-channels` para pruebas directas en Node.
+ * Núcleo puro y reactivo de resolución de extensiones de la organización activa.
+ * Alimenta el riel izquierdo (`ui.rail[]`) y la compuerta de plugins sin lógica fija.
  */
 import { createEffect, createMemo, createSignal, onCleanup, onMount, type Accessor } from "solid-js";
 import {
   EXTENSIONS_CHANGED_EVENT,
-  INVENTORY_EXTENSION_ID,
-  peekExtensionInstallation,
-  resolveExtensionInstallation,
+  readCachedResolvedExtensions,
+  resolveOrgExtensions,
   type ExtensionsTransportDeps,
+  type PluginRailItem,
 } from "../../../platform-client/src/extensions.ts";
-import { CORE_RAIL_SECTION_IDS } from "./rail-layout-model.ts";
 
-export const DEFAULT_BUSINESS_RAIL_SECTIONS: readonly string[] = [
-  CORE_RAIL_SECTION_IDS.INVENTORY,
-  CORE_RAIL_SECTION_IDS.CAMPAIGNS,
-];
-
-export type InventoryExtensionScope = {
+export type ExtensionScope = {
   contextId: string | null;
   orgId: string | null;
   workspaceId: string | null;
@@ -28,16 +22,29 @@ export type SessionContextGroupLike = {
   org?: string | null;
 };
 
-const EMPTY_SCOPE: InventoryExtensionScope = { contextId: null, orgId: null, workspaceId: null };
+export type ResolvedExtensionsState = {
+  ready: boolean;
+  orgId: string | null;
+  installedIds: readonly string[];
+  railItems: readonly PluginRailItem[];
+};
+
+const EMPTY_SCOPE: ExtensionScope = { contextId: null, orgId: null, workspaceId: null };
+const EMPTY_STATE: ResolvedExtensionsState = {
+  ready: false,
+  orgId: null,
+  installedIds: [],
+  railItems: [],
+};
 
 /**
  * Resuelve el alcance de extensiones solo cuando el contexto activo está confirmado
  * y coincide con un grupo conocido; nunca cae a `groups[0]` durante el arranque.
  */
-export function resolveInventoryExtensionScope(input: {
+export function resolveExtensionScope(input: {
   context: string | null | undefined;
   groups: readonly SessionContextGroupLike[] | null | undefined;
-}): InventoryExtensionScope {
+}): ExtensionScope {
   const context = typeof input.context === "string" && input.context.trim() ? input.context.trim() : null;
   if (!context) return EMPTY_SCOPE;
   const matched = input.groups?.find((group) => group.context_id === context);
@@ -47,28 +54,14 @@ export function resolveInventoryExtensionScope(input: {
 }
 
 /**
- * Calcula qué secciones del riel se ocultan combinando el filtro de canales
- * y la instalación efectiva de `ai.danil.inventory` (Mensajería queda intacta).
+ * Observa el documento resuelto de extensiones (`installedIds` y `ui.rail[]`) de la org activa.
+ * Se actualiza en vivo ante `danil:extensions-changed` (al instalar o quitar un plugin sin recargar).
  */
-export function resolveHiddenRailSections(options: {
-  channelsAllowed: boolean;
-  inventoryInstalled: boolean;
-  businessSections?: readonly string[];
-}): readonly string[] | undefined {
-  const business = options.businessSections ?? DEFAULT_BUSINESS_RAIL_SECTIONS;
-  if (!options.channelsAllowed) return business;
-  if (!options.inventoryInstalled) return [CORE_RAIL_SECTION_IDS.INVENTORY];
-  return undefined;
-}
-
-/**
- * Observa si `ai.danil.inventory` está instalado para el alcance activo.
- */
-export function watchInventoryExtension(
-  scope: () => InventoryExtensionScope,
+export function watchResolvedExtensions(
+  scope: () => ExtensionScope,
   deps: ExtensionsTransportDeps = {},
-): Accessor<boolean> {
-  const [installed, setInstalled] = createSignal(true);
+): Accessor<ResolvedExtensionsState> {
+  const [state, setState] = createSignal<ResolvedExtensionsState>(EMPTY_STATE);
   const [refreshTick, setRefreshTick] = createSignal(0);
 
   const stableScope = createMemo(scope, undefined, {
@@ -90,19 +83,30 @@ export function watchInventoryExtension(
   createEffect(() => {
     const { contextId, orgId, workspaceId } = stableScope();
     const tick = refreshTick();
-    if (!contextId || !orgId) return;
+    if (!contextId || !orgId) {
+      setState(EMPTY_STATE);
+      return;
+    }
 
     const force = tick > 0;
     if (!force) {
-      const cached = peekExtensionInstallation(orgId, INVENTORY_EXTENSION_ID, deps);
-      if (cached !== null) setInstalled(cached);
+      const cached = readCachedResolvedExtensions(orgId, deps);
+      if (cached) {
+        setState({
+          ready: true,
+          orgId: cached.organization_id,
+          installedIds: cached.installed_ids,
+          railItems: cached.rail_items ?? [],
+        });
+      } else {
+        setState({ ready: false, orgId, installedIds: [], railItems: [] });
+      }
     }
 
     const controller = new AbortController();
     onCleanup(() => controller.abort());
-    void resolveExtensionInstallation(
+    void resolveOrgExtensions(
       {
-        extensionId: INVENTORY_EXTENSION_ID,
         orgId,
         context: contextId,
         workspaceId,
@@ -112,12 +116,18 @@ export function watchInventoryExtension(
       deps,
     )
       .then((result) => {
-        if (!controller.signal.aborted) setInstalled(result.installed);
+        if (controller.signal.aborted) return;
+        setState({
+          ready: true,
+          orgId: result.organization_id ?? orgId,
+          installedIds: result.installedIds,
+          railItems: result.railItems,
+        });
       })
       .catch(() => {
         // Un aborto por cambio de organización conserva el estado vigente.
       });
   });
 
-  return installed;
+  return state;
 }
