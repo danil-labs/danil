@@ -84,10 +84,6 @@ export function ConexionesMenu(props: {
   onOpenChannels?: () => void;
   /** Abre Conectores HTTP de Danil Agents embebido. */
   onOpenConnectors?: () => void;
-  /** `true` si la organización activa requiere mejorar plan (Free o inactiva) para conectar canales nuevos. */
-  channelsUpgradeRequired?: boolean;
-  /** Muestra el aviso «Los canales necesitan una organización Pro o superior». */
-  onChannelsUpgradeRequired?: () => void;
   /** Contexto activo de plataforma (organización y workspace) para leer canales y APIs HTTP. */
   platformContext?: () => { contextId: string | null; orgId: string | null; workspaceId: string | null };
   /** El tamaño del disparador donde lo monten. */
@@ -340,14 +336,7 @@ export function ConexionesMenu(props: {
                     items={channelsByType()[ch]}
                     emptyAction={t("settings.connectors.connect")}
                     unknown={messagingUnknown()}
-                    onClick={() => {
-                      const isConnectAction = channelsByType()[ch].length === 0 && !messagingUnknown();
-                      if (isConnectAction && props.channelsUpgradeRequired && props.onChannelsUpgradeRequired) {
-                        props.onChannelsUpgradeRequired();
-                      } else {
-                        props.onOpenChannels?.();
-                      }
-                    }}
+                    onClick={() => props.onOpenChannels?.()}
                   />
                 )}
               </For>
@@ -361,14 +350,7 @@ export function ConexionesMenu(props: {
                 items={messagingSnapshot().httpConnectors}
                 emptyAction={t("settings.connectors.configure")}
                 unknown={messagingUnknown()}
-                onClick={() => {
-                  const isConfigureAction = messagingSnapshot().httpConnectors.length === 0 && !messagingUnknown();
-                  if (isConfigureAction && props.channelsUpgradeRequired && props.onChannelsUpgradeRequired) {
-                    props.onChannelsUpgradeRequired();
-                  } else {
-                    props.onOpenConnectors?.();
-                  }
-                }}
+                onClick={() => props.onOpenConnectors?.()}
               />
             </Show>
           </ul>

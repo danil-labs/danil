@@ -39,8 +39,6 @@
   "settings.integrations.error_running": "Turns are running. Wait for them to finish before uninstalling the plugin.",
   "settings.integrations.error_uninstall": "Could not uninstall the plugin. Try again.",
   "settings.integrations.unsupported": "This plugin cannot be installed on this platform.",
-  "settings.integrations.plan_upgrade_required": "Channels require a Pro or higher organization",
-  "settings.integrations.plan_check_failed": "Could not verify your organization's plan. Try again.",
   "settings.appearance.avatar.bad_type": "That file cannot be used as an avatar. Choose a PNG, JPG, or WEBP.",
   "settings.appearance.avatar.too_big": "That file is too large for an avatar. Choose one up to 4 MB.",
   "settings.appearance.background.save_failed": "Could not save a copy of the background. The previous background is preserved.",

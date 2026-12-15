@@ -140,6 +140,7 @@ const steps = [
   ["Messaging stays isolated from Desk and web", process.execPath, [join(root, "scripts/guards/messaging-isolation.mjs")], root],
   ["Messaging isolation guard rejects reintroduced transports", process.execPath, ["--test", join(root, "tests/unit/messaging-isolation.test.mjs")], root],
   ["Plugin proxy allows only messaging, agents and inventory and forwards their calls safely", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/messaging-proxy-and-mcp-app.test.ts")], root],
+  ["Messaging connect card opens normal flow without querying billing and renders Pro+ notice only on creation error", process.execPath, ["--test", join(root, "tests/unit/messaging-connect-authority.test.mjs")], root],
   ["Web uses platform without direct database dependencies", process.execPath, [join(root, "scripts/guards/web-platform.mjs")], root],
   ["El consentimiento gratuito conserva su política y destino (free-model-policy.test.ts)", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/free-model-policy.test.ts")], root],
   ["El aviso MCP no absorbe mensajes ajenos ni modifica el historial", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/free-mcp-notice.test.ts")], root],

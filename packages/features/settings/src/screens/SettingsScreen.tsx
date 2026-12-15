@@ -45,8 +45,6 @@ export default function Settings(props: {
   onAgentProfile?: (project: string, name: string) => void;
   onOpenChannels?: () => void;
   onOpenConnectors?: () => void;
-  channelsUpgradeRequired?: boolean;
-  onChannelsUpgradeRequired?: () => void;
   integraciones?: (p: { solo: string[]; onCambio: () => void }) => JSX.Element;
   maquinas: MaquinasDeAjustes;
   piezas: PiezasDeAjustes;

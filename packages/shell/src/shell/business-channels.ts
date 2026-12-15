@@ -2,22 +2,17 @@ import { createEffect, createMemo, createSignal, on, onCleanup, untrack, type Ac
 import { capabilities } from "../../../host/src/platform";
 import { peekPlanAccess, readPlanAccess, type PlanAccess } from "../../../platform-client/src/organization-access.ts";
 import { activeWorkspaceContext } from "../../../session/src/workspace-context.ts";
-import { requiresChannelsUpgrade } from "./business-channels-rule.ts";
 import { resolveActivePlatformContext } from "./session-groups";
 
 export type ChannelsPlanState = {
-  /** Plan de billing resuelto del contexto activo (`null` si aún no responde o no hay contexto). */
+  /** Plan de billing resuelto del contexto activo (`null` si aún no responde o no hay contexto), solo para visualización. */
   access: Accessor<PlanAccess | null>;
-  /** `true` si el plan conocido del contexto activo requiere mejorar plan (Free o suscripción no activa). */
-  upgradeRequired: Accessor<boolean>;
-  /** Organización activa del contexto actual para enfocar `/billing?org=<orgId>` al mejorar plan. */
-  orgId: Accessor<string | null>;
 };
 
 /**
  * Lee el plan de la organización del workspace activo (`GET /v1/billing/organization`, compartido por contexto
- * en `organization-access.ts`) para Web y Desk. No oculta entradas del riel: solo informa si conectar un canal
- * nuevo requiere organización Pro o superior.
+ * en `organization-access.ts`) para Web y Desk. Solo alimenta etiquetas de organización/plan y `planKey`/`planLabel`
+ * del puente; ninguna decisión de permitir o bloquear conexiones sale de aquí (autoridad única: el servidor).
  */
 export function createChannelsPlanState(
   workspace: Accessor<string | null | undefined>,
@@ -62,9 +57,5 @@ export function createChannelsPlanState(
       },
     ),
   );
-  return {
-    access,
-    upgradeRequired: () => requiresChannelsUpgrade(access()),
-    orgId: () => access()?.organization_id ?? resolveActivePlatformContext(workspace(), activeWorkspaceContext()).orgId ?? null,
-  };
+  return { access };
 }

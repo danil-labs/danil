@@ -255,7 +255,6 @@ export type ConnectProblemKey =
   | "chat.messaging_connect.error_expired"
   | "chat.messaging_connect.error_mismatch"
   | "chat.messaging_connect.error_type_mismatch"
-  | "chat.messaging_connect.error_plan_upgrade_required"
   | "chat.messaging_connect.error_generic";
 
 export function deriveInitialConnectPhase(session: MessagingConnectSession): ConnectCardPhase {
@@ -271,12 +270,6 @@ export function classifyConnectProblem(
   status: number,
   code: string | null | undefined,
 ): { phase: ConnectCardPhase; key: ConnectProblemKey } {
-  if (isPlanUpgradeRequired(status, code)) {
-    return {
-      phase: "plan_upgrade_required",
-      key: "chat.messaging_connect.error_plan_upgrade_required",
-    };
-  }
   if (status === 410 || code === "connect_session_expired") {
     return { phase: "expired", key: "chat.messaging_connect.error_expired" };
   }

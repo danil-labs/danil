@@ -1,14 +1,10 @@
 /**
- * Reglas puras de plan para canales (decisión 2026-12-15):
- * - `allowsChannels`: Pro, cualquier Team (con o sin edición Business) o Enterprise en `active` o `canceled_pending`.
- * - `hasBusinessChannels`: solo identifica la edición comercial Business (Team con `edition = "business"`) y Enterprise.
- * Sin dato, ambas fallan cerrado (`false`). Solo deciden qué se pinta; la autorización la hacen los servicios.
+ * Reglas puras de visualización de plan y contrato del puente de canales:
+ * - `hasBusinessChannels`: identifica la edición comercial Business (Team con `edition = "business"`) y Enterprise para etiquetas y recorrido.
+ * - `isPlanUpgradeRequired`: reconoce `403 plan_upgrade_required` del servidor (la autoridad de conexión es el servidor vía el scope `messaging:channels:connect`).
+ * Ninguna función aquí decide por adelantado si permitir o bloquear conexiones de canales.
  */
 export type PlanEdition = { plan_key: string; edition: string | null };
-export type PlanChannelAccess = { plan_key: string; state: string };
-
-const CHANNEL_PLANS: ReadonlySet<string> = new Set(["pro", "team", "enterprise"]);
-const CHANNEL_STATES: ReadonlySet<string> = new Set(["active", "canceled_pending"]);
 
 export const PLAN_UPGRADE_REQUIRED_CODE = "plan_upgrade_required";
 export const ORG_SWITCHER_CAPABILITY = "org-switcher";
@@ -30,11 +26,6 @@ const HOST_PLAN_KEYS: ReadonlySet<string> = new Set<HostPlanKey>(["free", "pro",
 export function hasBusinessChannels(access: PlanEdition | null): boolean {
   if (!access) return false;
   return access.plan_key === "enterprise" || (access.plan_key === "team" && access.edition === "business");
-}
-
-export function allowsChannels(access: PlanChannelAccess | null | undefined): boolean {
-  if (!access) return false;
-  return CHANNEL_PLANS.has(access.plan_key) && CHANNEL_STATES.has(access.state);
 }
 
 /** Reconoce `403 plan_upgrade_required` del servidor. */
