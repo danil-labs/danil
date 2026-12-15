@@ -498,6 +498,12 @@ const steps = [
     root,
   ],
   [
+    "Extensions client caches 24h, degrades safely and gates Inventory on the rail (P10/I6)",
+    process.execPath,
+    ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/extensions-client-and-gate.test.ts")],
+    root,
+  ],
+  [
     "Settings resolves workspaces across Desk and Web with metadata and scope badges",
     process.execPath,
     ["--test", "--experimental-strip-types", join(root, "tests/unit/settings-workspaces.test.ts")],

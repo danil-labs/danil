@@ -12,6 +12,7 @@ export const SETTINGS_ENTRIES = [
   { id: "source-control", tabs: ["fuentes"] },
   { id: "agents-skills", tabs: ["agentes", "skills"] },
   { id: "connections", tabs: ["connectors"] },
+  { id: "extensions", tabs: ["extensions"] },
   { id: "personal-ai-agent", tabs: ["external"] },
   { id: "computer-use", tabs: ["computer-use"] },
   { id: "maintenance", footer: true, tabs: ["maintenance"] },

@@ -201,6 +201,14 @@ export function normalizePluginProxyPath(raw: string): string | null {
   return query !== null ? `${pathname}?${query}` : pathname;
 }
 
+/** Indica si una ruta del puente proxy apunta al dominio de Inventario. */
+export function isInventoryProxyPath(raw: string): boolean {
+  const normalized = normalizePluginProxyPath(raw);
+  if (!normalized) return false;
+  const pathname = normalized.split("?")[0]?.toLowerCase() ?? "";
+  return pathname === "/v1/inventory" || pathname.startsWith("/v1/inventory/");
+}
+
 export function normalizeProxyMethod(raw: string | undefined): EdgeMethod | null {
   const upper = (raw ?? "GET").trim().toUpperCase() as EdgeMethod;
   return ALLOWED_METHODS.has(upper) ? upper : null;

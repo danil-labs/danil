@@ -35,7 +35,7 @@ import { WebPlanGates } from "./web-plan-gates";
 import { Show, Suspense, createEffect, type Accessor, type JSX, type Setter } from "solid-js";
 import type { CreateWorkspaceProjectInput, WorkspaceProject } from "../../../platform-client/src/workspace-projects";
 import { INBOX_PLUGIN_ID, campaignsPlugin, channelsPlugin, connectorsPlugin, inboxAgentPlugin, inboxPlugin, inventoryPlugin } from "../shell/inbox-plugin";
-import { BUSINESS_RAIL_SECTIONS } from "../shell/business-channels";
+import { resolveHiddenRailSections } from "../shell/extensions-gate";
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
@@ -107,6 +107,8 @@ export type ColumnasDePrincipalDeps = {
   onCloseEditWorkspaceProject: () => void;
   /** Canales y sus módulos solo en Business y Enterprise; la misma instancia que usa `App` (una lectura del plan). */
   canales: Accessor<boolean>;
+  /** Si `ai.danil.inventory` está instalado en la organización activa (I6). */
+  inventoryInstalled?: Accessor<boolean>;
 };
 
 export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
@@ -122,6 +124,16 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
   };
   // Canales y sus módulos solo en Business y Enterprise (fail-closed hasta que treasury responde).
   const canales = deps.canales;
+  const isInventoryInstalled = () => deps.inventoryInstalled?.() ?? true;
+  createEffect(() => {
+    if (
+      !isInventoryInstalled() &&
+      activeView.activePluginId() === INBOX_PLUGIN_ID &&
+      activeView.activePluginNavigation()?.module === "inventory"
+    ) {
+      activeView.openPlugin(inboxPlugin());
+    }
+  });
   const ColumnasDePrincipal = () => (
       <Show
         when={!alta()}
@@ -300,13 +312,15 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
                 activeView.activePluginNavigation()?.module !== "connectors"
               }
               inboxUnread={attention.of(workspaceActivo()).length}
-              hiddenSections={canales() ? undefined : BUSINESS_RAIL_SECTIONS}
+              hiddenSections={resolveHiddenRailSections({ channelsAllowed: canales(), inventoryInstalled: isInventoryInstalled() })}
               onShowInbox={() => activeView.openPlugin(inboxPlugin())}
               inventoryActive={
                 activeView.activePluginId() === INBOX_PLUGIN_ID &&
                 activeView.activePluginNavigation()?.module === "inventory"
               }
-              onShowInventory={() => activeView.openPlugin(inventoryPlugin())}
+              onShowInventory={() => {
+                if (isInventoryInstalled()) activeView.openPlugin(inventoryPlugin());
+              }}
               campaignsActive={
                 activeView.activePluginId() === INBOX_PLUGIN_ID &&
                 (activeView.activePluginNavigation()?.module === "campaigns" ||
