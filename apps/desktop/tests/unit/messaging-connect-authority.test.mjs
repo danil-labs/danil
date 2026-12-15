@@ -22,7 +22,7 @@ async function waitFor(predicate, label, timeoutMs = 2_000) {
   throw new Error(`timeout waiting for: ${label}`);
 }
 
-test("Free opens normal connect flow and shows Pro+ notice only on server 403 plan_upgrade_required; Pro+ connects without notice", async () => {
+test("Free opens normal connect flow without querying billing; Pro+ notice renders only from session-creation error", async () => {
   const dom = new JSDOM("<!doctype html><html><body><div id='root'></div></body></html>", {
     url: "https://app.danil.ai/",
   });
@@ -123,17 +123,22 @@ export function mountCard(root: HTMLElement, props: { call: any; contextId: stri
       });
     };
 
-    // 1) Free org + Web channel: clicking "Connect" does NOT pre-block — sends POST /complete;
-    //    server 403 plan_upgrade_required triggers ChannelsUpgradeNotice.
+    // 1) Free org + existing Web session: clicking "Connect" does NOT consult /v1/billing/organization
+    //    and opens the normal completion flow directly.
     mod.clearPlanAccessCache();
-    await mod.readPlanAccess("ctx_free", "org_free", {
-      send: async () => ({
-        status: 200,
-        body: { organization_id: "org_free", plan_key: "free", state: "none", edition: null, payer: { is_you: false } },
-      }),
-    });
-    nextResponse = () => ({ status: 403, body: { code: "plan_upgrade_required", detail: "Pro+ required" } });
     requests.length = 0;
+    nextResponse = () => ({
+      status: 200,
+      body: {
+        connect_session: {
+          id: "cs_free_web",
+          channel_type: "web",
+          status: "connected",
+          channel_name: "Web canal",
+          publishable_key: "pk_live_free_1",
+        },
+      },
+    });
 
     let dispose = mod.mountCard(root, {
       contextId: "ctx_free",
@@ -154,31 +159,26 @@ export function mountCard(root: HTMLElement, props: { call: any; contextId: stri
     try {
       assert.equal(root.querySelector("[data-channels-upgrade-notice]"), null);
       const submitBtn = root.querySelector("button");
-      assert.ok(submitBtn, "web submit button must be rendered for Free org");
+      assert.ok(submitBtn, "web submit button must be rendered");
       submitBtn.click();
 
-      await waitFor(() => Boolean(root.querySelector("[data-channels-upgrade-notice]")), "Pro+ notice after 403");
+      await waitFor(() => root.querySelector("code")?.textContent === "pk_live_free_1", "connected web channel");
+      assert.equal(root.querySelector("[data-channels-upgrade-notice]"), null);
+      assert.equal(
+        requests.some((r) => r.path === "/v1/billing/organization"),
+        false,
+        "connect action must never query /v1/billing/organization",
+      );
       assert.ok(
         requests.some((r) => r.method === "POST" && r.path === "/v1/messaging/connect-sessions/cs_free_web/complete"),
-        "Free org must still reach server connect completion before showing Pro+ notice",
       );
-      let switched = 0;
-      const onSwitch = () => { switched++; };
-      win.addEventListener("danil:open-organization-selector", onSwitch);
-      try {
-        root.querySelector("[data-channels-upgrade-switch]").click();
-        assert.equal(switched, 1);
-      } finally {
-        win.removeEventListener("danil:open-organization-selector", onSwitch);
-      }
-      assert.ok(root.querySelector("[data-channels-upgrade-plan]"));
     } finally {
       dispose();
       root.replaceChildren();
     }
 
-    // 2) Free org + WhatsApp OAuth channel: clicking "Connect" opens the popup normally (no pre-block);
-    //    server 403 plan_upgrade_required on session poll shows ChannelsUpgradeNotice.
+    // 2) Free org + existing WhatsApp OAuth session: clicking "Connect" opens the popup normally
+    //    without querying /v1/billing/organization.
     const openedUrls = [];
     const fakePopup = { closed: false, focus() {}, close() { this.closed = true; } };
     win.open = (url) => {
@@ -186,7 +186,15 @@ export function mountCard(root: HTMLElement, props: { call: any; contextId: stri
       return fakePopup;
     };
     requests.length = 0;
-    nextResponse = () => ({ status: 403, body: { code: "plan_upgrade_required" } });
+    nextResponse = () => ({
+      status: 200,
+      body: {
+        id: "cs_free_wa",
+        channel_type: "whatsapp",
+        status: "connected",
+        channel_name: "WhatsApp ventas",
+      },
+    });
 
     dispose = mod.mountCard(root, {
       contextId: "ctx_free",
@@ -207,32 +215,63 @@ export function mountCard(root: HTMLElement, props: { call: any; contextId: stri
     });
     try {
       const cta = root.querySelector("[data-messaging-connect-action]");
-      assert.ok(cta, "WhatsApp connect CTA must render for Free org");
+      assert.ok(cta, "WhatsApp connect CTA must render");
       cta.click();
 
       assert.deepEqual(openedUrls, ["https://messaging.danil.ai/connect/cs_free_wa"]);
-      assert.equal(root.querySelector("[data-channels-upgrade-notice]"), null, "must not block before server responds");
+      assert.equal(root.querySelector("[data-channels-upgrade-notice]"), null);
+      assert.equal(
+        requests.some((r) => r.path === "/v1/billing/organization"),
+        false,
+        "OAuth connect must never query /v1/billing/organization",
+      );
 
       fakePopup.closed = true;
-      await waitFor(() => Boolean(root.querySelector("[data-channels-upgrade-notice]")), "Pro+ notice after poll 403");
-      assert.ok(
-        requests.some((r) => r.method === "GET" && r.path === "/v1/messaging/connect-sessions/cs_free_wa"),
-        "popup close must poll server session and react to 403 plan_upgrade_required",
-      );
+      await waitFor(() => root.textContent.includes("chat.messaging_connect.connected_badge"), "connected after poll");
+      assert.equal(root.querySelector("[data-channels-upgrade-notice]"), null);
     } finally {
       dispose();
       root.replaceChildren();
     }
 
-    // 3) Pro+ org + Web channel: connects normally with server 200 and zero upgrade notice.
+    // 3) Server 403 plan_upgrade_required on session creation (returned by messaging_connect_channel_start):
+    //    renders ChannelsUpgradeNotice immediately with switch-org and upgrade-plan actions.
+    requests.length = 0;
+    dispose = mod.mountCard(root, {
+      contextId: "ctx_free",
+      workspaceId: "3",
+      call: {
+        server: "danil-messaging",
+        tool: "messaging_connect_channel_start",
+        args: { channel_type: "whatsapp" },
+        result: {
+          structuredContent: {
+            error: { code: "plan_upgrade_required" },
+          },
+        },
+      },
+    });
+    try {
+      assert.ok(root.querySelector("[data-channels-upgrade-notice]"), "creation error must render Pro+ notice");
+      let switched = 0;
+      const onSwitch = () => { switched++; };
+      win.addEventListener("danil:open-organization-selector", onSwitch);
+      try {
+        root.querySelector("[data-channels-upgrade-switch]").click();
+        assert.equal(switched, 1);
+      } finally {
+        win.removeEventListener("danil:open-organization-selector", onSwitch);
+      }
+      assert.ok(root.querySelector("[data-channels-upgrade-plan]"));
+      assert.equal(requests.length, 0);
+    } finally {
+      dispose();
+      root.replaceChildren();
+    }
+
+    // 4) Pro+ org + Web channel: connects normally with server 200 and zero upgrade notice.
     activeCtx = "ctx_pro";
     mod.clearPlanAccessCache();
-    await mod.readPlanAccess("ctx_pro", "org_pro", {
-      send: async () => ({
-        status: 200,
-        body: { organization_id: "org_pro", plan_key: "pro", state: "active", edition: null, payer: { is_you: true } },
-      }),
-    });
     requests.length = 0;
     nextResponse = () => ({
       status: 200,
@@ -271,9 +310,7 @@ export function mountCard(root: HTMLElement, props: { call: any; contextId: stri
       await waitFor(() => root.querySelector("code")?.textContent === "pk_live_1", "connected web channel banner");
       assert.equal(root.querySelector("[data-channels-upgrade-notice]"), null);
       assert.ok(root.textContent.includes("chat.messaging_connect.connected_badge"));
-      assert.ok(
-        requests.some((r) => r.method === "POST" && r.path === "/v1/messaging/connect-sessions/cs_pro_web/complete"),
-      );
+      assert.equal(requests.some((r) => r.path === "/v1/billing/organization"), false);
     } finally {
       dispose();
       root.replaceChildren();

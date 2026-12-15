@@ -39,8 +39,6 @@
   "settings.integrations.error_running": "Hay turnos en curso. Espera a que terminen antes de desinstalar el plugin.",
   "settings.integrations.error_uninstall": "No se pudo desinstalar el plugin. Vuelve a intentarlo.",
   "settings.integrations.unsupported": "La instalación de este plugin no está disponible en esta plataforma.",
-  "settings.integrations.plan_upgrade_required": "Los canales necesitan una organización Pro o superior",
-  "settings.integrations.plan_check_failed": "No se pudo verificar el plan de tu organización. Vuelve a intentarlo.",
   "settings.appearance.avatar.bad_type": "Ese archivo no se puede usar de avatar. Elige un PNG, JPG o WEBP.",
   "settings.appearance.avatar.too_big": "Ese archivo pesa demasiado para un avatar. Elige uno de hasta 4 MB.",
   "settings.appearance.background.save_failed": "No se pudo guardar una copia del fondo. El fondo anterior se conserva.",

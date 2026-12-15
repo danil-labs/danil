@@ -479,14 +479,6 @@ test("classifyConnectProblem y parseAllowedOriginsInput cubren errores 410/409/4
     phase: "error",
     key: "chat.messaging_connect.error_type_mismatch",
   });
-  assert.deepEqual(classifyConnectProblem(403, "plan_upgrade_required"), {
-    phase: "plan_upgrade_required",
-    key: "chat.messaging_connect.error_plan_upgrade_required",
-  });
-  assert.deepEqual(classifyConnectProblem(0, "plan_upgrade_required"), {
-    phase: "plan_upgrade_required",
-    key: "chat.messaging_connect.error_plan_upgrade_required",
-  });
   const upgradeSession = parseConnectSessionPayload({
     server: "danil-messaging",
     tool: "messaging_connect_channel_start",
