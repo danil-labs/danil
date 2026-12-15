@@ -547,15 +547,5 @@
   "chat.plan_notice.reactivate": "Reactivar plan",
   "chat.plan_notice.reactivate_pro": "Reactivar Pro",
   "chat.plan_notice.download": "Descargar Danil Desktop",
-  "chat.plan_notice.personal": "Ir a mi cuenta personal",
-  "chat.cua.label": "Pantalla",
-  "chat.cua.mode_off": "Apagado",
-  "chat.cua.mode_observe": "Observar",
-  "chat.cua.mode_act": "Actuar",
-  "chat.cua.setup_title": "Configurar control de pantalla",
-  "chat.cua.toggle_aria": "Control de pantalla: {mode}",
-  "chat.cua.menu_aria": "Opciones de control de pantalla",
-  "chat.cua.busy_other": "En uso por otra tarea",
-  "chat.cua.locked_other_task": "Otra tarea tiene el control exclusivo de pantalla en este momento.",
-  "chat.cua.stop_now": "Detener control de pantalla"
+  "chat.plan_notice.personal": "Ir a mi cuenta personal"
 }

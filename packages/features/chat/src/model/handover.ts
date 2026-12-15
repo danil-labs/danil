@@ -21,8 +21,6 @@ export type HandoverState = {
   effort?: string | null;
   /** El modo efectivo (o guardado) de permisos de la sesión, según el motor. */
   permissionMode?: string | null;
-  /** Opt-in persistido por el motor para control de pantalla en esta tarea. */
-  computerUse?: boolean;
 };
 
 export type HandoverGate = {

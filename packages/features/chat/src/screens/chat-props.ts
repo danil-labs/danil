@@ -23,9 +23,7 @@ import { type AlmacenDePreguntas, type RespuestaEnviada } from "../components/Qu
 import { type MachineWaitStatus } from "../components/TurnStatus";
 import type { Msg, PermissionOrigin } from "../model/messageTypes";
 import type { HandoffPresentation } from "../../../../ui/src/lib/handoff.ts";
-import type { TaskComputerUseControl } from "../model/computer-use.ts";
 import { type VistaDeLaConversacion } from "./chat-model";
-export type { TaskComputerUseControl, TaskComputerUseMode } from "../model/computer-use.ts";
 
 export type PermissionRequest = {
   session: string;
@@ -396,5 +394,4 @@ export type ChatProps = {
   workspaceId?: string | null;
   /** Contexto de sesión de plataforma (opcional, para proxy MCP en Desk). */
   contextId?: string | null;
-  computerUse?: TaskComputerUseControl;
 };

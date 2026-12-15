@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Construye, adelgaza (arm64), firma, notariza y empaqueta Danil Screen Helper.app para macOS.
+"""Construye, adelgaza (arm64), firma, notariza y empaqueta Danil Cua Machine Use.app para macOS.
 
 Contrato 1:1 con `danil-engine` (`environment/computer_use/{mod.rs,macos_diag.rs}`):
 - Pinning criptográfico cerrado de `cua-driver-rs` por versión (solo HTTPS + SHA-256).
 - Extracción endurecida del tarball upstream (sin `..`, rutas absolutas, symlinks,
   hardlinks, archivos especiales, setuid/setgid ni bombas gzip).
-- Bundle limpio `Danil Screen Helper.app` (`CFBundleIdentifier = ai.danil.desktop.screen-helper`,
-  XML `Info.plist` sin comentarios ni rastros de `com.trycua.driver`, binario
-  `Contents/MacOS/cua-driver` adelgazado a `arm64`-only).
+- Bundle limpio `Danil Cua Machine Use.app` (`CFBundleIdentifier = ai.danil.desktop.cua-machine-use`,
+  XML `Info.plist` sin comentarios ni rastros de `com.trycua.driver`, ícono de Danil
+  `Contents/Resources/icon.icns` y binario `Contents/MacOS/cua-driver` adelgazado a `arm64`-only).
 - Firma Developer ID de Danil + Hardened Runtime + cero entitlements permisivos,
   notarización (`notarytool`), grapado (`stapler`) y evaluación (`spctl`).
 - Empaquetado determinista `.tar.gz` + `SHA256SUMS.txt` + `build-receipt.json`.
@@ -41,10 +41,17 @@ import urllib.request
 import xml.etree.ElementTree as ET
 
 
-DANIL_HELPER_APP_NAME = "Danil Screen Helper.app"
+DANIL_HELPER_DISPLAY_NAME = "Danil Cua Machine Use"
+DANIL_HELPER_APP_NAME = "Danil Cua Machine Use.app"
+HELPER_APP_NAME = DANIL_HELPER_APP_NAME
 LEGACY_HELPER_APP_NAME = "CuaDriver.app"
-DANIL_HELPER_BUNDLE_ID = "ai.danil.desktop.screen-helper"
+DANIL_HELPER_BUNDLE_ID = "ai.danil.desktop.cua-machine-use"
+HELPER_BUNDLE_ID = DANIL_HELPER_BUNDLE_ID
 LEGACY_HELPER_BUNDLE_ID = "com.trycua.driver"
+DANIL_HELPER_ICON_FILENAME = "icon.icns"
+DEFAULT_HELPER_ICON_PATH = (
+    Path(__file__).resolve().parents[1] / "src-tauri" / "icons" / DANIL_HELPER_ICON_FILENAME
+)
 DANIL_SIGNING_AUTHORITY_PREFIX = "Developer ID Application: Software y Servicios Danil"
 DEFAULT_EXECUTABLE_NAME = "cua-driver"
 MACOS_KEEP = (DANIL_HELPER_APP_NAME, "LICENSE", "THIRD_PARTY_NOTICES.md")
@@ -72,7 +79,7 @@ FORBIDDEN_ENTITLEMENTS: frozenset[str] = frozenset(
 
 # Claves benignas del `Info.plist` upstream permitidas al re-ensamblar el bundle.
 # `NSAccessibilityUsageDescription` y `NSScreenCaptureUsageDescription` se fijan
-# explícitamente con copy propio de Danil Screen Helper (nunca heredadas del upstream).
+# explícitamente con copy propio de Danil Cua Machine Use (nunca heredadas del upstream).
 BENIGN_UPSTREAM_PLIST_KEYS: frozenset[str] = frozenset(
     {
         "CFBundleDevelopmentRegion",
@@ -89,11 +96,11 @@ BENIGN_UPSTREAM_PLIST_KEYS: frozenset[str] = frozenset(
 
 EMBEDDED_PROVISIONPROFILE = "embedded.provisionprofile"
 DANIL_SCREEN_CAPTURE_USAGE_DESCRIPTION = (
-    "Danil Screen Helper needs Screen Recording permission to capture your screen "
+    "Danil Cua Machine Use needs Screen Recording permission to capture your screen "
     "when you enable Computer Use in Danil."
 )
 DANIL_ACCESSIBILITY_USAGE_DESCRIPTION = (
-    "Danil Screen Helper needs Accessibility permission to interact with windows "
+    "Danil Cua Machine Use needs Accessibility permission to interact with windows "
     "and controls when you enable Computer Use in Danil."
 )
 
@@ -581,10 +588,11 @@ def build_clean_info_plist(
     clean.setdefault("CFBundleInfoDictionaryVersion", "6.0")
     clean.update(
         {
-            "CFBundleDisplayName": "Danil Screen Helper",
+            "CFBundleDisplayName": DANIL_HELPER_DISPLAY_NAME,
             "CFBundleExecutable": executable_name,
+            "CFBundleIconFile": DANIL_HELPER_ICON_FILENAME,
             "CFBundleIdentifier": DANIL_HELPER_BUNDLE_ID,
-            "CFBundleName": "Danil Screen Helper",
+            "CFBundleName": DANIL_HELPER_DISPLAY_NAME,
             "CFBundlePackageType": "APPL",
             "CFBundleShortVersionString": version,
             "CFBundleVersion": version,
@@ -595,8 +603,13 @@ def build_clean_info_plist(
 
     xml_bytes = plistlib.dumps(clean, fmt=plistlib.FMT_XML, sort_keys=True)
     xml_text = xml_bytes.decode("utf-8")
-    if LEGACY_HELPER_BUNDLE_ID in xml_text.lower() or "cua driver" in xml_text.lower():
-        raise ValueError("Generated Info.plist still contains legacy third-party identity")
+    lower_xml = xml_text.lower()
+    if (
+        LEGACY_HELPER_BUNDLE_ID in lower_xml
+        or "cua driver" in lower_xml
+        or "danil screen helper" in lower_xml
+    ):
+        raise ValueError("Generated Info.plist still contains legacy identity")
     parsed_id = parse_info_plist_bundle_id_strict(xml_text)
     if parsed_id != DANIL_HELPER_BUNDLE_ID:
         raise ValueError(f"Generated Info.plist bundle ID mismatch: {parsed_id!r}")
@@ -613,8 +626,10 @@ def assemble_helper_bundle(
     notices_text: str,
     version: str,
     staging_root: Path,
+    *,
+    icon_path: Path | None = None,
 ) -> Path:
-    """Ensambla `Danil Screen Helper.app` limpio con licencias embebidas y raíz del paquete."""
+    """Ensambla `Danil Cua Machine Use.app` limpio con ícono de Danil, licencias embebidas y raíz del paquete."""
     validate_version(version)
     if staging_root.exists():
         shutil.rmtree(staging_root)
@@ -680,8 +695,22 @@ def assemble_helper_bundle(
         raise ValueError(f"Missing required executable: {DANIL_HELPER_APP_NAME}/Contents/MacOS/{DEFAULT_EXECUTABLE_NAME}")
     os.chmod(executable_dst, 0o755)
 
+    # Copiar ícono de Danil (`Contents/Resources/icon.icns`, modo `0644`).
+    resolved_icon = DEFAULT_HELPER_ICON_PATH if icon_path is None else Path(icon_path)
+    if resolved_icon.is_symlink() or not resolved_icon.is_file():
+        raise ValueError(f"Missing required helper icon file: {resolved_icon}")
+    icon_bytes = resolved_icon.read_bytes()
+    if not icon_bytes:
+        raise ValueError(f"Helper icon file is empty: {resolved_icon}")
+    resources_dir = target_contents / "Resources"
+    resources_dir.mkdir(parents=True, exist_ok=True)
+    os.chmod(resources_dir, 0o755)
+    icon_dst = resources_dir / DANIL_HELPER_ICON_FILENAME
+    icon_dst.write_bytes(icon_bytes)
+    os.chmod(icon_dst, 0o644)
+
     # Copiar LICENSE y THIRD_PARTY_NOTICES.md dentro del bundle y en la raíz del paquete.
-    licenses_dir = target_contents / "Resources" / "THIRD_PARTY_LICENSES"
+    licenses_dir = resources_dir / "THIRD_PARTY_LICENSES"
     licenses_dir.mkdir(parents=True, exist_ok=True)
     os.chmod(licenses_dir, 0o755)
 
@@ -730,29 +759,45 @@ def validate_bundle_tree(app_bundle: Path) -> None:
     if not plist_path.is_file():
         raise ValueError("Bundle lacks Contents/Info.plist")
     plist_text = plist_path.read_text(encoding="utf-8")
-    if LEGACY_HELPER_BUNDLE_ID in plist_text.lower() or "cua driver" in plist_text.lower():
-        raise ValueError("Bundle Info.plist contains legacy third-party identity reference")
+    lower_plist = plist_text.lower()
+    if (
+        LEGACY_HELPER_BUNDLE_ID in lower_plist
+        or "cua driver" in lower_plist
+        or "danil screen helper" in lower_plist
+    ):
+        raise ValueError("Bundle Info.plist contains legacy identity reference")
     bundle_id = parse_info_plist_bundle_id_strict(plist_text)
     if bundle_id != DANIL_HELPER_BUNDLE_ID:
         raise ValueError(f"Bundle CFBundleIdentifier mismatch: {bundle_id!r}")
     plist_obj = plistlib.loads(plist_text.encode("utf-8"))
+    if plist_obj.get("CFBundleName") != DANIL_HELPER_DISPLAY_NAME:
+        raise ValueError(f"Unexpected CFBundleName: {plist_obj.get('CFBundleName')!r}")
+    if plist_obj.get("CFBundleDisplayName") != DANIL_HELPER_DISPLAY_NAME:
+        raise ValueError(f"Unexpected CFBundleDisplayName: {plist_obj.get('CFBundleDisplayName')!r}")
     if plist_obj.get("CFBundleExecutable") != DEFAULT_EXECUTABLE_NAME:
         raise ValueError(f"Unexpected CFBundleExecutable: {plist_obj.get('CFBundleExecutable')!r}")
+    if plist_obj.get("CFBundleIconFile") != DANIL_HELPER_ICON_FILENAME:
+        raise ValueError(f"Unexpected CFBundleIconFile: {plist_obj.get('CFBundleIconFile')!r}")
     for usage_key in ("NSScreenCaptureUsageDescription", "NSAccessibilityUsageDescription"):
         usage_val = plist_obj.get(usage_key)
         if (
             not isinstance(usage_val, str)
             or not usage_val.strip()
-            or "Danil Screen Helper" not in usage_val
+            or DANIL_HELPER_DISPLAY_NAME not in usage_val
             or "cua driver" in usage_val.lower()
+            or "danil screen helper" in usage_val.lower()
         ):
-            raise ValueError(f"Invalid or third-party {usage_key} in Info.plist")
+            raise ValueError(f"Invalid or legacy {usage_key} in Info.plist")
 
     executable = app_bundle / "Contents" / "MacOS" / DEFAULT_EXECUTABLE_NAME
     if not executable.is_file() or executable.is_symlink():
         raise ValueError("Bundle lacks Contents/MacOS/cua-driver")
     if (executable.lstat().st_mode & 0o111) == 0:
         raise ValueError("Bundle executable lacks execute permission")
+
+    icon_file = app_bundle / "Contents" / "Resources" / DANIL_HELPER_ICON_FILENAME
+    if icon_file.is_symlink() or not icon_file.is_file() or icon_file.stat().st_size == 0:
+        raise ValueError(f"Bundle lacks non-empty Contents/Resources/{DANIL_HELPER_ICON_FILENAME}")
 
     for req_file in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
         embedded = app_bundle / "Contents" / "Resources" / "THIRD_PARTY_LICENSES" / req_file
@@ -1199,7 +1244,7 @@ def sign_helper_bundle(
             DANIL_HELPER_BUNDLE_ID,
             app_bundle,
         ],
-        "sign Danil Screen Helper.app",
+        "sign Danil Cua Machine Use.app",
         runner=runner,
     )
 
@@ -1267,7 +1312,7 @@ def notarize_and_staple_bundle(
         raise ValueError("APPLE_API_KEY and APPLE_API_ISSUER are required for notarization")
 
     with tempfile.TemporaryDirectory(prefix="danil-notarize-") as temp_dir:
-        submission_zip = Path(temp_dir) / "Danil-Screen-Helper.zip"
+        submission_zip = Path(temp_dir) / "Danil-Cua-Machine-Use.zip"
         runner(
             ["/usr/bin/ditto", "-c", "-k", "--keepParent", app_bundle, submission_zip],
             "zip bundle for notarization",
@@ -1289,7 +1334,7 @@ def notarize_and_staple_bundle(
                 "--output-format",
                 "json",
             ],
-            "notarize Danil Screen Helper.app",
+            "notarize Danil Cua Machine Use.app",
             timeout=1800,
         )
         try:
@@ -1425,6 +1470,12 @@ def verify_packaged_tar_gz(archive_path: Path, version: str) -> dict[str, object
                 raise ValueError(f"Non-deterministic tar header metadata on {member.name}")
             entry_names.append(rel.as_posix())
 
+    expected_icon_entry = (
+        f"{expected_top}/{DANIL_HELPER_APP_NAME}/Contents/Resources/{DANIL_HELPER_ICON_FILENAME}"
+    )
+    if expected_icon_entry not in entry_names:
+        raise ValueError(f"Archive lacks required icon entry: {expected_icon_entry}")
+
     with tempfile.TemporaryDirectory(prefix="danil-verify-package-") as temp_dir:
         temp_root = Path(temp_dir)
         unpacked = temp_root / "unpacked"
@@ -1494,6 +1545,7 @@ def build_screen_helper(
     version: str,
     output_dir: Path,
     upstream_archive: Path | None = None,
+    icon_path: Path | None = None,
     allow_unpinned_upstream_for_tests: bool = False,
     skip_signing: bool = False,
     skip_notarization: bool = False,
@@ -1533,6 +1585,7 @@ def build_screen_helper(
             notices_text=inputs["notices_text"],  # type: ignore[arg-type]
             version=version,
             staging_root=staged_dir,
+            icon_path=icon_path,
         )
 
         signed = False
@@ -1598,6 +1651,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Optional local upstream .tar.gz (verified against UPSTREAM_PINS SHA-256)",
     )
     parser.add_argument(
+        "--icon",
+        type=Path,
+        default=None,
+        help="Optional path to icon.icns (defaults to apps/desktop/src-tauri/icons/icon.icns)",
+    )
+    parser.add_argument(
         "--skip-signing",
         action="store_true",
         help="Skip macOS thinning, signing and notarization (packaging tests only)",
@@ -1621,6 +1680,7 @@ def main(argv: list[str] | None = None) -> int:
         version=args.version,
         output_dir=args.output_dir,
         upstream_archive=args.upstream_archive,
+        icon_path=args.icon,
         allow_unpinned_upstream_for_tests=args.allow_unpinned_upstream_for_tests,
         skip_signing=args.skip_signing,
         skip_notarization=args.skip_notarization,

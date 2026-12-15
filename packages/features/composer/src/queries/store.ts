@@ -11,8 +11,7 @@ import { createProvidersLoader } from "./providers.ts";
 import { createSlashCommandsLoader } from "./slash-commands.ts";
 
 type Invoke = <T>(command: string, args?: Record<string, unknown>, options?: { headers: Record<string, string> }) => Promise<T>;
-export type ComposerComputerUse = "off" | "observe" | "act";
-export type ComposerConfiguration = { agent: string; surface: string; model: string; effort: string; mode?: string; computerUse?: ComposerComputerUse };
+export type ComposerConfiguration = { agent: string; surface: string; model: string; effort: string; mode?: string };
 type DraftSelection = { configuration?: ComposerConfiguration; provider?: { from: string; to: string } };
 type Scope = {
   workspace: () => string | null;
@@ -57,7 +56,6 @@ export function createComposerStore(deps: {
   const [model, setModel] = createSignal("");
   const [effort, setEffort] = createSignal("");
   const [modo, setModo] = createSignal("");
-  const [computerUse, setComputerUse] = createSignal<ComposerComputerUse>("off");
   /** Con una tarea abierta: quién deja su modo por debajo del elegido, según el motor. */
   const [modoLimite, setModoLimite] = createSignal<PermissionModeLimit | null>(null);
   const [modos, setModos] = createSignal<ModoDePermiso[]>([]);
@@ -272,7 +270,6 @@ export function createComposerStore(deps: {
   function startWithWorkspaceMode() {
     if (disposed) return;
     const mode = workspaceMode() ?? DEFAULT_PERMISSION_MODE;
-    if (!sessionId() && !borrador().configuration?.computerUse) setComputerUse("off");
     if (sessionId() || borrador().configuration?.mode) return;
     setModoLimite(null);
     const list = modos();
@@ -288,7 +285,6 @@ export function createComposerStore(deps: {
       setAgent(configuration.agent); setSuperficie(configuration.surface);
       setModel(configuration.model); setEffort(configuration.effort);
       if (configuration.mode) setModo(configuration.mode);
-      setComputerUse(configuration.computerUse ?? "off");
     });
   }
   function restoreSessionDraft(draft: DraftSelection, current?: { provider?: string | null }) {
@@ -542,16 +538,12 @@ export function createComposerStore(deps: {
     };
   }
   return {
-    agents, agent, superficies, superficie, surfacesConfirmed, canSendWithoutSurfaces, catalogos, models, modelosParaAgentes, model, effort, modo, modos, computerUse, skills, cliCommands, sideCommand,
+    agents, agent, superficies, superficie, surfacesConfirmed, canSendWithoutSurfaces, catalogos, models, modelosParaAgentes, model, effort, modo, modos, skills, cliCommands, sideCommand,
     menu: menuDeSuperficies, options, installEffects, refreshProviders: (fresh = true) => providersLoader.refresh(fresh), startNewDraft: startWithWorkspaceMode,
     refreshSurfaces: cargarSuperficies, resolveAfterWake, refreshCommands: (a: string) => slashCommands.refreshIfWanted(a, true), wantCommands: slashCommands.want, readModels: cargarModelos,
-    snapshot: (): ComposerConfiguration => {
-      const cua = computerUse();
-      return { agent: agent(), surface: superficie(), model: model(), effort: effort(), ...(cua !== "off" ? { computerUse: cua } : {}) };
-    },
+    snapshot: (): ComposerConfiguration => ({ agent: agent(), surface: superficie(), model: model(), effort: effort() }),
     effortForTurn,
     restoreDraft, restoreSessionDraft, useProfile, resumeTask, runtimeFact, selectModel, modoLimite,
-    chooseComputerUse: (mode: ComposerComputerUse) => { if (!disposed) setComputerUse(mode); },
     /**
      * El modo de la tarea abierta tal como lo aplica su motor (`load_session`):
      * `effective_permission_mode` y su límite. Es la única fuente de la caja

@@ -11,7 +11,6 @@ import { Badge } from "../../../ui/src/Badge";
 import { Button } from "../../../ui/src/Button";
 import { t } from "../../../ui/src/lib/i18n";
 import { Pressable } from "../../../ui/src/Pressable";
-import { StatusNote } from "../../../ui/src/StatusNote";
 import { CuaMark } from "../../../ui/src/toolMarks";
 
 function formatClock(epochSecs: number): string {
@@ -37,7 +36,6 @@ export default function CuaLiveBanner(props: { store?: ComputerUseStore }) {
   const killSwitch = () => store().killSwitch();
   const killSwitchConflict = () => Boolean(killSwitch()?.conflict && store().enabledOnMachine());
   const actorLock = () => store().actorLock();
-  const storeError = () => store().error();
 
   createEffect(() => {
     if (isActive() || latestSeq() < dismissedSeq()) {
@@ -48,7 +46,6 @@ export default function CuaLiveBanner(props: { store?: ComputerUseStore }) {
   const visible = createMemo(() => {
     if (!hasNativeComputerUse()) return false;
     if (isActive()) return true;
-    if (storeError()) return true;
     if (killSwitchConflict()) return true;
     if (latestSeq() > 0 && latestSeq() > dismissedSeq()) return true;
     return false;
@@ -130,7 +127,7 @@ export default function CuaLiveBanner(props: { store?: ComputerUseStore }) {
               </Button>
             </Show>
 
-            <Show when={!isActive() && !killSwitchConflict() && !storeError()}>
+            <Show when={!isActive() && !killSwitchConflict()}>
               <Pressable
                 class="inline-flex size-7 items-center justify-center rounded-md text-neutral-500 outline-none hover:bg-surface-muted hover:text-neutral-950"
                 aria-label={t("shell.cua.dismiss")}
@@ -144,28 +141,6 @@ export default function CuaLiveBanner(props: { store?: ComputerUseStore }) {
             </Show>
           </div>
         </div>
-
-        <Show when={storeError()}>
-          {(err) => (
-            <div class="mt-2" data-cua-banner-error="">
-              <StatusNote
-                status={{
-                  code: store().errorCode() ?? "cua_error",
-                  clase: "error",
-                  what: err(),
-                  detail: err(),
-                  reportable: false,
-                }}
-                text={err()}
-                extra={
-                  <Button variant="ghost" size="compact" onClick={() => store().clearError()}>
-                    {t("shell.cua.dismiss")}
-                  </Button>
-                }
-              />
-            </div>
-          )}
-        </Show>
 
         <Show when={auditOpen() && auditEntries().length > 0}>
           <div

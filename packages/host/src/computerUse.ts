@@ -31,17 +31,6 @@ export function hasNativeComputerUse(): boolean {
   return Boolean(caps.nativeWindow && caps.computerUseNative !== false);
 }
 
-/** Decide en `host` (R5) si una tarea o borrador apunta al escritorio nativo. */
-export function isNativeComputerUseTarget(options: {
-  hasTask: boolean;
-  remoteTask: boolean;
-  draftMachine: string | null;
-}): boolean {
-  if (!hasNativeComputerUse()) return false;
-  if (options.hasTask) return !options.remoteTask;
-  return !options.draftMachine || options.draftMachine === "local";
-}
-
 function canInvokeDesktop(): boolean {
   return hasNativeComputerUse() && typeof window !== "undefined" && nativeInternals() !== null;
 }

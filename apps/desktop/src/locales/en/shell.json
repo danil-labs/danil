@@ -568,5 +568,20 @@
   "shell.cua.shortcut_conflict": "Shortcut {shortcut} conflict",
   "shell.cua.audit_toggle": "Activity ({count})",
   "shell.cua.stop": "Stop",
-  "shell.cua.dismiss": "Dismiss banner"
+  "shell.cua.dismiss": "Dismiss banner",
+  "shell.cua.error.disabled_on_machine": "Screen control is turned off on this machine. Turn it on in Settings.",
+  "shell.cua.error.permissions_pending": "macOS permissions are still needed for screen control. Check Screen Recording and Accessibility in System Settings.",
+  "shell.cua.error.permission_denied": "The system denied permission for screen control. Check permissions in System Settings.",
+  "shell.cua.error.not_installed": "The screen control driver is not installed on this machine yet. Install it in Settings.",
+  "shell.cua.error.actor_busy": "Another task is currently using screen control. Wait for it to finish or stop it first.",
+  "shell.cua.error.screen_locked": "The screen is locked. Unlock your computer to continue using screen control.",
+  "shell.cua.error.secure_input": "A secure input field (such as a password prompt) is active and blocks screen control.",
+  "shell.cua.error.killswitch_failed": "Could not stop screen control with the emergency shortcut. Try stopping it from the floating indicator or menu bar.",
+  "shell.cua.error.workspace_required": "Open a workspace before enabling screen control on this machine.",
+  "shell.cua.error.sensitive_app_blocked": "This app is protected and cannot be controlled for security reasons.",
+  "shell.cua.error.app_policy_blocked": "Your app policy in Settings blocks access to this app.",
+  "shell.cua.error.act_not_allowed": "The current scope only allows observing. Enable Act in Settings to interact with the screen.",
+  "shell.cua.error.helper_unhealthy": "The screen helper did not respond properly. Retry or re-check permissions in Settings.",
+  "shell.cua.error.stopped_by_user": "Screen control was stopped.",
+  "shell.cua.error.generic": "Could not complete the screen control action. Try again or check Settings."
 }

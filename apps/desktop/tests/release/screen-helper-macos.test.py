@@ -14,6 +14,7 @@ import os
 from pathlib import Path
 import plistlib
 import re
+import stat
 import subprocess
 import sys
 import tarfile
@@ -427,7 +428,7 @@ class ScreenHelperMacosTests(unittest.TestCase):
             self.assertEqual(mode & 0o600, 0o600)
             self.assertEqual(mode & 0o022, 0)
 
-    # 4. Ensamblado del bundle Danil Screen Helper.app
+    # 4. Ensamblado del bundle Danil Cua Machine Use.app
     def test_bundle_assembly_clean_plist_licenses_and_missing_license_failure(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -444,36 +445,80 @@ class ScreenHelperMacosTests(unittest.TestCase):
                 "0.32.0",
                 staged,
             )
+            self.assertEqual(app.name, "Danil Cua Machine Use.app")
 
             plist_text = (app / "Contents" / "Info.plist").read_text(encoding="utf-8")
             self.assertNotIn("<!--", plist_text)
             self.assertNotIn("-->", plist_text)
             self.assertNotIn("com.trycua.driver", plist_text.lower())
             self.assertNotIn("cua driver", plist_text.lower())
+            self.assertNotIn("danil screen helper", plist_text.lower())
             self.assertEqual(
                 helper.parse_info_plist_bundle_id_strict(plist_text),
-                "ai.danil.desktop.screen-helper",
+                "ai.danil.desktop.cua-machine-use",
             )
 
             plist_obj = plistlib.loads(plist_text.encode("utf-8"))
-            self.assertEqual(plist_obj["CFBundleIdentifier"], "ai.danil.desktop.screen-helper")
-            self.assertEqual(plist_obj["CFBundleName"], "Danil Screen Helper")
-            self.assertEqual(plist_obj["CFBundleDisplayName"], "Danil Screen Helper")
+            self.assertEqual(plist_obj["CFBundleIdentifier"], "ai.danil.desktop.cua-machine-use")
+            self.assertEqual(plist_obj["CFBundleName"], "Danil Cua Machine Use")
+            self.assertEqual(plist_obj["CFBundleDisplayName"], "Danil Cua Machine Use")
             self.assertEqual(plist_obj["CFBundleExecutable"], "cua-driver")
+            self.assertEqual(plist_obj["CFBundleIconFile"], "icon.icns")
             self.assertEqual(plist_obj["CFBundlePackageType"], "APPL")
             self.assertEqual(plist_obj["CFBundleShortVersionString"], "0.32.0")
             self.assertEqual(plist_obj["CFBundleVersion"], "0.32.0")
             self.assertEqual(plist_obj["LSMinimumSystemVersion"], "13.0")
             self.assertTrue(plist_obj["LSUIElement"])
-            # Claves peligrosas no se heredan; descripciones TCC son propias de Danil Screen Helper.
+            # Claves peligrosas no se heredan; descripciones TCC son propias de Danil Cua Machine Use.
             self.assertNotIn("LSEnvironment", plist_obj)
             for usage_key in ("NSScreenCaptureUsageDescription", "NSAccessibilityUsageDescription"):
                 usage = plist_obj.get(usage_key, "")
                 self.assertIsInstance(usage, str)
                 self.assertTrue(usage.strip(), f"{usage_key} must be non-empty")
-                self.assertIn("Danil Screen Helper", usage)
+                self.assertIn("Danil Cua Machine Use", usage)
                 self.assertNotIn("cua driver", usage.lower())
+                self.assertNotIn("danil screen helper", usage.lower())
                 self.assertNotIn("com.trycua.driver", usage.lower())
+
+            # Ícono de Danil copiado exactamente a Contents/Resources/icon.icns (0644).
+            expected_icon = REPO_ROOT / "apps" / "desktop" / "src-tauri" / "icons" / "icon.icns"
+            bundled_icon = app / "Contents" / "Resources" / "icon.icns"
+            self.assertTrue(bundled_icon.is_file())
+            self.assertEqual(bundled_icon.read_bytes(), expected_icon.read_bytes())
+            self.assertEqual(stat.S_IMODE(bundled_icon.lstat().st_mode), 0o644)
+
+            # Fail-closed si falta o se vacía Contents/Resources/icon.icns.
+            bundled_icon.unlink()
+            with self.assertRaisesRegex(ValueError, "icon.icns"):
+                helper.validate_bundle_tree(app)
+            bundled_icon.write_bytes(b"")
+            with self.assertRaisesRegex(ValueError, "icon.icns"):
+                helper.validate_bundle_tree(app)
+            bundled_icon.write_bytes(expected_icon.read_bytes())
+            os.chmod(bundled_icon, 0o644)
+            helper.validate_bundle_tree(app)
+
+            # Fail-closed si --icon apunta a ruta inexistente o vacía.
+            with self.assertRaisesRegex(ValueError, "icon"):
+                helper.assemble_helper_bundle(
+                    inputs["app_dir"],
+                    inputs["license_path"],
+                    inputs["notices_text"],
+                    "0.32.0",
+                    root / "staged-missing-icon",
+                    icon_path=root / "does-not-exist.icns",
+                )
+            empty_icon = root / "empty.icns"
+            empty_icon.write_bytes(b"")
+            with self.assertRaisesRegex(ValueError, "empty"):
+                helper.assemble_helper_bundle(
+                    inputs["app_dir"],
+                    inputs["license_path"],
+                    inputs["notices_text"],
+                    "0.32.0",
+                    root / "staged-empty-icon",
+                    icon_path=empty_icon,
+                )
 
             # Firma previa, embedded.provisionprofile y basura de macOS eliminadas.
             self.assertFalse((app / "Contents" / "_CodeSignature").exists())
@@ -533,12 +578,12 @@ class ScreenHelperMacosTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             helper.parse_info_plist_bundle_id_strict(
                 "<plist><dict><!-- comment --><key>CFBundleIdentifier</key>"
-                "<string>ai.danil.desktop.screen-helper</string></dict></plist>"
+                "<string>ai.danil.desktop.cua-machine-use</string></dict></plist>"
             )
         with self.assertRaises(ValueError):
             helper.parse_info_plist_bundle_id_strict(
                 "<plist><dict>"
-                "<key>CFBundleIdentifier</key><string>ai.danil.desktop.screen-helper</string>"
+                "<key>CFBundleIdentifier</key><string>ai.danil.desktop.cua-machine-use</string>"
                 "<key>CFBundleIdentifier</key><string>com.evil.other</string>"
                 "</dict></plist>"
             )
@@ -558,7 +603,7 @@ class ScreenHelperMacosTests(unittest.TestCase):
         req = helper.build_codesign_requirement("AB12CD34EF")
         self.assertEqual(
             req,
-            'anchor apple generic and identifier "ai.danil.desktop.screen-helper" '
+            'anchor apple generic and identifier "ai.danil.desktop.cua-machine-use" '
             "and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ "
             "and certificate leaf[field.1.2.840.113635.100.6.1.13] "
             'and certificate leaf[subject.OU] = "AB12CD34EF"',
@@ -569,8 +614,8 @@ class ScreenHelperMacosTests(unittest.TestCase):
 
         # codesign -dv válido.
         valid_dv = (
-            "Executable=/tmp/Danil Screen Helper.app/Contents/MacOS/cua-driver\n"
-            "Identifier=ai.danil.desktop.screen-helper\n"
+            "Executable=/tmp/Danil Cua Machine Use.app/Contents/MacOS/cua-driver\n"
+            "Identifier=ai.danil.desktop.cua-machine-use\n"
             "Format=app bundle with Mach-O thin (arm64)\n"
             "CodeDirectory v=20500 size=1024 flags=0x10000(runtime) hashes=24+2\n"
             "Authority=Developer ID Application: Software y Servicios Danil S.A.P.I. de C.V. (AB12CD34EF)\n"
@@ -597,7 +642,7 @@ class ScreenHelperMacosTests(unittest.TestCase):
             "timestamp_none": valid_dv.replace("Timestamp=10 Dec 2026 at 18:00:00", "Timestamp=none"),
             "timestamp_missing": valid_dv.replace("Timestamp=10 Dec 2026 at 18:00:00\n", ""),
             "wrong_identifier": valid_dv.replace(
-                "Identifier=ai.danil.desktop.screen-helper", "Identifier=com.trycua.driver"
+                "Identifier=ai.danil.desktop.cua-machine-use", "Identifier=com.trycua.driver"
             ),
         }
         for name, sample in bad_dv_cases.items():
@@ -741,7 +786,8 @@ class ScreenHelperMacosTests(unittest.TestCase):
             receipt_json = json.loads((out_a / "build-receipt.json").read_text(encoding="utf-8"))
             self.assertEqual(receipt_json["version"], "0.32.0")
             self.assertEqual(receipt_json["archive"], archive_name)
-            self.assertEqual(receipt_json["bundle_id"], "ai.danil.desktop.screen-helper")
+            self.assertEqual(receipt_json["bundle_name"], "Danil Cua Machine Use.app")
+            self.assertEqual(receipt_json["bundle_id"], "ai.danil.desktop.cua-machine-use")
             self.assertEqual(receipt_json["archs"], [])
             self.assertFalse(receipt_json["signed"])
             self.assertFalse(receipt_json["notarized"])
@@ -760,18 +806,58 @@ class ScreenHelperMacosTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Non-deterministic mode"):
                 helper.verify_packaged_tar_gz(sticky_tar, "0.32.0")
 
-            # Inspección directa de miembros tar.
+            # verify_packaged_tar_gz falla cerrado si falta Contents/Resources/icon.icns.
+            no_icon_tar = root / "no-icon.tar.gz"
+            with tarfile.open(tar_a, "r:gz") as src_tar, tarfile.open(no_icon_tar, "w:gz") as dst_tar:
+                for member in src_tar.getmembers():
+                    if member.name.endswith("/Contents/Resources/icon.icns"):
+                        continue
+                    extracted_file = src_tar.extractfile(member) if member.isfile() else None
+                    dst_tar.addfile(member, extracted_file)
+            with self.assertRaisesRegex(ValueError, "icon.icns"):
+                helper.verify_packaged_tar_gz(no_icon_tar, "0.32.0")
+
+            # --icon permite sobreescribir el ícono en tests y lo empaqueta exactamente.
+            custom_icon = root / "custom.icns"
+            custom_icon.write_bytes(b"icns\x00\x00\x00\x10custom-test-icon")
+            out_custom = root / "out-custom"
+            helper.build_screen_helper(
+                version="0.32.0",
+                output_dir=out_custom,
+                upstream_archive=upstream,
+                icon_path=custom_icon,
+                skip_signing=True,
+                allow_unpinned_upstream_for_tests=True,
+            )
+            with tarfile.open(out_custom / archive_name, "r:gz") as custom_tar:
+                custom_member = custom_tar.extractfile(
+                    "danil-screen-helper-0.32.0-darwin-arm64/Danil Cua Machine Use.app/Contents/Resources/icon.icns"
+                )
+                self.assertIsNotNone(custom_member)
+                self.assertEqual(custom_member.read(), custom_icon.read_bytes())
+
+            # Inspección directa de miembros tar (incluyendo icon.icns exacto).
+            expected_icon_bytes = (
+                REPO_ROOT / "apps" / "desktop" / "src-tauri" / "icons" / "icon.icns"
+            ).read_bytes()
             with tarfile.open(tar_a, "r:gz") as tar:
                 members = tar.getmembers()
                 names = [m.name for m in members]
                 self.assertIn(
-                    "danil-screen-helper-0.32.0-darwin-arm64/Danil Screen Helper.app/Contents/MacOS/cua-driver",
+                    "danil-screen-helper-0.32.0-darwin-arm64/Danil Cua Machine Use.app/Contents/MacOS/cua-driver",
                     names,
                 )
                 self.assertIn(
-                    "danil-screen-helper-0.32.0-darwin-arm64/Danil Screen Helper.app/Contents/Info.plist",
+                    "danil-screen-helper-0.32.0-darwin-arm64/Danil Cua Machine Use.app/Contents/Info.plist",
                     names,
                 )
+                icon_member_name = (
+                    "danil-screen-helper-0.32.0-darwin-arm64/Danil Cua Machine Use.app/Contents/Resources/icon.icns"
+                )
+                self.assertIn(icon_member_name, names)
+                extracted_icon = tar.extractfile(icon_member_name)
+                self.assertIsNotNone(extracted_icon)
+                self.assertEqual(extracted_icon.read(), expected_icon_bytes)
                 self.assertIn("danil-screen-helper-0.32.0-darwin-arm64/LICENSE", names)
                 self.assertIn(
                     "danil-screen-helper-0.32.0-darwin-arm64/THIRD_PARTY_NOTICES.md", names
@@ -906,7 +992,7 @@ class ScreenHelperMacosTests(unittest.TestCase):
             fake_p8 = root / "notary_api_key.p8"
             fake_p8.write_text("-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\n", encoding="utf-8")
             valid_dv = (
-                "Identifier=ai.danil.desktop.screen-helper\n"
+                "Identifier=ai.danil.desktop.cua-machine-use\n"
                 "CodeDirectory v=20500 size=1024 flags=0x10000(runtime) hashes=24+2\n"
                 "Authority=Developer ID Application: Software y Servicios Danil S.A.P.I. de C.V. (AB12CD34EF)\n"
                 "Timestamp=10 Dec 2026 at 18:00:00\n"
@@ -941,7 +1027,7 @@ class ScreenHelperMacosTests(unittest.TestCase):
                 self.assertIn("runtime", sc)
                 self.assertNotIn("--entitlements", sc)
             self.assertIn("--identifier", sign_calls[-1])
-            self.assertIn("ai.danil.desktop.screen-helper", sign_calls[-1])
+            self.assertIn("ai.danil.desktop.cua-machine-use", sign_calls[-1])
 
             calls.clear()
             helper.notarize_and_staple_bundle(
@@ -1151,7 +1237,8 @@ class ScreenHelperMacosTests(unittest.TestCase):
             )
             self.assertEqual(ok.returncode, 0, ok.stderr)
             receipt = json.loads(ok.stdout)
-            self.assertEqual(receipt["bundle_id"], "ai.danil.desktop.screen-helper")
+            self.assertEqual(receipt["bundle_name"], "Danil Cua Machine Use.app")
+            self.assertEqual(receipt["bundle_id"], "ai.danil.desktop.cua-machine-use")
             self.assertTrue((out_dir / receipt["archive"]).is_file())
             self.assertTrue((out_dir / "SHA256SUMS.txt").is_file())
             self.assertTrue((out_dir / "build-receipt.json").is_file())

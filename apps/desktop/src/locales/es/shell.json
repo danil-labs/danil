@@ -568,5 +568,20 @@
   "shell.cua.shortcut_conflict": "Atajo {shortcut} en conflicto",
   "shell.cua.audit_toggle": "Actividad ({count})",
   "shell.cua.stop": "Detener",
-  "shell.cua.dismiss": "Ocultar aviso"
+  "shell.cua.dismiss": "Ocultar aviso",
+  "shell.cua.error.disabled_on_machine": "Control de pantalla está desactivado en esta máquina. Actívalo en Ajustes.",
+  "shell.cua.error.permissions_pending": "Faltan permisos de macOS para controlar la pantalla. Revisa Grabación de pantalla y Accesibilidad en Ajustes del Sistema.",
+  "shell.cua.error.permission_denied": "El sistema denegó el permiso para controlar la pantalla. Verifica los permisos en Ajustes del Sistema.",
+  "shell.cua.error.not_installed": "El controlador de pantalla todavía no está instalado en esta máquina. Instálalo en Ajustes.",
+  "shell.cua.error.actor_busy": "Otra tarea está usando el control de pantalla en este momento. Espera a que termine o detenla primero.",
+  "shell.cua.error.screen_locked": "La pantalla está bloqueada. Desbloquea tu computadora para continuar con Control de pantalla.",
+  "shell.cua.error.secure_input": "Hay un campo protegido activo (por ejemplo, una contraseña) que impide el control de pantalla.",
+  "shell.cua.error.killswitch_failed": "No se pudo detener el control de pantalla con el atajo de emergencia. Intenta detenerlo de nuevo desde el indicador o la barra de menú.",
+  "shell.cua.error.workspace_required": "Abre un workspace antes de activar Control de pantalla en esta máquina.",
+  "shell.cua.error.sensitive_app_blocked": "Esta aplicación está protegida y no se puede controlar por seguridad.",
+  "shell.cua.error.app_policy_blocked": "Tu política de aplicaciones en Ajustes bloquea el acceso a esta aplicación.",
+  "shell.cua.error.act_not_allowed": "El alcance actual solo permite observar. Habilita Actuar en Ajustes para interactuar con la pantalla.",
+  "shell.cua.error.helper_unhealthy": "El asistente de pantalla no respondió correctamente. Reintenta o reverifica los permisos en Ajustes.",
+  "shell.cua.error.stopped_by_user": "Se detuvo el control de pantalla.",
+  "shell.cua.error.generic": "No se pudo completar la acción de Control de pantalla. Inténtalo de nuevo o revisa Ajustes."
 }
