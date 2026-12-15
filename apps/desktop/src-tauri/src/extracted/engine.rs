@@ -642,7 +642,10 @@ fn ensure_peer_token_file(token_path: &Path) -> std::result::Result<(), String> 
                 return Err("peer.token no es un archivo regular propio".into());
             }
             if (meta.mode() & 0o777) != 0o600 {
-                return Err(format!("peer.token tiene permisos {:o} != 0600", meta.mode() & 0o777));
+                return Err(format!(
+                    "peer.token tiene permisos {:o} != 0600",
+                    meta.mode() & 0o777
+                ));
             }
             if meta.len() > 0 {
                 return Ok(());
@@ -697,7 +700,11 @@ fn ensure_desk_auth_sidecar(
     };
     let run_dir = auth_socket_dir(paths);
     if let Err(err) = private_dir(&run_dir) {
-        log::warn!("[danil-auth] directorio privado {} inválido: {}", run_dir.display(), err.code);
+        log::warn!(
+            "[danil-auth] directorio privado {} inválido: {}",
+            run_dir.display(),
+            err.code
+        );
         return None;
     }
     let sock_path = run_dir.join("a.sock");
@@ -711,10 +718,14 @@ fn ensure_desk_auth_sidecar(
         return Some((sock_path, token_path));
     }
 
-    // Guarda datos de danil-auth bajo `paths.root` para no crear ni tocar `paths.data` antes del motor.
+    // Guarda datos de danil-auth bajo `paths.root` sin crear ni tocar `paths.data` antes del motor.
     let auth_data = paths.root.join("danil-auth");
     if let Err(err) = private_dir(&auth_data) {
-        log::warn!("[danil-auth] directorio de datos {} inválido: {}", auth_data.display(), err.code);
+        log::warn!(
+            "[danil-auth] directorio de datos {} inválido: {}",
+            auth_data.display(),
+            err.code
+        );
         return None;
     }
 
@@ -722,7 +733,7 @@ fn ensure_desk_auth_sidecar(
     let mut cmd = Command::new(&auth_bin);
     #[cfg(target_os = "linux")]
     if let Err(err) = super::linux_engine::prepare(&mut cmd, &paths.root) {
-        log::warn!("[danil-auth] linux_engine::prepare falló: {}", err.code);
+        log::warn!("[danil-auth] linux_engine::prepare falló: {err}");
         return None;
     }
     crate::util::no_console_window(&mut cmd)
@@ -752,7 +763,10 @@ fn ensure_desk_auth_sidecar(
             child
         }
         Err(err) => {
-            log::warn!("[danil-auth] no se pudo arrancar {}: {err}", auth_bin.display());
+            log::warn!(
+                "[danil-auth] no se pudo arrancar {}: {err}",
+                auth_bin.display()
+            );
             return None;
         }
     };
@@ -764,7 +778,9 @@ fn ensure_desk_auth_sidecar(
         }
         match child.try_wait() {
             Ok(Some(status)) => {
-                log::warn!("[danil-auth] terminó al arrancar ({status}); el motor continúa sin sidecar externo");
+                log::warn!(
+                    "[danil-auth] terminó al arrancar ({status}); el motor continúa sin sidecar"
+                );
                 return None;
             }
             Ok(None) => {}
