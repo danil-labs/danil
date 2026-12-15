@@ -265,6 +265,8 @@ pub(crate) fn allowed(method: &str, path: &str) -> bool {
             | ("GET", "/v1/identity/me")
             | ("GET", "/v1/identity/organizations")
             | ("POST", "/v1/identity/organizations/select")
+            // Solo lectura del plan de la organización activa de la sesión (sin mutaciones ni secretos).
+            | ("GET", "/v1/billing/organization")
             | ("GET", "/v1/credits/balance")
             | ("GET", "/v1/workspaces")
             // Crear (peticiones de la CLI, account_requests_v1) y adoptar los locales (§ 7.2).

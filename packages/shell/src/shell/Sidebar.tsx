@@ -275,19 +275,32 @@ export default function Sidebar(props: SidebarProps) {
               data-tauri-drag-region=""
               onDblClick={toggleMaximizeFromHeader}
               class={cn(
-                "flex h-[38px] shrink-0 items-center gap-0.5 pr-3",
+                "flex min-h-[38px] shrink-0 items-center gap-0.5 pr-3",
                 apartarSemaforo() ? "pl-[38px]" : "pl-[18px]",
               )}
             >
-              <span
-                data-workspace-name=""
-                class="min-w-0 flex-1 truncate text-ui font-semibold text-neutral-950"
-                title={props.workspaceName ?? undefined}
-              >
-                <Show when={props.workspaceName?.trim()} keyed>
-                  {(name) => <span class="motion-safe:animate-fade-in">{name}</span>}
+              <div class="grid min-w-0 flex-1 py-1 leading-tight">
+                <span
+                  data-workspace-name=""
+                  class="truncate text-ui font-semibold text-neutral-950"
+                  title={props.workspaceName ?? undefined}
+                >
+                  <Show when={props.workspaceName?.trim()} keyed>
+                    {(name) => <span class="motion-safe:animate-fade-in">{name}</span>}
+                  </Show>
+                </span>
+                <Show when={props.organizationLabel?.trim()} keyed>
+                  {(org) => (
+                    <span
+                      data-active-organization=""
+                      class="truncate text-2xs font-medium text-neutral-500"
+                      title={org}
+                    >
+                      {org}
+                    </span>
+                  )}
                 </Show>
-              </span>
+              </div>
               {props.sidebarExtra}
               <RailOrganizerMenu hidden={props.hiddenSections} />
               <BotonConAtajo

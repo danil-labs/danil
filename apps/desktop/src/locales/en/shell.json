@@ -556,5 +556,12 @@
   "shell.workspaces.create_first_soon": "You'll be able to create your workspace from here very soon. Meanwhile, use Danil Desk.",
   "shell.workspaces.create_first_preparing": "Your workspace exists and is being prepared. It will show up here in a moment.",
   "shell.sidebar.rail.collapse_section": "Collapse “{name}”",
-  "shell.sidebar.rail.expand_section": "Expand “{name}”"
+  "shell.sidebar.rail.expand_section": "Expand “{name}”",
+  "shell.channels_upgrade.message": "Channels require a Pro or higher organization",
+  "shell.channels_upgrade.switch_organization": "Switch organization",
+  "shell.channels_upgrade.upgrade_plan": "Upgrade plan",
+  "shell.channels_upgrade.close": "Close",
+  "shell.organization.personal": "Your personal account",
+  "shell.organization.personal_with_plan": "Your personal account ({plan})",
+  "shell.organization.with_plan": "{name} ({plan})"
 }

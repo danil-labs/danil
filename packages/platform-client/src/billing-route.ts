@@ -4,9 +4,16 @@ const BILLING_MAX_AGE_MS = 60 * 60_000;
 /** El origen de la app web donde Desk abre el cobro (la compra es web). */
 export const WEB_APP_ORIGIN: string = import.meta.env?.VITE_DANIL_WEB_ORIGIN || "https://app.danil.ai";
 const billingPath = () => `${import.meta.env?.BASE_URL ?? "/"}billing`;
+const BILLING_ORG_ID_RE = /^org_[A-Za-z0-9]{1,64}$/;
 
-export function billingHref() {
-  return billingPath();
+/** Ruta de cobro `/billing`, opcionalmente enfocada en una organización válida (`?org=<orgId>`) y con `return=desk` en Desk. */
+export function billingHref(orgId?: string | null, origin?: string) {
+  const validOrg = typeof orgId === "string" && BILLING_ORG_ID_RE.test(orgId) ? orgId : null;
+  const query = new URLSearchParams();
+  if (validOrg) query.set("org", validOrg);
+  if (origin) query.set("return", "desk");
+  const suffix = query.toString() ? `?${query}` : "";
+  return origin ? new URL(`/billing${suffix}`, origin).href : `${billingPath()}${suffix}`;
 }
 
 /** «Crear workspace»: `/billing?create=1` elige Pro o Team. Desk la abre en el navegador con `return=desk`. */
