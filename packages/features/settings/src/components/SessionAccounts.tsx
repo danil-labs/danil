@@ -1,5 +1,5 @@
 import "../../../../ui/src/locales/settingsPhrases";
-import { createMemo, createSignal, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import { capabilities } from "../../../../host/src/platform";
 import { Button } from "../../../../ui/src/Button";
 import { t } from "../../../../ui/src/lib/i18n";
@@ -26,6 +26,19 @@ export default function SessionAccounts(props: {
   const activeGroup = createMemo(
     () => resolveAccountGroup(groups(), { workspace: props.workspace, context: props.context ?? null }) ?? groups()[0] ?? null,
   );
+  const deskAccounts = createMemo(() => {
+    const seen = new Set<string>();
+    const list: { email: string | null; family: string }[] = [];
+    for (const g of groups()) {
+      const normalized = g.email?.trim().toLowerCase();
+      const key = normalized ? `email:${normalized}` : `family:${g.family}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        list.push({ email: g.email, family: g.family });
+      }
+    }
+    return list;
+  });
 
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
@@ -47,11 +60,9 @@ export default function SessionAccounts(props: {
     }
   };
 
-  const signOutDesk = () =>
+  const signOutAccount = (email: string | null, family: string) =>
     run(async () => {
-      const group = activeGroup();
-      if (!group) return;
-      await rail()?.sessions.closeEmail(group.email, group.family);
+      await rail()?.sessions.closeEmail(email, family);
     });
 
   const signInDesk = () =>
@@ -80,7 +91,7 @@ export default function SessionAccounts(props: {
           }
         >
           <Show
-            when={activeGroup()}
+            when={deskAccounts().length > 0}
             fallback={
               <SettingsRow label={t("danil.accounts.empty")}>
                 <Show when={rail()?.sessions.addAccount}>
@@ -97,25 +108,48 @@ export default function SessionAccounts(props: {
               </SettingsRow>
             }
           >
-            {(group) => (
-              <SettingsRow
-                label={
-                  <span class="truncate" data-account-email="">
-                    {group().email ?? t("danil.account.your_account")}
-                  </span>
-                }
-              >
+            <For each={deskAccounts()}>
+              {(account) => (
+                <SettingsRow
+                  label={
+                    <span class="truncate" data-account-email="">
+                      {account.email ?? t("danil.account.your_account")}
+                    </span>
+                  }
+                >
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={busy()}
+                    onClick={() => void signOutAccount(account.email, account.family)}
+                    data-account-sign-out=""
+                  >
+                    {t("danil.account.sign_out")}
+                  </Button>
+                </SettingsRow>
+              )}
+            </For>
+            <Show when={rail()?.sessions.addAccount}>
+              <SettingsRow label={t("settings.account.add_other_user")}>
                 <Button
                   size="sm"
                   variant="secondary"
                   disabled={busy()}
-                  onClick={() => void signOutDesk()}
-                  data-account-sign-out=""
+                  onClick={() => void signInDesk()}
+                  data-account-add-other-user=""
                 >
-                  {t("danil.account.sign_out")}
+                  {t("danil.account.sign_in")}
                 </Button>
               </SettingsRow>
-            )}
+            </Show>
+            <SettingsBlock>
+              <p class="m-0 text-caption text-neutral-500" data-account-multi-user-boundary="">
+                {t("settings.account.multi_user_boundary")}
+              </p>
+              <p class="m-0 mt-1 text-caption text-neutral-500" data-account-remove-master-warning="">
+                {t("settings.account.remove_master_warning")}
+              </p>
+            </SettingsBlock>
           </Show>
         </Show>
         <Show when={error()}>

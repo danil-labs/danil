@@ -71,6 +71,7 @@ const sha256 = (path) => createHash("sha256").update(readFileSync(path)).digest(
 const COMPANIONS = [
   { key: "cli", name: "danil" },
   { key: "kn", name: "kn" },
+  { key: "auth", name: "danil-auth" },
 ];
 const placed = existsSync(binaries) ? readdirSync(binaries) : [];
 for (const file of placed) {
