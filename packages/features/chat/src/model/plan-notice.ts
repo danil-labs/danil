@@ -10,7 +10,7 @@
  * decide qué se pinta; enviar lo bloquea (o no) el servidor.
  */
 
-import { hasBusinessChannels } from "../../../../platform-client/src/plan-rules.ts";
+import { planDisplayName } from "../../../../platform-client/src/plan-rules.ts";
 
 /** Lo que el aviso lee del plan (`PlanAccess` de platform-client), sin depender del cliente. */
 export type NoticePlan = { plan_key: string; state: string; edition: string | null; payer: boolean | null };
@@ -20,15 +20,12 @@ export type PlanNotice =
   | { kind: "team_member"; plan: string }
   | { kind: "pro_expired"; plan: string };
 
-/** El nombre comercial que se enseña: Business es Team con su edición, nunca otro plan. */
-const PLAN_NAMES: Record<string, string> = { pro: "Pro", team: "Team", business: "Business", enterprise: "Enterprise" };
-
 export function planNotice(access: NoticePlan | null): PlanNotice | null {
   if (!access || access.state !== "suspended") return null;
-  if (access.plan_key === "pro") return { kind: "pro_expired", plan: PLAN_NAMES.pro };
+  if (access.plan_key === "pro") return { kind: "pro_expired", plan: planDisplayName("pro") ?? "Pro" };
   if (access.plan_key !== "team" && access.plan_key !== "enterprise") return null;
-  // La misma regla que el riel y el recorrido: Enterprise se nombra Enterprise; Team con edición Business, Business.
-  const name = PLAN_NAMES[access.plan_key === "team" && hasBusinessChannels(access) ? "business" : access.plan_key];
+  const name = planDisplayName(access.plan_key, access.edition);
+  if (!name) return null;
   // Sin saber quién paga no se ofrece cobrar: el aviso de miembro no tiene acciones de pago.
   return { kind: access.payer === true ? "team_owner" : "team_member", plan: name };
 }

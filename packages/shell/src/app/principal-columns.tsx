@@ -12,7 +12,7 @@ import { type PermissionRequest } from "../../../features/chat/src/screens/Chat.
 import { readLastWorkspace } from "../../../session/src/last-workspace";
 import { activeWorkspaceContext, displayWorkspaceContext } from "../../../session/src/workspace-context";
 import { machines } from "../../../features/machines/src/queries/store";
-import { resolveActivePlatformContext } from "../shell/session-groups";
+import { resolveActivePlatformContext, resolveActiveWorkspaceName } from "../shell/session-groups";
 import { type createSessionMutations as T_createSessionMutations } from "../../../features/projects/src";
 import { type ClonEnCurso } from "../../../features/projects/src/screens/AddWorkdir.tsx";
 import { type SessionRow } from "../../../features/projects/src/screens/Sessions.tsx";
@@ -20,7 +20,6 @@ import { type AttentionStore } from "../../../features/projects/src/screens/work
 import { type Workspace } from "../../../features/settings/src/queries/workspaces-store";
 import { capabilities } from "../../../host/src/platform";
 import { sealFirstFreeWorkspace } from "../shell/first-free-workspace";
-import { resolveActiveWorkspaceName } from "../shell/session-groups";
 import AppTools from "../shell/AppTools";
 import type { SearchFilter } from "../shell/GlobalSearch.tsx";
 import ColumnaLateral from "../shell/SideColumn";
@@ -35,7 +34,8 @@ import { WebPlanGates } from "./web-plan-gates";
 import { Show, Suspense, createEffect, type Accessor, type JSX, type Setter } from "solid-js";
 import type { CreateWorkspaceProjectInput, WorkspaceProject } from "../../../platform-client/src/workspace-projects";
 import { INBOX_PLUGIN_ID, campaignsPlugin, channelsPlugin, connectorsPlugin, inboxAgentPlugin, inboxPlugin, inventoryPlugin } from "../shell/inbox-plugin";
-import { BUSINESS_RAIL_SECTIONS } from "../shell/business-channels";
+import type { ChannelsPlanState } from "../shell/business-channels";
+import { organizationDisplayLabel, resolveActiveOrganizationInfo } from "../shell/organization-label";
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
@@ -105,12 +105,13 @@ export type ColumnasDePrincipalDeps = {
   onArchiveWorkspaceProject: (id: string) => void | Promise<void>;
   editingWorkspaceProject: () => WorkspaceProject | null;
   onCloseEditWorkspaceProject: () => void;
-  /** Canales y sus módulos solo en Business y Enterprise; la misma instancia que usa `App` (una lectura del plan). */
-  canales: Accessor<boolean>;
+  /** Plan de canales de la organización activa; las entradas del riel siempre se muestran. */
+  channelsPlan: ChannelsPlanState;
+  onChannelsUpgradeRequired: () => void;
 };
 
 export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
-  const { activeView, Conversacion, abrirLlevarCarpeta, abrirProyecto, abrirSesion, abrirTraer, agent, agents, alta, arrastrando, arrastrarTarea, attention, borrarProyecto, buscando, catalogReady, clonEnCurso, consumo, deleteTask, editingWorkspaceProject, enCache, enLaMaquinaDelGrupo, etaparSesion, fijarSesion, hablandoCon, hablarConEncargado, loadingWorkspace, modelosParaAgentes, moverSesion, nuevaSesion, onArchiveWorkspaceProject, onCloseEditWorkspaceProject, onConfigureWorkspaceProject, onCreateWorkspaceProject, onNewTaskInWorkspaceProject, onSelectWorkspaceProject, onUpdateWorkspaceProject, openAgentProfile, permissions, project, projectList, proyectoAbierto, proyectosDelRiel, renombrarProyecto, renombrarSesion, selectedWorkspaceProject, sesiones, sesionesDelRiel, sessionId, sessionsRetrying, setAlta, setAnadiendoCarpeta, setBuscando, setInicioDeCarpeta, setInput, setSettings, settings, shellCacheWorkspace, sidebar, taskDrag, viewerDrawer, vivas, workspaceActivo, workspaceActual, workspaceProjects, workspaceProjectsLoading } = deps;
+  const { activeView, Conversacion, abrirLlevarCarpeta, abrirProyecto, abrirSesion, abrirTraer, agent, agents, alta, arrastrando, arrastrarTarea, attention, borrarProyecto, buscando, catalogReady, channelsPlan, clonEnCurso, consumo, deleteTask, editingWorkspaceProject, enCache, enLaMaquinaDelGrupo, etaparSesion, fijarSesion, hablandoCon, hablarConEncargado, loadingWorkspace, modelosParaAgentes, moverSesion, nuevaSesion, onArchiveWorkspaceProject, onChannelsUpgradeRequired, onCloseEditWorkspaceProject, onConfigureWorkspaceProject, onCreateWorkspaceProject, onNewTaskInWorkspaceProject, onSelectWorkspaceProject, onUpdateWorkspaceProject, openAgentProfile, permissions, project, projectList, proyectoAbierto, proyectosDelRiel, renombrarProyecto, renombrarSesion, selectedWorkspaceProject, sesiones, sesionesDelRiel, sessionId, sessionsRetrying, setAlta, setAnadiendoCarpeta, setBuscando, setInicioDeCarpeta, setInput, setSettings, settings, shellCacheWorkspace, sidebar, taskDrag, viewerDrawer, vivas, workspaceActivo, workspaceActual, workspaceProjects, workspaceProjectsLoading } = deps;
   // La búsqueda y el visor se piden la primera vez que hacen falta y luego siguen montados como antes.
   const buscoAlgunaVez = onceTrue(() => buscando() !== null);
   const visorAlgunaVez = onceTrue(() => viewerDrawer.items().length > 0);
@@ -120,8 +121,16 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
     if (enCache() && shellCacheWorkspace) return shellCacheWorkspace;
     return readLastWorkspace()?.workspace ?? null;
   };
-  // Canales y sus módulos solo en Business y Enterprise (fail-closed hasta que treasury responde).
-  const canales = deps.canales;
+  const activeOrganizationLabel = () => {
+    const info = resolveActiveOrganizationInfo(
+      workspaceActivo(),
+      activeWorkspaceContext() ?? displayWorkspaceContext(),
+      channelsPlan.access(),
+    );
+    if (!info) return null;
+    const label = organizationDisplayLabel(info);
+    return label || null;
+  };
   const ColumnasDePrincipal = () => (
       <Show
         when={!alta()}
@@ -174,8 +183,10 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
             <ConexionesMenu
               triggerClass="size-8 rounded-md"
               onManage={() => setSettings("mcp")}
-              onOpenChannels={canales() ? () => activeView.openPlugin(channelsPlugin()) : undefined}
-              onOpenConnectors={canales() ? () => activeView.openPlugin(connectorsPlugin()) : undefined}
+              onOpenChannels={() => activeView.openPlugin(channelsPlugin())}
+              onOpenConnectors={() => activeView.openPlugin(connectorsPlugin())}
+              channelsUpgradeRequired={channelsPlan.upgradeRequired()}
+              onChannelsUpgradeRequired={onChannelsUpgradeRequired}
               platformContext={() => resolveActivePlatformContext(workspaceActivo(), activeWorkspaceContext() ?? displayWorkspaceContext())}
             />
             <AppTools
@@ -283,6 +294,7 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
               }
               onSettings={(panel) => setSettings(panel ?? "")}
               workspaceName={resolveActiveWorkspaceName(workspaceActivo(), workspaceActual()?.name)}
+              organizationLabel={activeOrganizationLabel()}
               sidebarExtra={capabilities().sidebarExtra?.()}
               searchOpen={buscando() !== null}
               onSearch={() => setBuscando("all")}
@@ -300,7 +312,6 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
                 activeView.activePluginNavigation()?.module !== "connectors"
               }
               inboxUnread={attention.of(workspaceActivo()).length}
-              hiddenSections={canales() ? undefined : BUSINESS_RAIL_SECTIONS}
               onShowInbox={() => activeView.openPlugin(inboxPlugin())}
               inventoryActive={
                 activeView.activePluginId() === INBOX_PLUGIN_ID &&

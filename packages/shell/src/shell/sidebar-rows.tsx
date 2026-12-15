@@ -100,6 +100,8 @@ export type SidebarProps = {
   /** «Llevar a otra máquina…» en el menú de una carpeta de git. */
   onCarryFolder?: (project: string, machine?: string) => void;
   workspaceName?: string | null;
+  /** Etiqueta de la organización activa y su plan («Tu cuenta personal (Free)» o «Organización X (Plan)»). */
+  organizationLabel?: string | null;
   sidebarExtra?: JSX.Element;
   searchOpen?: boolean;
   onSearch?: () => void;

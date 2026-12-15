@@ -4,6 +4,7 @@ import { cn } from "../../../ui/src/lib/utils";
 import { TITULO_DE_GRUPO } from "../../../ui/src/ContextMenu";
 import { KeyedList } from "../../../ui/src/KeyedList";
 import { RAIL_MENU_ITEM } from "./rail-menu";
+import { organizationDisplayLabel } from "./organization-label";
 import { matchesName } from "./hidden-workspaces";
 import { emptyReasonKey } from "./session-empty";
 import { freeSessionRow, sessionDestination } from "./session-rail-view";
@@ -72,7 +73,7 @@ export function SessionAddStep(props: { sessions: Rail; context?: string | null;
     <Show when={size() >= SEARCH_FROM}><WorkspaceSearch value={props.query} onInput={props.onQuery} /></Show>
     <div class="max-h-64 overflow-y-auto p-0.5">
       <KeyedList each={groups()} by={(g) => g.context_id}>{(g) => <div data-session-context={g().context_id}>
-        <p class={cn("m-0", TITULO_DE_GRUPO)}>{g().email} · {g().org_name ?? g().org}</p>
+        <p class={cn("m-0", TITULO_DE_GRUPO)}>{[organizationDisplayLabel({ name: g().org_name ?? g().org, plan: g().plan, personal: g().personal, type: g().org_type }) || (g().org_name ?? g().org), g().email].filter(Boolean).join(" · ")}</p>
         <Show when={g().empty_reason === "session_expired"}><p role="status" class={NOTE}>{t(emptyReasonKey("session_expired"))}</p></Show>
         <Show when={sessionDestination(g()) === "create_first"}>
           <Show when={naming() === g().context_id} fallback={

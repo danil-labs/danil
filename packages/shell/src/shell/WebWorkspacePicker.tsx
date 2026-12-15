@@ -10,6 +10,7 @@ import { Input } from "../../../ui/src/Input";
 import { classifyPlanState } from "../../../host/src/platform";
 import { workspaceCreationNotYet } from "../../../platform-client/src/plan-onboarding.ts";
 import { openCreateWorkspace, RAIL_MENU_ITEM } from "./rail-menu";
+import { organizationDisplayLabel } from "./organization-label";
 import { onWindowReturn } from "./session-return";
 import { type PickerOrg, type PickerRow, pickerDestination, type WorkspacePicker } from "../../../session/src/workspace-picker";
 
@@ -35,7 +36,11 @@ export function WebWorkspacePicker(props: { picker: WorkspacePicker; fromHarness
   const [error, setError] = createSignal("");
   // Volver a la ventana o a la pestaña relee el catálogo una vez (no una por aviso) y como mucho cada 30 s.
   onWindowReturn(() => void refetch());
-  const nameOf = (org: PickerOrg) => org.organization || org.email || t("shell.workspaces.label");
+  const nameOf = (org: PickerOrg) =>
+    organizationDisplayLabel({ name: org.organization || org.email || t("shell.workspaces.label"), plan: org.plan, personal: org.personal }) ||
+    org.organization ||
+    org.email ||
+    t("shell.workspaces.label");
   const subtitleOf = (org: PickerOrg) => {
     const repeated = (data.latest?.organizations.filter(other => nameOf(other) === nameOf(org)).length ?? 0) > 1;
     return [nameOf(org), repeated && org.email ? org.email : ""].filter(Boolean).join(" · ");
