@@ -41,10 +41,8 @@ export function parsePlanAccess(body: unknown): PlanAccess | null {
 export {
   allowsChannels,
   buildBridgeOrgContext,
-  DANIL_CHANNEL_PLUGIN_IDS,
   formatOrganizationLabel,
   hasBusinessChannels,
-  isDanilChannelPlugin,
   isPlanUpgradeRequired,
   ORG_SWITCHER_CAPABILITY,
   ORG_SWITCHER_OPEN_MESSAGE,

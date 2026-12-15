@@ -1,5 +1,4 @@
 import { listen } from "../../../../host/src/serviceEvents.ts";
-import { openOrganizationSelector, openUpgradePlan } from "../../../../host/src/channels-upgrade";
 import { AvanceDeDescarga, BarraDeCarga } from "../components/DownloadProgress";
 import Check from "lucide-solid/icons/check";
 import { createSignal, For, Match, onCleanup, onMount, Show, Switch } from "solid-js";
@@ -9,20 +8,16 @@ import { t } from "../../../../ui/src/lib/i18n";
 import { cn } from "../../../../ui/src/lib/utils";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
-import { ChannelsUpgradeNotice } from "../../../../ui/src/ChannelsUpgradeNotice";
 import { detalleDe, prosaDe } from "../../../../ui/src/Failure";
 import { RemoveButton } from "../../../../ui/src/IconAction";
 import { MarcaPlugin } from "../../../../ui/src/toolMarks";
 import { Spinner } from "../../../../ui/src/Spinner";
-import { isDanilChannelPlugin } from "../../../../platform-client/src/plan-rules.ts";
 import { ErrorDeTarjeta } from "./ConnectAI";
 import { explicar } from "../queries/connect-store";
 import {
   cancelInstall,
-  checkPluginChannelsUpgradeRequired,
   getInstallSize,
   installIntegration,
-  isPluginUpgradeRequiredError,
   listIntegrations,
   setIntegrationEnabled,
   uninstallIntegration,
@@ -37,21 +32,15 @@ export function Plugins(props: { onCambio: (estado: { instalados: number; instal
   const [falloDeCarga, setFalloDeCarga] = createSignal<string | null>(null);
   const [ocupados, setOcupados] = createStore<Record<string, "instalando" | "desinstalando" | "cancelado" | undefined>>({});
   const [errores, setErrores] = createStore<Record<string, string | null>>({});
-  const [requiereMejora, setRequiereMejora] = createStore<Record<string, boolean>>({});
   const [avances, setAvances] = createStore<Record<string, { hecho: number; total: number }>>({});
   const [pesos, setPesos] = createStore<Record<string, number | null>>({});
   const [verMas, setVerMas] = createSignal(false);
   let cerrada = false;
 
-  const visiblePlugin = (id: string) => ORDEN_PLUGINS.includes(id) || isDanilChannelPlugin(id);
-  const rankOf = (id: string) => {
-    const idx = ORDEN_PLUGINS.indexOf(id);
-    return idx >= 0 ? idx : ORDEN_PLUGINS.length;
-  };
   const plugins = () =>
     [...(catalogo()?.plugins ?? [])]
-      .filter((p) => visiblePlugin(p.id))
-      .sort((a, b) => rankOf(a.id) - rankOf(b.id));
+      .filter((p) => ORDEN_PLUGINS.includes(p.id))
+      .sort((a, b) => ORDEN_PLUGINS.indexOf(a.id) - ORDEN_PLUGINS.indexOf(b.id));
   const instalando = (p: Plugin) => ocupados[p.id] === "instalando" || (p.installing && !ocupados[p.id]);
   const peso = (p: Plugin) => {
     const b = pesos[p.id];
@@ -99,12 +88,6 @@ export function Plugins(props: { onCambio: (estado: { instalados: number; instal
     const workspace = catalogo()?.workspace;
     if (!workspace) return;
     setErrores(p.id, null);
-    setRequiereMejora(p.id, false);
-    if (await checkPluginChannelsUpgradeRequired(p.id)) {
-      if (!cerrada) setRequiereMejora(p.id, true);
-      return;
-    }
-    if (cerrada) return;
     setAvances(p.id, { hecho: 0, total: pesos[p.id] ?? 0 });
     setOcupados(p.id, "instalando");
     avisar();
@@ -112,10 +95,7 @@ export function Plugins(props: { onCambio: (estado: { instalados: number; instal
       await installIntegration(p.id);
       await setIntegrationEnabled(p.id, workspace, true);
     } catch (e) {
-      if (!cerrada && ocupados[p.id] !== "cancelado" && !`${prosaDe(e)} ${detalleDe(e)}`.includes("install.cancelled")) {
-        if (isPluginUpgradeRequiredError(e)) setRequiereMejora(p.id, true);
-        else setErrores(p.id, explicar(e));
-      }
+      if (!cerrada && ocupados[p.id] !== "cancelado" && !`${prosaDe(e)} ${detalleDe(e)}`.includes("install.cancelled")) setErrores(p.id, explicar(e));
     }
     if (cerrada) return;
     setOcupados(p.id, undefined);
@@ -222,10 +202,8 @@ export function Plugins(props: { onCambio: (estado: { instalados: number; instal
     );
   }
 
-  const algunaMejora = () => Object.values(requiereMejora).some(Boolean);
-
   const visibles = () => {
-    const base = plugins().filter((p) => RECOMENDADOS.includes(p.id) || isDanilChannelPlugin(p.id) || p.installed || instalando(p));
+    const base = plugins().filter((p) => RECOMENDADOS.includes(p.id) || p.installed || instalando(p));
     const vistos = new Set(base.map((p) => p.id));
     return verMas() ? [...base, ...plugins().filter((p) => !vistos.has(p.id))] : base;
   };
@@ -236,13 +214,6 @@ export function Plugins(props: { onCambio: (estado: { instalados: number; instal
       <div class="grid gap-2">
         <For each={visibles()}>{(p) => <Tarjeta p={p} />}</For>
       </div>
-      <Show when={algunaMejora()}>
-        <ChannelsUpgradeNotice
-          compact
-          onSwitchOrganization={openOrganizationSelector}
-          onUpgradePlan={() => void openUpgradePlan().catch(() => undefined)}
-        />
-      </Show>
       <Show when={falloDeCarga()}>{(e) => <ErrorDeTarjeta class="rounded-md border-t" texto={e()} />}</Show>
       <VerMas
         abierto={verMas()}

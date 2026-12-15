@@ -5,14 +5,6 @@ import {
   githubStatusOf,
   type GithubStatus,
 } from "../../../../platform-client/src/github.ts";
-import {
-  allowsChannels,
-  isDanilChannelPlugin,
-  isPlanUpgradeRequired,
-  readPlanAccess,
-} from "../../../../platform-client/src/organization-access.ts";
-import { activeWorkspaceContext, displayWorkspaceContext } from "../../../../session/src/workspace-context.ts";
-import { errorCode } from "../../../../ui/src/lib/errorCode.ts";
 import type { Frase } from "../../../../ui/src/lib/prose";
 
 export { githubAuthorizeOf, githubInstallationsOf, githubStatusOf, type GithubStatus };
@@ -188,20 +180,3 @@ export const setIntegrationEnabled = (id: string, workspace: string, enabled: bo
 
 export const uninstallIntegration = (id: string) =>
   callEngine("uninstall_integration", { id });
-
-/** Si un plugin de canales de Danil requiere subir de plan en la organización activa. */
-export async function checkPluginChannelsUpgradeRequired(id: string): Promise<boolean> {
-  if (!isDanilChannelPlugin(id)) return false;
-  const context = activeWorkspaceContext() ?? displayWorkspaceContext();
-  const access = await readPlanAccess(context, null);
-  return access !== null && !allowsChannels(access);
-}
-
-/** Reconoce `403 plan_upgrade_required` o `plan_upgrade_required` devuelto por el motor al instalar. */
-export function isPluginUpgradeRequiredError(error: unknown): boolean {
-  const status =
-    error && typeof error === "object" && typeof (error as { status?: unknown }).status === "number"
-      ? (error as { status: number }).status
-      : undefined;
-  return isPlanUpgradeRequired(status, errorCode(error));
-}

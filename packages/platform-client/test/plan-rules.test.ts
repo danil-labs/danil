@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { billingHref } from "../src/billing-route.ts";
 import {
   allowsChannels,
   buildBridgeOrgContext,
   formatOrganizationLabel,
   hasBusinessChannels,
-  isDanilChannelPlugin,
   isPlanUpgradeRequired,
   ORG_SWITCHER_CAPABILITY,
   PLAN_UPGRADE_REQUIRED_CODE,
@@ -41,16 +41,16 @@ test("hasBusinessChannels sigue reservado al nombre comercial Business y Enterpr
   assert.equal(hasBusinessChannels(null), false);
 });
 
-test("isDanilChannelPlugin identifica los 4 plugins de canales de Danil y excluye plugins locales", () => {
-  for (const id of ["messaging", "campaigns", "inventory", "connectors", "Messaging", " inventory "]) {
-    assert.equal(isDanilChannelPlugin(id), true, id);
-  }
-  for (const id of ["libreoffice", "computer-use", "custom", "", null, undefined]) {
-    assert.equal(isDanilChannelPlugin(id), false, String(id));
-  }
+test("billingHref genera /billing?org=<orgId> solo con orgId válido y return=desk con origin", () => {
+  assert.equal(billingHref(), "/billing");
+  assert.equal(billingHref("org_Abc123"), "/billing?org=org_Abc123");
+  assert.equal(billingHref("bad/org"), "/billing");
+  assert.equal(billingHref("org_Abc123", "https://app.danil.ai"), "https://app.danil.ai/billing?org=org_Abc123&return=desk");
+  assert.equal(billingHref(null, "https://app.danil.ai"), "https://app.danil.ai/billing?return=desk");
+  assert.equal(billingHref("bad", "https://app.danil.ai"), "https://app.danil.ai/billing?return=desk");
 });
 
-test("isPlanUpgradeRequired reconoce 403 plan_upgrade_required y el código del motor", () => {
+test("isPlanUpgradeRequired reconoce 403 plan_upgrade_required", () => {
   assert.equal(isPlanUpgradeRequired(403, PLAN_UPGRADE_REQUIRED_CODE), true);
   assert.equal(isPlanUpgradeRequired(0, PLAN_UPGRADE_REQUIRED_CODE), true);
   assert.equal(isPlanUpgradeRequired(undefined, PLAN_UPGRADE_REQUIRED_CODE), true);

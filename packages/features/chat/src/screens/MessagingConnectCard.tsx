@@ -25,6 +25,7 @@ import {
 import { openConnectWindow, watchPopupClose } from "../model/messagingPopupWatch";
 import type { McpAppCall } from "../model/transcript";
 import {
+  activeUpgradeOrgId,
   checkChannelsUpgradeRequired,
   fetchConnectSessionStatus,
   submitConnectSessionCompletion,
@@ -85,7 +86,7 @@ export default function MessagingConnectCard(props: {
   const stopPolling = () => { if (pollTimer !== undefined) { clearInterval(pollTimer); pollTimer = undefined; } };
   const stopPopupWatch = () => { if (cancelPopupWatch) { cancelPopupWatch(); cancelPopupWatch = undefined; } };
   const stopAll = () => { stopPolling(); stopPopupWatch(); };
-  const handleUpgrade = () => void openUpgradePlan().catch(() => undefined);
+  const handleUpgrade = () => void openUpgradePlan(activeUpgradeOrgId(props.contextId)).catch(() => undefined);
 
   const applySessionUpdate = (next: ConnectSessionState) => {
     if (next.channel_name) setChannelName(next.channel_name);

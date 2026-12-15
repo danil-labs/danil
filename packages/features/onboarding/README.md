@@ -30,8 +30,7 @@ Exporta desde `src/index.ts`:
   - `tourAudience`/`tourSteps`/`stepCopy`/`stepExamples`: por plan (`personal`, `team`, `business` = Team con edición Business o Enterprise) y rol (miembro = en un equipo no es quien paga). El paso `channels` solo sale en Business y Enterprise.
   - Ejemplos que se prueban: desplegar Proyectos o agentes (el recorrido sigue), abrir Inbox, Canales o el saldo, y escribir un pedido de ejemplo en el composer (estos cierran el recorrido para usarlo).
   - `placeCard`: la tarjeta va a la derecha del riel, encima o debajo de la pieza y nunca fuera de la ventana; por debajo de 640 px va abajo, a lo ancho. «Saltar», «Atrás», «Siguiente» y «Listo» con teclado; Esc cierra desde cualquier parte (escucha en `document`), Tab y Mayús+Tab no salen de la tarjeta, y al cerrar el foco vuelve a donde estaba.
-  - El plan sale de `readPlanAccess(activeWorkspaceContext())` (`platform-client/src/organization-access.ts`), disponible tanto en web como en Desk vía `GET /v1/billing/organization`; sin respuesta de treasury, recorrido `personal` sin canales.
-  - En `screens/ToolPlugins.tsx` (`queries/tool-cards.ts`), instalar un plugin de Danil (Mensajería, Campañas, Inventario o Conectores) comprueba `allowsChannels` del plan activo y captura `plan_upgrade_required` del motor para mostrar `ChannelsUpgradeNotice` («Los canales necesitan una organización Pro o superior») con «Cambiar de organización» y «Mejorar plan». Desinstalar y actualizar no cambian.
+  - El plan sale de `readPlanAccess(activeWorkspaceContext())` (`platform-client/src/organization-access.ts`); sin respuesta de treasury (o en Desk, donde la ruta aún no está en `danil_edge_fetch`), recorrido `personal` sin canales.
 
 ## Qué consume
 - `@danil/engine-client`, `@danil/ui`, `@danil/host`, `@danil/session` (`BillingPageView`), `features/settings`,

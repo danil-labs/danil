@@ -90,6 +90,7 @@ export type PrincipalDeps = {
   veloDeVentana: () => number;
   workspaceActivo: Accessor<string | null>;
   channelsUpgradeOpen: Accessor<boolean>;
+  channelsUpgradeOrgId: Accessor<string | null>;
   channelsUpgradeRequired: Accessor<boolean>;
   closeChannelsUpgrade: () => void;
   onChannelsUpgradeRequired: () => void;
@@ -98,7 +99,7 @@ export type PrincipalDeps = {
 };
 
 export function createPrincipal(deps: PrincipalDeps) {
-  const { ColumnasDePrincipal, abrirSesion, activityNotice, agentesEnUso, agents, anadiendoCarpeta, archivos, attention, aviso, carryModule, cerrarAjustes, channelsUpgradeOpen, channelsUpgradeRequired, claveAbierta, closeChannelsUpgrade, confirmarTraspaso, connectionError, deleteTarget, deletedTaskMembers, despuesDeTraer, dirtyTaskFiles, draftProjectError, errorVisible, filaDe, hojaDeLlevar, imagenDeVentana, inicioDeCarpeta, mandar, modelosParaAgentes, nuevaSesion, onChannelsUpgradeRequired, openAgentProfile, openMessagingChannels, openMessagingConnectors, project, projectCatalog, projectReadError, proyectoAbierto, recargarMaterial, retryStartupRead, sessionId, setActivityNotice, setAnadiendoCarpeta, setAviso, setClonEnCurso, setDeleteTarget, setDeletingEditors, setDraftProjectError, setError, setHojaDeLlevar, setInicioDeCarpeta, setProjectReadError, setReadRevision, setStartupReadError, setTraspasoPendiente, settings, startupReadError, traer, traspasoPendiente, veloDeVentana, workspaceActivo } = deps;
+  const { ColumnasDePrincipal, abrirSesion, activityNotice, agentesEnUso, agents, anadiendoCarpeta, archivos, attention, aviso, carryModule, cerrarAjustes, channelsUpgradeOpen, channelsUpgradeOrgId, channelsUpgradeRequired, claveAbierta, closeChannelsUpgrade, confirmarTraspaso, connectionError, deleteTarget, deletedTaskMembers, despuesDeTraer, dirtyTaskFiles, draftProjectError, errorVisible, filaDe, hojaDeLlevar, imagenDeVentana, inicioDeCarpeta, mandar, modelosParaAgentes, nuevaSesion, onChannelsUpgradeRequired, openAgentProfile, openMessagingChannels, openMessagingConnectors, project, projectCatalog, projectReadError, proyectoAbierto, recargarMaterial, retryStartupRead, sessionId, setActivityNotice, setAnadiendoCarpeta, setAviso, setClonEnCurso, setDeleteTarget, setDeletingEditors, setDraftProjectError, setError, setHojaDeLlevar, setInicioDeCarpeta, setProjectReadError, setReadRevision, setStartupReadError, setTraspasoPendiente, settings, startupReadError, traer, traspasoPendiente, veloDeVentana, workspaceActivo } = deps;
   const anadioAlgunaVez = onceTrue(anadiendoCarpeta);
   // La bienvenida (su trozo y su lectura de identity) no sale con el arranque: espera al reposo tras el primer pintado.
   const [trasElArranque, setTrasElArranque] = createSignal(false);
@@ -329,7 +330,7 @@ export function createPrincipal(deps: PrincipalDeps) {
           openOrganizationSelector();
         }}
         onUpgradePlan={() => {
-          void openUpgradePlan().catch(() => undefined);
+          void openUpgradePlan(channelsUpgradeOrgId()).catch(() => undefined);
         }}
       />
     </div>

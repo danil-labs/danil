@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show, untrack } from "solid-js";
 import { openExternalTarget } from "../../../host/src/file-preview";
-import { openOrganizationSelector } from "../../../host/src/channels-upgrade";
+import { hasOrganizationSelector, openOrganizationSelector } from "../../../host/src/channels-upgrade";
 import { listen } from "../../../host/src/serviceEvents";
 import {
   executePluginProxyHttp,
@@ -94,8 +94,15 @@ export default function PluginFrame(props: {
     sent.sendIfChanged("navigation", message, () => postToFrame(message));
   };
 
+  const resolvedCapabilities = () =>
+    props.capabilities
+      ? [...props.capabilities]
+      : hasOrganizationSelector()
+        ? [ORG_SWITCHER_CAPABILITY]
+        : [];
+
   const bridgeOrgFields = () => {
-    const capabilities = props.capabilities ? [...props.capabilities] : [ORG_SWITCHER_CAPABILITY];
+    const capabilities = resolvedCapabilities();
     return {
       ...(props.orgName ? { orgName: props.orgName } : {}),
       ...(props.orgKind ? { orgKind: props.orgKind } : {}),
@@ -207,7 +214,7 @@ export default function PluginFrame(props: {
         () => props.orgKind,
         () => props.planKey,
         () => props.planLabel,
-        () => props.capabilities?.join(","),
+        () => resolvedCapabilities().join(","),
       ],
       ([isReady]) => {
         if (!isReady) return;
@@ -303,7 +310,7 @@ export default function PluginFrame(props: {
         return;
       }
 
-      if (msg.method === ORG_SWITCHER_OPEN_MESSAGE) {
+      if (msg.jsonrpc === "2.0" && msg.method === ORG_SWITCHER_OPEN_MESSAGE) {
         openOrganizationSelector();
         if (msg.id !== undefined) {
           postToFrame({ jsonrpc: "2.0", id: msg.id, result: { ok: true } });

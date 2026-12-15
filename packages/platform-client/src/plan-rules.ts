@@ -1,8 +1,8 @@
 /**
- * Reglas puras de plan para canales y plugins de Danil (decisión 2026-12-15):
+ * Reglas puras de plan para canales (decisión 2026-12-15):
  * - `allowsChannels`: Pro, cualquier Team (con o sin edición Business) o Enterprise en `active` o `canceled_pending`.
  * - `hasBusinessChannels`: solo identifica la edición comercial Business (Team con `edition = "business"`) y Enterprise.
- * Sin dato, ambas fallan cerrado (`false`). Solo deciden qué se pinta; la autorización la hacen los servicios y el motor.
+ * Sin dato, ambas fallan cerrado (`false`). Solo deciden qué se pinta; la autorización la hacen los servicios.
  */
 export type PlanEdition = { plan_key: string; edition: string | null };
 export type PlanChannelAccess = { plan_key: string; state: string };
@@ -27,13 +27,6 @@ export type BridgeOrgContext = {
 
 const HOST_PLAN_KEYS: ReadonlySet<string> = new Set<HostPlanKey>(["free", "pro", "team", "enterprise"]);
 
-export const DANIL_CHANNEL_PLUGIN_IDS: ReadonlySet<string> = new Set([
-  "messaging",
-  "campaigns",
-  "inventory",
-  "connectors",
-]);
-
 export function hasBusinessChannels(access: PlanEdition | null): boolean {
   if (!access) return false;
   return access.plan_key === "enterprise" || (access.plan_key === "team" && access.edition === "business");
@@ -44,12 +37,7 @@ export function allowsChannels(access: PlanChannelAccess | null | undefined): bo
   return CHANNEL_PLANS.has(access.plan_key) && CHANNEL_STATES.has(access.state);
 }
 
-export function isDanilChannelPlugin(id: string | null | undefined): boolean {
-  if (!id) return false;
-  return DANIL_CHANNEL_PLUGIN_IDS.has(id.trim().toLowerCase());
-}
-
-/** Reconoce `403 plan_upgrade_required` del servidor y `plan_upgrade_required` del motor. */
+/** Reconoce `403 plan_upgrade_required` del servidor. */
 export function isPlanUpgradeRequired(
   status: number | null | undefined,
   code: string | null | undefined,

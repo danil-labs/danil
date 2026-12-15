@@ -10,12 +10,14 @@ export type ChannelsPlanState = {
   access: Accessor<PlanAccess | null>;
   /** `true` si el plan conocido del contexto activo requiere mejorar plan (Free o suscripción no activa). */
   upgradeRequired: Accessor<boolean>;
+  /** Organización activa del contexto actual para enfocar `/billing?org=<orgId>` al mejorar plan. */
+  orgId: Accessor<string | null>;
 };
 
 /**
  * Lee el plan de la organización del workspace activo (`GET /v1/billing/organization`, compartido por contexto
  * en `organization-access.ts`) para Web y Desk. No oculta entradas del riel: solo informa si conectar un canal
- * nuevo o instalar un plugin de Danil requiere organización Pro o superior.
+ * nuevo requiere organización Pro o superior.
  */
 export function createChannelsPlanState(
   workspace: Accessor<string | null | undefined>,
@@ -63,5 +65,6 @@ export function createChannelsPlanState(
   return {
     access,
     upgradeRequired: () => requiresChannelsUpgrade(access()),
+    orgId: () => access()?.organization_id ?? resolveActivePlatformContext(workspace(), activeWorkspaceContext()).orgId ?? null,
   };
 }

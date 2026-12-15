@@ -1,3 +1,4 @@
+import { hasOrganizationSelector } from "../../../host/src/channels-upgrade.ts";
 import type { PlanAccess } from "../../../platform-client/src/organization-access.ts";
 import {
   buildBridgeOrgContext,
@@ -54,6 +55,6 @@ export function resolveActiveBridgeOrgContext(
   const info = resolveActiveOrganizationInfo(workspace, context, billing);
   return buildBridgeOrgContext({
     ...(info ?? {}),
-    capabilities: [ORG_SWITCHER_CAPABILITY],
+    capabilities: hasOrganizationSelector() ? [ORG_SWITCHER_CAPABILITY] : [],
   });
 }
