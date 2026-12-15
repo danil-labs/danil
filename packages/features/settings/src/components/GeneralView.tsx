@@ -1,6 +1,7 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import FolderOpen from "lucide-solid/icons/folder-open";
 import { createEffect, createSignal, on, onMount, Show } from "solid-js";
+import { hasNativeComputerUse } from "../../../../host/src/computerUse";
 import { capabilities, isNoMachines, machineAvailability } from "../../../../host/src/platform";
 import { t } from "../../../../ui/src/lib/i18n";
 import { getProfile, getProjectDirectory, setProfile, setProjectDirectory } from "../queries/engine-workspaces";
@@ -9,9 +10,11 @@ import { Button } from "../../../../ui/src/Button";
 import { asFailure, type Failure, statusFromFailure, prosaDe } from "../../../../ui/src/Failure";
 import { StatusNote } from "../../../../ui/src/StatusNote";
 import { Input } from "../../../../ui/src/Input";
+import type { ComputerUseDeAjustes } from "../model/computer-use-port";
 import type { MaquinasDeAjustes } from "../model/machines-port";
 import { SalidaDelAgente } from "./AgentOutput";
 import { CloseBehavior } from "./CloseBehavior";
+import ComputerUse from "./ComputerUse";
 import { DefaultPermissions } from "../screens/DefaultPermissions";
 import { Lengua } from "./Language";
 import { NotifyBehavior } from "./NotifyBehavior";
@@ -21,7 +24,11 @@ import { isCalmMachineFailure } from "../model/settings-machine-state";
 import { ensureMachineReady, onMachineReady, useSettingsMachinePhase } from "../queries/machine-ready";
 import { SettingsPanel, SettingsRow, SettingsSection } from "../../../../ui/src/SettingsLayout";
 
-export default function General(props: { maquinas: MaquinasDeAjustes }) {
+export default function General(props: {
+  maquinas: MaquinasDeAjustes;
+  workspace?: string | null;
+  computerUse?: ComputerUseDeAjustes;
+}) {
   const { machineName, machines } = props.maquinas;
   const machinePhase = useSettingsMachinePhase(() => props.maquinas);
   const [directory, setDirectory] = createSignal<string | null>(null);
@@ -205,6 +212,10 @@ export default function General(props: { maquinas: MaquinasDeAjustes }) {
           <CloseBehavior />
         </Show>
       </SettingsSection>
+
+      <Show when={hasNativeComputerUse() && props.computerUse}>
+        {(cua) => <ComputerUse store={cua().store()} workspace={props.workspace ?? null} />}
+      </Show>
 
       {/* Los temas de terminal aún no alcanzan el código ni el diff. Ofrecerlos aquí aparentaría un ajuste que apenas cambia la pantalla; docs/visual-system.md. */}
 

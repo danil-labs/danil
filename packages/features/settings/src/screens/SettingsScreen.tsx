@@ -179,11 +179,9 @@ export default function Settings(props: {
   const scopeBadge = createMemo(() => {
     const section = governedSectionFor(entrada().id, pestana().id);
     const governed = section !== null && lockedBy(section) !== null;
-    const localMachineObj = props.maquinas.machines().find((m) => m.local);
-    const localMachine = (localMachineObj ? props.maquinas.machineName(localMachineObj.id, true).trim() : "") || t("settings.scope.this_machine");
     return settingsScopeBadge({
       entryId: entrada().id, workspace: workspaceSelection().active, governed,
-      labels: { orgPolicy: t("settings.scope.org_policy"), organization: t("settings.scope.organization"), workspace: t("settings.scope.workspace"), machine: localMachine },
+      labels: { orgPolicy: t("settings.scope.org_policy"), organization: t("settings.scope.organization"), workspace: t("settings.scope.workspace") },
     });
   });
 

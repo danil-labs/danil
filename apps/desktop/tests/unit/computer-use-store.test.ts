@@ -3,6 +3,7 @@ import test from "node:test";
 import { createRoot } from "solid-js";
 import {
   DEFAULT_MACHINE_POLICY,
+  type CuaPlatformReadiness,
   type CuaPolicyView,
   type CuaRuntimeState,
   type IntegrationCatalog,
@@ -11,7 +12,11 @@ import {
 import { createComputerUseStore } from "../../../../packages/session/src/computer-use.ts";
 import { hasNativeComputerUse } from "../../../../packages/host/src/computerUse.ts";
 import { capabilities, setCapabilities } from "../../../../packages/host/src/platform.ts";
-import { looksLikeInternalBinaryPath } from "../../../../packages/features/settings/src/model/computer-use-port.ts";
+import {
+  applyObserveOnlyToggle,
+  looksLikeInternalBinaryPath,
+  missingMacPermissions,
+} from "../../../../packages/features/settings/src/model/computer-use-port.ts";
 
 test("computer-use store manages state, D-2A policy, actor lock, killswitch conflict and never touches localStorage", async () => {
   const originalStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
@@ -108,14 +113,26 @@ test("computer-use store manages state, D-2A policy, actor lock, killswitch conf
       assert.equal(store.engineSupport(), "supported");
       assert.equal(store.installed(), true);
       assert.equal(store.enabledOnMachine(), true);
-      assert.equal(store.effectiveCeiling(), "observe");
+      assert.equal(store.effectiveCeiling(), "act");
       assert.equal(store.killSwitch()?.conflict, true);
       assert.equal(store.killSwitch()?.registered, false);
 
-      // Update D-2A policy to allow Act + allowlist mode.
-      const saved = await store.savePolicy({
+      // Update D-2A policy to observe-only + allowlist mode, then back to act.
+      const observeSaved = await store.savePolicy({
         version: 1,
         default_mode: "observe",
+        allow_act: false,
+        app_mode: "allowlist_only",
+        allowed_apps: ["com.apple.Safari"],
+        blocked_apps: ["Slack"],
+      });
+      assert.equal(observeSaved, true);
+      assert.equal(store.effectiveCeiling(), "observe");
+      assert.deepEqual(store.policyView()?.policy.allowed_apps, ["com.apple.Safari"]);
+
+      const saved = await store.savePolicy({
+        version: 1,
+        default_mode: "act",
         allow_act: true,
         app_mode: "allowlist_only",
         allowed_apps: ["com.apple.Safari"],
@@ -323,4 +340,205 @@ test("Sec-B5: looksLikeInternalBinaryPath rejects absolute, relative, tilde and 
   assert.equal(looksLikeInternalBinaryPath("com.apple.Safari"), false);
   assert.equal(looksLikeInternalBinaryPath("Safari.app"), false);
   assert.equal(looksLikeInternalBinaryPath("1Password"), false);
+});
+
+test("single-gesture enable installs and activates helper in one toggle, and fails cleanly if install fails", async () => {
+  await createRoot(async (dispose) => {
+    const calls: string[] = [];
+    let installed = false;
+    let enabled = false;
+    let failInstall = false;
+
+    const store = createComputerUseStore({
+      isNative: () => true,
+      readKillSwitch: async () => ({
+        registered: true,
+        shortcut: "Cmd+Shift+Esc",
+        conflict: false,
+        detail: null,
+        supported: true,
+      }),
+      rpc: async <T,>(command: string, args?: unknown): Promise<T> => {
+        calls.push(command);
+        if (command === "list_integrations") {
+          return {
+            workspace: "ws-local",
+            plugins: [
+              {
+                id: "computer-use",
+                installed,
+                installing: false,
+                enabled,
+                version: installed ? "0.32.0" : null,
+                latest: "0.32.0",
+                update_available: false,
+                bytes: 35_000_000,
+                supported: true,
+              },
+            ],
+          } as T;
+        }
+        if (command === "install_integration") {
+          if (failInstall) throw { code: "download_failed", message: "network" };
+          installed = true;
+          return undefined as T;
+        }
+        if (command === "set_integration_enabled") {
+          enabled = Boolean((args as { enabled: boolean }).enabled);
+          return undefined as T;
+        }
+        if (command === "cua_status") {
+          return {
+            schema_version: 2,
+            session_scope: "local_gui",
+            active_sessions: [],
+            daemon_running: false,
+            revocation_epoch: 0,
+            recent_audit: [],
+          } as T;
+        }
+        if (command === "cua_get_policy") {
+          return { policy: { ...DEFAULT_MACHINE_POLICY }, builtin_blocked_apps: [] } as T;
+        }
+        if (command === "cua_check_readiness") {
+          return {
+            platform: "macos",
+            session_scope: "local_gui",
+            ready: true,
+            installed: true,
+            capabilities: {
+              observe: true,
+              act: true,
+              secure_input_guard: true,
+              screen_lock_guard: true,
+              visible_window_guard: true,
+              global_kill_switch: true,
+            },
+            checks: [],
+            session_state: { screen_locked: false, on_console: true, secure_input: false },
+            restarted: false,
+            accessibility: true,
+            screen_recording: true,
+          } as T;
+        }
+        return undefined as T;
+      },
+    });
+
+    await store.refresh();
+    assert.equal(store.installed(), false);
+    assert.equal(store.enabledOnMachine(), false);
+
+    // Failed install must NOT call set_integration_enabled.
+    failInstall = true;
+    calls.length = 0;
+    assert.equal(await store.setMachineEnabled(true, "ws-local"), false);
+    assert.deepEqual(calls, ["install_integration"]);
+    assert.equal(store.errorCode(), "download_failed");
+
+    // Successful single-gesture toggle installs, enables, and checks readiness.
+    failInstall = false;
+    calls.length = 0;
+    assert.equal(await store.setMachineEnabled(true, "ws-local"), true);
+    assert.equal(calls[0], "install_integration");
+    assert.equal(calls[1], "set_integration_enabled");
+    assert.ok(calls.includes("cua_check_readiness"));
+    assert.equal(store.installed(), true);
+    assert.equal(store.enabledOnMachine(), true);
+
+    // Turning off does not reinstall.
+    calls.length = 0;
+    assert.equal(await store.setMachineEnabled(false, "ws-local"), true);
+    assert.equal(calls[0], "set_integration_enabled");
+    assert.ok(!calls.includes("install_integration"));
+    assert.equal(store.enabledOnMachine(), false);
+
+    dispose();
+  });
+});
+
+test("applyObserveOnlyToggle preserves blocked_apps/allowed_apps and guards against null policyView", () => {
+  assert.equal(DEFAULT_MACHINE_POLICY.allow_act, true);
+  assert.equal(DEFAULT_MACHINE_POLICY.default_mode, "act");
+  assert.equal(applyObserveOnlyToggle(null, true), null);
+
+  const view: CuaPolicyView = {
+    policy: {
+      version: 1,
+      default_mode: "act",
+      allow_act: true,
+      app_mode: "denylist_only",
+      allowed_apps: ["com.apple.Safari"],
+      blocked_apps: ["com.tinyspeck.slackmacgap"],
+    },
+    builtin_blocked_apps: [],
+  };
+
+  const observeOnly = applyObserveOnlyToggle(view, true);
+  assert.deepEqual(observeOnly, {
+    ...view.policy,
+    allow_act: false,
+    default_mode: "observe",
+  });
+
+  const backToAct = applyObserveOnlyToggle({ ...view, policy: observeOnly! }, false);
+  assert.deepEqual(backToAct, {
+    ...view.policy,
+    allow_act: true,
+    default_mode: "act",
+  });
+});
+
+test("missingMacPermissions hides permissions when disabled or both granted, and surfaces only missing ones", () => {
+  const baseReadiness: CuaPlatformReadiness = {
+    platform: "macos",
+    session_scope: "local_gui",
+    ready: true,
+    installed: true,
+    capabilities: {
+      observe: true,
+      act: true,
+      secure_input_guard: true,
+      screen_lock_guard: true,
+      visible_window_guard: true,
+      global_kill_switch: true,
+    },
+    checks: [],
+    session_state: { screen_locked: false, on_console: true, secure_input: false },
+    restarted: false,
+    accessibility: true,
+    screen_recording: true,
+  };
+
+  // Both granted -> hidden in General.
+  assert.equal(missingMacPermissions(true, baseReadiness).anyMissing, false);
+
+  // Disabled -> hidden even if permissions are missing.
+  assert.equal(
+    missingMacPermissions(false, { ...baseReadiness, ready: false, accessibility: false, screen_recording: false })
+      .anyMissing,
+    false,
+  );
+
+  // Only screen recording missing.
+  const srOnly = missingMacPermissions(true, {
+    ...baseReadiness,
+    ready: false,
+    screen_recording: false,
+    accessibility: true,
+  });
+  assert.equal(srOnly.anyMissing, true);
+  assert.equal(srOnly.screenRecordingMissing, true);
+  assert.equal(srOnly.accessibilityMissing, false);
+
+  // Only accessibility missing.
+  const axOnly = missingMacPermissions(true, {
+    ...baseReadiness,
+    ready: false,
+    screen_recording: true,
+    accessibility: false,
+  });
+  assert.equal(axOnly.anyMissing, true);
+  assert.equal(axOnly.screenRecordingMissing, false);
+  assert.equal(axOnly.accessibilityMissing, true);
 });

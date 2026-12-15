@@ -1,25 +1,28 @@
-import { createMemo, onMount, Show } from "solid-js";
+import { createMemo, createSignal, onMount, Show } from "solid-js";
 import AlertTriangle from "lucide-solid/icons/triangle-alert";
+import ChevronDown from "lucide-solid/icons/chevron-down";
+import ChevronRight from "lucide-solid/icons/chevron-right";
 import {
   DEFAULT_MACHINE_POLICY,
-  type CuaScope,
   type MachinePolicy,
 } from "../../../../engine-client/src/computerUse";
 import type { ComputerUseStore } from "../../../../session/src/computer-use";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
 import { t } from "../../../../ui/src/lib/i18n";
-import { Select } from "../../../../ui/src/Select";
+import "../../../../ui/src/locales/settingsPhrases";
+import { Pressable } from "../../../../ui/src/Pressable";
 import {
   SettingsBlock,
-  SettingsPanel,
   SettingsRow,
   SettingsSection,
 } from "../../../../ui/src/SettingsLayout";
 import { StatusNote } from "../../../../ui/src/StatusNote";
 import { Toggle } from "../../../../ui/src/Toggle";
-import { CuaMark } from "../../../../ui/src/toolMarks";
-import ComputerUseMacPermissions from "./ComputerUseMacPermissions";
+import { applyObserveOnlyToggle } from "../model/computer-use-port";
+import ComputerUseMacPermissions, {
+  ComputerUseDiagnostics,
+} from "./ComputerUseMacPermissions";
 import ComputerUsePolicy from "./ComputerUsePolicy";
 
 export default function ComputerUse(props: {
@@ -27,6 +30,7 @@ export default function ComputerUse(props: {
   workspace: string | null;
 }) {
   const store = () => props.store;
+  const [advancedOpen, setAdvancedOpen] = createSignal(false);
 
   onMount(() => {
     void store().refresh({ includeReadiness: true });
@@ -39,233 +43,199 @@ export default function ComputerUse(props: {
   const unsupportedEngine = () => store().engineSupport() === "unsupported_engine";
   const killSwitch = () => store().killSwitch();
   const busy = () => store().busy();
+  const installing = () => busy().install || Boolean(integration()?.installing);
+  const shortcut = () =>
+    killSwitch()?.shortcut || store().runtime()?.kill_switch_shortcut || "Cmd+Shift+Esc";
 
-  const updateCeiling = (scope: CuaScope) => {
-    const current = policy();
-    const allowAct = scope === "act";
-    const next: MachinePolicy = {
-      ...current,
-      allow_act: allowAct,
-      default_mode: allowAct ? current.default_mode : "observe",
-    };
+  const toggleObserveOnly = (observeOnly: boolean) => {
+    const next = applyObserveOnlyToggle(store().policyView(), observeOnly);
+    if (!next) return;
     void store().savePolicy(next);
   };
 
-  const updateDefaultMode = (mode: CuaScope) => {
-    const current = policy();
-    if (mode === "act" && !current.allow_act) return;
-    void store().savePolicy({ ...current, default_mode: mode });
-  };
-
   return (
-    <SettingsPanel data-settings-computer-use="">
+    <SettingsSection
+      data-settings-computer-use=""
+      title={t("settings.computer_use.section_title")}
+    >
       <Show when={unsupportedEngine()}>
-        <SettingsSection title={t("settings.computer_use.unsupported_title")}>
-          <SettingsBlock>
-            <div class="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-surface-muted px-3.5 py-3">
-              <div class="grid gap-1">
-                <p class="m-0 text-sm font-medium text-neutral-950">
-                  {t("settings.computer_use.unsupported_status")}
-                </p>
-                <p class="m-0 text-ui text-neutral-500">
-                  {t("settings.computer_use.unsupported_action")}
-                </p>
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={busy().refresh}
-                onClick={() => void store().refresh({ includeReadiness: true })}
-              >
-                {t("settings.computer_use.retry")}
-              </Button>
+        <SettingsBlock>
+          <div class="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-surface-muted px-3.5 py-3">
+            <div class="grid gap-1">
+              <p class="m-0 text-sm font-medium text-neutral-950">
+                {t("settings.computer_use.unsupported_title")}
+              </p>
+              <p class="m-0 text-ui text-neutral-500">
+                {t("settings.computer_use.unsupported_status")}{" "}
+                {t("settings.computer_use.unsupported_action")}
+              </p>
             </div>
-          </SettingsBlock>
-        </SettingsSection>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy().refresh}
+              onClick={() => void store().refresh({ includeReadiness: true })}
+            >
+              {t("settings.computer_use.retry")}
+            </Button>
+          </div>
+        </SettingsBlock>
       </Show>
 
       <Show when={!unsupportedEngine()}>
         <Show when={killSwitch()?.conflict}>
-          <div
-            role="alert"
-            data-cua-killswitch-conflict=""
-            class="flex items-start gap-2.5 rounded-md border border-warning-strong/40 bg-warning/10 px-3.5 py-3 text-ui text-neutral-950"
-          >
-            <AlertTriangle size={16} class="mt-0.5 shrink-0 text-warning-strong" aria-hidden="true" />
-            <div class="grid min-w-0 gap-1">
-              <p class="m-0 font-medium">
-                {t("settings.computer_use.killswitch_conflict_title", {
-                  shortcut: killSwitch()?.shortcut || "Cmd+Shift+Esc",
-                })}
-              </p>
-              <p class="m-0 text-xs text-neutral-600">
-                {t("settings.computer_use.killswitch_conflict_fallback")}
-              </p>
-              <Show when={killSwitch()?.detail}>
-                {(detail) => (
-                  <p class="m-0 break-words font-mono text-caption text-neutral-500">{detail()}</p>
-                )}
-              </Show>
+          <SettingsBlock>
+            <div
+              role="alert"
+              data-cua-killswitch-conflict=""
+              class="flex items-start gap-2.5 rounded-md border border-warning-strong/40 bg-warning/10 px-3.5 py-3 text-ui text-neutral-950"
+            >
+              <AlertTriangle size={16} class="mt-0.5 shrink-0 text-warning-strong" aria-hidden="true" />
+              <div class="grid min-w-0 gap-1">
+                <p class="m-0 font-medium">
+                  {t("settings.computer_use.killswitch_conflict_title", {
+                    shortcut: shortcut(),
+                  })}
+                </p>
+                <p class="m-0 text-xs text-neutral-600">
+                  {t("settings.computer_use.killswitch_conflict_fallback")}
+                </p>
+                <Show when={killSwitch()?.detail}>
+                  {(detail) => (
+                    <p class="m-0 break-words font-mono text-caption text-neutral-500">{detail()}</p>
+                  )}
+                </Show>
+              </div>
             </div>
-          </div>
+          </SettingsBlock>
         </Show>
 
         <Show when={store().error()}>
           {(err) => (
-            <StatusNote
-              status={{
-                code: store().errorCode() ?? "cua_error",
-                clase: "error",
-                what: err(),
-                detail: err(),
-                reportable: false,
-              }}
-              text={err()}
-              extra={
-                <Button variant="ghost" size="compact" onClick={() => store().clearError()}>
-                  {t("settings.computer_use.dismiss")}
-                </Button>
-              }
-            />
+            <SettingsBlock>
+              <StatusNote
+                status={{
+                  code: store().errorCode() ?? "cua_error",
+                  clase: "error",
+                  what: err(),
+                  detail: err(),
+                  reportable: false,
+                }}
+                text={err()}
+                extra={
+                  <Button variant="ghost" size="compact" onClick={() => store().clearError()}>
+                    {t("settings.computer_use.dismiss")}
+                  </Button>
+                }
+              />
+            </SettingsBlock>
           )}
         </Show>
 
-        <SettingsSection title={t("settings.computer_use.install_section")}>
-          <SettingsRow
-            lead={
-              <span class="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-surface-muted text-neutral-950">
-                <CuaMark size={18} />
-              </span>
+        <SettingsRow
+          label={
+            <span class="flex flex-wrap items-center gap-2">
+              <span>{t("settings.computer_use.section_title")}</span>
+              <Show when={installing()}>
+                <Badge tone="info">{t("settings.computer_use.installing")}</Badge>
+              </Show>
+            </span>
+          }
+          description={
+            integration() && !integration()!.supported
+              ? t("settings.computer_use.platform_unsupported")
+              : t("settings.computer_use.switch_description", { shortcut: shortcut() })
+          }
+        >
+          <Toggle
+            checked={store().enabledOnMachine()}
+            disabled={
+              busy().toggle
+              || installing()
+              || (busy().refresh && !integration())
+              || Boolean(integration() && !integration()!.supported)
             }
-            label={
-              <span class="flex flex-wrap items-center gap-2">
-                <span class="font-medium text-neutral-950">
-                  {t("settings.computer_use.driver_name")}
-                </span>
-                <Show when={integration()?.installed}>
-                  <Badge tone="success">
-                    {integration()?.version
-                      ? t("settings.computer_use.version_badge", { version: integration()!.version! })
-                      : t("settings.computer_use.installed")}
-                  </Badge>
-                </Show>
-                <Show when={integration() && !integration()!.installed}>
-                  <Badge tone="neutral">{t("settings.computer_use.not_installed")}</Badge>
-                </Show>
-                <Show when={integration()?.update_available}>
-                  <Badge tone="info">{t("settings.computer_use.update_available")}</Badge>
-                </Show>
-              </span>
-            }
-            description={
-              integration() && !integration()!.supported
-                ? t("settings.computer_use.platform_unsupported")
-                : t("settings.computer_use.on_demand_status")
-            }
-          >
-            <Show when={integration() && !integration()!.installed && integration()!.supported}>
-              <Button
-                variant="primary"
-                size="sm"
-                disabled={busy().install || busy().refresh || Boolean(integration()?.installing)}
-                onClick={() => void store().install()}
-              >
-                {busy().install || integration()?.installing
-                  ? t("settings.computer_use.installing")
-                  : t("settings.computer_use.install")}
-              </Button>
-            </Show>
-            <Show when={integration()?.installed && integration()?.update_available}>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={busy().install}
-                onClick={() => void store().update()}
-              >
-                {t("settings.computer_use.update")}
-              </Button>
-            </Show>
-            <Show when={integration()?.installed}>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={busy().install || store().isActive()}
-                onClick={() => void store().uninstall()}
-              >
-                {t("settings.computer_use.uninstall")}
-              </Button>
-            </Show>
-          </SettingsRow>
+            label={t("settings.computer_use.section_title")}
+            onChange={(checked) => void store().setMachineEnabled(checked, props.workspace)}
+          />
+        </SettingsRow>
 
-          <Show when={integration()?.installed}>
-            <SettingsRow
-              label={t("settings.computer_use.enable_label")}
-              description={t("settings.computer_use.enable_status")}
-            >
-              <Toggle
-                checked={store().enabledOnMachine()}
-                disabled={busy().toggle || busy().install}
-                label={t("settings.computer_use.enable_label")}
-                onChange={(checked) => void store().setMachineEnabled(checked, props.workspace)}
-              />
-            </SettingsRow>
-          </Show>
-
-          <Show when={integration()?.installed}>
-            <SettingsRow
-              label={t("settings.computer_use.ceiling_label")}
-              description={t("settings.computer_use.ceiling_status")}
-            >
-              <Select
-                aria-label={t("settings.computer_use.ceiling_label")}
-                value={policy().allow_act ? "act" : "observe"}
-                disabled={busy().policy}
-                onChange={(event) => updateCeiling(event.currentTarget.value as CuaScope)}
-              >
-                <option value="observe">{t("settings.computer_use.scope_observe")}</option>
-                <option value="act">{t("settings.computer_use.scope_act")}</option>
-              </Select>
-            </SettingsRow>
-          </Show>
-
-          <Show when={integration()?.installed && policy().allow_act}>
-            <SettingsRow
-              label={t("settings.computer_use.default_mode_label")}
-              description={t("settings.computer_use.default_mode_status")}
-            >
-              <Select
-                aria-label={t("settings.computer_use.default_mode_label")}
-                value={policy().default_mode}
-                disabled={busy().policy}
-                onChange={(event) => updateDefaultMode(event.currentTarget.value as CuaScope)}
-              >
-                <option value="observe">{t("settings.computer_use.scope_observe")}</option>
-                <option value="act">{t("settings.computer_use.scope_act")}</option>
-              </Select>
-            </SettingsRow>
-          </Show>
-
-          <Show when={killSwitch()?.supported}>
-            <SettingsRow
-              label={t("settings.computer_use.killswitch_label")}
-              description={
-                killSwitch()?.registered
-                  ? t("settings.computer_use.killswitch_active")
-                  : t("settings.computer_use.killswitch_inactive")
-              }
-            >
-              <Badge forma="dato" tone={killSwitch()?.conflict ? "warning" : "neutral"}>
-                {killSwitch()?.shortcut || "Cmd+Shift+Esc"}
-              </Badge>
-            </SettingsRow>
-          </Show>
-        </SettingsSection>
+        <ComputerUseMacPermissions store={store()} />
 
         <Show when={integration()?.installed}>
-          <ComputerUseMacPermissions store={store()} />
-          <ComputerUsePolicy store={store()} />
+          <SettingsBlock>
+            <Pressable
+              data-cua-advanced-toggle=""
+              class="flex w-full items-center justify-between gap-2 py-1 text-left text-sm font-medium text-neutral-500 outline-none hover:text-neutral-950 focus:outline-none focus-visible:outline-none"
+              aria-expanded={advancedOpen()}
+              onClick={() => setAdvancedOpen((open) => !open)}
+            >
+              <span>{t("settings.computer_use.advanced_title")}</span>
+              <Show when={advancedOpen()} fallback={<ChevronRight size={15} aria-hidden="true" />}>
+                <ChevronDown size={15} aria-hidden="true" />
+              </Show>
+            </Pressable>
+
+            <Show when={advancedOpen()}>
+              <div data-cua-advanced-content="" class="grid min-w-0 gap-3 pt-1">
+                <SettingsRow
+                  label={t("settings.computer_use.observe_only_label")}
+                  description={t("settings.computer_use.observe_only_description")}
+                >
+                  <Toggle
+                    checked={!policy().allow_act}
+                    disabled={busy().policy || busy().refresh || !store().policyView()}
+                    label={t("settings.computer_use.observe_only_label")}
+                    onChange={(observeOnly) => toggleObserveOnly(observeOnly)}
+                  />
+                </SettingsRow>
+
+                <ComputerUsePolicy store={store()} />
+
+                <ComputerUseDiagnostics store={store()} />
+
+                <SettingsRow
+                  class="border-t border-border pt-3.5"
+                  label={
+                    <span class="flex flex-wrap items-center gap-2">
+                      <span>{t("settings.computer_use.driver_name")}</span>
+                      <Show when={integration()?.version}>
+                        {(ver) => (
+                          <Badge tone="neutral">
+                            {t("settings.computer_use.version_badge", { version: ver() })}
+                          </Badge>
+                        )}
+                      </Show>
+                      <Show when={integration()?.update_available}>
+                        <Badge tone="info">{t("settings.computer_use.update_available")}</Badge>
+                      </Show>
+                    </span>
+                  }
+                >
+                  <Show when={integration()?.update_available}>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={busy().install}
+                      onClick={() => void store().update()}
+                    >
+                      {t("settings.computer_use.update")}
+                    </Button>
+                  </Show>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy().install || store().isActive()}
+                    onClick={() => void store().uninstall()}
+                  >
+                    {t("settings.computer_use.uninstall")}
+                  </Button>
+                </SettingsRow>
+              </div>
+            </Show>
+          </SettingsBlock>
         </Show>
       </Show>
-    </SettingsPanel>
+    </SettingsSection>
   );
 }
