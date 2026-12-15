@@ -315,6 +315,9 @@ export function settingsScopeBadge(input: {
   if (entryId === "computer-use" && labels.machine) {
     return { kind: "machine", tone: "neutral", label: labels.machine };
   }
+  if (entryId === "extensions" && workspace?.isOrg) {
+    return { kind: "org", tone: "neutral", label: labels.organization };
+  }
   if (workspace && !workspace.isContextOnly && WORKSPACE_SCOPED_ENTRIES.has(entryId)) {
     return { kind: "workspace", tone: "neutral", label: labels.workspace };
   }

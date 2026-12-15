@@ -1,0 +1,240 @@
+/**
+ * Tarjetas de extensión (instalada y catálogo) y filas de propuestas para Configuración › Extensiones.
+ */
+import AlertTriangle from "lucide-solid/icons/alert-triangle";
+import Blocks from "lucide-solid/icons/blocks";
+import Calendar from "lucide-solid/icons/calendar";
+import MessageSquare from "lucide-solid/icons/message-square";
+import Package from "lucide-solid/icons/package";
+import Shield from "lucide-solid/icons/shield";
+import { For, Show } from "solid-js";
+import { Badge } from "../../../../ui/src/Badge";
+import { Button } from "../../../../ui/src/Button";
+import { t } from "../../../../ui/src/lib/i18n";
+import { extensionFaces, type ExtensionFace } from "../model/extensions";
+import type { ExtensionCatalogItem, ExtensionProposal } from "../queries/extensions";
+
+function ExtensionIcon(props: { item: ExtensionCatalogItem }) {
+  if (!props.item.removable) return <Shield size={20} aria-hidden="true" />;
+  if (props.item.id === "ai.danil.inventory") return <Package size={20} aria-hidden="true" />;
+  if (props.item.id === "ai.danil.messaging") return <MessageSquare size={20} aria-hidden="true" />;
+  if (props.item.id === "com.google.calendar") return <Calendar size={20} aria-hidden="true" />;
+  return <Blocks size={20} aria-hidden="true" />;
+}
+
+function faceLabel(face: ExtensionFace): string {
+  switch (face) {
+    case "mcp":
+      return t("settings.extensions.face.mcp");
+    case "channel":
+      return t("settings.extensions.face.channel");
+    case "ui":
+      return t("settings.extensions.face.ui");
+    case "connections":
+      return t("settings.extensions.face.connections");
+  }
+}
+
+function actorLabel(actor: ExtensionProposal["requested_by_actor"]): string {
+  if (actor === "task") return t("settings.extensions.proposal.actor_task");
+  if (actor === "agent_run") return t("settings.extensions.proposal.actor_agent");
+  return t("settings.extensions.proposal.actor_person");
+}
+
+export function ExtensionProposalRow(props: {
+  proposal: ExtensionProposal;
+  title: string;
+  isAdmin: boolean;
+  busy: boolean;
+  working: boolean;
+  onApprove: () => void;
+  onReject: () => void;
+}) {
+  return (
+    <li class="flex flex-wrap items-center justify-between gap-3 px-4 py-3" data-extension-proposal={props.proposal.proposal_id}>
+      <div class="grid min-w-0 flex-1 gap-1">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="truncate text-ui font-semibold text-neutral-950">{props.title}</span>
+          <Badge forma="dato" tone="neutral">{props.proposal.extension_id}</Badge>
+          <Badge tone="info">{actorLabel(props.proposal.requested_by_actor)}</Badge>
+        </div>
+        <Show when={props.proposal.reason}>
+          {(reason) => <p class="m-0 text-xs text-neutral-500">{reason()}</p>}
+        </Show>
+      </div>
+      <Show
+        when={props.isAdmin}
+        fallback={<Badge tone="neutral">{t("settings.extensions.proposal.pending_badge")}</Badge>}
+      >
+        <div class="flex shrink-0 items-center gap-2">
+          <Button type="button" variant="outline" size="sm" disabled={props.busy} onClick={() => props.onReject()}>
+            {t("settings.extensions.action.reject")}
+          </Button>
+          <Button type="button" variant="primary" size="sm" disabled={props.busy} onClick={() => props.onApprove()}>
+            {props.working ? t("settings.extensions.action.working") : t("settings.extensions.action.approve_install")}
+          </Button>
+        </div>
+      </Show>
+    </li>
+  );
+}
+
+export function InstalledExtensionCard(props: {
+  item: ExtensionCatalogItem;
+  name: string;
+  summary: string;
+  isAdmin: boolean;
+  busy: boolean;
+  working: boolean;
+  confirming: boolean;
+  onReviewReactivate: () => void;
+  onStartRemove: () => void;
+  onCancelRemove: () => void;
+  onConfirmRemove: () => void;
+}) {
+  const needsReview = () => props.item.status === "needs_review";
+  const needsReconnect = () => props.item.status === "needs_reconnect";
+  const paused = () => props.item.status === "paused";
+  const active = () => props.item.status === "active";
+  return (
+    <li
+      class="flex min-w-0 flex-col gap-3.5 rounded-lg border border-border bg-surface-raised p-5 shadow-sm"
+      data-extension-card={props.item.id}
+      data-extension-installed="true"
+    >
+      <div class="flex items-start justify-between gap-3">
+        <span class="grid size-10 shrink-0 place-items-center rounded-lg border border-border bg-surface-muted text-neutral-950">
+          <ExtensionIcon item={props.item} />
+        </span>
+        <div class="flex flex-wrap items-center justify-end gap-1.5">
+          <Show when={!props.item.removable}>
+            <Badge tone="neutral">{t("settings.extensions.badge.core")}</Badge>
+          </Show>
+          <Show when={needsReview()}>
+            <Badge tone="warning">
+              <AlertTriangle size={12} aria-hidden="true" />
+              {t("settings.extensions.badge.needs_review")}
+            </Badge>
+          </Show>
+          <Show when={needsReconnect()}>
+            <Badge tone="warning">
+              <AlertTriangle size={12} aria-hidden="true" />
+              {t("settings.extensions.badge.needs_reconnect")}
+            </Badge>
+          </Show>
+          <Show when={paused()}>
+            <Badge tone="warning">
+              {t("settings.extensions.badge.paused")}
+            </Badge>
+          </Show>
+          <Show when={props.item.removable && active()}>
+            <Badge tone="success">{t("settings.extensions.badge.installed")}</Badge>
+          </Show>
+        </div>
+      </div>
+
+      <div class="grid min-w-0 gap-1">
+        <div class="flex items-baseline gap-2">
+          <h4 class="m-0 truncate text-lead font-semibold text-neutral-950">{props.name}</h4>
+          <span class="shrink-0 font-mono text-caption text-neutral-500">v{props.item.version}</span>
+        </div>
+        <p class="m-0 text-ui leading-relaxed text-neutral-500">{props.summary}</p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5">
+        <For each={extensionFaces(props.item)}>
+          {(face) => <Badge forma="dato" tone="neutral">{faceLabel(face)}</Badge>}
+        </For>
+      </div>
+
+      <Show when={props.item.removable}>
+        <div class="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+          <span class="truncate font-mono text-caption text-neutral-500">
+            {props.item.publisher.name ?? props.item.publisher.id}
+          </span>
+          <Show when={props.isAdmin}>
+            <div class="flex items-center gap-2">
+              <Show when={needsReview()}>
+                <Button type="button" variant="primary" size="sm" disabled={props.busy} onClick={() => props.onReviewReactivate()}>
+                  {props.working ? t("settings.extensions.action.working") : t("settings.extensions.action.review_reactivate")}
+                </Button>
+              </Show>
+              <Show
+                when={props.confirming}
+                fallback={
+                  <Button type="button" variant="ghost" size="sm" disabled={props.busy} onClick={() => props.onStartRemove()}>
+                    {t("settings.extensions.action.remove")}
+                  </Button>
+                }
+              >
+                <Button type="button" variant="outline" size="sm" disabled={props.busy} onClick={() => props.onCancelRemove()}>
+                  {t("settings.extensions.action.cancel")}
+                </Button>
+                <Button type="button" variant="danger" size="sm" disabled={props.busy} onClick={() => props.onConfirmRemove()}>
+                  {props.working ? t("settings.extensions.action.working") : t("settings.extensions.action.confirm_remove")}
+                </Button>
+              </Show>
+            </div>
+          </Show>
+        </div>
+      </Show>
+    </li>
+  );
+}
+
+export function AvailableExtensionCard(props: {
+  item: ExtensionCatalogItem;
+  name: string;
+  summary: string;
+  isAdmin: boolean;
+  planLocked: boolean;
+  busy: boolean;
+  working: boolean;
+  onInstall: () => void;
+}) {
+  return (
+    <li
+      class="flex min-w-0 flex-col gap-3.5 rounded-lg border border-border bg-surface-raised p-5 shadow-sm transition-[border-color,box-shadow] duration-150 ease-out hover:border-border-strong hover:shadow-md"
+      data-extension-card={props.item.id}
+      data-extension-installed="false"
+    >
+      <div class="flex items-start justify-between gap-3">
+        <span class="grid size-10 shrink-0 place-items-center rounded-lg border border-border bg-surface-muted text-neutral-950">
+          <ExtensionIcon item={props.item} />
+        </span>
+        <Badge forma="dato" tone="neutral">v{props.item.version}</Badge>
+      </div>
+
+      <div class="grid min-w-0 gap-1">
+        <h4 class="m-0 truncate text-lead font-semibold text-neutral-950">{props.name}</h4>
+        <p class="m-0 text-ui leading-relaxed text-neutral-500">{props.summary}</p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5">
+        <For each={extensionFaces(props.item)}>
+          {(face) => <Badge forma="dato" tone="neutral">{faceLabel(face)}</Badge>}
+        </For>
+      </div>
+
+      <Show when={props.planLocked}>
+        <p class="m-0 rounded-md border border-border bg-surface-muted px-3 py-2 text-xs text-neutral-700" data-extension-plan-notice="">
+          {t("settings.extensions.plan_required_pro")}
+        </p>
+      </Show>
+
+      <div class="mt-auto flex items-center justify-between gap-3 border-t border-border pt-3">
+        <span class="truncate font-mono text-caption text-neutral-500">
+          {props.item.publisher.name ?? props.item.publisher.id}
+        </span>
+        <Show
+          when={props.isAdmin}
+          fallback={<Badge tone="neutral">{t("settings.extensions.badge.admin_only")}</Badge>}
+        >
+          <Button type="button" variant="secondary" size="sm" disabled={props.busy || props.planLocked} onClick={() => props.onInstall()}>
+            {props.working ? t("settings.extensions.action.working") : t("settings.extensions.action.install")}
+          </Button>
+        </Show>
+      </div>
+    </li>
+  );
+}
