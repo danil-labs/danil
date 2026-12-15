@@ -1,4 +1,5 @@
 import { createSignal, For, Show } from "solid-js";
+import { capabilities } from "../../../host/src/platform";
 import { t } from "../../../ui/src/lib/i18n";
 import { cn } from "../../../ui/src/lib/utils";
 import { TITULO_DE_GRUPO } from "../../../ui/src/ContextMenu";
@@ -94,6 +95,11 @@ export function SessionAddStep(props: { sessions: Rail; context?: string | null;
         <For each={(g().available ?? []).filter((w) => !g().empty_reason && !g().added?.has(w.id) && matchesName(w.name, props.query))}>{(w) => <Pressable role="menuitem" class={cn(RAIL_MENU_ITEM, "flex min-w-0 items-center gap-2")} aria-label={t("shell.workspaces.add_named", { name: w.name })} data-add-danil={w.id} disabled={busy()} onClick={() => void add(g().context_id, w.id, freeSessionRow(g())?.id === w.id)}><span class="min-w-0 flex-1 truncate">{w.name}</span><span class="shrink-0 text-caption text-neutral-500">{t("shell.workspaces.add_row")}</span></Pressable>}</For>
       </div>}</KeyedList>
     </div>
-    <Pressable role="menuitem" class={RAIL_MENU_ITEM} disabled={busy()} onClick={props.onConnect}>{t("shell.workspaces.connect_account")}</Pressable>
+    <Pressable role="menuitem" class={RAIL_MENU_ITEM} disabled={busy()} data-connect-other-user={capabilities().nativeWindow ? "" : undefined} onClick={props.onConnect}>
+      {capabilities().nativeWindow && (props.sessions.groups()?.length ?? 0) > 0 ? t("shell.workspaces.connect_other_user") : t("shell.workspaces.connect_account")}
+    </Pressable>
+    <Show when={capabilities().nativeWindow && (props.sessions.groups()?.length ?? 0) > 0}>
+      <p class={NOTE} data-other-user-boundary="">{t("shell.workspaces.other_user_boundary")}</p>
+    </Show>
   </div>;
 }

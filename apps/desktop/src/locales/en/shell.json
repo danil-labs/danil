@@ -127,6 +127,8 @@
   "shell.workspaces.danil_loading": "Loading…",
   "shell.workspaces.connect_failed": "Could not connect the account. Try again.",
   "shell.workspaces.connect_account": "Add another workspace",
+  "shell.workspaces.connect_other_user": "Add workspace with another user",
+  "shell.workspaces.other_user_boundary": "Under the same OS user, sessions, vaults, and connections stay separate, not files against a hostile agent. Use another OS account or a VM if you need that boundary.",
   "shell.workspaces.catalog_error": "Could not load the list.",
   "shell.workspaces.add_failed": "Could not add this workspace. Try again.",
   "shell.workspaces.offline": "offline",

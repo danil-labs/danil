@@ -566,6 +566,137 @@ fn installed_engine(paths: &Paths, bundled: PathBuf) -> PathBuf {
     bundled
 }
 
+/// Binario hermano `danil-auth` junto al motor empaquetado (perfil Desk).
+pub const AUTH_SIDECAR_NAME: &str = "danil-auth";
+const DANIL_AUTH_SOCKET_ENV: &str = "DANIL_AUTH_SOCKET";
+const DANIL_AUTH_TOKEN_ENV: &str = "DANIL_AUTH_TOKEN";
+
+/// Busca el binario `danil-auth` junto al motor empaquetado.
+pub fn bundled_auth_beside(engine_exe: &Path) -> Option<PathBuf> {
+    let candidate = engine_file(engine_exe, AUTH_SIDECAR_NAME);
+    candidate.is_file().then_some(candidate)
+}
+
+/// Si `danil-auth` viaja junto al motor en Unix, garantiza que esté corriendo en perfil Desk
+/// (reutilizando un socket vivo o lanzándolo en segundo plano con token de par `0600`) y
+/// devuelve `(socket_path, token_file_path)` para pasarlos al motor.
+#[cfg(unix)]
+fn ensure_desk_auth_sidecar(
+    engine_exe: &Path,
+    paths: &Paths,
+    log: &mut File,
+) -> Option<(PathBuf, PathBuf)> {
+    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+    use std::os::unix::net::UnixStream;
+
+    let auth_bin = bundled_auth_beside(engine_exe)
+        .or_else(|| bundled_engine().ok().and_then(|b| bundled_auth_beside(&b)))?;
+    let run_dir = paths.root.join("danil-auth-run");
+    if let Err(err) = std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&run_dir)
+    {
+        log::warn!("[danil-auth] no se pudo crear {}: {err}", run_dir.display());
+        return None;
+    }
+    let _ = std::fs::set_permissions(&run_dir, std::fs::Permissions::from_mode(0o700));
+    let sock_path = run_dir.join("auth.sock");
+    let token_path = run_dir.join("peer.token");
+
+    if !token_path.is_file() {
+        let token = format!(
+            "{}{}",
+            uuid::Uuid::new_v4().simple(),
+            uuid::Uuid::new_v4().simple()
+        );
+        match OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .mode(0o600)
+            .open(&token_path)
+        {
+            Ok(mut file) => {
+                if let Err(err) = file.write_all(token.as_bytes()) {
+                    log::warn!("[danil-auth] error escribiendo peer.token: {err}");
+                    return None;
+                }
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(err) => {
+                log::warn!("[danil-auth] error creando peer.token: {err}");
+                return None;
+            }
+        }
+    }
+    let _ = std::fs::set_permissions(&token_path, std::fs::Permissions::from_mode(0o600));
+
+    if UnixStream::connect(&sock_path).is_ok() {
+        return Some((sock_path, token_path));
+    }
+
+    let auth_data = paths.data.join("danil-auth");
+    let _ = std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&auth_data);
+
+    // proceso largo: a propósito. danil-auth sobrevive a la ventana igual que el motor.
+    let mut cmd = Command::new(&auth_bin);
+    crate::util::no_console_window(&mut cmd)
+        .arg("--profile")
+        .arg("desk")
+        .arg("--socket")
+        .arg(&sock_path)
+        .arg("--data-dir")
+        .arg(&auth_data)
+        .arg("--peer-token-file")
+        .arg(&token_path)
+        .stdin(Stdio::null());
+    if let Ok(stdout) = log.try_clone() {
+        cmd.stdout(stdout);
+    } else {
+        cmd.stdout(Stdio::null());
+    }
+    if let Ok(stderr) = log.try_clone() {
+        cmd.stderr(stderr);
+    } else {
+        cmd.stderr(Stdio::null());
+    }
+
+    match spawn_detached(&mut cmd) {
+        Ok((child, _)) => {
+            let _ = writeln!(log, "window: launched danil-auth pid={}", child.id());
+        }
+        Err(err) => {
+            log::warn!("[danil-auth] no se pudo arrancar {}: {err}", auth_bin.display());
+            return None;
+        }
+    }
+
+    let deadline = Instant::now() + Duration::from_millis(2500);
+    while Instant::now() < deadline {
+        if UnixStream::connect(&sock_path).is_ok() {
+            return Some((sock_path, token_path));
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    log::warn!(
+        "[danil-auth] el socket {} no respondió a tiempo; el motor continúa sin sidecar externo",
+        sock_path.display()
+    );
+    None
+}
+
+#[cfg(not(unix))]
+fn ensure_desk_auth_sidecar(
+    _engine_exe: &Path,
+    _paths: &Paths,
+    _log: &mut File,
+) -> Option<(PathBuf, PathBuf)> {
+    None
+}
+
 fn spawn(paths: &Paths) -> Result<Child> {
     if super::engine_profile::managed(&paths.data)? {
         return Err(Error::new("managed_service_unavailable"));
@@ -575,10 +706,16 @@ fn spawn(paths: &Paths) -> Result<Child> {
         .create(true)
         .append(true)
         .open(&paths.launch_log)?;
+    let auth_sidecar = ensure_desk_auth_sidecar(&exe, paths, &mut log);
     // proceso largo: a propósito. El motor sobrevive a la ventana y se apaga solo sin clientes.
     let mut command = Command::new(&exe);
     #[cfg(target_os = "linux")]
     super::linux_engine::prepare(&mut command, &paths.root)?;
+    if let Some((sock, token)) = auth_sidecar {
+        command
+            .env(DANIL_AUTH_SOCKET_ENV, sock)
+            .env(DANIL_AUTH_TOKEN_ENV, token);
+    }
     crate::util::no_console_window(&mut command)
         .arg("--data-dir")
         .arg(&paths.data)

@@ -41,6 +41,7 @@ const ARCHIVE_RE = /\.(zip|tar\.gz|tgz)$/;
 export const COMPANION_BINARIES = [
   { key: "cli", name: "danil", flag: "cli-from" },
   { key: "kn", name: "kn", flag: "kn-from" },
+  { key: "auth", name: "danil-auth", flag: "auth-from" },
 ];
 
 const [command = "help", ...rest] = process.argv.slice(2);
@@ -182,6 +183,7 @@ export async function downloadBinaries({
   from = null,
   cliFrom = null,
   knFrom = null,
+  authFrom = null,
   fetcher = fetchRetrying,
   log = console.log,
 } = {}) {
@@ -217,7 +219,7 @@ export async function downloadBinaries({
     });
   }
 
-  const localCompanions = { cli: cliFrom, kn: knFrom };
+  const localCompanions = { cli: cliFrom, kn: knFrom, auth: authFrom };
   const companions = {};
   for (const { key, name, flag } of COMPANION_BINARIES) {
     const target = join(binDir, `${name}${exe}`);
@@ -250,6 +252,7 @@ async function download() {
     from: option("from"),
     cliFrom: option("cli-from"),
     knFrom: option("kn-from"),
+    authFrom: option("auth-from"),
   });
 }
 
@@ -265,6 +268,7 @@ async function sidecar() {
     from: option("from"),
     cliFrom: option("cli-from"),
     knFrom: option("kn-from"),
+    authFrom: option("auth-from"),
   });
 }
 
@@ -320,10 +324,10 @@ async function placeCompanionSidecar(triple, { name, flag }, { spec, localPath, 
   return target;
 }
 
-/** One pinned engine under every name, plus optional `danil`/`kn` companion sidecars when pinned or passed locally. */
+/** One pinned engine under every name, plus optional `danil`/`kn`/`danil-auth` companion sidecars when pinned or passed locally. */
 export async function placeSidecar(
   triple,
-  { lock = LOCK, root = ROOT, from = null, cliFrom = null, knFrom = null, fetcher = fetchRetrying, log = console.log } = {},
+  { lock = LOCK, root = ROOT, from = null, cliFrom = null, knFrom = null, authFrom = null, fetcher = fetchRetrying, log = console.log } = {},
 ) {
   const pinned = lock.platforms?.[triple];
   const targets = SIDECAR_NAMES.map((name) => sidecarPath(triple, name, root));
@@ -355,7 +359,7 @@ export async function placeSidecar(
   const legacySidecar = sidecarPath(triple, "seldon-runtime", root);
   if (existsSync(legacySidecar)) rmSync(legacySidecar, { force: true });
 
-  const localCompanions = { cli: cliFrom, kn: knFrom };
+  const localCompanions = { cli: cliFrom, kn: knFrom, auth: authFrom };
   for (const companion of COMPANION_BINARIES) {
     await placeCompanionSidecar(triple, companion, {
       spec: pinned?.[companion.key],

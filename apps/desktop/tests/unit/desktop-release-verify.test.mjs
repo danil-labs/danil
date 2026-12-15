@@ -117,15 +117,15 @@ test("companion danil and kn binaries are skipped on Wave 1 locks and verified b
     const macPlan = artifactPlan("/x/Danil.app", "darwin");
     assert.deepEqual(
       companionPaths(winPlan).map((c) => c.rel),
-      ["danil.exe", "kn.exe"],
+      ["danil.exe", "kn.exe", "danil-auth.exe"],
     );
     assert.deepEqual(
       companionPaths(linuxPlan).map((c) => c.rel),
-      ["squashfs-root/usr/bin/danil", "squashfs-root/usr/bin/kn"],
+      ["squashfs-root/usr/bin/danil", "squashfs-root/usr/bin/kn", "squashfs-root/usr/bin/danil-auth"],
     );
     assert.deepEqual(
       companionPaths(macPlan).map((c) => c.rel),
-      ["Contents/MacOS/danil", "Contents/MacOS/kn"],
+      ["Contents/MacOS/danil", "Contents/MacOS/kn", "Contents/MacOS/danil-auth"],
     );
 
     const wave1Lock = {

@@ -14,6 +14,7 @@ const FORBIDDEN_ENGINE_NAMES = ["seldon-runtime"];
 export const COMPANION_BINARIES = [
   { key: "cli", name: "danil" },
   { key: "kn", name: "kn" },
+  { key: "auth", name: "danil-auth" },
 ];
 const SHA256_RE = /^[0-9a-f]{64}$/;
 export const TARGETS = {
