@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { billingHref } from "../src/billing-route.ts";
 import {
-  allowsChannels,
   buildBridgeOrgContext,
   formatOrganizationLabel,
   hasBusinessChannels,
@@ -11,25 +10,6 @@ import {
   PLAN_UPGRADE_REQUIRED_CODE,
   planDisplayName,
 } from "../src/plan-rules.ts";
-
-test("allowsChannels permite Pro, cualquier Team y Enterprise solo en active o canceled_pending", () => {
-  for (const plan_key of ["pro", "team", "enterprise"]) {
-    for (const state of ["active", "canceled_pending"]) {
-      assert.equal(allowsChannels({ plan_key, state }), true, `${plan_key}/${state}`);
-    }
-  }
-  for (const state of ["none", "pending_checkout", "incomplete", "active", "canceled_pending", "suspended", "terminated"]) {
-    assert.equal(allowsChannels({ plan_key: "free", state }), false, `free/${state}`);
-  }
-  for (const plan_key of ["pro", "team", "enterprise"]) {
-    for (const state of ["none", "pending_checkout", "incomplete", "suspended", "terminated", "unknown"]) {
-      assert.equal(allowsChannels({ plan_key, state }), false, `${plan_key}/${state}`);
-    }
-  }
-  assert.equal(allowsChannels({ plan_key: "unknown", state: "active" }), false);
-  assert.equal(allowsChannels(null), false);
-  assert.equal(allowsChannels(undefined), false);
-});
 
 test("hasBusinessChannels sigue reservado al nombre comercial Business y Enterprise", () => {
   assert.equal(hasBusinessChannels({ plan_key: "team", edition: "business" }), true);

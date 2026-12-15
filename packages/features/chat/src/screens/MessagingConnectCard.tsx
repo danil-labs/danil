@@ -26,7 +26,6 @@ import { openConnectWindow, watchPopupClose } from "../model/messagingPopupWatch
 import type { McpAppCall } from "../model/transcript";
 import {
   activeUpgradeOrgId,
-  checkChannelsUpgradeRequired,
   fetchConnectSessionStatus,
   submitConnectSessionCompletion,
   type ConnectSessionState,
@@ -119,7 +118,10 @@ export default function MessagingConnectCard(props: {
       if (disposed) return;
       if (res.ok && res.session) {
         applySessionUpdate(res.session);
-      } else if (res.status === 403 && res.problem?.code === "plan_upgrade_required") {
+      } else if (
+        classifyConnectProblem(res.status, typeof res.problem?.code === "string" ? res.problem.code : null).phase ===
+        "plan_upgrade_required"
+      ) {
         stopAll();
         setPhase("plan_upgrade_required");
       } else if (res.status === 410 || res.problem?.code === "connect_session_expired") {
@@ -194,12 +196,7 @@ export default function MessagingConnectCard(props: {
     markCancelled();
   };
 
-  const openConnectPopup = async () => {
-    if (await checkChannelsUpgradeRequired(props.contextId)) {
-      setPhase("plan_upgrade_required");
-      return;
-    }
-    if (disposed) return;
+  const openConnectPopup = () => {
     if (!isSafeConnectUrl(initial.connectUrl)) {
       setErrorText(t("chat.messaging_connect.error_invalid_url"));
       setPhase("error");
@@ -220,12 +217,7 @@ export default function MessagingConnectCard(props: {
     startPolling();
   };
 
-  const submitWebChannel = async () => {
-    if (await checkChannelsUpgradeRequired(props.contextId)) {
-      setPhase("plan_upgrade_required");
-      return;
-    }
-    if (disposed) return;
+  const submitWebChannel = () => {
     const origins = parseAllowedOriginsInput(allowedOrigins());
     void completeWith({
       allowed_origins: origins,
