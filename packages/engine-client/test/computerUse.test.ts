@@ -55,9 +55,9 @@ test("computerUse RPC wrappers serialize 1:1 with computer_use_control v1/v2 and
       { id: "screen_recording", status: "pass" },
     ],
     identity: {
-      binary_path: "/Applications/Danil Cua Machine Use.app/Contents/MacOS/cua-driver",
-      app_bundle_path: "/Applications/Danil Cua Machine Use.app",
-      bundle_id: "ai.danil.desktop.cua-machine-use",
+      binary_path: "/Applications/Danil Computer Use.app/Contents/MacOS/cua-driver",
+      app_bundle_path: "/Applications/Danil Computer Use.app",
+      bundle_id: "ai.danil.desktop.computer-use",
       signing_status: "developer_id",
       signing_identity: "Developer ID Application: Software y Servicios Danil",
       team_id: "TEAM123456",
@@ -131,7 +131,7 @@ test("computerUse RPC wrappers serialize 1:1 with computer_use_control v1/v2 and
 
   const rd = await cuaCheckReadiness({ restartIfUnready: false }, rpc);
   assert.equal(rd.ok, true);
-  if (rd.ok) assert.equal(rd.value.identity?.bundle_id, "ai.danil.desktop.cua-machine-use");
+  if (rd.ok) assert.equal(rd.value.identity?.bundle_id, "ai.danil.desktop.computer-use");
 
   assert.equal((await listIntegrations(rpc)).ok, true);
   assert.equal((await installIntegration("computer-use", rpc)).ok, true);

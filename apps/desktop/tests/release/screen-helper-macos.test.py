@@ -428,7 +428,7 @@ class ScreenHelperMacosTests(unittest.TestCase):
             self.assertEqual(mode & 0o600, 0o600)
             self.assertEqual(mode & 0o022, 0)
 
-    # 4. Ensamblado del bundle Danil Cua Machine Use.app
+    # 4. Ensamblado del bundle Danil Computer Use.app
     def test_bundle_assembly_clean_plist_licenses_and_missing_license_failure(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -445,23 +445,23 @@ class ScreenHelperMacosTests(unittest.TestCase):
                 "0.32.0",
                 staged,
             )
-            self.assertEqual(app.name, "Danil Cua Machine Use.app")
+            self.assertEqual(app.name, "Danil Computer Use.app")
 
             plist_text = (app / "Contents" / "Info.plist").read_text(encoding="utf-8")
             self.assertNotIn("<!--", plist_text)
             self.assertNotIn("-->", plist_text)
-            self.assertNotIn("com.trycua.driver", plist_text.lower())
-            self.assertNotIn("cua driver", plist_text.lower())
-            self.assertNotIn("danil screen helper", plist_text.lower())
+            self.assertEqual(len(helper.FORBIDDEN_PLIST_IDENTITIES), 6)
+            for forbidden in helper.FORBIDDEN_PLIST_IDENTITIES:
+                self.assertNotIn(forbidden, plist_text.lower())
             self.assertEqual(
                 helper.parse_info_plist_bundle_id_strict(plist_text),
-                "ai.danil.desktop.cua-machine-use",
+                "ai.danil.desktop.computer-use",
             )
 
             plist_obj = plistlib.loads(plist_text.encode("utf-8"))
-            self.assertEqual(plist_obj["CFBundleIdentifier"], "ai.danil.desktop.cua-machine-use")
-            self.assertEqual(plist_obj["CFBundleName"], "Danil Cua Machine Use")
-            self.assertEqual(plist_obj["CFBundleDisplayName"], "Danil Cua Machine Use")
+            self.assertEqual(plist_obj["CFBundleIdentifier"], "ai.danil.desktop.computer-use")
+            self.assertEqual(plist_obj["CFBundleName"], "Danil Computer Use")
+            self.assertEqual(plist_obj["CFBundleDisplayName"], "Danil Computer Use")
             self.assertEqual(plist_obj["CFBundleExecutable"], "cua-driver")
             self.assertEqual(plist_obj["CFBundleIconFile"], "icon.icns")
             self.assertEqual(plist_obj["CFBundlePackageType"], "APPL")
@@ -469,16 +469,29 @@ class ScreenHelperMacosTests(unittest.TestCase):
             self.assertEqual(plist_obj["CFBundleVersion"], "0.32.0")
             self.assertEqual(plist_obj["LSMinimumSystemVersion"], "13.0")
             self.assertTrue(plist_obj["LSUIElement"])
-            # Claves peligrosas no se heredan; descripciones TCC son propias de Danil Cua Machine Use.
+            # Claves peligrosas no se heredan; descripciones TCC son propias de Danil Computer Use.
             self.assertNotIn("LSEnvironment", plist_obj)
             for usage_key in ("NSScreenCaptureUsageDescription", "NSAccessibilityUsageDescription"):
                 usage = plist_obj.get(usage_key, "")
                 self.assertIsInstance(usage, str)
                 self.assertTrue(usage.strip(), f"{usage_key} must be non-empty")
-                self.assertIn("Danil Cua Machine Use", usage)
-                self.assertNotIn("cua driver", usage.lower())
-                self.assertNotIn("danil screen helper", usage.lower())
-                self.assertNotIn("com.trycua.driver", usage.lower())
+                self.assertIn("Danil Computer Use", usage)
+                for forbidden in helper.FORBIDDEN_PLIST_IDENTITIES:
+                    self.assertNotIn(forbidden, usage.lower())
+
+            # Fail-closed si el Info.plist contiene cualquiera de las 6 identidades legadas o de terceros.
+            original_plist_bytes = (app / "Contents" / "Info.plist").read_bytes()
+            for forbidden in sorted(helper.FORBIDDEN_PLIST_IDENTITIES):
+                with self.subTest(forbidden_identity=forbidden):
+                    tampered = dict(plist_obj)
+                    tampered["NSScreenCaptureUsageDescription"] = f"Danil Computer Use ({forbidden})"
+                    (app / "Contents" / "Info.plist").write_bytes(
+                        plistlib.dumps(tampered, fmt=plistlib.FMT_XML, sort_keys=True)
+                    )
+                    with self.assertRaisesRegex(ValueError, "legacy"):
+                        helper.validate_bundle_tree(app)
+            (app / "Contents" / "Info.plist").write_bytes(original_plist_bytes)
+            helper.validate_bundle_tree(app)
 
             # Ícono de Danil copiado exactamente a Contents/Resources/icon.icns (0644).
             expected_icon = REPO_ROOT / "apps" / "desktop" / "src-tauri" / "icons" / "icon.icns"
@@ -578,12 +591,12 @@ class ScreenHelperMacosTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             helper.parse_info_plist_bundle_id_strict(
                 "<plist><dict><!-- comment --><key>CFBundleIdentifier</key>"
-                "<string>ai.danil.desktop.cua-machine-use</string></dict></plist>"
+                "<string>ai.danil.desktop.computer-use</string></dict></plist>"
             )
         with self.assertRaises(ValueError):
             helper.parse_info_plist_bundle_id_strict(
                 "<plist><dict>"
-                "<key>CFBundleIdentifier</key><string>ai.danil.desktop.cua-machine-use</string>"
+                "<key>CFBundleIdentifier</key><string>ai.danil.desktop.computer-use</string>"
                 "<key>CFBundleIdentifier</key><string>com.evil.other</string>"
                 "</dict></plist>"
             )
@@ -603,7 +616,7 @@ class ScreenHelperMacosTests(unittest.TestCase):
         req = helper.build_codesign_requirement("AB12CD34EF")
         self.assertEqual(
             req,
-            'anchor apple generic and identifier "ai.danil.desktop.cua-machine-use" '
+            'anchor apple generic and identifier "ai.danil.desktop.computer-use" '
             "and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ "
             "and certificate leaf[field.1.2.840.113635.100.6.1.13] "
             'and certificate leaf[subject.OU] = "AB12CD34EF"',
@@ -614,8 +627,8 @@ class ScreenHelperMacosTests(unittest.TestCase):
 
         # codesign -dv válido.
         valid_dv = (
-            "Executable=/tmp/Danil Cua Machine Use.app/Contents/MacOS/cua-driver\n"
-            "Identifier=ai.danil.desktop.cua-machine-use\n"
+            "Executable=/tmp/Danil Computer Use.app/Contents/MacOS/cua-driver\n"
+            "Identifier=ai.danil.desktop.computer-use\n"
             "Format=app bundle with Mach-O thin (arm64)\n"
             "CodeDirectory v=20500 size=1024 flags=0x10000(runtime) hashes=24+2\n"
             "Authority=Developer ID Application: Software y Servicios Danil S.A.P.I. de C.V. (AB12CD34EF)\n"
@@ -642,7 +655,7 @@ class ScreenHelperMacosTests(unittest.TestCase):
             "timestamp_none": valid_dv.replace("Timestamp=10 Dec 2026 at 18:00:00", "Timestamp=none"),
             "timestamp_missing": valid_dv.replace("Timestamp=10 Dec 2026 at 18:00:00\n", ""),
             "wrong_identifier": valid_dv.replace(
-                "Identifier=ai.danil.desktop.cua-machine-use", "Identifier=com.trycua.driver"
+                "Identifier=ai.danil.desktop.computer-use", "Identifier=com.trycua.driver"
             ),
         }
         for name, sample in bad_dv_cases.items():
@@ -771,7 +784,7 @@ class ScreenHelperMacosTests(unittest.TestCase):
                 allow_unpinned_upstream_for_tests=True,
             )
 
-            archive_name = "danil-screen-helper-0.32.0-darwin-arm64.tar.gz"
+            archive_name = "danil-computer-use-0.32.0-darwin-arm64.tar.gz"
             tar_a = out_a / archive_name
             tar_b = out_b / archive_name
             self.assertTrue(tar_a.is_file())
@@ -786,8 +799,8 @@ class ScreenHelperMacosTests(unittest.TestCase):
             receipt_json = json.loads((out_a / "build-receipt.json").read_text(encoding="utf-8"))
             self.assertEqual(receipt_json["version"], "0.32.0")
             self.assertEqual(receipt_json["archive"], archive_name)
-            self.assertEqual(receipt_json["bundle_name"], "Danil Cua Machine Use.app")
-            self.assertEqual(receipt_json["bundle_id"], "ai.danil.desktop.cua-machine-use")
+            self.assertEqual(receipt_json["bundle_name"], "Danil Computer Use.app")
+            self.assertEqual(receipt_json["bundle_id"], "ai.danil.desktop.computer-use")
             self.assertEqual(receipt_json["archs"], [])
             self.assertFalse(receipt_json["signed"])
             self.assertFalse(receipt_json["notarized"])
@@ -796,7 +809,7 @@ class ScreenHelperMacosTests(unittest.TestCase):
             # verify_packaged_tar_gz rechaza bit sticky (0o1755).
             sticky_tar = root / "sticky.tar.gz"
             with tarfile.open(sticky_tar, "w:gz") as tar:
-                info = tarfile.TarInfo("danil-screen-helper-0.32.0-darwin-arm64/LICENSE")
+                info = tarfile.TarInfo("danil-computer-use-0.32.0-darwin-arm64/LICENSE")
                 info.mode = 0o1644
                 info.uid = 0
                 info.gid = 0
@@ -831,7 +844,7 @@ class ScreenHelperMacosTests(unittest.TestCase):
             )
             with tarfile.open(out_custom / archive_name, "r:gz") as custom_tar:
                 custom_member = custom_tar.extractfile(
-                    "danil-screen-helper-0.32.0-darwin-arm64/Danil Cua Machine Use.app/Contents/Resources/icon.icns"
+                    "danil-computer-use-0.32.0-darwin-arm64/Danil Computer Use.app/Contents/Resources/icon.icns"
                 )
                 self.assertIsNotNone(custom_member)
                 self.assertEqual(custom_member.read(), custom_icon.read_bytes())
@@ -844,23 +857,23 @@ class ScreenHelperMacosTests(unittest.TestCase):
                 members = tar.getmembers()
                 names = [m.name for m in members]
                 self.assertIn(
-                    "danil-screen-helper-0.32.0-darwin-arm64/Danil Cua Machine Use.app/Contents/MacOS/cua-driver",
+                    "danil-computer-use-0.32.0-darwin-arm64/Danil Computer Use.app/Contents/MacOS/cua-driver",
                     names,
                 )
                 self.assertIn(
-                    "danil-screen-helper-0.32.0-darwin-arm64/Danil Cua Machine Use.app/Contents/Info.plist",
+                    "danil-computer-use-0.32.0-darwin-arm64/Danil Computer Use.app/Contents/Info.plist",
                     names,
                 )
                 icon_member_name = (
-                    "danil-screen-helper-0.32.0-darwin-arm64/Danil Cua Machine Use.app/Contents/Resources/icon.icns"
+                    "danil-computer-use-0.32.0-darwin-arm64/Danil Computer Use.app/Contents/Resources/icon.icns"
                 )
                 self.assertIn(icon_member_name, names)
                 extracted_icon = tar.extractfile(icon_member_name)
                 self.assertIsNotNone(extracted_icon)
                 self.assertEqual(extracted_icon.read(), expected_icon_bytes)
-                self.assertIn("danil-screen-helper-0.32.0-darwin-arm64/LICENSE", names)
+                self.assertIn("danil-computer-use-0.32.0-darwin-arm64/LICENSE", names)
                 self.assertIn(
-                    "danil-screen-helper-0.32.0-darwin-arm64/THIRD_PARTY_NOTICES.md", names
+                    "danil-computer-use-0.32.0-darwin-arm64/THIRD_PARTY_NOTICES.md", names
                 )
                 for m in members:
                     self.assertFalse(m.issym())
@@ -971,6 +984,8 @@ class ScreenHelperMacosTests(unittest.TestCase):
 
         publish_run = "\n".join(s.get("run", "") for s in jobs["publish"]["steps"])
         self.assertIn("computer-use-v${CUA_VERSION}", publish_run)
+        self.assertIn("danil-computer-use-${CUA_VERSION}-darwin-arm64.tar.gz", publish_run)
+        self.assertIn("ai.danil.desktop.computer-use", publish_run)
         self.assertIn("--prerelease", publish_run)
         self.assertIn("--latest=false", publish_run)
         self.assertIn("sha256sum -c SHA256SUMS.txt", publish_run)
@@ -992,7 +1007,7 @@ class ScreenHelperMacosTests(unittest.TestCase):
             fake_p8 = root / "notary_api_key.p8"
             fake_p8.write_text("-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\n", encoding="utf-8")
             valid_dv = (
-                "Identifier=ai.danil.desktop.cua-machine-use\n"
+                "Identifier=ai.danil.desktop.computer-use\n"
                 "CodeDirectory v=20500 size=1024 flags=0x10000(runtime) hashes=24+2\n"
                 "Authority=Developer ID Application: Software y Servicios Danil S.A.P.I. de C.V. (AB12CD34EF)\n"
                 "Timestamp=10 Dec 2026 at 18:00:00\n"
@@ -1027,7 +1042,7 @@ class ScreenHelperMacosTests(unittest.TestCase):
                 self.assertIn("runtime", sc)
                 self.assertNotIn("--entitlements", sc)
             self.assertIn("--identifier", sign_calls[-1])
-            self.assertIn("ai.danil.desktop.cua-machine-use", sign_calls[-1])
+            self.assertIn("ai.danil.desktop.computer-use", sign_calls[-1])
 
             calls.clear()
             helper.notarize_and_staple_bundle(
@@ -1237,8 +1252,9 @@ class ScreenHelperMacosTests(unittest.TestCase):
             )
             self.assertEqual(ok.returncode, 0, ok.stderr)
             receipt = json.loads(ok.stdout)
-            self.assertEqual(receipt["bundle_name"], "Danil Cua Machine Use.app")
-            self.assertEqual(receipt["bundle_id"], "ai.danil.desktop.cua-machine-use")
+            self.assertEqual(receipt["bundle_name"], "Danil Computer Use.app")
+            self.assertEqual(receipt["bundle_id"], "ai.danil.desktop.computer-use")
+            self.assertEqual(receipt["archive"], "danil-computer-use-0.32.0-darwin-arm64.tar.gz")
             self.assertTrue((out_dir / receipt["archive"]).is_file())
             self.assertTrue((out_dir / "SHA256SUMS.txt").is_file())
             self.assertTrue((out_dir / "build-receipt.json").is_file())
