@@ -341,7 +341,8 @@ export function ConexionesMenu(props: {
                     emptyAction={t("settings.connectors.connect")}
                     unknown={messagingUnknown()}
                     onClick={() => {
-                      if (props.channelsUpgradeRequired && channelsByType()[ch].length === 0 && !messagingUnknown() && props.onChannelsUpgradeRequired) {
+                      const isConnectAction = channelsByType()[ch].length === 0 && !messagingUnknown();
+                      if (isConnectAction && props.channelsUpgradeRequired && props.onChannelsUpgradeRequired) {
                         props.onChannelsUpgradeRequired();
                       } else {
                         props.onOpenChannels?.();
@@ -361,7 +362,8 @@ export function ConexionesMenu(props: {
                 emptyAction={t("settings.connectors.configure")}
                 unknown={messagingUnknown()}
                 onClick={() => {
-                  if (props.channelsUpgradeRequired && messagingSnapshot().httpConnectors.length === 0 && !messagingUnknown() && props.onChannelsUpgradeRequired) {
+                  const isConfigureAction = messagingSnapshot().httpConnectors.length === 0 && !messagingUnknown();
+                  if (isConfigureAction && props.channelsUpgradeRequired && props.onChannelsUpgradeRequired) {
                     props.onChannelsUpgradeRequired();
                   } else {
                     props.onOpenConnectors?.();

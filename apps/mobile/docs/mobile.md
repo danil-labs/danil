@@ -174,8 +174,8 @@ workspaces, que va a la raíz que fijó la compilación,
   MCP Apps) lleva organización (`orgId`, y los campos aditivos opcionales `orgName`,
   `orgKind`, `planKey`, `planLabel` y `capabilities: ["org-switcher"]` cuando hay
   selector disponible), workspace, tema, `platform: "mobile"` y `viewport`, y
-  cambia sin recargar; `danil/org-switcher:open` navega a `/settings` para cambiar
-  de organización. El margen de abajo lo pone el teléfono, porque dentro del
+  cambia sin recargar; la notificación JSON-RPC 2.0 `{ jsonrpc: "2.0", method: "danil/org-switcher:open" }`
+  (sin `params`) navega a `/settings` para cambiar de organización. El margen de abajo lo pone el teléfono, porque dentro del
   `<iframe>` `env(safe-area-inset-bottom)` vale 0. Sin workspace
   pide elegir uno; sin red lo dice; sin respuesta en 20 s ofrece reintentar. Una
   petición cancelada contesta `request_cancelled`. La lógica vive en

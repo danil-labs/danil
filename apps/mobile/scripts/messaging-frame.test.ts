@@ -123,9 +123,10 @@ test("enlaces y descargas del <iframe>: solo https", () => {
   }
   assert.deepEqual(readFrameMessage(from({ method: "ui/open-link", params: { url: "https://danil.ai" } }), FRAME), { kind: "open", url: "https://danil.ai/" });
   assert.deepEqual(readFrameMessage(from({ method: "ui/download", params: { url: "javascript:x" } }), FRAME), { kind: "ignored" });
-  assert.deepEqual(readFrameMessage(from({ type: "danil/org-switcher:open" }), FRAME), { kind: "open_org_switcher" });
+  assert.deepEqual(readFrameMessage(from({ jsonrpc: "2.0", method: "danil/org-switcher:open" }), FRAME), { kind: "open_org_switcher" });
   assert.deepEqual(readFrameMessage(from({ jsonrpc: "2.0", id: 3, method: "danil/org-switcher:open" }), FRAME), { kind: "open_org_switcher", id: 3 });
-  assert.deepEqual(readFrameMessage(from({ type: "danil/org-switcher:open" }, { origin: "https://evil.example" }), FRAME), { kind: "ignored" });
+  assert.deepEqual(readFrameMessage(from({ type: "danil/org-switcher:open" }), FRAME), { kind: "ignored" });
+  assert.deepEqual(readFrameMessage(from({ jsonrpc: "2.0", method: "danil/org-switcher:open" }, { origin: "https://evil.example" }), FRAME), { kind: "ignored" });
 });
 
 test("una petición que no llegó responde error: el <iframe> nunca se queda esperando", () => {

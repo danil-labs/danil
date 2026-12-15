@@ -218,8 +218,8 @@ export function readFrameMessage(
     const url = safeLink((data.params as { url?: unknown } | undefined)?.url);
     return url ? { kind: "open", url } : { kind: "ignored" };
   }
-  if (data.type === ORG_SWITCHER_OPEN_MESSAGE || data.method === ORG_SWITCHER_OPEN_MESSAGE) {
-    return data.method === ORG_SWITCHER_OPEN_MESSAGE && data.id !== undefined
+  if (data.method === ORG_SWITCHER_OPEN_MESSAGE) {
+    return data.id !== undefined
       ? { kind: "open_org_switcher", id: data.id }
       : { kind: "open_org_switcher" };
   }

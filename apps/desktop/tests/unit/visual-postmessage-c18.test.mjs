@@ -390,19 +390,24 @@ export function mountPlugin(root: HTMLElement, url: string) {
       assert.equal(initReply.data.result.hostContext.planLabel, "Pro");
       assert.deepEqual(initReply.data.result.hostContext.capabilities, ["org-switcher"]);
 
-      // danil/org-switcher:open solo se atiende desde origen y ventana exactos del iframe.
+      // danil/org-switcher:open (JSON-RPC 2.0 sin params) solo se atiende desde origen y ventana exactos del iframe;
+      // protocolos antiguos/duplicados (type) se ignoran.
       let switcherOpens = 0;
       const onOpenSwitcher = () => { switcherOpens++; };
       win.addEventListener("danil:open-organization-selector", onOpenSwitcher);
       try {
-        dispatch("https://evil.example", frameWin, { type: "danil/org-switcher:open" });
-        dispatch("https://messaging.danil.ai", win, { type: "danil/org-switcher:open" });
+        dispatch("https://evil.example", frameWin, { jsonrpc: "2.0", method: "danil/org-switcher:open" });
+        dispatch("https://messaging.danil.ai", win, { jsonrpc: "2.0", method: "danil/org-switcher:open" });
+        dispatch("https://messaging.danil.ai", frameWin, { type: "danil/org-switcher:open" });
+        dispatch("https://messaging.danil.ai", frameWin, { type: "danil:open-organization-selector" });
+        dispatch("https://messaging.danil.ai", frameWin, { type: "danil:upgrade-plan" });
         assert.equal(switcherOpens, 0);
 
-        dispatch("https://messaging.danil.ai", frameWin, { type: "danil/org-switcher:open" });
-        assert.equal(switcherOpens, 1);
-
         posted.length = 0;
+        dispatch("https://messaging.danil.ai", frameWin, { jsonrpc: "2.0", method: "danil/org-switcher:open" });
+        assert.equal(switcherOpens, 1);
+        assert.equal(posted.length, 0);
+
         dispatch("https://messaging.danil.ai", frameWin, { jsonrpc: "2.0", id: 9, method: "danil/org-switcher:open" });
         assert.equal(switcherOpens, 2);
         assert.ok(posted.some((p) => p.data?.id === 9 && p.data?.result?.ok === true));

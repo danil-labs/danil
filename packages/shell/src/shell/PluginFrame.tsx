@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show, untrack } from "solid-js";
 import { openExternalTarget } from "../../../host/src/file-preview";
-import { openOrganizationSelector, openUpgradePlan } from "../../../host/src/channels-upgrade";
+import { openOrganizationSelector } from "../../../host/src/channels-upgrade";
 import { listen } from "../../../host/src/serviceEvents";
 import {
   executePluginProxyHttp,
@@ -303,20 +303,11 @@ export default function PluginFrame(props: {
         return;
       }
 
-      if (
-        msg.type === ORG_SWITCHER_OPEN_MESSAGE ||
-        msg.method === ORG_SWITCHER_OPEN_MESSAGE ||
-        msg.type === "danil:open-organization-selector"
-      ) {
+      if (msg.method === ORG_SWITCHER_OPEN_MESSAGE) {
         openOrganizationSelector();
-        if (msg.method === ORG_SWITCHER_OPEN_MESSAGE && msg.id !== undefined) {
+        if (msg.id !== undefined) {
           postToFrame({ jsonrpc: "2.0", id: msg.id, result: { ok: true } });
         }
-        return;
-      }
-
-      if (msg.type === "danil:upgrade-plan") {
-        void openUpgradePlan().catch(() => undefined);
         return;
       }
 
