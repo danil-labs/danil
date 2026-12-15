@@ -34,6 +34,7 @@ import {
 } from "../../../../packages/features/settings/src/model/extensions.ts";
 import {
   resolveHiddenRailSections,
+  resolveInventoryExtensionScope,
   watchInventoryExtension,
 } from "../../../../packages/shell/src/shell/extensions-gate-core.ts";
 
@@ -473,4 +474,88 @@ test("I6 rail gate hides inventory when uninstalled, blocks inventory API paths 
     if (prevWindow === undefined) delete (globalThis as { window?: unknown }).window;
     else Object.assign(globalThis, { window: prevWindow });
   }
+});
+
+test("I6 multi-org boot waits for confirmed active context and never queries ctx_personal (groups[0])", async () => {
+  resetExtensionsReadCache();
+  const storage = makeStorage();
+  const seenContexts: string[] = [];
+
+  const groups = [
+    { context_id: "ctx_personal", org: "org_personal" },
+    { context_id: "ctx_danil", org: "org_danil" },
+    { context_id: "ctx_acme", org: "org_acme" },
+  ];
+
+  // Antes de fijarse el contexto activo, no cae a groups[0] (`ctx_personal`).
+  assert.deepEqual(resolveInventoryExtensionScope({ context: null, groups }), {
+    contextId: null,
+    orgId: null,
+    workspaceId: null,
+  });
+  assert.deepEqual(resolveInventoryExtensionScope({ context: "ctx_danil", groups: [] }), {
+    contextId: null,
+    orgId: null,
+    workspaceId: null,
+  });
+  assert.deepEqual(resolveInventoryExtensionScope({ context: "ctx_danil", groups }), {
+    contextId: "ctx_danil",
+    orgId: "org_danil",
+    workspaceId: null,
+  });
+
+  const fetcher: typeof fetch = async (input, init) => {
+    const url = String(input);
+    const headers = new Headers(init?.headers);
+    if (url.includes("/v1/extensions/resolved")) {
+      seenContexts.push(headers.get("x-danil-session") ?? "-");
+      const nowSec = Math.floor(Date.now() / 1000);
+      return jsonResponse({
+        jws: "jws",
+        document: {
+          organization_id: "org_danil",
+          issued_at: nowSec,
+          expires_at: nowSec + 86_400,
+          extensions: [
+            { extension: CORE_EXTENSION_ID, slug: "core", status: "active" },
+            { extension: INVENTORY_EXTENSION_ID, slug: "inventory", status: "active" },
+          ],
+        },
+      });
+    }
+    return jsonResponse({}, 404);
+  };
+
+  const deps = { origin: "https://edge.danil.ai", fetcher, storage };
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 25));
+
+  let dispose: (() => void) | undefined;
+  let setContext!: (v: string | null) => void;
+  let setLoadedGroups!: (v: typeof groups) => void;
+  let isInstalled!: () => boolean;
+
+  createRoot((d) => {
+    dispose = d;
+    const [context, _setContext] = createSignal<string | null>(null);
+    const [loadedGroups, _setLoadedGroups] = createSignal<typeof groups>([]);
+    setContext = _setContext;
+    setLoadedGroups = _setLoadedGroups;
+    isInstalled = watchInventoryExtension(
+      () => resolveInventoryExtensionScope({ context: context(), groups: loadedGroups() }),
+      deps,
+    );
+  });
+
+  // Paso 1: llegan los grupos con ctx_personal primero, pero aún sin contexto activo.
+  setLoadedGroups(groups);
+  await flush();
+  assert.deepEqual(seenContexts, [], "must not fetch extensions while active context is null");
+
+  // Paso 2: la sesión confirma ctx_danil como organización activa.
+  setContext("ctx_danil");
+  await flush();
+  assert.deepEqual(seenContexts, ["ctx_danil"], "must fetch exactly once for active org ctx_danil");
+  assert.equal(isInstalled(), true);
+
+  dispose?.();
 });

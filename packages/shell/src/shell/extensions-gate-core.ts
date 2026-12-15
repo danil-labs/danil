@@ -23,6 +23,29 @@ export type InventoryExtensionScope = {
   workspaceId: string | null;
 };
 
+export type SessionContextGroupLike = {
+  context_id: string;
+  org?: string | null;
+};
+
+const EMPTY_SCOPE: InventoryExtensionScope = { contextId: null, orgId: null, workspaceId: null };
+
+/**
+ * Resuelve el alcance de extensiones solo cuando el contexto activo está confirmado
+ * y coincide con un grupo conocido; nunca cae a `groups[0]` durante el arranque.
+ */
+export function resolveInventoryExtensionScope(input: {
+  context: string | null | undefined;
+  groups: readonly SessionContextGroupLike[] | null | undefined;
+}): InventoryExtensionScope {
+  const context = typeof input.context === "string" && input.context.trim() ? input.context.trim() : null;
+  if (!context) return EMPTY_SCOPE;
+  const matched = input.groups?.find((group) => group.context_id === context);
+  const orgId = typeof matched?.org === "string" && matched.org.trim() ? matched.org.trim() : null;
+  if (!orgId) return EMPTY_SCOPE;
+  return { contextId: context, orgId, workspaceId: null };
+}
+
 /**
  * Calcula qué secciones del riel se ocultan combinando el filtro de canales
  * y la instalación efectiva de `ai.danil.inventory` (Mensajería queda intacta).
@@ -67,7 +90,7 @@ export function watchInventoryExtension(
   createEffect(() => {
     const { contextId, orgId, workspaceId } = stableScope();
     const tick = refreshTick();
-    if (!orgId) return;
+    if (!contextId || !orgId) return;
 
     const force = tick > 0;
     if (!force) {

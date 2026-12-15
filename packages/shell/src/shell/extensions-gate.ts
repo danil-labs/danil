@@ -1,25 +1,30 @@
 /**
- * Compuerta reactiva de Inventario en el riel conectada al workspace activo (I6).
+ * Compuerta reactiva de Inventario en el riel conectada al contexto activo confirmado (I6).
  */
 import type { Accessor } from "solid-js";
 import type { ExtensionsTransportDeps } from "../../../platform-client/src/extensions.ts";
 import { activeWorkspaceContext } from "../../../session/src/workspace-context.ts";
-import { watchInventoryExtension } from "./extensions-gate-core.ts";
-import { resolveActivePlatformContext } from "./session-groups";
+import { resolveInventoryExtensionScope, watchInventoryExtension } from "./extensions-gate-core.ts";
+import { sessionRailState } from "./session-groups";
 
-export { resolveHiddenRailSections, watchInventoryExtension, type InventoryExtensionScope } from "./extensions-gate-core.ts";
+export {
+  resolveHiddenRailSections,
+  resolveInventoryExtensionScope,
+  watchInventoryExtension,
+  type InventoryExtensionScope,
+  type SessionContextGroupLike,
+} from "./extensions-gate-core.ts";
 
 export function createInventoryExtensionGate(
-  workspace: Accessor<string | null | undefined>,
+  _workspace: Accessor<string | null | undefined>,
   deps: ExtensionsTransportDeps = {},
 ): Accessor<boolean> {
-  return watchInventoryExtension(() => {
-    const context = activeWorkspaceContext();
-    const resolved = resolveActivePlatformContext(workspace(), context);
-    return {
-      contextId: resolved.contextId ?? context ?? null,
-      orgId: resolved.orgId ?? null,
-      workspaceId: resolved.workspaceId ?? null,
-    };
-  }, deps);
+  return watchInventoryExtension(
+    () =>
+      resolveInventoryExtensionScope({
+        context: activeWorkspaceContext(),
+        groups: sessionRailState()?.groups(),
+      }),
+    deps,
+  );
 }
