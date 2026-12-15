@@ -1,0 +1,139 @@
+/**
+ * Modelo puro de Configuración › Extensiones: partición del catálogo,
+ * localización ES/EN, reglas de plan mínimo y validación del manifiesto privado.
+ */
+import type {
+  ExtensionCatalogItem,
+  ExtensionLocalizedText,
+  ExtensionProposal,
+} from "../../../../platform-client/src/extensions.ts";
+
+export type ExtensionFace = "mcp" | "channel" | "ui" | "connections";
+
+export type ExtensionActionErrorKind =
+  | "plan_upgrade_required"
+  | "organization_admin_required"
+  | "extension_not_removable"
+  | "extension_manifest_invalid"
+  | "carrier_not_allowed"
+  | "unavailable"
+  | "unknown";
+
+export type PrivateManifestParseResult =
+  | { ok: true; manifest: Record<string, unknown>; id: string; version: string }
+  | { ok: false; error: "empty" | "invalid_json" | "not_object" | "missing_fields" | "unsupported_runtime" };
+
+const INSTALLED_ATTENTION_STATUSES = new Set(["needs_review", "needs_reconnect", "paused"]);
+const PRIVATE_RUNTIMES = new Set(["remote_mcp", "http_template"]);
+
+export function localizedExtensionText(
+  text: ExtensionLocalizedText | null | undefined,
+  lang: string,
+): string {
+  if (!text) return "";
+  if (lang.toLowerCase().startsWith("en") && typeof text.en === "string" && text.en.trim()) {
+    return text.en.trim();
+  }
+  return text.es?.trim() || text.en?.trim() || "";
+}
+
+export function isExtensionInInstalledSection(item: ExtensionCatalogItem): boolean {
+  return item.installed || (item.status !== null && INSTALLED_ATTENTION_STATUSES.has(item.status));
+}
+
+export function partitionExtensions(items: readonly ExtensionCatalogItem[]): {
+  installed: ExtensionCatalogItem[];
+  available: ExtensionCatalogItem[];
+} {
+  const installed: ExtensionCatalogItem[] = [];
+  const available: ExtensionCatalogItem[] = [];
+  for (const item of items) {
+    if (isExtensionInInstalledSection(item)) installed.push(item);
+    else available.push(item);
+  }
+  installed.sort((a, b) => {
+    if (a.removable !== b.removable) return a.removable ? 1 : -1;
+    if (a.status === "needs_review" && b.status !== "needs_review") return -1;
+    if (b.status === "needs_review" && a.status !== "needs_review") return 1;
+    return a.id.localeCompare(b.id);
+  });
+  available.sort((a, b) => a.id.localeCompare(b.id));
+  return { installed, available };
+}
+
+export function pendingExtensionProposals(proposals: readonly ExtensionProposal[]): ExtensionProposal[] {
+  return proposals.filter((proposal) => proposal.status === "pending");
+}
+
+export function requiresPlanUpgrade(item: ExtensionCatalogItem, plan: string | null | undefined): boolean {
+  if (!item.removable) return false;
+  const normalizedPlan = (plan ?? "").trim().toLowerCase();
+  if (normalizedPlan !== "free") return false;
+  return item.publisher.tier === "first_party" || item.plan_minimum !== "free";
+}
+
+export function extensionFaces(item: ExtensionCatalogItem): ExtensionFace[] {
+  const faces: ExtensionFace[] = [];
+  if (item.tools_count > 0) faces.push("mcp");
+  if (item.has_channel_face) faces.push("channel");
+  if (item.has_ui_face) faces.push("ui");
+  if (item.has_connections_face) faces.push("connections");
+  return faces;
+}
+
+export function extensionActionErrorKind(error: unknown): ExtensionActionErrorKind {
+  if (!error || typeof error !== "object") return "unknown";
+  const record = error as { code?: unknown; status?: unknown; detail?: unknown };
+  const code =
+    typeof record.code === "string"
+      ? record.code
+      : typeof record.detail === "string"
+        ? record.detail
+        : null;
+  if (code === "plan_upgrade_required") return "plan_upgrade_required";
+  if (code === "organization_admin_required") return "organization_admin_required";
+  if (code === "extension_not_removable") return "extension_not_removable";
+  if (code === "extension_manifest_invalid") return "extension_manifest_invalid";
+  if (code === "carrier_not_allowed") return "carrier_not_allowed";
+  if (
+    code === "unavailable" ||
+    code === "route_unavailable" ||
+    record.status === 404 ||
+    record.status === 501 ||
+    record.status === 503
+  ) {
+    return "unavailable";
+  }
+  return "unknown";
+}
+
+export function parsePrivateExtensionManifestInput(raw: string): PrivateManifestParseResult {
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: false, error: "empty" };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    return { ok: false, error: "invalid_json" };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { ok: false, error: "not_object" };
+  }
+  const manifest = parsed as Record<string, unknown>;
+  const id = typeof manifest.id === "string" ? manifest.id.trim() : "";
+  const version = typeof manifest.version === "string" ? manifest.version.trim() : "";
+  const display = manifest.display;
+  const servers = manifest.servers;
+  if (!id || !version || !display || typeof display !== "object" || !Array.isArray(servers) || servers.length === 0) {
+    return { ok: false, error: "missing_fields" };
+  }
+  const hasSupportedRuntime = servers.some(
+    (entry) =>
+      Boolean(entry) &&
+      typeof entry === "object" &&
+      typeof (entry as { runtime?: unknown }).runtime === "string" &&
+      PRIVATE_RUNTIMES.has((entry as { runtime: string }).runtime),
+  );
+  if (!hasSupportedRuntime) return { ok: false, error: "unsupported_runtime" };
+  return { ok: true, manifest, id, version };
+}

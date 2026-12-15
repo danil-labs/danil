@@ -326,6 +326,24 @@ export async function handleEdgeRoute(route) {
       const plan = mockData.organizations.find(o => o.id === org)?.plan ?? "free";
       return route.fulfill({ status: 200, headers: jsonHeaders, body: JSON.stringify({ organization_id: org, plan_key: plan, state: plan === "free" ? "none" : "active", edition: null, payer: { is_you: true } }) });
     }
+    // Extensiones resueltas de la organización activa (`GET /v1/extensions/resolved`).
+    if (pathname === "/v1/extensions/resolved") {
+      const org = CONTEXT_ORG[session] ?? "org_danil";
+      const nowSec = Math.floor(Date.now() / 1000);
+      const extensions = [
+        { extension: "ai.danil.core", slug: "core", status: "active", removable: false },
+        { extension: "ai.danil.messaging", slug: "messaging", status: "active", removable: true },
+        ...(org === "org_danil" ? [{ extension: "ai.danil.inventory", slug: "inventory", status: "active", removable: true }] : []),
+      ];
+      return route.fulfill({
+        status: 200,
+        headers: jsonHeaders,
+        body: JSON.stringify({
+          jws: "mock.resolved.jws",
+          document: { organization_id: org, issued_at: nowSec, expires_at: nowSec + 86400, extensions },
+        }),
+      });
+    }
     // Proyectos de un workspace de la cuenta y el árbol `.agents/`: vacíos, pero 200 (un 404 se reintenta y contaría de más).
     if (/^\/v1\/workspaces\/[^/]+\/projects$/.test(pathname)) {
       return route.fulfill({ status: 200, headers: jsonHeaders, body: JSON.stringify({ projects: [], task_projects: {} }) });

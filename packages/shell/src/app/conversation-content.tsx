@@ -44,6 +44,7 @@ export type CeldasDeContenidoDeps = {
   etaparSesion: ReturnType<typeof T_createSessionMutations>["etaparSesion"];
   fijarSesion: (proyecto: string, id: string, pinned: boolean) => Promise<void>;
   hablarConEncargado: (enProyecto: string, name: string) => void;
+  inventoryInstalled?: Accessor<boolean>;
   llaveDeBorrador: (proyecto: string | undefined) => string;
   materialPedido: Accessor<string | null>;
   modelosParaAgentes: Accessor<{ superficies: Superficie[]; catalogos: CatalogosDeModelos }>;
@@ -164,6 +165,7 @@ export function createCeldasDeContenido(deps: CeldasDeContenidoDeps) {
                   contextId={platformCtx().contextId}
                   workspaceId={platformCtx().workspaceId}
                   orgId={platformCtx().orgId}
+                  inventoryInstalled={deps.inventoryInstalled?.() ?? true}
                   orgName={bridgeOrgCtx().orgName}
                   orgKind={bridgeOrgCtx().orgKind}
                   planKey={bridgeOrgCtx().planKey}

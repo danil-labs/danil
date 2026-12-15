@@ -34,6 +34,7 @@ import { WebPlanGates } from "./web-plan-gates";
 import { Show, Suspense, createEffect, type Accessor, type JSX, type Setter } from "solid-js";
 import type { CreateWorkspaceProjectInput, WorkspaceProject } from "../../../platform-client/src/workspace-projects";
 import { INBOX_PLUGIN_ID, campaignsPlugin, channelsPlugin, connectorsPlugin, inboxAgentPlugin, inboxPlugin, inventoryPlugin } from "../shell/inbox-plugin";
+import { resolveHiddenRailSections } from "../shell/extensions-gate";
 import type { ChannelsPlanState } from "../shell/business-channels";
 import { organizationDisplayLabel, resolveActiveOrganizationInfo } from "../shell/organization-label";
 
@@ -107,6 +108,8 @@ export type ColumnasDePrincipalDeps = {
   onCloseEditWorkspaceProject: () => void;
   /** Plan de la organización activa para etiquetas de cabecera; no bloquea entradas ni acciones. */
   channelsPlan: ChannelsPlanState;
+  /** Si `ai.danil.inventory` está instalado en la organización activa (I6). */
+  inventoryInstalled?: Accessor<boolean>;
 };
 
 export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
@@ -130,6 +133,16 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
     const label = organizationDisplayLabel(info);
     return label || null;
   };
+  const isInventoryInstalled = () => deps.inventoryInstalled?.() ?? true;
+  createEffect(() => {
+    if (
+      !isInventoryInstalled() &&
+      activeView.activePluginId() === INBOX_PLUGIN_ID &&
+      activeView.activePluginNavigation()?.module === "inventory"
+    ) {
+      activeView.openPlugin(inboxPlugin());
+    }
+  });
   const ColumnasDePrincipal = () => (
       <Show
         when={!alta()}
@@ -309,12 +322,15 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
                 activeView.activePluginNavigation()?.module !== "connectors"
               }
               inboxUnread={attention.of(workspaceActivo()).length}
+              hiddenSections={resolveHiddenRailSections({ channelsAllowed: true, inventoryInstalled: isInventoryInstalled() })}
               onShowInbox={() => activeView.openPlugin(inboxPlugin())}
               inventoryActive={
                 activeView.activePluginId() === INBOX_PLUGIN_ID &&
                 activeView.activePluginNavigation()?.module === "inventory"
               }
-              onShowInventory={() => activeView.openPlugin(inventoryPlugin())}
+              onShowInventory={() => {
+                if (isInventoryInstalled()) activeView.openPlugin(inventoryPlugin());
+              }}
               campaignsActive={
                 activeView.activePluginId() === INBOX_PLUGIN_ID &&
                 (activeView.activePluginNavigation()?.module === "campaigns" ||

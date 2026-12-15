@@ -3,6 +3,7 @@ import BotMessageSquare from "lucide-solid/icons/bot-message-square";
 import CircleUserRound from "lucide-solid/icons/circle-user-round";
 import Palette from "lucide-solid/icons/palette";
 import Plug from "lucide-solid/icons/plug";
+import Puzzle from "lucide-solid/icons/puzzle";
 import Shield from "lucide-solid/icons/shield";
 import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
 import Sparkles from "lucide-solid/icons/sparkles";
@@ -36,6 +37,8 @@ const Agents = lazy(() => import("../components/Agents"));
 const Maintenance = lazy(() => import("../components/Maintenance"));
 
 const Connectors = lazy(() => import("../components/Connectors"));
+
+const Extensions = lazy(() => import("../components/Extensions"));
 
 /**
  * Configuración: entradas y pestañas definidas en `settings-entries.ts`.
@@ -124,6 +127,18 @@ export const pestanasDe = (
         </Suspense>
       </SettingsPanel>
     )),
+    extensions: tab("extensions", () => t("settings.tab.extensions"), () => (
+      <SettingsPanel>
+        <Suspense fallback={null}>
+          <Extensions
+            workspace={workspace()}
+            context={context()}
+            resolvePlatformContext={sesiones.resolvePlatformContext}
+            onOpenConnectors={conexiones?.onOpenConnectors()}
+          />
+        </Suspense>
+      </SettingsPanel>
+    )),
     external: cuenta ? tab("external", () => t("settings.entry.personal_ai_agent"), () => <Suspense fallback={null}><Connections /></Suspense>) : undefined,
     maintenance: tab("maintenance", () => t("settings.entry.maintenance"), () => <Suspense fallback={null}><Maintenance maquinas={maquinas} /></Suspense>),
   };
@@ -138,6 +153,7 @@ const ENCABEZADOS: Record<SettingsEntryId, { name: () => string; subtitle?: () =
   "source-control": { name: () => t("settings.entry.source_control"), icono: () => <GitMark size={15} /> },
   "agents-skills": { name: () => t("settings.entry.agents_skills"), icono: () => <Bot size={15} /> },
   connections: { name: () => t("settings.nav.connections"), icono: () => <Plug size={15} /> },
+  extensions: { name: () => t("settings.entry.extensions"), icono: () => <Puzzle size={15} /> },
   "personal-ai-agent": {
     name: () => t("settings.entry.personal_ai_agent"),
     subtitle: () => t("settings.entry.personal_ai_agent_subtitle"),
