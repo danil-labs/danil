@@ -4,6 +4,7 @@
  * Android) o con el borde `/v1` (cookie, el teléfono en la web). Sin React Native.
  */
 import type { AccountWorkspace, Answer, Computer } from "../../../../packages/platform-client/src/api.ts";
+import type { GithubSource } from "../../../../packages/platform-client/src/github.ts";
 import type { WorkspaceAgentsSend } from "../../../../packages/platform-client/src/workspace-agents.ts";
 import type { EdgeControlPlane, EdgeWorkspace } from "./edge.ts";
 import type {
@@ -67,6 +68,8 @@ export type ControlPlane = {
   limitToRegistry: boolean;
   /** Cambia cuando cambia el contexto: la flota vuelve a leer con ese contexto. */
   scope: string | null;
+  /** Fuente de `/v1/credentials/github*` acotada a la organización del workspace activo. */
+  githubSource?: (orgId?: string | null) => GithubSource;
   /** Los túneles de puertos por el borde (`port_tunnel_v1`); sin ellos, un `localhost` del chat se abre como antes. */
   tunnels?: EdgeControlPlane["tunnels"];
 };
@@ -94,6 +97,7 @@ export function edgeMachinesPlane(edge: EdgeControlPlane, scope: string | null =
     bearerServices: false,
     limitToRegistry: true,
     scope,
+    githubSource: (orgId) => edge.githubSource(orgId),
     tunnels: edge.tunnels,
   };
 }
