@@ -100,7 +100,7 @@ export const pestanasDe = (
     general: tab("general", () => t("settings.nav.general"), () => <General maquinas={maquinas} workspace={workspace()} computerUse={computerUse} />),
     appearance: tab("appearance", () => t("settings.nav.appearance"), () => <Suspense fallback={null}><Appearance workspace={workspace()} proyecto={agentes.proyecto} maquinas={maquinas} piezas={piezas} /></Suspense>),
     "proveedores-ia": tab("proveedores-ia", () => t("settings.nav.ai_providers"), () => <AIProviders superficies={superficies()} estado={agentes.estadoSuperficies} onRetry={agentes.reintentarSuperficies} maquinas={maquinas} piezas={piezas} />),
-    fuentes: tab("fuentes", () => t("settings.nav.sources"), () => <Providers workspace={workspace()} integraciones={integraciones} maquinas={maquinas} />),
+    fuentes: tab("fuentes", () => t("settings.nav.sources"), () => <Providers workspace={workspace()} context={context()} sesiones={sesiones} integraciones={integraciones} maquinas={maquinas} />),
     agentes: tab("agentes", () => t("settings.nav.agents"), () => (
       <Suspense fallback={null}>
         <Agents

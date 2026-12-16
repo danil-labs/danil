@@ -337,8 +337,10 @@ export function machinesClient(config: MachinesConfig) {
         const b = body as MachineTicket | null;
         if (typeof b?.ticket !== "string" || !b.ticket) throw new Error("invalid_admission");
         return {
-          ticket: b.ticket, url: b.url, session_expires_at: typeof b.session_expires_at === "string" ? b.session_expires_at : null,
-          ...(typeof b.protocol === "string" ? { protocol: b.protocol } : {}), ...(typeof b.expires_at === "string" ? { expires_at: b.expires_at } : {}),
+          ticket: b.ticket, url: b.url,
+          ...(typeof b.session_expires_at === "string" ? { session_expires_at: b.session_expires_at } : {}),
+          ...(typeof b.protocol === "string" ? { protocol: b.protocol } : {}),
+          ...(typeof b.expires_at === "string" ? { expires_at: b.expires_at } : {}),
         };
       },
       { ok: [200, 201], ...opts },
@@ -349,8 +351,10 @@ export function machinesClient(config: MachinesConfig) {
     return {
       kind: "ok",
       value: {
-        url: validatedUrl, ticket: issued.value.ticket, session_expires_at: issued.value.session_expires_at,
-        ...(issued.value.protocol ? { protocol: issued.value.protocol } : {}), ...(issued.value.expires_at ? { expires_at: issued.value.expires_at } : {}),
+        url: validatedUrl, ticket: issued.value.ticket,
+        ...(issued.value.session_expires_at ? { session_expires_at: issued.value.session_expires_at } : {}),
+        ...(issued.value.protocol ? { protocol: issued.value.protocol } : {}),
+        ...(issued.value.expires_at ? { expires_at: issued.value.expires_at } : {}),
       },
     };
   }

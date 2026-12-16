@@ -18,10 +18,17 @@ import { PLANS_URL, type GithubAccountState } from "./GithubAccountTypes";
 
 export default function GithubAccount(props: {
   scope: string;
+  personId?: string | null;
+  organizationId?: string | null;
+  organizationName?: string | null;
   onState: (state: GithubAccountState) => void;
 }) {
   const conexion = createConexionDeGithub(props);
-  const { mode, waiting, openUrl, finishWaiting, session, connected, disconnected, busy, connect, check, license, unavailable, unavailableDesc, account, adoptNotice, reauthorize, installs, scopeOf, changeUrl, installUrl, failure } = conexion;
+  const {
+    mode, waiting, openUrl, finishWaiting, session, connected, disconnected, busy, connect, check,
+    license, quotaReached, quotaWarning, sharedAccountConnections, organizationId, organizationName,
+    unavailable, unavailableDesc, account, adoptNotice, reauthorize, installs, scopeOf, changeUrl, installUrl, failure,
+  } = conexion;
   const { AccountMenu } = createPartesDeGithub(conexion);
   const blocked = () => license() || unavailable();
   const orgs = () => installs()?.installations ?? [];
@@ -45,7 +52,7 @@ export default function GithubAccount(props: {
   );
 
   return (
-    <div data-github-account={mode()} class="contents">
+    <div data-github-account={mode()} data-github-org={organizationId() ?? ""} class="contents">
       <Show when={waiting()}>
         {(url) => (
           <SettingsRow
@@ -83,7 +90,14 @@ export default function GithubAccount(props: {
 
       {/* Sin conectar: un solo botón principal, y una línea que dice qué pasa al pulsarlo. */}
       <Show when={mode() === "account" && session() !== false && disconnected() && !waiting() && !blocked()}>
-        <SettingsRow label={<span class="font-semibold">{t("providers.github.account.connect_title")}</span>} description={t("providers.github.account.connect_desc")}>
+        <SettingsRow
+          label={<span class="font-semibold">{t("providers.github.account.connect_title")}</span>}
+          description={
+            organizationName()
+              ? t("providers.github.account.connect_org_desc", { org: organizationName()! })
+              : t("providers.github.account.connect_desc")
+          }
+        >
           <Button size="sm" disabled={busy() !== null} onClick={() => void connect()}>
             <MarcaGitHost id="github" size={14} />
             {t("providers.github.account.connect_action")}
@@ -98,6 +112,18 @@ export default function GithubAccount(props: {
           description={t("providers.github.account.license_desc")}
           action={<Button size="sm" onClick={() => void openUrl(PLANS_URL)}>{t("providers.github.account.plans")}</Button>}
         />
+      </Show>
+
+      <Show when={quotaReached() && mode() === "account"}>
+        <div class="contents" data-github-quota-reached="">
+          <GitCallout
+            tone="warning"
+            role="alert"
+            icon={<TriangleAlert size={18} aria-hidden />}
+            title={t("providers.github.account.quota_reached_title")}
+            description={t("providers.github.account.error.github_token_quota_reached")}
+          />
+        </div>
       </Show>
 
       <Show when={!license() && unavailable() && mode() === "account"}>
@@ -129,13 +155,34 @@ export default function GithubAccount(props: {
               />
             </Show>
 
+            <Show when={!reauthorize() && !quotaReached() ? quotaWarning() : null}>
+              {(q) => (
+                <div class="contents" data-github-quota-warning="">
+                  <GitCallout
+                    tone="warning"
+                    role="status"
+                    icon={<TriangleAlert size={18} aria-hidden />}
+                    title={t("providers.github.account.quota_warning_title")}
+                    description={t("providers.github.account.quota_warning_desc", { active: q().active, limit: q().limit })}
+                  />
+                </div>
+              )}
+            </Show>
+
             <SettingsRow
               class={cn(reauthorize() && "opacity-60")}
               data-github-login={c().login ?? ""}
               lead={<GitAvatar name={c().login ?? "?"} src={c().avatar_data ?? c().avatar} round size={36} />}
               label={<span class="truncate font-semibold">@{c().login ?? ""}</span>}
               description={
-                <Show when={adoptNotice()} fallback={t("providers.github.account.account_desc")}>
+                <Show
+                  when={adoptNotice()}
+                  fallback={
+                    organizationName()
+                      ? t("providers.github.account.account_org_desc", { org: organizationName()! })
+                      : t("providers.github.account.account_desc")
+                  }
+                >
                   {(n) => t("providers.github.account.adopt_kept", { account: n().account_login, machine: n().login })}
                 </Show>
               }
@@ -157,6 +204,13 @@ export default function GithubAccount(props: {
                     <AddOrganization />
                   </Show>
                 </div>
+                <Show when={sharedAccountConnections()}>
+                  {(q) => (
+                    <p data-github-shared-account-note="" class="mb-2 mt-0 text-caption leading-[18px] text-neutral-500">
+                      {t("providers.github.account.shared_account_note", { active: q().active })}
+                    </p>
+                  )}
+                </Show>
                 <Show when={installs() || reauthorize()} fallback={<SettingsBlock><Skeleton filas={2} class="h-6" /></SettingsBlock>}>
                   <Show
                     when={orgs().length > 0 || reauthorize()}

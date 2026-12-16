@@ -231,4 +231,122 @@ test("an unknown code is shown with the operation's sentence, keeping the code a
   assert.equal(typeof g.what, "string");
   assert.notEqual(g.what, "command_failed");
 });
+
+test("github_token_quota_reached se traduce como fallo accionable conocido", () => {
+  const f = githubAccountFailureOf({ detail: "credentials.error.github_token_quota_reached" }) as { what: unknown; detail: string };
+  assert.equal(f.detail, "credentials.error.github_token_quota_reached");
+  assert.equal(typeof f.what, "string");
+  assert.ok(String(f.what).includes("10"));
+});
+}
+
+// Aislamiento por (person_id, organization_id) y cuota 409 en webGithubAccount
+{
+test("webGithubAccount indexa por (person_id, organization_id), aísla Org A/B/C e invalida solo Org A", async () => {
+  let active = { personId: "user_a", organizationId: "org_a" };
+  const invalidated: Array<{ personId: string; organizationId: string }> = [];
+  const repliesByOrg: Record<string, { status: number; body: unknown }> = {
+    org_a: {
+      status: 200,
+      body: {
+        connected: true,
+        status: "active",
+        login: "corp-dev",
+        avatar: null,
+        version: 1,
+        install_url: "https://github.com/apps/danil-app/installations/new",
+        organization_id: "org_a",
+        scope: "organization",
+        github_user_connections: { active: 8, limit: 10, warning: true },
+      },
+    },
+    org_b: {
+      status: 200,
+      body: {
+        connected: false,
+        status: null,
+        login: null,
+        avatar: null,
+        version: null,
+        install_url: "https://github.com/apps/danil-app/installations/new",
+        organization_id: "org_b",
+        scope: "organization",
+      },
+    },
+    org_c: {
+      status: 200,
+      body: {
+        connected: true,
+        status: "active",
+        login: "personal-dev",
+        avatar: null,
+        version: 2,
+        install_url: "https://github.com/apps/danil-app/installations/new",
+        organization_id: "org_c",
+        scope: "organization",
+      },
+    },
+  };
+
+  const github = webGithubAccount({
+    source: {
+      endpoint: "https://edge.example",
+      getToken: async () => "jwt",
+      fetch: async (url, init) => {
+        if (init?.method === "DELETE") {
+          return { status: 200, ok: true, json: async () => ({ ok: true }) };
+        }
+        if (url.endsWith("/authorize") && active.organizationId === "org_b") {
+          return {
+            status: 409,
+            ok: false,
+            json: async () => ({
+              type: "urn:danil:problem:github_token_quota_reached",
+              status: 409,
+              code: "github_token_quota_reached",
+            }),
+          };
+        }
+        const reply = repliesByOrg[active.organizationId]!;
+        return { status: reply.status, ok: reply.status < 300, json: async () => reply.body };
+      },
+    },
+    href: () => "https://app.danil.ai/",
+    scope: () => active,
+    onInvalidate: (scope) => invalidated.push(scope),
+  });
+
+  // Org A conectada (@corp-dev) con aviso de cuota
+  const stA = (await github.handle("github_account_status", {})) as { connected: boolean; login: string; github_user_connections?: { warning: boolean } };
+  assert.equal(stA.connected, true);
+  assert.equal(stA.login, "corp-dev");
+  assert.equal(stA.github_user_connections?.warning, true);
+
+  // Org B desconectada y al intentar conectar devuelve 409 github_token_quota_reached
+  active = { personId: "user_a", organizationId: "org_b" };
+  const stB = (await github.handle("github_account_status", {})) as { connected: boolean };
+  assert.equal(stB.connected, false);
+  await assert.rejects(github.handle("github_account_authorize", {}), {
+    detail: "credentials.error.github_token_quota_reached",
+  });
+
+  // Org C conectada con otra cuenta (@personal-dev)
+  active = { personId: "user_a", organizationId: "org_c" };
+  const stC = (await github.handle("github_account_status", {})) as { connected: boolean; login: string };
+  assert.equal(stC.connected, true);
+  assert.equal(stC.login, "personal-dev");
+
+  assert.equal(github.snapshot({ personId: "user_a", organizationId: "org_a" })?.status?.login, "corp-dev");
+  assert.equal(github.snapshot({ personId: "user_a", organizationId: "org_b" })?.status?.connected, false);
+  assert.equal(github.snapshot({ personId: "user_a", organizationId: "org_c" })?.status?.login, "personal-dev");
+  assert.equal(github.snapshot({ personId: "user_other", organizationId: "org_a" }), null);
+
+  // Desconectar Org A invalida únicamente Org A y deja Org B y Org C intactas.
+  active = { personId: "user_a", organizationId: "org_a" };
+  await github.handle("github_account_disconnect", {});
+  assert.equal(github.snapshot({ personId: "user_a", organizationId: "org_a" }), null);
+  assert.equal(github.snapshot({ personId: "user_a", organizationId: "org_b" })?.status?.connected, false);
+  assert.equal(github.snapshot({ personId: "user_a", organizationId: "org_c" })?.status?.login, "personal-dev");
+  assert.deepEqual(invalidated, [{ personId: "user_a", organizationId: "org_a" }]);
+});
 }

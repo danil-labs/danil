@@ -12,7 +12,9 @@
  */
 import { classifyTicketAdmissionFailure } from "../../../../packages/features/machines/src/model/relay-frames.ts";
 import type { Answer, Computer } from "../../../../packages/platform-client/src/api.ts";
+import { webCredentialSource } from "../../../../packages/platform-client/src/credentials.ts";
 import { type EdgeDeployment, EdgeError, type EdgeTransport, edgeIdentity, edgeTransport } from "../../../../packages/platform-client/src/edge.ts";
+import type { GithubSource } from "../../../../packages/platform-client/src/github.ts";
 import type { OrganizationSource } from "../../../../packages/platform-client/src/organizations.ts";
 import type { Admission as MachineAdmission } from "../../../../packages/platform-client/src/machines-config.ts";
 import {
@@ -96,6 +98,7 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
    * el de la cookie. Sin contexto, o el mismo de las demás llamadas, es el de siempre.
    */
   const orgOfContext = new Map<string, string>();
+  const contextByOrg = new Map<string, string>();
   const clients = new Map<string, ReturnType<typeof machinesClient>>();
   const machinesIn = (context?: string) => {
     // Con contexto explícito, siempre un cliente con ese contexto fijo: un cambio de organización a media llamada no
@@ -137,11 +140,36 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
     async sessions(): Promise<EdgeSessionSet | null> {
       try {
         const set = sessionSetOf(await (await transport.call("identity/sessions")).json());
+        contextByOrg.clear();
+        for (const context of set.contexts) {
+          orgOfContext.set(context.id, context.org);
+          if (!contextByOrg.has(context.org)) contextByOrg.set(context.org, context.id);
+        }
         for (const listener of [...sessionListeners]) listener(set.contexts.map((context) => context.id));
         return set;
       } catch {
         return null;
       }
+    },
+    /** Fuente de `/v1/credentials/github*` acotada al contexto de `orgId` (o al contexto activo). */
+    githubSource(orgId?: string | null): GithubSource {
+      const targetOrg = orgId?.trim() || null;
+      const targetTransport: EdgeTransport =
+        targetOrg && targetOrg !== options.organization?.()
+          ? {
+              call: async (path, init) => {
+                const ctx = contextByOrg.get(targetOrg);
+                if (!ctx) throw new EdgeError(403, null, "organization_context_unavailable");
+                return scopedTransport(transport, () => ctx, () => targetOrg).call(path, init);
+              },
+              mutation: async (path, init) => {
+                const ctx = contextByOrg.get(targetOrg);
+                if (!ctx) throw new EdgeError(403, null, "organization_context_unavailable");
+                return scopedTransport(transport, () => ctx, () => targetOrg).mutation(path, init);
+              },
+            }
+          : scoped;
+      return webCredentialSource(deployment.origin, targetTransport);
     },
     /**
      * La máquina de la organización como `Computer`. Una personal no se enciende desde la nube.
