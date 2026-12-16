@@ -156,7 +156,7 @@ test("inventory: a new or opened workspace in the same context (suppressionKey) 
   await s.ctx.inventory();
   assert.deepEqual(s.calls, [], "round 2: both held");
   assert.equal(s.ctx.allSuppressed(), true);
-  key = "331wxixe|331wxixe"; // la Team creó y abrió su primer workspace
+  key = "ws_team_new|ws_team_new"; // la Team creó y abrió su primer workspace
   assert.equal(s.ctx.allSuppressed(), false);
   await s.ctx.inventory();
   assert.deepEqual(s.calls, ["ctx_A"], "only the context whose key changed is asked again");
