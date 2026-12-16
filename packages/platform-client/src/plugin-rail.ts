@@ -150,8 +150,13 @@ export function unpinPluginRailItem(
   const activeKeys = new Set(items.map((item) => item.key));
   const preservedOffline = prefs.pinned.filter((k) => !activeKeys.has(k) && k !== key);
   const nextPinned = [...resolved.pinned.map((item) => item.key).filter((k) => k !== key), ...preservedOffline];
-  const nextUnpinned = prefs.unpinned.includes(key) ? prefs.unpinned : [...prefs.unpinned, key];
-  return { pinned: nextPinned, unpinned: nextUnpinned };
+  const nextUnpinnedSet = new Set(prefs.unpinned);
+  nextUnpinnedSet.add(key);
+  // Mantiene en «Más» lo que ya estaba fuera de los fijados para que desfijar libere un hueco real.
+  for (const item of resolved.more) {
+    nextUnpinnedSet.add(item.key);
+  }
+  return { pinned: nextPinned, unpinned: [...nextUnpinnedSet] };
 }
 
 export function movePinnedPluginRailItem(
@@ -244,5 +249,36 @@ export function parsePluginEntryTarget(entryUrl: string): ParsedPluginEntryTarge
     };
   } catch {
     return { baseUrl: entryUrl, origin: null };
+  }
+}
+
+/** Resuelve el contador numérico visible para una entrada `ui.rail[]`. */
+export function resolvePluginRailBadge(
+  item: PluginRailItem,
+  messagingUnread: number | undefined,
+  bridgeBadges?: Record<string, number>,
+): number {
+  if (!item.badge) return 0;
+  if (item.badge.source === "messaging_unread") {
+    const count = messagingUnread ?? bridgeBadges?.[item.key] ?? 0;
+    return Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
+  }
+  const count = bridgeBadges?.[item.key] ?? 0;
+  return Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
+}
+
+/**
+ * Clave estable de montaje para un `<iframe>` de plugin:
+ * - Unifica barra final (`https://messaging.danil.ai` == `https://messaging.danil.ai/`) para navegar
+ *   entre módulos del mismo marco sin recargar.
+ * - Distingue rutas o consultas distintas del mismo origen (`/a` vs `/b`) para remontar limpiamente.
+ */
+export function pluginFrameBaseKey(url: string, fallback: string): string {
+  try {
+    const parsed = new URL(url);
+    const path = parsed.pathname.replace(/\/+$/, "") || "/";
+    return `${parsed.origin}${path}${parsed.search}`;
+  } catch {
+    return fallback;
   }
 }

@@ -454,6 +454,38 @@ export function mountPlugin(root: HTMLElement, url: string) {
     } finally {
       disposeOpaque();
     }
+
+    // Non-messaging origin must receive proxyHttp:false and 403 proxy_origin_forbidden on danil/http.
+    root.replaceChildren();
+    const disposeExternal = mod.mountPlugin(root, "https://external-plugin.example/app");
+    try {
+      const frame = root.querySelector("iframe");
+      assert.ok(frame);
+      const posted = [];
+      const frameWin = frame.contentWindow;
+      frameWin.postMessage = (data, targetOrigin) => {
+        posted.push({ data, targetOrigin });
+      };
+      win.dispatchEvent(new win.MessageEvent("message", {
+        origin: "https://external-plugin.example",
+        source: frameWin,
+        data: { jsonrpc: "2.0", id: 11, method: "ui/initialize" },
+      }));
+      const extInit = posted.find((p) => p.data?.id === 11);
+      assert.equal(extInit?.data?.result?.hostCapabilities?.proxyHttp, false);
+
+      win.dispatchEvent(new win.MessageEvent("message", {
+        origin: "https://external-plugin.example",
+        source: frameWin,
+        data: { jsonrpc: "2.0", id: 12, method: "danil/http", params: { method: "GET", path: "/v1/extensions" } },
+      }));
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      const denied = posted.find((p) => p.data?.id === 12);
+      assert.equal(denied?.data?.result?.status, 403);
+      assert.equal(denied?.data?.result?.body?.code, "proxy_origin_forbidden");
+    } finally {
+      disposeExternal();
+    }
   } finally {
     for (const [key, desc] of saved) {
       if (desc) Object.defineProperty(globalThis, key, desc);

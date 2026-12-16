@@ -13,6 +13,7 @@ import {
   getResolvedExtensions,
   installExtension,
   INVENTORY_EXTENSION_ID,
+  isSafeHttpsUrl,
   listExtensionProposals,
   listExtensions,
   MAX_PINNED_PLUGIN_RAIL_ITEMS,
@@ -21,6 +22,7 @@ import {
   parsePluginEntryTarget,
   peekExtensionInstallation,
   pinPluginRailItem,
+  pluginFrameBaseKey,
   readCachedResolvedExtensions,
   registerPrivateExtension,
   rejectExtensionProposal,
@@ -29,6 +31,7 @@ import {
   resetExtensionsReadCache,
   resolveExtensionInstallation,
   resolvePluginRail,
+  resolvePluginRailBadge,
   unpinPluginRailItem,
   type ExtensionCatalogItem,
   type PluginRailItem,
@@ -657,20 +660,60 @@ test("plugin rail model enforces max 5 pinned entries, overflow to More, pinning
   // Unpin "b" -> moves to More and frees a slot; does NOT auto-pin "f" without explicit user action
   const afterUnpin = unpinPluginRailItem(seven, DEFAULT_PLUGIN_RAIL_PREFS, "ai.danil.test:b");
   const resolvedAfterUnpin = resolvePluginRail(seven, afterUnpin);
+  assert.equal(resolvedAfterUnpin.pinned.length, 4);
+  assert.equal(resolvedAfterUnpin.canPinMore, true);
+  assert.deepEqual(resolvedAfterUnpin.pinned.map((i) => i.id), ["a", "c", "d", "e"]);
   assert.equal(resolvedAfterUnpin.pinned.some((i) => i.id === "b"), false);
-  assert.equal(resolvedAfterUnpin.more.some((i) => i.id === "b"), true);
+  assert.equal(resolvedAfterUnpin.pinned.some((i) => i.id === "f"), false);
+  assert.deepEqual(resolvedAfterUnpin.more.map((i) => i.id), ["b", "f", "g"]);
+
+  // Pinning "g" into the freed 5th slot succeeds
+  const afterPinG = pinPluginRailItem(seven, afterUnpin, "ai.danil.test:g");
+  assert.equal(afterPinG.limitReached, false);
+  const resolvedAfterPinG = resolvePluginRail(seven, afterPinG.prefs);
+  assert.deepEqual(resolvedAfterPinG.pinned.map((i) => i.id), ["a", "c", "d", "e", "g"]);
+  assert.deepEqual(resolvedAfterPinG.more.map((i) => i.id), ["b", "f"]);
+  assert.equal(resolvedAfterPinG.canPinMore, false);
+
+  // A newly installed plugin "h" still auto-pins when a slot is free
+  const eight = [...seven, mk("h")];
+  const resolvedWithNew = resolvePluginRail(eight, afterUnpin);
+  assert.deepEqual(resolvedWithNew.pinned.map((i) => i.id), ["a", "c", "d", "e", "h"]);
 
   // Reordering pinned entries preserves order
-  const reordered = reorderPinnedPluginRailItems(seven, afterUnpin, [
+  const reordered = reorderPinnedPluginRailItems(seven, afterPinG.prefs, [
     "ai.danil.test:e",
     "ai.danil.test:a",
     "ai.danil.test:c",
     "ai.danil.test:d",
-    "ai.danil.test:f",
+    "ai.danil.test:g",
   ]);
   const moved = movePinnedPluginRailItem(seven, reordered, "ai.danil.test:a", "up");
   assert.equal(resolvePluginRail(seven, moved).pinned[0]?.id, "a");
   assert.equal(resolvePluginRail(seven, moved).pinned[1]?.id, "e");
+
+  // isSafeHttpsUrl matches httpsStandardUrl contract (no http, credentials, non-standard port, literal IP or localhost)
+  assert.equal(isSafeHttpsUrl("https://messaging.danil.ai/?module=inbox"), true);
+  for (const bad of [
+    "http://evil.example/",
+    "https://user:pass@messaging.danil.ai/",
+    "https://messaging.danil.ai:8443/",
+    "https://127.0.0.1/",
+    "https://[::1]/",
+    "https://localhost/app",
+  ]) {
+    assert.equal(isSafeHttpsUrl(bad), false, `must reject ${bad}`);
+  }
+
+  // pluginFrameBaseKey unifies trailing slash for messaging zero-reload and separates distinct paths
+  assert.equal(
+    pluginFrameBaseKey("https://messaging.danil.ai", "messaging"),
+    pluginFrameBaseKey("https://messaging.danil.ai/", "messaging"),
+  );
+  assert.notEqual(
+    pluginFrameBaseKey("https://app.example.com/a", "app"),
+    pluginFrameBaseKey("https://app.example.com/b", "app"),
+  );
 
   // extractResolvedRailItems ignores insecure http:// URLs and inactive extensions
   const extracted = extractResolvedRailItems({
@@ -761,4 +804,175 @@ test("loadExtensionsSnapshot propagates 500 from /v1/extensions/proposals and de
   proposalsStatus = 403;
   const on403 = await loadExtensionsSnapshot(opts, deps);
   assert.deepEqual(on403.proposals, []);
+});
+
+test("watchResolvedExtensions isolates org switches after danil:extensions-changed and exposes degraded source", async () => {
+  resetExtensionsReadCache();
+  const storage = makeStorage();
+  const listeners = new Map<string, Set<(ev: Event) => void>>();
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  (globalThis as { window?: unknown }).window = {
+    addEventListener(type: string, cb: (ev: Event) => void) {
+      let set = listeners.get(type);
+      if (!set) {
+        set = new Set();
+        listeners.set(type, set);
+      }
+      set.add(cb);
+    },
+    removeEventListener(type: string, cb: (ev: Event) => void) {
+      listeners.get(type)?.delete(cb);
+    },
+    dispatchEvent(ev: Event) {
+      for (const cb of listeners.get(ev.type) ?? []) cb(ev);
+      return true;
+    },
+  };
+
+  let resolveOrgB!: (res: Response) => void;
+  let orgBDegraded = false;
+  const fetcher: typeof fetch = async (_input, init) => {
+    const headers = init?.headers as Record<string, string> | undefined;
+    const ctx = headers?.["X-Danil-Session"] ?? "";
+    if (ctx === "ctx_a") {
+      return jsonResponse({
+        document: {
+          schema_version: 1,
+          organization_id: "org_a",
+          surface: "session",
+          issued_at: "2026-12-16T00:00:00Z",
+          expires_at: "2026-12-17T00:00:00Z",
+          extensions: [
+            {
+              extension: MESSAGING_EXTENSION_ID,
+              slug: "messaging",
+              status: "active",
+              ui: {
+                rail: [
+                  {
+                    id: "inbox",
+                    label: { es: "Inbox", en: "Inbox" },
+                    icon: "inbox",
+                    screen: "inbox",
+                    entry: "https://messaging.danil.ai/?module=inbox&hide_agent_list=1",
+                    auth_mode: "bridge",
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      });
+    }
+    if (orgBDegraded) {
+      return jsonResponse({ code: "service_unavailable" }, 503, "application/problem+json");
+    }
+    return new Promise<Response>((resolve) => {
+      resolveOrgB = resolve;
+    });
+  };
+
+  const deps = { origin: "https://edge.danil.ai", fetcher, storage };
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 25));
+
+  let dispose: (() => void) | undefined;
+  let setOrg!: (v: { contextId: string; orgId: string; workspaceId: null }) => void;
+  let resolved!: () => ResolvedExtensionsState;
+
+  try {
+    createRoot((d) => {
+      dispose = d;
+      const [scope, _setScope] = createSignal<{ contextId: string; orgId: string; workspaceId: null }>({
+        contextId: "ctx_a",
+        orgId: "org_a",
+        workspaceId: null,
+      });
+      setOrg = _setScope;
+      resolved = watchResolvedExtensions(() => scope(), deps);
+    });
+
+    await flush();
+    assert.equal(resolved().orgId, "org_a");
+    assert.equal(resolved().source, "live");
+    assert.equal(resolved().railItems.length, 1);
+
+    // Emit danil:extensions-changed once on org_a (bumps internal tick > 0)
+    (globalThis as { window: { dispatchEvent: (e: Event) => void } }).window.dispatchEvent(
+      new CustomEvent(EXTENSIONS_CHANGED_EVENT, { detail: { orgId: "org_a" } }),
+    );
+    await flush();
+    assert.equal(resolved().orgId, "org_a");
+
+    // Switch to org_b whose fetch is still in flight -> must NOT leak org_a's railItems
+    setOrg({ contextId: "ctx_b", orgId: "org_b", workspaceId: null });
+    await flush();
+    assert.equal(resolved().orgId, "org_b");
+    assert.equal(resolved().ready, false);
+    assert.deepEqual(resolved().railItems, []);
+    assert.deepEqual(resolved().installedIds, []);
+
+    resolveOrgB(
+      jsonResponse({
+        document: {
+          schema_version: 1,
+          organization_id: "org_b",
+          surface: "session",
+          issued_at: "2026-12-16T00:00:00Z",
+          expires_at: "2026-12-17T00:00:00Z",
+          extensions: [{ extension: CORE_EXTENSION_ID, slug: "core", status: "active" }],
+        },
+      }),
+    );
+    await flush();
+    assert.equal(resolved().ready, true);
+    assert.equal(resolved().source, "live");
+    assert.deepEqual(resolved().installedIds, [CORE_EXTENSION_ID]);
+
+    // Switch to org_c with Hub 503 and no cache -> exposes source: "degraded"
+    orgBDegraded = true;
+    setOrg({ contextId: "ctx_c", orgId: "org_c", workspaceId: null });
+    await flush();
+    assert.equal(resolved().ready, true);
+    assert.equal(resolved().source, "degraded");
+  } finally {
+    dispose?.();
+    if (prevWindow === undefined) delete (globalThis as { window?: unknown }).window;
+    else (globalThis as { window?: unknown }).window = prevWindow;
+  }
+});
+
+test("resolvePluginRailBadge resolves messaging_unread and bridge sources without engine attention", () => {
+  const inboxItem: PluginRailItem = {
+    key: "ai.danil.messaging:inbox",
+    extensionId: MESSAGING_EXTENSION_ID,
+    extensionSlug: "messaging",
+    id: "inbox",
+    label: { es: "Inbox", en: "Inbox" },
+    icon: "inbox",
+    screen: "inbox",
+    entry: "https://messaging.danil.ai/?module=inbox&hide_agent_list=1",
+    authMode: "bridge",
+    badge: { source: "messaging_unread" },
+  };
+  const bridgeItem: PluginRailItem = {
+    ...inboxItem,
+    key: "com.acme.crm:deals",
+    extensionId: "com.acme.crm",
+    extensionSlug: "crm",
+    id: "deals",
+    badge: { source: "bridge" },
+  };
+  const noBadgeItem: PluginRailItem = {
+    ...inboxItem,
+    key: "ai.danil.messaging:campaigns",
+    id: "campaigns",
+    badge: undefined,
+  };
+
+  assert.equal(resolvePluginRailBadge(inboxItem, 7, { "ai.danil.messaging:inbox": 3 }), 7);
+  assert.equal(resolvePluginRailBadge(inboxItem, 0, { "ai.danil.messaging:inbox": 3 }), 0);
+  assert.equal(resolvePluginRailBadge(inboxItem, undefined, { "ai.danil.messaging:inbox": 4 }), 4);
+  assert.equal(resolvePluginRailBadge(bridgeItem, 99, { "com.acme.crm:deals": 5 }), 5);
+  assert.equal(resolvePluginRailBadge(bridgeItem, 99, {}), 0);
+  assert.equal(resolvePluginRailBadge(noBadgeItem, 99, { "ai.danil.messaging:campaigns": 5 }), 0);
 });

@@ -19,6 +19,7 @@ import {
   messagingUrl,
   proxyError,
   readFrameMessage,
+  resolveAllowedMobileFrameUrl,
   safeLink,
   type HostContext,
 } from "../src/lib/messagingFrame.ts";
@@ -150,5 +151,77 @@ test("estados de la pantalla: elegir workspace, sin red, cargando, lista y sin r
   // Con organización pero sin workspace nunca se abre el <iframe> con workspaceId: null.
   assert.equal(frameState({ ...base, workspaceId: null }), "choose_workspace");
   assert.equal(frameState({ ...base, workspaceId: null, workspacesLoading: true }), "loading");
+});
+
+test("resolveAllowedMobileFrameUrl valida entry contra manifiesto, origen y compuerta de inventario", () => {
+  const manifestEntries = [
+    "https://messaging.danil.ai/?module=inbox&hide_agent_list=1",
+    "https://messaging.danil.ai/?module=campaigns&hide_agent_list=1",
+    "https://crm.example.com/deals",
+  ];
+
+  // Acepta entradas válidas del manifiesto o de messaging.danil.ai
+  assert.equal(
+    resolveAllowedMobileFrameUrl({
+      requestedEntry: "https://messaging.danil.ai/?module=campaigns&hide_agent_list=1",
+      fallbackUrl: DEFAULT_MESSAGING_URL,
+      manifestEntries,
+      inventoryInstalled: false,
+    }),
+    "https://messaging.danil.ai/?module=campaigns&hide_agent_list=1",
+  );
+  assert.equal(
+    resolveAllowedMobileFrameUrl({
+      requestedEntry: "https://crm.example.com/deals",
+      fallbackUrl: DEFAULT_MESSAGING_URL,
+      manifestEntries,
+      inventoryInstalled: false,
+    }),
+    "https://crm.example.com/deals",
+  );
+
+  // Bloquea ?module=inventory si ai.danil.inventory no está instalado; lo permite si sí lo está
+  assert.equal(
+    resolveAllowedMobileFrameUrl({
+      requestedEntry: "https://messaging.danil.ai/?module=inventory&hide_agent_list=1",
+      fallbackUrl: DEFAULT_MESSAGING_URL,
+      manifestEntries,
+      inventoryInstalled: false,
+    }),
+    DEFAULT_MESSAGING_URL,
+  );
+  assert.equal(
+    resolveAllowedMobileFrameUrl({
+      requestedEntry: "https://messaging.danil.ai/?module=inventory&hide_agent_list=1",
+      fallbackUrl: DEFAULT_MESSAGING_URL,
+      manifestEntries,
+      inventoryInstalled: true,
+    }),
+    "https://messaging.danil.ai/?module=inventory&hide_agent_list=1",
+  );
+
+  // Rechaza credenciales en URL, http:, puerto no estándar, IP literal y orígenes ajenos no declarados
+  for (const bad of [
+    "https://user:pass@messaging.danil.ai/?module=inbox",
+    "http://messaging.danil.ai/?module=inbox",
+    "https://messaging.danil.ai:8443/?module=inbox",
+    "https://127.0.0.1/?module=inbox",
+    "https://evil.example/?module=inbox",
+    "javascript:alert(1)",
+  ]) {
+    assert.equal(
+      resolveAllowedMobileFrameUrl({
+        requestedEntry: bad,
+        fallbackUrl: DEFAULT_MESSAGING_URL,
+        manifestEntries,
+        inventoryInstalled: true,
+      }),
+      DEFAULT_MESSAGING_URL,
+      `must reject ${bad}`,
+    );
+  }
+
+  // initializeResult permite desactivar proxyHttp para orígenes externos
+  assert.equal(initializeResult(9, CONTEXT, { proxyHttp: false }).result.hostCapabilities.proxyHttp, false);
 });
 

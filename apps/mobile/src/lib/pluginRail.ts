@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform } from "react-native";
 import {
   DEFAULT_PLUGIN_RAIL_PREFS,
@@ -56,8 +56,14 @@ export function usePluginRail(orgId: string | null, workspaceId: string | null) 
     const cached = readCachedResolvedExtensions(orgId);
     return cached?.installed_ids ?? [];
   });
+  const [ready, setReady] = useState<boolean>(() => Boolean(readCachedResolvedExtensions(orgId)));
+  const [source, setSource] = useState<"live" | "cache" | "degraded" | null>(() =>
+    readCachedResolvedExtensions(orgId) ? "cache" : null,
+  );
   const [prefs, setPrefs] = useState<PluginRailPrefs>(readPrefs);
   const [tick, setTick] = useState(0);
+  const lastTickRef = useRef(0);
+  const lastOrgIdRef = useRef<string | null>(orgId);
 
   useEffect(() => {
     if (Platform.OS !== "web" || typeof window === "undefined") return;
@@ -71,18 +77,33 @@ export function usePluginRail(orgId: string | null, workspaceId: string | null) 
   }, [orgId]);
 
   useEffect(() => {
+    const force = tick !== lastTickRef.current;
+    lastTickRef.current = tick;
+
     if (Platform.OS !== "web" || !orgId) {
+      lastOrgIdRef.current = null;
       setItems([]);
       setInstalledIds([]);
+      setReady(false);
+      setSource(null);
       return;
     }
 
-    const force = tick > 0;
-    if (!force) {
+    const orgChanged = orgId !== lastOrgIdRef.current;
+    lastOrgIdRef.current = orgId;
+
+    if (!force || orgChanged) {
       const cached = readCachedResolvedExtensions(orgId);
       if (cached) {
         setItems(cached.rail_items ?? []);
         setInstalledIds(cached.installed_ids);
+        setReady(true);
+        setSource("cache");
+      } else {
+        setItems([]);
+        setInstalledIds([]);
+        setReady(false);
+        setSource(null);
       }
     }
 
@@ -95,6 +116,8 @@ export function usePluginRail(orgId: string | null, workspaceId: string | null) 
         if (controller.signal.aborted) return;
         setItems(res.railItems);
         setInstalledIds(res.installedIds);
+        setReady(true);
+        setSource(res.source);
       })
       .catch(() => {
         // Aborto al cambiar de organización: mantiene el último estado válido.
@@ -140,5 +163,5 @@ export function usePluginRail(orgId: string | null, workspaceId: string | null) 
     persist(DEFAULT_PLUGIN_RAIL_PREFS);
   }, [persist]);
 
-  return { items, installedIds, resolved, pin, unpin, move, reset };
+  return { items, installedIds, ready, source, resolved, pin, unpin, move, reset };
 }

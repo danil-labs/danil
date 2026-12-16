@@ -1,8 +1,10 @@
 import {
   parsePluginEntryTarget,
   resolveLocalizedRailLabel,
+  resolvePluginRailBadge,
   type PluginRailItem,
 } from "../../../platform-client/src/extensions.ts";
+export { resolvePluginRailBadge };
 import { t } from "../../../ui/src/lib/i18n";
 import { originOf } from "../../../ui/src/lib/url";
 import type { ActiveView, PluginNavigation } from "../../../ui/src/lib/activeView";
@@ -74,17 +76,6 @@ export function isPluginRailItemActive(current: ActiveView, item: PluginRailItem
     return originOf(current.url) === target.origin && current.navigation.module === target.module;
   }
   return current.railEntryKey === item.key;
-}
-
-/** Resuelve el contador numérico visible para una entrada `ui.rail[]`. */
-export function resolvePluginRailBadge(
-  item: PluginRailItem,
-  messagingUnread: number,
-  bridgeBadges?: Record<string, number>,
-): number {
-  if (!item.badge) return 0;
-  if (item.badge.source === "messaging_unread") return messagingUnread;
-  return bridgeBadges?.[item.key] ?? 0;
 }
 
 /** Opens Danil Agents directly on a specific messaging agent detail (without internal sidebar list). */

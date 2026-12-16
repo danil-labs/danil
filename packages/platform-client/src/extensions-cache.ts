@@ -216,12 +216,19 @@ export function isFirstPartyExtensionId(extensionId: string): boolean {
 
 const RAIL_ID_RE = /^[a-z][a-z0-9_-]{0,63}$/;
 const RAIL_ICON_RE = /^[a-z][a-z0-9-]{0,63}$/;
+const STANDARD_HTTPS_HOSTNAME_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/;
 
-function isSafeHttpsUrl(raw: unknown): raw is string {
-  if (typeof raw !== "string") return false;
+export function isSafeHttpsUrl(raw: unknown): raw is string {
+  if (typeof raw !== "string" || raw.length < 11 || raw.length > 2048) return false;
   try {
     const parsed = new URL(raw);
-    return parsed.protocol === "https:" && !parsed.username && !parsed.password;
+    return (
+      parsed.protocol === "https:" &&
+      !parsed.username &&
+      !parsed.password &&
+      parsed.port === "" &&
+      STANDARD_HTTPS_HOSTNAME_RE.test(parsed.hostname.toLowerCase())
+    );
   } catch {
     return false;
   }

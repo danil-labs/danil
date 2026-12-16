@@ -5,7 +5,7 @@ import GripVertical from "lucide-solid/icons/grip-vertical";
 import Pin from "lucide-solid/icons/pin";
 import PinOff from "lucide-solid/icons/pin-off";
 import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show, type Accessor } from "solid-js";
 import {
   resolveLocalizedRailLabel,
   type PluginRailItem,
@@ -281,26 +281,29 @@ export function PluginRailSection(props: {
   const locale = () => manifiesto().codigo;
   const resolved = createMemo(() => resolvePluginRailForUser(props.items));
 
-  const renderEntry = (item: PluginRailItem) => {
-    const label = () => resolveLocalizedRailLabel(item.label, locale());
-    const active = () => props.isItemActive(item);
-    const count = () => (item.badge ? props.badgeCount(item) : 0);
+  const renderEntry = (item: Accessor<PluginRailItem>) => {
+    const label = () => resolveLocalizedRailLabel(item().label, locale());
+    const active = () => props.isItemActive(item());
+    const count = () => {
+      const current = item();
+      return current.badge ? props.badgeCount(current) : 0;
+    };
     return (
       <SidebarMenuItem>
         <SidebarMenuButton
-          data-plugin-rail-item={item.key}
-          data-plugin-rail-id={item.id}
+          data-plugin-rail-item={item().key}
+          data-plugin-rail-id={item().id}
           isActive={active()}
           selectionMark={false}
           class={ITEM_BUTTON_CLASS}
           aria-current={active() ? "page" : undefined}
-          onClick={() => props.onOpenItem(item)}
+          onClick={() => props.onOpenItem(item())}
         >
-          <PluginRailIcon name={item.icon} size={16} />
+          <PluginRailIcon name={item().icon} size={16} />
           <span class="truncate">{label()}</span>
           <Show when={count() > 0}>
             <span
-              data-plugin-rail-badge={item.key}
+              data-plugin-rail-badge={item().key}
               class="ui-sidebar-menu-badge inline-flex min-w-[18px] items-center justify-center rounded-full bg-neutral-200 px-1.5 text-2xs font-semibold text-neutral-950 tabular-nums"
             >
               {count()}
@@ -324,7 +327,7 @@ export function PluginRailSection(props: {
         <div class="shrink-0 px-2">
           <SidebarMenu>
             <KeyedList each={resolved().pinned} by={(item) => item.key}>
-              {(item) => renderEntry(item())}
+              {(item) => renderEntry(item)}
             </KeyedList>
             <Show when={resolved().more.length > 0}>
               <SidebarMenuItem>
@@ -353,7 +356,7 @@ export function PluginRailSection(props: {
               <Show when={moreOpen()}>
                 <div class="mt-0.5 pl-2" data-plugin-rail-more-list="">
                   <KeyedList each={resolved().more} by={(item) => item.key}>
-                    {(item) => renderEntry(item())}
+                    {(item) => renderEntry(item)}
                   </KeyedList>
                 </div>
               </Show>

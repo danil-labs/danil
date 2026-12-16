@@ -27,6 +27,7 @@ export type ResolvedExtensionsState = {
   orgId: string | null;
   installedIds: readonly string[];
   railItems: readonly PluginRailItem[];
+  source: "live" | "cache" | "degraded" | null;
 };
 
 const EMPTY_SCOPE: ExtensionScope = { contextId: null, orgId: null, workspaceId: null };
@@ -35,6 +36,7 @@ const EMPTY_STATE: ResolvedExtensionsState = {
   orgId: null,
   installedIds: [],
   railItems: [],
+  source: null,
 };
 
 /**
@@ -80,16 +82,25 @@ export function watchResolvedExtensions(
     onCleanup(() => window.removeEventListener(EXTENSIONS_CHANGED_EVENT, onChanged));
   });
 
+  let lastTick = 0;
+  let lastOrgId: string | null = null;
+
   createEffect(() => {
     const { contextId, orgId, workspaceId } = stableScope();
     const tick = refreshTick();
+    const force = tick !== lastTick;
+    lastTick = tick;
+
     if (!contextId || !orgId) {
+      lastOrgId = null;
       setState(EMPTY_STATE);
       return;
     }
 
-    const force = tick > 0;
-    if (!force) {
+    const orgChanged = orgId !== lastOrgId;
+    lastOrgId = orgId;
+
+    if (!force || orgChanged) {
       const cached = readCachedResolvedExtensions(orgId, deps);
       if (cached) {
         setState({
@@ -97,9 +108,10 @@ export function watchResolvedExtensions(
           orgId: cached.organization_id,
           installedIds: cached.installed_ids,
           railItems: cached.rail_items ?? [],
+          source: "cache",
         });
       } else {
-        setState({ ready: false, orgId, installedIds: [], railItems: [] });
+        setState({ ready: false, orgId, installedIds: [], railItems: [], source: null });
       }
     }
 
@@ -122,6 +134,7 @@ export function watchResolvedExtensions(
           orgId: result.organization_id ?? orgId,
           installedIds: result.installedIds,
           railItems: result.railItems,
+          source: result.source,
         });
       })
       .catch(() => {

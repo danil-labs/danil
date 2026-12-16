@@ -11,6 +11,10 @@
  */
 
 import {
+  isSafeHttpsUrl,
+  parsePluginEntryTarget,
+} from "../../../../packages/platform-client/src/extensions.ts";
+import {
   ORG_SWITCHER_CAPABILITY,
   ORG_SWITCHER_OPEN_MESSAGE,
   type HostOrgKind,
@@ -64,6 +68,27 @@ export function originOf(url: string): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Valida la URL `entry` recibida en `/m/chats?entry=...`:
+ * - Solo HTTPS estándar sin credenciales, puerto no estándar ni IP literal (`isSafeHttpsUrl`).
+ * - Acepta entradas declaradas en los manifiestos activos o en `MESSAGING_ORIGINS`.
+ * - Bloquea `?module=inventory` cuando `ai.danil.inventory` no está instalado.
+ */
+export function resolveAllowedMobileFrameUrl(input: {
+  requestedEntry: string;
+  fallbackUrl: string;
+  manifestEntries: readonly string[];
+  inventoryInstalled: boolean;
+}): string {
+  const raw = input.requestedEntry.trim();
+  if (!raw || !isSafeHttpsUrl(raw)) return input.fallbackUrl;
+  const target = parsePluginEntryTarget(raw);
+  if (target.module === "inventory" && !input.inventoryInstalled) return input.fallbackUrl;
+  if (input.manifestEntries.includes(raw)) return raw;
+  if (target.origin && MESSAGING_ORIGINS.has(target.origin)) return raw;
+  return input.fallbackUrl;
 }
 
 export type HostContext = {
@@ -138,14 +163,14 @@ export function hostContextChanged(context: HostContext) {
   return { jsonrpc: "2.0", method: "ui/notifications/host-context-changed", params: hostContextOf(context) };
 }
 
-export function initializeResult(id: unknown, context: HostContext) {
+export function initializeResult(id: unknown, context: HostContext, options: { proxyHttp?: boolean } = {}) {
   return {
     jsonrpc: "2.0",
     id,
     result: {
       protocolVersion: "2025-11-25",
       hostInfo: { name: "Danil Mobile Web", version: "1.0.0" },
-      hostCapabilities: { openLinks: {}, downloadFile: {}, proxyHttp: true },
+      hostCapabilities: { openLinks: {}, downloadFile: {}, proxyHttp: options.proxyHttp ?? true },
       hostContext: hostContextOf(context),
     },
   };

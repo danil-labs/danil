@@ -120,6 +120,8 @@ export type ColumnasDePrincipalDeps = {
   channelsPlan: ChannelsPlanState;
   /** Extensiones resueltas (`installedIds` y `ui.rail[]`) de la organización activa. */
   resolvedExtensions?: Accessor<ResolvedExtensionsState>;
+  /** Contador de mensajes sin leer emitido por el puente de Mensajería (`ui/badge`). */
+  messagingUnread?: Accessor<number>;
   /** Contadores emitidos por `PluginFrame` (`ui/badge`) indexados por clave de entrada. */
   pluginBridgeBadges?: Accessor<Record<string, number>>;
 };
@@ -148,13 +150,13 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
   const pluginRailItems = () => deps.resolvedExtensions?.().railItems ?? [];
   const isPluginRailActive = (item: PluginRailItem) => isPluginRailItemActive(activeView.view(), item);
   const pluginRailBadge = (item: PluginRailItem) =>
-    resolvePluginRailBadge(item, attention.of(workspaceActivo()).length, deps.pluginBridgeBadges?.());
+    resolvePluginRailBadge(item, deps.messagingUnread?.(), deps.pluginBridgeBadges?.());
   const openPluginRailItem = (item: PluginRailItem) =>
     activeView.openPlugin(pluginTargetFromRailItem(item, manifiesto().codigo));
   createEffect(() => {
     const ext = deps.resolvedExtensions?.();
     const current = activeView.view();
-    if (!ext?.ready || current.kind !== "plugin" || !current.extensionId) return;
+    if (!ext?.ready || ext.source === "degraded" || current.kind !== "plugin" || !current.extensionId) return;
     if (ext.installedIds.includes(current.extensionId)) return;
     const fallback = ext.railItems[0];
     if (fallback) activeView.openPlugin(pluginTargetFromRailItem(fallback, manifiesto().codigo));

@@ -20,22 +20,32 @@ import {
 } from "../../../platform-client/src/plugin-rail.ts";
 import { escribirPref, leerPref } from "../../../session/src/prefs.ts";
 
-const [livePrefs, setLivePrefs] = createRoot(() =>
-  createSignal<Record<string, PluginRailPrefs>>({}),
-);
+const [revision, setRevision] = createRoot(() => createSignal(0));
+const memoryFallback = new Map<string, PluginRailPrefs>();
+
+function hasStorage(): boolean {
+  try {
+    return typeof localStorage !== "undefined";
+  } catch {
+    return false;
+  }
+}
 
 export function loadPluginRailPrefs(key: string = PLUGIN_RAIL_PREFS_KEY): PluginRailPrefs {
+  if (!hasStorage()) return memoryFallback.get(key) ?? DEFAULT_PLUGIN_RAIL_PREFS;
   return sanitizePluginRailPrefs(leerPref<unknown>(key, null));
 }
 
 export function pluginRailPrefs(key: string = PLUGIN_RAIL_PREFS_KEY): PluginRailPrefs {
-  return livePrefs()[key] ?? loadPluginRailPrefs(key);
+  revision();
+  return loadPluginRailPrefs(key);
 }
 
 export function setPluginRailPrefs(next: PluginRailPrefs, key: string = PLUGIN_RAIL_PREFS_KEY): void {
   const clean = sanitizePluginRailPrefs(next);
-  escribirPref(key, clean);
-  setLivePrefs((prev) => ({ ...prev, [key]: clean }));
+  if (hasStorage()) escribirPref(key, clean);
+  else memoryFallback.set(key, clean);
+  setRevision((n) => n + 1);
 }
 
 export function resolvePluginRailForUser(

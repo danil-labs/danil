@@ -84,9 +84,9 @@ const UNGROUPED = "\u0000all";
 /**
  * Left navigation drawer for mobile web (`apps/mobile` & `<base>m/`).
  *
- * Hierarchy (matching desktop/web PR 4):
+ * Hierarchy (matching desktop/web):
  *   1. Nueva tarea (fixed top button)
- *   2. Inbox (single entry — opens the messaging / inbox experience)
+ *   2. Plugins (collapsible — manifest-driven `ui.rail[]`, max 5 pinned + «Más»)
  *   3. Danil Bots (collapsible, compact avatar strip when collapsed)
  *   4. Proyectos (compact rows + `+` New Project sheet; Project tasks stay inside their Project)
  *   5. Tareas (standalone tasks only, with Filter trigger and `+` New Task sheet)

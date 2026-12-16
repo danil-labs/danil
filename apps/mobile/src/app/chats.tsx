@@ -2,9 +2,14 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Linking, Platform, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { parsePluginEntryTarget } from "../../../../packages/platform-client/src/extensions.ts";
+import {
+  INVENTORY_EXTENSION_ID,
+  parsePluginEntryTarget,
+  pluginFrameBaseKey,
+} from "../../../../packages/platform-client/src/extensions.ts";
 import {
   executePluginProxyHttp,
+  isInventoryProxyPath,
   subscribeMessagingEvents,
   unwrapPluginSseEvent,
   type PluginSseEvent,
@@ -26,6 +31,7 @@ import {
   originOf,
   proxyError,
   readFrameMessage,
+  resolveAllowedMobileFrameUrl,
   type HostContext,
 } from "../lib/messagingFrame";
 import { usePluginRail } from "../lib/pluginRail";
@@ -80,17 +86,25 @@ export default function MessagingScreen() {
 
   const requestedEntry = typeof params.entry === "string" ? params.entry.trim() : "";
   const screenTitle = typeof params.title === "string" && params.title.trim() ? params.title.trim() : t("drawer.inbox");
-  const effectiveFrameUrl = useMemo(() => {
-    if (!requestedEntry) return FRAME_URL;
-    const allowedFromManifest = pluginRail.items.some((item) => item.entry === requestedEntry);
-    const parsedOrigin = originOf(requestedEntry);
-    if (allowedFromManifest || (parsedOrigin && MESSAGING_ORIGINS.has(parsedOrigin))) {
-      return requestedEntry;
-    }
-    return FRAME_URL;
-  }, [requestedEntry, pluginRail.items]);
+  const inventoryInstalled = !pluginRail.ready || pluginRail.source === "degraded" || pluginRail.installedIds.includes(INVENTORY_EXTENSION_ID);
+  const inventoryInstalledRef = useRef(inventoryInstalled);
+  inventoryInstalledRef.current = inventoryInstalled;
+  const effectiveFrameUrl = useMemo(
+    () =>
+      resolveAllowedMobileFrameUrl({
+        requestedEntry,
+        fallbackUrl: FRAME_URL,
+        manifestEntries: pluginRail.items.map((item) => item.entry),
+        inventoryInstalled,
+      }),
+    [requestedEntry, pluginRail.items, inventoryInstalled],
+  );
   const effectiveFrameOrigin = useMemo(() => originOf(effectiveFrameUrl) ?? FRAME_ORIGIN, [effectiveFrameUrl]);
   const entryTarget = useMemo(() => parsePluginEntryTarget(effectiveFrameUrl), [effectiveFrameUrl]);
+  const frameBaseKey = useMemo(
+    () => pluginFrameBaseKey(entryTarget.baseUrl, effectiveFrameOrigin ?? ""),
+    [entryTarget.baseUrl, effectiveFrameOrigin],
+  );
   const effectiveOriginRef = useRef(effectiveFrameOrigin);
   effectiveOriginRef.current = effectiveFrameOrigin;
   const entryTargetRef = useRef(entryTarget);
@@ -102,6 +116,12 @@ export default function MessagingScreen() {
   const [loaded, setLoaded] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const iframeKey = `${attempt}:${frameBaseKey}`;
+  const initialSrcByKeyRef = useRef<{ key: string; url: string }>({ key: iframeKey, url: effectiveFrameUrl });
+  if (initialSrcByKeyRef.current.key !== iframeKey) {
+    initialSrcByKeyRef.current = { key: iframeKey, url: effectiveFrameUrl };
+  }
+  const iframeSrc = initialSrcByKeyRef.current.url;
 
   const canSwitchOrg = Boolean(orgState);
   const bridgeOrg = useMemo(
@@ -168,12 +188,42 @@ export default function MessagingScreen() {
         case "initialize":
           setReady(true);
           setLoaded(true);
-          if (msg.id !== undefined) post(initializeResult(msg.id, contextRef.current));
+          if (msg.id !== undefined) {
+            const proxyHttp = Boolean(effectiveOriginRef.current && MESSAGING_ORIGINS.has(effectiveOriginRef.current));
+            post(initializeResult(msg.id, contextRef.current, { proxyHttp }));
+          }
           post(contextMessage(contextRef.current));
           post(hostContextChanged(contextRef.current));
           postNavigation();
           return;
         case "http": {
+          const origin = effectiveOriginRef.current;
+          if (!origin || !MESSAGING_ORIGINS.has(origin)) {
+            post({
+              jsonrpc: "2.0",
+              id: msg.id,
+              result: {
+                status: 403,
+                ok: false,
+                headers: { "content-type": "application/problem+json" },
+                body: { status: 403, code: "proxy_origin_forbidden", title: "Origin is not allowed to call danil/http" },
+              },
+            });
+            return;
+          }
+          if (!inventoryInstalledRef.current && isInventoryProxyPath(msg.params.path)) {
+            post({
+              jsonrpc: "2.0",
+              id: msg.id,
+              result: {
+                status: 403,
+                ok: false,
+                headers: { "content-type": "application/problem+json" },
+                body: { status: 403, code: "extension_not_installed", title: "Inventory extension is not installed" },
+              },
+            });
+            return;
+          }
           const signal = requestsRef.current.signal;
           void executePluginProxyHttp(
             { ...msg.params, workspaceId: contextRef.current.workspaceId, signal },
@@ -229,7 +279,7 @@ export default function MessagingScreen() {
     });
   }, [ready, online, workspaceId, orgId, effectiveFrameOrigin]);
 
-  // Un `<iframe>` nuevo (al entrar, al reintentar o al volver la red) empieza sin listo.
+  // Un `<iframe>` nuevo (al entrar, cambiar de pantalla base, reintentar o volver la red) empieza sin listo.
   useEffect(() => {
     if (!showFrame) return;
     setReady(false);
@@ -237,7 +287,7 @@ export default function MessagingScreen() {
     setTimedOut(false);
     const timer = setTimeout(() => setTimedOut(true), FRAME_TIMEOUT_MS);
     return () => clearTimeout(timer);
-  }, [showFrame, attempt]);
+  }, [showFrame, iframeKey]);
 
   useEffect(() => {
     if (loaded) setTimedOut(false);
@@ -277,9 +327,9 @@ export default function MessagingScreen() {
           }}
         >
           <iframe
-            key={`${attempt}:${effectiveFrameOrigin ?? ""}`}
+            key={iframeKey}
             ref={iframeRef}
-            src={effectiveFrameUrl}
+            src={iframeSrc}
             title={screenTitle}
             sandbox={FRAME_SANDBOX}
             referrerPolicy="no-referrer"
