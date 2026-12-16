@@ -1,3 +1,4 @@
+import type { PluginRailItem } from "../../../platform-client/src/extensions.ts";
 import { groupCardOptions, providerMark } from "../../../ui/src/lib/tasks/index.ts";
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import TriangleAlert from "lucide-solid/icons/triangle-alert";
@@ -106,15 +107,12 @@ export type SidebarProps = {
   searchOpen?: boolean;
   onSearch?: () => void;
   onAddWorkdir?: (mode: AddWorkdirMode) => void;
-  inboxActive?: boolean;
-  /** Secciones del riel que este workspace no enseña por su plan (p. ej. Inventario y Campañas fuera de Business). */
+  /** Secciones del riel ocultas dinámicamente (p. ej. Plugins cuando la org no tiene entradas de riel). */
   hiddenSections?: readonly string[];
-  inboxUnread?: number;
-  onShowInbox?: () => void;
-  inventoryActive?: boolean;
-  onShowInventory?: () => void;
-  campaignsActive?: boolean;
-  onShowCampaigns?: () => void;
+  pluginRailItems?: readonly PluginRailItem[];
+  isPluginRailActive?: (item: PluginRailItem) => boolean;
+  pluginRailBadge?: (item: PluginRailItem) => number;
+  onOpenPluginRailItem?: (item: PluginRailItem) => void;
   selectedInboxAgentId?: string | null;
   onOpenInboxAgent?: (agentId: string, name: string) => void;
   workspaceProjects?: WorkspaceProjectItem[];

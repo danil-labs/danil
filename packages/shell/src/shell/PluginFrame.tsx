@@ -25,6 +25,7 @@ import { buildPluginUrl } from "./inbox-plugin";
 
 const PLUGIN_SANDBOX =
   "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads";
+const PROXY_HTTP_ALLOWED_ORIGINS = new Set(["https://messaging.danil.ai"]);
 
 /**
  * Contenedor `<iframe>` para una pestaña de aplicación o conector visual.
@@ -150,6 +151,20 @@ export default function PluginFrame(props: {
   };
 
   const handleHttpRpc = async (id: unknown, rawParams: unknown) => {
+    const origin = targetOrigin();
+    if (!origin || !PROXY_HTTP_ALLOWED_ORIGINS.has(origin)) {
+      postToFrame({
+        jsonrpc: "2.0",
+        id,
+        result: {
+          status: 403,
+          ok: false,
+          headers: { "content-type": "application/problem+json" },
+          body: { status: 403, code: "proxy_origin_forbidden", title: "Origin is not allowed to call danil/http" },
+        },
+      });
+      return;
+    }
     const params = (rawParams && typeof rawParams === "object" ? rawParams : {}) as Record<string, unknown>;
     const path = typeof params.path === "string" ? params.path : "";
     if (props.inventoryInstalled === false && isInventoryProxyPath(path)) {
@@ -206,7 +221,7 @@ export default function PluginFrame(props: {
     on([ready, () => props.contextId, () => props.workspaceId, () => props.orgId], ([isReady]) => {
       if (!isReady) return;
       sendContext();
-      if (props.pluginId !== "messaging") return;
+      if (targetOrigin() !== "https://messaging.danil.ai") return;
       const stopSse = subscribeMessagingEvents({
         context: props.contextId,
         workspaceId: props.workspaceId,
@@ -281,13 +296,14 @@ export default function PluginFrame(props: {
         setLoaded(true);
         setReady(true);
         if (msg.id !== undefined) {
+          const proxyHttp = Boolean(origin && PROXY_HTTP_ALLOWED_ORIGINS.has(origin));
           postToFrame({
             jsonrpc: "2.0",
             id: msg.id,
             result: {
               protocolVersion: "2025-11-25",
               hostInfo: { name: "Danil", version: "0.3.5" },
-              hostCapabilities: { openLinks: {}, downloadFile: {}, proxyHttp: true },
+              hostCapabilities: { openLinks: {}, downloadFile: {}, proxyHttp },
               hostContext: hostContextPayload(readTheme().mode),
             },
           });
@@ -314,6 +330,7 @@ export default function PluginFrame(props: {
       }
 
       if (msg.type === "danil:agents-changed") {
+        if (!PROXY_HTTP_ALLOWED_ORIGINS.has(origin)) return;
         if (typeof window !== "undefined") {
           window.dispatchEvent(new CustomEvent("danil:inbox-agents-changed"));
         }
@@ -335,6 +352,7 @@ export default function PluginFrame(props: {
       }
 
       if (msg.type === "danil:channel-connected" || msg.method === "ui/notifications/channel-connected") {
+        if (!PROXY_HTTP_ALLOWED_ORIGINS.has(origin)) return;
         if (typeof window !== "undefined") {
           window.dispatchEvent(new CustomEvent("danil:channels-changed"));
         }
@@ -375,7 +393,7 @@ export default function PluginFrame(props: {
         src={initialSrc}
         title={props.title}
         sandbox={PLUGIN_SANDBOX}
-        allow="clipboard-write; microphone"
+        allow={targetOrigin() && PROXY_HTTP_ALLOWED_ORIGINS.has(targetOrigin()!) ? "clipboard-write; microphone" : "clipboard-write"}
         referrerPolicy="no-referrer"
         class="block h-full w-full flex-1 border-0 bg-surface"
         onLoad={() => {

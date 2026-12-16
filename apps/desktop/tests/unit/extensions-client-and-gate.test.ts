@@ -5,22 +5,36 @@ import {
   approveExtensionProposal,
   clearCachedResolvedExtensions,
   CORE_EXTENSION_ID,
+  DEFAULT_PLUGIN_RAIL_PREFS,
   EXTENSIONS_CHANGED_EVENT,
   EXTENSIONS_RESOLVED_TTL_MS,
   ExtensionsApiError,
+  extractResolvedRailItems,
   getResolvedExtensions,
   installExtension,
   INVENTORY_EXTENSION_ID,
+  isSafeHttpsUrl,
   listExtensionProposals,
   listExtensions,
+  MAX_PINNED_PLUGIN_RAIL_ITEMS,
+  MESSAGING_EXTENSION_ID,
+  movePinnedPluginRailItem,
+  parsePluginEntryTarget,
   peekExtensionInstallation,
+  pinPluginRailItem,
+  pluginFrameBaseKey,
   readCachedResolvedExtensions,
   registerPrivateExtension,
   rejectExtensionProposal,
   removeExtension,
+  reorderPinnedPluginRailItems,
   resetExtensionsReadCache,
   resolveExtensionInstallation,
+  resolvePluginRail,
+  resolvePluginRailBadge,
+  unpinPluginRailItem,
   type ExtensionCatalogItem,
+  type PluginRailItem,
 } from "../../../../packages/platform-client/src/extensions.ts";
 import { isInventoryProxyPath } from "../../../../packages/platform-client/src/messaging-proxy.ts";
 import {
@@ -33,9 +47,9 @@ import {
   requiresPlanUpgrade,
 } from "../../../../packages/features/settings/src/model/extensions.ts";
 import {
-  resolveHiddenRailSections,
-  resolveInventoryExtensionScope,
-  watchInventoryExtension,
+  resolveExtensionScope,
+  watchResolvedExtensions,
+  type ResolvedExtensionsState,
 } from "../../../../packages/shell/src/shell/extensions-gate-core.ts";
 import { loadExtensionsSnapshot } from "../../../../packages/features/settings/src/queries/extensions.ts";
 
@@ -363,14 +377,9 @@ test("settings extensions model partitions installed/needs_review/available, pla
   assert.equal(validManifest.ok, true);
 });
 
-test("I6 rail gate hides inventory when uninstalled, blocks inventory API paths and updates live on install/remove", async () => {
+test("rail entries come dynamically from ui.rail[] in resolved org document and update live on install/remove", async () => {
   resetExtensionsReadCache();
   const storage = makeStorage();
-
-  // Regla pura del riel: Mensajería/Inbox/Campañas siguen visibles aunque falte Inventario.
-  assert.deepEqual(resolveHiddenRailSections({ channelsAllowed: true, inventoryInstalled: false }), ["inventory"]);
-  assert.equal(resolveHiddenRailSections({ channelsAllowed: true, inventoryInstalled: true }), undefined);
-  assert.deepEqual(resolveHiddenRailSections({ channelsAllowed: false, inventoryInstalled: true }), ["inventory", "campaigns"]);
 
   assert.equal(isInventoryProxyPath("/v1/inventory/catalogs"), true);
   assert.equal(isInventoryProxyPath("/api/v1/inventory/items?limit=10"), true);
@@ -403,7 +412,57 @@ test("I6 rail gate hides inventory when uninstalled, blocks inventory API paths 
           expires_at: nowSec + 86_400,
           extensions: [
             { extension: CORE_EXTENSION_ID, slug: "core", status: "active" },
-            ...(inventoryActive ? [{ extension: INVENTORY_EXTENSION_ID, slug: "inventory", status: "active" }] : []),
+            {
+              extension: MESSAGING_EXTENSION_ID,
+              slug: "messaging",
+              status: "active",
+              ui: {
+                screens: ["inbox", "campaigns"],
+                chat: [],
+                rail: [
+                  {
+                    id: "inbox",
+                    label: { es: "Inbox", en: "Inbox" },
+                    icon: "inbox",
+                    screen: "inbox",
+                    entry: "https://messaging.danil.ai/?module=inbox&hide_agent_list=1",
+                    auth_mode: "bridge",
+                    badge: { source: "messaging_unread" },
+                  },
+                  {
+                    id: "campaigns",
+                    label: { es: "Campañas", en: "Campaigns" },
+                    icon: "megaphone",
+                    screen: "campaigns",
+                    entry: "https://messaging.danil.ai/?module=campaigns&hide_agent_list=1",
+                    auth_mode: "bridge",
+                  },
+                ],
+              },
+            },
+            ...(inventoryActive
+              ? [
+                  {
+                    extension: INVENTORY_EXTENSION_ID,
+                    slug: "inventory",
+                    status: "active",
+                    ui: {
+                      screens: ["catalogo"],
+                      chat: [],
+                      rail: [
+                        {
+                          id: "inventory",
+                          label: { es: "Inventario", en: "Inventory" },
+                          icon: "package",
+                          screen: "catalogo",
+                          entry: "https://messaging.danil.ai/?module=inventory&hide_agent_list=1",
+                          auth_mode: "bridge",
+                        },
+                      ],
+                    },
+                  },
+                ]
+              : []),
           ],
         },
       });
@@ -447,28 +506,42 @@ test("I6 rail gate hides inventory when uninstalled, blocks inventory API paths 
 
   try {
     let dispose: (() => void) | undefined;
-    let isInstalled!: () => boolean;
+    let resolved!: () => ResolvedExtensionsState;
     createRoot((d) => {
       dispose = d;
       const [scope] = createSignal({ contextId: "ctx_live", orgId: "org_live", workspaceId: "1" });
-      isInstalled = watchInventoryExtension(scope, deps);
+      resolved = watchResolvedExtensions(scope, deps);
     });
 
     await flush();
-    assert.equal(isInstalled(), false, "new org without ai.danil.inventory hides Inventory");
+    assert.deepEqual(
+      resolved().railItems.map((i) => i.key),
+      ["ai.danil.messaging:inbox", "ai.danil.messaging:campaigns"],
+      "without inventory installed, rail shows only Messaging entries",
+    );
+    assert.equal(resolved().installedIds.includes(INVENTORY_EXTENSION_ID), false);
 
     await installExtension(INVENTORY_EXTENSION_ID, {}, { context: "ctx_live", orgId: "org_live" }, deps);
     await flush();
-    assert.equal(isInstalled(), true, "installing ai.danil.inventory shows Inventory immediately");
+    assert.deepEqual(
+      resolved().railItems.map((i) => i.key),
+      ["ai.danil.messaging:inbox", "ai.danil.messaging:campaigns", "ai.danil.inventory:inventory"],
+      "installing ai.danil.inventory adds Inventory to rail immediately without reload",
+    );
+    assert.equal(resolved().installedIds.includes(INVENTORY_EXTENSION_ID), true);
 
     await removeExtension(INVENTORY_EXTENSION_ID, { context: "ctx_live", orgId: "org_live" }, deps);
     await flush();
-    assert.equal(isInstalled(), false, "removing ai.danil.inventory hides Inventory immediately");
+    assert.deepEqual(
+      resolved().railItems.map((i) => i.key),
+      ["ai.danil.messaging:inbox", "ai.danil.messaging:campaigns"],
+      "removing ai.danil.inventory removes Inventory from rail immediately without reload",
+    );
 
     // Evento de otra organización no debe disparar cambios espurios.
     target.dispatchEvent(new CustomEvent(EXTENSIONS_CHANGED_EVENT, { detail: { orgId: "org_other" } }));
     await flush();
-    assert.equal(isInstalled(), false);
+    assert.equal(resolved().installedIds.includes(INVENTORY_EXTENSION_ID), false);
 
     dispose?.();
   } finally {
@@ -477,7 +550,7 @@ test("I6 rail gate hides inventory when uninstalled, blocks inventory API paths 
   }
 });
 
-test("I6 multi-org boot waits for confirmed active context and never queries ctx_personal (groups[0])", async () => {
+test("multi-org boot waits for confirmed active context and never queries ctx_personal (groups[0])", async () => {
   resetExtensionsReadCache();
   const storage = makeStorage();
   const seenContexts: string[] = [];
@@ -489,17 +562,17 @@ test("I6 multi-org boot waits for confirmed active context and never queries ctx
   ];
 
   // Antes de fijarse el contexto activo, no cae a groups[0] (`ctx_personal`).
-  assert.deepEqual(resolveInventoryExtensionScope({ context: null, groups }), {
+  assert.deepEqual(resolveExtensionScope({ context: null, groups }), {
     contextId: null,
     orgId: null,
     workspaceId: null,
   });
-  assert.deepEqual(resolveInventoryExtensionScope({ context: "ctx_danil", groups: [] }), {
+  assert.deepEqual(resolveExtensionScope({ context: "ctx_danil", groups: [] }), {
     contextId: null,
     orgId: null,
     workspaceId: null,
   });
-  assert.deepEqual(resolveInventoryExtensionScope({ context: "ctx_danil", groups }), {
+  assert.deepEqual(resolveExtensionScope({ context: "ctx_danil", groups }), {
     contextId: "ctx_danil",
     orgId: "org_danil",
     workspaceId: null,
@@ -533,7 +606,7 @@ test("I6 multi-org boot waits for confirmed active context and never queries ctx
   let dispose: (() => void) | undefined;
   let setContext!: (v: string | null) => void;
   let setLoadedGroups!: (v: typeof groups) => void;
-  let isInstalled!: () => boolean;
+  let resolved!: () => ResolvedExtensionsState;
 
   createRoot((d) => {
     dispose = d;
@@ -541,8 +614,8 @@ test("I6 multi-org boot waits for confirmed active context and never queries ctx
     const [loadedGroups, _setLoadedGroups] = createSignal<typeof groups>([]);
     setContext = _setContext;
     setLoadedGroups = _setLoadedGroups;
-    isInstalled = watchInventoryExtension(
-      () => resolveInventoryExtensionScope({ context: context(), groups: loadedGroups() }),
+    resolved = watchResolvedExtensions(
+      () => resolveExtensionScope({ context: context(), groups: loadedGroups() }),
       deps,
     );
   });
@@ -556,9 +629,161 @@ test("I6 multi-org boot waits for confirmed active context and never queries ctx
   setContext("ctx_danil");
   await flush();
   assert.deepEqual(seenContexts, ["ctx_danil"], "must fetch exactly once for active org ctx_danil");
-  assert.equal(isInstalled(), true);
+  assert.equal(resolved().installedIds.includes(INVENTORY_EXTENSION_ID), true);
 
   dispose?.();
+});
+
+test("plugin rail model enforces max 5 pinned entries, overflow to More, pinning, unpinning and reordering", () => {
+  const mk = (id: string, ext = "ai.danil.test"): PluginRailItem => ({
+    key: `${ext}:${id}`,
+    extensionId: ext,
+    extensionSlug: ext.split(".").pop() ?? ext,
+    id,
+    label: { es: id, en: id },
+    icon: "plug",
+    screen: id,
+    entry: `https://ext.danil.ai/?module=${id}`,
+    authMode: "bridge",
+  });
+
+  const seven = [mk("a"), mk("b"), mk("c"), mk("d"), mk("e"), mk("f"), mk("g")];
+  const initial = resolvePluginRail(seven, DEFAULT_PLUGIN_RAIL_PREFS, MAX_PINNED_PLUGIN_RAIL_ITEMS);
+  assert.deepEqual(initial.pinned.map((i) => i.id), ["a", "b", "c", "d", "e"]);
+  assert.deepEqual(initial.more.map((i) => i.id), ["f", "g"]);
+  assert.equal(initial.canPinMore, false);
+
+  // Attempting to pin a 6th hits the cap
+  const overCap = pinPluginRailItem(seven, DEFAULT_PLUGIN_RAIL_PREFS, "ai.danil.test:f");
+  assert.equal(overCap.limitReached, true);
+
+  // Unpin "b" -> moves to More and frees a slot; does NOT auto-pin "f" without explicit user action
+  const afterUnpin = unpinPluginRailItem(seven, DEFAULT_PLUGIN_RAIL_PREFS, "ai.danil.test:b");
+  const resolvedAfterUnpin = resolvePluginRail(seven, afterUnpin);
+  assert.equal(resolvedAfterUnpin.pinned.length, 4);
+  assert.equal(resolvedAfterUnpin.canPinMore, true);
+  assert.deepEqual(resolvedAfterUnpin.pinned.map((i) => i.id), ["a", "c", "d", "e"]);
+  assert.equal(resolvedAfterUnpin.pinned.some((i) => i.id === "b"), false);
+  assert.equal(resolvedAfterUnpin.pinned.some((i) => i.id === "f"), false);
+  assert.deepEqual(resolvedAfterUnpin.more.map((i) => i.id), ["b", "f", "g"]);
+
+  // Pinning "g" into the freed 5th slot succeeds
+  const afterPinG = pinPluginRailItem(seven, afterUnpin, "ai.danil.test:g");
+  assert.equal(afterPinG.limitReached, false);
+  const resolvedAfterPinG = resolvePluginRail(seven, afterPinG.prefs);
+  assert.deepEqual(resolvedAfterPinG.pinned.map((i) => i.id), ["a", "c", "d", "e", "g"]);
+  assert.deepEqual(resolvedAfterPinG.more.map((i) => i.id), ["b", "f"]);
+  assert.equal(resolvedAfterPinG.canPinMore, false);
+
+  // A newly installed plugin "h" still auto-pins when a slot is free
+  const eight = [...seven, mk("h")];
+  const resolvedWithNew = resolvePluginRail(eight, afterUnpin);
+  assert.deepEqual(resolvedWithNew.pinned.map((i) => i.id), ["a", "c", "d", "e", "h"]);
+
+  // Reordering pinned entries preserves order
+  const reordered = reorderPinnedPluginRailItems(seven, afterPinG.prefs, [
+    "ai.danil.test:e",
+    "ai.danil.test:a",
+    "ai.danil.test:c",
+    "ai.danil.test:d",
+    "ai.danil.test:g",
+  ]);
+  const moved = movePinnedPluginRailItem(seven, reordered, "ai.danil.test:a", "up");
+  assert.equal(resolvePluginRail(seven, moved).pinned[0]?.id, "a");
+  assert.equal(resolvePluginRail(seven, moved).pinned[1]?.id, "e");
+
+  // isSafeHttpsUrl matches httpsStandardUrl contract (no http, credentials, @, control/whitespace, non-standard port, literal IP or localhost)
+  assert.equal(isSafeHttpsUrl("https://messaging.danil.ai/?module=inbox"), true);
+  for (const bad of [
+    "http://evil.example/",
+    "https://user:pass@messaging.danil.ai/",
+    "https://@messaging.danil.ai/",
+    " https://messaging.danil.ai/",
+    "https://messaging.danil.ai/\n",
+    "https://messaging.danil.ai:8443/",
+    "https://127.0.0.1/",
+    "https://[::1]/",
+    "https://localhost/app",
+    `https://${"a".repeat(60)}.${"b".repeat(60)}.${"c".repeat(60)}.${"d".repeat(60)}.${"e".repeat(20)}.com/`,
+  ]) {
+    assert.equal(isSafeHttpsUrl(bad), false, `must reject ${bad}`);
+  }
+
+  // pluginFrameBaseKey unifies trailing slash for messaging zero-reload and separates distinct paths
+  assert.equal(
+    pluginFrameBaseKey("https://messaging.danil.ai", "messaging"),
+    pluginFrameBaseKey("https://messaging.danil.ai/", "messaging"),
+  );
+  assert.notEqual(
+    pluginFrameBaseKey("https://app.example.com/a", "app"),
+    pluginFrameBaseKey("https://app.example.com/b", "app"),
+  );
+
+  // extractResolvedRailItems ignores insecure http:// URLs and inactive extensions
+  const extracted = extractResolvedRailItems({
+    extensions: [
+      {
+        extension: "ai.danil.bad",
+        slug: "bad",
+        status: "active",
+        ui: {
+          rail: [
+            {
+              id: "http",
+              label: { es: "Bad" },
+              icon: "plug",
+              screen: "s",
+              entry: "http://evil.example/",
+              auth_mode: "bridge",
+            },
+          ],
+        },
+      },
+      {
+        extension: "ai.danil.removed",
+        slug: "removed",
+        status: "removed",
+        ui: {
+          rail: [
+            {
+              id: "gone",
+              label: { es: "Gone" },
+              icon: "plug",
+              screen: "s",
+              entry: "https://ok.example/",
+              auth_mode: "bridge",
+            },
+          ],
+        },
+      },
+      {
+        extension: "mx.cliente.erp",
+        slug: "erp",
+        publisher_tier: "organization",
+        status: "active",
+        ui: {
+          rail: [
+            {
+              id: "erp",
+              label: { es: "ERP" },
+              icon: "plug",
+              screen: "s",
+              entry: "https://erp.example/",
+              auth_mode: "bridge",
+            },
+          ],
+        },
+      },
+    ],
+  });
+  assert.deepEqual(extracted, []);
+
+  // parsePluginEntryTarget extracts module and hide_agent_list cleanly
+  const target = parsePluginEntryTarget("https://messaging.danil.ai/?module=inventory&hide_agent_list=1");
+  assert.equal(target.origin, "https://messaging.danil.ai");
+  assert.equal(target.module, "inventory");
+  assert.equal(target.hideAgentList, true);
+  assert.equal(target.baseUrl, "https://messaging.danil.ai/");
 });
 
 test("loadExtensionsSnapshot propagates 500 from /v1/extensions/proposals and degrades only on 404/403", async () => {
@@ -601,4 +826,175 @@ test("loadExtensionsSnapshot propagates 500 from /v1/extensions/proposals and de
   proposalsStatus = 403;
   const on403 = await loadExtensionsSnapshot(opts, deps);
   assert.deepEqual(on403.proposals, []);
+});
+
+test("watchResolvedExtensions isolates org switches after danil:extensions-changed and exposes degraded source", async () => {
+  resetExtensionsReadCache();
+  const storage = makeStorage();
+  const listeners = new Map<string, Set<(ev: Event) => void>>();
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  (globalThis as { window?: unknown }).window = {
+    addEventListener(type: string, cb: (ev: Event) => void) {
+      let set = listeners.get(type);
+      if (!set) {
+        set = new Set();
+        listeners.set(type, set);
+      }
+      set.add(cb);
+    },
+    removeEventListener(type: string, cb: (ev: Event) => void) {
+      listeners.get(type)?.delete(cb);
+    },
+    dispatchEvent(ev: Event) {
+      for (const cb of listeners.get(ev.type) ?? []) cb(ev);
+      return true;
+    },
+  };
+
+  let resolveOrgB!: (res: Response) => void;
+  let orgBDegraded = false;
+  const fetcher: typeof fetch = async (_input, init) => {
+    const headers = init?.headers as Record<string, string> | undefined;
+    const ctx = headers?.["X-Danil-Session"] ?? "";
+    if (ctx === "ctx_a") {
+      return jsonResponse({
+        document: {
+          schema_version: 1,
+          organization_id: "org_a",
+          surface: "session",
+          issued_at: "2026-12-16T00:00:00Z",
+          expires_at: "2026-12-17T00:00:00Z",
+          extensions: [
+            {
+              extension: MESSAGING_EXTENSION_ID,
+              slug: "messaging",
+              status: "active",
+              ui: {
+                rail: [
+                  {
+                    id: "inbox",
+                    label: { es: "Inbox", en: "Inbox" },
+                    icon: "inbox",
+                    screen: "inbox",
+                    entry: "https://messaging.danil.ai/?module=inbox&hide_agent_list=1",
+                    auth_mode: "bridge",
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      });
+    }
+    if (orgBDegraded) {
+      return jsonResponse({ code: "service_unavailable" }, 503, "application/problem+json");
+    }
+    return new Promise<Response>((resolve) => {
+      resolveOrgB = resolve;
+    });
+  };
+
+  const deps = { origin: "https://edge.danil.ai", fetcher, storage };
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 25));
+
+  let dispose: (() => void) | undefined;
+  let setOrg!: (v: { contextId: string; orgId: string; workspaceId: null }) => void;
+  let resolved!: () => ResolvedExtensionsState;
+
+  try {
+    createRoot((d) => {
+      dispose = d;
+      const [scope, _setScope] = createSignal<{ contextId: string; orgId: string; workspaceId: null }>({
+        contextId: "ctx_a",
+        orgId: "org_a",
+        workspaceId: null,
+      });
+      setOrg = _setScope;
+      resolved = watchResolvedExtensions(() => scope(), deps);
+    });
+
+    await flush();
+    assert.equal(resolved().orgId, "org_a");
+    assert.equal(resolved().source, "live");
+    assert.equal(resolved().railItems.length, 1);
+
+    // Emit danil:extensions-changed once on org_a (bumps internal tick > 0)
+    (globalThis as { window: { dispatchEvent: (e: Event) => void } }).window.dispatchEvent(
+      new CustomEvent(EXTENSIONS_CHANGED_EVENT, { detail: { orgId: "org_a" } }),
+    );
+    await flush();
+    assert.equal(resolved().orgId, "org_a");
+
+    // Switch to org_b whose fetch is still in flight -> must NOT leak org_a's railItems
+    setOrg({ contextId: "ctx_b", orgId: "org_b", workspaceId: null });
+    await flush();
+    assert.equal(resolved().orgId, "org_b");
+    assert.equal(resolved().ready, false);
+    assert.deepEqual(resolved().railItems, []);
+    assert.deepEqual(resolved().installedIds, []);
+
+    resolveOrgB(
+      jsonResponse({
+        document: {
+          schema_version: 1,
+          organization_id: "org_b",
+          surface: "session",
+          issued_at: "2026-12-16T00:00:00Z",
+          expires_at: "2026-12-17T00:00:00Z",
+          extensions: [{ extension: CORE_EXTENSION_ID, slug: "core", status: "active" }],
+        },
+      }),
+    );
+    await flush();
+    assert.equal(resolved().ready, true);
+    assert.equal(resolved().source, "live");
+    assert.deepEqual(resolved().installedIds, [CORE_EXTENSION_ID]);
+
+    // Switch to org_c with Hub 503 and no cache -> exposes source: "degraded"
+    orgBDegraded = true;
+    setOrg({ contextId: "ctx_c", orgId: "org_c", workspaceId: null });
+    await flush();
+    assert.equal(resolved().ready, true);
+    assert.equal(resolved().source, "degraded");
+  } finally {
+    dispose?.();
+    if (prevWindow === undefined) delete (globalThis as { window?: unknown }).window;
+    else (globalThis as { window?: unknown }).window = prevWindow;
+  }
+});
+
+test("resolvePluginRailBadge resolves messaging_unread and bridge sources without engine attention", () => {
+  const inboxItem: PluginRailItem = {
+    key: "ai.danil.messaging:inbox",
+    extensionId: MESSAGING_EXTENSION_ID,
+    extensionSlug: "messaging",
+    id: "inbox",
+    label: { es: "Inbox", en: "Inbox" },
+    icon: "inbox",
+    screen: "inbox",
+    entry: "https://messaging.danil.ai/?module=inbox&hide_agent_list=1",
+    authMode: "bridge",
+    badge: { source: "messaging_unread" },
+  };
+  const bridgeItem: PluginRailItem = {
+    ...inboxItem,
+    key: "com.acme.crm:deals",
+    extensionId: "com.acme.crm",
+    extensionSlug: "crm",
+    id: "deals",
+    badge: { source: "bridge" },
+  };
+  const noBadgeItem: PluginRailItem = {
+    ...inboxItem,
+    key: "ai.danil.messaging:campaigns",
+    id: "campaigns",
+    badge: undefined,
+  };
+
+  assert.equal(resolvePluginRailBadge(inboxItem, 7, { "ai.danil.messaging:inbox": 3 }), 7);
+  assert.equal(resolvePluginRailBadge(inboxItem, 0, { "ai.danil.messaging:inbox": 3 }), 0);
+  assert.equal(resolvePluginRailBadge(inboxItem, undefined, { "ai.danil.messaging:inbox": 4 }), 4);
+  assert.equal(resolvePluginRailBadge(bridgeItem, 99, { "com.acme.crm:deals": 5 }), 5);
+  assert.equal(resolvePluginRailBadge(bridgeItem, 99, {}), 0);
+  assert.equal(resolvePluginRailBadge(noBadgeItem, 99, { "ai.danil.messaging:campaigns": 5 }), 0);
 });
