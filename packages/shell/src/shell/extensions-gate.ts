@@ -1,27 +1,31 @@
 /**
- * Compuerta reactiva de Inventario en el riel conectada al contexto activo confirmado (I6).
+ * Estado reactivo de extensiones resueltas de la organización activa en el shell.
  */
 import type { Accessor } from "solid-js";
 import type { ExtensionsTransportDeps } from "../../../platform-client/src/extensions.ts";
 import { activeWorkspaceContext } from "../../../session/src/workspace-context.ts";
-import { resolveInventoryExtensionScope, watchInventoryExtension } from "./extensions-gate-core.ts";
 import { sessionRailState } from "./session-groups";
+import {
+  resolveExtensionScope,
+  watchResolvedExtensions,
+  type ResolvedExtensionsState,
+} from "./extensions-gate-core.ts";
 
 export {
-  resolveHiddenRailSections,
-  resolveInventoryExtensionScope,
-  watchInventoryExtension,
-  type InventoryExtensionScope,
+  resolveExtensionScope,
+  watchResolvedExtensions,
+  type ExtensionScope,
+  type ResolvedExtensionsState,
   type SessionContextGroupLike,
 } from "./extensions-gate-core.ts";
 
-export function createInventoryExtensionGate(
+export function createResolvedExtensions(
   _workspace: Accessor<string | null | undefined>,
   deps: ExtensionsTransportDeps = {},
-): Accessor<boolean> {
-  return watchInventoryExtension(
+): Accessor<ResolvedExtensionsState> {
+  return watchResolvedExtensions(
     () =>
-      resolveInventoryExtensionScope({
+      resolveExtensionScope({
         context: activeWorkspaceContext(),
         groups: sessionRailState()?.groups(),
       }),

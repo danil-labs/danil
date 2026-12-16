@@ -139,17 +139,17 @@ test("reactive registry and store persist changes and notify memos immediately",
       ),
     );
 
-    assert.deepEqual(summary(), ["inbox:v:e", "inventory:v:e", "campaigns:v:e", "agents:v:c", "projects:v:c", "tasks:v:e", "plugin:bookmarks:v:e"]);
+    assert.deepEqual(summary(), ["plugins:v:e", "agents:v:c", "projects:v:c", "tasks:v:e", "plugin:bookmarks:v:e"]);
 
     moveRailSection("plugin:bookmarks", "up", key);
     toggleRailSectionVisible("agents", key);
     toggleRailSectionCollapsed("tasks", key);
 
-    assert.deepEqual(summary(), ["inbox:v:e", "inventory:v:e", "campaigns:v:e", "agents:h:c", "projects:v:c", "plugin:bookmarks:v:e", "tasks:v:c"]);
+    assert.deepEqual(summary(), ["plugins:v:e", "agents:h:c", "projects:v:c", "plugin:bookmarks:v:e", "tasks:v:c"]);
 
     // Persisted cleanly to localStorage
     const persisted = loadRailLayout(key);
-    assert.deepEqual(persisted.order, ["inbox", "inventory", "campaigns", "agents", "projects", "plugin:bookmarks", "tasks"]);
+    assert.deepEqual(persisted.order, ["plugins", "agents", "projects", "plugin:bookmarks", "tasks"]);
     assert.equal(persisted.visible.agents, false);
     assert.equal(persisted.collapsed.tasks, true);
 
@@ -159,7 +159,7 @@ test("reactive registry and store persist changes and notify memos immediately",
 
     // Reset restores defaults
     resetRailLayout(key);
-    assert.deepEqual(summary(), ["inbox:v:e", "inventory:v:e", "campaigns:v:e", "agents:v:c", "projects:v:c", "tasks:v:e", "plugin:bookmarks:v:e"]);
+    assert.deepEqual(summary(), ["plugins:v:e", "agents:v:c", "projects:v:c", "tasks:v:e", "plugin:bookmarks:v:e"]);
   } finally {
     noop();
     disposePlugin();
@@ -169,9 +169,7 @@ test("reactive registry and store persist changes and notify memos immediately",
   assert.deepEqual(
     registeredRailSections().map((s) => s.id),
     [
-      CORE_RAIL_SECTION_IDS.INBOX,
-      CORE_RAIL_SECTION_IDS.INVENTORY,
-      CORE_RAIL_SECTION_IDS.CAMPAIGNS,
+      CORE_RAIL_SECTION_IDS.PLUGINS,
       CORE_RAIL_SECTION_IDS.AGENTS,
       CORE_RAIL_SECTION_IDS.PROJECTS,
       CORE_RAIL_SECTION_IDS.TASKS,
@@ -216,24 +214,24 @@ test("moveRailSectionToInLayout and moveRailSectionTo support before/after drag 
   const key = "sidebar.rail.layout.test-drag-drop";
   saveRailLayout(DEFAULT_RAIL_LAYOUT, key);
   try {
-    moveRailSectionTo("tasks", "inbox", "before", key);
+    moveRailSectionTo("tasks", "plugins", "before", key);
     assert.deepEqual(
       resolvedRailSections(key).map((s) => s.id),
-      ["tasks", "inbox", "inventory", "campaigns", "agents", "projects"],
+      ["tasks", "plugins", "agents", "projects"],
     );
     assert.equal(isRailLayoutCustomized(railLayoutForCheck(key), registeredRailSections()), true);
-    assert.deepEqual(loadRailLayout(key).order, ["tasks", "inbox", "inventory", "campaigns", "agents", "projects"]);
+    assert.deepEqual(loadRailLayout(key).order, ["tasks", "plugins", "agents", "projects"]);
 
     moveRailSectionTo("tasks", "projects", "after", key);
     assert.deepEqual(
       resolvedRailSections(key).map((s) => s.id),
-      ["inbox", "inventory", "campaigns", "agents", "projects", "tasks"],
+      ["plugins", "agents", "projects", "tasks"],
     );
 
     resetRailLayout(key);
     assert.deepEqual(
       resolvedRailSections(key).map((s) => s.id),
-      ["inbox", "inventory", "campaigns", "agents", "projects", "tasks"],
+      ["plugins", "agents", "projects", "tasks"],
     );
   } finally {
     setRailLayout(DEFAULT_RAIL_LAYOUT, key);

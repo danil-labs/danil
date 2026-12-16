@@ -16,8 +16,17 @@ export type ActiveView =
   | { kind: "task"; project: string; sessionId: string; workspaceProjectId?: string | null }
   | { kind: "folder"; projectId: string }
   | { kind: "bot_profile"; project: string; agent: string }
-  /** A plugin in an `<iframe>`, independent of tasks: the Inbox is the messaging plugin. */
-  | { kind: "plugin"; pluginId: string; title: string; url: string; navigation?: PluginNavigation };
+  /** A plugin in an `<iframe>`, independent of tasks, driven by its manifest. */
+  | {
+      kind: "plugin";
+      pluginId: string;
+      extensionId?: string;
+      screenId?: string;
+      railEntryKey?: string;
+      title: string;
+      url: string;
+      navigation?: PluginNavigation;
+    };
 
 /** Stable identity for a recently visited task kept in the lightweight LRU. */
 export type RecentTaskEntry = {
@@ -88,6 +97,16 @@ export function createActiveView(options: ActiveViewOptions = {}) {
   const activePluginNavigation = (): PluginNavigation | null => {
     const current = view();
     return current.kind === "plugin" ? (current.navigation ?? null) : null;
+  };
+
+  const activePluginExtensionId = (): string | null => {
+    const current = view();
+    return current.kind === "plugin" ? (current.extensionId ?? null) : null;
+  };
+
+  const activePluginRailEntryKey = (): string | null => {
+    const current = view();
+    return current.kind === "plugin" ? (current.railEntryKey ?? null) : null;
   };
 
   const workspaceProjectId = (): string | null => {
@@ -173,10 +192,21 @@ export function createActiveView(options: ActiveViewOptions = {}) {
     setView({ kind: "bot_profile", project: projectId, agent });
   }
 
-  function openPlugin(plugin: { pluginId: string; title: string; url: string; navigation?: PluginNavigation }) {
+  function openPlugin(plugin: {
+    pluginId: string;
+    extensionId?: string;
+    screenId?: string;
+    railEntryKey?: string;
+    title: string;
+    url: string;
+    navigation?: PluginNavigation;
+  }) {
     setView({
       kind: "plugin",
       pluginId: plugin.pluginId,
+      ...(plugin.extensionId ? { extensionId: plugin.extensionId } : {}),
+      ...(plugin.screenId ? { screenId: plugin.screenId } : {}),
+      ...(plugin.railEntryKey ? { railEntryKey: plugin.railEntryKey } : {}),
       title: plugin.title,
       url: plugin.url,
       ...(plugin.navigation ? { navigation: plugin.navigation } : {}),
@@ -295,6 +325,8 @@ export function createActiveView(options: ActiveViewOptions = {}) {
     isBotProfile,
     activePluginId,
     activePluginNavigation,
+    activePluginExtensionId,
+    activePluginRailEntryKey,
     workspaceProjectId,
     recentTasks: recentTasks as Accessor<RecentTaskEntry[]>,
     recentTaskIds,

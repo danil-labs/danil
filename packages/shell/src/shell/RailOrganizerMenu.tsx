@@ -33,8 +33,8 @@ type RailDropTarget = {
 
 /**
  * Customizer for the left rail in the sidebar utility row (`data-personalize`).
- * Lets people show, hide, and reorder core sections (Inbox, Danil Bots,
- * Proyectos, Tareas) and feature/plugin items registered via `registerRailSection`.
+ * Lets people show, hide, and reorder core sections (Plugins, Danil Bots,
+ * Proyectos, Tareas) and feature items registered via `registerRailSection`.
  */
 export function RailOrganizerMenu(props: { layoutKey?: string; hidden?: readonly string[] }) {
   const key = () => props.layoutKey ?? RAIL_LAYOUT_KEY;

@@ -17,6 +17,7 @@ export function RailSection(props: {
   actions?: JSX.Element;
   children: JSX.Element;
   class?: string;
+  dataSidebarPlugins?: boolean;
   dataSidebarBots?: boolean;
   dataSidebarProjects?: boolean;
   dataSidebarTasksSection?: boolean;
@@ -28,6 +29,7 @@ export function RailSection(props: {
       role={props.role}
       data-rail-section={props.id}
       data-collapsed={props.collapsed ? "true" : undefined}
+      data-sidebar-plugins={props.dataSidebarPlugins ? "" : undefined}
       data-sidebar-bots={props.dataSidebarBots ? "" : undefined}
       data-sidebar-projects={props.dataSidebarProjects ? "" : undefined}
       data-sidebar-tasks-section={props.dataSidebarTasksSection ? "" : undefined}
