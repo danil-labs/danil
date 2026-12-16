@@ -100,6 +100,7 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
 
   // Si cambia `(personId, organizationId)` sin desmontar, hidrata solo la caché de la nueva org y recarga.
   let activeScopeKey = githubAccountCacheKey(initialScope);
+  const scopeStale = (startKey: string | null) => disposed || activeScopeKey !== startKey;
   createEffect(
     on(
       () => [props.personId?.trim() ?? null, props.organizationId?.trim() ?? null] as const,
@@ -118,9 +119,13 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
             setSession(true);
             setReady(true);
           }
+          if (refreshing) void refresh();
           return;
         }
+        ++refreshSeq;
+        refreshing = false;
         stopPolling();
+        setBusy(null);
         setWaiting(null);
         clearFailure();
         setAdoptNotice(null);
@@ -176,11 +181,11 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
     }
   }
 
-  async function read(seq?: number): Promise<GithubStatus | null> {
+  async function read(seq?: number, startKey = activeScopeKey): Promise<GithubStatus | null> {
     const expectedOrg = props.organizationId?.trim() || null;
     try {
       const raw = await githubAccountStatus<unknown>({ scope: props.scope });
-      if (disposed || (seq !== undefined && seq !== refreshSeq)) return null;
+      if (scopeStale(startKey) || (seq !== undefined && seq !== refreshSeq)) return null;
       const next = githubStatusOf(raw);
       if (expectedOrg && next.organization_id && next.organization_id !== expectedOrg) return null;
       const notice = (raw as { adopt_notice?: { login?: unknown; account_login?: unknown } } | null)?.adopt_notice;
@@ -191,7 +196,7 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
       applyStatus(next);
       return next;
     } catch (e) {
-      if (disposed || (seq !== undefined && seq !== refreshSeq)) return null;
+      if (scopeStale(startKey) || (seq !== undefined && seq !== refreshSeq)) return null;
       const c = githubAccountCode(e);
       if (c && MISSING_SESSION_CODES.has(c)) {
         deleteGithubAccountCache(cacheScope());
@@ -224,9 +229,9 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
     }
   }
 
-  async function readInstallations(seq?: number): Promise<GithubInstallations | null> {
+  async function readInstallations(seq?: number, startKey = activeScopeKey): Promise<GithubInstallations | null> {
     const result = await fetchInstallations();
-    if (disposed || (seq !== undefined && seq !== refreshSeq)) return null;
+    if (scopeStale(startKey) || (seq !== undefined && seq !== refreshSeq)) return null;
     if (result.ok) {
       applyInstallations(result.value);
       return result.value;
@@ -237,12 +242,13 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
 
   async function refresh() {
     const seq = ++refreshSeq;
+    const startKey = activeScopeKey;
     refreshing = true;
     setFailure(null);
     try {
       if (status()?.connected) {
-        const [next, installsResult] = await Promise.all([read(seq), fetchInstallations()]);
-        if (disposed || seq !== refreshSeq || !next) return;
+        const [next, installsResult] = await Promise.all([read(seq, startKey), fetchInstallations()]);
+        if (scopeStale(startKey) || seq !== refreshSeq || !next) return;
         const scopeForWrite = cacheScope(next);
         if (next.connected) {
           if (installsResult.ok) {
@@ -258,12 +264,12 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
         }
         return;
       }
-      const next = await read(seq);
-      if (disposed || seq !== refreshSeq || !next) return;
+      const next = await read(seq, startKey);
+      if (scopeStale(startKey) || seq !== refreshSeq || !next) return;
       const scopeForWrite = cacheScope(next);
       if (next.connected) {
-        const listed = await readInstallations(seq);
-        if (disposed || seq !== refreshSeq) return;
+        const listed = await readInstallations(seq, startKey);
+        if (scopeStale(startKey) || seq !== refreshSeq) return;
         writeGithubAccountCache(scopeForWrite, { status: next, installs: listed ?? installs() });
       } else {
         setInstalls(null);
@@ -294,11 +300,12 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
   }
 
   async function connect() {
+    const startKey = activeScopeKey;
     setBusy("authorize");
     clearFailure();
     try {
       const { url, opened } = githubAuthorizeOf(await githubAccountAuthorize({ scope: props.scope }));
-      if (disposed) return;
+      if (scopeStale(startKey)) return;
       setWaiting(url);
       // Si el motor no la abrió (la web, un motor sin pantalla), se abre aquí; si algo la bloquea, queda el enlace.
       if (!opened) void openUrl(url);
@@ -306,21 +313,24 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
       const reauthorizing = account()?.status === "reauthorize";
       stopPolling();
       poll = setInterval(async () => {
+        if (scopeStale(startKey)) return stopPolling();
         if (Date.now() > until) return finishWaiting();
-        const next = await read();
+        const next = await read(undefined, startKey);
+        if (scopeStale(startKey)) return stopPolling();
         if (next?.connected && !(reauthorizing && next.status === "reauthorize")) {
           finishWaiting();
-          const listed = await readInstallations();
-          if (!disposed) writeGithubAccountCache(cacheScope(next), { status: next, installs: listed ?? installs() });
+          const listed = await readInstallations(undefined, startKey);
+          if (scopeStale(startKey)) return;
+          writeGithubAccountCache(cacheScope(next), { status: next, installs: listed ?? installs() });
           // Sin ninguna instalación no hay nada que ver: se abre la página de instalar, una vez.
           const install = listed?.install_url ?? installUrl();
           if (listed && listed.installations.length === 0 && install) void openUrl(install);
         }
       }, POLL_MS);
     } catch (e) {
-      fail(e);
+      if (!scopeStale(startKey)) fail(e);
     } finally {
-      setBusy(null);
+      if (!scopeStale(startKey)) setBusy(null);
     }
   }
 
@@ -330,18 +340,20 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
   }
 
   async function disconnect() {
+    const startKey = activeScopeKey;
     const orgLabel = organizationName();
     const confirmText = orgLabel
       ? t("providers.github.account.disconnect_org_confirm", { org: orgLabel })
       : t("providers.github.account.disconnect_confirm");
     if (!(await confirm(confirmText, { kind: "warning" }))) return;
+    if (scopeStale(startKey)) return;
     ++refreshSeq;
     refreshing = false;
     setBusy("disconnect");
     clearFailure();
     try {
       await githubAccountDisconnect({ scope: props.scope });
-      if (disposed) return;
+      if (scopeStale(startKey)) return;
       deleteGithubAccountCache(cacheScope());
       setInstalls(null);
       const currentOrg = organizationId();
@@ -357,9 +369,9 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
         scope: "organization",
       });
     } catch (e) {
-      fail(e);
+      if (!scopeStale(startKey)) fail(e);
     } finally {
-      setBusy(null);
+      if (!scopeStale(startKey)) setBusy(null);
     }
   }
 

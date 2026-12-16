@@ -16,7 +16,6 @@ import { useAccount } from "../../lib/account";
 import { cooldown } from "../../lib/focusGate";
 import { foreground, onReturn } from "../../lib/foreground";
 import {
-  deleteMobileGithubCache,
   deleteMobileGithubCacheForOrg,
   readMobileGithubCache,
   writeMobileGithubCache,
@@ -29,10 +28,11 @@ import { useTheme } from "../../ui/theme";
 
 export default function GithubScreen() {
   const { workspace } = useLocalSearchParams<{ workspace: string }>();
-  const { getToken, plane, organizations } = useAccount();
+  const { getToken, plane, organizations, session } = useAccount();
   const { registry } = useMachines();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const personId = session?.user.id ?? null;
   const workspaceRow = useMemo(() => registry?.find((w) => w.id === workspace) ?? null, [registry, workspace]);
   const activeOrgId = organizations?.state.kind === "ready" ? organizations.state.active : null;
   const orgId = workspaceRow?.organization_id ?? activeOrgId ?? null;
@@ -44,7 +44,7 @@ export default function GithubScreen() {
     () => (plane.githubSource ? plane.githubSource(orgId) : { endpoint: COMPUTERS, getToken }),
     [plane, orgId, getToken],
   );
-  const initial = workspace && orgId ? readMobileGithubCache(orgId, workspace) : null;
+  const initial = personId && workspace && orgId ? readMobileGithubCache(personId, orgId, workspace) : null;
   const [status, setStatus] = useState<GithubStatus | null>(() => initial?.status ?? null);
   const [installs, setInstalls] = useState<GithubInstallations | null>(() => initial?.installs ?? null);
   const [error, setError] = useState<string | null>(null);
@@ -84,18 +84,18 @@ export default function GithubScreen() {
       const resolvedOrg = orgId ?? next.organization_id ?? null;
       if (orgId && next.organization_id && next.organization_id !== orgId) return;
       setStatus(next); setInstalls(listed); setError(null);
-      if (resolvedOrg) writeMobileGithubCache(resolvedOrg, workspace, { status: next, installs: listed });
+      if (personId && resolvedOrg) writeMobileGithubCache(personId, resolvedOrg, workspace, { status: next, installs: listed });
       if (next.connected && next.status !== "reauthorize") setWaiting(false);
     } catch (e) {
       if (turn === request.current) {
         const unauthorized = e instanceof Error && e.message === "unauthorized";
-        if (unauthorized && orgId) deleteMobileGithubCache(orgId, workspace);
+        if (unauthorized && personId && orgId) deleteMobileGithubCacheForOrg(personId, orgId);
         setError(describeError(e));
       }
     }
-  }, [source, value, workspace, orgId, describeError]);
+  }, [source, value, workspace, personId, orgId, describeError]);
   useEffect(() => {
-    const cached = workspace && orgId ? readMobileGithubCache(orgId, workspace) : null;
+    const cached = personId && workspace && orgId ? readMobileGithubCache(personId, orgId, workspace) : null;
     setStatus(cached?.status ?? null);
     setInstalls(cached?.installs ?? null);
     setError(null);
@@ -105,7 +105,7 @@ export default function GithubScreen() {
     const gate = cooldown(1_500);
     const off = onReturn(() => { if (gate.hit()) void load(); });
     return () => { ++request.current; off(); };
-  }, [load, workspace, orgId]);
+  }, [load, personId, workspace, orgId]);
   useEffect(() => {
     if (!waiting) return;
     const timer = setInterval(() => { if (foreground()) void load(); }, 3000);
@@ -115,7 +115,12 @@ export default function GithubScreen() {
   const run = async (action: () => Promise<void>) => {
     ++request.current;
     setBusy(true); setError(null);
-    try { await action(); } catch (e) { setError(describeError(e)); }
+    try { await action(); } catch (e) {
+      if (e instanceof Error && e.message === "unauthorized" && personId && orgId) {
+        deleteMobileGithubCacheForOrg(personId, orgId);
+      }
+      setError(describeError(e));
+    }
     finally { setBusy(false); }
   };
   const open = async (url: string) => { await Linking.openURL(url); };
@@ -130,7 +135,7 @@ export default function GithubScreen() {
       value(await disconnectGithub(source));
       connectedRef.current = false;
       const targetOrg = orgId ?? status?.organization_id ?? null;
-      if (targetOrg) deleteMobileGithubCacheForOrg(targetOrg);
+      if (personId && targetOrg) deleteMobileGithubCacheForOrg(personId, targetOrg);
       setWaiting(false);
       await load();
     });

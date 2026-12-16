@@ -87,7 +87,7 @@ const bitbucket = (extra = {}) => ({
 const STATUS = {
   connected: true,
   status: "active",
-  login: "nosoypoot",
+  login: "octo-dev",
   avatar: null,
   avatar_data: null,
   version: 2,
@@ -175,7 +175,7 @@ test("cached snapshot hydrates account and orgs immediately without skeleton and
   await sleep(300);
 
   assert.equal(card(w)?.dataset.githubAccount, "account");
-  assert.ok(card(w).querySelector('[data-github-login="nosoypoot"]')?.textContent.includes("@nosoypoot"));
+  assert.ok(card(w).querySelector('[data-github-login="octo-dev"]')?.textContent.includes("@octo-dev"));
   assert.ok(card(w).textContent.includes("Org Alpha"), "shows active organization name");
   assert.ok(row(w, "danil-labs")?.textContent.includes("Todos los repositorios"), "cached orgs render immediately");
   assert.equal(card(w).querySelector('[aria-busy="true"]'), null, "no skeleton while revalidating warm cache");
@@ -321,7 +321,7 @@ test("legacy local GitHub connection still renders modern GithubAccountView Conn
 test("in Desktop (danilAccount: true), reads github_account_status directly without calling danil_workspace_account", async () => {
   for (const [label, status, verify] of [
     ["disconnected", DISCONNECTED, (w) => assert.ok(buttonIn(card(w), "Conectar GitHub"), "renders Conectar GitHub")],
-    ["connected", STATUS, (w) => assert.ok(card(w)?.querySelector('[data-github-login="nosoypoot"]'), "renders connected account")],
+    ["connected", STATUS, (w) => assert.ok(card(w)?.querySelector('[data-github-login="octo-dev"]'), "renders connected account")],
   ]) {
     const e = engine();
     e.table.danil_workspace_account = (args) => {
@@ -413,7 +413,7 @@ test("when github_account_status fails transiently, renders unavailable/retry in
   await sleep(400);
 
   assert.equal(card(w)?.querySelector('[role="alert"]'), null, "callout clears after retry succeeds");
-  assert.ok(card(w)?.querySelector('[data-github-login="nosoypoot"]')?.textContent.includes("@nosoypoot"));
+  assert.ok(card(w)?.querySelector('[data-github-login="octo-dev"]')?.textContent.includes("@octo-dev"));
   assert.ok(row(w, "danil-labs"), "connected account shows organizations");
   assert.ok(card(w)?.querySelector("[data-github-add-organization]"), "renders + Add organization button");
   assert.deepEqual(app.failures, []);
@@ -442,7 +442,7 @@ test("Bitbucket provider still renders connected and disconnected views intact a
   w.dispatchEvent(new w.CustomEvent("harness:open-settings", { detail: "fuentes" }));
   await sleep(500);
 
-  assert.ok(card(w)?.querySelector('[data-github-login="nosoypoot"]'), "GitHub renders modern account view");
+  assert.ok(card(w)?.querySelector('[data-github-login="octo-dev"]'), "GitHub renders modern account view");
   assert.ok(card(w)?.querySelector("[data-github-add-organization]"), "GitHub shows + Add organization");
   assert.ok(text(w).includes("Bitbucket"), "Bitbucket section renders");
   assert.ok(text(w).includes("Acme Bot"), "Bitbucket connected account renders");

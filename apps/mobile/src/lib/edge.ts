@@ -154,13 +154,20 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
     /** Fuente de `/v1/credentials/github*` acotada al contexto de `orgId` (o al contexto activo). */
     githubSource(orgId?: string | null): GithubSource {
       const targetOrg = orgId?.trim() || null;
-      const targetTransport =
+      const targetTransport: EdgeTransport =
         targetOrg && targetOrg !== options.organization?.()
-          ? scopedTransport(
-              transport,
-              () => contextByOrg.get(targetOrg) ?? options.context?.() ?? null,
-              () => targetOrg,
-            )
+          ? {
+              call: async (path, init) => {
+                const ctx = contextByOrg.get(targetOrg);
+                if (!ctx) throw new EdgeError(403, null, "organization_context_unavailable");
+                return scopedTransport(transport, () => ctx, () => targetOrg).call(path, init);
+              },
+              mutation: async (path, init) => {
+                const ctx = contextByOrg.get(targetOrg);
+                if (!ctx) throw new EdgeError(403, null, "organization_context_unavailable");
+                return scopedTransport(transport, () => ctx, () => targetOrg).mutation(path, init);
+              },
+            }
           : scoped;
       return webCredentialSource(deployment.origin, targetTransport);
     },

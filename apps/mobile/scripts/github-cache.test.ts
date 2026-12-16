@@ -11,6 +11,7 @@ import {
 import { edgeControlPlane } from "../src/lib/edge.ts";
 import { catalogPage } from "../src/lib/edge-workspaces.ts";
 import {
+  disconnectGithub,
   GITHUB_TOKEN_QUOTA_REACHED,
   githubAuthorize,
   githubStatus,
@@ -60,36 +61,45 @@ const INSTALLS: GithubInstallations = {
   install_url: "https://github.com/apps/danil-app/installations/new",
 };
 
-test("mobile githubCache indexes strictly by (orgId, workspace) and isolates Org A / Org B / Org C", () => {
+test("mobile githubCache indexes strictly by (personId, orgId, workspace) and isolates persons and orgs", () => {
   clearMobileGithubCache();
-  assert.equal(mobileGithubCacheKey("", "ws_1"), null);
-  assert.equal(mobileGithubCacheKey("org_a", ""), null);
-  assert.equal(writeMobileGithubCache("", "ws_1", { status: STATUS_A, installs: INSTALLS }), null);
+  assert.equal(mobileGithubCacheKey("", "org_a", "ws_1"), null);
+  assert.equal(mobileGithubCacheKey("user_a", "", "ws_1"), null);
+  assert.equal(mobileGithubCacheKey("user_a", "org_a", ""), null);
+  assert.equal(writeMobileGithubCache("", "org_a", "ws_1", { status: STATUS_A, installs: INSTALLS }), null);
+  assert.equal(writeMobileGithubCache("user_a", "", "ws_1", { status: STATUS_A, installs: INSTALLS }), null);
 
-  writeMobileGithubCache("org_a", "ws_1", { status: STATUS_A, installs: INSTALLS, updatedAt: 100 });
-  writeMobileGithubCache("org_a", "ws_2", { status: STATUS_A, installs: INSTALLS, updatedAt: 101 });
-  writeMobileGithubCache("org_b", "ws_1", { status: STATUS_B, installs: null, updatedAt: 200 });
-  writeMobileGithubCache("org_c", "ws_3", { status: STATUS_C, installs: INSTALLS, updatedAt: 300 });
+  writeMobileGithubCache("user_a", "org_a", "ws_1", { status: STATUS_A, installs: INSTALLS, updatedAt: 100 });
+  writeMobileGithubCache("user_a", "org_a", "ws_2", { status: STATUS_A, installs: INSTALLS, updatedAt: 101 });
+  writeMobileGithubCache("user_a", "org_b", "ws_1", { status: STATUS_B, installs: null, updatedAt: 200 });
+  writeMobileGithubCache("user_a", "org_c", "ws_3", { status: STATUS_C, installs: INSTALLS, updatedAt: 300 });
+  writeMobileGithubCache("user_b", "org_a", "ws_1", {
+    status: { ...STATUS_A, login: "other-person-dev" },
+    installs: INSTALLS,
+    updatedAt: 400,
+  });
 
-  assert.equal(readMobileGithubCache("org_a", "ws_1")?.status.login, "corp-dev");
-  assert.equal(readMobileGithubCache("org_a", "ws_1")?.status.github_user_connections?.warning, true);
-  assert.equal(readMobileGithubCache("org_b", "ws_1")?.status.connected, false);
-  assert.equal(readMobileGithubCache("org_c", "ws_3")?.status.login, "personal-dev");
+  assert.equal(readMobileGithubCache("user_a", "org_a", "ws_1")?.status.login, "corp-dev");
+  assert.equal(readMobileGithubCache("user_a", "org_a", "ws_1")?.status.github_user_connections?.warning, true);
+  assert.equal(readMobileGithubCache("user_a", "org_b", "ws_1")?.status.connected, false);
+  assert.equal(readMobileGithubCache("user_a", "org_c", "ws_3")?.status.login, "personal-dev");
+  assert.equal(readMobileGithubCache("user_b", "org_a", "ws_1")?.status.login, "other-person-dev");
 
   // Cross-org mismatch is rejected on write.
-  assert.equal(writeMobileGithubCache("org_b", "ws_1", { status: STATUS_A, installs: INSTALLS }), null);
-  assert.equal(readMobileGithubCache("org_b", "ws_1")?.status.connected, false);
+  assert.equal(writeMobileGithubCache("user_a", "org_b", "ws_1", { status: STATUS_A, installs: INSTALLS }), null);
+  assert.equal(readMobileGithubCache("user_a", "org_b", "ws_1")?.status.connected, false);
 
-  // Disconnecting Org A clears all workspaces of Org A without touching Org B or Org C.
-  deleteMobileGithubCacheForOrg("org_a");
-  assert.equal(readMobileGithubCache("org_a", "ws_1"), null);
-  assert.equal(readMobileGithubCache("org_a", "ws_2"), null);
-  assert.equal(readMobileGithubCache("org_b", "ws_1")?.status.connected, false);
-  assert.equal(readMobileGithubCache("org_c", "ws_3")?.status.login, "personal-dev");
+  // Disconnecting or 401 on (user_a, org_a) clears all workspaces of (user_a, org_a) without touching user_b or org_b/org_c.
+  deleteMobileGithubCacheForOrg("user_a", "org_a");
+  assert.equal(readMobileGithubCache("user_a", "org_a", "ws_1"), null);
+  assert.equal(readMobileGithubCache("user_a", "org_a", "ws_2"), null);
+  assert.equal(readMobileGithubCache("user_a", "org_b", "ws_1")?.status.connected, false);
+  assert.equal(readMobileGithubCache("user_a", "org_c", "ws_3")?.status.login, "personal-dev");
+  assert.equal(readMobileGithubCache("user_b", "org_a", "ws_1")?.status.login, "other-person-dev");
 
-  deleteMobileGithubCache("org_b", "ws_1");
-  assert.equal(readMobileGithubCache("org_b", "ws_1"), null);
-  assert.equal(readMobileGithubCache("org_c", "ws_3")?.status.login, "personal-dev");
+  deleteMobileGithubCache("user_a", "org_b", "ws_1");
+  assert.equal(readMobileGithubCache("user_a", "org_b", "ws_1"), null);
+  assert.equal(readMobileGithubCache("user_a", "org_c", "ws_3")?.status.login, "personal-dev");
   clearMobileGithubCache();
 });
 
@@ -197,4 +207,28 @@ test("catalogPage preserves workspace organization_id and edgeControlPlane.githu
       ["POST", "ctx_b"],
     ],
   );
+});
+
+test("B-1: githubSource fails closed with 0 fetch calls when targetOrg has no context in contextByOrg", async () => {
+  let fetchCount = 0;
+  const plane = edgeControlPlane(
+    { origin: "https://edge.example", timeoutMs: 5_000 },
+    {
+      context: () => "ctx_a",
+      organization: () => "org_a",
+      fetch: async () => {
+        fetchCount += 1;
+        return new Response(JSON.stringify(STATUS_A), { status: 200 });
+      },
+    },
+  );
+
+  const missingSource = plane.githubSource("org_unlisted");
+  const statusRes = await githubStatus(missingSource);
+  assert.deepEqual(statusRes, { kind: "failed", status: 403, code: "organization_context_unavailable" });
+
+  const disconnectRes = await disconnectGithub(missingSource);
+  assert.deepEqual(disconnectRes, { kind: "failed", status: 403, code: "organization_context_unavailable" });
+
+  assert.equal(fetchCount, 0, "must never issue any fetch or fall back to active org context");
 });

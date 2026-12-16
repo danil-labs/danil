@@ -13,16 +13,25 @@ export type MobileGithubCacheEntry = {
 
 const memory = new Map<string, MobileGithubCacheEntry>();
 
-/** Clave estricta `(orgId, workspace)`; `null` si falta alguno para evitar caché global. */
-export function mobileGithubCacheKey(orgId: string | null | undefined, workspace: string | null | undefined): string | null {
+/** Clave estricta `(personId, orgId, workspace)`; `null` si falta alguno para evitar caché global o entre personas. */
+export function mobileGithubCacheKey(
+  personId: string | null | undefined,
+  orgId: string | null | undefined,
+  workspace: string | null | undefined,
+): string | null {
+  const person = personId?.trim();
   const org = orgId?.trim();
   const ws = workspace?.trim();
-  if (!org || !ws) return null;
-  return `${encodeURIComponent(org)}::${encodeURIComponent(ws)}`;
+  if (!person || !org || !ws) return null;
+  return `${encodeURIComponent(person)}::${encodeURIComponent(org)}::${encodeURIComponent(ws)}`;
 }
 
-export function readMobileGithubCache(orgId: string | null | undefined, workspace: string | null | undefined): MobileGithubCacheEntry | null {
-  const key = mobileGithubCacheKey(orgId, workspace);
+export function readMobileGithubCache(
+  personId: string | null | undefined,
+  orgId: string | null | undefined,
+  workspace: string | null | undefined,
+): MobileGithubCacheEntry | null {
+  const key = mobileGithubCacheKey(personId, orgId, workspace);
   if (!key || !orgId) return null;
   const hit = memory.get(key) ?? null;
   if (hit?.status.organization_id && hit.status.organization_id !== orgId.trim()) {
@@ -33,11 +42,12 @@ export function readMobileGithubCache(orgId: string | null | undefined, workspac
 }
 
 export function writeMobileGithubCache(
+  personId: string | null | undefined,
   orgId: string | null | undefined,
   workspace: string | null | undefined,
   next: { status: GithubStatus; installs: GithubInstallations | null; updatedAt?: number },
 ): MobileGithubCacheEntry | null {
-  const key = mobileGithubCacheKey(orgId, workspace);
+  const key = mobileGithubCacheKey(personId, orgId, workspace);
   if (!key || !orgId) return null;
   try {
     const status = githubStatusOf(next.status);
@@ -54,16 +64,24 @@ export function writeMobileGithubCache(
   }
 }
 
-export function deleteMobileGithubCache(orgId: string | null | undefined, workspace: string | null | undefined): void {
-  const key = mobileGithubCacheKey(orgId, workspace);
+export function deleteMobileGithubCache(
+  personId: string | null | undefined,
+  orgId: string | null | undefined,
+  workspace: string | null | undefined,
+): void {
+  const key = mobileGithubCacheKey(personId, orgId, workspace);
   if (key) memory.delete(key);
 }
 
-/** Invalida únicamente las entradas cacheadas de `orgId`, sin tocar otras organizaciones. */
-export function deleteMobileGithubCacheForOrg(orgId: string | null | undefined): void {
+/** Invalida únicamente las entradas cacheadas de `(personId, orgId)`, sin tocar otras personas ni organizaciones. */
+export function deleteMobileGithubCacheForOrg(
+  personId: string | null | undefined,
+  orgId: string | null | undefined,
+): void {
+  const person = personId?.trim();
   const org = orgId?.trim();
-  if (!org) return;
-  const prefix = `${encodeURIComponent(org)}::`;
+  if (!person || !org) return;
+  const prefix = `${encodeURIComponent(person)}::${encodeURIComponent(org)}::`;
   for (const key of [...memory.keys()]) {
     if (key.startsWith(prefix)) memory.delete(key);
   }
