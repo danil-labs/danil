@@ -1,6 +1,6 @@
 /**
  * Por qué contexto viaja un agregado: el de la organización cuyo catálogo lista el workspace, no el de la
- * organización que se está viendo (riel de Desk, 2026-12-09: TechWeek y Maayataan se agregaron desde el
+ * organización que se está viendo (riel de Desk, 2026-12-09: dos workspaces se agregaron desde el
  * contexto de otra organización, el borde contestó 422 y el agregado se perdió). Si ningún catálogo con sesión
  * lo lista (un Free recién creado que aún no llega), `null`: quien llama usa el contexto que pidió.
  */
