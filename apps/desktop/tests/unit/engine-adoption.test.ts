@@ -15,7 +15,7 @@ globalThis.localStorage ??= (() => {
 const FEATURES = ["account_workspace_v1", "account_adoption_v1", "account_adoption_proof_v1"];
 const _ENGINE = [...FEATURES, ENGINE_ADOPTION_FEATURE, "person_session_v1"];
 const _PERSONAL = { context_id: "ctx-personal", org: "org_personal", org_name: "Cuenta de Ana", plan: "free" };
-const LOCALS = [{ id: "q1", name: "Personal" }, { id: "q2", name: "Maayataan" }, { id: "q3", name: "Donde Banco" }];
+const LOCALS = [{ id: "q1", name: "Personal" }, { id: "q2", name: "Proyecto Sur" }, { id: "q3", name: "Acme Corp" }];
 /** La forma de `engine_adoption_status` en danil-engine 1e96f512 (`danil/adoption.rs`). */
 const status = (state: string, extra: Record<string, unknown> = {}) => ({ state, org: "org_personal", adopted: [], already: [], failed: [], attempted: 0, updated_at: 1, ...extra });
 
@@ -25,7 +25,7 @@ test("the engine's state becomes the linking rows and the existing notice", () =
   assert.equal(engineAdoptionReport(running), null, "no notice while it runs");
   const partial = engineAdoptionOf(status("partial", { adopted: [LOCALS[0]], already: [LOCALS[1]], failed: [{ ...LOCALS[2], reason: "network" }], attempted: 3, cause: null }))!;
   assert.deepEqual(engineAdoptionProgress(partial, LOCALS), { org: "org_personal", finished: true, rows: [
-    { id: "q1", name: "Personal", step: "done" }, { id: "q2", name: "Maayataan", step: "done" }, { id: "q3", name: "Donde Banco", step: "later" },
+    { id: "q1", name: "Personal", step: "done" }, { id: "q2", name: "Proyecto Sur", step: "done" }, { id: "q3", name: "Acme Corp", step: "later" },
   ] });
   const report = engineAdoptionReport(partial, "ctx-personal", "Cuenta de Ana")!;
   assert.deepEqual(report.adopted, [LOCALS[0]], "what the platform already had is not counted as brought");
