@@ -135,10 +135,10 @@ test("returns a static context-only card when signed-in account has 0 workspaces
       {
         context_id: "ctx-carvel",
         org: "org_carvel",
-        org_name: "Carvelmaq",
+        org_name: "Acme",
         plan: null,
         status: "blocked",
-        email: "carvelmaq@gmail.com",
+        email: "usuario@acme.example",
         family: "f1",
         added: new Set(),
         available: [],
@@ -147,21 +147,21 @@ test("returns a static context-only card when signed-in account has 0 workspaces
   });
   assert.deepEqual(inactiveOrg.options, []);
   assert.equal(inactiveOrg.active?.isContextOnly, true);
-  assert.equal(inactiveOrg.active?.name, "Carvelmaq");
+  assert.equal(inactiveOrg.active?.name, "Acme");
   assert.equal(inactiveOrg.active?.isOrg, true);
   assert.equal(
     workspaceMetadataLabel(inactiveOrg.active!, META_LABELS),
-    "Carvelmaq · Sin plan activo",
+    "Acme · Sin plan activo",
   );
 
-  // 3. Sesión iniciada en Web con groups vacío y 0 organizaciones (caso carvelmaq@gmail.com).
+  // 3. Sesión iniciada en Web con groups vacío y 0 organizaciones (caso usuario@acme.example).
   const emailOnly = resolveSettingsWorkspaces({
     activeId: null,
     activeContext: null,
     engineWorkspaces: [],
     groups: [],
     fallbackAccount: {
-      email: "carvelmaq@gmail.com",
+      email: "usuario@acme.example",
       name: null,
       org: null,
       orgName: null,
@@ -170,7 +170,7 @@ test("returns a static context-only card when signed-in account has 0 workspaces
   });
   assert.deepEqual(emailOnly.options, []);
   assert.equal(emailOnly.active?.isContextOnly, true);
-  assert.equal(emailOnly.active?.name, "carvelmaq@gmail.com");
+  assert.equal(emailOnly.active?.name, "usuario@acme.example");
   assert.equal(emailOnly.active?.isOrg, false);
   assert.equal(workspaceMetadataLabel(emailOnly.active!, META_LABELS), "Sin plan activo");
 
@@ -182,18 +182,18 @@ test("returns a static context-only card when signed-in account has 0 workspaces
     groups: [],
     fallbackAccount: {
       org: "org_carvel",
-      orgName: "Carvelmaq",
+      orgName: "Acme",
       plan: "canceled",
-      email: "carvelmaq@gmail.com",
+      email: "usuario@acme.example",
       personal: false,
     },
   });
   assert.deepEqual(canceledOrgFallback.options, []);
   assert.equal(canceledOrgFallback.active?.isContextOnly, true);
-  assert.equal(canceledOrgFallback.active?.name, "Carvelmaq");
+  assert.equal(canceledOrgFallback.active?.name, "Acme");
   assert.equal(
     workspaceMetadataLabel(canceledOrgFallback.active!, META_LABELS),
-    "Carvelmaq · Sin plan activo",
+    "Acme · Sin plan activo",
   );
 });
 
@@ -322,7 +322,7 @@ test("a new Team workspace its catalog does not list yet stays in its context, n
     {
       context_id: "ctx_team",
       org: "org_team",
-      org_name: "Los de siempre",
+      org_name: "Equipo Acme",
       plan: "team",
       email: "a@x.test",
       family: "f1",
@@ -338,7 +338,7 @@ test("a new Team workspace its catalog does not list yet stays in its context, n
   });
   assert.equal(active?.context, "ctx_team");
   assert.equal(active?.id, "331wxixe");
-  assert.equal(active?.orgName, "Los de siempre");
+  assert.equal(active?.orgName, "Equipo Acme");
   assert.equal(active?.plan, "team");
   assert.equal(active?.isOrg, true);
   assert.equal(options.filter((o) => o.active).length, 1);

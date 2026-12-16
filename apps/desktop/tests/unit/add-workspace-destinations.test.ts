@@ -44,7 +44,7 @@ test("el catálogo toma plan, rol y estado (del catálogo o de los grupos ya le�
       return Response.json({ version: 1, items: [{ session_id: "s1", sub: "user_a", email: "a@example.test", contexts: [
         { context_id: "ctx_free", org: "org_free", org_name: "Cuenta de Ana", workspaces: [], catalog_state: "empty" },
         { context_id: "ctx_team", org: "org_team", org_name: "Equipo", workspaces: created ? [{ account_id: "77", name: "Mi — workspace ✨", engine_workspace_id: "ws_77" }] : [], catalog_state: created ? "listed" : "empty" },
-        { context_id: "ctx_old", org: "org_old", org_name: "Los de siempre", workspaces: [], catalog_state: "empty", plan: "team", role: "owner", status: "blocked" },
+        { context_id: "ctx_old", org: "org_old", org_name: "Equipo Acme", workspaces: [], catalog_state: "empty", plan: "team", role: "owner", status: "blocked" },
       ] }] });
     },
     async mutation(path, init) {

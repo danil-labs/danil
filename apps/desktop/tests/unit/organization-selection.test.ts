@@ -219,10 +219,10 @@ test("`rename` cambia el nombre en la lista sin tocar la activa ni pedir red", a
   );
   await sel.load();
   sel.subscribe(() => emitted++);
-  sel.rename(OTRA.id, "Los de siempre");
+  sel.rename(OTRA.id, "Equipo Acme");
   const s = sel.state();
   assert.equal(s.kind === "ready" && s.active, OTRA.id);
-  assert.equal(s.kind === "ready" && s.items.find((o) => o.id === OTRA.id)?.name, "Los de siempre");
+  assert.equal(s.kind === "ready" && s.items.find((o) => o.id === OTRA.id)?.name, "Equipo Acme");
   assert.equal(s.kind === "ready" && s.items.find((o) => o.id === DANIL.id)?.name, DANIL.name);
   assert.equal(emitted, 1);
   sel.rename("org_desconocida", "X");

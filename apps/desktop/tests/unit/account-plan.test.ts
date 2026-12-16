@@ -295,7 +295,7 @@ test("resolveAccountPlanState returns activate with view_plans for Free and sign
     },
   );
 
-  // Caso carvelmaq@gmail.com: sesión iniciada en Web con groups vacío y sin organizaciones activas.
+  // Caso cuenta sin organizaciones: sesión iniciada en Web con groups vacío y sin organizaciones activas.
   assert.deepEqual(
     resolveAccountPlanState({
       signedIn: true,

@@ -39,6 +39,8 @@ which is not here.
 | `packages/protocol` | Shim for `apps/mobile` only: re-exports the closed list of commands and their answers, which now live in `packages/engine-client/src` (3.6c). | — |
 
 Read the guide of the area before editing it.
+- **Datos de clientes prohibidos:** Nunca uses nombres, dominios, correos, teléfonos ni `org_id` de clientes reales en código, ejemplos, placeholders, tests ni docs (validado en CI por `scripts/check-no-client-data.mjs`).
+
 
 ## Front nuevo (rebuild)
 
