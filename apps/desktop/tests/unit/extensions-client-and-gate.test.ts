@@ -692,15 +692,19 @@ test("plugin rail model enforces max 5 pinned entries, overflow to More, pinning
   assert.equal(resolvePluginRail(seven, moved).pinned[0]?.id, "a");
   assert.equal(resolvePluginRail(seven, moved).pinned[1]?.id, "e");
 
-  // isSafeHttpsUrl matches httpsStandardUrl contract (no http, credentials, non-standard port, literal IP or localhost)
+  // isSafeHttpsUrl matches httpsStandardUrl contract (no http, credentials, @, control/whitespace, non-standard port, literal IP or localhost)
   assert.equal(isSafeHttpsUrl("https://messaging.danil.ai/?module=inbox"), true);
   for (const bad of [
     "http://evil.example/",
     "https://user:pass@messaging.danil.ai/",
+    "https://@messaging.danil.ai/",
+    " https://messaging.danil.ai/",
+    "https://messaging.danil.ai/\n",
     "https://messaging.danil.ai:8443/",
     "https://127.0.0.1/",
     "https://[::1]/",
     "https://localhost/app",
+    `https://${"a".repeat(60)}.${"b".repeat(60)}.${"c".repeat(60)}.${"d".repeat(60)}.${"e".repeat(20)}.com/`,
   ]) {
     assert.equal(isSafeHttpsUrl(bad), false, `must reject ${bad}`);
   }
@@ -747,6 +751,24 @@ test("plugin rail model enforces max 5 pinned entries, overflow to More, pinning
               icon: "plug",
               screen: "s",
               entry: "https://ok.example/",
+              auth_mode: "bridge",
+            },
+          ],
+        },
+      },
+      {
+        extension: "mx.cliente.erp",
+        slug: "erp",
+        publisher_tier: "organization",
+        status: "active",
+        ui: {
+          rail: [
+            {
+              id: "erp",
+              label: { es: "ERP" },
+              icon: "plug",
+              screen: "s",
+              entry: "https://erp.example/",
               auth_mode: "bridge",
             },
           ],

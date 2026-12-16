@@ -70,11 +70,21 @@ export function originOf(url: string): string | null {
   }
 }
 
+/** Indica si la URL solicita el módulo de inventario (insensible a mayúsculas y parámetros repetidos). */
+export function requestsInventoryModule(raw: string): boolean {
+  try {
+    const parsed = new URL(raw.trim());
+    return parsed.searchParams.getAll("module").some((m) => m.trim().toLowerCase() === "inventory");
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Valida la URL `entry` recibida en `/m/chats?entry=...`:
  * - Solo HTTPS estándar sin credenciales, puerto no estándar ni IP literal (`isSafeHttpsUrl`).
  * - Acepta entradas declaradas en los manifiestos activos o en `MESSAGING_ORIGINS`.
- * - Bloquea `?module=inventory` cuando `ai.danil.inventory` no está instalado.
+ * - Bloquea `?module=inventory` (en cualquier capitalización o parámetro repetido) si `ai.danil.inventory` no está instalado.
  */
 export function resolveAllowedMobileFrameUrl(input: {
   requestedEntry: string;
@@ -82,13 +92,30 @@ export function resolveAllowedMobileFrameUrl(input: {
   manifestEntries: readonly string[];
   inventoryInstalled: boolean;
 }): string {
-  const raw = input.requestedEntry.trim();
+  const raw = input.requestedEntry;
   if (!raw || !isSafeHttpsUrl(raw)) return input.fallbackUrl;
-  const target = parsePluginEntryTarget(raw);
-  if (target.module === "inventory" && !input.inventoryInstalled) return input.fallbackUrl;
+  if (requestsInventoryModule(raw) && !input.inventoryInstalled) return input.fallbackUrl;
   if (input.manifestEntries.includes(raw)) return raw;
+  const target = parsePluginEntryTarget(raw);
   if (target.origin && MESSAGING_ORIGINS.has(target.origin)) return raw;
   return input.fallbackUrl;
+}
+
+/**
+ * Envía un mensaje solo si la operación no se abortó y el `<iframe>` vigente sigue siendo
+ * exactamente la misma ventana y el mismo origen que iniciaron la petición/suscripción.
+ */
+export function postIfFrameMatches(
+  target: { window: { postMessage: (payload: unknown, origin: string) => void } | null; origin: string | null },
+  current: { window: unknown; origin: string | null },
+  signal: { aborted: boolean },
+  payload: unknown,
+): boolean {
+  if (signal.aborted) return false;
+  if (!target.window || !target.origin || target.origin === "null") return false;
+  if (current.window !== target.window || current.origin !== target.origin) return false;
+  target.window.postMessage(payload, target.origin);
+  return true;
 }
 
 export type HostContext = {
@@ -228,7 +255,7 @@ export function readFrameMessage(
   event: { origin: string; source: unknown; data: unknown },
   frame: { origin: string | null; window: unknown },
 ): FrameMessage {
-  if (!frame.origin || !frame.window || event.origin !== frame.origin || event.source !== frame.window) {
+  if (!frame.origin || frame.origin === "null" || !frame.window || event.origin !== frame.origin || event.source !== frame.window) {
     return { kind: "ignored" };
   }
   const msg = event.data;

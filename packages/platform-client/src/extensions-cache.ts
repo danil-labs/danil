@@ -217,9 +217,15 @@ export function isFirstPartyExtensionId(extensionId: string): boolean {
 const RAIL_ID_RE = /^[a-z][a-z0-9_-]{0,63}$/;
 const RAIL_ICON_RE = /^[a-z][a-z0-9-]{0,63}$/;
 const STANDARD_HTTPS_HOSTNAME_RE = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$/;
+const HTTPS_STANDARD_URL_RE = /^https:\/\/(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{0,61}[a-z0-9](?:\/[^\s]*)?$/i;
+const URL_FORBIDDEN_CHARS_RE = /[\s\x00-\x1f\x7f]/;
+const URL_AUTHORITY_AT_RE = /^https:\/\/[^/?#]*@/i;
 
 export function isSafeHttpsUrl(raw: unknown): raw is string {
   if (typeof raw !== "string" || raw.length < 11 || raw.length > 2048) return false;
+  if (URL_FORBIDDEN_CHARS_RE.test(raw) || URL_AUTHORITY_AT_RE.test(raw) || !HTTPS_STANDARD_URL_RE.test(raw)) {
+    return false;
+  }
   try {
     const parsed = new URL(raw);
     return (
@@ -227,6 +233,7 @@ export function isSafeHttpsUrl(raw: unknown): raw is string {
       !parsed.username &&
       !parsed.password &&
       parsed.port === "" &&
+      parsed.hostname.length <= 253 &&
       STANDARD_HTTPS_HOSTNAME_RE.test(parsed.hostname.toLowerCase())
     );
   } catch {
@@ -287,6 +294,7 @@ export function extractResolvedRailItems(
   const seen = new Set<string>();
   for (const ext of doc.extensions) {
     if (!ext || ext.status !== "active" || typeof ext.extension !== "string" || !ext.extension.trim()) continue;
+    if (ext.publisher_tier === "organization") continue;
     const extensionId = ext.extension.trim();
     const extensionSlug = typeof ext.slug === "string" && ext.slug.trim() ? ext.slug.trim() : extensionId;
     const rail = ext.ui?.rail;

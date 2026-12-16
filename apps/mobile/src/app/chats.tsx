@@ -29,8 +29,10 @@ import {
   messagingEdgeOrigin,
   messagingUrl,
   originOf,
+  postIfFrameMatches,
   proxyError,
   readFrameMessage,
+  requestsInventoryModule,
   resolveAllowedMobileFrameUrl,
   type HostContext,
 } from "../lib/messagingFrame";
@@ -116,7 +118,8 @@ export default function MessagingScreen() {
   const [loaded, setLoaded] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const iframeKey = `${attempt}:${frameBaseKey}`;
+  const inventoryDenied = requestsInventoryModule(requestedEntry) && !inventoryInstalled;
+  const iframeKey = `${attempt}:${frameBaseKey}${inventoryDenied ? ":noinv" : ""}`;
   const initialSrcByKeyRef = useRef<{ key: string; url: string }>({ key: iframeKey, url: effectiveFrameUrl });
   if (initialSrcByKeyRef.current.key !== iframeKey) {
     initialSrcByKeyRef.current = { key: iframeKey, url: effectiveFrameUrl };
@@ -197,9 +200,12 @@ export default function MessagingScreen() {
           postNavigation();
           return;
         case "http": {
-          const origin = effectiveOriginRef.current;
-          if (!origin || !MESSAGING_ORIGINS.has(origin)) {
-            post({
+          const targetWindow = iframeRef.current?.contentWindow ?? null;
+          const targetOrigin = effectiveOriginRef.current;
+          const pinned = { window: targetWindow, origin: targetOrigin };
+          const currentFrame = () => ({ window: iframeRef.current?.contentWindow ?? null, origin: effectiveOriginRef.current });
+          if (!targetOrigin || !MESSAGING_ORIGINS.has(targetOrigin)) {
+            postIfFrameMatches(pinned, currentFrame(), { aborted: false }, {
               jsonrpc: "2.0",
               id: msg.id,
               result: {
@@ -212,7 +218,7 @@ export default function MessagingScreen() {
             return;
           }
           if (!inventoryInstalledRef.current && isInventoryProxyPath(msg.params.path)) {
-            post({
+            postIfFrameMatches(pinned, currentFrame(), { aborted: false }, {
               jsonrpc: "2.0",
               id: msg.id,
               result: {
@@ -229,8 +235,13 @@ export default function MessagingScreen() {
             { ...msg.params, workspaceId: contextRef.current.workspaceId, signal },
             { origin: EDGE_ORIGIN },
           ).then(
-            (result) => post({ jsonrpc: "2.0", id: msg.id, result }),
-            (error: unknown) => post(proxyError(msg.id, error, signal.aborted)),
+            (result) => postIfFrameMatches(pinned, currentFrame(), signal, { jsonrpc: "2.0", id: msg.id, result }),
+            (error: unknown) => {
+              // Si cambió el iframe o el origen, nunca entregamos el error a otra ventana/origen.
+              const active = currentFrame();
+              if (!targetWindow || active.window !== targetWindow || active.origin !== targetOrigin) return;
+              targetWindow.postMessage(proxyError(msg.id, error, signal.aborted), targetOrigin);
+            },
           );
           return;
         }
@@ -252,13 +263,13 @@ export default function MessagingScreen() {
     };
   }, []);
 
-  // Organización o workspace nuevos: se cancela lo que iba con el anterior.
+  // Organización, workspace o documento/origen de iframe nuevos: se cancela todo lo que iba en vuelo.
   useEffect(() => {
     return () => {
       requestsRef.current.abort();
       requestsRef.current = new AbortController();
     };
-  }, [orgId, workspaceId]);
+  }, [orgId, workspaceId, iframeKey]);
 
   // Cualquier cambio de contexto o destino llega al `<iframe>` ya abierto, sin recargarlo.
   useEffect(() => {
@@ -272,12 +283,26 @@ export default function MessagingScreen() {
   useEffect(() => {
     if (Platform.OS !== "web" || !ready || !online) return;
     if (!effectiveFrameOrigin || !MESSAGING_ORIGINS.has(effectiveFrameOrigin)) return;
-    return subscribeMessagingEvents({
+    const pinnedWindow = iframeRef.current?.contentWindow ?? null;
+    const pinnedOrigin = effectiveFrameOrigin;
+    const sseState = { aborted: false };
+    const stop = subscribeMessagingEvents({
       workspaceId,
       origin: EDGE_ORIGIN,
-      onEvent: (event: PluginSseEvent) => post({ type: "danil/event", event: unwrapPluginSseEvent(event) }),
+      onEvent: (event: PluginSseEvent) => {
+        postIfFrameMatches(
+          { window: pinnedWindow, origin: pinnedOrigin },
+          { window: iframeRef.current?.contentWindow ?? null, origin: effectiveOriginRef.current },
+          sseState,
+          { type: "danil/event", event: unwrapPluginSseEvent(event) },
+        );
+      },
     });
-  }, [ready, online, workspaceId, orgId, effectiveFrameOrigin]);
+    return () => {
+      sseState.aborted = true;
+      stop();
+    };
+  }, [ready, online, workspaceId, orgId, effectiveFrameOrigin, iframeKey]);
 
   // Un `<iframe>` nuevo (al entrar, cambiar de pantalla base, reintentar o volver la red) empieza sin listo.
   useEffect(() => {
@@ -333,7 +358,7 @@ export default function MessagingScreen() {
             title={screenTitle}
             sandbox={FRAME_SANDBOX}
             referrerPolicy="no-referrer"
-            allow="clipboard-write; microphone"
+            allow={effectiveFrameOrigin && MESSAGING_ORIGINS.has(effectiveFrameOrigin) ? "clipboard-write; microphone" : "clipboard-write"}
             onLoad={() => setLoaded(true)}
             style={{ flex: 1, width: "100%", height: "100%", minHeight: 0, border: 0, display: "block", backgroundColor: "transparent" }}
           />

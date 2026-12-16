@@ -330,6 +330,7 @@ export default function PluginFrame(props: {
       }
 
       if (msg.type === "danil:agents-changed") {
+        if (!PROXY_HTTP_ALLOWED_ORIGINS.has(origin)) return;
         if (typeof window !== "undefined") {
           window.dispatchEvent(new CustomEvent("danil:inbox-agents-changed"));
         }
@@ -351,6 +352,7 @@ export default function PluginFrame(props: {
       }
 
       if (msg.type === "danil:channel-connected" || msg.method === "ui/notifications/channel-connected") {
+        if (!PROXY_HTTP_ALLOWED_ORIGINS.has(origin)) return;
         if (typeof window !== "undefined") {
           window.dispatchEvent(new CustomEvent("danil:channels-changed"));
         }
@@ -391,7 +393,7 @@ export default function PluginFrame(props: {
         src={initialSrc}
         title={props.title}
         sandbox={PLUGIN_SANDBOX}
-        allow="clipboard-write; microphone"
+        allow={targetOrigin() && PROXY_HTTP_ALLOWED_ORIGINS.has(targetOrigin()!) ? "clipboard-write; microphone" : "clipboard-write"}
         referrerPolicy="no-referrer"
         class="block h-full w-full flex-1 border-0 bg-surface"
         onLoad={() => {
