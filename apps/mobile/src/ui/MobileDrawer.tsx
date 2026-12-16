@@ -10,6 +10,7 @@ import {
 import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -28,6 +29,10 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  resolveLocalizedRailLabel,
+  type PluginRailItem,
+} from "../../../../packages/platform-client/src/extensions.ts";
 import { useAccount } from "../lib/account";
 import { agentDisplayName, agentLevelText, agentListKey, agentPendingText } from "../lib/accountAgents";
 import { ALPHA_DEMO, ALPHA_ORDINARY } from "../lib/alpha-mode";
@@ -39,7 +44,7 @@ import { folderByKey } from "../lib/folderIcon";
 import { lang, t, w } from "../lib/i18n";
 import { useInbox } from "../lib/inbox";
 import { useMachines } from "../lib/machines";
-import { openMessaging as openMessagingApp } from "../lib/openMessaging";
+import { usePluginRail } from "../lib/pluginRail";
 import { shortWhen } from "../lib/when";
 import { batchForViewport, nearEnd, revealInGroups } from "../lib/scrollBatch";
 import { sanitizeTasksView, standaloneTasks, type WorkspaceProject } from "../lib/workspaceProjects";
@@ -49,6 +54,7 @@ import { AgentAvatar } from "./AgentAvatar";
 import { BrandMark } from "./BrandMark";
 import { openTask } from "./components";
 import { Icon } from "./Icon";
+import { ICONS, type IconName } from "./lucide";
 import { CountBadge, Tap } from "./list";
 import { NewProjectSheet } from "./NewProjectSheet";
 import { NewTaskSheet } from "./NewTaskSheet";
@@ -78,9 +84,9 @@ const UNGROUPED = "\u0000all";
 /**
  * Left navigation drawer for mobile web (`apps/mobile` & `<base>m/`).
  *
- * Hierarchy (matching desktop/web PR 4):
+ * Hierarchy (matching desktop/web):
  *   1. Nueva tarea (fixed top button)
- *   2. Inbox (single entry — opens the messaging / inbox experience)
+ *   2. Plugins (collapsible — manifest-driven `ui.rail[]`, max 5 pinned + «Más»)
  *   3. Danil Bots (collapsible, compact avatar strip when collapsed)
  *   4. Proyectos (compact rows + `+` New Project sheet; Project tasks stay inside their Project)
  *   5. Tareas (standalone tasks only, with Filter trigger and `+` New Task sheet)
@@ -106,13 +112,20 @@ export function MobileDrawer({
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const drawerWidth = Math.min(Math.round(windowWidth * 0.92), 388);
 
-  const { email, name } = useAccount();
+  const account = useAccount();
+  const { email, name } = account;
   const customization = useCustomization();
   const inbox = useInbox();
   const { attention, hosts, hostOf, preferred, rememberMachine } = useMachines();
   const { current, snapshot, view, projects, createProject, updateProject, archiveProject, hostsOfCurrent, reload } = useWorkspaces();
 
+  const activeOrgId = account.organizations?.state.kind === "ready" ? account.organizations.state.active : null;
+  const pluginRail = usePluginRail(activeOrgId, current?.id ?? null);
+
   const [mounted, setMounted] = useState(visible);
+  const [pluginsOpen, setPluginsOpen] = useState(true);
+  const [pluginsMoreOpen, setPluginsMoreOpen] = useState(false);
+  const [pluginsOrganizerOpen, setPluginsOrganizerOpen] = useState(false);
   const [agentsOpen, setAgentsOpen] = useState(false);
   const [projectsOpen, setProjectsOpen] = useState(true);
   const [tasksOpen, setTasksOpen] = useState(true);
@@ -235,13 +248,19 @@ export function MobileDrawer({
     BUILD_ALPHA && !ALPHA_ORDINARY && customization.enabled("inbox");
   const unread = alphaInboxEnabled ? inbox.rows.reduce((sum, row) => sum + row.unread_count, 0) : 0;
 
-  const openInbox = () => {
+  const railIconName = (icon: string): IconName => (icon in ICONS ? (icon as IconName) : "plug");
+
+  const openPluginRailItem = (item: PluginRailItem) => {
+    const label = resolveLocalizedRailLabel(item.label, lang);
     onClose();
-    if (alphaInboxEnabled) {
-      router.push((ALPHA_DEMO ? "/inbox?demo=1" : "/inbox") as never);
+    if (Platform.OS === "web") {
+      router.push({
+        pathname: "/chats",
+        params: { entry: item.entry, title: label, extensionId: item.extensionId },
+      } as never);
       return;
     }
-    openMessagingApp();
+    void Linking.openURL(item.entry);
   };
 
   const openAgent = (agentName: string) => {
@@ -396,21 +415,117 @@ export function MobileDrawer({
                   <Icon name="plus" size={16} color={theme.textMuted} />
                 </Pressable>
 
-                {/* 2. Inbox (single entry — opens messaging / inbox experience) */}
-                <Pressable
-                  testID="drawer-inbox"
-                  accessibilityRole="button"
-                  accessibilityLabel={t("drawer.inbox")}
-                  onPress={openInbox}
-                  style={({ pressed }) => [
-                    styles.navRow,
-                    { backgroundColor: pressed ? theme.muted : "transparent" },
-                  ]}
-                >
-                  <Icon name="inbox" size={17} color={theme.textMuted} />
-                  <Text style={[styles.navRowLabel, { color: theme.text }]}>{t("drawer.inbox")}</Text>
-                  {unread > 0 ? <CountBadge count={unread} /> : null}
-                </Pressable>
+                {/* 2. Plugins (collapsible, driven by ui.rail[] of resolved org manifests; max 5 pinned + «Más») */}
+                {pluginRail.items.length > 0 ? (
+                  <View style={styles.section} testID="drawer-plugins-section">
+                    <View style={styles.sectionHeader}>
+                      <Pressable
+                        testID="drawer-plugins-toggle"
+                        accessibilityRole="button"
+                        accessibilityState={{ expanded: pluginsOpen }}
+                        onPress={() => setPluginsOpen((open) => !open)}
+                        style={styles.sectionTitleBtn}
+                      >
+                        <Icon
+                          name={pluginsOpen ? "chevron-down" : "chevron-right"}
+                          size={15}
+                          color={theme.textMuted}
+                        />
+                        <Text style={[styles.sectionTitle, { color: theme.text }]}>
+                          {t("drawer.plugins")}
+                        </Text>
+                      </Pressable>
+                      <Tap
+                        testID="drawer-plugins-manage"
+                        accessibilityRole="button"
+                        accessibilityLabel={t("drawer.plugins_manage")}
+                        onPress={() => {
+                          onClose();
+                          setPluginsOrganizerOpen(true);
+                        }}
+                        style={styles.smallAction}
+                      >
+                        <Icon name="sliders-horizontal" size={15} color={theme.textMuted} />
+                      </Tap>
+                    </View>
+
+                    {pluginsOpen ? (
+                      <View style={styles.compactList}>
+                        {pluginRail.resolved.pinned.map((item) => {
+                          const label = resolveLocalizedRailLabel(item.label, lang);
+                          const badge = item.badge?.source === "messaging_unread" ? unread : 0;
+                          return (
+                            <Pressable
+                              key={item.key}
+                              testID={`drawer-plugin-${item.id}`}
+                              accessibilityRole="button"
+                              accessibilityLabel={label}
+                              onPress={() => openPluginRailItem(item)}
+                              style={({ pressed }) => [
+                                styles.navRow,
+                                { backgroundColor: pressed ? theme.muted : "transparent" },
+                              ]}
+                            >
+                              <Icon name={railIconName(item.icon)} size={17} color={theme.textMuted} />
+                              <Text numberOfLines={1} style={[styles.navRowLabel, { color: theme.text }]}>
+                                {label}
+                              </Text>
+                              {badge > 0 ? <CountBadge count={badge} /> : null}
+                            </Pressable>
+                          );
+                        })}
+
+                        {pluginRail.resolved.more.length > 0 ? (
+                          <>
+                            <Pressable
+                              testID="drawer-plugins-more"
+                              accessibilityRole="button"
+                              accessibilityState={{ expanded: pluginsMoreOpen }}
+                              onPress={() => setPluginsMoreOpen((open) => !open)}
+                              style={({ pressed }) => [
+                                styles.navRow,
+                                { backgroundColor: pressed ? theme.muted : "transparent" },
+                              ]}
+                            >
+                              <Icon name="ellipsis" size={17} color={theme.textMuted} />
+                              <Text numberOfLines={1} style={[styles.navRowLabel, { color: theme.textMuted }]}>
+                                {t("drawer.plugins_more")}
+                              </Text>
+                              <Text style={[styles.countText, { color: theme.textMuted }]}>
+                                {pluginRail.resolved.more.length}
+                              </Text>
+                            </Pressable>
+                            {pluginsMoreOpen
+                              ? pluginRail.resolved.more.map((item) => {
+                                  const label = resolveLocalizedRailLabel(item.label, lang);
+                                  const badge = item.badge?.source === "messaging_unread" ? unread : 0;
+                                  return (
+                                    <Pressable
+                                      key={item.key}
+                                      testID={`drawer-plugin-more-${item.id}`}
+                                      accessibilityRole="button"
+                                      accessibilityLabel={label}
+                                      onPress={() => openPluginRailItem(item)}
+                                      style={({ pressed }) => [
+                                        styles.navRow,
+                                        { paddingLeft: 26, backgroundColor: pressed ? theme.muted : "transparent" },
+                                      ]}
+                                    >
+                                      <Icon name={railIconName(item.icon)} size={16} color={theme.textMuted} />
+                                      <Text numberOfLines={1} style={[styles.navRowLabel, { color: theme.text }]}>
+                                        {label}
+                                      </Text>
+                                      {badge > 0 ? <CountBadge count={badge} /> : null}
+                                    </Pressable>
+                                  );
+                                })
+                              : null}
+                          </>
+                        ) : null}
+                      </View>
+                    ) : null}
+                  </View>
+                ) : null}
 
                 <View style={[styles.divider, { backgroundColor: theme.border }]} />
 
@@ -817,6 +932,100 @@ export function MobileDrawer({
       ) : null}
 
       {/* Secondary sheets stay mounted after the drawer closes so modal transitions never clip */}
+      <Sheet
+        visible={pluginsOrganizerOpen}
+        title={t("drawer.plugins_manage")}
+        onClose={() => setPluginsOrganizerOpen(false)}
+      >
+        <View testID="drawer-plugins-organizer" style={{ gap: 10, paddingBottom: 8 }}>
+          <Text style={[styles.emptyHint, { color: theme.textMuted }]}>
+            {t("drawer.plugins_pinned", {
+              count: String(pluginRail.resolved.pinned.length),
+              max: String(pluginRail.resolved.maxPinned),
+            })}
+          </Text>
+          {pluginRail.resolved.pinned.map((item, idx) => {
+            const label = resolveLocalizedRailLabel(item.label, lang);
+            return (
+              <View key={item.key} style={styles.projectRow}>
+                <View style={styles.projectRowMain}>
+                  <Icon name={railIconName(item.icon)} size={16} color={theme.text} />
+                  <Text numberOfLines={1} style={[styles.projectRowLabel, { color: theme.text, fontWeight: "500" }]}>
+                    {label}
+                  </Text>
+                </View>
+                <Tap
+                  accessibilityRole="button"
+                  accessibilityLabel={`${label} ↑`}
+                  disabled={idx === 0}
+                  onPress={() => pluginRail.move(item.key, "up")}
+                  style={styles.smallAction}
+                >
+                  <Icon name="arrow-up" size={15} color={idx === 0 ? theme.border : theme.textMuted} />
+                </Tap>
+                <Tap
+                  accessibilityRole="button"
+                  accessibilityLabel={`${label} ↓`}
+                  disabled={idx === pluginRail.resolved.pinned.length - 1}
+                  onPress={() => pluginRail.move(item.key, "down")}
+                  style={styles.smallAction}
+                >
+                  <Icon
+                    name="arrow-down"
+                    size={15}
+                    color={idx === pluginRail.resolved.pinned.length - 1 ? theme.border : theme.textMuted}
+                  />
+                </Tap>
+                <Tap
+                  accessibilityRole="button"
+                  accessibilityLabel={t("drawer.plugins_unpin", { name: label })}
+                  onPress={() => pluginRail.unpin(item.key)}
+                  style={styles.smallAction}
+                >
+                  <Icon name="pin-off" size={15} color={theme.textMuted} />
+                </Tap>
+              </View>
+            );
+          })}
+          {pluginRail.resolved.more.length > 0 ? (
+            <>
+              <View style={[styles.divider, { backgroundColor: theme.border }]} />
+              <Text style={[styles.emptyHint, { color: theme.textMuted }]}>
+                {pluginRail.resolved.canPinMore
+                  ? t("drawer.plugins_more")
+                  : t("drawer.plugins_max_pinned", { max: String(pluginRail.resolved.maxPinned) })}
+              </Text>
+              {pluginRail.resolved.more.map((item) => {
+                const label = resolveLocalizedRailLabel(item.label, lang);
+                return (
+                  <View key={item.key} style={styles.projectRow}>
+                    <View style={styles.projectRowMain}>
+                      <Icon name={railIconName(item.icon)} size={16} color={theme.textMuted} />
+                      <Text numberOfLines={1} style={[styles.projectRowLabel, { color: theme.textMuted }]}>
+                        {label}
+                      </Text>
+                    </View>
+                    <Tap
+                      accessibilityRole="button"
+                      accessibilityLabel={t("drawer.plugins_pin", { name: label })}
+                      disabled={!pluginRail.resolved.canPinMore}
+                      onPress={() => pluginRail.pin(item.key)}
+                      style={styles.smallAction}
+                    >
+                      <Icon
+                        name="pin"
+                        size={15}
+                        color={pluginRail.resolved.canPinMore ? theme.text : theme.border}
+                      />
+                    </Tap>
+                  </View>
+                );
+              })}
+            </>
+          ) : null}
+        </View>
+      </Sheet>
+
       <Sheet
         visible={Boolean(menuProject)}
         title={menuProject?.name}

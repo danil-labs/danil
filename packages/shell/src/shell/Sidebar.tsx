@@ -51,7 +51,7 @@ const NewWorkspaceProjectDialog = retryableLazy(() => import("./NewWorkspaceProj
 
 /**
  * Left navigation rail: utility top row, New task, and customizable sections
- * (Inbox, Danil Bots, Proyectos, Tareas, plus registered feature/plugin buttons).
+ * (Plugins from manifests, Danil Bots, Proyectos, Tareas, plus registered feature buttons).
  * Collapses completely to 0px while WorkspaceColumn keeps the expand trigger.
  */
 export default function Sidebar(props: SidebarProps) {
@@ -344,13 +344,10 @@ export default function Sidebar(props: SidebarProps) {
               </div>
               <SidebarSections
                 sections={visibleSections()}
-                inboxActive={Boolean(props.inboxActive)}
-                inboxUnread={props.inboxUnread ?? 0}
-                onShowInbox={() => props.onShowInbox?.()}
-                inventoryActive={Boolean(props.inventoryActive)}
-                onShowInventory={() => props.onShowInventory?.()}
-                campaignsActive={Boolean(props.campaignsActive)}
-                onShowCampaigns={() => props.onShowCampaigns?.()}
+                pluginRailItems={props.pluginRailItems ?? []}
+                isPluginRailActive={(item) => props.isPluginRailActive?.(item) ?? false}
+                pluginRailBadge={(item) => props.pluginRailBadge?.(item) ?? 0}
+                onOpenPluginRailItem={(item) => props.onOpenPluginRailItem?.(item)}
                 botsProps={botsProps}
                 workspaceId={props.workspace}
                 agentSearchOpen={agentSearchOpen}
