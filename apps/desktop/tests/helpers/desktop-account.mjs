@@ -183,4 +183,4 @@ export const reread = async (app) => {
 };
 
 export const SESSION_A = { account: "u_alberto", email: "alberto@danil.ai", name: "Alberto", photo: null, computer_id: "cmp_home", computer_name: "Mi Mac", default: true, workspaces: [], status: "connected", online: true };
-export const SESSION_B = { ...SESSION_A, account: "u_fdb", email: "alberto@dondebanco.org", computer_id: "cmp_home_fdb", default: false, workspaces: ["w"] };
+export const SESSION_B = { ...SESSION_A, account: "u_acme", email: "persona@acme.example", computer_id: "cmp_home_acme", default: false, workspaces: ["w"] };
