@@ -13,8 +13,8 @@ herramienta necesaria y libera sus recursos al desmontar.
 - **Qué debe entender la persona** con la animación: entrada, salida, cambio de
   vista, estado sostenido o celebración. Si la petición es «que se vea más
   vivo» sin eso, se pregunta qué momento de la interfaz lo necesita.
-- **El componente o la vista** donde vive, en `src/features/` o `src/ui/`.
-- `docs/visual-system.md`. El movimiento tiene motivo: de 150 a 250 ms al
+- **El componente o la vista** donde vive, en `packages/features/` o `packages/ui/src/`.
+- `apps/desktop/docs/visual-system.md`. El movimiento tiene motivo: de 150 a 250 ms al
   entrar, y lo único sostenido es el latido del agente con turno en vuelo.
 
 ## Pasos
@@ -23,16 +23,16 @@ herramienta necesaria y libera sus recursos al desmontar.
 
    | Si hace falta | Se usa | Ya está en el árbol |
    |---|---|---|
-   | Hover, foco, un estado que cambia | `transition-*` de Tailwind | en todo `src/` |
-   | Un bucle o un latido | `@keyframes` en `src/styles/global.css` dentro de `@media (prefers-reduced-motion: no-preference)` | `finish-task-*`, `astro-*`, `danil-skeleton` |
-   | Una secuencia corta disparada por código | `element.animate()` (Web Animations) | `celebrateFinishedTask` en `src/ui/FinishTaskButton.tsx` |
+   | Hover, foco, un estado que cambia | `transition-*` de Tailwind | en `packages/` y `apps/desktop/src/` |
+   | Un bucle o un latido | `@keyframes` en `packages/ui/src/styles/global.css` dentro de `@media (prefers-reduced-motion: no-preference)` | `finish-task-*`, `astro-*`, `danil-skeleton` |
+   | Una secuencia corta disparada por código | `element.animate()` (Web Animations) | `celebrateFinishedTask` en `packages/ui/src/FinishTaskButton.tsx` |
    | Pasar de una vista a otra | `document.startViewTransition`, siempre detrás de una comprobación de que existe | — |
    | Salida animada de algo que `<Show>` desmonta, o resortes | Motion (`motion`) | — |
    | Coreografía larga con timeline, SVG o texto partido | GSAP (`gsap`) | — |
 
    Motion y GSAP no están instalados. Añadir uno es una dependencia nueva: se
    justifica con el caso que las filas de arriba no cubren y se mide el bundle
-   antes y después (`npx vite build`, el chunk `index-*.js`).
+   antes y después (`pnpm -C apps/desktop build`, el chunk `index-*.js`).
 2. **Tomar la duración y la curva de un token**, no de un número suelto.
    Las curvas van en `@theme` como `--ease-*`, que genera la utility
    `ease-*`. Si la animación es desde JS, lee el valor con
@@ -50,8 +50,8 @@ herramienta necesaria y libera sus recursos al desmontar.
    GSAP y Motion en Solid está en `references/gsap-and-motion-in-solid.md`:
    ábrelo antes de escribir la primera línea con cualquiera de los dos.
 6. **Mirarla en la app**: `pnpm window:build` y `pnpm engine:start`, según
-   `docs/development.md`, y también con el movimiento reducido activado en el
-   sistema. Registra el commit de la build.
+   `apps/desktop/docs/development.md`, y también con el movimiento reducido
+   activado en el sistema. Registra el commit de la build.
 
 ## Salida esperada
 
@@ -68,8 +68,8 @@ Resultado: `transition` de `transform` y `opacity` con `ease-*` de `@theme`, 200
 ## Qué no hacer
 
 - **Animar el hilo mientras el agente escribe**: el hilo sigue al fondo
-  (`seguirElFondo` en `src/features/chat/paste.ts`). Mover la altura de lo que
-  entra rompe esa cuenta y hace saltar el scroll.
+  (`seguirElFondo` en `packages/features/chat/src/model/paste-follow.ts`). Mover
+  la altura de lo que entra rompe esa cuenta y hace saltar el scroll.
 - **Dejar un `gsap.context()` o un `animate()` sin revertir**: sigue vivo sobre
   nodos que Solid ya desmontó, y tiene más trabajo en cada vuelta a la vista.
 - **Una animación sostenida sin motivo**: compite por atención con lo que llegue

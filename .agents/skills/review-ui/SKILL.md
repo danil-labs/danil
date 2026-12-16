@@ -6,13 +6,13 @@ description: Revisión visual y de accesibilidad de un cambio en la interfaz de 
 # Revisar una interfaz
 
 Revisa el cambio en la ventana y entrega capturas, mediciones y límites. Los
-contratos estáticos que comprueba la cadena están en `docs/guards.md`.
+contratos estáticos que comprueba la cadena están en `apps/desktop/docs/guards.md`.
 
 ## Entradas
 
 - **Qué cambió**: el diff o la rama, y qué vista lo muestra.
 - **Qué build se mira**: la ventana de la rama (`pnpm window:build`) contra el
-  laboratorio del motor (`pnpm engine:start`), según `docs/development.md`.
+  laboratorio del motor (`pnpm engine:start`), según `apps/desktop/docs/development.md`.
   Registra el commit de la build.
 
 ## Pasos
@@ -21,12 +21,12 @@ contratos estáticos que comprueba la cadena están en `docs/guards.md`.
    y se reporta cuál se omitió.
 2. **Capturar en los dos temas** la vista que cambió, en su estado normal, vacío,
    cargando y con error si los tiene. La apariencia se fuerza desde Configuración
-   o con el botón de tema (`src/lib/theme.ts`, `elegirApariencia`), sin cambiar
-   el sistema operativo.
+   o con el botón de tema (`packages/ui/src/lib/theme.ts`, `elegirApariencia`),
+   sin cambiar el sistema operativo.
 3. **Medir el contraste** de lo nuevo contra la superficie donde se posa, no
    contra el fondo del tema: 4,5:1 para texto, 3:1 para bordes de controles y
    para el foco. Las cifras ya medidas del sistema están en
-   `docs/visual-system.md`. Un color nuevo entra con su cifra.
+   `apps/desktop/docs/visual-system.md`. Un color nuevo entra con su cifra.
 4. **Recorrer con teclado**: Tab llega a cada control en orden, el foco se ve, y
    Escape cierra popovers y diálogos. Kobalte lo da si se usó su primitivo; si no
    se usó, aquí aparece.
@@ -47,7 +47,7 @@ Un informe corto que diga:
 
 Se cierra con una línea: se ve bien, se ve bien con salvedades, o no se ve bien.
 Esta skill no arregla lo que encuentra: lo reporta para que se arregle con
-`ui-component`.
+`build-ui-component`.
 
 ## Ejemplo
 
