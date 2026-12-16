@@ -37,7 +37,7 @@ test('a catalog that does not answer (or has not answered yet) keeps the last ti
   assert.deepEqual(ids([...(kept ?? [])]), ['ws_demo3'], 'only what the person added is remembered');
   assert.deepEqual(ids(sessionVisible(null, [free({ available: null, added: null, kept })])), ['ws_demo3'], 'catalog down at start');
   assert.deepEqual(ids(sessionVisible(null, [free({ added: null, kept })])), ['ws_demo3'], 'added list not read yet');
-  assert.deepEqual(ids(sessionVisible(null, [free({ available: [{ id: 'ws_demo4', name: 'TechWeek' }], added: null, kept })])), [], 'a 200 catalog without LFX is definitive');
+  assert.deepEqual(ids(sessionVisible(null, [free({ available: [{ id: 'ws_demo4', name: 'Proyecto Beta' }], added: null, kept })])), [], 'a 200 catalog without ws_demo3 is definitive');
   // La cuenta dice que ya no está agregado: también es definitivo, y se olvida.
   const after = rememberGroups(known, [danil(), free({ added: new Set() })]);
   assert.equal(keptTiles(after, { person: PERSON, org: FREE }), undefined);

@@ -5,7 +5,7 @@ import {
   isOrganizationSelectionRequired,
 } from "../../../../packages/platform-client/src/organizations.ts";
 
-const DANIL = { id: "org_01M62PT11XGX8R8J883NZVYHR6", name: "Danil", plan: "enterprise", role: "owner" };
+const DANIL = { id: "org_01ARZ3NDEKTSV4RRFFQ69G5FA1", name: "Danil", plan: "enterprise", role: "owner" };
 const OTRA = { id: "org_otra", name: "Otra", plan: "team", role: "member", extra: { ignorado: true } };
 
 const CAPS = { contract: "mvp-v1", items: [{ name: "identity.organizations", version: 1, status: "available" }] };

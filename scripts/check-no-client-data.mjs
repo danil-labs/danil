@@ -35,7 +35,7 @@ export const ALLOWED_DANIL_SUBDOMAINS = new Set([
 
 const PREVIEW_TUNNEL_RE = /^tun-[a-z0-9-]+\.preview$/;
 const DANIL_HOST_RE = /\b([a-z0-9-]+(?:\.[a-z0-9-]+)*)\.danil\.ai\b/gi;
-const MX_PLUS_PHONE_RE = /\+52(?:[\s.-]*1)?[\s.-]*\(?(\d{2,3})\)?(?:[\s.-]*(\d{2,4}))(?:[\s.-]*(\d{2,4}))(?:[\s.-]*(\d{2}))?(?:[\s.-]*(\d{2}))?\b/g;
+const MX_PLUS_PHONE_RE = /\(?\+52\)?(?:[\s.-]*1)?[\s.-]*\(?(\d{2,3})\)?(?:[\s.-]*(\d{2,4}))(?:[\s.-]*(\d{2,4}))(?:[\s.-]*(\d{2}))?(?:[\s.-]*(\d{2}))?\b/g;
 const MX_WA_ID_RE = /(?<!\d)521?(\d{10})(?!\d)/g;
 
 export function isAllowedDanilSubdomain(sub) {
@@ -47,7 +47,7 @@ export function isSyntheticMxLocal(digits10) {
   if (digits10.length !== 10) return false;
   const sub8 = digits10.slice(2);
   const sub7 = digits10.slice(3);
-  if (/0000/.test(sub8)) return true;
+  if (/^0000|0000$/.test(sub8)) return true;
   if (/^(12345678|87654321|01234567|11112222|22223333|33334444|55556666|90001234)$/.test(sub8)) return true;
   if (/^(\d)\1(\d)\2(\d)\3(\d)\4$/.test(sub8)) return true;
   if (/^(\d)000(\d)000$/.test(sub8)) return true;

@@ -129,12 +129,12 @@ test("returns a static context-only card when signed-in account has 0 workspaces
   // 2. Organización inactiva/sin plan con 0 workspaces.
   const inactiveOrg = resolveSettingsWorkspaces({
     activeId: null,
-    activeContext: "ctx-carvel",
+    activeContext: "ctx-acme",
     engineWorkspaces: [],
     groups: [
       {
-        context_id: "ctx-carvel",
-        org: "org_carvel",
+        context_id: "ctx-acme",
+        org: "org_acme",
         org_name: "Acme",
         plan: null,
         status: "blocked",
@@ -181,7 +181,7 @@ test("returns a static context-only card when signed-in account has 0 workspaces
     engineWorkspaces: [],
     groups: [],
     fallbackAccount: {
-      org: "org_carvel",
+      org: "org_acme",
       orgName: "Acme",
       plan: "canceled",
       email: "usuario@acme.example",
