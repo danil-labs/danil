@@ -2,7 +2,7 @@
 # The package name is the executable name (`danil-desktop.exe`), which is what the
 # OS shows in task managers and firewall prompts.
 name = "danil-desktop"
-version = "0.3.6"
+version = "0.3.7"
 description = "Danil desktop window: the client for the Danil engine"
 authors = ["Danil"]
 license = "Apache-2.0"
