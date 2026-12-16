@@ -116,11 +116,18 @@ export function createChatAttachments(props: ChatProps, deps: ChatAttachmentsDep
     });
   });
 
+  // Precargado en web para que `elegirArchivos` abra el selector de forma síncrona
+  // dentro del gesto táctil (iOS/iPadOS Safari bloquea `input.click()` tras un `await`).
+  let navegadorMod: typeof import("../model/browserFiles") | null = null;
+
   // En el navegador no hay rutas: el `drop` de HTML5 trae el `File` y se sube.
   onMount(() => {
     const zona = deps.ancla?.parentElement;
     if (!capabilities().browserFiles || !zona) return;
-    const quitar = archivosDelNavegador().then((m) => enNavegador(m).escuchar(zona));
+    const quitar = archivosDelNavegador().then((m) => {
+      navegadorMod = m;
+      return enNavegador(m).escuchar(zona);
+    });
     onCleanup(() => void quitar.then((f) => f()));
   });
 
@@ -234,7 +241,13 @@ export function createChatAttachments(props: ChatProps, deps: ChatAttachmentsDep
 
   async function elegirArchivos() {
     if (capabilities().browserFiles) {
-      enNavegador(await archivosDelNavegador()).elegir();
+      if (navegadorMod) {
+        enNavegador(navegadorMod).elegir();
+        return;
+      }
+      const m = await archivosDelNavegador();
+      navegadorMod = m;
+      enNavegador(m).elegir();
       return;
     }
     const { open } = await import("@tauri-apps/plugin-dialog");
