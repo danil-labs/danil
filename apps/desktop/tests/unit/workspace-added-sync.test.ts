@@ -315,7 +315,7 @@ function perOrganization(owned: Record<string, string[]>) {
 }
 
 test('regression (2026-12-09): a refused add never enters the organization list, is kept as refused and is reported', async () => {
-  const edge = perOrganization({ org_A: ['acme'], org_B: ['lfx', 'techweek'] });
+  const edge = perOrganization({ org_A: ['acme'], org_B: ['ws_b1', 'ws_b2'] });
   const records = new Map<string, AddedRecord>();
   const refusals: string[] = [];
   const everSeen = new Set<string>();
@@ -323,18 +323,18 @@ test('regression (2026-12-09): a refused add never enters the organization list,
     transport: edge.transportOf('org_B'),
     store: { read: (k) => structuredClone(records.get(k) ?? null), write: (k, r) => { for (const id of r.seen ?? []) everSeen.add(id); records.set(k, structuredClone(r)); } },
     scope: () => ({ person: 'user_1', organization: 'org_B' }),
-    available: () => [{ id: 'lfx' }, { id: 'techweek' }],
+    available: () => [{ id: 'ws_b1' }, { id: 'ws_b2' }],
     shown: () => new Set(), hidden: () => new Set(),
     onRefused: (op) => void refusals.push(`${op.op} ${op.id} ${op.code}`),
     onChange: () => {}, schedule: () => {},
   });
   await sync.sync();
-  sync.add('lfx');
+  sync.add('ws_b1');
   sync.add('acme');
   await sync.sync();
-  assert.deepEqual(list(sync.added()), ['lfx'], 'the refused id does not paint');
+  assert.deepEqual(list(sync.added()), ['ws_b1'], 'the refused id does not paint');
   const saved = records.get('user_1:org_B');
-  assert.deepEqual(saved?.seen, ['lfx']);
+  assert.deepEqual(saved?.seen, ['ws_b1']);
   assert.ok(!everSeen.has('acme'), 'an id of org_A never enters the list of org_B, not even for one round');
   assert.deepEqual(saved?.pending, []);
   assert.deepEqual(saved?.refused, [{ op: 'add', id: 'acme', code: 'workspace_not_in_organization' }], 'the refusal is kept, not dropped');
@@ -345,31 +345,31 @@ test('regression (2026-12-09): a refused add never enters the organization list,
 });
 
 test('an id that another organization owns is refused locally and never travels with this context', async () => {
-  const edge = perOrganization({ org_A: ['fqgx1w8m'], org_B: ['rb95z099'] });
+  const edge = perOrganization({ org_A: ['ws_a1'], org_B: ['ws_b1'] });
   const records = new Map<string, AddedRecord>();
   const sync = createAddedSync({
     transport: edge.transportOf('org_B'),
     store: { read: (k) => structuredClone(records.get(k) ?? null), write: (k, r) => void records.set(k, structuredClone(r)) },
     scope: () => ({ person: 'user_1', organization: 'org_B' }),
-    available: () => [{ id: 'rb95z099' }],
-    owner: (id) => (id === 'fqgx1w8m' ? 'org_A' : id === 'rb95z099' ? 'org_B' : null),
+    available: () => [{ id: 'ws_b1' }],
+    owner: (id) => (id === 'ws_a1' ? 'org_A' : id === 'ws_b1' ? 'org_B' : null),
     shown: () => new Set(), hidden: () => new Set(),
     onChange: () => {}, schedule: () => {},
   });
   await sync.sync();
-  sync.add('fqgx1w8m');
-  sync.add('rb95z099');
+  sync.add('ws_a1');
+  sync.add('ws_b1');
   await sync.sync();
-  assert.ok(!edge.calls.includes('org_B PUT fqgx1w8m'), 'the foreign id is not sent');
-  assert.deepEqual(records.get('user_1:org_B')?.seen, ['rb95z099']);
-  assert.deepEqual(sync.refused().map((r) => [r.id, r.code]), [['fqgx1w8m', 'other_organization']]);
+  assert.ok(!edge.calls.includes('org_B PUT ws_a1'), 'the foreign id is not sent');
+  assert.deepEqual(records.get('user_1:org_B')?.seen, ['ws_b1']);
+  assert.deepEqual(sync.refused().map((r) => [r.id, r.code]), [['ws_a1', 'other_organization']]);
 });
 
 test('workspaces of an organization that is not the active one are added through their own context and list', async () => {
-  const edge = perOrganization({ org_A: ['fqgx1w8m', '4pbfdw8w'], org_B: ['rb95z099', 'w9gedb7f', 'e3hs13gt'] });
+  const edge = perOrganization({ org_A: ['ws_a1', 'ws_a2'], org_B: ['ws_b1', 'ws_b2', 'ws_b3'] });
   const records = new Map<string, AddedRecord>();
   const store = { read: (k: string) => structuredClone(records.get(k) ?? null), write: (k: string, r: AddedRecord) => void records.set(k, structuredClone(r)) };
-  const catalogs: Record<string, string[]> = { org_A: ['fqgx1w8m', '4pbfdw8w'], org_B: ['rb95z099', 'w9gedb7f', 'e3hs13gt'] };
+  const catalogs: Record<string, string[]> = { org_A: ['ws_a1', 'ws_a2'], org_B: ['ws_b1', 'ws_b2', 'ws_b3'] };
   const owner = (id: string) => Object.keys(catalogs).find((org) => catalogs[org].includes(id)) ?? null;
   const make = (org: string) => createAddedSync({
     transport: edge.transportOf(org), store, owner,
@@ -380,19 +380,19 @@ test('workspaces of an organization that is not the active one are added through
   const active = make('org_A');
   const other = make('org_B');
   await Promise.all([active.sync(), other.sync()]);
-  for (const id of ['rb95z099', 'w9gedb7f', 'e3hs13gt']) other.add(id);
-  active.add('fqgx1w8m');
+  for (const id of ['ws_b1', 'ws_b2', 'ws_b3']) other.add(id);
+  active.add('ws_a1');
   await Promise.all([active.sync(), other.sync()]);
-  assert.deepEqual(list(other.added()), ['e3hs13gt', 'rb95z099', 'w9gedb7f']);
-  assert.deepEqual(list(active.added()), ['fqgx1w8m']);
-  assert.deepEqual(edge.rows.get('org_B')?.added.sort(), ['e3hs13gt', 'rb95z099', 'w9gedb7f']);
-  assert.deepEqual(records.get('user_1:org_B')?.seen?.sort(), ['e3hs13gt', 'rb95z099', 'w9gedb7f']);
-  assert.deepEqual(records.get('user_1:org_A')?.seen, ['fqgx1w8m']);
+  assert.deepEqual(list(other.added()), ['ws_b1', 'ws_b2', 'ws_b3']);
+  assert.deepEqual(list(active.added()), ['ws_a1']);
+  assert.deepEqual(edge.rows.get('org_B')?.added.sort(), ['ws_b1', 'ws_b2', 'ws_b3']);
+  assert.deepEqual(records.get('user_1:org_B')?.seen?.sort(), ['ws_b1', 'ws_b2', 'ws_b3']);
+  assert.deepEqual(records.get('user_1:org_A')?.seen, ['ws_a1']);
   assert.ok(edge.calls.every((call) => !call.includes('PUT') || owner(call.split(' ').pop()!) === call.split(' ')[0]), 'every add travels with its own organization');
 });
 
 test('measured (2026-12-09): the one-time seed of an organization leaves out what this Mac hid, so only an explicit add can save it', async () => {
-  // Lo medido en la Mac: LFX, TechWeek y Maayataan son de org_01M7VM; TechWeek y Maayataan estaban en `workspaces.hidden`.
+  // Caso reproducido en Desk: tres workspaces de org_B donde dos estaban en `workspaces.hidden`.
   const rows = new Map<string, { version: number; added: string[] }>([['org_B', { version: 1, added: [] }]]);
   const calls: string[] = [];
   const transport: AddedTransport = {
@@ -405,17 +405,17 @@ test('measured (2026-12-09): the one-time seed of an organization leaves out wha
   const sync = createAddedSync({
     transport, store: { read: (k) => structuredClone(records.get(k) ?? null), write: (k, r) => void records.set(k, structuredClone(r)) },
     scope: () => ({ person: 'user_1', organization: 'org_B' }),
-    available: () => [{ id: 'rb95z099' }, { id: 'w9gedb7f' }, { id: 'e3hs13gt' }],
-    shown: () => new Set(['rb95z099', 'w9gedb7f', 'e3hs13gt']),
-    hidden: () => new Set(['w9gedb7f', 'e3hs13gt']),
+    available: () => [{ id: 'ws_b1' }, { id: 'ws_b2' }, { id: 'ws_b3' }],
+    shown: () => new Set(['ws_b1', 'ws_b2', 'ws_b3']),
+    hidden: () => new Set(['ws_b2', 'ws_b3']),
     onChange: () => {}, schedule: () => {},
   });
   await sync.sync();
-  assert.deepEqual(rows.get('org_B')?.added, ['rb95z099'], 'the seed is why the web shows LFX and not the other two');
-  assert.equal(sync.add('w9gedb7f'), true);
+  assert.deepEqual(rows.get('org_B')?.added, ['ws_b1'], 'the seed shows only the visible workspace and not the hidden two');
+  assert.equal(sync.add('ws_b2'), true);
   await sync.sync();
-  assert.ok(calls.includes('PUT w9gedb7f'), 'a hidden id still travels when the person adds it');
-  assert.deepEqual(rows.get('org_B')?.added.sort(), ['rb95z099', 'w9gedb7f']);
+  assert.ok(calls.includes('PUT ws_b2'), 'a hidden id still travels when the person adds it');
+  assert.deepEqual(rows.get('org_B')?.added.sort(), ['ws_b1', 'ws_b2']);
 });
 
 test('an add without a scope yet is not queued and says so, instead of looking saved', async () => {

@@ -342,13 +342,13 @@ test("a new Team workspace its catalog does not list yet stays in its context, n
     },
   ];
   const { options, active } = resolveSettingsWorkspaces({
-    activeId: "331wxixe",
+    activeId: "ws_team_new",
     activeContext: "ctx_team",
     engineWorkspaces: [],
     groups,
   });
   assert.equal(active?.context, "ctx_team");
-  assert.equal(active?.id, "331wxixe");
+  assert.equal(active?.id, "ws_team_new");
   assert.equal(active?.orgName, "Equipo Acme");
   assert.equal(active?.plan, "team");
   assert.equal(active?.isOrg, true);
@@ -357,9 +357,9 @@ test("a new Team workspace its catalog does not list yet stays in its context, n
 
   // Con el motor que ya lo conoce, se usa su nombre.
   const named = resolveSettingsWorkspaces({
-    activeId: "331wxixe",
+    activeId: "ws_team_new",
     activeContext: "ctx_team",
-    engineWorkspaces: [{ id: "331wxixe", name: "Ventas" }],
+    engineWorkspaces: [{ id: "ws_team_new", name: "Ventas" }],
     groups,
   });
   assert.equal(named.active?.name, "Ventas");
