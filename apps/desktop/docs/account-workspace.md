@@ -311,9 +311,9 @@ seldon-host#72: **solo la dueña, como sincronizar una carpeta de Drive.**
 
 Decidido por la persona el mismo día, y enmienda lo de arriba: **una sesión de
 Danil por cuenta** en la computadora, y **cada workspace es de una sola
-cuenta**. Caso real: en una Mac, los workspaces de `alberto@danil.ai`, dos de
-la Fundación Donde Banco con el correo de esa empresa y uno de Yucatán Tech
-Week con otro. Cada uno se sincroniza solo con su cuenta: se ve en la web y el
+cuenta**. Caso ejemplo: en una misma computadora, los workspaces de una cuenta
+personal, dos de una empresa cliente con su correo corporativo y uno de otra
+organización con un correo distinto. Cada uno se sincroniza solo con su cuenta: se ve en la web y el
 teléfono de esa cuenta, nunca en otra. Sigue sin haber interruptor de
 sincronizar.
 
