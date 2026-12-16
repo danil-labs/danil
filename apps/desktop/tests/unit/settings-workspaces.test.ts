@@ -250,14 +250,14 @@ test("hides raw Local engine workspaces when allowLocalFallback is false (Desk S
 
 test("a new Team workspace its catalog does not list yet stays in its context, never Personal · Free", () => {
   const groups = [
-    { context_id: "ctx_free", org: "org_free", org_name: "Cuenta de Alejandro", plan: "free", email: "a@x.test", family: "f1", added: null, available: [{ id: "w_free", name: "Personal" }] },
-    { context_id: "ctx_team", org: "org_team", org_name: "Los de siempre", plan: "team", email: "a@x.test", family: "f1", added: null, available: [] },
+    { context_id: "ctx_free", org: "org_free", org_name: "Cuenta Personal", plan: "free", email: "a@x.test", family: "f1", added: null, available: [{ id: "w_free", name: "Personal" }] },
+    { context_id: "ctx_team", org: "org_team", org_name: "Equipo Ejemplo", plan: "team", email: "a@x.test", family: "f1", added: null, available: [] },
   ];
   for (const allowLocalFallback of [true, false]) {
     const { options, active } = resolveSettingsWorkspaces({ activeId: "331wxixe", activeContext: "ctx_team", engineWorkspaces: [], groups, allowLocalFallback });
     assert.equal(active?.context, "ctx_team", `allowLocalFallback=${allowLocalFallback}`);
     assert.equal(active?.id, "331wxixe");
-    assert.equal(active?.orgName, "Los de siempre");
+    assert.equal(active?.orgName, "Equipo Ejemplo");
     assert.equal(active?.plan, "team");
     assert.equal(active?.isOrg, true);
     assert.equal(options.filter((o) => o.active).length, 1);

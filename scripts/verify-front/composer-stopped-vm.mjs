@@ -83,9 +83,9 @@ const { port } = server.address();
 const baseUrl = `http://127.0.0.1:${port}${webBase}`;
 const mobileUrl = `http://127.0.0.1:${port}${webBase}m/`;
 
-const ORG_ID = "org_01M8VSAKV992K02DAYAPR9B42W";
+const ORG_ID = "org_01ARZ3NDEKTSV4RRFFQ69G5FAV";
 const WS_ID = "ws_01test";
-const MACHINE_ID = "mch_01m8vsbecfzqdm3c355bqm8xe4";
+const MACHINE_ID = "mch_01arz3ndektsv4rrffq69g5fav";
 
 function createMockBackend() {
   let vmState = "stopped";
