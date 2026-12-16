@@ -2,68 +2,68 @@
   "version": 1,
   "name": "seldon-runtime",
   "engine_version": "0.3.1",
-  "commit": "8322c07a1b568ca4f89c10ed5d1c9b798878accc",
-  "release": "seldon-runtime-v0.3.1-8322c07a",
-  "manifest": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-8322c07a/danil-engine.json",
-  "terms": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-8322c07a/TERMS.md",
+  "commit": "0b805f9a8d21c1ef179a2f1a272aad841a5cbd8d",
+  "release": "seldon-runtime-v0.3.1-0b805f9a",
+  "manifest": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-0b805f9a/danil-engine.json",
+  "terms": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-0b805f9a/TERMS.md",
   "contract": "c709fce517516b3530a0979b80682e7a906bb5238111b08213671a220b1d1de9",
   "platforms": {
     "x86_64-pc-windows-msvc": {
-      "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-8322c07a/danil-engine-x86_64-pc-windows-msvc.exe",
-      "sha256": "6e763ea149a8eea03559c1cc31a55483602f9cfe8a9ed672a77e3e5f4c265fd2",
-      "size": 47217152,
+      "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-0b805f9a/danil-engine-x86_64-pc-windows-msvc.exe",
+      "sha256": "182231dcbb9a85fa4b30499bcfdd8398a457e5b84ebd2b6d21682287d9c9005f",
+      "size": 47218688,
       "cli": {
-        "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-8322c07a/danil-x86_64-pc-windows-msvc.exe",
-        "sha256": "e357e643f70707a7f28733be92aefce552a4181271fb45cc6d87207bbafe1782",
+        "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-0b805f9a/danil-x86_64-pc-windows-msvc.exe",
+        "sha256": "68131ead7f21f0a9cbed63cf32a097faab707e2c9bce1a35c3a187b1b74ed33b",
         "size": 2321920
       },
       "kn": {
-        "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-8322c07a/kn-x86_64-pc-windows-msvc.exe",
-        "sha256": "df8505ea4007872d248eead8c1741fbba1e49c91604ec4dfe21bb9ebd77be5b9",
+        "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-0b805f9a/kn-x86_64-pc-windows-msvc.exe",
+        "sha256": "41194fca68c89472e61282cd250fa1c0ce73f1253e8985d3fb0379e2cd04e680",
         "size": 1528320
       },
       "auth": {
-        "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-8322c07a/danil-auth-x86_64-pc-windows-msvc.exe",
-        "sha256": "012efee1d69b8a9d7e9435c8ead2c49098501d3c7ac7bdb4e1ad8e68d17fa77a",
+        "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-0b805f9a/danil-auth-x86_64-pc-windows-msvc.exe",
+        "sha256": "1c0a8fa143f203178e635b72f8ec1d2f4b7e6d0d4ca08af3ca20f580b0f27461",
         "size": 624640
       }
     },
     "aarch64-apple-darwin": {
-      "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-8322c07a/danil-engine-aarch64-apple-darwin",
-      "sha256": "349163204bd9295d8b232fcd2c01a74efc4080bcf96ca1d8754d77efb3e595e8",
-      "size": 31095168,
+      "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-0b805f9a/danil-engine-aarch64-apple-darwin",
+      "sha256": "4bf15e629308ffd1e0de7811a549ae44e3411b26649fa82e0cae256bea5e7bcd",
+      "size": 31095184,
       "cli": {
-        "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-8322c07a/danil-aarch64-apple-darwin",
+        "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-0b805f9a/danil-aarch64-apple-darwin",
         "sha256": "e70abae4e1ff24f8661750076c4bb6e1beadb7addd4633b4b00fd450af368379",
         "size": 1834272
       },
       "kn": {
-        "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-8322c07a/kn-aarch64-apple-darwin",
+        "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-0b805f9a/kn-aarch64-apple-darwin",
         "sha256": "332e8f073e6d0f61376ac87aaeb3edfd6e6e0374df747803d9df0b6f51aab456",
         "size": 1289248
       },
       "auth": {
-        "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-8322c07a/danil-auth-aarch64-apple-darwin",
+        "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-0b805f9a/danil-auth-aarch64-apple-darwin",
         "sha256": "f1f80a39ccd285438ac31515ebecfe1f65145b008a6c530e1c3f4aeb37f58285",
         "size": 2926592
       }
     },
     "x86_64-unknown-linux-gnu": {
-      "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-8322c07a/danil-engine-x86_64-unknown-linux-gnu",
-      "sha256": "38c1df128b10e88f935b3a04f07b58fbd7a296d10ccf677e7f81ca7d8b78812a",
-      "size": 40605944,
+      "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-0b805f9a/danil-engine-x86_64-unknown-linux-gnu",
+      "sha256": "ef07c589be2f059973087a75e2777875071f2325c62179a11d33f2acb1a9a7ce",
+      "size": 40606456,
       "cli": {
-        "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-8322c07a/danil-x86_64-unknown-linux-gnu",
+        "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-0b805f9a/danil-x86_64-unknown-linux-gnu",
         "sha256": "4d83814286f4b75e5acb22ddc986d8cbc0fff3165649471d28541b5a6f699809",
         "size": 2140408
       },
       "kn": {
-        "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-8322c07a/kn-x86_64-unknown-linux-gnu",
+        "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-0b805f9a/kn-x86_64-unknown-linux-gnu",
         "sha256": "e6e87c28bd592261f1609632e4a0536142b66b2e6a7208b2e51cdd87c167a450",
         "size": 1380152
       },
       "auth": {
-        "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-8322c07a/danil-auth-x86_64-unknown-linux-gnu",
+        "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v0.3.1-0b805f9a/danil-auth-x86_64-unknown-linux-gnu",
         "sha256": "f94afae5f34ebe1a419a0bbf523cd0554d4abc04a155c8d754c3f3a5885d5b34",
         "size": 4012584
       }
