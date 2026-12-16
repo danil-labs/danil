@@ -254,9 +254,9 @@ test("a new Team workspace its catalog does not list yet stays in its context, n
     { context_id: "ctx_team", org: "org_team", org_name: "Equipo Ejemplo", plan: "team", email: "a@x.test", family: "f1", added: null, available: [] },
   ];
   for (const allowLocalFallback of [true, false]) {
-    const { options, active } = resolveSettingsWorkspaces({ activeId: "331wxixe", activeContext: "ctx_team", engineWorkspaces: [], groups, allowLocalFallback });
+    const { options, active } = resolveSettingsWorkspaces({ activeId: "ws_team_new", activeContext: "ctx_team", engineWorkspaces: [], groups, allowLocalFallback });
     assert.equal(active?.context, "ctx_team", `allowLocalFallback=${allowLocalFallback}`);
-    assert.equal(active?.id, "331wxixe");
+    assert.equal(active?.id, "ws_team_new");
     assert.equal(active?.orgName, "Equipo Ejemplo");
     assert.equal(active?.plan, "team");
     assert.equal(active?.isOrg, true);
@@ -264,7 +264,7 @@ test("a new Team workspace its catalog does not list yet stays in its context, n
     assert.ok(options.some((o) => o.id === "w_free" && !o.active), "Personal stays listed, not active");
   }
   // Con el motor que ya lo conoce, se usa su nombre.
-  const named = resolveSettingsWorkspaces({ activeId: "331wxixe", activeContext: "ctx_team", engineWorkspaces: [{ id: "331wxixe", name: "Ventas" }], groups, allowLocalFallback: true });
+  const named = resolveSettingsWorkspaces({ activeId: "ws_team_new", activeContext: "ctx_team", engineWorkspaces: [{ id: "ws_team_new", name: "Ventas" }], groups, allowLocalFallback: true });
   assert.equal(named.active?.name, "Ventas");
   assert.equal(named.active?.context, "ctx_team");
   // Un id que ya está en otro grupo no se fabrica bajo la Team ni se elige el de la personal.
