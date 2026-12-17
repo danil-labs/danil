@@ -95,6 +95,7 @@ export type ExtensionCatalogItem = {
   publisher: ExtensionPublisher;
   removable: boolean;
   default_installed: boolean;
+  default_installed_editions?: string[];
   plan_minimum: ExtensionPlanMinimum;
   install_scope?: ExtensionInstallScope;
   display: { name: ExtensionLocalizedText; summary: ExtensionLocalizedText; icon?: string };
@@ -112,6 +113,7 @@ export type ExtensionsCatalogResponse = {
   organization_id: string;
   is_admin: boolean;
   plan?: string | null;
+  edition?: string | null;
   items: ExtensionCatalogItem[];
 };
 
