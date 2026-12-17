@@ -12,12 +12,12 @@ y [codemap de danil](https://github.com/danil-labs/danil-workspace/blob/main/doc
 
 Los cambios de comportamiento parten de un plan aprobado en
 [docs/plans](https://github.com/danil-labs/danil-workspace/tree/main/docs/plans)
-y se coordinan con la flotilla declarada en danil-workspace. Los contratos
-normativos siguen en danil-contracts. Las reglas locales de este archivo
-complementan las compartidas; no conceden permisos de merge o despliegue.
-El estado vivo usa tareas e issues; no hay push directo a dev/main ni dependencia
-de current_work. El repositorio de coordinación anterior está congelado y solo
-se consulta como archivo histórico.
+y los contratos normativos viven en `danil-contracts`. El trabajo de código
+corre en proyectos, tareas y subtareas genéricas apoyadas en las skills bajo
+demanda de `.agents/skills/`; los despliegues y publicaciones pasan por
+`devops` de `danil-workspace`. Las reglas locales de este archivo complementan
+las compartidas y no conceden permisos de merge o despliegue; no hay push
+directo a `dev` ni a `main`.
 
 <!-- danil:workspace-route:end -->
 
@@ -33,7 +33,6 @@ which is not here.
 | `packages/tasks` | Shim for `apps/mobile` only: re-exports the task list, filter and grouping, two-line card and agents dock that now live in `packages/ui/src/lib/tasks/index.ts` (3.6b). | — |
 | `packages/chat` | Shim for `apps/mobile` only: re-exports the message readers (links, visual directive, next steps, tool steps, sandbox) that now live in `packages/ui/src/lib/chat`, and history in `packages/engine-client/src` (3.6d). | — |
 | `packages/attention` | The Inbox, channels and customization of the phone, over the same-origin BFF. | — |
-| `packages/computers` | Danil Machines from any client: control-plane API, relay session (WebSocket injected) and wake rules. The `/v1/machines` client is not here: it lives in `packages/platform-client/src/machines.ts`. | — |
 | `packages/fleet` | Several machines behind one panel: the call envelope (the machine comes only from it), a slice with its status per machine, bounded waits and the merge. | — |
 | `packages/carry` | Shim for `apps/mobile` only: re-exports carry (what travels, the copy in parts, the base of the new task), which now lives in `packages/features/machines/src` (`model/carryTypes.ts`, `model/carryPlan.ts`, `queries/carryRun.ts`) (3.6c). | — |
 | `packages/protocol` | Shim for `apps/mobile` only: re-exports the closed list of commands and their answers, which now live in `packages/engine-client/src` (3.6c). | — |
@@ -42,10 +41,8 @@ Read the guide of the area before editing it.
 - **Datos de clientes prohibidos:** Nunca uses nombres, dominios, correos, teléfonos ni `org_id` de clientes reales en código, ejemplos, placeholders, tests ni docs (subdominios `*.danil.ai` fuera de allowlist y teléfonos MX realistas validados en CI por `scripts/check-no-client-data.mjs`).
 
 
-## Front nuevo (rebuild)
+## Front (`packages/shell` + `packages/features/*`)
 
-Cómo está el front en `dev` hoy, después de que se fusionara `rebuild/move` (merge 09e6ca7b, plan
-[front-move](https://github.com/danil-labs/terminus-workspace/blob/c37f889f474c7c3da30359fdb8e63438685e07d0/docs/plans/2026-11-21-front-move/README.md)).
 Los criterios compartidos vigentes están en
 [danil-workspace: modularidad del front](https://github.com/danil-labs/danil-workspace/blob/main/docs/engineering/fleet-front-invariants.md).
 Los requisitos locales de revisión se conservan aquí; describen lo exigido al
@@ -71,8 +68,6 @@ comandos y contratos actuales del repo.
 | R15 | Una responsabilidad por módulo, sin estado global suelto ni negocio de servidor en el cliente; capacidades nativas detrás de host. |
 | R16 | Documentar paquetes/features y actualizar docs/API.md y AGENTS.md con el cambio aplicable. |
 
-El diseño anterior R1–R16 se conserva solo como antecedente histórico:
-[03-structure.md](https://github.com/danil-labs/terminus-workspace/blob/c37f889f474c7c3da30359fdb8e63438685e07d0/docs/plans/2026-11-20-front-rebuild/03-structure.md).
 Las rutas `/v1` y los comandos RPC1, con archivo y línea, están en [docs/API.md](docs/API.md).
 Cada paquete tiene su `README.md`, y los que inventarió la fase 1 tienen además un `INVENTORY.md`
 con cada archivo y cada export clasificado.
@@ -95,7 +90,7 @@ a otra feature rompen R3 (fase 2.4 en curso).
 
 | Paquete | Qué hace | Qué consume | Contrato |
 |---|---|---|---|
-| `packages/platform-client` (`@danil/platform-client`) | Las rutas `/v1` por dominio: `identity.ts`, `workspaces.ts`, `machines.ts` (el único cliente de máquinas: lista, start, wake y ticket), `treasury.ts` (créditos y facturación), `credentials.ts` (adaptador web), `extensions.ts` + `plugin-rail.ts` (catálogo, instalaciones, propuestas, plugins privados, resolución `GET /v1/extensions/resolved` con caché de 24 h y modelo compartido de entradas `ui.rail[]` fijadas hasta 5 + «Más`), `workspace-agents.ts` (paquetes de agentes: `agents/files`, `agents/file`, `agents/seed`) y `uploads.ts` (subidas multiparte a S3 de archivos de tareas, sin tope). `multipartUpload.ts` orquesta las partes (subida de adjuntos) y `partsDownload.ts` las descargas sin tope que sube el motor (`download_url_v1`). `client.ts` tiene `edgeUntil`, que reintenta 404/429/501/503 con idempotencia, y pone `X-Danil-Session` en la web. `shared-read.ts` hace que cada recurso se pida una vez por carga. | `engine-client` (`danil_edge_fetch` en Desk), `packages/computers` (tipos y `requestId`), `zod` | Borde `/v1`. Los tipos de identity, workspaces, machines, treasury y credentials salen del OpenAPI vendorizado en `contract/` (4.2 cerrada, ver su README). |
+| `packages/platform-client` (`@danil/platform-client`) | Las rutas `/v1` por dominio: `identity.ts`, `workspaces.ts`, `machines.ts` (el único cliente de máquinas: lista, start, wake y ticket), `treasury.ts` (créditos y facturación), `credentials.ts` (adaptador web), `extensions.ts` + `plugin-rail.ts` (catálogo, instalaciones, propuestas, plugins privados, resolución `GET /v1/extensions/resolved` con caché de 24 h y modelo compartido de entradas `ui.rail[]` fijadas hasta 5 + «Más`), `workspace-agents.ts` (paquetes de agentes: `agents/files`, `agents/file`, `agents/seed`) y `uploads.ts` (subidas multiparte a S3 de archivos de tareas, sin tope). `multipartUpload.ts` orquesta las partes (subida de adjuntos) y `partsDownload.ts` las descargas sin tope que sube el motor (`download_url_v1`). `client.ts` tiene `edgeUntil`, que reintenta 404/429/501/503 con idempotencia, y pone `X-Danil-Session` en la web. `shared-read.ts` hace que cada recurso se pida una vez por carga. | `engine-client` (`danil_edge_fetch` en Desk), `zod` | Borde `/v1`. Los tipos de identity, workspaces, machines, treasury y credentials salen del OpenAPI vendorizado en `contract/` (4.2 cerrada, ver su README). |
 | `packages/engine-client` (`@danil/engine-client`) | `invoke(command, args)`: el `invoke` de Tauri o la ruta por máquina (`setMachineRoute`), con `untilConnected` y `retrying` (`retries.ts`), y `urlDeAvatar` (`previewFile.ts`). | `@tauri-apps/api`, `apps/desktop (6)`, `host (1)` | RPC1 sin tipar. El manifiesto está en `apps/desktop/src-tauri/crates/engine-protocol/commands.json` (550 comandos), pero no se genera nada de él: **propuesta** (4.2). |
 | `packages/session` (`@danil/session`) | Sesión e identidad: `platform-session.ts`, `person-session.ts`, `organization-session.ts`, `session-*.ts` y `sessionRefresh.ts`. No importa features ni `shell` (B-FR-3; lo comprueba R3 de `verify-front`). | `apps/desktop (24)`, `platform-client (5)`, `@terminus/computers (3)`, `ui`, `engine-client`, `host` | `/v1/identity/me`, `credits/balance`; RPC1 `danil_sign_in_complete` |
 | `packages/host` (`@danil/host`) | Lo que solo sabe hacer la plataforma: `platform.ts` (`setHost`, `host`, `LocalHost`, `DeskAuthHost`), portapapeles, descargas (`large-download.ts` y `tree-download.ts`: lo que no cabe en memoria lo sube a S3 el motor y se guarda de la URL), ventana y `pick-image.ts`. | `apps/desktop (5)`, `packages/features/settings (3)`, `@terminus/computers (2)`, `@terminus/protocol`, `ui`, `packages/features/chat`, `packages/features/machines`, `platform-client` (`uploads.ts`, `partsDownload.ts`) | Ningún `invoke` literal; escribe una ruta `/v1/workspaces/…` (`packages/host/src/platform.ts`); `artifact_upload_part` y `tree_upload_part` (`download_url_v1`) por `callEngine` |
@@ -111,7 +106,7 @@ a otra feature rompen R3 (fase 2.4 en curso).
 | `code` | El árbol de archivos con su estado git, el visor y el editor, Office y el control de código (`kn_*`). | `apps/desktop (43)`, `ui (43)`, `host (21)`, `engine-client (6)`, `@terminus/protocol` | 44 comandos (`tree_*`, `kn_*`…); descargas grandes por `host` (`tree_upload_part`) |
 | `machines` | Las máquinas: la lista compartida (`queries/machines-query.ts`), el reparto por máquina (`router.ts`, `context-*.ts`), el relay, la flota, carry, WSL e invitados. | `ui (35)`, `apps/desktop (34)`, `host (14)`, `@terminus/fleet (13)`, `@terminus/computers (12)`, `platform-client (6)`, `engine-client (5)`, `@terminus/carry` | `/v1/machines` (por `platform-client`, más rutas escritas en `queries/`); 42 comandos (`guest_*`, `wsl_*`, `work_*`…) |
 | `settings` | Configuración: cuenta, cuentas de IA, integraciones, extensiones, MCP, skills, idioma, harness y free-router. | `ui (255)`, `apps/desktop (176)`, `host (25)`, `engine-client (25)`, `@terminus/computers (9)`, `shell (6)`, `platform-client (6)` | 155 comandos (`radiant_*`, `account_credential*`, `github_account_*`…); `/v1/credentials/*`, `/v1/extensions/*`, `/v1/workspaces` y los paquetes de agentes (`/v1/workspaces/{id}/agents/{files,file,seed}`, Configuración › Agentes) |
-| `onboarding` | El alta: `Setup`, `ConnectAI` y `ConnectAccount`. Después de pagar, `PlanWelcome` (nombre de la organización Team/Business → primer workspace → la app, sin GitHub ni cuentas de IA; `?org=…&welcome=` lo retoma desde `/` con `PlanWelcomeResume`); la guía `WelcomeTour` (una vez por persona, `welcome_seen_at` de identity); `FreePlansDialog` (web, Free sin suscripción: la app real con los planes encima; enviar los reabre con el borrador intacto). Reglas en `docs/business/` y flujo en `docs/API.md` § «Compra y bienvenida». | `apps/desktop (38)`, `ui (33)`, `features/settings (9)`, `host (6)`, `shell (3)`, `engine-client (3)` | 60 comandos (instalación, login de proveedores, Google Drive, Zotero…) |
+| `onboarding` | El alta: `Setup`, `ConnectAI` y `ConnectAccount`. Después de pagar, `PlanWelcome` (nombre de la organización Team/Business → primer workspace → la app, sin GitHub ni cuentas de IA; `?org=…&welcome=` lo retoma desde `/` con `PlanWelcomeResume`); la guía `WelcomeTour` (una vez por persona, `welcome_seen_at` de identity); `FreePlansDialog` (web, Free sin suscripción: la app real con los planes encima; enviar los reabre con el borrador intacto). Flujo en `docs/API.md` § «Compra y bienvenida» (reglas de negocio en `danil-workspace`). | `apps/desktop (38)`, `ui (33)`, `features/settings (9)`, `host (6)`, `shell (3)`, `engine-client (3)` | 60 comandos (instalación, login de proveedores, Google Drive, Zotero…) |
 | `workspaces` | `createContextSource` (`queries/context-source.ts`), el contexto de la tarea que antes estaba en `App.tsx` (2.5c). El riel sigue en `packages/shell/src/shell`. | `apps/desktop (7)`, `packages/ui/src/lib/tasks (2)`, `engine-client`, `ui` | `list_mentions`, `list_workspaces`, `load_session`, `session_usage`, `set_workspace_source` |
 | `workspace` | `createWorkspaceStore`: el contexto de trabajo del motor. | nada | ninguno |
 | `artifacts` | Visor, versiones, descargas y publicaciones de artefactos. | `ui (15)`, `apps/desktop (6)`, `features/{viewers,machines}`, `engine-client` | 10 comandos (`artifact_*`, `read_version`, `restore_version`…); arriba de 256 MiB, `artifact_upload_part` por `host` (`download_url_v1`) |
@@ -122,13 +117,11 @@ a otra feature rompen R3 (fase 2.4 en curso).
 | `screen` | La pantalla remota (noVNC). | `@terminus/computers (2)`, `apps/desktop`, `ui` | ninguno |
 | `drafts` · `service-stream` · `tabs` · `conversation-handoff` | Borradores por tarea · lotes de eventos de servicio · arrastre de pestañas y cierre sin guardar · traspaso de conversación. | `apps/desktop`; `tabs` y `conversation-handoff` también `ui` | ninguno |
 
-`files`, `ai-credentials`, `terminal` y `account` **no existen** como features (03-structure.md las
-propone). El código de archivos está en `code`, el de cuentas de IA y de cuenta en `settings`, y el de
+`files`, `ai-credentials`, `terminal` y `account` **no existen** como features. El código de archivos está en `code`, el de cuentas de IA y de cuenta en `settings`, y el de
 terminal en `chat` (`run_shell_command`, `write_shell_input`).
 
-**Paquetes viejos** (la tabla de arriba): `attention`, `carry`, `chat`, `computers`, `design`, `fleet`,
-`protocol` y `tasks`. Dicen `@terminus/*` y su `INVENTORY.md` dice qué se mueve y qué se borra
-(fases 2 y 3). `attention` no se borra mientras lo use `apps/mobile`.
+**Paquetes legacy** (la tabla de arriba): `attention`, `carry`, `chat`, `design`, `fleet`,
+`protocol` y `tasks`. Sus `INVENTORY.md` documentan qué se mueve y qué se retira. `attention` se mantiene mientras lo use `apps/mobile`.
 
 ### Reglas y gates
 
@@ -188,14 +181,14 @@ because they are installed identity, the updater, saved data or the engine
 contract: `ai.danil.terminus` and `ai.danil.terminus.mobile`, `terminus://task`, the
 `/terminus` routes, `terminus.web.*` and `terminus-auth:*` storage keys,
 `::terminus-visual`, the `terminal_theme` id `terminus`, and RPC names such as
-`radiant_*`. Renaming any of them needs an architect-reviewed
-installed-update transition, not a find and replace.
+`radiant_*`. Renaming any of them needs a reviewed installed-update transition,
+not a find and replace.
 
 > Exception (2026-12-07): the migration away from these identifiers runs under the danil-workspace decision [2026-12-07 excepción de migración del identificador desktop](https://github.com/danil-labs/danil-workspace/blob/main/docs/decisions/2026-12-07-excepcion-migracion-identificador-desktop.md): clients read the old name only through `packages/ui/src/lib/legacyCompat.ts` until its retirement window closes (90 days after the Ola B cutover), and `apps/desktop/scripts/guards/no-terminus-literal.mjs` keeps the literal from growing.
 
 The engine binary is `danil-engine` (pinned in `apps/desktop/danil-engine.lock`, signed natively as `danil-engine` on macOS, and developed locally with lab identity `ai.danil.desktop.dev`). These keep `seldon` on purpose, because they are saved
-data, the engine updater or the VM layout. Renaming any of them needs an
-architect-reviewed transition (`terminus-workspace` decision 2026-11-18, engine rename):
+data, the engine updater or the VM layout. Renaming any of them needs a reviewed
+transition (engine rename decision, 2026-11-18):
 - the data-root files `seldon-runtime.lock` and `seldon-endpoint.json`;
 - engine releases `seldon-runtime-v*`, `seldon-runtime.json(.sig)` and `seldon-runtime-<triple>` assets (accepted alongside `danil-engine-v*` during transition);
 - identity `ai.danil.seldon.vm`;
@@ -238,10 +231,24 @@ the pnpm workspace: it installs with npm from its own folder.
 - Packages are TypeScript sources without a build step; imports inside them
   carry the `.ts` extension so Node can load them directly.
 
+## Skills del repositorio
+
+El trabajo de código corre en proyectos, tareas y subtareas genéricas (sin perfiles de organigrama) apoyadas en estas skills bajo demanda en `.agents/skills/`:
+
+| Skill | Cuándo usarla |
+|---|---|
+| [`build-ui-component`](.agents/skills/build-ui-component/SKILL.md) | Crear o modificar pantallas, paneles, controles, variantes o tokens dentro del sistema visual (`packages/ui/src/`, `packages/ui/src/styles/global.css`, Kobalte, Solid y catálogo de textos). |
+| [`review-ui`](.agents/skills/review-ui/SKILL.md) | Revisar un cambio visual en claro y oscuro, medir contraste sobre su superficie real y comprobar foco, teclado y movimiento reducido en la ventana real. |
+| [`animate-ui`](.agents/skills/animate-ui/SKILL.md) | Elegir herramienta de animación (CSS, Web Animations, View Transitions, Motion o GSAP), usar tokens de curva/duración, limpiar en Solid y respetar `prefers-reduced-motion`. |
+| [`verify-danil-app`](.agents/skills/verify-danil-app/SKILL.md) | Correr `pnpm verify` (cola remota Linux/Windows o local), ejecutar QA funcional con `pnpm window:build` + `pnpm engine:start` y revisar contratos RPC1, datos guardados y restricciones del área. |
+
+Los despliegues web y las publicaciones de escritorio pasan por `devops` de `danil-workspace`.
+
 ## Working rules
 
 - Desplegar Danil web es independiente de publicar desktop. Una petición de
   «desplegar» o «merge and deploy» se refiere a web; no autoriza publicar desktop.
+- Los despliegues y releases se gestionan mediante `devops` en `danil-workspace`.
 - Los únicos ambientes web vigentes son **`alfa.danil.ai`** (integración `dev`, Worker `danil-web-alfa`) y **`app.danil.ai`** (producción `main`, Worker `danil-web-app`). No existen `beta.danil.ai`, `deploy/beta` ni `staging`.
 - Toda publicación de desktop, tanto pre-release como release, requiere
   confirmación explícita del desarrollador para esa publicación antes de
@@ -249,20 +256,10 @@ the pnpm workspace: it installs with npm from its own folder.
   validarlos o hacer merge no concede esa autorización. Desktop consume más
   tiempo y dinero que el despliegue web; si falta la confirmación, solicítala
   indicando la versión y si será pre-release o release.
-- `dev` es la única rama de trabajo (orden de Alejandro, 2026-11-22 03:15): cada
-  rama sale de `origin/dev` y se integra por PR a `dev`. `rebuild/move` está
-  congelada; no se toca. Commits are signed off (DCO, `git commit -s`) and follow
+- `dev` es la única rama de trabajo: cada rama sale de `origin/dev` y se integra
+  por PR a `dev`. Commits are signed off (DCO, `git commit -s`) and follow
   Conventional Commits; see [CONTRIBUTING.md](CONTRIBUTING.md).
 - File names and identifiers are in English; internal docs and comments are
   mostly in Spanish.
-- Only `AGENTS.md` files guide agents here; there is no `CLAUDE.md`.
-
-## Referencia a `danil-workspace`
-
-Este repositorio forma parte del ecosistema Danil. La guía maestra y la arquitectura cross-repo viven en [`danil-labs/danil-workspace`](https://github.com/danil-labs/danil-workspace):
-
-- **Reglas universales (`AGENTS.md` único, cero `CLAUDE.md`):** `danil-workspace/AGENTS.md` (`../AGENTS.md` en el workspace local).
-- **Mapa del ecosistema y arquitectura:** `danil-workspace/docs/architecture/SYSTEM.md` y `danil-workspace/docs/ARCHITECTURE.md`.
-- **Codemap de referencia:** `danil-workspace/docs/codemap/danil.md`.
-
-> Política obligatoria: este repositorio mantiene `AGENTS.md` en su raíz como única guía para todos los agentes y modelos. No crear ni mantener archivos `CLAUDE.md`.
+- Este repositorio mantiene `AGENTS.md` como única guía para todos los agentes y
+  modelos; no crear ni mantener archivos `CLAUDE.md`.
