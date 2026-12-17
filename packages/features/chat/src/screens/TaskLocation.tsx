@@ -37,8 +37,6 @@ export type TaskLocationProps = {
   onFiles?: () => void;
   /** Variante compacta para la bandeja inferior del composer en tareas activas. */
   compact?: boolean;
-  /** La rama/worktree todavía se está cargando. */
-  loadingBranch?: boolean;
 };
 
 const PARTE = "flex h-[30px] min-w-0 items-center gap-1.5 rounded-sm px-2 whitespace-nowrap";
@@ -108,20 +106,13 @@ export default function TaskLocation(props: TaskLocationProps) {
       <Show
         when={props.workspaceProject}
         fallback={
-          <Show
-            when={props.project}
-            fallback={
-              <Show when={props.compact}>
-                <span class="mx-1 h-3.5 w-24 rounded-full bg-neutral-200/70 motion-safe:animate-skeleton" aria-hidden="true" />
-              </Show>
-            }
-          >
+          <Show when={props.project}>
             {(proyecto) => (
               <>
                 <Sep />
                 <Pista
                   compact={props.compact}
-                  class={cn("max-w-[35%] shrink font-medium", props.compact ? "text-neutral-700" : "text-neutral-700")}
+                  class="max-w-[35%] shrink font-medium text-neutral-700"
                   onClick={props.onFiles}
                   label={props.onFiles ? t("shell.folder.view_on", { name: nombre() }) : undefined}
                   tip={<>{props.onFiles ? t("shell.folder.view_on", { name: nombre() }) : t("chat.location.project")}<Show when={props.path}>{(ruta) => <span class="block font-mono text-caption font-normal opacity-80">{abbreviateHomePath(ruta())}</span>}</Show></>}
@@ -151,14 +142,7 @@ export default function TaskLocation(props: TaskLocationProps) {
           </>
         )}
       </Show>
-      <Show
-        when={!props.workspaceProject && props.branch}
-        fallback={
-          <Show when={props.compact && !props.workspaceProject && props.loadingBranch}>
-            <span class="mx-1 h-3.5 w-20 rounded-full bg-neutral-200/70 motion-safe:animate-skeleton" aria-hidden="true" />
-          </Show>
-        }
-      >
+      <Show when={!props.workspaceProject && props.branch}>
         {(rama) => (
           <>
             <Sep />

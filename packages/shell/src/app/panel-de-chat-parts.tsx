@@ -16,11 +16,11 @@ import { type default as AgentProfileScreen } from "../../../features/projects/s
 import { type machines } from "../../../features/machines/src/queries/store";
 import type { WorkspaceProject } from "../../../platform-client/src/workspace-projects";
 import { type SessionRow } from "../../../ui/src/lib/session-row.ts";
-import { Show, Suspense, batch, type Accessor, type Component, type ComponentProps, type lazy } from "solid-js";
+import { Show, batch, type Accessor, type Component, type ComponentProps } from "solid-js";
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
-export type PanelDeChatPartsDeps = { AgentProfile: Component<ComponentProps<typeof AgentProfileScreen>>; TaskLocation: ReturnType<typeof lazy<typeof TaskLocationScreen>>; createFreeRouterConsent: ComponentProps<typeof AgentProfileScreen>["createFreeRouterConsent"]; folderIcon: ComponentProps<typeof TaskLocationScreen>["folderIcon"]; abrirPantalla: (machine: string) => void; abrirSesion: (proyecto: string, id: string, propagateError?: boolean) => Promise<void>; agent: Accessor<string>; apagadas: ReturnType<typeof createDeskStrip>["apagadas"]; archivosDeTarea: TaskFiles; busy: () => boolean; catalogos: Accessor<CatalogosDeModelos>; composer: ReturnType<typeof T_createDeskStrip>["composer"]; draftMachine: () => string | null; effort: Accessor<string>; estadoDePanelDeChat: ReturnType<typeof T_createPanelDeChatState>["estadoDePanelDeChat"]; filaDe: (id: string) => SessionRow | undefined; machineName: (id: string, local?: boolean) => string; machineWakes: (id: string) => boolean; machines: typeof machines; onEditWorkspaceProject: (project: WorkspaceProject) => void; paginaDeAgente: () => boolean; rememberedRunOn: (workspace: string | null) => string | null; saveDraftConfiguration: (mode?: string, clave?: string) => void; sessionId: ReturnType<typeof createWorkspaceSession>["sessionId"]; superficies: Accessor<Superficie[] | null>; workspaceActivo: ReturnType<typeof createWorkspaceSession>["workspaceActivo"]; workspaceProjectFor: (sesion: string | null) => WorkspaceProject | null };
+export type PanelDeChatPartsDeps = { AgentProfile: Component<ComponentProps<typeof AgentProfileScreen>>; TaskLocation: typeof TaskLocationScreen; createFreeRouterConsent: ComponentProps<typeof AgentProfileScreen>["createFreeRouterConsent"]; folderIcon: ComponentProps<typeof TaskLocationScreen>["folderIcon"]; abrirPantalla: (machine: string) => void; abrirSesion: (proyecto: string, id: string, propagateError?: boolean) => Promise<void>; agent: Accessor<string>; apagadas: ReturnType<typeof createDeskStrip>["apagadas"]; archivosDeTarea: TaskFiles; busy: () => boolean; catalogos: Accessor<CatalogosDeModelos>; composer: ReturnType<typeof T_createDeskStrip>["composer"]; draftMachine: () => string | null; effort: Accessor<string>; estadoDePanelDeChat: ReturnType<typeof T_createPanelDeChatState>["estadoDePanelDeChat"]; filaDe: (id: string) => SessionRow | undefined; machineName: (id: string, local?: boolean) => string; machineWakes: (id: string) => boolean; machines: typeof machines; onEditWorkspaceProject: (project: WorkspaceProject) => void; paginaDeAgente: () => boolean; rememberedRunOn: (workspace: string | null) => string | null; saveDraftConfiguration: (mode?: string, clave?: string) => void; sessionId: ReturnType<typeof createWorkspaceSession>["sessionId"]; superficies: Accessor<Superficie[] | null>; workspaceActivo: ReturnType<typeof createWorkspaceSession>["workspaceActivo"]; workspaceProjectFor: (sesion: string | null) => WorkspaceProject | null };
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 180–243, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createPanelDeChatParts(deps: PanelDeChatPartsDeps) {
@@ -52,56 +52,45 @@ export function createPanelDeChatParts(deps: PanelDeChatPartsDeps) {
     inline?: boolean;
   }, { proyectoDeLaCelda, estadoDelTrabajo }: ReturnType<PanelDeChatPartsDeps["estadoDePanelDeChat"]>) => {
     const wp = () => workspaceProjectFor(pp.sesion);
-    const UbicacionSkeleton = () => (
-      <div class="flex min-h-8 items-center gap-2 px-2" aria-hidden="true">
-        <span class="h-3.5 w-16 rounded-full bg-neutral-200/70 motion-safe:animate-skeleton" />
-        <span class="h-3.5 w-24 rounded-full bg-neutral-200/70 motion-safe:animate-skeleton" />
-      </div>
-    );
     return () => (
       <Show
         when={pp.sesion}
         fallback={
-          <Suspense fallback={<UbicacionSkeleton />}>
-            <TaskLocation
-              compact
-              machine={(draftMachine() ?? (capabilities().nativeWindow ? null : rememberedRunOn(workspaceActivo()))) ?? undefined}
-              machineName={machineName}
-              machineWakes={machineWakes}
-              folderIcon={folderIcon}
-              on={((m) => m?.on !== false && (capabilities().nativeWindow || (!!m && m.hosts !== false)))(machines().find(m => m.id === (draftMachine() ?? rememberedRunOn(workspaceActivo()))))}
-              onScreen={abrirPantalla}
-              project={proyectoDeLaCelda()}
-              workspaceProject={wp()}
-              onEditWorkspaceProject={(() => { const current = wp(); return current ? () => onEditWorkspaceProject(current) : undefined; })()}
-              path={carpetaDeTrabajo(proyectoDeLaCelda() ?? {}) || undefined}
-            />
-          </Suspense>
+          <TaskLocation
+            compact
+            machine={(draftMachine() ?? (capabilities().nativeWindow ? null : rememberedRunOn(workspaceActivo()))) ?? undefined}
+            machineName={machineName}
+            machineWakes={machineWakes}
+            folderIcon={folderIcon}
+            on={((m) => m?.on !== false && (capabilities().nativeWindow || (!!m && m.hosts !== false)))(machines().find(m => m.id === (draftMachine() ?? rememberedRunOn(workspaceActivo()))))}
+            onScreen={abrirPantalla}
+            project={proyectoDeLaCelda()}
+            workspaceProject={wp()}
+            onEditWorkspaceProject={(() => { const current = wp(); return current ? () => onEditWorkspaceProject(current) : undefined; })()}
+            path={carpetaDeTrabajo(proyectoDeLaCelda() ?? {}) || undefined}
+          />
         }
       >
         {(id) => (
-          <Suspense fallback={<UbicacionSkeleton />}>
-            <TaskLocation
-              compact
-              machine={filaDe(id())?.machine}
-              machineName={machineName}
-              machineWakes={machineWakes}
-              folderIcon={folderIcon}
-              on={!apagadas()[id()] && filaDe(id())?.machine_on !== false && (capabilities().nativeWindow || machines().find(m => m.id === filaDe(id())?.machine)?.hosts !== false)}
-              onScreen={abrirPantalla}
-              onFiles={() => {
-                const folder = proyectoDeLaCelda()?.id ?? pp.proyecto ?? "";
-                void abrirSesion(folder, id()).then(() => archivosDeTarea.setOpen(id(), true));
-              }}
-              project={proyectoDeLaCelda()}
-              workspaceProject={wp()}
-              onEditWorkspaceProject={(() => { const current = wp(); return current ? () => onEditWorkspaceProject(current) : undefined; })()}
-              /* `.latest` evita que `<Suspense>` oculte máquina y carpeta mientras llega la rama/worktree. */
-              path={estadoDelTrabajo.latest?.path || undefined}
-              branch={workLabel(estadoDelTrabajo.latest?.branch, estadoDelTrabajo.latest?.alias) || undefined}
-              loadingBranch={estadoDelTrabajo.loading}
-            />
-          </Suspense>
+          <TaskLocation
+            compact
+            machine={filaDe(id())?.machine}
+            machineName={machineName}
+            machineWakes={machineWakes}
+            folderIcon={folderIcon}
+            on={!apagadas()[id()] && filaDe(id())?.machine_on !== false && (capabilities().nativeWindow || machines().find(m => m.id === filaDe(id())?.machine)?.hosts !== false)}
+            onScreen={abrirPantalla}
+            onFiles={() => {
+              const folder = proyectoDeLaCelda()?.id ?? pp.proyecto ?? "";
+              void abrirSesion(folder, id()).then(() => archivosDeTarea.setOpen(id(), true));
+            }}
+            project={proyectoDeLaCelda()}
+            workspaceProject={wp()}
+            onEditWorkspaceProject={(() => { const current = wp(); return current ? () => onEditWorkspaceProject(current) : undefined; })()}
+            /* `.latest` evita suspender mientras llega la rama/worktree. */
+            path={estadoDelTrabajo.latest?.path || undefined}
+            branch={workLabel(estadoDelTrabajo.latest?.branch, estadoDelTrabajo.latest?.alias) || undefined}
+          />
         )}
       </Show>
     );

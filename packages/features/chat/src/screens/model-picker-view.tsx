@@ -183,8 +183,8 @@ export default function SelectorDeModelo(props: SelectorDeModeloProps) {
           />
         </div>
 
-        <div class="grid min-h-0 flex-1 grid-cols-[2.75rem_minmax(0,1fr)]">
-          <nav class="scroll-visible flex min-h-0 flex-col gap-1 overflow-y-auto border-r border-border p-1" aria-label={t("chat.model.providers")}>
+        <div class="grid min-h-0 flex-1 grid-cols-[3rem_minmax(0,1fr)]">
+          <nav class="scroll-visible flex min-h-0 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto border-r border-border p-1" aria-label={t("chat.model.providers")}>
             <Pressable
               class={cn("flex size-9 shrink-0 items-center justify-center rounded-sm text-neutral-500 outline-none hover:bg-surface-muted hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary", seccion() === "favorites" && "bg-surface-muted text-primary")}
               aria-label={t("chat.model.favorites")}
