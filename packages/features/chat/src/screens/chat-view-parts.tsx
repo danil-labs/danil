@@ -201,7 +201,7 @@ export function createChatViewParts(props: ChatProps, deps: ChatViewPartsDeps) {
             data-agent-page={props.agentDraft && props.chatEncargado ? "" : undefined}
             class="absolute inset-0 z-20 overflow-y-auto"
           >
-            <div class="mx-auto grid h-full min-h-[420px] w-full max-w-[700px] grid-rows-[minmax(4.5rem,1fr)_auto_minmax(4.5rem,1fr)] justify-items-center px-4">
+            <div class="mx-auto grid h-full min-h-[420px] w-full max-w-[772px] grid-rows-[minmax(4.5rem,1fr)_auto_minmax(4.5rem,1fr)] justify-items-center px-4">
               {/* Fila 1: Cabecera anclada sobre el composer (saludo libre o identidad compacta del bot) */}
               <div class="flex w-full items-end justify-center pb-5">
                 <Show
@@ -209,7 +209,7 @@ export function createChatViewParts(props: ChatProps, deps: ChatViewPartsDeps) {
                   fallback={
                     <Show when={!props.recovery ? saludo() : null}>
                       {(texto) => (
-                        <h1 class="m-0 max-w-[668px] px-4 text-center font-display text-3xl leading-tight font-bold tracking-[-0.02em] text-neutral-950 motion-safe:animate-entrar">
+                        <h1 class="m-0 max-w-[740px] px-4 text-center font-display text-3xl leading-tight font-bold tracking-[-0.02em] text-neutral-950 motion-safe:animate-entrar">
                           {texto()}
                         </h1>
                       )}

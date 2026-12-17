@@ -160,7 +160,7 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
       data-composer=""
       class={cn(
         "relative flex max-h-full min-h-0 w-full flex-col overflow-hidden [contain:layout_style] [will-change:transform]",
-        "max-w-[668px]",
+        "max-w-[740px]",
         !props.permission && preguntaPendiente() && !preguntaPlegada() && "h-full",
       )}
     >

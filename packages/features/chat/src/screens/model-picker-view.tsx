@@ -136,7 +136,7 @@ export default function SelectorDeModelo(props: SelectorDeModeloProps) {
       />
 
       {/* Panel adaptable al espacio real disponible en pantalla (`fitViewport`) para que nunca se corte arriba ni abajo. */}
-      <PopoverContent class="flex h-[min(27rem,var(--kb-popper-content-available-height,calc(100vh-2rem)))] w-[min(26.5rem,calc(100vw-2rem))] flex-col overflow-hidden p-0" data-owns-escape>
+      <PopoverContent class="flex h-[min(27rem,var(--kb-popper-content-available-height,calc(100vh-2rem)))] w-[min(28.5rem,calc(100vw-2rem))] flex-col overflow-hidden p-0" data-owns-escape>
         <div class="flex min-h-9 shrink-0 items-center gap-2 border-b border-border px-3 text-neutral-500">
           <Search size={15} class="shrink-0" />
           <Input
