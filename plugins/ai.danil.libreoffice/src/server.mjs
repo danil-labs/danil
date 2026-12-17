@@ -13,6 +13,7 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
 } from "node:fs";
@@ -36,7 +37,6 @@ const ALLOWED_TARGET_FORMATS = new Set([
   "odp",
   "csv",
   "txt",
-  "html",
 ]);
 
 const ALLOWED_INPUT_EXTS = new Set([
@@ -57,7 +57,7 @@ const ALLOWED_INPUT_EXTS = new Set([
 const OOXML_EXTS = new Set([".docx", ".xlsx", ".pptx"]);
 
 export function parseArgs(argv) {
-  let officeRoot = process.env.DANIL_LIBREOFFICE_ROOT || null;
+  let officeRoot = null;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--office-root" && i + 1 < argv.length) {
       officeRoot = argv[i + 1];
@@ -69,11 +69,30 @@ export function parseArgs(argv) {
   return { officeRoot: officeRoot ? path.resolve(officeRoot) : null };
 }
 
+function isContainedExecutableFile(realRoot, candidate) {
+  if (!existsSync(candidate)) return false;
+  try {
+    const st = statSync(candidate);
+    if (!st.isFile()) return false;
+    const realCand = realpathSync(candidate);
+    return realCand === realRoot || realCand.startsWith(`${realRoot}${path.sep}`);
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Finds the `soffice` executable strictly inside `officeRoot`.
+ * Finds the `soffice` executable strictly inside `officeRoot` (rejecting symlinks
+ * that escape `officeRoot` and non-file directories).
  */
 export function findSofficeInRoot(officeRoot) {
   if (!officeRoot || !existsSync(officeRoot)) return null;
+  let realRoot;
+  try {
+    realRoot = realpathSync(officeRoot);
+  } catch {
+    return null;
+  }
 
   const directCandidates = [
     path.join(officeRoot, "program", "soffice"),
@@ -84,7 +103,7 @@ export function findSofficeInRoot(officeRoot) {
     path.join(officeRoot, "soffice.exe"),
   ];
   for (const candidate of directCandidates) {
-    if (existsSync(candidate)) return candidate;
+    if (isContainedExecutableFile(realRoot, candidate)) return candidate;
   }
 
   // Linux .deb extraction layout: <root>/opt/libreoffice*/program/soffice
@@ -94,22 +113,22 @@ export function findSofficeInRoot(officeRoot) {
       for (const entry of readdirSync(optDir)) {
         if (!entry.toLowerCase().startsWith("libreoffice")) continue;
         const bin = path.join(optDir, entry, "program", "soffice");
-        if (existsSync(bin)) return bin;
+        if (isContainedExecutableFile(realRoot, bin)) return bin;
       }
     } catch {
       // ignore unreadable opt dir
     }
   }
 
-  // Windows msiexec /a layout: <root>/program/soffice.exe or <root>/LibreOffice/program/soffice.exe
+  // Windows msiexec /a or macOS nested layout
   try {
     for (const entry of readdirSync(officeRoot)) {
       const candidateUnix = path.join(officeRoot, entry, "program", "soffice");
-      if (existsSync(candidateUnix)) return candidateUnix;
+      if (isContainedExecutableFile(realRoot, candidateUnix)) return candidateUnix;
       const candidateWin = path.join(officeRoot, entry, "program", "soffice.exe");
-      if (existsSync(candidateWin)) return candidateWin;
+      if (isContainedExecutableFile(realRoot, candidateWin)) return candidateWin;
       const candidateMac = path.join(officeRoot, entry, "Contents", "MacOS", "soffice");
-      if (existsSync(candidateMac)) return candidateMac;
+      if (isContainedExecutableFile(realRoot, candidateMac)) return candidateMac;
     }
   } catch {
     // ignore
@@ -270,11 +289,9 @@ export async function editDocument(officeRoot, args) {
   if (!OOXML_EXTS.has(ext)) {
     throw new Error(`office_edit only supports .docx, .xlsx, and .pptx (got ${ext})`);
   }
-  const outputPath = args?.output_path
-    ? assertSafePath(args.output_path, "output_path")
-    : inputPath;
+  const outputPath = assertSafePath(args?.output_path, "output_path");
   const result = editOoxml(inputPath, outputPath, args?.operations);
-  if (args?.also_convert_pdf === true) {
+  if (args?.export_pdf === true) {
     const pdf = await convertDocument(officeRoot, {
       input_path: result.output_path,
       target_format: "pdf",
@@ -296,7 +313,7 @@ export const TOOLS = [
         input_path: { type: "string", minLength: 1 },
         target_format: {
           type: "string",
-          enum: ["pdf", "docx", "xlsx", "pptx", "odt", "ods", "odp", "csv", "txt", "html"],
+          enum: ["pdf", "docx", "xlsx", "pptx", "odt", "ods", "odp", "csv", "txt"],
         },
         output_dir: { type: "string", minLength: 1 },
       },
@@ -305,7 +322,7 @@ export const TOOLS = [
   },
   {
     name: "office_inspect",
-    description: "Lee la estructura y el contenido de texto de archivos docx, xlsx, pptx u ODF.",
+    description: "Inspecciona texto, hojas o diapositivas de un documento docx, xlsx o pptx.",
     inputSchema: {
       type: "object",
       required: ["input_path"],
@@ -317,18 +334,33 @@ export const TOOLS = [
   },
   {
     name: "office_edit",
-    description: "Edita archivos docx, xlsx o pptx (reemplazar texto, añadir párrafos o actualizar celdas) y opcionalmente exporta PDF.",
+    description: "Edita texto, celdas o diapositivas en docx, xlsx o pptx y opcionalmente exporta a PDF.",
     inputSchema: {
       type: "object",
-      required: ["input_path", "operations"],
+      required: ["input_path", "output_path", "operations"],
       properties: {
         input_path: { type: "string", minLength: 1 },
         output_path: { type: "string", minLength: 1 },
-        also_convert_pdf: { type: "boolean" },
+        export_pdf: { type: "boolean" },
         operations: {
           type: "array",
           minItems: 1,
-          items: { type: "object" },
+          items: {
+            type: "object",
+            required: ["kind"],
+            properties: {
+              kind: { type: "string", enum: ["replace_text", "append_paragraph", "set_cell", "append_slide"] },
+              find: { type: "string" },
+              replace: { type: "string" },
+              text: { type: "string" },
+              sheet: { type: "string" },
+              cell: { type: "string" },
+              value: { type: "string" },
+              title: { type: "string" },
+              body: { type: "string" },
+            },
+            additionalProperties: false,
+          },
         },
       },
       additionalProperties: false,

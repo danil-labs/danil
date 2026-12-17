@@ -31,7 +31,6 @@ const stage = path.join(os.tmpdir(), `libreoffice-mcp-stage-${Date.now()}`);
 mkdirSync(stage, { recursive: true });
 try {
   cpSync(path.join(pluginRoot, "package.json"), path.join(stage, "package.json"));
-  cpSync(path.join(pluginRoot, "extension.json"), path.join(stage, "extension.json"));
   cpSync(path.join(pluginRoot, "bin"), path.join(stage, "bin"), { recursive: true });
   cpSync(path.join(pluginRoot, "src"), path.join(stage, "src"), { recursive: true });
   if (linuxLibsDir) {

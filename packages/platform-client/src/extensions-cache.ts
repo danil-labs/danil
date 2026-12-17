@@ -70,10 +70,15 @@ export type DeclaredView = {
 
 export type ExtensionInstallScope = "organization" | "personal";
 
+export type ExtensionManifestAuthSlot = {
+  name: string;
+  inject?: { as?: "bearer" | "header" | "query"; name?: string };
+};
+
 export type ExtensionManifestSummary = {
   install_scope?: ExtensionInstallScope;
   permissions?: { hosts?: string[] };
-  auth?: Array<{ id: string; kind: string }>;
+  auth?: Array<{ id: string; kind: string; slots?: ExtensionManifestAuthSlot[] }>;
   servers?: Array<{ id: string; runtime: string }>;
   connections?: Array<{
     id: string;

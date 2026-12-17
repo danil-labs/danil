@@ -13,6 +13,8 @@ import { StatusNote } from "../../../../ui/src/StatusNote";
 import {
   extensionAllowedHosts,
   extensionConnectionProvider,
+  extensionSecretAuthConfig,
+  extensionSecretSlot,
 } from "../model/extensions";
 import {
   installOrgExtension,
@@ -52,11 +54,12 @@ export function ExtensionSecretDialog(props: {
     try {
       const opts = props.callOptions();
       const allowedHosts = extensionAllowedHosts(item);
+      const slot = extensionSecretSlot(item);
       const saved = await saveExtensionSecretConnection(
         {
           provider: extensionConnectionProvider(item),
-          secrets: { token: raw },
-          auth: { mode: "bearer", token_field: "token" },
+          secrets: { [slot]: raw },
+          auth: extensionSecretAuthConfig(item),
           ...(allowedHosts.length > 0 ? { allowed_hosts: allowedHosts } : {}),
         },
         opts,

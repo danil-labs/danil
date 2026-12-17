@@ -337,15 +337,17 @@ export async function rejectExtensionProposal(
   return sendExtensionsRequest<{ proposal: ExtensionProposal }>("POST", path, {}, options, deps);
 }
 
+export type ConnectorSecretAuthConfig =
+  | { type: "bearer"; slot: string }
+  | { type: "header"; header_name: string; slot: string; prefix?: string }
+  | { type: "basic"; username_slot: string; password_slot: string }
+  | { type: "query"; param_name: string; slot: string }
+  | { type: "none" };
+
 export type CreateConnectorSecretPayload = {
   provider: string;
   secrets: Record<string, string>;
-  auth?: {
-    mode: "bearer" | "header" | "basic" | "query" | "none";
-    token_field?: string;
-    header_name?: string;
-    prefix?: string;
-  };
+  auth?: ConnectorSecretAuthConfig;
   allowed_hosts?: string[];
 };
 

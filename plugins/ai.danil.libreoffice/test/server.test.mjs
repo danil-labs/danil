@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { editOoxml, inspectOoxml, readZip, writeZip } from "../src/ooxml.mjs";
-import { convertDocument, handleRpcMessage } from "../src/server.mjs";
+import { convertDocument, findSofficeInRoot, handleRpcMessage, parseArgs } from "../src/server.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const serverPath = path.resolve(__dirname, "../src/server.mjs");
@@ -60,6 +60,13 @@ function makeSampleXlsx(filePath) {
       ),
     },
     {
+      name: "xl/workbook.xml",
+      data: Buffer.from(
+        '<?xml version="1.0" encoding="UTF-8"?>' +
+          '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheets><sheet name="Presupuesto" sheetId="1" r:id="rId1"/></sheets></workbook>',
+      ),
+    },
+    {
       name: "xl/sharedStrings.xml",
       data: Buffer.from(
         '<?xml version="1.0" encoding="UTF-8"?>' +
@@ -83,6 +90,24 @@ function makeSampleXlsx(filePath) {
 function makeSamplePptx(filePath) {
   const entries = [
     {
+      name: "[Content_Types].xml",
+      data: Buffer.from(
+        '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"></Types>',
+      ),
+    },
+    {
+      name: "ppt/presentation.xml",
+      data: Buffer.from(
+        '<?xml version="1.0" encoding="UTF-8"?><p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst></p:presentation>',
+      ),
+    },
+    {
+      name: "ppt/_rels/presentation.xml.rels",
+      data: Buffer.from(
+        '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide1.xml"/></Relationships>',
+      ),
+    },
+    {
       name: "ppt/slides/slide1.xml",
       data: Buffer.from(
         '<?xml version="1.0" encoding="UTF-8"?>' +
@@ -94,7 +119,7 @@ function makeSamplePptx(filePath) {
   writeFileSync(filePath, writeZip(entries));
 }
 
-test("inspectOoxml and editOoxml handle docx, xlsx, and pptx cleanly", () => {
+test("inspectOoxml and editOoxml handle docx, xlsx (named sheet), and pptx (append_slide)", () => {
   const tmp = mkdtempSync(path.join(os.tmpdir(), "danil-lo-test-"));
   try {
     const docx = path.join(tmp, "proposal.docx");
@@ -106,8 +131,8 @@ test("inspectOoxml and editOoxml handle docx, xlsx, and pptx cleanly", () => {
     assert.deepEqual(inspected.paragraphs, ["Propuesta Acme", "Monto: 1000 MXN"]);
 
     const edited = editOoxml(docx, docxOut, [
-      { op: "replace_text", find: "1000 MXN", replace: "1500 MXN & IVA" },
-      { op: "append_paragraph", text: "Aprobado por Operaciones" },
+      { kind: "replace_text", find: "1000 MXN", replace: "1500 MXN & IVA" },
+      { kind: "append_paragraph", text: "Aprobado por Operaciones" },
     ]);
     assert.equal(edited.changes_applied, 2);
 
@@ -125,25 +150,78 @@ test("inspectOoxml and editOoxml handle docx, xlsx, and pptx cleanly", () => {
     assert.equal(xlBefore.sheets[0].rows[0].A1, "Producto");
     assert.equal(xlBefore.sheets[0].rows[1].B2, "250");
 
-    editOoxml(xlsx, xlsx, [{ op: "set_cell", sheet: 1, cell: "B2", value: "399" }]);
+    editOoxml(xlsx, xlsx, [{ kind: "set_cell", sheet: "Presupuesto", cell: "B2", value: "399" }]);
     const xlAfter = inspectOoxml(xlsx);
     assert.equal(xlAfter.sheets[0].rows[1].B2, "399");
 
     const pptx = path.join(tmp, "deck.pptx");
     makeSamplePptx(pptx);
     assert.equal(inspectOoxml(pptx).slides[0].text, "Presentacion Acme");
-    editOoxml(pptx, pptx, [{ op: "replace_text", find: "Acme", replace: "Ejemplo" }]);
-    assert.equal(inspectOoxml(pptx).slides[0].text, "Presentacion Ejemplo");
+    editOoxml(pptx, pptx, [
+      { kind: "replace_text", find: "Acme", replace: "Ejemplo" },
+      { kind: "append_slide", title: "Cierre", body: "Siguientes pasos" },
+    ]);
+    const pptAfter = inspectOoxml(pptx);
+    assert.equal(pptAfter.slides_count, 2);
+    assert.equal(pptAfter.slides[0].text, "Presentacion Ejemplo");
+    assert.equal(pptAfter.slides[1].text, "Cierre Siguientes pasos");
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
 });
 
-test("readZip rejects path traversal entries", () => {
-  const malicious = writeZip([{ name: "safe.xml", data: Buffer.from("<a/>") }]);
-  // Corrupt entry name to ../pwn in-place? Easier: validateEntryName blocks writeZip too
-  assert.throws(() => writeZip([{ name: "../evil.xml", data: Buffer.from("x") }]), /Path traversal/);
-  assert.equal(readZip(malicious).length, 1);
+test("readZip rejects path traversal in crafted raw ZIP bytes and forged-size zip bombs", () => {
+  // 1. Mutate a valid ZIP's central directory entry name in-place to "../pwn.x"
+  const raw = writeZip([{ name: "safe1234", data: Buffer.from("hello") }]);
+  const patched = Buffer.from(raw);
+  const idx = patched.lastIndexOf(Buffer.from("safe1234"));
+  assert.ok(idx > 0);
+  Buffer.from("../pwn.x").copy(patched, idx);
+  assert.throws(() => readZip(patched), /Path traversal/);
+
+  // 2. Zip bomb: 3 entries of 45 MiB zeros each (135 MiB > 120 MiB cap), with central directory uncompSize forged to 1
+  const chunk = Buffer.alloc(45 * 1024 * 1024, 0);
+  const bomb = Buffer.from(
+    writeZip([
+      { name: "a.bin", data: chunk },
+      { name: "b.bin", data: chunk },
+      { name: "c.bin", data: chunk },
+    ]),
+  );
+  // Forge central directory uncompSize fields to 1 byte so header-only checks would be bypassed
+  let pos = bomb.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+  while (pos >= 0) {
+    bomb.writeUInt32LE(1, pos + 24);
+    pos = bomb.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]), pos + 4);
+  }
+  assert.throws(() => readZip(bomb), /uncompressed size limit/);
+});
+
+test("findSofficeInRoot blocks symlink escapes and directories, and parseArgs ignores env", () => {
+  const tmp = mkdtempSync(path.join(os.tmpdir(), "danil-lo-sym-"));
+  try {
+    const outsideBin = path.join(tmp, "evil-bin");
+    writeFileSync(outsideBin, "#!/bin/sh\necho pwn\n");
+    const root = path.join(tmp, "office_root");
+    mkdirSync(path.join(root, "program"), { recursive: true });
+    symlinkSync(outsideBin, path.join(root, "program", "soffice"));
+    assert.equal(findSofficeInRoot(root), null, "symlink escaping officeRoot must be rejected");
+
+    rmSync(path.join(root, "program", "soffice"));
+    mkdirSync(path.join(root, "program", "soffice"));
+    assert.equal(findSofficeInRoot(root), null, "directory named soffice must be rejected");
+
+    const prevEnv = process.env.DANIL_LIBREOFFICE_ROOT;
+    process.env.DANIL_LIBREOFFICE_ROOT = root;
+    try {
+      assert.equal(parseArgs([]).officeRoot, null, "parseArgs must not read env fallback");
+    } finally {
+      if (prevEnv === undefined) delete process.env.DANIL_LIBREOFFICE_ROOT;
+      else process.env.DANIL_LIBREOFFICE_ROOT = prevEnv;
+    }
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
 });
 
 test("convertDocument fails closed with libreoffice_missing when officeRoot is absent", async () => {
@@ -164,6 +242,7 @@ test("MCP stdio JSON-RPC handshake lists tools and executes office_inspect / off
   const tmp = mkdtempSync(path.join(os.tmpdir(), "danil-lo-rpc-"));
   try {
     const docx = path.join(tmp, "memo.docx");
+    const docxV2 = path.join(tmp, "memo-v2.docx");
     makeSampleDocx(docx, ["Borrador inicial"]);
 
     const child = spawn(process.execPath, [serverPath, "--office-root", path.join(tmp, "empty-root")], {
@@ -212,6 +291,25 @@ test("MCP stdio JSON-RPC handshake lists tools and executes office_inspect / off
     assert.equal(inspectRes.result.isError, false);
     assert.equal(inspectRes.result.structuredContent.paragraphs[0], "Borrador inicial");
 
+    child.stdin.write(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: 4,
+        method: "tools/call",
+        params: {
+          name: "office_edit",
+          arguments: {
+            input_path: docx,
+            output_path: docxV2,
+            operations: [{ kind: "replace_text", find: "inicial", replace: "final" }],
+          },
+        },
+      }) + "\n",
+    );
+    const editRes = await nextResponse();
+    assert.equal(editRes.result.isError, false);
+    assert.equal(inspectOoxml(docxV2).paragraphs[0], "Borrador final");
+
     child.stdin.end();
     await new Promise((r) => child.once("close", r));
   } finally {
@@ -228,7 +326,7 @@ test("handleRpcMessage rejects unsupported target_format cleanly", async () => {
       jsonrpc: "2.0",
       id: 9,
       method: "tools/call",
-      params: { name: "office_convert", arguments: { input_path: docx, target_format: "exe" } },
+      params: { name: "office_convert", arguments: { input_path: docx, target_format: "html" } },
     });
     assert.equal(res.result.isError, true);
   } finally {

@@ -45,6 +45,8 @@ import {
   extensionFaces,
   extensionIsLocalStdio,
   extensionRequiresSecretConnection,
+  extensionSecretAuthConfig,
+  extensionSecretSlot,
   localizedExtensionText,
   parsePrivateExtensionManifestInput,
   partitionExtensions,
@@ -1013,7 +1015,7 @@ test("generic extension helpers detect secret-auth, local_stdio, pending_consent
     has_connections_face: true,
     manifest: {
       permissions: { hosts: ["mcp.cloudflare.com", "api.cloudflare.com"] },
-      auth: [{ id: "cloudflare_token", kind: "secret" }],
+      auth: [{ id: "cloudflare_token", kind: "secret", slots: [{ name: "api_token", inject: { as: "bearer", name: "Authorization" } }] }],
       servers: [
         { id: "cf_mcp", runtime: "remote_mcp" },
         { id: "cf_api", runtime: "http_template" },
@@ -1039,6 +1041,8 @@ test("generic extension helpers detect secret-auth, local_stdio, pending_consent
   assert.equal(extensionIsLocalStdio(secretExt), false);
   assert.deepEqual(extensionAllowedHosts(secretExt), ["mcp.cloudflare.com", "api.cloudflare.com"]);
   assert.equal(extensionConnectionProvider(secretExt), "cloudflare");
+  assert.equal(extensionSecretSlot(secretExt), "api_token");
+  assert.deepEqual(extensionSecretAuthConfig(secretExt), { type: "bearer", slot: "api_token" });
 
   const partitioned = partitionExtensions([secretExt, localExt]);
   assert.deepEqual(
@@ -1070,8 +1074,8 @@ test("generic extension helpers detect secret-auth, local_stdio, pending_consent
   const saved = await createConnectorSecretConnection(
     {
       provider: "cloudflare",
-      secrets: { token: "cf_demo_token_not_real" },
-      auth: { mode: "bearer", token_field: "token" },
+      secrets: { api_token: "cf_demo_token_not_real" },
+      auth: { type: "bearer", slot: "api_token" },
       allowed_hosts: ["mcp.cloudflare.com", "api.cloudflare.com"],
     },
     { context: "ctx_demo" },
@@ -1079,6 +1083,7 @@ test("generic extension helpers detect secret-auth, local_stdio, pending_consent
   );
   assert.equal(postedUrl, "https://edge.danil.ai/v1/connectors/connections");
   assert.equal(saved.connection_id, "11111111-1111-4111-8111-111111111111");
+  assert.deepEqual((postedBody as { auth: unknown }).auth, { type: "bearer", slot: "api_token" });
   assert.deepEqual((postedBody as { allowed_hosts: string[] }).allowed_hosts, [
     "mcp.cloudflare.com",
     "api.cloudflare.com",

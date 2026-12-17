@@ -8,7 +8,7 @@
  * - Max entries: 4,096
  * - Rejects path traversal (`..`, leading `/`, NUL) in ZIP entry names
  */
-import { readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
@@ -112,19 +112,33 @@ export function readZip(buf) {
       throw new Error(`Truncated ZIP entry data for ${name}`);
     }
 
-    totalUncompressed += uncompSize;
-    if (totalUncompressed > MAX_TOTAL_UNCOMPRESSED) {
+    const remaining = MAX_TOTAL_UNCOMPRESSED - totalUncompressed;
+    if (remaining <= 0) {
       throw new Error("Archive exceeds uncompressed size limit");
     }
 
     const compressed = buf.subarray(dataStart, dataEnd);
     let data;
     if (method === 0) {
+      if (compressed.length > remaining) {
+        throw new Error("Archive exceeds uncompressed size limit");
+      }
       data = Buffer.from(compressed);
     } else if (method === 8) {
-      data = inflateRawSync(compressed, { maxOutputLength: MAX_TOTAL_UNCOMPRESSED });
+      try {
+        data = inflateRawSync(compressed, { maxOutputLength: remaining });
+      } catch (err) {
+        if (err && typeof err === "object" && "code" in err && err.code === "ERR_BUFFER_TOO_LARGE") {
+          throw new Error("Archive exceeds uncompressed size limit");
+        }
+        throw err;
+      }
     } else {
       throw new Error(`Unsupported ZIP compression method ${method} in ${name}`);
+    }
+    totalUncompressed += data.length;
+    if (totalUncompressed > MAX_TOTAL_UNCOMPRESSED) {
+      throw new Error("Archive exceeds uncompressed size limit");
     }
     entries.push({ name, data, method });
   }
@@ -277,12 +291,20 @@ function extractXlsxSheet(xml, sharedStrings) {
   return rows;
 }
 
+function readBoundedArchive(filePath) {
+  const st = statSync(filePath);
+  if (st.size > MAX_ARCHIVE_BYTES) {
+    throw new Error(`Archive exceeds max size (${MAX_ARCHIVE_BYTES} bytes)`);
+  }
+  return readFileSync(filePath);
+}
+
 /**
  * Inspects a `.docx`, `.xlsx`, or `.pptx` file and returns structured content.
  */
 export function inspectOoxml(filePath) {
   const ext = path.extname(filePath).toLowerCase();
-  const buf = readFileSync(filePath);
+  const buf = readBoundedArchive(filePath);
   const entries = readZip(buf);
   const map = new Map(entries.map((e) => [e.name, e.data]));
 
@@ -374,6 +396,81 @@ function upsertXlsxCell(sheetXml, cellRef, value) {
   throw new Error("Worksheet XML missing </sheetData>");
 }
 
+function resolveSheetEntryName(entries, sheetSpec) {
+  if (sheetSpec === undefined || sheetSpec === null || sheetSpec === "") {
+    return "xl/worksheets/sheet1.xml";
+  }
+  if (typeof sheetSpec === "number" && Number.isInteger(sheetSpec) && sheetSpec >= 1) {
+    return `xl/worksheets/sheet${sheetSpec}.xml`;
+  }
+  const raw = String(sheetSpec).trim();
+  const numMatch = /^(?:sheet)?([1-9][0-9]*)$/i.exec(raw);
+  if (numMatch) {
+    return `xl/worksheets/sheet${numMatch[1]}.xml`;
+  }
+  // Resolve workbook sheet name -> rId -> target path
+  const wbXml = entries.find((e) => e.name === "xl/workbook.xml")?.data.toString("utf8") ?? "";
+  const sheetRe = /<sheet\b([^>]*)\/>/g;
+  let idx = 0;
+  for (const m of wbXml.matchAll(sheetRe)) {
+    idx += 1;
+    const nameMatch = /\bname="([^"]+)"/.exec(m[1]);
+    if (nameMatch && unescapeXml(nameMatch[1]) === raw) {
+      return `xl/worksheets/sheet${idx}.xml`;
+    }
+  }
+  throw new Error(`Worksheet not found: ${raw}`);
+}
+
+function appendPptxSlide(entries, title, body) {
+  const slideNums = entries
+    .map((e) => /^ppt\/slides\/slide(\d+)\.xml$/.exec(e.name))
+    .filter(Boolean)
+    .map((m) => Number.parseInt(m[1], 10));
+  const nextNum = (slideNums.length > 0 ? Math.max(...slideNums) : 0) + 1;
+  const slideEntryName = `ppt/slides/slide${nextNum}.xml`;
+  const titleText = escapeXml(title ?? "");
+  const bodyText = escapeXml(body ?? "");
+  const slideXml =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' +
+    "<p:cSld><p:spTree>" +
+    "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>" +
+    `<p:sp><p:nvSpPr><p:cNvPr id="2" name="Title"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>${titleText}</a:t></a:r></a:p></p:txBody></p:sp>` +
+    `<p:sp><p:nvSpPr><p:cNvPr id="3" name="Body"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>${bodyText}</a:t></a:r></a:p></p:txBody></p:sp>` +
+    "</p:spTree></p:cSld></p:sld>";
+  entries.push({ name: slideEntryName, data: Buffer.from(slideXml, "utf8"), method: 8 });
+
+  const ctEntry = entries.find((e) => e.name === "[Content_Types].xml");
+  if (ctEntry) {
+    const ctXml = ctEntry.data.toString("utf8");
+    const override = `<Override PartName="/${slideEntryName}" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`;
+    if (ctXml.includes("</Types>") && !ctXml.includes(`/${slideEntryName}`)) {
+      ctEntry.data = Buffer.from(ctXml.replace("</Types>", `${override}</Types>`), "utf8");
+    }
+  }
+  const relsEntry = entries.find((e) => e.name === "ppt/_rels/presentation.xml.rels");
+  const presEntry = entries.find((e) => e.name === "ppt/presentation.xml");
+  if (relsEntry && presEntry) {
+    const relsXml = relsEntry.data.toString("utf8");
+    const existingIds = [...relsXml.matchAll(/\bId="rId(\d+)"/g)].map((m) => Number.parseInt(m[1], 10));
+    const nextRId = `rId${(existingIds.length > 0 ? Math.max(...existingIds) : 0) + 1}`;
+    const relTag = `<Relationship Id="${nextRId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide${nextNum}.xml"/>`;
+    if (relsXml.includes("</Relationships>")) {
+      relsEntry.data = Buffer.from(relsXml.replace("</Relationships>", `${relTag}</Relationships>`), "utf8");
+    }
+    const presXml = presEntry.data.toString("utf8");
+    const existingSldIds = [...presXml.matchAll(/<p:sldId\b[^>]*\bid="(\d+)"/g)].map((m) =>
+      Number.parseInt(m[1], 10),
+    );
+    const nextSldId = (existingSldIds.length > 0 ? Math.max(...existingSldIds) : 255) + 1;
+    const sldIdTag = `<p:sldId id="${nextSldId}" r:id="${nextRId}"/>`;
+    if (presXml.includes("</p:sldIdLst>")) {
+      presEntry.data = Buffer.from(presXml.replace("</p:sldIdLst>", `${sldIdTag}</p:sldIdLst>`), "utf8");
+    }
+  }
+}
+
 /**
  * Applies structured edits to a `.docx`, `.xlsx`, or `.pptx` archive and writes
  * atomically to `outputPath`.
@@ -383,7 +480,7 @@ export function editOoxml(inputPath, outputPath, operations) {
     throw new Error("operations must be a non-empty array");
   }
   const ext = path.extname(inputPath).toLowerCase();
-  const entries = readZip(readFileSync(inputPath));
+  const entries = readZip(readBoundedArchive(inputPath));
   let changesApplied = 0;
 
   const targetXmlEntries = () => {
@@ -395,7 +492,8 @@ export function editOoxml(inputPath, outputPath, operations) {
 
   for (const op of operations) {
     if (!op || typeof op !== "object") throw new Error("Invalid operation object");
-    if (op.op === "replace_text") {
+    const kind = op.kind;
+    if (kind === "replace_text") {
       if (typeof op.find !== "string" || op.find.length === 0 || typeof op.replace !== "string") {
         throw new Error("replace_text requires non-empty string 'find' and string 'replace'");
       }
@@ -407,7 +505,7 @@ export function editOoxml(inputPath, outputPath, operations) {
           changesApplied += res.count;
         }
       }
-    } else if (op.op === "append_paragraph") {
+    } else if (kind === "append_paragraph") {
       if (ext !== ".docx") throw new Error("append_paragraph is only supported for .docx files");
       if (typeof op.text !== "string") throw new Error("append_paragraph requires string 'text'");
       const docEntry = entries.find((e) => e.name === "word/document.xml");
@@ -422,20 +520,23 @@ export function editOoxml(inputPath, outputPath, operations) {
         throw new Error("Malformed word/document.xml: missing </w:body>");
       }
       changesApplied += 1;
-    } else if (op.op === "set_cell") {
+    } else if (kind === "set_cell") {
       if (ext !== ".xlsx") throw new Error("set_cell is only supported for .xlsx files");
       if (typeof op.cell !== "string" || typeof op.value !== "string") {
         throw new Error("set_cell requires string 'cell' and string 'value'");
       }
-      const sheetIndex = typeof op.sheet === "number" && op.sheet >= 1 ? Math.floor(op.sheet) : 1;
-      const sheetName = `xl/worksheets/sheet${sheetIndex}.xml`;
+      const sheetName = resolveSheetEntryName(entries, op.sheet);
       const sheetEntry = entries.find((e) => e.name === sheetName);
       if (!sheetEntry) throw new Error(`Worksheet not found: ${sheetName}`);
       const updated = upsertXlsxCell(sheetEntry.data.toString("utf8"), op.cell, op.value);
       sheetEntry.data = Buffer.from(updated, "utf8");
       changesApplied += 1;
+    } else if (kind === "append_slide") {
+      if (ext !== ".pptx") throw new Error("append_slide is only supported for .pptx files");
+      appendPptxSlide(entries, op.title ?? "", op.body ?? "");
+      changesApplied += 1;
     } else {
-      throw new Error(`Unsupported edit operation: ${String(op.op)}`);
+      throw new Error(`Unsupported edit operation: ${String(kind)}`);
     }
   }
 

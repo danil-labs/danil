@@ -2,7 +2,7 @@
  * Conexiones OAuth personales por WorkOS Pipes (`/v1/credentials/providers`)
  * usadas en Configuración › Conectores.
  */
-import { currentEdgeSession, edgeFetch, platformFetch } from "../../../../platform-client/src/client.ts";
+import { activeEdgeContextId, edgeFetch, platformFetch } from "../../../../platform-client/src/client.ts";
 import {
   connectCredentialProvider,
   deskProvidersTransport,
@@ -13,6 +13,7 @@ import {
 } from "../../../../platform-client/src/credential-providers.ts";
 import { edgeTransport } from "../../../../platform-client/src/edge.ts";
 import { capabilities } from "../../../../host/src/platform";
+import { LEGACY_TASK_LINK_SCHEME } from "../../../../ui/src/lib/legacyCompat";
 
 declare const __DANIL_WEB_API__: { origin: string; timeoutMs: number } | undefined;
 
@@ -29,7 +30,7 @@ const OAUTH_PENDING_CONTEXT_KEY = "danil.oauth.pending_context";
 const OAUTH_CONTEXT_TTL_MS = 10 * 60_000;
 
 function currentReturnTo(): string | undefined {
-  if (capabilities().nativeWindow) return "terminus://integrations/connected";
+  if (capabilities().nativeWindow) return `${LEGACY_TASK_LINK_SCHEME}://integrations/connected`;
   if (typeof window !== "undefined" && window.location?.href) {
     try {
       const url = new URL(window.location.href);
@@ -43,10 +44,13 @@ function currentReturnTo(): string | undefined {
 
 function rememberPendingOAuthContext(): void {
   if (capabilities().nativeWindow || typeof localStorage === "undefined") return;
-  const context = currentEdgeSession();
-  if (!context) return;
+  const activeGroupId = activeEdgeContextId();
+  if (!activeGroupId) return;
   try {
-    localStorage.setItem(OAUTH_PENDING_CONTEXT_KEY, JSON.stringify({ context, expires: Date.now() + OAUTH_CONTEXT_TTL_MS }));
+    localStorage.setItem(
+      OAUTH_PENDING_CONTEXT_KEY,
+      JSON.stringify({ context: activeGroupId, expires: Date.now() + OAUTH_CONTEXT_TTL_MS }),
+    );
   } catch {
     // Ignora fallo de almacenamiento en navegación privada.
   }
