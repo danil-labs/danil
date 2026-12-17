@@ -337,6 +337,49 @@ export async function rejectExtensionProposal(
   return sendExtensionsRequest<{ proposal: ExtensionProposal }>("POST", path, {}, options, deps);
 }
 
+export type ConnectorSecretAuthConfig =
+  | { type: "bearer"; slot: string }
+  | { type: "header"; header_name: string; slot: string; prefix?: string }
+  | { type: "basic"; username_slot: string; password_slot: string }
+  | { type: "query"; param_name: string; slot: string }
+  | { type: "none" };
+
+export type CreateConnectorSecretPayload = {
+  provider: string;
+  secrets: Record<string, string>;
+  auth?: ConnectorSecretAuthConfig;
+  allowed_hosts?: string[];
+};
+
+export type ConnectorSecretConnectionResult = {
+  connection_id: string;
+  provider: string;
+  state: string;
+  version: number;
+};
+
+/**
+ * Crea y sella una conexión de secreto en `danil-credentials` vía `/v1/connectors/connections`
+ * para cualquier extensión cuyo manifiesto declare `auth.kind = "secret"`.
+ */
+export async function createConnectorSecretConnection(
+  payload: CreateConnectorSecretPayload,
+  options: ExtensionsCallOptions = {},
+  deps: ExtensionsTransportDeps = {},
+): Promise<ConnectorSecretConnectionResult> {
+  const data = await sendExtensionsRequest<ConnectorSecretConnectionResult>(
+    "POST",
+    "/v1/connectors/connections",
+    payload,
+    options,
+    deps,
+  );
+  if (!isObject(data) || typeof data.connection_id !== "string" || !data.connection_id) {
+    throw new ExtensionsApiError(502, "invalid_response", data);
+  }
+  return data;
+}
+
 export async function registerPrivateExtension(
   payload: RegisterPrivateExtensionPayload,
   options: ExtensionsCallOptions = {},

@@ -22,7 +22,6 @@ import {
   summarizeMenuChip,
   type CatalogMessagingChannelId,
 } from "../model/messaging-connectors";
-import { cloudflareToken } from "../queries/cloudflare";
 import {
   type ConnectionsPart,
   type ConnectionsScope,
@@ -117,10 +116,7 @@ export function ConexionesMenu(props: {
     const vistos = new Set([...conectados().map((c) => c.clave), ...manuales().map((p) => p.name)]);
     return mcpPendingSignIn().filter((s) => !vistos.has(s.name));
   };
-  const oauthConectores = () => {
-    const tok = cloudflareToken();
-    return connectedMenuConnectors(providers(), tok ? { label: tok.label, created_at: tok.created_at } : null);
-  };
+  const oauthConectores = () => connectedMenuConnectors(providers());
   const messagingUnknown = () => needsMessaging() && unknownAfterError(store.peek(scope(), "messaging"));
   const channelsByType = createMemo(() => groupChannelsByType(messagingSnapshot().channels));
   const necesitaReconectar = () => oauthConectores().some((item) => item.state === "needs_reconnect");

@@ -25,11 +25,11 @@ test("old settings ids open the entry and tab that now hold them", () => {
   assert.equal(settingsTarget("activity"), null);
   assert.deepEqual(settingsTarget("fuentes"), { entry: "source-control", tab: "fuentes" });
   assert.deepEqual(settingsTarget("source-control"), { entry: "source-control", tab: null });
-  assert.deepEqual(settingsTarget("plugins"), { entry: "connections", tab: "connectors" });
+  assert.deepEqual(settingsTarget("plugins"), { entry: "extensions", tab: null });
   assert.deepEqual(settingsTarget("operation"), { entry: "connections", tab: "connectors" });
   assert.deepEqual(settingsTarget("connectors"), { entry: "connections", tab: "connectors" });
   assert.deepEqual(settingsTarget("drive"), { entry: "connections", tab: "connectors" });
-  assert.deepEqual(settingsTarget("cloudflare"), { entry: "connections", tab: "connectors" });
+  assert.deepEqual(settingsTarget("cloudflare"), { entry: "extensions", tab: null });
   assert.equal(settingsTarget("zotero"), null);
   assert.deepEqual(settingsTarget("mcp"), { entry: "connections", tab: "connectors" });
   assert.deepEqual(settingsTarget("memory"), { entry: "connections", tab: "connectors" });

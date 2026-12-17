@@ -3,6 +3,7 @@
  * localización ES/EN, reglas de plan mínimo y validación del manifiesto privado.
  */
 import type {
+  ConnectorSecretAuthConfig,
   ExtensionCatalogItem,
   ExtensionLocalizedText,
   ExtensionProposal,
@@ -23,8 +24,55 @@ export type PrivateManifestParseResult =
   | { ok: true; manifest: Record<string, unknown>; id: string; version: string }
   | { ok: false; error: "empty" | "invalid_json" | "not_object" | "missing_fields" | "unsupported_runtime" };
 
-const INSTALLED_ATTENTION_STATUSES = new Set(["needs_review", "needs_reconnect", "paused"]);
+const INSTALLED_ATTENTION_STATUSES = new Set([
+  "needs_review",
+  "needs_reconnect",
+  "paused",
+  "pending_consent",
+]);
 const PRIVATE_RUNTIMES = new Set(["remote_mcp", "http_template"]);
+
+export function extensionRequiresSecretConnection(item: ExtensionCatalogItem): boolean {
+  if (!item.has_connections_face) return false;
+  const auth = item.manifest?.auth ?? [];
+  return auth.some((entry) => entry.kind === "secret");
+}
+
+export function extensionIsLocalStdio(item: ExtensionCatalogItem): boolean {
+  const servers = item.manifest?.servers ?? [];
+  return servers.some((entry) => entry.runtime === "local_stdio");
+}
+
+export function extensionAllowedHosts(item: ExtensionCatalogItem): string[] {
+  const hosts = item.manifest?.permissions?.hosts ?? [];
+  return hosts.filter((h): h is string => typeof h === "string" && h.trim().length > 0);
+}
+
+export function extensionConnectionProvider(item: ExtensionCatalogItem): string {
+  const fromManifest = item.manifest?.connections?.[0]?.providers?.[0];
+  return typeof fromManifest === "string" && fromManifest.trim() ? fromManifest.trim() : item.slug;
+}
+
+export function extensionSecretSlot(item: ExtensionCatalogItem): string {
+  const secretAuth = item.manifest?.auth?.find((entry) => entry.kind === "secret");
+  const slotName = secretAuth?.slots?.[0]?.name;
+  return typeof slotName === "string" && slotName.trim() ? slotName.trim() : "api_key";
+}
+
+export function extensionSecretAuthConfig(item: ExtensionCatalogItem): ConnectorSecretAuthConfig {
+  const secretAuth = item.manifest?.auth?.find((entry) => entry.kind === "secret");
+  const firstSlot = secretAuth?.slots?.[0];
+  const slot = typeof firstSlot?.name === "string" && firstSlot.name.trim() ? firstSlot.name.trim() : "api_key";
+  const injectAs = firstSlot?.inject?.as;
+  const injectName = firstSlot?.inject?.name?.trim();
+  if (injectAs === "header" && injectName) {
+    return { type: "header", header_name: injectName, slot };
+  }
+  if (injectAs === "query" && injectName) {
+    return { type: "query", param_name: injectName, slot };
+  }
+  return { type: "bearer", slot };
+}
 
 export function localizedExtensionText(
   text: ExtensionLocalizedText | null | undefined,

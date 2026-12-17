@@ -1,0 +1,241 @@
+{
+  "manifest_version": 1,
+  "id": "ai.danil.libreoffice",
+  "slug": "libreoffice",
+  "version": "1.0.2",
+  "publisher": { "id": "danil", "tier": "first_party" },
+  "scope": "horizontal",
+  "install_scope": "personal",
+  "removable": true,
+  "default_installed": false,
+  "plan_minimum": "pro",
+  "display": {
+    "name": { "es": "LibreOffice", "en": "LibreOffice" },
+    "summary": {
+      "es": "Convierte y edita documentos Word, Excel y PowerPoint en tu espacio de usuario sin pantalla.",
+      "en": "Convert and edit Word, Excel and PowerPoint documents headlessly in user space."
+    },
+    "icon": "file-text"
+  },
+  "base": { "axes_version": 1 },
+  "auth": [
+    { "id": "none", "kind": "none" }
+  ],
+  "artifacts": [
+    {
+      "id": "libreoffice",
+      "version": "26.8.3",
+      "targets": {
+        "x86_64-unknown-linux-gnu": {
+          "url": "https://download.documentfoundation.org/libreoffice/stable/26.8.3/deb/x86_64/LibreOffice_26.8.3_Linux_x86-64_deb.tar.gz",
+          "sha256": "e7cd3538e85818ff9dd9bb65386769fde927011242aace5a144989f4000dcabf"
+        },
+        "aarch64-unknown-linux-gnu": {
+          "url": "https://download.documentfoundation.org/libreoffice/stable/26.8.3/deb/aarch64/LibreOffice_26.8.3_Linux_aarch64_deb.tar.gz",
+          "sha256": "378a0766e4a815a5a96fb7473f346d072e23e3cc28606bdc8cd6f834cfaa14db"
+        },
+        "aarch64-apple-darwin": {
+          "url": "https://download.documentfoundation.org/libreoffice/stable/26.8.3/mac/aarch64/LibreOffice_26.8.3_MacOS_aarch64.dmg",
+          "sha256": "66524a2350123ab7dfd48c76be86f3e8e371fb2e2acb606cd0e734e9aa455454"
+        },
+        "x86_64-pc-windows-msvc": {
+          "url": "https://download.documentfoundation.org/libreoffice/stable/26.8.3/win/x86_64/LibreOffice_26.8.3_Win_x86-64.msi",
+          "sha256": "0e6918c273eabbdbbd800ee0dacbbf130a14c13c2e4cec861b06dd59e015bf94"
+        },
+        "aarch64-pc-windows-msvc": {
+          "url": "https://download.documentfoundation.org/libreoffice/stable/26.8.3/win/aarch64/LibreOffice_26.8.3_Win_aarch64.msi",
+          "sha256": "8ee2ef81ca4103d3eeb06ca9f4ef0b5cbb83357d21d14a449f767bfb29183158"
+        }
+      }
+    },
+    {
+      "id": "libreoffice_mcp",
+      "version": "1.0.2",
+      "targets": {
+        "x86_64-unknown-linux-gnu": {
+          "url": "https://github.com/danil-labs/danil/releases/download/plugin-libreoffice-v1.0.2/libreoffice-mcp-1.0.2-linux-x86_64.tar.gz",
+          "sha256": "92bbb857074c453f2bbec2588cce428107c5c816709548885015fc0360f0fa27"
+        },
+        "aarch64-unknown-linux-gnu": {
+          "url": "https://github.com/danil-labs/danil/releases/download/plugin-libreoffice-v1.0.2/libreoffice-mcp-1.0.2-linux-aarch64.tar.gz",
+          "sha256": "d6691db4c1bf0476947807eb7fad076fb1da42fd3cf16fe8b02b4cdb2d612c13"
+        },
+        "aarch64-apple-darwin": {
+          "url": "https://github.com/danil-labs/danil/releases/download/plugin-libreoffice-v1.0.2/libreoffice-mcp-1.0.2-darwin-arm64.tar.gz",
+          "sha256": "d6691db4c1bf0476947807eb7fad076fb1da42fd3cf16fe8b02b4cdb2d612c13"
+        },
+        "x86_64-pc-windows-msvc": {
+          "url": "https://github.com/danil-labs/danil/releases/download/plugin-libreoffice-v1.0.2/libreoffice-mcp-1.0.2-windows-x86_64.zip",
+          "sha256": "f7d2813789b28748575de8189deb4af79d5fbba6f0b0acb81f4a4eba563aad43"
+        },
+        "aarch64-pc-windows-msvc": {
+          "url": "https://github.com/danil-labs/danil/releases/download/plugin-libreoffice-v1.0.2/libreoffice-mcp-1.0.2-windows-arm64.zip",
+          "sha256": "f7d2813789b28748575de8189deb4af79d5fbba6f0b0acb81f4a4eba563aad43"
+        }
+      }
+    }
+  ],
+  "servers": [
+    {
+      "id": "office",
+      "runtime": "local_stdio",
+      "auth": "none",
+      "artifact": "libreoffice_mcp",
+      "command": ["{artifact}/bin/libreoffice-mcp", "--office-root", "{artifact:libreoffice}"],
+      "launch_per": "task"
+    }
+  ],
+  "tools": [
+    {
+      "name": "office_convert",
+      "server": "office",
+      "class": "write",
+      "idempotent": true,
+      "auth": "none",
+      "axes": {
+        "actor": ["person", "task_agent"],
+        "effect": "write",
+        "data": ["files"],
+        "data_at": "local",
+        "governance": "free",
+        "cost": "none",
+        "primitive": "none",
+        "purpose": "ai.danil.libreoffice:convert"
+      },
+      "description": "Convierte documentos Office (docx, xlsx, pptx, odt, ods, odp) a PDF u otro formato sin pantalla.",
+      "input_schema": {
+        "type": "object",
+        "required": ["input_path", "target_format"],
+        "properties": {
+          "input_path": { "type": "string", "minLength": 1 },
+          "target_format": {
+            "type": "string",
+            "enum": ["pdf", "docx", "xlsx", "pptx", "odt", "ods", "odp", "csv", "txt"]
+          },
+          "output_dir": { "type": "string", "minLength": 1 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "office_inspect",
+      "server": "office",
+      "class": "read",
+      "idempotent": true,
+      "auth": "none",
+      "axes": {
+        "actor": ["person", "task_agent"],
+        "effect": "read",
+        "data": ["files"],
+        "data_at": "local",
+        "governance": "free",
+        "cost": "none",
+        "primitive": "none",
+        "purpose": "ai.danil.libreoffice:inspect"
+      },
+      "description": "Inspecciona texto, hojas o diapositivas de un documento docx, xlsx o pptx.",
+      "input_schema": {
+        "type": "object",
+        "required": ["input_path"],
+        "properties": {
+          "input_path": { "type": "string", "minLength": 1 }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "office_edit",
+      "server": "office",
+      "class": "write",
+      "idempotent": false,
+      "auth": "none",
+      "axes": {
+        "actor": ["person", "task_agent"],
+        "effect": "write",
+        "data": ["files"],
+        "data_at": "local",
+        "governance": "free",
+        "cost": "none",
+        "primitive": "none",
+        "purpose": "ai.danil.libreoffice:edit"
+      },
+      "description": "Edita texto, celdas o diapositivas en docx, xlsx o pptx y opcionalmente exporta a PDF.",
+      "input_schema": {
+        "type": "object",
+        "required": ["input_path", "output_path", "operations"],
+        "properties": {
+          "input_path": { "type": "string", "minLength": 1 },
+          "output_path": { "type": "string", "minLength": 1 },
+          "operations": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["kind"],
+              "properties": {
+                "kind": { "type": "string", "enum": ["replace_text", "append_paragraph", "set_cell", "append_slide"] },
+                "find": { "type": "string" },
+                "replace": { "type": "string" },
+                "text": { "type": "string" },
+                "sheet": { "type": "string" },
+                "cell": { "type": "string" },
+                "value": { "type": "string" },
+                "title": { "type": "string" },
+                "body": { "type": "string" }
+              },
+              "additionalProperties": false
+            }
+          },
+          "export_pdf": { "type": "boolean" }
+        },
+        "additionalProperties": false
+      }
+    }
+  ],
+  "agent_connector": { "tools": [] },
+  "ui": {
+    "screens": [],
+    "chat": [],
+    "viewers": [
+      {
+        "id": "office-documents",
+        "title": { "es": "Documentos Office (LibreOffice)", "en": "Office Documents (LibreOffice)" },
+        "icon": "file-text",
+        "extensions": [".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp", ".rtf"],
+        "mime_types": [
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+          "application/vnd.oasis.opendocument.text",
+          "application/vnd.oasis.opendocument.spreadsheet",
+          "application/vnd.oasis.opendocument.presentation",
+          "application/rtf"
+        ],
+        "render": "declared",
+        "view": {
+          "component": "card",
+          "tool": "office_inspect",
+          "title_field": "title",
+          "subtitle_field": "summary"
+        },
+        "read_only": false,
+        "tools": ["office_convert", "office_inspect", "office_edit"]
+      }
+    ],
+    "menus": [
+      {
+        "id": "office-convert-pdf",
+        "tool": "office_convert",
+        "label": { "es": "Convertir a PDF", "en": "Convert to PDF" },
+        "icon": "file-text",
+        "place": "file_context"
+      }
+    ]
+  },
+  "permissions": {
+    "hosts": ["download.documentfoundation.org", "github.com"],
+    "danil_scopes": [],
+    "data": ["files"],
+    "effects": ["read", "write"]
+  }
+}

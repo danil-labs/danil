@@ -137,7 +137,7 @@ export type CuaPlatformReadiness = {
   screen_recording?: boolean;
 };
 
-export type IntegrationPluginId = "libreoffice" | "computer-use";
+export type IntegrationPluginId = "computer-use";
 
 export type IntegrationStatus = {
   id: IntegrationPluginId | string;
