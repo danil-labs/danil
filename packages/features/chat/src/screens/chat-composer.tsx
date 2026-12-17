@@ -332,7 +332,14 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
         </Show>
 
       </form>
-      <Show when={mostrarProyecto()}>
+      <Show
+        when={mostrarProyecto()}
+        fallback={
+          <Show when={props.ubicacion}>
+            <div class="px-1 pt-1 pb-0.5">{props.ubicacion}</div>
+          </Show>
+        }
+      >
         <div class="px-1 pt-1 pb-0.5">{props.proyecto}</div>
       </Show>
       </div>

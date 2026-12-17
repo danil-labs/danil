@@ -394,4 +394,6 @@ export type ChatProps = {
   workspaceId?: string | null;
   /** Contexto de sesión de plataforma (opcional, para proxy MCP en Desk). */
   contextId?: string | null;
+  /** Contexto compacto (máquina, carpeta y rama) mostrado en la bandeja inferior tras iniciar la tarea. */
+  ubicacion?: JSX.Element;
 };
