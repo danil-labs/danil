@@ -79,6 +79,13 @@ export type SidebarMenuButtonProps =
     tooltip?: JSX.Element;
   };
 
+/**
+ * La fila de una entrada del riel (Nueva tarea, Terminal, Navegador, plugins,
+ * secciones): 36 px, icono de 16 px, etiqueta y un hueco al final para insignia.
+ */
+export const RAIL_ITEM_CLASS =
+  "h-9 min-h-9 grid-cols-[16px_minmax(0,1fr)_auto] gap-2.5 rounded-md pl-2.5 pr-2.5 text-sm font-medium text-neutral-700 hover:text-neutral-950";
+
 export function SidebarMenuButton(props: SidebarMenuButtonProps) {
   const [propios, resto] = splitProps(props, [
     "as",

@@ -18,9 +18,17 @@ import {
   type BrowserSessionInfo,
 } from "../../../../engine-client/src/index.ts";
 import { subscribeServiceEvent } from "../../../../host/src/serviceEvents.ts";
+import { Badge } from "../../../../ui/src/Badge";
+import { Button } from "../../../../ui/src/Button";
+import { asFailure, statusFromFailure } from "../../../../ui/src/Failure";
+import { IconButton } from "../../../../ui/src/IconButton";
 import { InlineErrorBanner } from "../../../../ui/src/InlineErrorBanner";
+import { Input } from "../../../../ui/src/Input";
 import { t } from "../../../../ui/src/lib/i18n";
 import { cn } from "../../../../ui/src/lib/utils";
+import { ScreenBar, ScreenBarTitle } from "../../../../ui/src/ScreenBar";
+import { ScreenState } from "../../../../ui/src/ScreenState";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 
 function normalizeNavUrl(raw: string): string {
   const trimmed = raw.trim();
@@ -343,98 +351,69 @@ export default function BrowserScreen(props: { workspace: string | null }) {
     ),
   );
 
+  const failure = () => asFailure(errorMsg() ? new Error(errorMsg()!) : null);
+
   return (
-    <div
-      class="flex h-full min-h-0 w-full min-w-0 flex-col bg-surface text-ink"
-      data-core-screen="browser"
-    >
-      <div class="flex shrink-0 items-center gap-1.5 border-b border-border/60 bg-surface-muted/40 px-3 py-1.5">
-        <Globe size={14} class="shrink-0 text-neutral-500" aria-hidden="true" />
-        <button
-          type="button"
-          disabled={controlsDisabled()}
-          class="rounded p-1 text-neutral-500 hover:bg-surface hover:text-ink disabled:opacity-40"
-          aria-label={t("shell.browser.back")}
-          onClick={() => runNavAction("back")}
-        >
+    <div class="flex h-full min-h-0 w-full min-w-0 flex-col bg-surface" data-core-screen="browser">
+      <ScreenBar>
+        <ScreenBarTitle icon={<Globe size={14} aria-hidden="true" />}>{t("shell.browser.title")}</ScreenBarTitle>
+        <IconButton label={t("shell.browser.back")} disabled={controlsDisabled()} onClick={() => runNavAction("back")}>
           <ArrowLeft size={14} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          disabled={controlsDisabled()}
-          class="rounded p-1 text-neutral-500 hover:bg-surface hover:text-ink disabled:opacity-40"
-          aria-label={t("shell.browser.forward")}
-          onClick={() => runNavAction("forward")}
-        >
+        </IconButton>
+        <IconButton label={t("shell.browser.forward")} disabled={controlsDisabled()} onClick={() => runNavAction("forward")}>
           <ArrowRight size={14} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          disabled={controlsDisabled()}
-          class="rounded p-1 text-neutral-500 hover:bg-surface hover:text-ink disabled:opacity-40"
-          aria-label={t("shell.browser.reload")}
-          onClick={() => runNavAction("reload")}
-        >
+        </IconButton>
+        <IconButton label={t("shell.browser.reload")} disabled={controlsDisabled()} onClick={() => runNavAction("reload")}>
           <RotateCw size={13} aria-hidden="true" />
-        </button>
+        </IconButton>
         <form class="flex min-w-0 flex-1 items-center" onSubmit={submitUrl}>
-          <input
-            type="text"
+          <Input
+            density="sm"
             disabled={controlsDisabled()}
             value={urlInput()}
             onInput={(e) => setUrlInput(e.currentTarget.value)}
             aria-label={t("shell.browser.url")}
-            class="h-7 w-full min-w-0 rounded-md border border-border bg-surface px-2.5 text-xs text-ink outline-none focus:border-accent disabled:opacity-50"
+            spellcheck={false}
+            autocomplete="off"
           />
         </form>
         <Show when={session()}>
-          <span class="hidden shrink-0 rounded-full bg-surface px-2 py-0.5 text-[11px] text-neutral-500 sm:inline">
-            {t("shell.browser.shared_session")}
-          </span>
+          <Badge class="hidden sm:inline-flex">{t("shell.browser.shared_session")}</Badge>
         </Show>
-        <button
-          type="button"
-          disabled={controlsDisabled()}
-          class="rounded p-1 text-neutral-500 hover:bg-surface hover:text-danger disabled:opacity-40"
-          aria-label={t("shell.browser.close")}
-          onClick={closeCurrent}
-        >
+        <IconButton label={t("shell.browser.close")} disabled={controlsDisabled()} onClick={closeCurrent}>
           <Power size={13} aria-hidden="true" />
-        </button>
-      </div>
+        </IconButton>
+      </ScreenBar>
 
       <InlineErrorBanner message={bannerError()} onDismiss={() => setBannerError(null)} />
 
       <Show when={status() === "unsupported"}>
-        <div class="flex flex-1 items-center justify-center p-6 text-center text-xs text-neutral-500">
-          {t("shell.browser.unsupported")}
-        </div>
+        <ScreenState>{t("shell.browser.unsupported")}</ScreenState>
       </Show>
 
       <Show when={status() === "closed"}>
-        <div class="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-xs text-neutral-500">
-          <span>{t("shell.browser.closed")}</span>
-          <button
-            type="button"
-            class="rounded-md border border-border bg-surface px-3 py-1 text-xs text-ink hover:bg-surface-muted"
-            onClick={() => void attachOrOpen()}
-          >
-            {t("shell.browser.reopen")}
-          </button>
-        </div>
+        <ScreenState
+          action={
+            <Button variant="secondary" size="sm" onClick={() => void attachOrOpen()}>
+              {t("shell.browser.reopen")}
+            </Button>
+          }
+        >
+          {t("shell.browser.closed")}
+        </ScreenState>
       </Show>
 
       <Show when={status() === "error"}>
-        <div class="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-xs text-danger">
-          <span>{errorMsg() || t("common.failure.generic")}</span>
-          <button
-            type="button"
-            class="rounded-md border border-border bg-surface px-3 py-1 text-xs text-ink"
-            onClick={() => void attachOrOpen()}
-          >
-            {t("common.part.retry")}
-          </button>
-        </div>
+        <ScreenState
+          role="alert"
+          action={
+            <Button variant="secondary" size="sm" onClick={() => void attachOrOpen()}>
+              {t("common.part.retry")}
+            </Button>
+          }
+        >
+          <StatusNote status={statusFromFailure(failure())} />
+        </ScreenState>
       </Show>
 
       <div
@@ -443,7 +422,7 @@ export default function BrowserScreen(props: { workspace: string | null }) {
         role="application"
         aria-label={t("shell.browser.canvas_label")}
         class={cn(
-          "relative min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden bg-surface-muted/30 outline-none select-none",
+          "relative min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden bg-surface-muted outline-none select-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
           status() === "loading" || status() === "ready" ? "flex" : "hidden",
         )}
         onMouseDown={onMouseDown}
@@ -460,7 +439,7 @@ export default function BrowserScreen(props: { workspace: string | null }) {
         <Show
           when={frameSrc()}
           fallback={
-            <div class="text-xs text-neutral-500" role="status">
+            <div class="text-ui text-neutral-500" role="status">
               {session() ? t("shell.browser.connecting") : t("shell.browser.starting")}
             </div>
           }

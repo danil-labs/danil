@@ -3,6 +3,7 @@ import Folder from "lucide-solid/icons/folder";
 import Plus from "lucide-solid/icons/plus";
 import Search from "lucide-solid/icons/search";
 import SquarePen from "lucide-solid/icons/square-pen";
+import X from "lucide-solid/icons/x";
 import { createEffect, createMemo, createResource, createSignal, For, type JSX, on, onCleanup, Show } from "solid-js";
 import {
   getActiveExtensionUiSnapshot,
@@ -11,14 +12,15 @@ import {
   subscribeActiveExtensionUiSnapshot,
   type PluginMenuItem,
 } from "../../../platform-client/src/extensions.ts";
-import { DeclaredPluginView, type DeclaredFieldSpec } from "../../../ui/src/DeclaredPluginView";
+import { DeclaredPluginView, ToolResultBlock, type DeclaredFieldSpec } from "../../../ui/src/DeclaredPluginView";
+import { IconButton } from "../../../ui/src/IconButton";
 import { manifiesto, t } from "../../../ui/src/lib/i18n";
 import { isNoMachines } from "../../../host/src/platform";
 import { callShellViewEngine } from "../../../session/src/shell-view-queries.ts";
 import { carpetaFaltanteEnDisco, type Project } from "../../../ui/src/lib/model";
 import { cn } from "../../../ui/src/lib/utils";
 import { Dialog, DialogContent, DialogTitle } from "../../../ui/src/Dialog";
-import { asFailure, statusFromFailure } from "../../../ui/src/Failure";
+import { asFailure, statusFromFailure, type Failure } from "../../../ui/src/Failure";
 import { StatusNote } from "../../../ui/src/StatusNote";
 import { Input } from "../../../ui/src/Input";
 import type { SessionRow } from "../../../features/projects/src/screens/Sessions";
@@ -82,7 +84,7 @@ function Panel(props: Parameters<typeof GlobalSearch>[0] & { initial: SearchFilt
   const [extSnap, setExtSnap] = createSignal(getActiveExtensionUiSnapshot());
   const [activePluginMenu, setActivePluginMenu] = createSignal<PluginMenuItem | null>(null);
   const [menuResult, setMenuResult] = createSignal<unknown>(undefined);
-  const [menuError, setMenuError] = createSignal<string | null>(null);
+  const [menuError, setMenuError] = createSignal<Failure | null>(null);
   const [menuBusy, setMenuBusy] = createSignal(false);
   onCleanup(subscribeActiveExtensionUiSnapshot(setExtSnap));
 
@@ -130,7 +132,7 @@ function Panel(props: Parameters<typeof GlobalSearch>[0] & { initial: SearchFilt
       });
       setMenuResult(res);
     } catch (err) {
-      setMenuError(err instanceof Error ? err.message : t("common.failure.generic"));
+      setMenuError(asFailure(err));
     } finally {
       setMenuBusy(false);
     }
@@ -316,15 +318,12 @@ function Panel(props: Parameters<typeof GlobalSearch>[0] & { initial: SearchFilt
                 <span class="text-xs font-semibold text-neutral-950">
                   {resolveLocalizedRailLabel(menu().label, manifiesto().codigo)}
                 </span>
-                <Pressable
-                  class="rounded px-1.5 py-0.5 text-xs text-neutral-500 hover:bg-neutral-200 hover:text-neutral-950"
-                  onClick={() => setActivePluginMenu(null)}
-                >
-                  ×
-                </Pressable>
+                <IconButton label={t("shell.window.close")} onClick={() => setActivePluginMenu(null)}>
+                  <X size={12} aria-hidden="true" />
+                </IconButton>
               </div>
               <Show when={menuError()}>
-                {(err) => <p class="m-0 mb-2 text-xs text-danger" role="alert">{err()}</p>}
+                {(err) => <div class="mb-2"><StatusNote variant="row" status={statusFromFailure(err())} /></div>}
               </Show>
               <Show when={menuBusy()}>
                 <p class="m-0 text-xs text-neutral-500" role="status">{t("shell.plugin.loading_view")}</p>
@@ -344,11 +343,7 @@ function Panel(props: Parameters<typeof GlobalSearch>[0] & { initial: SearchFilt
                 />
               </Show>
               <Show when={fields().length === 0 && menuResult() !== undefined}>
-                <pre class="m-0 max-h-48 overflow-auto rounded-md border border-border bg-surface p-2 font-mono text-[11px] text-neutral-800">
-                  {typeof menuResult() === "string"
-                    ? (menuResult() as string)
-                    : JSON.stringify(menuResult(), null, 2)}
-                </pre>
+                <ToolResultBlock result={menuResult()} />
               </Show>
             </div>
           );
