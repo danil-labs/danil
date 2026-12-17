@@ -4,6 +4,7 @@ import type { FilePreview } from "@danil/protocol";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { previewFile, readVisual } from "../../lib/engine";
+import { routeTaskFolder } from "../../lib/files";
 import { t } from "../../lib/i18n";
 import { Icon } from "../Icon";
 import { ImageLightbox } from "../ImageLightbox";
@@ -156,7 +157,7 @@ export function LocalFile({ path, alt }: { path: string; alt?: string }) {
   }
   const name = path.split("/").pop() ?? path;
   const open = () =>
-    scope && router.push({ pathname: "/file", params: { host: scope.hostId, workspace: scope.workspace, folder: scope.folder, id: scope.session, path, from: "chat" } });
+    scope && router.push({ pathname: "/file", params: { host: scope.hostId, workspace: scope.workspace, folder: routeTaskFolder(scope.folder), id: scope.session, path, from: "chat" } });
   return (
     <Pressable onPress={open} disabled={!scope} style={[styles.card, { borderColor: theme.border, backgroundColor: theme.surface }]} accessibilityRole="button">
       <Icon name="file" size={18} color={theme.textMuted} />

@@ -6,7 +6,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-nat
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { type Host } from "../lib/hosts";
 import { taskTrees, treeFiles } from "../lib/engine";
-import { baseName, listDir, parentOf } from "../lib/files";
+import { baseName, listDir, normalizeTaskFolder, parentOf, routeTaskFolder } from "../lib/files";
 import { fileKindOf, type FileKind } from "../lib/fileKinds";
 import { t } from "../lib/i18n";
 import { useMachines } from "../lib/machines";
@@ -44,30 +44,35 @@ export default function TaskFilesScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ host: string; workspace: string; folder: string; id: string; tree?: string; dir?: string }>();
-  const { hostOf } = useMachines();
+  const folder = normalizeTaskFolder(params.folder);
+  const { ready: machinesReady, contextReady, hostOf, holdTask, resolving } = useMachines();
+  useEffect(() => holdTask(params.host, params.workspace), [holdTask, params.host, params.workspace]);
   const host = hostOf(params.host, params.workspace);
-  const on = host?.power() === "on";
+  const power = host?.power();
+  const on = power === "on";
+  const waitingHost = (!host && (!machinesReady || !contextReady || resolving.has(params.host))) || power === "starting";
   const [tree, setTree] = useState<string | null>(params.tree || null);
   const dir = params.dir ?? "";
   const [read, setRead] = useState<Read>({ state: "loading" });
 
   const load = useCallback(async (host: Host, key: string | null) => {
     try {
-      const trees = await taskTrees(host, params.workspace, params.folder, params.id);
+      const trees = await taskTrees(host, params.workspace, folder, params.id);
       const chosen = trees.find((item) => item.key === key) ?? trees[0] ?? null;
-      const files = chosen ? await treeFiles(host, params.workspace, params.folder, params.id, chosen.key) : null;
+      const files = chosen ? await treeFiles(host, params.workspace, folder, params.id, chosen.key) : null;
       setTree(chosen?.key ?? null);
       setRead({ state: "ready", trees, files });
     } catch {
       setRead({ state: "error" });
     }
-  }, [params.workspace, params.folder, params.id]);
+  }, [params.workspace, folder, params.id]);
 
   useEffect(() => {
+    if (waitingHost) { setRead({ state: "loading" }); return; }
     if (!host || !on) { setRead({ state: "off" }); return; }
     setRead({ state: "loading" });
     void load(host, params.tree || null);
-  }, [host, on, load, params.tree]);
+  }, [waitingHost, host, on, load, params.tree]);
 
   const listing = useMemo(
     () => (read.state === "ready" && read.files ? listDir(read.files.paths, read.files.folders, dir) : { dirs: [], files: [] }),
@@ -75,7 +80,7 @@ export default function TaskFilesScreen() {
   );
   // Dentro de una carpeta el título ya es su nombre: el subtítulo es la ruta, si tiene más de un nivel.
   const where = dir ? (dir.includes("/") ? dir : undefined) : t("task.files.root");
-  const base = { host: params.host, workspace: params.workspace, folder: params.folder, id: params.id };
+  const base = { host: params.host, workspace: params.workspace, folder: routeTaskFolder(params.folder), id: params.id };
   const openDir = (path: string) => tree && router.push({ pathname: "/task-files", params: { ...base, tree, dir: path } });
   const openFile = (path: string) => tree && router.push({ pathname: "/file", params: { ...base, tree, path, from: "files" } });
 
