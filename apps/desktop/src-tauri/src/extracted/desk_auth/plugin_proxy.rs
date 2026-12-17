@@ -26,7 +26,9 @@ pub(crate) fn capability_of_plugin_proxy(path: &str) -> Option<&'static str> {
         Some("agents")
     } else if matches_prefix_ci(path, "/v1/inventory") {
         Some("inventory")
-    } else if matches_prefix_ci(path, "/v1/connectors") {
+    } else if matches_prefix_ci(path, "/v1/connectors")
+        || matches_prefix_ci(path, "/v1/extensions")
+    {
         Some("connectors")
     } else {
         None
@@ -165,7 +167,10 @@ pub(crate) fn is_plugin_proxy_path(path: &str) -> bool {
         {
             return false;
         }
-    } else if domain.eq_ignore_ascii_case("agents") || domain.eq_ignore_ascii_case("inventory") {
+    } else if domain.eq_ignore_ascii_case("agents")
+        || domain.eq_ignore_ascii_case("inventory")
+        || domain.eq_ignore_ascii_case("extensions")
+    {
         // Prefijos completos permitidos salvo segmentos bloqueados más abajo.
     } else if domain.eq_ignore_ascii_case("connectors") {
         let Some(root) = raw_segments.get(2) else {

@@ -1527,6 +1527,10 @@ fn plugin_proxy_allowlist_capabilities_and_traversal_guards() {
         capability_of_plugin_proxy("/v1/connectors/catalog"),
         Some("connectors")
     );
+    assert_eq!(
+        capability_of_plugin_proxy("/v1/extensions/resolved"),
+        Some("connectors")
+    );
     assert_eq!(capability_of_plugin_proxy("/v1/messaging2"), None);
     assert_eq!(capability_of_plugin_proxy("/v1/connections"), None);
     assert_eq!(
@@ -1552,6 +1556,9 @@ fn plugin_proxy_allowlist_capabilities_and_traversal_guards() {
             "/v1/connectors/catalog",
             "/v1/connectors/custom/550e8400-e29b-41d4-a716-446655440000/operations/consultar",
             "/v1/connectors/installations/550e8400-e29b-41d4-a716-446655440000/grants",
+            "/v1/extensions/resolved?surface=session",
+            "/v1/extensions/ai.danil.inventory/token",
+            "/v1/extensions/ai.danil.inventory/tools/inventory_items_search:invoke",
         ] {
             assert!(allowed(method, path), "should allow {method} {path}");
             assert!(allowed_plugin_proxy(method, path), "proxy {method} {path}");
@@ -1572,6 +1579,8 @@ fn plugin_proxy_allowlist_capabilities_and_traversal_guards() {
         "/v1/messaging/widget",
         "/v1/messaging/Widget/config",
         "/v1/messaging/internal/health",
+        "/v1/extensions/internal/installed",
+        "/v1/extensions/admin/settings",
         "/v1/messaging/admin/channels",
         "/v1/messaging/operator/queues",
         "/v1/messaging/%61dmin/channels",

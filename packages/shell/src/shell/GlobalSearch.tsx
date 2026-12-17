@@ -3,8 +3,16 @@ import Folder from "lucide-solid/icons/folder";
 import Plus from "lucide-solid/icons/plus";
 import Search from "lucide-solid/icons/search";
 import SquarePen from "lucide-solid/icons/square-pen";
-import { createEffect, createMemo, createResource, createSignal, For, type JSX, on, Show } from "solid-js";
-import { t } from "../../../ui/src/lib/i18n";
+import { createEffect, createMemo, createResource, createSignal, For, type JSX, on, onCleanup, Show } from "solid-js";
+import {
+  getActiveExtensionUiSnapshot,
+  invokeExtensionTool,
+  resolveLocalizedRailLabel,
+  subscribeActiveExtensionUiSnapshot,
+  type PluginMenuItem,
+} from "../../../platform-client/src/extensions.ts";
+import { DeclaredPluginView, type DeclaredFieldSpec } from "../../../ui/src/DeclaredPluginView";
+import { manifiesto, t } from "../../../ui/src/lib/i18n";
 import { isNoMachines } from "../../../host/src/platform";
 import { callShellViewEngine } from "../../../session/src/shell-view-queries.ts";
 import type { Project } from "../../../ui/src/lib/model";
@@ -71,6 +79,62 @@ function Panel(props: Parameters<typeof GlobalSearch>[0] & { initial: SearchFilt
   const [text, setText] = createSignal("");
   const [filter, setFilter] = createSignal<SearchFilter>(props.initial);
   const [active, setActive] = createSignal(0);
+  const [extSnap, setExtSnap] = createSignal(getActiveExtensionUiSnapshot());
+  const [activePluginMenu, setActivePluginMenu] = createSignal<PluginMenuItem | null>(null);
+  const [menuResult, setMenuResult] = createSignal<unknown>(undefined);
+  const [menuError, setMenuError] = createSignal<string | null>(null);
+  const [menuBusy, setMenuBusy] = createSignal(false);
+  onCleanup(subscribeActiveExtensionUiSnapshot(setExtSnap));
+
+  const fieldsFromMenuSchema = (menu: PluginMenuItem): DeclaredFieldSpec[] => {
+    const schema = menu.inputSchema;
+    const properties =
+      schema && typeof schema.properties === "object" && schema.properties && !Array.isArray(schema.properties)
+        ? (schema.properties as Record<string, Record<string, unknown>>)
+        : null;
+    if (!properties) return [];
+    const required = new Set(Array.isArray(schema?.required) ? (schema.required as string[]) : []);
+    return Object.entries(properties)
+      .slice(0, 16)
+      .map(([key, prop]) => ({
+        key,
+        label: { es: typeof prop.title === "string" && prop.title ? prop.title : key },
+        kind:
+          prop.type === "number" || prop.type === "integer"
+            ? "number"
+            : prop.type === "boolean"
+              ? "boolean"
+              : Array.isArray(prop.enum)
+                ? "select"
+                : "text",
+        required: required.has(key),
+        ...(Array.isArray(prop.enum)
+          ? { options: prop.enum.filter((v): v is string => typeof v === "string").slice(0, 50) }
+          : {}),
+      }));
+  };
+
+  const runPluginMenuItem = async (menu: PluginMenuItem) => {
+    const fields = fieldsFromMenuSchema(menu);
+    setMenuResult(undefined);
+    setMenuError(null);
+    setActivePluginMenu(menu);
+    if (fields.length > 0) return;
+    setMenuBusy(true);
+    try {
+      const snap = extSnap();
+      const res = await invokeExtensionTool(menu.extensionId, menu.tool, {}, {
+        context: snap.contextId,
+        workspaceId: snap.workspaceId,
+        orgId: snap.orgId,
+      });
+      setMenuResult(res);
+    } catch (err) {
+      setMenuError(err instanceof Error ? err.message : t("common.failure.generic"));
+    } finally {
+      setMenuBusy(false);
+    }
+  };
   const [archived] = createResource(isNoMachines, (noMachines) =>
     noMachines ? Promise.resolve<Archivadas>({ tasks: [] }) : callShellViewEngine<Archivadas>("archived_tasks"),
   );
@@ -105,10 +169,27 @@ function Panel(props: Parameters<typeof GlobalSearch>[0] & { initial: SearchFilt
         key: `folder:${p.id}`, group, title: p.name, detail: "", run: close(() => props.onOpenFolder(p.id)),
       }));
     }
-    return props.folders
+    const folderActions: Result[] = props.folders
       .map((p) => ({ p, title: t("search.action.new_task", { name: p.name }) }))
       .filter((x) => matchesTaskQuery([x.title, x.p.name], q))
       .map((x) => ({ key: `new:${x.p.id}`, group, title: x.title, detail: "", run: close(() => props.onNewTask(x.p.id)) }));
+    const locale = manifiesto().codigo;
+    const pluginActions: Result[] = extSnap()
+      .menuItems.filter((m) => m.place === "command_palette")
+      .map((m) => ({
+        menu: m,
+        title: resolveLocalizedRailLabel(m.label, locale),
+        detail: m.extensionSlug,
+      }))
+      .filter((x) => matchesTaskQuery([x.title, x.menu.tool, x.menu.description ?? "", x.detail], q))
+      .map((x) => ({
+        key: `plugin-menu:${x.menu.key}`,
+        group,
+        title: x.title,
+        detail: x.detail,
+        run: () => void runPluginMenuItem(x.menu),
+      }));
+    return [...folderActions, ...pluginActions];
   };
 
   const sections = createMemo(() => {
@@ -224,6 +305,54 @@ function Panel(props: Parameters<typeof GlobalSearch>[0] & { initial: SearchFilt
           <p role="status" class="m-0 px-3.5 py-4 text-sm text-neutral-500">{t("search.loading_archived")}</p>
         </Show>
       </div>
+      <Show when={activePluginMenu()}>
+        {(menu) => {
+          const fields = () => fieldsFromMenuSchema(menu());
+          const snap = () => extSnap();
+          return (
+            <div class="border-t border-border bg-surface-raised p-3" data-plugin-menu-runner={menu().key}>
+              <div class="mb-2 flex items-center justify-between gap-2">
+                <span class="text-xs font-semibold text-neutral-950">
+                  {resolveLocalizedRailLabel(menu().label, manifiesto().codigo)}
+                </span>
+                <Pressable
+                  class="rounded px-1.5 py-0.5 text-xs text-neutral-500 hover:bg-neutral-200 hover:text-neutral-950"
+                  onClick={() => setActivePluginMenu(null)}
+                >
+                  ×
+                </Pressable>
+              </div>
+              <Show when={menuError()}>
+                {(err) => <p class="m-0 mb-2 text-xs text-danger" role="alert">{err()}</p>}
+              </Show>
+              <Show when={menuBusy()}>
+                <p class="m-0 text-xs text-neutral-500" role="status">{t("shell.plugin.loading_view")}</p>
+              </Show>
+              <Show when={fields().length > 0}>
+                <DeclaredPluginView
+                  compact
+                  locale={manifiesto().codigo}
+                  view={{ component: "form", tool: menu().tool, fields: fields() }}
+                  onInvokeTool={(tool, args) =>
+                    invokeExtensionTool(menu().extensionId, tool, args, {
+                      context: snap().contextId,
+                      workspaceId: snap().workspaceId,
+                      orgId: snap().orgId,
+                    })
+                  }
+                />
+              </Show>
+              <Show when={fields().length === 0 && menuResult() !== undefined}>
+                <pre class="m-0 max-h-48 overflow-auto rounded-md border border-border bg-surface p-2 font-mono text-[11px] text-neutral-800">
+                  {typeof menuResult() === "string"
+                    ? (menuResult() as string)
+                    : JSON.stringify(menuResult(), null, 2)}
+                </pre>
+              </Show>
+            </div>
+          );
+        }}
+      </Show>
       <div class="flex gap-3.5 border-t border-border px-3.5 py-2 text-xs text-neutral-500" aria-hidden="true">
         <span>{t("search.hint.move")}</span>
         <span>{t("search.hint.open")}</span>

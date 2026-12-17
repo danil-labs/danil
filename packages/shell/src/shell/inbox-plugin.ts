@@ -48,6 +48,18 @@ export function buildPluginUrl(baseUrl: string, navigation?: PluginNavigation): 
 
 /** Construye el destino de `activeView.openPlugin` a partir de cualquier entrada `ui.rail[]` del manifiesto. */
 export function pluginTargetFromRailItem(item: PluginRailItem, locale: string) {
+  if (item.render === "declared" && item.view) {
+    return {
+      pluginId: item.extensionSlug,
+      extensionId: item.extensionId,
+      screenId: item.screen,
+      railEntryKey: item.key,
+      title: resolveLocalizedRailLabel(item.label, locale),
+      url: "",
+      render: "declared" as const,
+      view: item.view,
+    };
+  }
   const target = parsePluginEntryTarget(item.entry);
   const navigation: PluginNavigation | undefined =
     target.module || target.agentId || target.hideAgentList
@@ -64,6 +76,7 @@ export function pluginTargetFromRailItem(item: PluginRailItem, locale: string) {
     railEntryKey: item.key,
     title: resolveLocalizedRailLabel(item.label, locale),
     url: target.baseUrl,
+    render: "iframe" as const,
     ...(navigation ? { navigation } : {}),
   };
 }
@@ -71,6 +84,7 @@ export function pluginTargetFromRailItem(item: PluginRailItem, locale: string) {
 /** Determina si la vista activa corresponde a una entrada `ui.rail[]` del riel. */
 export function isPluginRailItemActive(current: ActiveView, item: PluginRailItem): boolean {
   if (current.kind !== "plugin") return false;
+  if (item.render === "declared") return current.railEntryKey === item.key;
   const target = parsePluginEntryTarget(item.entry);
   if (target.module && current.navigation?.module) {
     return originOf(current.url) === target.origin && current.navigation.module === target.module;
