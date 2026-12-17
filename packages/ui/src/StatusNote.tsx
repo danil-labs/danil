@@ -35,7 +35,7 @@ function toneClass(clase: Status["clase"]): string {
     case "error":
       return "text-error-strong";
     case "transient":
-      return "text-neutral-600";
+      return "text-neutral-500";
     case "quota_limit":
     case "action_required":
       return "text-neutral-700";
