@@ -74,7 +74,10 @@ pub fn sweep() {
     else {
         return;
     };
-    let legacy_dir = sibling_legacy_install_dir(&dir);
+    let legacy_dir = sibling_legacy_install_dir(
+        &dir,
+        read_windows_install_location_of(LEGACY_PRODUCT_NAME).as_deref(),
+    );
     // La ventana que se reinicia tarda unos segundos en soltar su ejecutable.
     let _ = std::thread::Builder::new()
         .name("sweep".into())
@@ -134,20 +137,29 @@ pub(super) fn handoff_legacy_install_dir(args: &[std::ffi::OsString]) -> bool {
 
 #[cfg(windows)]
 fn read_windows_install_location() -> Option<PathBuf> {
+    read_windows_install_location_of("Danil")
+}
+
+/// `InstallLocation` de la clave de desinstalación de `product` (usuario y luego máquina).
+#[cfg(windows)]
+fn read_windows_install_location_of(product: &str) -> Option<PathBuf> {
     use windows_sys::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
-    read_install_location_in(HKEY_CURRENT_USER)
-        .or_else(|| read_install_location_in(HKEY_LOCAL_MACHINE))
+    read_install_location_in(HKEY_CURRENT_USER, product)
+        .or_else(|| read_install_location_in(HKEY_LOCAL_MACHINE, product))
 }
 
 #[cfg(windows)]
-fn read_install_location_in(hive: windows_sys::Win32::System::Registry::HKEY) -> Option<PathBuf> {
+fn read_install_location_in(
+    hive: windows_sys::Win32::System::Registry::HKEY,
+    product: &str,
+) -> Option<PathBuf> {
     use std::ffi::OsString;
     use std::os::windows::ffi::{OsStrExt, OsStringExt};
     use windows_sys::Win32::System::Registry::{RegGetValueW, RRF_RT_REG_SZ};
 
-    let subkey: Vec<u16> = std::ffi::OsStr::new(
-        "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Danil",
-    )
+    let subkey: Vec<u16> = std::ffi::OsStr::new(&format!(
+        "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{product}"
+    ))
     .encode_wide()
     .chain(std::iter::once(0))
     .collect();
@@ -199,11 +211,20 @@ fn legacy_install_handoff_target(own_exe: &Path, registered_dir: Option<&Path>) 
         return None;
     }
     let target_dir = registered_dir?;
+    // Solo el relevo a la carpeta hermana `Danil` del mismo padre (la misma colmena de
+    // instalación); nunca a una ruta de red (`\\host\share`) ni de espacio `\\?\`.
+    let raw = target_dir.to_string_lossy();
     if !target_dir.is_absolute()
+        || raw.starts_with("\\\\")
+        || raw.starts_with("//")
         || target_dir.eq(own_dir)
-        || target_dir
+        || !target_dir
             .file_name()
-            .is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(LEGACY_PRODUCT_NAME))
+            .is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case("Danil"))
+        || !target_dir
+            .parent()
+            .zip(own_dir.parent())
+            .is_some_and(|(a, b)| same_dir(a, b))
     {
         return None;
     }
@@ -214,15 +235,50 @@ fn legacy_install_handoff_target(own_exe: &Path, registered_dir: Option<&Path>) 
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
-fn sibling_legacy_install_dir(current_dir: &Path) -> Option<PathBuf> {
+fn sibling_legacy_install_dir(
+    current_dir: &Path,
+    registered_legacy_dir: Option<&Path>,
+) -> Option<PathBuf> {
     let current_name = current_dir.file_name()?.to_string_lossy();
     if current_name.eq_ignore_ascii_case(LEGACY_PRODUCT_NAME) {
         return None;
     }
     let sibling = current_dir.parent()?.join(LEGACY_PRODUCT_NAME);
-    std::fs::symlink_metadata(&sibling)
-        .is_ok_and(|m| m.file_type().is_dir())
-        .then_some(sibling)
+    if !std::fs::symlink_metadata(&sibling).is_ok_and(|m| m.file_type().is_dir()) {
+        return None;
+    }
+    // Una carpeta `Terminus` junto a la nuestra puede ser de otro producto: solo se barre
+    // si lleva una marca de Danil o si la clave heredada del desinstalador apuntaba ahí.
+    let registered_here = registered_legacy_dir.is_some_and(|dir| same_dir(dir, &sibling));
+    (registered_here || has_danil_install_marker(&sibling)).then_some(sibling)
+}
+
+/// La carpeta lleva un ejecutable que solo instala Danil (0.2.x–0.3.7 o el actual).
+#[cfg_attr(not(windows), allow(dead_code))]
+fn has_danil_install_marker(dir: &Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    entries.flatten().any(|entry| {
+        let is_file = entry.file_type().is_ok_and(|t| t.is_file());
+        let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+        is_file
+            && (name == LEGACY_WINDOW_EXE
+                || name == "danil-desktop.exe"
+                || (name.starts_with("old_")
+                    && (name.ends_with(&format!("_{LEGACY_WINDOW_EXE}"))
+                        || name.ends_with("_seldon-runtime.exe"))))
+    })
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn same_dir(a: &Path, b: &Path) -> bool {
+    let norm = |p: &Path| {
+        p.to_string_lossy()
+            .trim_end_matches(['\\', '/'])
+            .to_ascii_lowercase()
+    };
+    norm(a) == norm(b)
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -628,6 +684,69 @@ mod tests {
         // Registro aún apuntando a carpeta heredada -> no hace bucle.
         assert_eq!(
             super::legacy_install_handoff_target(&old_exe, Some(&old_dir)),
+            None
+        );
+    }
+
+    #[test]
+    fn a_foreign_terminus_folder_beside_ours_is_never_swept() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let ours = root.path().join("Danil");
+        let theirs = root.path().join(super::LEGACY_PRODUCT_NAME);
+        std::fs::create_dir_all(&ours).expect("ours");
+        std::fs::create_dir_all(&theirs).expect("theirs");
+        // Otro producto llamado Terminus: tiene `uninstall.exe` y `kn.exe`, ninguna marca nuestra.
+        std::fs::write(theirs.join("uninstall.exe"), b"").expect("uninstall");
+        std::fs::write(theirs.join("kn.exe"), b"").expect("kn");
+        assert_eq!(super::sibling_legacy_install_dir(&ours, None), None);
+        // La clave heredada del desinstalador de Danil apuntaba ahí: sí es nuestra.
+        assert_eq!(
+            super::sibling_legacy_install_dir(&ours, Some(&theirs)),
+            Some(theirs.clone())
+        );
+        // Con una marca de Danil (ventana 0.3.x apartada) también.
+        std::fs::write(theirs.join("old_81234_terminus.exe"), b"").expect("marker");
+        assert_eq!(
+            super::sibling_legacy_install_dir(&ours, None),
+            Some(theirs.clone())
+        );
+    }
+
+    #[test]
+    fn each_danil_marker_identifies_the_legacy_folder() {
+        for marker in [
+            "terminus.exe",
+            "Danil-Desktop.exe",
+            "old_terminus.exe",
+            "old_9_terminus.exe",
+            "old_seldon-runtime.exe",
+            "old_9_seldon-runtime.exe",
+        ] {
+            let dir = tempfile::tempdir().expect("tempdir");
+            std::fs::write(dir.path().join(marker), b"").expect("marker");
+            assert!(super::has_danil_install_marker(dir.path()), "{marker}");
+        }
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join("old_other.exe"), b"").expect("other");
+        assert!(!super::has_danil_install_marker(dir.path()));
+    }
+
+    #[test]
+    fn legacy_install_handoff_only_targets_the_sibling_danil_folder() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let old_dir = root.path().join(super::LEGACY_PRODUCT_NAME);
+        let elsewhere = root.path().join("otra").join("Danil");
+        std::fs::create_dir_all(&old_dir).expect("old dir");
+        std::fs::create_dir_all(&elsewhere).expect("elsewhere");
+        std::fs::write(elsewhere.join("danil-desktop.exe"), b"").expect("exe");
+        let old_exe = old_dir.join("danil-desktop.exe");
+        assert_eq!(
+            super::legacy_install_handoff_target(&old_exe, Some(&elsewhere)),
+            None
+        );
+        let unc = std::path::Path::new("\\\\host\\share\\Danil");
+        assert_eq!(
+            super::legacy_install_handoff_target(&old_exe, Some(unc)),
             None
         );
     }

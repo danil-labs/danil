@@ -159,23 +159,9 @@ fn migrate_legacy_desk_session(target_service: &str) {
     );
 }
 
-fn migrate_legacy_keychain_entries<RL, RT, WT, DT, DL>(
-    read_legacy: RL,
-    read_target: RT,
-    mut write_target: WT,
-    mut delete_target: DT,
-    mut delete_legacy: DL,
-) where
-    RL: Fn(&str) -> Option<String>,
-    RT: Fn(&str) -> Option<String>,
-    WT: FnMut(&str, &str) -> bool,
-    DT: FnMut(&str),
-    DL: FnMut(&str),
-{
-    // Si el servicio nuevo ya tiene sesión o índice propio, nunca pisar encima.
-    if read_target("sessions-index").is_some() || read_target(KEYCHAIN_ACCOUNT).is_some() {
-        return;
-    }
+/// Las cuentas del servicio heredado `<LEGACY_IDENTITY>.desk-session`: una por familia del
+/// índice (`session:<id>`), la sesión única (`danil`) y, al final, el índice.
+fn legacy_desk_accounts(read_legacy: &impl Fn(&str) -> Option<String>) -> Vec<String> {
     let mut accounts = Vec::<String>::new();
     let legacy_index = read_legacy("sessions-index");
     if let Some(raw_index) = &legacy_index {
@@ -199,6 +185,39 @@ fn migrate_legacy_keychain_entries<RL, RT, WT, DT, DL>(
     if legacy_index.is_some() {
         accounts.push("sessions-index".to_owned());
     }
+    accounts
+}
+
+/// Borra la sesión Desk heredada completa (familias, sesión única e índice). Sin esto, una
+/// sesión revocada podría volver: si al migrar falló `delete_legacy`, la siguiente migración
+/// la copiaría de nuevo al servicio actual.
+fn forget_legacy_desk_entries(
+    read_legacy: impl Fn(&str) -> Option<String>,
+    mut delete_legacy: impl FnMut(&str),
+) {
+    for account in legacy_desk_accounts(&read_legacy) {
+        delete_legacy(&account);
+    }
+}
+
+fn migrate_legacy_keychain_entries<RL, RT, WT, DT, DL>(
+    read_legacy: RL,
+    read_target: RT,
+    mut write_target: WT,
+    mut delete_target: DT,
+    mut delete_legacy: DL,
+) where
+    RL: Fn(&str) -> Option<String>,
+    RT: Fn(&str) -> Option<String>,
+    WT: FnMut(&str, &str) -> bool,
+    DT: FnMut(&str),
+    DL: FnMut(&str),
+{
+    // Si el servicio nuevo ya tiene sesión o índice propio, nunca pisar encima.
+    if read_target("sessions-index").is_some() || read_target(KEYCHAIN_ACCOUNT).is_some() {
+        return;
+    }
+    let accounts = legacy_desk_accounts(&read_legacy);
     if accounts.is_empty() {
         return;
     }
@@ -780,11 +799,31 @@ fn forget_legacy_session(app: &tauri::AppHandle) {
     if let Ok(entry) = keyring::Entry::new(&old_agents, "default") {
         let _ = entry.delete_credential();
     }
+    if std::env::var_os("DANIL_DESK_SESSION_MEMORY").is_some() {
+        return;
+    }
+    let old_desk = format!("{}.desk-session", super::update::LEGACY_IDENTITY);
+    if old_desk == format!("{}.desk-session", app.config().identifier) {
+        return;
+    }
+    forget_legacy_desk_entries(
+        |account| {
+            keyring::Entry::new(&old_desk, account)
+                .ok()?
+                .get_password()
+                .ok()
+        },
+        |account| {
+            if let Ok(entry) = keyring::Entry::new(&old_desk, account) {
+                let _ = entry.delete_credential();
+            }
+        },
+    );
 }
 
 #[cfg(test)]
 mod legacy_keychain_migration_tests {
-    use super::migrate_legacy_keychain_entries;
+    use super::{forget_legacy_desk_entries, migrate_legacy_keychain_entries};
     use std::cell::RefCell;
     use std::collections::BTreeMap;
 
@@ -1085,5 +1124,24 @@ mod sign_in_tests {
         .unwrap_err();
         assert_eq!(err["detail"], "browser");
         assert_eq!(browser.fallbacks, 1);
+    }
+
+    #[test]
+    fn forgetting_the_legacy_session_removes_families_single_entry_and_index() {
+        let index = r#"{"items":[{"family":"f1"},{"family":"f2"}]}"#;
+        let legacy = RefCell::new(BTreeMap::from([
+            ("sessions-index".to_owned(), index.to_owned()),
+            ("session:f1".to_owned(), "a".to_owned()),
+            ("session:f2".to_owned(), "b".to_owned()),
+            ("danil".to_owned(), "tok".to_owned()),
+            ("otra-cosa".to_owned(), "ajena".to_owned()),
+        ]));
+        forget_legacy_desk_entries(
+            |acc| legacy.borrow().get(acc).cloned(),
+            |acc| {
+                legacy.borrow_mut().remove(acc);
+            },
+        );
+        assert_eq!(legacy.borrow().keys().collect::<Vec<_>>(), ["otra-cosa"]);
     }
 }
