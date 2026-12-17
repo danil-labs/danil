@@ -55,19 +55,30 @@ const buttonVariants = cva(
         // temas — ninguno de esos colores se invierte.
         danger:
           "bg-error-strong text-[var(--action-text)] hover:brightness-95 active:scale-[0.98]",
-        // Ejecutar un `!`: no es la acción de preguntar al agente. Texto 18,53:1
-        // en claro y 16,60:1 en oscuro; en hover, 17,22:1 y 12,15:1.
+        // Tinta: ejecutar un `!` (no es la acción de preguntar al agente) y la
+        // llamada principal de planes y facturación. Texto 18,53:1 en claro y
+        // 16,60:1 en oscuro; en hover, 17,22:1 y 12,15:1.
         terminal:
           "bg-neutral-950 text-neutral-50 shadow-sm hover:bg-neutral-900 active:scale-[0.98]",
       },
       size: {
+        // Chips de acción dentro de una tarjeta o un menú (20 px).
+        xs: "min-h-5 rounded-sm px-2 text-caption font-medium",
         compact: "min-h-6 px-2 text-xs font-medium",
         sm: "min-h-8 px-[11px] text-ui",
         md: "min-h-9 px-[14px] py-[7px] text-ui",
+        // La llamada principal de planes y facturación (44 px).
+        lg: "min-h-11 rounded-lg px-5 text-lead font-medium",
         iconCompact: "size-8 p-0",
         // El botón de icono de una barra (visor, terminal, navegador): 24 px y radio `sm`.
         iconBar: "size-6 rounded-sm p-0",
         icon: "size-9 p-0",
+      },
+      // Tinta secundaria en reposo y plena al pasar: las acciones de icono que
+      // no compiten con el contenido. Sobre `ghost` (en `surface`) o `chrome`
+      // (en `surface-muted`, el riel).
+      muted: {
+        true: "text-neutral-500 hover:text-neutral-950 data-[expanded]:text-neutral-950",
       },
     },
     defaultVariants: {
@@ -88,7 +99,7 @@ export type ButtonProps<T extends ValidComponent = "button"> = Polimorfico<
   ButtonPropias
 >;
 
-/** @layer atom — Toda acción con aspecto de botón; elige `variant` y `size`, nunca pises su aspecto con `class`. */
+/** @layer atom — Toda acción con aspecto de botón; elige `variant`, `size` y `muted`, nunca pises su aspecto con `class`. */
 export function Button<T extends ValidComponent = "button">(
   props: ButtonProps<T>,
 ) {
@@ -96,6 +107,7 @@ export function Button<T extends ValidComponent = "button">(
     "class",
     "variant",
     "size",
+    "muted",
     "as",
   ]);
 
@@ -103,7 +115,7 @@ export function Button<T extends ValidComponent = "button">(
     <Dynamic
       component={propios.as ?? "button"}
       class={cn(
-        buttonVariants({ variant: propios.variant, size: propios.size }),
+        buttonVariants({ variant: propios.variant, size: propios.size, muted: propios.muted }),
         propios.class,
       )}
       {...resto}
