@@ -4,7 +4,10 @@ import { ActivityIndicator, Text, View } from "react-native";
 import { t } from "../../lib/i18n";
 import { useTheme } from "../theme";
 
-export type LoadBytes = (onProgress: (done: number, total: number) => void) => Promise<{ bytes: Uint8Array; mime: string }>;
+export type LoadBytes = (
+  onProgress: (done: number, total: number) => void,
+  signal?: { aborted: boolean },
+) => Promise<{ bytes: Uint8Array; mime: string }>;
 
 const mb = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 
@@ -21,22 +24,26 @@ export function MediaView({ kind, load }: { kind: "video" | "audio"; load: LoadB
 
   useEffect(() => {
     let alive = true;
+    const signal = { aborted: false };
     let made: string | null = null;
     setUrl(null);
     setFailed(null);
-    load((done, total) => alive && setProgress({ done, total })).then(
+    setProgress(null);
+    load((done, total) => alive && setProgress({ done, total }), signal).then(
       ({ bytes, mime }) => {
         if (!alive) return;
         made = URL.createObjectURL(new Blob([bytes as BlobPart], { type: mime }));
         setUrl(made);
       },
       (error) => {
+        if (!alive || signal.aborted) return;
         const detail = error && typeof error === "object" && "detail" in error ? error.detail : null;
-        if (alive) setFailed(detail === "tree_file_too_large" ? "too_big" : "failed");
+        setFailed(detail === "tree_file_too_large" ? "too_big" : "failed");
       },
     );
     return () => {
       alive = false;
+      signal.aborted = true;
       if (made) URL.revokeObjectURL(made);
     };
   }, [load]);

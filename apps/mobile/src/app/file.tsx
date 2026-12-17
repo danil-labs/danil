@@ -1,30 +1,34 @@
 import { envolver, parseTable, delimiterFor } from "@danil/chat";
 import { TEXT } from "@danil/design";
-import type { FilePreview, TreeContent } from "@danil/protocol";
+import { TreeFileError, type FilePreview, type TreeContent } from "@danil/protocol";
 import { useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useAccountMaybe } from "../lib/account";
+import type { EdgeWorkspace } from "../lib/edge";
 import { looseFileBytes, previewFile, taskTrees, treeBytes, treeFile, treeOfficePdf } from "../lib/engine";
-import { baseName, bytesOf, parentOf } from "../lib/files";
+import { baseName, bytesOf, needsPdfFallback, normalizeTaskFolder, parentOf } from "../lib/files";
 import { fileKindOf, hasTwoSides, type FileKind } from "../lib/fileKinds";
 import { type Host } from "../lib/hosts";
 import { t } from "../lib/i18n";
-import { useMachines } from "../lib/machines";
+import { uploadLargeTreeFile } from "../lib/largeAttachments";
+import { useMachines, useMachinesMaybe } from "../lib/machines";
 import { Markdown } from "../ui/chat/Markdown";
 import { SandboxedPage } from "../ui/chat/Page";
-import { MediaView } from "../ui/files/MediaView";
+import { MediaView, type LoadBytes } from "../ui/files/MediaView";
 import { PdfView } from "../ui/files/PdfView";
 import { CAN_SAVE, saveFile, saveUrl } from "../ui/files/share";
-import { useAccountMaybe } from "../lib/account";
-import { useMachinesMaybe } from "../lib/machines";
-import type { EdgeWorkspace } from "../lib/edge";
-import { uploadLargeTreeFile } from "../lib/largeAttachments";
-import { TreeFileError } from "@danil/protocol";
 import { Icon, type IconName } from "../ui/Icon";
 import { NavBar, Tap, pageColor } from "../ui/list";
 import { SlideIn } from "../ui/SlideIn";
 import { useTheme } from "../ui/theme";
+
+type PreparedDownload =
+  | { kind: "bytes"; name: string; bytes: Uint8Array; mime: string }
+  | { kind: "url"; name: string; url: string };
+
+const mb = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 
 /**
  * Un archivo a pantalla completa: la tercera pantalla de Chat → Archivos → Visor.
@@ -38,9 +42,15 @@ export default function FileScreen() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ host: string; workspace: string; folder: string; id: string; path: string; tree?: string; from?: string }>();
-  const { hostOf } = useMachines();
+  const folder = normalizeTaskFolder(params.folder);
+  const { ready: machinesReady, contextReady, hostOf, holdTask, resolving } = useMachines();
+  useEffect(() => holdTask(params.host, params.workspace), [holdTask, params.host, params.workspace]);
   const host = hostOf(params.host, params.workspace);
-  const where = useWhere(host, params);
+  const power = host?.power();
+  const on = power === "on";
+  const waitingHost = (!host && (!machinesReady || !contextReady || resolving.has(params.host))) || power === "starting";
+  const activeHost = host && on ? host : undefined;
+  const where = useWhere(activeHost, { workspace: params.workspace, folder, id: params.id, path: params.path, tree: params.tree });
   const path = where?.path ?? params.path ?? "";
   const tree = where?.tree ?? null;
   const kind = fileKindOf(path);
@@ -50,65 +60,209 @@ export default function FileScreen() {
   const [content, setContent] = useState<TreeContent | FilePreview | null | "error">(null);
   const [saving, setSaving] = useState(false);
   const [saveFailed, setSaveFailed] = useState<string | false>(false);
-  // Lo grande lo sube la máquina a S3 (`download_url_v1`): cuánto lleva, de 0 a 100.
+  // Progreso 0..100 al traer bytes por partes o subir a S3 (`download_url_v1`).
   const [saveProgress, setSaveProgress] = useState<number | null>(null);
+  // Descarga preparada lista para un toque fresco cuando el fetch asíncrono vence la activación en móvil/PWA.
+  const [prepared, setPrepared] = useState<PreparedDownload | null>(null);
+  const fileIdentity = `${params.host}|${params.workspace}|${folder}|${params.id}|${tree ?? ""}|${path}`;
+  const fileGenRef = useRef(0);
+  const shareAbortRef = useRef<AbortController | null>(null);
+  const preparedUrlRef = useRef<string | null>(null);
+  const cachedBytesRef = useRef<{ key: string; bytes: Uint8Array; mime: string } | null>(null);
   const uploadSend = useAccountMaybe()?.plane.uploadSend;
   const registry = useMachinesMaybe()?.registry ?? null;
   const accountWorkspace = (registry?.find((row) => row.id === params.workspace) as EdgeWorkspace | undefined)?.account_id ?? null;
   const dark = kind === "image" || kind === "video";
 
+  // Limpiar estado preparado, abortar descargas en curso y revocar object URLs al cambiar de archivo o desmontar.
   useEffect(() => {
-    if (!host || !where) return;
+    fileGenRef.current += 1;
+    shareAbortRef.current?.abort();
+    shareAbortRef.current = null;
+    if (preparedUrlRef.current?.startsWith("blob:")) {
+      URL.revokeObjectURL(preparedUrlRef.current);
+      preparedUrlRef.current = null;
+    }
+    setPrepared(null);
+    setSaving(false);
+    setSaveFailed(false);
+    setSaveProgress(null);
+    setPage(null);
+    cachedBytesRef.current = null;
+    return () => {
+      fileGenRef.current += 1;
+      shareAbortRef.current?.abort();
+      shareAbortRef.current = null;
+      if (preparedUrlRef.current?.startsWith("blob:")) {
+        URL.revokeObjectURL(preparedUrlRef.current);
+        preparedUrlRef.current = null;
+      }
+      cachedBytesRef.current = null;
+    };
+  }, [fileIdentity]);
+
+  useEffect(() => {
+    if (!activeHost || !where) return;
     let live = true;
     setContent(null);
-    // El video y el audio no pasan por `tree_show`: el motor leería el archivo entero para decir «binario».
-    if (tree && (kind === "video" || kind === "audio")) return;
+    // El video y el audio se cargan por partes (`treeBytes` / `looseFileBytes`), sin pasar por `tree_show` / `preview_file`.
+    if (kind === "video" || kind === "audio") return;
     const read = tree
-      ? treeFile(host, params.workspace, params.folder, params.id, tree, path)
-      : previewFile(host, params.workspace, path, { folder: params.folder, session: params.id });
+      ? treeFile(activeHost, params.workspace, folder, params.id, tree, path)
+      : previewFile(activeHost, params.workspace, path, { folder, session: params.id });
     read.then((value) => live && setContent(value), () => live && setContent("error"));
     return () => {
       live = false;
     };
-  }, [host, where, params.workspace, params.folder, params.id, tree, path, kind]);
+  }, [activeHost, where, params.workspace, folder, params.id, tree, path, kind]);
 
-  const loadBytes = useCallback(
-    (onProgress: (done: number, total: number) => void) => treeBytes(host!, params.workspace, params.folder, params.id, tree!, path, onProgress),
-    [host, params.workspace, params.folder, params.id, tree, path],
+  const loadBytes: LoadBytes = useCallback(
+    (onProgress, signal) =>
+      (tree
+        ? treeBytes(activeHost!, params.workspace, folder, params.id, tree, path, onProgress, signal)
+        : looseFileBytes(activeHost!, params.workspace, folder, params.id, path, onProgress, signal)
+      ).then((result) => {
+        cachedBytesRef.current = { key: fileIdentity, ...result };
+        return result;
+      }),
+    [activeHost, params.workspace, folder, params.id, tree, path, fileIdentity],
   );
 
-  // Fuera de los árboles de la tarea, lo que `preview_file` ya trajo entero; si no (un `.docx`, un
-  // `.zip` o un texto truncado), el archivo por partes (`file_read_part` / `attachment_read_part`).
-  const loose = !tree && content && content !== "error" ? bytesOf(content) : null;
-  const canSave = CAN_SAVE && !!host && (!!tree || content !== null);
+  // Bytes ya en memoria: fuera del árbol lo que `preview_file` trajo entero; en un árbol, imágenes y PDFs inline.
+  const previewBytes = useMemo(() => {
+    if (!content || content === "error") return null;
+    if (!tree) return bytesOf(content);
+    if (!content.truncated && (content.kind === "pdf" || content.kind === "image")) return bytesOf(content);
+    return null;
+  }, [tree, content]);
+  const isMedia = kind === "video" || kind === "audio";
+  const canSave = CAN_SAVE && !!activeHost && !!where && (!!tree || isMedia || content !== null);
 
-  async function share() {
-    if (!host || saving || (!tree && content === null)) return;
+  async function savePreparedBytes(item: Extract<PreparedDownload, { kind: "bytes" }>) {
+    if (saving) return;
     setSaving(true);
     setSaveFailed(false);
     try {
-      const { bytes, mime } = tree
-        ? await treeBytes(host, params.workspace, params.folder, params.id, tree, path)
-        : loose ?? await looseFileBytes(host, params.workspace, params.folder, params.id, path);
-      await saveFile(baseName(path), bytes, mime);
-    } catch (error) {
-      const big = tree && error instanceof TreeFileError && error.detail === "tree_file_too_large" ? error.file : undefined;
-      if (!big) return setSaveFailed(t("task.files.share_failed"));
-      try {
-        setSaveProgress(0);
-        const url = await uploadLargeTreeFile(host, params.workspace, {
-          args: { project: params.folder, session: params.id, tree: tree!, path }, name: baseName(path), size: big.total, mime: big.mime, revision: big.revision,
-        }, uploadSend && accountWorkspace ? { workspace: accountWorkspace, send: uploadSend } : null, {
-          progress: (done, total) => setSaveProgress(Math.floor((done / Math.max(1, total)) * 100)),
-        });
-        await saveUrl(url, baseName(path));
-      } catch (e) {
-        const detail = (e as { detail?: unknown } | null)?.detail;
-        setSaveFailed(t(detail === "download_machine_updating" ? "task.files.download_updating" : detail === "file_changed" ? "task.files.download_changed" : "task.files.share_failed"));
-      }
+      const outcome = await saveFile(item.name, item.bytes, item.mime, { fromAsync: false });
+      if (outcome !== "needs_gesture") setPrepared(null);
+    } catch {
+      setSaveFailed(t("task.files.share_failed"));
     } finally {
       setSaving(false);
-      setSaveProgress(null);
+    }
+  }
+
+  async function savePreparedUrl(item: Extract<PreparedDownload, { kind: "url" }>) {
+    if (saving) return;
+    setSaving(true);
+    setSaveFailed(false);
+    try {
+      const outcome = await saveUrl(item.url, item.name, { fromAsync: false });
+      if (outcome !== "needs_gesture") setPrepared(null);
+    } catch {
+      setSaveFailed(t("task.files.share_failed"));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function share() {
+    if (!activeHost || !where || saving || (!tree && !isMedia && content === null)) return;
+    const name = baseName(path);
+    const cached = cachedBytesRef.current?.key === fileIdentity ? cachedBytesRef.current : previewBytes;
+
+    // Si los bytes ya están en memoria, guardar en el mismo toque sin `await` previo de red.
+    if (cached) {
+      setSaving(true);
+      setSaveFailed(false);
+      try {
+        const outcome = await saveFile(name, cached.bytes, cached.mime, { fromAsync: false });
+        if (outcome === "needs_gesture") {
+          setPrepared({ kind: "bytes", name, bytes: cached.bytes, mime: cached.mime });
+        } else {
+          setPrepared(null);
+        }
+      } catch {
+        setSaveFailed(t("task.files.share_failed"));
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
+    const gen = fileGenRef.current;
+    const controller = new AbortController();
+    shareAbortRef.current?.abort();
+    shareAbortRef.current = controller;
+    const onProgress = (done: number, total: number) => {
+      if (fileGenRef.current === gen) {
+        setSaveProgress(Math.min(100, Math.floor((done / Math.max(1, total)) * 100)));
+      }
+    };
+
+    setSaving(true);
+    setSaveFailed(false);
+    setPrepared(null);
+    setSaveProgress(0);
+    try {
+      const { bytes, mime } = tree
+        ? await treeBytes(activeHost, params.workspace, folder, params.id, tree, path, onProgress, controller.signal)
+        : await looseFileBytes(activeHost, params.workspace, folder, params.id, path, onProgress, controller.signal);
+      if (fileGenRef.current !== gen || controller.signal.aborted) return;
+      cachedBytesRef.current = { key: fileIdentity, bytes, mime };
+      const outcome = await saveFile(name, bytes, mime, { fromAsync: true });
+      if (fileGenRef.current !== gen || controller.signal.aborted) return;
+      if (outcome === "needs_gesture") {
+        setPrepared({ kind: "bytes", name, bytes, mime });
+      }
+    } catch (error) {
+      if (fileGenRef.current !== gen || controller.signal.aborted) return;
+      const big = tree && error instanceof TreeFileError && error.detail === "tree_file_too_large" ? error.file : undefined;
+      if (!big) {
+        setSaveFailed(t("task.files.share_failed"));
+        return;
+      }
+      try {
+        setSaveProgress(0);
+        const url = await uploadLargeTreeFile(
+          activeHost,
+          params.workspace,
+          {
+            args: { project: folder, session: params.id, tree: tree!, path },
+            name,
+            size: big.total,
+            mime: big.mime,
+            revision: big.revision,
+          },
+          uploadSend && accountWorkspace ? { workspace: accountWorkspace, send: uploadSend } : null,
+          { signal: controller.signal, progress: onProgress },
+        );
+        if (fileGenRef.current !== gen || controller.signal.aborted) return;
+        const outcome = await saveUrl(url, name, { fromAsync: true });
+        if (fileGenRef.current !== gen || controller.signal.aborted) return;
+        if (outcome === "needs_gesture") {
+          preparedUrlRef.current = url;
+          setPrepared({ kind: "url", name, url });
+        }
+      } catch (e) {
+        if (fileGenRef.current !== gen || controller.signal.aborted) return;
+        const detail = (e as { detail?: unknown } | null)?.detail;
+        setSaveFailed(
+          t(
+            detail === "download_machine_updating"
+              ? "task.files.download_updating"
+              : detail === "file_changed"
+                ? "task.files.download_changed"
+                : "task.files.share_failed",
+          ),
+        );
+      }
+    } finally {
+      if (shareAbortRef.current === controller) shareAbortRef.current = null;
+      if (fileGenRef.current === gen) {
+        setSaving(false);
+        setSaveProgress(null);
+      }
     }
   }
 
@@ -129,10 +283,16 @@ export default function FileScreen() {
       <View style={{ flex: 1, backgroundColor: pageColor(theme) }}>
         <NavBar back={back} title={baseName(path)} subtitle={subtitle} right={right} />
         <View style={{ flex: 1, backgroundColor: dark ? "#000" : undefined }}>
-          {!host ? <Note>{t("task.files.off")}</Note> : !where ? <Loading /> : (
+          {waitingHost ? (
+            <Loading light={dark} />
+          ) : !activeHost ? (
+            <Note>{t("task.files.off")}</Note>
+          ) : !where ? (
+            <Loading light={dark} />
+          ) : (
             <Body
-              host={host}
-              params={params}
+              host={activeHost}
+              params={{ workspace: params.workspace, folder, id: params.id }}
               tree={tree}
               path={path}
               kind={kind}
@@ -146,10 +306,47 @@ export default function FileScreen() {
         {canSave ? (
           <View style={[styles.bar, { borderTopColor: theme.border, paddingBottom: insets.bottom + 10 }]}>
             {saveFailed ? <Text style={{ color: theme.error, fontSize: TEXT.label }}>{saveFailed}</Text> : null}
-            <Pressable accessibilityRole="button" disabled={saving} onPress={() => void share()} style={styles.barButton}>
-              {saving ? <ActivityIndicator size="small" color={theme.text} /> : <Icon name="download" size={17} color={theme.text} />}
-              <Text style={{ color: theme.text, fontSize: TEXT.label }}>{saveProgress === null ? t("task.files.share") : t("task.files.preparing", { percent: saveProgress })}</Text>
-            </Pressable>
+            {prepared?.kind === "url" && Platform.OS === "web" ? (
+              <a
+                href={prepared.url}
+                download={prepared.name}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setSaveFailed(false)}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 6,
+                  padding: "6px 16px",
+                  borderRadius: 10,
+                  backgroundColor: theme.primary,
+                  color: "#ffffff",
+                  fontSize: TEXT.label,
+                  fontWeight: 600,
+                  textDecoration: "none",
+                }}
+              >
+                <Icon name="download" size={17} color="#ffffff" />
+                <span>{t("task.files.save_ready")}</span>
+              </a>
+            ) : prepared ? (
+              <Pressable
+                accessibilityRole="button"
+                disabled={saving}
+                onPress={() => void (prepared.kind === "bytes" ? savePreparedBytes(prepared) : savePreparedUrl(prepared))}
+                style={[styles.barButton, styles.readyButton, { backgroundColor: theme.primary }]}
+              >
+                {saving ? <ActivityIndicator size="small" color="#ffffff" /> : <Icon name="download" size={17} color="#ffffff" />}
+                <Text style={{ color: "#ffffff", fontSize: TEXT.label, fontWeight: "600" }}>{t("task.files.save_ready")}</Text>
+              </Pressable>
+            ) : (
+              <Pressable accessibilityRole="button" disabled={saving} onPress={() => void share()} style={styles.barButton}>
+                {saving ? <ActivityIndicator size="small" color={theme.text} /> : <Icon name="download" size={17} color={theme.text} />}
+                <Text style={{ color: theme.text, fontSize: TEXT.label }}>
+                  {saveProgress === null ? t("task.files.share") : t("task.files.preparing", { percent: saveProgress })}
+                </Text>
+              </Pressable>
+            )}
           </View>
         ) : null}
       </View>
@@ -166,8 +363,9 @@ function useWhere(host: Host | undefined, params: { workspace: string; folder: s
   const [where, setWhere] = useState<{ tree: string | null; path: string } | null>(params.tree ? { tree: params.tree, path: params.path } : null);
   useEffect(() => {
     if (params.tree) return setWhere({ tree: params.tree, path: params.path });
+    if (!host) return setWhere(null);
+    if (!params.path.startsWith("/")) return setWhere({ tree: null, path: params.path });
     setWhere(null);
-    if (!host || !params.path.startsWith("/")) return setWhere({ tree: null, path: params.path });
     let live = true;
     taskTrees(host, params.workspace, params.folder, params.id).then(
       (trees) => {
@@ -220,11 +418,10 @@ function Body({ host, params, tree, path, kind, side, content, loadBytes, onPage
   kind: FileKind;
   side: "view" | "code";
   content: TreeContent | FilePreview | null | "error";
-  loadBytes: (onProgress: (done: number, total: number) => void) => Promise<{ bytes: Uint8Array; mime: string }>;
+  loadBytes: LoadBytes;
   onPage: (page: number, pages: number) => void;
 }) {
   if (kind === "video" || kind === "audio") {
-    if (!tree) return <Note>{t("task.files.no_preview")}</Note>;
     return (
       <View style={styles.media}>
         <MediaView kind={kind} load={loadBytes} />
@@ -236,7 +433,12 @@ function Body({ host, params, tree, path, kind, side, content, loadBytes, onPage
   const text = typeof content.text === "string" ? content.text : "";
   if (kind === "office" && tree) return <OfficeView host={host} params={params} tree={tree} path={path} onPage={onPage} />;
   if (content.kind === "image" && content.data_url) return <ZoomImage uri={content.data_url} label={baseName(path)} />;
-  if (content.kind === "pdf" && content.pdf) return <PdfView base64={content.pdf} onPage={onPage} />;
+  if (kind === "pdf") {
+    if (!needsPdfFallback(kind, content) && content.pdf) {
+      return <PdfView base64={content.pdf} onPage={onPage} />;
+    }
+    return <StreamedPdfView load={loadBytes} onPage={onPage} />;
+  }
   if (content.kind === "html" || content.kind === "text") {
     if (kind === "markdown" && side === "view") {
       return (
@@ -250,6 +452,58 @@ function Body({ host, params, tree, path, kind, side, content, loadBytes, onPage
     return <Code text={text} truncated={!!content.truncated} />;
   }
   return <Opaque path={path} bytes={"bytes" in content ? content.bytes : null} />;
+}
+
+/** Carga PDFs grandes o sueltos por partes (`treeBytes` / `looseFileBytes`) con barra de avance. */
+function StreamedPdfView({ load, onPage }: { load: LoadBytes; onPage: (page: number, pages: number) => void }) {
+  const theme = useTheme();
+  const [bytes, setBytes] = useState<Uint8Array | null>(null);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [failed, setFailed] = useState<"too_big" | "failed" | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    const signal = { aborted: false };
+    setBytes(null);
+    setFailed(null);
+    setProgress(null);
+    load((done, total) => alive && setProgress({ done, total }), signal).then(
+      ({ bytes: data }) => {
+        if (alive) setBytes(data);
+      },
+      (error) => {
+        if (!alive || signal.aborted) return;
+        const detail = error && typeof error === "object" && "detail" in error ? error.detail : null;
+        setFailed(detail === "tree_file_too_large" ? "too_big" : "failed");
+      },
+    );
+    return () => {
+      alive = false;
+      signal.aborted = true;
+    };
+  }, [load]);
+
+  if (failed) {
+    return <Note>{t(failed === "too_big" ? "task.files.pdf_too_big" : "task.files.pdf_failed")}</Note>;
+  }
+  if (!bytes) {
+    const share = progress ? progress.done / Math.max(1, progress.total) : 0;
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator color={theme.textMuted} />
+        <Text style={{ color: theme.textMuted, fontSize: TEXT.label }}>{t("task.files.pdf_loading")}</Text>
+        <View style={styles.progressTrack}>
+          <View style={[styles.progressFill, { width: `${Math.round(share * 100)}%`, backgroundColor: theme.primary }]} />
+        </View>
+        {progress ? (
+          <Text style={{ color: theme.textMuted, fontSize: TEXT.label, fontVariant: ["tabular-nums"] }}>
+            {`${mb(progress.done)} / ${mb(progress.total)}`}
+          </Text>
+        ) : null}
+      </View>
+    );
+  }
+  return <PdfView bytes={bytes} onPage={onPage} />;
 }
 
 function Code({ text, truncated }: { text: string; truncated: boolean }) {
@@ -386,7 +640,10 @@ const styles = StyleSheet.create({
   sides: { flexDirection: "row", gap: 2 },
   side: { width: 34, height: 30, borderRadius: 8, borderWidth: StyleSheet.hairlineWidth, borderColor: "transparent", alignItems: "center", justifyContent: "center" },
   bar: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 10 },
-  barButton: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 16, paddingVertical: 4 },
+  barButton: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 16, paddingVertical: 6 },
+  readyButton: { borderRadius: 10 },
+  progressTrack: { width: 200, height: 4, borderRadius: 2, backgroundColor: "rgba(128,128,128,.3)", overflow: "hidden" },
+  progressFill: { height: 4 },
   mono: { fontFamily: Platform.select({ ios: "Menlo", default: "monospace" }), fontSize: 12.5, lineHeight: 18, padding: 12 },
   cell: { borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 8, paddingVertical: 5, fontSize: TEXT.label },
   big: { width: 76, height: 88, borderRadius: 12, alignItems: "center", justifyContent: "center", marginBottom: 4 },

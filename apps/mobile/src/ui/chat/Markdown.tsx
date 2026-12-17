@@ -1,9 +1,11 @@
 import { RADIUS } from "@danil/design";
-import { destinoAbrible, imagenInerte, imagenLocal, internalTaskLink, localFilePath, loopbackPort, MAX_CHAT_VISUALS, parseVisualDirective, startsVisualDirective } from "@danil/chat";
+import { imagenInerte, imagenLocal, localFilePath, MAX_CHAT_VISUALS, parseVisualDirective, startsVisualDirective } from "@danil/chat";
 import * as Clipboard from "expo-clipboard";
+import { router } from "expo-router";
 import { type Token, type Tokens, marked } from "marked";
 import { type ReactNode, memo, useMemo, useState } from "react";
 import { Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { resolveMarkdownLink } from "../../lib/files";
 import { t } from "../../lib/i18n";
 import { columnWidths } from "../../lib/tableColumns";
 import { openTask } from "../components";
@@ -219,22 +221,29 @@ function inline(tokens: Token[] | undefined, ctx: Ctx, key: string): ReactNode[]
 
 /**
  * Como la ventana: una tarea del mismo workspace abre la tarea (la de otro lo
- * dice, como `markdown.link.other_workspace`); un `localhost`, la hoja del túnel
- * de su máquina; http(s) y mailto, el navegador; lo demás no navega.
+ * dice, como `markdown.link.other_workspace`); una ruta local en la máquina
+ * abre el visor (`/file`); un `localhost`, la hoja del túnel de su máquina;
+ * http(s) y mailto, el navegador; lo demás no navega.
  */
 function linkAction(href: string, ctx: Ctx): (() => void) | undefined {
-  const task = internalTaskLink(href);
   const scope = ctx.scope;
-  if (task && scope) {
-    if (task.workspace !== scope.workspace) return () => Alert.alert(t("chat.link.other_workspace"));
-    return () => openTask(scope.hostId, task.workspace, task.folder, task.task);
+  const action = resolveMarkdownLink(
+    href,
+    scope ? { hostId: scope.hostId, hostKind: scope.host.kind, workspace: scope.workspace, folder: scope.folder, session: scope.session } : null,
+  );
+  if (!action) return undefined;
+  switch (action.kind) {
+    case "task_other_workspace":
+      return () => Alert.alert(t("chat.link.other_workspace"));
+    case "task":
+      return () => openTask(action.host, action.workspace, action.folder, action.id);
+    case "file":
+      return () => router.push({ pathname: "/file", params: action.params });
+    case "loopback":
+      return () => ctx.openLoopback(action.port);
+    case "url":
+      return () => void Linking.openURL(action.url);
   }
-  const target = destinoAbrible(href);
-  // En el teléfono, `localhost` nunca es la máquina de la tarea: abierto tal cual no lleva a nada.
-  const port = scope && scope.host.kind === "computer" ? loopbackPort(target) : null;
-  if (port) return () => ctx.openLoopback(port);
-  if (target) return () => void Linking.openURL(target);
-  return undefined;
 }
 
 function CodeBlock({ code, theme }: { code: string; theme: Theme }) {
