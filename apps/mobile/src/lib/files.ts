@@ -1,4 +1,95 @@
+import { destinoAbrible, internalTaskLink, localFilePath, loopbackPort } from "@danil/chat";
 import type { TreeFolder } from "@danil/protocol";
+import type { FileKind } from "./fileKinds.ts";
+
+/**
+ * La ruta de Expo Router codifica las tareas sin carpeta como `"_"` (`openTask`).
+ * El motor espera `""` en `project` para una tarea sin carpeta.
+ */
+export const normalizeTaskFolder = (folder: string | null | undefined): string =>
+  !folder || folder === "_" ? "" : folder;
+
+/** Codifica `folder` para parámetros de ruta en Expo Router (`""` → `"_"`). */
+export const routeTaskFolder = (folder: string | null | undefined): string =>
+  normalizeTaskFolder(folder) || "_";
+
+/** Contexto mínimo de una tarea para resolver enlaces en Markdown. */
+export type MarkdownLinkScope = {
+  hostId: string;
+  hostKind: string;
+  workspace: string;
+  folder: string;
+  session: string;
+};
+
+/** Destino resuelto de un enlace dentro del chat móvil. */
+export type MarkdownLinkAction =
+  | { kind: "task_other_workspace" }
+  | { kind: "task"; host: string; workspace: string; folder: string; id: string }
+  | { kind: "file"; params: { host: string; workspace: string; folder: string; id: string; path: string; from: "chat" } }
+  | { kind: "loopback"; port: number }
+  | { kind: "url"; url: string };
+
+/**
+ * Resuelve qué acción abre un enlace Markdown del chat móvil, alineado con el
+ * escritorio (`packages/ui/src/markdown-components.tsx`): tarea interna, ruta
+ * de archivo local en la máquina, puerto `localhost` por túnel o URL externa.
+ */
+export function resolveMarkdownLink(href: string, scope: MarkdownLinkScope | null): MarkdownLinkAction | null {
+  const task = internalTaskLink(href);
+  if (task && scope) {
+    if (task.workspace !== scope.workspace) return { kind: "task_other_workspace" };
+    return { kind: "task", host: scope.hostId, workspace: task.workspace, folder: task.folder, id: task.task };
+  }
+  const local = localFilePath(href);
+  if (local && scope) {
+    return {
+      kind: "file",
+      params: {
+        host: scope.hostId,
+        workspace: scope.workspace,
+        folder: routeTaskFolder(scope.folder),
+        id: scope.session,
+        path: local,
+        from: "chat",
+      },
+    };
+  }
+  const target = destinoAbrible(href);
+  // En el teléfono, `localhost` nunca es la máquina de la tarea: abierto tal cual no lleva a nada.
+  const port = scope && scope.hostKind === "computer" ? loopbackPort(target) : null;
+  if (port) return { kind: "loopback", port };
+  if (target) return { kind: "url", url: target };
+  return null;
+}
+
+/**
+ * Si un PDF no vino inline entero (`tree_show` / `preview_file` devolvió `binary`,
+ * sin `pdf` o truncado), debe leerse por partes (`treeBytes` / `looseFileBytes`).
+ */
+export function needsPdfFallback(kind: FileKind, content: PreviewBody): boolean {
+  if (kind !== "pdf") return false;
+  return !(content.kind === "pdf" && typeof content.pdf === "string" && content.pdf.length > 0 && !content.truncated);
+}
+
+/** Pasos discretos de zoom para el visor de PDF en móvil. */
+export const PDF_ZOOM_STEPS = [0.75, 1, 1.25, 1.5, 2, 2.5, 3] as const;
+
+export function nextPdfZoom(current: number, direction: -1 | 1): number {
+  const idx = PDF_ZOOM_STEPS.reduce(
+    (best, step, i) => (Math.abs(step - current) < Math.abs(PDF_ZOOM_STEPS[best]! - current) ? i : best),
+    0,
+  );
+  const next = Math.min(PDF_ZOOM_STEPS.length - 1, Math.max(0, idx + direction));
+  return PDF_ZOOM_STEPS[next]!;
+}
+
+/** Acota la escala de render del lienzo para no exceder la memoria de canvas en Safari móvil. */
+export function clampPdfCanvasScale(pageWidth: number, pageHeight: number, desiredScale: number, maxDimension = 4096): number {
+  if (pageWidth <= 0 || pageHeight <= 0 || desiredScale <= 0) return 1;
+  const maxByDim = maxDimension / Math.max(pageWidth, pageHeight);
+  return Math.min(desiredScale, Math.max(0.25, maxByDim));
+}
 
 /** Lo que hay dentro de una carpeta de un árbol: sus subcarpetas y sus archivos, ordenados por nombre. */
 export type DirListing = { dirs: string[]; files: string[] };

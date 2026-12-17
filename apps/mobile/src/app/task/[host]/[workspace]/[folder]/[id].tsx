@@ -40,7 +40,7 @@ import { StatusNote } from "../../../../../ui/StatusNote";
 import { QueueMemory, steerMemory, steerNotice, steerRefusal } from "../../../../../lib/steer";
 import { handoverGate, livePending, sendWithHandover, type PendingHandover } from "../../../../../lib/handover";
 import { publishWork, releaseWork } from "../../../../../lib/workSheet";
-import { hasKey, lang, t, w } from "../../../../../lib/i18n";
+import { hasKey, lang, sayPhrase, t, w } from "../../../../../lib/i18n";
 import { storageNote, storageText } from "../../../../../lib/storage";
 import { type ScrollAnchor, anchorOf, restoreAnchor, scrollToEnd } from "../../../../../lib/scrollAnchor";
 import { type Follow, MARGIN, OPENED, fromTop, jumped, scrolled, showJump, unseen } from "../../../../../lib/follow";
@@ -109,7 +109,14 @@ export default function TaskScreen() {
   const host = hostOf(params.host, workspace);
   const hostContext = host?.context;
   // La tarea abierta fija su máquina; si es de otra organización de la persona, la resuelve por la tarea (no por la activa).
-  useEffect(() => holdTask(params.host, workspace), [holdTask, params.host, workspace]);
+  const holdKey = `${params.host}\0${workspace}`;
+  const [heldWith, setHeldWith] = useState<{ key: string; fn: typeof holdTask } | null>(null);
+  useEffect(() => {
+    const release = holdTask(params.host, workspace);
+    setHeldWith({ key: holdKey, fn: holdTask });
+    return release;
+  }, [holdTask, params.host, workspace, holdKey]);
+  const holdPending = heldWith?.key !== holdKey || heldWith?.fn !== holdTask;
   // Con el disco lleno, el turno dice por qué no avanza en lugar del indicador.
   const storage = useStorageAlerts();
   const storageAlert = host ? storage[host.id] : undefined;
@@ -129,6 +136,7 @@ export default function TaskScreen() {
   const [live, setLive] = useState<readonly LivePiece[]>([]);
   const [note, setNote] = useState<Status | null>(null);
   const [waking, setWaking] = useState(false);
+  const [retryingOpen, setRetryingOpen] = useState(false);
   // Lo que se acaba de enviar: se pinta al instante (0ms) en línea o mientras la VM enciende,
   // y desaparece en cuanto el historial real trae el turno o si el envío falla.
   const [optimisticSend, setOptimisticSend] = useState<OptimisticSend | null>(null);
@@ -256,7 +264,7 @@ export default function TaskScreen() {
             // `otherOrg`: el workspace de la tarea no está en el directorio de la organización activa.
             ...(registry ? { otherOrg: !registry.some((row) => row.id === workspace) } : {}),
           },
-          { hasKey, translate: (k, vars) => t(k as Parameters<typeof t>[0], vars) },
+          { hasKey, translate: sayPhrase },
         ),
       );
     },
@@ -278,11 +286,12 @@ export default function TaskScreen() {
     const asked = `${host.id}/${id}`;
     const before = liveNow.current;
     const window = pagerNow();
-    const next = await loadTask(host, workspace, folder, id, Boolean(window.loaded));
+    const hadView = Boolean(window.loaded);
+    const next = await loadTask(host, workspace, folder, id, hadView);
     if (keyNow.current !== asked) return;
     window.accept(next.session.turns, next.session.history, { reading: !follow.current.following });
     setView(next);
-    setNote((cur) => (cur && cur.clase !== "error" ? null : cur));
+    setNote((cur) => (!hadView || (cur && cur.clase !== "error") ? null : cur));
     setOptimisticSend((cur) => settleOptimisticSend(cur, window.loaded?.turns ?? next.session.turns));
     putLive(liveAfterRead(liveNow.current, before, { running: next.running, resync, saved: next.session.turns }));
   };
@@ -296,6 +305,9 @@ export default function TaskScreen() {
   // computadoras se releyó) no vacía la conversación, solo la relee.
   useEffect(() => {
     setView(null);
+    setNote(null);
+    setWaking(false);
+    setRetryingOpen(false);
     pager.current?.pager.close();
     pager.current = null;
     setHistory(null);
@@ -908,8 +920,47 @@ export default function TaskScreen() {
       }
     }
   };
+  const canWakeToOpen = Boolean(host && host.canAct() === "wakes" && host.power() !== "on");
+  const wakeAndOpen = useCallback(async () => {
+    if (!host || waking) return;
+    const askedKey = keyNow.current;
+    setNote(null);
+    setWaking(true);
+    try {
+      await host.wake();
+      if (keyNow.current !== askedKey) return;
+      await refresh(true);
+      if (keyNow.current === askedKey) void markSeen(host, workspace, id);
+    } catch (error) {
+      if (keyNow.current === askedKey) fail(error);
+    } finally {
+      if (mountedRef.current) setWaking(false);
+    }
+  }, [host, waking, refresh, workspace, id, fail]);
+  const retryOpen = useCallback(async () => {
+    if (!host || retryingOpen) return;
+    const askedKey = keyNow.current;
+    setNote(null);
+    setRetryingOpen(true);
+    try {
+      await refresh(true);
+      if (keyNow.current === askedKey) void markSeen(host, workspace, id);
+    } catch (error) {
+      if (keyNow.current === askedKey) fail(error);
+    } finally {
+      if (mountedRef.current) setRetryingOpen(false);
+    }
+  }, [host, retryingOpen, refresh, workspace, id, fail]);
+
   const cached = cachedNote ? <Text style={[styles.banner, { color: theme.textMuted, backgroundColor: theme.muted }]}>{cachedNote}</Text> : undefined;
-  const reachability = taskScreenReachability({ machinesReady, contextReady, fleet, hasHost: Boolean(host) || resolving.has(params.host), hasView: Boolean(view) });
+  const reachability = taskScreenReachability({
+    machinesReady,
+    contextReady,
+    fleet,
+    hasHost: Boolean(host) || resolving.has(params.host) || holdPending,
+    hasView: Boolean(view),
+    hasError: Boolean(note) && !waking && !retryingOpen,
+  });
   const liveWorkRunning = running && [...thread.lines, ...liveLines].some((line) => line.kind === "work" && line.live);
   const showOptimisticUser = shouldShowOptimisticUser(optimisticSend, turns);
   const effectiveRunning = running || Boolean(optimisticSend?.acked);
@@ -1050,9 +1101,59 @@ export default function TaskScreen() {
             </Pressable>
           </View>
         </View>
+      ) : reachability === "error" && note ? (
+        <View testID="task-load-error" style={styles.recovery}>
+          <StatusNote
+            status={note}
+            allowRetry={false}
+            style={styles.recoveryNote}
+            actions={{
+              switch_account: () => router.push("/accounts"),
+              reauth: () => router.push("/accounts"),
+              top_up: () => router.push("/accounts"),
+              manage_plan: () => router.push("/accounts"),
+            }}
+          />
+          <View style={styles.recoveryActions}>
+            {canWakeToOpen ? (
+              <Pressable
+                testID="task-recovery-wake"
+                accessibilityRole="button"
+                disabled={waking}
+                onPress={() => void wakeAndOpen()}
+                style={[styles.recoveryPrimary, { backgroundColor: theme.primary }]}
+              >
+                <Text style={[styles.recoveryPrimaryText, { color: theme.onPrimary }]}>{t("task.recovery.wake")}</Text>
+              </Pressable>
+            ) : (
+              <Pressable
+                testID="task-recovery-retry"
+                accessibilityRole="button"
+                disabled={retryingOpen}
+                onPress={() => void retryOpen()}
+                style={[styles.recoveryPrimary, { backgroundColor: theme.primary }]}
+              >
+                <Text style={[styles.recoveryPrimaryText, { color: theme.onPrimary }]}>{t("task.history.retry")}</Text>
+              </Pressable>
+            )}
+            <Pressable
+              testID="task-recovery-home"
+              accessibilityRole="button"
+              onPress={() => router.replace("/")}
+              style={[styles.recoverySecondary, { backgroundColor: theme.surface, borderColor: theme.border }]}
+            >
+              <Text style={[styles.recoverySecondaryText, { color: theme.text }]}>{t("task.unavailable.home")}</Text>
+            </Pressable>
+          </View>
+        </View>
       ) : reachability === "loading" ? (
         <View testID="task-loading" style={styles.recovery}>
           <ActivityDots active size={18} />
+          {wakingNote ? (
+            <Text testID="task-loading-note" style={[styles.recoveryDetail, { color: theme.textMuted }]}>
+              {wakingNote}
+            </Text>
+          ) : null}
         </View>
       ) : (
       <FlatList
@@ -1116,7 +1217,7 @@ export default function TaskScreen() {
         </Pressable>
       ) : null}
       <View style={{ display: questions.length && !questionsCollapsed ? "none" : "flex" }}>
-      {note ? (
+      {note && reachability === "ready" ? (
         <View style={{ paddingHorizontal: 16, paddingBottom: 6 }}>
           <StatusNote
             status={note}
@@ -1257,10 +1358,6 @@ const Row = memo(function Row({ line, theme, needle, paused, onOpen, streaming, 
   return <Bubble line={line} theme={theme} streaming={streaming} onQuickReply={onQuickReply} sessionProvider={sessionProvider} canFork={canFork} forking={forking} onFork={onFork} />;
 });
 
-function say(key: string, vars?: Record<string, string | number>) {
-  return t(key as Parameters<typeof t>[0], vars);
-}
-
 /** El aviso `system` con `meta: "provider_handover"` del motor: un separador, no un globo. */
 function HandoverRow({ line, theme }: { line: Extract<Line, { kind: "message" }>; theme: Theme }) {
   return (
@@ -1278,7 +1375,7 @@ function HandoverRow({ line, theme }: { line: Extract<Line, { kind: "message" }>
 function FailureNotice({ line, onRetry }: { line: Extract<Line, { kind: "message" }>; onRetry?: () => void }) {
   const activeLang: "es" | "en" = lang === "en" ? "en" : "es";
   const status = failureStatus(line, { lang: activeLang });
-  const sentence = failureSentence(line, say, Date.now(), activeLang) ?? line.text;
+  const sentence = failureSentence(line, sayPhrase, Date.now(), activeLang) ?? line.text;
   if (!status || !sentence) return null;
   const openAccounts = () => router.push("/accounts");
   return (
@@ -1536,6 +1633,7 @@ const styles = StyleSheet.create({
   option: { borderWidth: 1, borderRadius: 10, padding: 10 },
   input: { flex: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, fontSize: TEXT.lead, maxHeight: 140 },
   recovery: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 28, gap: 10 },
+  recoveryNote: { maxWidth: 320, alignItems: "center" },
   recoveryTitle: { fontSize: 18, fontWeight: "600", textAlign: "center" },
   recoveryDetail: { fontSize: TEXT.ui, lineHeight: 20, textAlign: "center", maxWidth: 300 },
   recoveryActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 10, marginTop: 8 },

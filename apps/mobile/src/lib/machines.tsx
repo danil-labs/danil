@@ -14,7 +14,8 @@ import { latestFailureSentence } from "./failureNotice";
 import { type AccountFleet, type Host, type Pairing, accountFleet, bridgeHost } from "./hosts";
 import type { TaskMachine } from "./task-machine";
 import { taskHostOf } from "./task-host";
-import { t } from "./i18n";
+import { isMachinesContextReady, shouldRetryMachinesRead } from "./authGuard";
+import { lang, sayPhrase, t } from "./i18n";
 import { retryingRead } from "./reload";
 
 /** `context`: el de la máquina que habló; una pantalla compara máquina y contexto, nunca solo el id (SEC-3). */
@@ -87,16 +88,12 @@ export function useMachinesMaybe() {
 
 const LAST = "danil.machine.last";
 
-function sayFailure(key: string, vars?: Record<string, string | number>) {
-  return t(key as Parameters<typeof t>[0], vars);
-}
-
 /** La frase del turno guardado. Una sola lectura: si todavía no está, queda el aviso genérico. No enciende la máquina. */
 async function failureReason(host: Host, notice: Notice): Promise<string> {
   if (notice.state !== "failed" || !notice.folder) return "";
   try {
     const turns = await recentTurns(host, notice.workspace, notice.folder, notice.session);
-    return latestFailureSentence(turns, sayFailure) ?? "";
+    return latestFailureSentence(turns, sayPhrase, Date.now(), lang) ?? "";
   } catch {
     return "";
   }
@@ -151,6 +148,7 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
 
   const signedInAs = account.session?.user.id;
   const plane = account.plane;
+  const requiresRegistry = plane.limitToRegistry || Boolean(plane.taskMachine);
 
   useEffect(() => {
     if (!active) { setPairing(null); setPairingLoaded(true); return; }
@@ -237,9 +235,9 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
           void clearAllSliceStorage();
         } else if (answer.kind === "error") setFleet("error");
       },
-      { retry: (read) => read?.answer.kind === "error" && read.access === null, first: RETRY_FIRST_MS, max: RETRY_MAX_MS },
+      { retry: (read) => shouldRetryMachinesRead(read, requiresRegistry), first: RETRY_FIRST_MS, max: RETRY_MAX_MS },
     );
-  }, [signedIn, plane]);
+  }, [signedIn, plane, requiresRegistry]);
   const reloadComputers = reader.run;
 
   useEffect(() => {
@@ -369,7 +367,7 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
           triedReason.current.add(key);
           void recentTurns(host, workspace.workspace, task.project, task.session)
             .then((turns) => {
-              const reason = latestFailureSentence(turns, sayFailure);
+              const reason = latestFailureSentence(turns, sayPhrase, Date.now(), lang);
               if (reason) rememberReason(key, reason);
             })
             .catch(() => {});
@@ -451,6 +449,7 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
   }, [machinesFleet, taskHosts, pinned]);
   const hostsRef = useRef(hosts);
   hostsRef.current = hosts;
+  const hasHosts = hosts.length > 0;
   const resolving = useRef(new Map<string, Promise<TaskMachine | null>>());
   const [resolvingIds, setResolvingIds] = useState<ReadonlySet<string>>(new Set());
   const holdTask = useCallback(
@@ -503,7 +502,7 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
         setPinned((n) => n + 1);
       };
     },
-    [machinesFleet, plane, ofActive],
+    [machinesFleet, plane, ofActive, hasHosts],
   );
 
   const retryLicense = useCallback(() => {
@@ -517,7 +516,15 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
   const value = useMemo<Machines>(
     () => ({
       ready: account.ready && pairingLoaded,
-      contextReady: !signedIn || (fleet !== "loading" && fleet !== "signed_out" && Boolean(machinesFleet) && computers.every(computer => hosts.some(host => host.id === computer.computer_id))),
+      contextReady: isMachinesContextReady({
+        signedIn,
+        fleet,
+        hasFleet: Boolean(machinesFleet),
+        allHostsMounted: computers.every((computer) => hosts.some((host) => host.id === computer.computer_id)),
+        requiresRegistry,
+        registryLoaded: registry !== null,
+        access,
+      }),
       fleet: fleetState,
       hosts,
       hostOf,
@@ -539,7 +546,7 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
       subscribe,
       tick,
     }),
-    [account.ready, pairingLoaded, signedIn, fleet, machinesFleet, computers, fleetState, retryLicense, hosts, hostOf, holdTask, resolvingIds, registry, access, preferred, rememberMachine, pairing, pair, reloadComputers, attention, activity, reasonOf, titleOf, rememberTitles, subscribe, tick],
+    [account.ready, pairingLoaded, signedIn, fleet, machinesFleet, computers, requiresRegistry, fleetState, retryLicense, hosts, hostOf, holdTask, resolvingIds, registry, access, preferred, rememberMachine, pairing, pair, reloadComputers, attention, activity, reasonOf, titleOf, rememberTitles, subscribe, tick],
   );
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

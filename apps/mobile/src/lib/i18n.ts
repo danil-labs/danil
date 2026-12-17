@@ -655,6 +655,7 @@ const es = {
   "task.files.code": "Código",
   "task.files.view": "Vista",
   "task.files.share": "Descargar",
+  "task.files.save_ready": "Guardar archivo",
   "task.files.share_failed": "No se pudo descargar el archivo.",
   "task.files.preparing": "Preparando… {percent} %",
   "task.files.download_changed": "El archivo cambió mientras se preparaba la descarga; vuelve a intentarlo.",
@@ -662,8 +663,12 @@ const es = {
   "task.files.media_loading": "Trayendo el archivo de la máquina…",
   "task.files.media_too_big": "Este archivo es demasiado grande para reproducirlo en el teléfono (más de 200 MB).",
   "task.files.media_failed": "No se pudo traer el archivo. Si la máquina tiene un motor anterior, actualízala para reproducir video y audio.",
+  "task.files.pdf_loading": "Cargando PDF…",
   "task.files.pdf_failed": "No se pudo abrir este PDF.",
   "task.files.pdf_too_big": "El PDF es demasiado grande para verlo en el teléfono.",
+  "task.files.zoom_in": "Acercar",
+  "task.files.zoom_out": "Alejar",
+  "task.files.zoom_reset": "Restablecer zoom",
   "task.files.compiling": "Compilando…",
   "task.files.office_missing": "Para ver este documento, activa LibreOffice en los plugins de la máquina.",
   "task.files.opaque": "No se puede ver en el teléfono ({size}).",
@@ -733,10 +738,15 @@ const es = {
   "task.unavailable.title": "No se encontró esta conversación",
   "task.unavailable.detail": "La máquina ya no está disponible en tu sesión actual o cambió de workspace.",
   "task.unavailable.home": "Ir al inicio",
+  "task.recovery.wake": "Encender y abrir",
   "workspaces.empty_desk": "Abre Danil en tu computadora para crear tu primer workspace.",
   "workspace_projects.error.archived": "Este proyecto está archivado.",
   "workspace_projects.error.invalid_name": "Ponle un nombre válido al proyecto.",
   "workspace_projects.error.missing": "Ese proyecto todavía no existe en esta máquina.",
+  "error_boundary.title": "Algo salió mal al mostrar esta pantalla",
+  "error_boundary.detail": "Tus tareas siguen a salvo. Puedes reintentar o volver al inicio.",
+  "error_boundary.retry": "Reintentar",
+  "error_boundary.home": "Ir al inicio",
 } as const;
 
 type Key = keyof typeof es;
@@ -1394,6 +1404,7 @@ const en: Record<Key, string> = {
   "task.files.code": "Code",
   "task.files.view": "Preview",
   "task.files.share": "Download",
+  "task.files.save_ready": "Save file",
   "task.files.share_failed": "Couldn't download the file.",
   "task.files.preparing": "Preparing… {percent}%",
   "task.files.download_changed": "The file changed while the download was being prepared; try again.",
@@ -1401,8 +1412,12 @@ const en: Record<Key, string> = {
   "task.files.media_loading": "Bringing the file from the machine…",
   "task.files.media_too_big": "This file is too large to play on the phone (over 200 MB).",
   "task.files.media_failed": "Couldn't bring the file. If the machine runs an older engine, update it to play video and audio.",
+  "task.files.pdf_loading": "Loading PDF…",
   "task.files.pdf_failed": "Couldn't open this PDF.",
   "task.files.pdf_too_big": "The PDF is too large to show on the phone.",
+  "task.files.zoom_in": "Zoom in",
+  "task.files.zoom_out": "Zoom out",
+  "task.files.zoom_reset": "Reset zoom",
   "task.files.compiling": "Compiling…",
   "task.files.office_missing": "To see this document, enable LibreOffice in the machine's plugins.",
   "task.files.opaque": "Can't be shown on the phone ({size}).",
@@ -1472,10 +1487,15 @@ const en: Record<Key, string> = {
   "task.unavailable.title": "This conversation is unavailable",
   "task.unavailable.detail": "Its machine is no longer reachable in your current session or workspace.",
   "task.unavailable.home": "Go to home",
+  "task.recovery.wake": "Wake & open",
   "workspaces.empty_desk": "Open Danil on your computer to create your first workspace.",
   "workspace_projects.error.archived": "This project is archived.",
   "workspace_projects.error.invalid_name": "Give the project a valid name.",
   "workspace_projects.error.missing": "That project does not exist on this machine yet.",
+  "error_boundary.title": "Something went wrong displaying this screen",
+  "error_boundary.detail": "Your tasks are safe. You can retry or go back to home.",
+  "error_boundary.retry": "Retry",
+  "error_boundary.home": "Go to home",
 };
 
 /** The language the app speaks, also for the words that come from `@danil/design`. */
@@ -1484,12 +1504,24 @@ export const lang: "es" | "en" = getLocales()[0]?.languageCode === "es" ? "es" :
 const catalog: Record<Key, string> = lang === "es" ? es : en;
 
 export function t(key: Key, vars: Record<string, string | number> = {}): string {
-  return catalog[key].replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? ""));
+  const rawKey: string = typeof key === "string" ? key : String(key ?? "");
+  if (hasKey(rawKey)) {
+    return catalog[rawKey].replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? ""));
+  }
+  if (Object.prototype.hasOwnProperty.call(WORDS[lang], rawKey)) {
+    return word(lang, rawKey as WordKey, vars);
+  }
+  return rawKey;
 }
 
 /** Si el catálogo de la app conoce esta clave; un fallo del motor trae la suya. */
 export function hasKey(key: string): key is Key {
   return Object.prototype.hasOwnProperty.call(catalog, key);
+}
+
+/** Traduce si la clave vive en el catálogo móvil; si no, la devuelve tal cual para `lookupWord` / `WORDS`. */
+export function sayPhrase(key: string, vars?: Record<string, string | number>): string {
+  return hasKey(key) ? t(key, vars) : key;
 }
 
 /** Un texto del motor: ya escrito, o una clave del catálogo compartido (si no la tiene, la clave tal cual). */
