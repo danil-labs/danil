@@ -96,6 +96,8 @@ export type ExtensionCatalogItem = {
   removable: boolean;
   default_installed: boolean;
   default_installed_editions?: string[];
+  recommended_editions?: string[];
+  recommended?: boolean;
   plan_minimum: ExtensionPlanMinimum;
   install_scope?: ExtensionInstallScope;
   display: { name: ExtensionLocalizedText; summary: ExtensionLocalizedText; icon?: string };
