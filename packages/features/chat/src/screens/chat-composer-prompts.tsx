@@ -28,7 +28,7 @@ export function createChatComposerPrompts(props: ChatProps, deps: ChatComposerPr
         {(punto) => (
           <Portal>
             <div
-              class="fixed z-50"
+              class="fixed z-50 motion-safe:animate-pop-in"
               style={{ top: `${punto().top}px`, left: `${punto().left}px`, width: `${punto().width}px` }}
             >
               <Suggestions

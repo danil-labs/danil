@@ -65,9 +65,9 @@ export function MachinePicker(props: { workspace: string | null; project?: Proje
   const muestra = () => cloudInitial() || opciones().some((m) => !m.local);
   return (
     <Show when={muestra()}>
-      <Popover open={abierto()} onOpenChange={(v) => { setAbierto(v); if (v) { void refetchMachines(); } }} placement="top-start" gutter={4}>
+      <Popover open={abierto()} onOpenChange={(v) => { setAbierto(v); if (v) { void refetchMachines(); } }} placement="bottom-start" gutter={6}>
         <PopoverTrigger
-          class="flex min-h-7 max-w-[260px] items-center gap-1.5 rounded-sm px-1 text-left text-xs text-neutral-500 hover:text-neutral-950"
+          class="flex h-7 max-w-[260px] items-center gap-1.5 rounded-full px-2 text-left text-xs font-medium text-neutral-500 outline-none transition-colors duration-150 hover:bg-neutral-200/70 hover:text-neutral-950 data-[expanded]:bg-neutral-200/70 data-[expanded]:text-neutral-950"
           aria-label={t("shell.machines.label")}
         >
           <MachineIcon wakes={elegida() ? wakesOf(elegida() as Machine) : false} size={12} />

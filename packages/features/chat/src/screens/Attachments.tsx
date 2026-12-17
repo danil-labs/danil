@@ -52,14 +52,32 @@ export function esperaCuadrada(rel: string) {
   return mayHaveImageThumbnail(rel);
 }
 
-/** La caja vacía, siempre cuadrada (`size-14`) igual que todos los adjuntos. */
+/** La caja vacía mientras sube o llega la miniatura: siempre cuadrada (`size-14`) con loader visible. */
 export function EsqueletoDeAdjunto(_props?: { forma?: "imagen" | "archivo" }) {
   return (
     <div
-      class="size-14 rounded-md border border-border bg-neutral-100 motion-safe:animate-skeleton"
+      class="relative flex size-14 items-center justify-center overflow-hidden rounded-xl border border-border bg-neutral-100 motion-safe:animate-tile-in"
       aria-busy="true"
       data-attachment-skeleton=""
-    />
+    >
+      <svg
+        viewBox="0 0 22 22"
+        class="size-5 text-neutral-700 motion-safe:animate-spin"
+        aria-hidden="true"
+      >
+        <circle cx="11" cy="11" r="8" fill="none" stroke="currentColor" stroke-opacity="0.2" stroke-width="2.2" />
+        <path
+          d="M11 3a8 8 0 0 1 8 8"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+        />
+      </svg>
+      <div class="absolute inset-x-0 bottom-0 h-0.5 overflow-hidden bg-border" aria-hidden="true">
+        <div class="h-full w-1/3 rounded-full bg-neutral-700 motion-safe:animate-barrido" />
+      </div>
+    </div>
   );
 }
 
@@ -154,7 +172,7 @@ export function Adjunto(props: {
             <img
               src={src()}
               alt={nombreDe(props.rel)}
-              class="size-14 rounded-md border border-border object-cover"
+              class="size-14 rounded-xl border border-border object-cover motion-safe:animate-tile-in"
             />
           )}
         </Show>
@@ -270,15 +288,33 @@ export function FilaDeAdjuntos(props: {
 function TarjetaEnCamino(props: { progreso: ProgresoDeCaja }) {
   const pct = () => (props.progreso.total > 0 ? Math.min(100, Math.floor((props.progreso.hecho / props.progreso.total) * 100)) : 0);
   const fase = () => (props.progreso.fase === "llevando" ? t("chat.attachments.fetching", { pct: pct() }) : t("chat.attachments.uploading", { pct: pct() }));
+  const radio = 8;
+  const circunferencia = 2 * Math.PI * radio;
+  const offset = () => circunferencia - (pct() / 100) * circunferencia;
   return (
     <div
-      class="relative flex size-14 flex-col items-center justify-center gap-1 overflow-hidden rounded-md border border-border bg-neutral-100 px-1.5 text-center"
+      class="relative flex size-14 flex-col items-center justify-center gap-1 overflow-hidden rounded-xl border border-border bg-neutral-100 px-1.5 text-center motion-safe:animate-tile-in"
       title={`${props.progreso.nombre} — ${fase()}`}
       aria-label={`${props.progreso.nombre}: ${fase()}`}
       aria-busy="true"
       data-attachment-uploading=""
     >
-      <FileText size={18} class="shrink-0 text-neutral-500" aria-hidden="true" />
+      <svg viewBox="0 0 22 22" class="size-5 shrink-0 text-neutral-950" aria-hidden="true">
+        <circle cx="11" cy="11" r={radio} fill="none" stroke="currentColor" stroke-opacity="0.18" stroke-width="2.2" />
+        <circle
+          cx="11"
+          cy="11"
+          r={radio}
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-dasharray={circunferencia.toFixed(1)}
+          stroke-dashoffset={offset().toFixed(1)}
+          transform="rotate(-90 11 11)"
+          class="transition-[stroke-dashoffset] duration-200 ease-out"
+        />
+      </svg>
       <span class="max-w-full truncate text-2xs leading-none font-medium tabular-nums text-neutral-700">
         {`${pct()}%`}
       </span>
@@ -296,7 +332,7 @@ function TarjetaEnCamino(props: { progreso: ProgresoDeCaja }) {
 function Tarjeta(props: { rel: string }) {
   return (
     <div
-      class="flex size-14 flex-col items-center justify-center gap-1 overflow-hidden rounded-md border border-border bg-neutral-100 px-1.5 text-center"
+      class="flex size-14 flex-col items-center justify-center gap-1 overflow-hidden rounded-xl border border-border bg-neutral-100 px-1.5 text-center motion-safe:animate-tile-in"
       title={nombreDe(props.rel)}
       data-attachment-card=""
     >

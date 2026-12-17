@@ -95,5 +95,8 @@
   "chat.turn.waiting_answer": "Táan u paʼatik a núuk",
   "chat.turn.working_aria": "Le ajmeyajoʼ táan u meyaj",
   "chat.work.duration": "Meyajnaj {duration}",
-  "chat.work.title": "Meyaj"
+  "chat.work.title": "Meyaj",
+  "chat.agent.role_trigger": "Baʼax ku beetik?",
+  "chat.agent.role_title": "Baʼax ku beetik",
+  "chat.agent.role_close": "Kʼal"
 }

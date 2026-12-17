@@ -13,7 +13,6 @@ import { Pressable } from "../../../../ui/src/Pressable";
 import { MARCA_SIN_ELEGIR } from "../../../../ui/src/lib/surfaceMarks";
 import { sharedLazy } from "../../../../ui/src/lib/sharedLazy";
 import VentanaDeContexto from "../components/ContextWindow";
-import SelectorDeModo from "../components/ModePicker";
 import { ComposerAction } from "../components/composer/ComposerAction";
 
 const FilaDeAdjuntos = sharedLazy(async () => ({ default: (await import("./Attachments")).FilaDeAdjuntos }));
@@ -23,7 +22,6 @@ const PanelAlMargen = sharedLazy(async () => ({ default: (await import("../compo
 import type { createChatAttachments } from "./chat-attachments";
 import type { createChatComposerBuffer } from "./chat-composer-buffer";
 import type { createChatComposerField } from "./chat-composer-field";
-import type { createChatComposerInput } from "./chat-composer-input";
 import type { createChatComposerPrompts } from "./chat-composer-prompts";
 import type { createChatComposerState } from "./chat-composer-state";
 import { SelectorDeModelo } from "./chat-model";
@@ -31,7 +29,7 @@ import type { ChatProps } from "./chat-props";
 import type { createChatTurnState } from "./chat-turn-state";
 import CornerDownLeft from "lucide-solid/icons/corner-down-left";
 import MessageCircleQuestion from "lucide-solid/icons/message-circle-question-mark";
-import Paperclip from "lucide-solid/icons/paperclip";
+import Plus from "lucide-solid/icons/plus";
 import SquareTerminal from "lucide-solid/icons/square-terminal";
 import TriangleAlert from "lucide-solid/icons/triangle-alert";
 import { createMemo, Show } from "solid-js";
@@ -41,58 +39,30 @@ import { Input } from "../../../../ui/src/Input";
 /** Los de adjuntos que se arreglan solos al esperar: la máquina o el servicio todavía no están listos (regla 10). */
 const AVISOS_DE_ADJUNTO = new Set(["machine_updating", "uploads_unavailable"]);
 
-export type ChatComposerDeps = { CampoDeLaCaja: ReturnType<typeof createChatComposerField>["CampoDeLaCaja"]; MenuDeSugerencias: ReturnType<typeof createChatComposerPrompts>["MenuDeSugerencias"]; PermisoDeLaCaja: ReturnType<typeof createChatComposerPrompts>["PermisoDeLaCaja"]; PreguntaDeLaCaja: ReturnType<typeof createChatComposerPrompts>["PreguntaDeLaCaja"]; actual: ReturnType<typeof createChatComposerState>["actual"]; attachmentFailure: ReturnType<typeof createChatComposerState>["attachmentFailure"]; bloqueoDeSuperficie: ReturnType<typeof createChatComposerState>["bloqueoDeSuperficie"]; cambiarModo: ReturnType<typeof createChatComposerState>["cambiarModo"]; campo: HTMLTextAreaElement | undefined; carpetaDeTerminal: ReturnType<typeof createChatTurnState>["carpetaDeTerminal"]; composerBox: HTMLDivElement | undefined; composerBuffer: ReturnType<typeof createChatComposerBuffer>; efforts: ReturnType<typeof createChatComposerState>["efforts"]; elegido: ReturnType<typeof createChatComposerState>["elegido"]; elegirArchivos: ReturnType<typeof createChatAttachments>["elegirArchivos"]; entradaActiva: ReturnType<typeof createChatTurnState>["entradaActiva"]; entradaArchivo: HTMLInputElement | undefined; faltaUnanime: ReturnType<typeof createChatComposerState>["faltaUnanime"]; listo: ReturnType<typeof createChatComposerState>["listo"]; mandar: ReturnType<typeof createChatAttachments>["mandar"]; menuOpen: ReturnType<typeof createChatComposerInput>["menuOpen"]; modoAlMargen: ReturnType<typeof createChatTurnState>["modoAlMargen"]; modoTerminal: ReturnType<typeof createChatTurnState>["modoTerminal"]; opciones: ReturnType<typeof createChatComposerState>["opciones"]; preguntaPendiente: ReturnType<typeof createChatTurnState>["preguntaPendiente"]; preguntaPlegada: ReturnType<typeof createChatComposerState>["preguntaPlegada"]; presentation: ReturnType<typeof createChatComposerState>["presentation"]; pulsoDeModo: ReturnType<typeof createChatComposerState>["pulsoDeModo"]; setSoltadoDe: ReturnType<typeof createChatTurnState>["setSoltadoDe"]; cajasVisibles: ReturnType<typeof createChatComposerState>["cajasVisibles"]; cancelarCaja: ReturnType<typeof createChatComposerState>["cancelarCaja"]; ordenesOcultas: ReturnType<typeof createChatComposerState>["ordenesOcultas"]; trigger: ReturnType<typeof createChatComposerState>["trigger"] };
+export type ChatComposerDeps = { CampoDeLaCaja: ReturnType<typeof createChatComposerField>["CampoDeLaCaja"]; MenuDeSugerencias: ReturnType<typeof createChatComposerPrompts>["MenuDeSugerencias"]; PermisoDeLaCaja: ReturnType<typeof createChatComposerPrompts>["PermisoDeLaCaja"]; PreguntaDeLaCaja: ReturnType<typeof createChatComposerPrompts>["PreguntaDeLaCaja"]; actual: ReturnType<typeof createChatComposerState>["actual"]; attachmentFailure: ReturnType<typeof createChatComposerState>["attachmentFailure"]; bloqueoDeSuperficie: ReturnType<typeof createChatComposerState>["bloqueoDeSuperficie"]; cambiarModo: ReturnType<typeof createChatComposerState>["cambiarModo"]; campo: HTMLTextAreaElement | undefined; carpetaDeTerminal: ReturnType<typeof createChatTurnState>["carpetaDeTerminal"]; composerBox: HTMLDivElement | undefined; composerBuffer: ReturnType<typeof createChatComposerBuffer>; efforts: ReturnType<typeof createChatComposerState>["efforts"]; elegido: ReturnType<typeof createChatComposerState>["elegido"]; elegirArchivos: ReturnType<typeof createChatAttachments>["elegirArchivos"]; entradaActiva: ReturnType<typeof createChatTurnState>["entradaActiva"]; entradaArchivo: HTMLInputElement | undefined; faltaUnanime: ReturnType<typeof createChatComposerState>["faltaUnanime"]; listo: ReturnType<typeof createChatComposerState>["listo"]; mandar: ReturnType<typeof createChatAttachments>["mandar"]; modoAlMargen: ReturnType<typeof createChatTurnState>["modoAlMargen"]; modoTerminal: ReturnType<typeof createChatTurnState>["modoTerminal"]; mostrarProyecto: ReturnType<typeof createChatComposerState>["mostrarProyecto"]; opciones: ReturnType<typeof createChatComposerState>["opciones"]; preguntaPendiente: ReturnType<typeof createChatTurnState>["preguntaPendiente"]; preguntaPlegada: ReturnType<typeof createChatComposerState>["preguntaPlegada"]; presentation: ReturnType<typeof createChatComposerState>["presentation"]; setSoltadoDe: ReturnType<typeof createChatTurnState>["setSoltadoDe"]; cajasVisibles: ReturnType<typeof createChatComposerState>["cajasVisibles"]; cancelarCaja: ReturnType<typeof createChatComposerState>["cancelarCaja"]; ordenesOcultas: ReturnType<typeof createChatComposerState>["ordenesOcultas"] };
 
 /** Movido tal cual de Chat.tsx (el componente `Chat`, tarea 2.6). Lo que usa del cuerpo de Chat llega por `deps`. */
 export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
-  const { CampoDeLaCaja, MenuDeSugerencias, PermisoDeLaCaja, PreguntaDeLaCaja, actual, attachmentFailure, bloqueoDeSuperficie, cambiarModo, carpetaDeTerminal, composerBuffer, efforts, elegido, elegirArchivos, entradaActiva, faltaUnanime, listo, mandar, menuOpen, modoAlMargen, modoTerminal, opciones, preguntaPendiente, preguntaPlegada, presentation, pulsoDeModo, setSoltadoDe, cajasVisibles, cancelarCaja, ordenesOcultas, trigger } = deps;
+  const { CampoDeLaCaja, MenuDeSugerencias, PermisoDeLaCaja, PreguntaDeLaCaja, actual, attachmentFailure, bloqueoDeSuperficie, cambiarModo, carpetaDeTerminal, composerBuffer, efforts, elegido, elegirArchivos, entradaActiva, faltaUnanime, listo, mandar, modoAlMargen, modoTerminal, mostrarProyecto, opciones, preguntaPendiente, preguntaPlegada, presentation, setSoltadoDe, cajasVisibles, cancelarCaja, ordenesOcultas } = deps;
   const hasMessage = createMemo(() => composerBuffer.hasText() || props.adjuntos.length > 0);
   const BarraDeLaCaja = () => (
-        <div class="flex min-w-0 items-center gap-1 px-2">
-          {/* Vuelve a abrir el diálogo de archivos de golpe. Contexto y
-              código tienen su propia fila encima de la caja, con su `+` y
-              sus paneles anclados a él (`Alcance`): lo único que este botón
-              significa es adjuntar un archivo a este mensaje, y un menú de
-              una sola opción sería un clic de más. */}
+        <div class="flex min-w-0 items-center gap-1.5 px-1">
+          {/* Botón `+` unificado: mismo alto (`34px`) y tono de superficie que la píldora de modelo y enviar. */}
           <Show when={!modoTerminal()}>
-          <Button
-            type="button"
-            variant="ghost"
-            size="iconCompact"
-            class="shrink-0 rounded-full"
-            disabled={!listo()}
-            title={t("chat.attachments.add")}
-            aria-label={t("chat.attachments.add")}
-            onClick={() => void elegirArchivos()}
-          >
-            <Paperclip size={16} />
-          </Button>
-          </Show>
-
-          {/* Al lado de adjuntar, y a la izquierda de todo lo demás: decide
-              con qué arranca lo que viene —material y vigilancia—, y lo de
-              la derecha ajusta la respuesta. Pegado a la caja, foco de
-              `shift+tab`. Se enseña aunque solo haya un modo utilizable:
-              con Codex o Antigravity es la única forma de enterarse de por
-              qué no hay nada que elegir. */}
-          <Show when={props.modos.length > 0 && !modoTerminal()}>
-            <SelectorDeModo
-              modo={props.modo}
-              modos={props.modos}
-              limite={props.modoLimite ?? null}
+            <Pressable
+              type="button"
+              class="inline-flex size-[34px] shrink-0 items-center justify-center rounded-full border border-border bg-neutral-100 text-neutral-700 outline-none transition-[background-color,border-color,color,transform] duration-150 hover:border-border-strong hover:bg-neutral-200 hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-border-strong active:scale-95 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none"
               disabled={!listo()}
-              pulso={pulsoDeModo()}
-              onChange={cambiarModo}
-            />
+              title={t("chat.attachments.add")}
+              aria-label={t("chat.attachments.add")}
+              onClick={() => void elegirArchivos()}
+            >
+              <Plus size={16} stroke-width={2.2} />
+            </Pressable>
           </Show>
 
-          {/* Con qué responde, a la derecha: ajusta la respuesta y no es la
-              acción —el botón del final—. Se mueve con un turno corriendo:
-              vale para lo que se escriba ahora, lo que ya está en cola se
-              queda con el suyo. Lo primero del grupo no es un ajuste: es el
-              medidor de memoria, lectura y no control —no responde al
-              clic—, lo que hay que saber antes del turno siguiente. */}
-          <div class="ml-auto flex min-w-0 items-center gap-1">
+          {/* Con qué responde y permisos dentro del mismo panel de modelos, alineados a la derecha. */}
+          <div class="ml-auto flex min-w-0 items-center gap-1.5">
             {/* Sin `agente`: el rótulo del que no mide sale del catálogo
                 («Este agente»), y aquí el nombre legible del agente elegido
                 vive en la superficie, no en esta fila. */}
@@ -155,6 +125,11 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
                 defaultEffort={elegido()?.default_effort ?? null}
                 effort={props.effort}
                 onEffort={props.onEffort}
+                modo={props.modo}
+                modos={props.modos}
+                modoLimite={props.modoLimite ?? null}
+                modoDisabled={!listo()}
+                onModo={cambiarModo}
               />
             </Show>
 
@@ -165,7 +140,7 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
                 type="submit"
                 variant="terminal"
                 size="sm"
-                class="h-8 shrink-0 gap-1.5 rounded-full px-3 text-xs font-semibold"
+                class="h-[34px] shrink-0 gap-1.5 rounded-full px-3 text-xs font-semibold"
                 disabled={!listo() || !props.input.slice(1).trim()}
               >
                 <CornerDownLeft size={14} aria-hidden="true" />
@@ -208,17 +183,22 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
       {/* El aviso de vencimiento según plan y rol: solo avisa, el envío no cambia. */}
       <PlanNotice workspace={props.workspaceId} />
 
+      <div
+        class={cn(
+          "flex min-w-0 flex-col rounded-[24px] border border-border bg-surface-muted p-[5px] shadow-md",
+          !props.permission && preguntaPendiente() && !preguntaPlegada() && "h-full",
+        )}
+      >
       <form
         class={cn(
           !props.permission && preguntaPendiente()
             ? cn(
-                "grid max-h-full min-w-0 grid-rows-[minmax(0,1fr)] overflow-hidden rounded-lg border border-border-strong bg-surface-raised shadow-md",
+                "grid max-h-full min-w-0 flex-1 grid-rows-[minmax(0,1fr)] overflow-hidden rounded-[19px] border border-border bg-surface-raised shadow-sm",
                 !preguntaPlegada() && "h-full",
               )
             : cn(
-                "grid min-w-0 gap-1.5 rounded-lg border border-border-strong bg-surface-raised px-1 pt-0.5 pb-1.5 shadow-md",
+                "grid min-w-0 gap-1.5 rounded-[19px] border border-border bg-surface-raised px-2.5 pt-1.5 pb-2 shadow-sm",
                 presentation().composer,
-                (modoAlMargen() || (menuOpen() && trigger()?.kind === "/")) && "border-primary/50",
                 // Se ve antes de mandar que esto no va al modelo.
                 modoTerminal() && "border-neutral-950",
               ),
@@ -352,6 +332,10 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
         </Show>
 
       </form>
+      <Show when={mostrarProyecto()}>
+        <div class="px-1 pt-1 pb-0.5">{props.proyecto}</div>
+      </Show>
+      </div>
     </div>
   );
   return { Caja };

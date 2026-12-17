@@ -318,10 +318,33 @@
   /* La línea de una descarga que no reporta cuánto lleva. */
   --animate-barrido: barrido 1.5s steps(18) infinite;
   /* Lo que aparece en su sitio: sube poco y se enciende. */
+  --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
   --animate-entrar: entrar 0.35s ease both;
   --animate-fade-in: danil-fade-in 0.22s ease-out both;
+  --animate-pop-in: danil-pop-in 175ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-tile-in: danil-tile-in 210ms cubic-bezier(0.16, 1, 0.3, 1) both;
   /* Lo que falló tiembla de lado a lado una vez. */
   --animate-sacudir: sacudir 0.45s ease-in-out both;
+  @keyframes danil-pop-in {
+    from {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.97);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+  @keyframes danil-tile-in {
+    from {
+      opacity: 0;
+      transform: scale(0.86) translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+    }
+  }
   @keyframes sacudir {
     0%, 100% { transform: translateX(0); }
     20%, 60% { transform: translateX(-6px); }

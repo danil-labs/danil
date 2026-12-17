@@ -547,5 +547,8 @@
   "chat.plan_notice.reactivate": "Reactivar plan",
   "chat.plan_notice.reactivate_pro": "Reactivar Pro",
   "chat.plan_notice.download": "Descargar Danil Desktop",
-  "chat.plan_notice.personal": "Ir a mi cuenta personal"
+  "chat.plan_notice.personal": "Ir a mi cuenta personal",
+  "chat.agent.role_trigger": "¿De qué se encarga?",
+  "chat.agent.role_title": "De qué se encarga",
+  "chat.agent.role_close": "Cerrar"
 }

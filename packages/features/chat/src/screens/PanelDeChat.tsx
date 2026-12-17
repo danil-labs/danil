@@ -93,7 +93,7 @@ export function createPanelDeChat<Usage, Delegated>(deps: PanelDeChatDeps<Usage>
       when={!props.projectMode}
       fallback={
         <Show when={props.nueva && !props.locked}>
-          <div class="flex w-full max-w-[860px] flex-wrap items-center gap-x-2 gap-y-1 px-4 pt-1.5" data-project-machine-picker="">
+          <div class="flex w-full max-w-[860px] flex-wrap items-center gap-x-1 gap-y-1 px-1.5 py-0.5" data-project-machine-picker="">
             <Suspense fallback={null}>
               <MachinePicker
                 workspace={workspaceActivo()}

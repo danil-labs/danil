@@ -50,7 +50,7 @@ export function PopoverContent(props: ComponentProps<typeof Kobalte.Content>) {
       <Kobalte.Content
         class={cn(
           capa,
-          "w-72 rounded-lg border border-border bg-surface-raised p-4 text-neutral-950 shadow-md outline-none",
+          "w-72 rounded-2xl border border-border-strong bg-surface-raised p-4 text-neutral-950 shadow-lg outline-none motion-safe:animate-pop-in",
           propios.class,
         )}
         {...withPointerFocus(resto)}
