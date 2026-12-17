@@ -7,7 +7,7 @@ import { activeWorkspaceContext, displayWorkspaceContext } from "../../../sessio
 import { watchRoster } from "../../../ui/src/lib/handlerRoster.ts";
 import { t } from "../../../ui/src/lib/i18n";
 import { startVisibleInterval } from "../../../ui/src/lib/sharedClock";
-import type { HandlerList, HandlerStatus } from "../../../ui/src/lib/model";
+import { carpetaFaltanteEnDisco, type HandlerList, type HandlerStatus } from "../../../ui/src/lib/model";
 import { type DockAgent } from "./dockLayout";
 import { createRosterRefreshKey, nextRound } from "./dock-refresh";
 import { watchInboxAgents } from "./inbox-agents-feed";
@@ -24,17 +24,32 @@ const RELECTURA_DE_AGENTES_MS = 10_000;
 /** Los agentes del dock y el filtro del riel que la franja personaliza. */
 export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
   const { carpetaDe, nombreDe, todas, vistaEfectiva, cambiarVista, variasMaquinas } = tareas;
+  const carpetasFaltantes = createMemo(() => {
+    const ids = new Set<string>();
+    for (const project of props.projects) {
+      if (carpetaFaltanteEnDisco(project)) ids.add(project.id);
+    }
+    return ids;
+  });
   /**
    * La carpeta activa es el contexto de «Tus agentes» (Alejandro, 2026-11-30): con un proyecto abierto,
-   * sus agentes (repo e instalación de proyecto) más los del workspace; sin proyecto, solo los del workspace.
+   * sus agentes (repo e instalación de proyecto) más los del workspace; sin proyecto (o si la carpeta ya
+   * no existe en disco), solo los del workspace.
    */
-  const carpetaActual = createMemo(() => (props.current ? carpetaDe(props.current) : props.proyectoAbierto ?? props.carpetaDelBorrador) || null);
+  const carpetaActual = createMemo(() => {
+    const id = (props.current ? carpetaDe(props.current) : props.proyectoAbierto ?? props.carpetaDelBorrador) || null;
+    return id && !carpetasFaltantes().has(id) ? id : null;
+  });
   const carpetasConTareas = createMemo(() => {
+    const faltantes = carpetasFaltantes();
     const sources = new Set<string>(["\n"]);
-    for (const project of props.projects) sources.add(`${project.id}\n`);
+    for (const project of props.projects) {
+      if (!faltantes.has(project.id)) sources.add(`${project.id}\n`);
+    }
     for (const { project, row } of todas()) {
-      sources.add(`${project}\n${row.machine ?? ""}`);
-      sources.add(`\n${row.machine ?? ""}`);
+      const machine = row.machine ?? "";
+      if (project && !faltantes.has(project)) sources.add(`${project}\n${machine}`);
+      sources.add(`\n${machine}`);
     }
     return [...sources];
   }, [], { equals: (a, b) => a.length === b.length && a.every((x, i) => x === b[i]) });
@@ -100,13 +115,18 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
    * Lo que lista cada carpeta, una entrada por (nivel, carpeta, nombre), y cuáles ganan en el contexto de esa
    * carpeta (`winnersIn`): el estado y las tareas en vivo que la carpeta da por nombre son de la que gana ahí.
    */
-  const listadoPorCarpeta = createMemo(() => porCarpeta().map((c) => {
-    const entradas = c.roster().map((a): LeveledAgent<typeof a> => {
-      const origin = agentOrigin(a);
-      return { name: a.name, origin, shadowedBy: agentShadowedBy(a), package: a.package ?? null, project: agentProject(a, c.project || null), item: a };
+  const listadoPorCarpeta = createMemo(() => {
+    const faltantes = carpetasFaltantes();
+    return porCarpeta().map((c) => {
+      const entradas = c.roster()
+        .map((a): LeveledAgent<typeof a> => {
+          const origin = agentOrigin(a);
+          return { name: a.name, origin, shadowedBy: agentShadowedBy(a), package: a.package ?? null, project: agentProject(a, c.project || null), item: a };
+        })
+        .filter((entrada) => !entrada.project || !faltantes.has(entrada.project));
+      return { c, entradas, ganan: winnersIn(entradas, c.project || null) };
     });
-    return { c, entradas, ganan: winnersIn(entradas, c.project || null) };
-  }));
+  });
   /**
    * Todas las carpetas juntas: uno del workspace es el mismo en todas (su estado suma las carpetas donde gana),
    * uno de repo o de proyecto es de su carpeta. Luego `resolveAgentsInContext` decide qué se ve en el contexto
