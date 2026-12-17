@@ -152,7 +152,7 @@ export function createFila(props: SessionsProps, state: SessionsState, FilaDelRi
           data-apagada={apagada() ? "true" : undefined}
           class={tarjetaDelRiel() ? cn(
             // La tarjeta: 52 px fijos y dos líneas, pase lo que pase con los datos.
-            "group/session relative flex h-[52px] min-w-0 cursor-pointer flex-col justify-center gap-[5px] rounded-[10px] border border-transparent py-[7px] pr-2.5 pl-2.5 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-primary",
+            "group/session relative flex h-[52px] min-w-0 cursor-pointer flex-col justify-center gap-[5px] rounded-lg border border-transparent py-[7px] pr-2.5 pl-2.5 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-primary",
             // Abierta: un tinte y un borde suave. Ni barra de color, ni negrita, ni sombra.
             f.s.id === props.current && "border-border bg-neutral-200 hover:bg-neutral-200",
             // Fijada: el borde lo dibuja `::after` para poder abrirle un hueco
@@ -167,7 +167,7 @@ export function createFila(props: SessionsProps, state: SessionsState, FilaDelRi
             "group/session relative grid min-w-0 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-0.5 rounded-sm border border-transparent py-1 pr-1 pl-2 hover:bg-neutral-100 focus-visible:outline-2 focus-visible:outline-primary",
             f.s.id === props.current &&
               "border-neutral-500 bg-neutral-200 font-semibold text-neutral-950 shadow-sm",
-            fijada(f.s) && "tarjeta-fijada mt-[7px] rounded-[10px] border-transparent",
+            fijada(f.s) && "tarjeta-fijada mt-[7px] rounded-lg border-transparent",
             renombrando() === f.s.id && "bg-neutral-200 hover:bg-neutral-200",
             // Con el menú abierto el puntero puede irse de la fila, y el velo
             // del menú se vería recortado sobre otro fondo.

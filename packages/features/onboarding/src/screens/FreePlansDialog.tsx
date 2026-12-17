@@ -34,7 +34,7 @@ export default function FreePlansDialog(props: { draft: boolean; plansHref: (pla
       onClick={(event) => { if (event.target === event.currentTarget) props.onClose(); }}
       onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); props.onClose(); } }}
     >
-      <section ref={card} role="dialog" aria-labelledby="free-plans-title" class="relative grid w-full max-w-[560px] gap-5 rounded-2xl border border-border bg-surface p-6 text-neutral-950 shadow-lg">
+      <section ref={card} role="dialog" aria-labelledby="free-plans-title" class="relative grid w-full max-w-[560px] gap-5 rounded-lg border border-border bg-surface p-6 text-neutral-950 shadow-lg">
         <Button variant="ghost" size="iconCompact" class="absolute top-3 right-3" aria-label={t("onboarding.free_plans.close")} title={t("onboarding.free_plans.close")} onClick={() => props.onClose()} data-free-plans-close="">
           <X size={16} aria-hidden="true" />
         </Button>

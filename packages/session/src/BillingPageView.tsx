@@ -36,7 +36,7 @@ export function Eyebrow(props: { children: JSX.Element }) {
 
 /** Una sección de la página: título a la izquierda, su acción a la derecha y su contenido en una tarjeta. */
 export function BillingCard(props: { title: JSX.Element; aside?: JSX.Element; class?: string; children: JSX.Element }) {
-  return <section class={cn("grid min-w-0 content-start gap-4 rounded-2xl border border-border bg-surface p-5 sm:p-6", props.class)}>
+  return <section class={cn("grid min-w-0 content-start gap-4 rounded-lg border border-border bg-surface p-5 sm:p-6", props.class)}>
     <header class="flex min-w-0 flex-wrap items-center justify-between gap-3">
       <h2 class="m-0 text-base font-semibold text-neutral-950">{props.title}</h2>
       {props.aside}
@@ -51,7 +51,7 @@ export function BillingCard(props: { title: JSX.Element; aside?: JSX.Element; cl
  * página entera o una acción que la persona acaba de pedir; una sección que se reintenta sola es `status`.
  */
 export function BillingNotice(props: { title?: string; message: string; onRetry?: () => void; urgent?: boolean; class?: string }) {
-  return <div role={props.urgent ? "alert" : "status"} class={cn("grid gap-3 rounded-xl border border-dashed border-border-strong bg-surface-muted/60 p-4 sm:flex sm:items-center sm:justify-between", props.class)}>
+  return <div role={props.urgent ? "alert" : "status"} class={cn("grid gap-3 rounded-lg border border-dashed border-border-strong bg-surface-muted/60 p-4 sm:flex sm:items-center sm:justify-between", props.class)}>
     <div class="grid min-w-0 gap-1">
       <Show when={props.title}><p class="m-0 text-body font-semibold text-neutral-950">{props.title}</p></Show>
       <p class="m-0 text-body text-neutral-700">{props.message}</p>
@@ -63,8 +63,8 @@ export function BillingNotice(props: { title?: string; message: string; onRetry?
 
 export function BillingLoading() {
   return <div role="status" aria-label={t("web.billing_v2.loading")} class="grid gap-6">
-    <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><For each={[0, 1, 2, 3]}>{() => <Skeleton class="h-72 rounded-2xl" />}</For></div>
-    <div class="grid gap-6 lg:grid-cols-2"><Skeleton class="h-44 rounded-2xl" /><Skeleton class="h-44 rounded-2xl" /></div>
+    <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><For each={[0, 1, 2, 3]}>{() => <Skeleton class="h-72 rounded-lg" />}</For></div>
+    <div class="grid gap-6 lg:grid-cols-2"><Skeleton class="h-44 rounded-lg" /><Skeleton class="h-44 rounded-lg" /></div>
   </div>;
 }
 
@@ -89,7 +89,7 @@ function Check() {
 /** La tarjeta de un plan, como `.tier` de la landing. `featured` es el plan para equipos (Team), sin insignia. */
 export function PlanTier(props: { id: string; label?: string; price: Money | null; facts: PlanFacts; featured?: boolean; current?: boolean; action?: JSX.Element }) {
   return <article class={cn(
-    "relative flex min-w-0 flex-col rounded-2xl border bg-surface px-6 pt-7 pb-6",
+    "relative flex min-w-0 flex-col rounded-lg border bg-surface px-6 pt-7 pb-6",
     props.featured ? "border-neutral-950 shadow-[0_0_0_1px_var(--color-neutral-950)]" : "border-border",
   )}>
     <div class="flex items-center justify-between gap-2">
@@ -130,7 +130,7 @@ export function PlanTypePicker(props: { plan: string; types: { variant: string; 
 
 /** El plan sin precio de lista (Enterprise) como franja bajo las tarjetas, igual que `.research` de la landing. */
 export function PlanStrip(props: { id: string; action?: JSX.Element }) {
-  return <article class="flex flex-wrap items-center justify-between gap-4 rounded-[14px] border border-border bg-surface-muted/60 px-6 py-[18px]">
+  return <article class="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-border bg-surface-muted/60 px-6 py-[18px]">
     <p class="m-0 min-w-0 text-lead text-neutral-700">
       <strong class="font-semibold text-neutral-950">{t(`web.billing_v2.plan_${props.id}`)}</strong>
       <Show when={DESCRIPTION[props.id]}>{key => <> · {t(key())}</>}</Show>

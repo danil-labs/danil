@@ -98,7 +98,7 @@ export function ProjectIconBadge(props: {
       data-project-icon-id={image() ? "image" : normalizeProjectIcon(props.icon)}
       data-project-color-hex={color()}
       aria-hidden="true"
-      class={cn("inline-grid shrink-0 place-items-center overflow-hidden rounded-[6px]", props.class)}
+      class={cn("inline-grid shrink-0 place-items-center overflow-hidden rounded-md", props.class)}
       style={{
         width: `${size()}px`,
         height: `${size()}px`,

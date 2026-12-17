@@ -97,7 +97,7 @@ export default function TarjetaDeTerminal(props: TarjetaDeTerminalProps) {
         <Show when={!props.vivo && props.exitCode != null}>
           <span
             class={cn(
-              "flex h-5 shrink-0 items-center rounded-[5px] px-[7px] text-caption font-medium",
+              "flex h-5 shrink-0 items-center rounded-sm px-[7px] text-caption font-medium",
               props.exitCode === 0
                 ? "bg-success/10 text-success-strong"
                 : "bg-error/10 text-error-strong",

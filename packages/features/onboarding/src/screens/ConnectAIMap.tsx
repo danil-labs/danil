@@ -92,7 +92,7 @@ export function MapaDeConexiones(props: { c: Conexiones }) {
             )}
           </For>
         </svg>
-        <span class="absolute top-1/2 left-1/2 grid size-[58px] -translate-1/2 place-items-center rounded-2xl bg-primary text-[var(--action-text)] shadow-lg ring-6 ring-bg">
+        <span class="absolute top-1/2 left-1/2 grid size-[58px] -translate-1/2 place-items-center rounded-lg bg-primary text-[var(--action-text)] shadow-lg ring-6 ring-bg">
           <MarcaAgente id="danil" size={30} />
         </span>
         <For each={filas()}>
@@ -109,7 +109,7 @@ export function MapaDeConexiones(props: { c: Conexiones }) {
               >
                 <span
                   class={cn(
-                    "relative grid size-10 place-items-center rounded-[11px] border border-border bg-surface-raised ring-offset-4 ring-offset-bg transition-[filter,opacity,box-shadow] duration-300",
+                    "relative grid size-10 place-items-center rounded-lg border border-border bg-surface-raised ring-offset-4 ring-offset-bg transition-[filter,opacity,box-shadow] duration-300",
                     AZULEJO[estado()],
                   )}
                 >

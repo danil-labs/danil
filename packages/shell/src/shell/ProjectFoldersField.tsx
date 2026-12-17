@@ -85,7 +85,7 @@ export function ProjectFoldersField(props: {
                     <span
                       aria-hidden="true"
                       class={cn(
-                        "grid size-3.5 shrink-0 place-items-center rounded-[3px] border",
+                        "grid size-3.5 shrink-0 place-items-center rounded-sm border",
                         checked()
                           ? "border-neutral-950 bg-neutral-950 text-surface-raised"
                           : "border-neutral-500",

@@ -173,7 +173,7 @@ export function Adjunto(props: {
               <Show when={!fallo() || delArbol}>
                 <DownloadButton name={nombreDe(props.rel)} read={paraBajar} />
               </Show>
-              <Dialog.CloseButton class="shrink-0 rounded p-1 hover:bg-surface-muted" aria-label={t("chat.attachments.close")}>
+              <Dialog.CloseButton class="shrink-0 rounded-sm p-1 hover:bg-surface-muted" aria-label={t("chat.attachments.close")}>
                 <X size={18} />
               </Dialog.CloseButton>
             </div>

@@ -215,7 +215,7 @@ export function RailOrganizerMenu(props: { layoutKey?: string; hidden?: readonly
                     <span
                       aria-hidden="true"
                       class={cn(
-                        "grid size-3.5 shrink-0 place-items-center rounded-[3px] border transition-colors",
+                        "grid size-3.5 shrink-0 place-items-center rounded-sm border transition-colors",
                         section.visible
                           ? "border-neutral-950 bg-neutral-950 text-surface-raised"
                           : "border-neutral-500 bg-transparent",

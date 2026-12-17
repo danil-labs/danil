@@ -132,7 +132,7 @@ export function CarruselDeImagenes(props: { srcs: string[]; alt?: string; paths?
             <div class="flex shrink-0 items-center gap-1">
               <DownloadButton name={nombreDeArchivo()} read={paraBajar} />
               <Dialog.CloseButton
-                class="shrink-0 rounded p-1 hover:bg-surface-muted"
+                class="shrink-0 rounded-sm p-1 hover:bg-surface-muted"
                 aria-label={t("chat.attachments.close")}
               >
                 <X size={18} />

@@ -8,7 +8,7 @@ import { RETARDO_TOOLTIP, TooltipContent, TooltipRoot, TooltipTrigger } from "./
 /** @layer atom — Una tecla de un atajo de teclado. */
 export function TeclaDeAtajo(props: { accion: AccionDeAtajo; class?: string }) {
   return (
-    <kbd class={cn("shrink-0 rounded border border-current/20 px-1 font-mono text-xs font-normal", props.class)}>
+    <kbd class={cn("shrink-0 rounded-sm border border-current/20 px-1 font-mono text-xs font-normal", props.class)}>
       {textoDeAtajo(props.accion)}
     </kbd>
   );
