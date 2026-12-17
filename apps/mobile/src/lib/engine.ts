@@ -1206,15 +1206,24 @@ export async function treeFile(host: Host, workspace: string, folder: string, se
   return answer.value;
 }
 
-/** Los bytes de un archivo del árbol por partes (`tree_parts_v1`): el video, el audio y la descarga. */
-export function treeBytes(host: Host, workspace: string, folder: string, session: string, tree: string, path: string, onProgress?: (done: number, total: number) => void) {
+/** Los bytes de un archivo del árbol por partes (`tree_parts_v1`): el video, el audio, PDFs grandes y la descarga. */
+export function treeBytes(
+  host: Host,
+  workspace: string,
+  folder: string,
+  session: string,
+  tree: string,
+  path: string,
+  onProgress?: (done: number, total: number) => void,
+  signal?: { aborted: boolean },
+) {
   return readTreeFile(
     async (offset, size, revision) => {
       const answer = await host.call<TreePart>("tree_read_part", workspace, { project: folder, session, tree, path, offset, size, revision: revision ?? null });
       if (!answer.value) throw new HostError("operation_failed");
       return answer.value;
     },
-    { onProgress },
+    { onProgress, signal },
   );
 }
 
@@ -1223,12 +1232,25 @@ export function treeBytes(host: Host, workspace: string, folder: string, session
  * una ruta suelta con `file_read_part` o un adjunto `entradas/…` con `attachment_read_part`. El motor
  * revalida que el archivo sea de la tarea; uno anterior rechaza la orden y no hay bytes.
  */
-export function looseFileBytes(host: Host, workspace: string, folder: string, session: string, path: string) {
-  return readChatFile({ project: folder, session }, path, async (command, args) => {
-    const answer = await host.call<TreePart>(command, workspace, args);
-    if (!answer.value) throw new HostError("operation_failed");
-    return answer.value;
-  });
+export function looseFileBytes(
+  host: Host,
+  workspace: string,
+  folder: string,
+  session: string,
+  path: string,
+  onProgress?: (done: number, total: number) => void,
+  signal?: { aborted: boolean },
+) {
+  return readChatFile(
+    { project: folder, session },
+    path,
+    async (command, args) => {
+      const answer = await host.call<TreePart>(command, workspace, args);
+      if (!answer.value) throw new HostError("operation_failed");
+      return answer.value;
+    },
+    { onProgress, signal },
+  );
 }
 
 /** El PDF de un Word, Excel o PowerPoint del árbol, convertido con el LibreOffice de la máquina. */
