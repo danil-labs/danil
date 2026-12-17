@@ -13,6 +13,7 @@ import type { EdgeTransport } from "../../../platform-client/src/edge";
 import type { Machine } from "../../../platform-client/src/machines.ts";
 import { machineToComputer } from "../../../platform-client/src/machines.ts";
 import { composeControlPlane, webEdgeGithubAccount } from "../../../session/src/github-account";
+import { deleteGithubAccountCache } from "../../../features/settings/src/model/github-account-cache";
 import { installIpc } from "../../../session/src/ipc";
 import { openWorkspaceUrl } from "../../../session/src/open-workspace-url";
 import { leerPref } from "../../../session/src/prefs";
@@ -350,7 +351,13 @@ export function mountWindow(base: Base, mounted: Mounted) {
     wakeMachines: () => autoWaker.wakeNow(confirmedActiveContext() ?? scope.current()?.context, active.activeWorkspace()),
   });
   const github = base.origin && base.transport
-    ? webEdgeGithubAccount(base.origin, base.transport, () => window.location.href)
+    ? webEdgeGithubAccount(base.origin, base.transport, () => window.location.href, undefined, {
+        scope: () => {
+          const cur = base.active.current();
+          return cur ? { personId: cur.sub, organizationId: cur.org } : null;
+        },
+        onInvalidate: (entry) => deleteGithubAccountCache(entry),
+      })
     : undefined;
   const engine = scope.engine(active);
   const ipcEngine = {

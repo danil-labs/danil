@@ -17,8 +17,11 @@ import {
   initializeResult,
   messagingEdgeOrigin,
   messagingUrl,
+  postIfFrameMatches,
   proxyError,
   readFrameMessage,
+  requestsInventoryModule,
+  resolveAllowedMobileFrameUrl,
   safeLink,
   type HostContext,
 } from "../src/lib/messagingFrame.ts";
@@ -150,5 +153,156 @@ test("estados de la pantalla: elegir workspace, sin red, cargando, lista y sin r
   // Con organización pero sin workspace nunca se abre el <iframe> con workspaceId: null.
   assert.equal(frameState({ ...base, workspaceId: null }), "choose_workspace");
   assert.equal(frameState({ ...base, workspaceId: null, workspacesLoading: true }), "loading");
+});
+
+test("resolveAllowedMobileFrameUrl valida entry contra manifiesto, origen y compuerta de inventario", () => {
+  const manifestEntries = [
+    "https://messaging.danil.ai/?module=inbox&hide_agent_list=1",
+    "https://messaging.danil.ai/?module=campaigns&hide_agent_list=1",
+    "https://crm.example.com/deals",
+  ];
+
+  // Acepta entradas válidas del manifiesto o de messaging.danil.ai
+  assert.equal(
+    resolveAllowedMobileFrameUrl({
+      requestedEntry: "https://messaging.danil.ai/?module=campaigns&hide_agent_list=1",
+      fallbackUrl: DEFAULT_MESSAGING_URL,
+      manifestEntries,
+      inventoryInstalled: false,
+    }),
+    "https://messaging.danil.ai/?module=campaigns&hide_agent_list=1",
+  );
+  assert.equal(
+    resolveAllowedMobileFrameUrl({
+      requestedEntry: "https://crm.example.com/deals",
+      fallbackUrl: DEFAULT_MESSAGING_URL,
+      manifestEntries,
+      inventoryInstalled: false,
+    }),
+    "https://crm.example.com/deals",
+  );
+
+  // Bloquea ?module=inventory (incluyendo mayúsculas y parámetro repetido) si ai.danil.inventory no está instalado
+  for (const invUrl of [
+    "https://messaging.danil.ai/?module=inventory&hide_agent_list=1",
+    "https://messaging.danil.ai/?module=INVENTORY",
+    "https://messaging.danil.ai/?module=inbox&module=inventory",
+  ]) {
+    assert.equal(requestsInventoryModule(invUrl), true, `must detect inventory in ${invUrl}`);
+    assert.equal(
+      resolveAllowedMobileFrameUrl({
+        requestedEntry: invUrl,
+        fallbackUrl: DEFAULT_MESSAGING_URL,
+        manifestEntries,
+        inventoryInstalled: false,
+      }),
+      DEFAULT_MESSAGING_URL,
+      `must block ${invUrl} when inventory is not installed`,
+    );
+  }
+  assert.equal(
+    resolveAllowedMobileFrameUrl({
+      requestedEntry: "https://messaging.danil.ai/?module=inventory&hide_agent_list=1",
+      fallbackUrl: DEFAULT_MESSAGING_URL,
+      manifestEntries,
+      inventoryInstalled: true,
+    }),
+    "https://messaging.danil.ai/?module=inventory&hide_agent_list=1",
+  );
+
+  // Rechaza credenciales, @ vacío, espacios/control, http:, puerto no estándar, IP literal y orígenes ajenos
+  for (const bad of [
+    "https://user:pass@messaging.danil.ai/?module=inbox",
+    "https://@messaging.danil.ai/?module=inbox",
+    " https://messaging.danil.ai/?module=inbox",
+    "http://messaging.danil.ai/?module=inbox",
+    "https://messaging.danil.ai:8443/?module=inbox",
+    "https://127.0.0.1/?module=inbox",
+    "https://evil.example/?module=inbox",
+    "javascript:alert(1)",
+  ]) {
+    assert.equal(
+      resolveAllowedMobileFrameUrl({
+        requestedEntry: bad,
+        fallbackUrl: DEFAULT_MESSAGING_URL,
+        manifestEntries,
+        inventoryInstalled: true,
+      }),
+      DEFAULT_MESSAGING_URL,
+      `must reject ${bad}`,
+    );
+  }
+
+  // readFrameMessage rechaza origen opaco "null"
+  assert.deepEqual(
+    readFrameMessage(from({ type: "danil:ready" }, { origin: "null" }), { origin: "null", window: FRAME.window }),
+    { kind: "ignored" },
+  );
+
+  // initializeResult permite desactivar proxyHttp para orígenes externos
+  assert.equal(initializeResult(9, CONTEXT, { proxyHttp: false }).result.hostCapabilities.proxyHttp, false);
+});
+
+test("postIfFrameMatches impide fugas cross-origin o tras aborto/remontaje en danil/http y SSE", () => {
+  const delivered: Array<{ payload: unknown; origin: string }> = [];
+  const winA = { postMessage: (payload: unknown, origin: string) => delivered.push({ payload, origin }) };
+  const winB = { postMessage: () => { throw new Error("must not post to swapped iframe"); } };
+
+  // Coincide ventana, origen y señal activa -> entrega al origen fijado
+  assert.equal(
+    postIfFrameMatches(
+      { window: winA, origin: "https://messaging.danil.ai" },
+      { window: winA, origin: "https://messaging.danil.ai" },
+      { aborted: false },
+      { ok: 1 },
+    ),
+    true,
+  );
+  assert.deepEqual(delivered, [{ payload: { ok: 1 }, origin: "https://messaging.danil.ai" }]);
+
+  // Petición abortada -> descarta respuesta
+  assert.equal(
+    postIfFrameMatches(
+      { window: winA, origin: "https://messaging.danil.ai" },
+      { window: winA, origin: "https://messaging.danil.ai" },
+      { aborted: true },
+      { secret: true },
+    ),
+    false,
+  );
+
+  // Cambio de origen hacia un plugin externo mientras estaba en vuelo -> descarta respuesta
+  assert.equal(
+    postIfFrameMatches(
+      { window: winA, origin: "https://messaging.danil.ai" },
+      { window: winB, origin: "https://crm.example.com" },
+      { aborted: false },
+      { secret: true },
+    ),
+    false,
+  );
+
+  // Remontaje de iframe en el mismo origen -> descarta respuesta de la instancia previa
+  assert.equal(
+    postIfFrameMatches(
+      { window: winA, origin: "https://messaging.danil.ai" },
+      { window: winB, origin: "https://messaging.danil.ai" },
+      { aborted: false },
+      { secret: true },
+    ),
+    false,
+  );
+
+  // Origen opaco "null" -> siempre rechazado
+  assert.equal(
+    postIfFrameMatches(
+      { window: winA, origin: "null" },
+      { window: winA, origin: "null" },
+      { aborted: false },
+      { secret: true },
+    ),
+    false,
+  );
+  assert.equal(delivered.length, 1);
 });
 

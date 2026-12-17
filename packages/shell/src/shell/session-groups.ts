@@ -26,6 +26,7 @@ import { ADDED_KEY, deferredSessionContext, prefsAddedStore, sessionAddedTranspo
 import { activeWorkspaceContext, clearWorkspacePersonalPolicy, setWorkspacePersonalPolicy } from "../../../session/src/workspace-context.ts";
 import { pickActiveWorkspaceName } from "../../../session/src/rail-boot-hints.ts";
 import { selectOrganizationWithContext, sendIdentityMe } from "../../../platform-client/src/identity.ts";
+import { deleteGithubAccountCache } from "../../../features/settings/src/model/github-account-cache.ts";
 
 /** `role`: el de la persona en ese workspace, cuando el catálogo lo trae (`GET /v1/workspaces`). */
 type WorkspaceRow = { id: string; name: string; logo?: string | null; account?: string | null; role?: string | null };
@@ -84,7 +85,7 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
   const [revision, bump] = createSignal(0);
   const changed = () => bump((n) => n + 1);
   const memory = createKnownGroups(() => leerPref<unknown>(KNOWN_GROUPS_KEY, {}), (value) => escribirPref(KNOWN_GROUPS_KEY, value));
-  const sessions = createSessionContexts(invoke, changed, undefined, (gone) => memory.update((value) => forgetKnown(value, gone)));
+  const sessions = createSessionContexts(invoke, changed, undefined, (gone) => { memory.update((value) => forgetKnown(value, gone)); for (const scope of gone.scopes ?? []) deleteGithubAccountCache(scope); });
   const accounts = createAccountWorkspaces(invoke, !!capabilities().nativeWindow, changed, engineFeatures);
   accounts.forgetRefusals();
   const groups = () => (revision(), sessions.groups());

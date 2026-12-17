@@ -26,7 +26,7 @@ const PERSONAL = { context_id: "ctx-personal", org: "org_personal", org_name: "C
 const ORGS = [{ id: "org_danil", type: "team", name: "Danil" }, { id: "org_personal", type: "personal", name: "Cuenta de Ana" }];
 
 /** El motor: dos locales sin organización y uno ya sellado en Danil. */
-function engine(candidates = [{ id: "qlocal01", name: "Personal", adoptable: true }, { id: "qlocal02", name: "Maayataan", adoptable: true }]) {
+function engine(candidates = [{ id: "qlocal01", name: "Personal", adoptable: true }, { id: "qlocal02", name: "Proyecto Sur", adoptable: true }]) {
   const calls: [string, Record<string, unknown> | undefined][] = [];
   let left = [...candidates];
   const invoke = async <T>(command: string, args?: Record<string, unknown>): Promise<T> => {

@@ -56,9 +56,7 @@ export interface ResolvedRailSection {
 export const RAIL_LAYOUT_KEY = "sidebar.rail.layout";
 
 export const CORE_RAIL_SECTION_IDS = {
-  INBOX: "inbox",
-  INVENTORY: "inventory",
-  CAMPAIGNS: "campaigns",
+  PLUGINS: "plugins",
   AGENTS: "agents",
   PROJECTS: "projects",
   TASKS: "tasks",
@@ -72,34 +70,13 @@ export const DEFAULT_RAIL_LAYOUT: RailLayoutState = {
 
 export const CORE_RAIL_SECTIONS: readonly RailSectionDescriptor[] = [
   {
-    id: CORE_RAIL_SECTION_IDS.INBOX,
-    label: () => t("shell.sidebar.inbox"),
+    id: CORE_RAIL_SECTION_IDS.PLUGINS,
+    label: () => t("shell.sidebar.plugins"),
     defaultOrder: 5,
     defaultVisible: true,
     defaultCollapsed: false,
     hideable: true,
     source: "core",
-    kind: "button",
-  },
-  {
-    id: CORE_RAIL_SECTION_IDS.INVENTORY,
-    label: () => t("shell.sidebar.inventory"),
-    defaultOrder: 6,
-    defaultVisible: true,
-    defaultCollapsed: false,
-    hideable: true,
-    source: "core",
-    kind: "button",
-  },
-  {
-    id: CORE_RAIL_SECTION_IDS.CAMPAIGNS,
-    label: () => t("shell.sidebar.campaigns"),
-    defaultOrder: 7,
-    defaultVisible: true,
-    defaultCollapsed: false,
-    hideable: true,
-    source: "core",
-    kind: "button",
   },
   {
     id: CORE_RAIL_SECTION_IDS.AGENTS,

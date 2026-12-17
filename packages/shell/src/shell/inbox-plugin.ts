@@ -1,7 +1,15 @@
+import {
+  parsePluginEntryTarget,
+  resolveLocalizedRailLabel,
+  resolvePluginRailBadge,
+  type PluginRailItem,
+} from "../../../platform-client/src/extensions.ts";
+export { resolvePluginRailBadge };
 import { t } from "../../../ui/src/lib/i18n";
-import type { PluginNavigation } from "../../../ui/src/lib/activeView";
+import { originOf } from "../../../ui/src/lib/url";
+import type { ActiveView, PluginNavigation } from "../../../ui/src/lib/activeView";
 
-/** The Inbox is the messaging plugin: the rail's Inbox, Inventory, and Inbox Agents open it inside the shared `<iframe>`. */
+/** Identificador de marco de mensajería para entradas auxiliares (agentes de canal, canales, conectores). */
 export const INBOX_PLUGIN_ID = "messaging";
 export type MessagingModule = "inbox" | "inventory" | "campaigns" | "agents" | "channels" | "connectors";
 
@@ -24,7 +32,7 @@ function resolveInboxUrl(): string {
 
 const INBOX_URL = resolveInboxUrl();
 
-/** Adds initial route hints (`module`, `agent_id`, `hide_agent_list`) cleanly to the messaging URL. */
+/** Adds initial route hints (`module`, `agent_id`, `hide_agent_list`) cleanly to a plugin URL. */
 export function buildPluginUrl(baseUrl: string, navigation?: PluginNavigation): string {
   if (!navigation?.module && !navigation?.agentId && !navigation?.hideAgentList) return baseUrl;
   try {
@@ -38,33 +46,42 @@ export function buildPluginUrl(baseUrl: string, navigation?: PluginNavigation): 
   }
 }
 
-/** What `activeView.openPlugin` needs to show the Inbox. */
-export const inboxPlugin = () => ({
-  pluginId: INBOX_PLUGIN_ID,
-  title: t("shell.sidebar.inbox"),
-  url: INBOX_URL,
-  navigation: { module: "inbox", hideAgentList: true } satisfies PluginNavigation,
-});
+/** Construye el destino de `activeView.openPlugin` a partir de cualquier entrada `ui.rail[]` del manifiesto. */
+export function pluginTargetFromRailItem(item: PluginRailItem, locale: string) {
+  const target = parsePluginEntryTarget(item.entry);
+  const navigation: PluginNavigation | undefined =
+    target.module || target.agentId || target.hideAgentList
+      ? {
+          ...(target.module ? { module: target.module } : {}),
+          ...(target.agentId ? { agentId: target.agentId } : {}),
+          ...(target.hideAgentList ? { hideAgentList: target.hideAgentList } : {}),
+        }
+      : undefined;
+  return {
+    pluginId: item.extensionSlug,
+    extensionId: item.extensionId,
+    screenId: item.screen,
+    railEntryKey: item.key,
+    title: resolveLocalizedRailLabel(item.label, locale),
+    url: target.baseUrl,
+    ...(navigation ? { navigation } : {}),
+  };
+}
 
-/** Opens the messaging plugin directly on the Inventory module. */
-export const inventoryPlugin = () => ({
-  pluginId: INBOX_PLUGIN_ID,
-  title: t("shell.sidebar.inventory"),
-  url: INBOX_URL,
-  navigation: { module: "inventory", hideAgentList: true } satisfies PluginNavigation,
-});
-
-/** Opens the messaging plugin directly on Campaigns (and Templates). */
-export const campaignsPlugin = () => ({
-  pluginId: INBOX_PLUGIN_ID,
-  title: t("shell.sidebar.campaigns"),
-  url: INBOX_URL,
-  navigation: { module: "campaigns", hideAgentList: true } satisfies PluginNavigation,
-});
+/** Determina si la vista activa corresponde a una entrada `ui.rail[]` del riel. */
+export function isPluginRailItemActive(current: ActiveView, item: PluginRailItem): boolean {
+  if (current.kind !== "plugin") return false;
+  const target = parsePluginEntryTarget(item.entry);
+  if (target.module && current.navigation?.module) {
+    return originOf(current.url) === target.origin && current.navigation.module === target.module;
+  }
+  return current.railEntryKey === item.key;
+}
 
 /** Opens Danil Agents directly on a specific messaging agent detail (without internal sidebar list). */
 export const inboxAgentPlugin = (agentId: string, title?: string) => ({
   pluginId: INBOX_PLUGIN_ID,
+  extensionId: "ai.danil.messaging",
   title: title || t("shell.agent_dock.title"),
   url: INBOX_URL,
   navigation: { module: "agents", agentId, hideAgentList: true } satisfies PluginNavigation,
@@ -73,6 +90,7 @@ export const inboxAgentPlugin = (agentId: string, title?: string) => ({
 /** Opens the messaging plugin directly on Channels (`Canales`). */
 export const channelsPlugin = () => ({
   pluginId: INBOX_PLUGIN_ID,
+  extensionId: "ai.danil.messaging",
   title: t("shell.sidebar.channels"),
   url: INBOX_URL,
   navigation: { module: "channels", hideAgentList: true } satisfies PluginNavigation,
@@ -81,6 +99,7 @@ export const channelsPlugin = () => ({
 /** Opens the messaging plugin directly on Connectors (`Conectores`). */
 export const connectorsPlugin = () => ({
   pluginId: INBOX_PLUGIN_ID,
+  extensionId: "ai.danil.messaging",
   title: t("shell.sidebar.connectors"),
   url: INBOX_URL,
   navigation: { module: "connectors", hideAgentList: true } satisfies PluginNavigation,

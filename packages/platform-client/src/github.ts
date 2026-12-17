@@ -1,14 +1,23 @@
 /**
- * GitHub de la persona en Danil (servicio `credentials`, contrato
- * `platform/credentials-v1`, rutas `/v1/credentials/github*` del borde): una sola
- * conexión con la GitHub App de Danil, sin workspace. El alcance lo dan las
- * instalaciones de la App en GitHub. La web y el teléfono llaman aquí directo; la
- * ventana pasa por los comandos del motor (`github_account_*`), que devuelven el
- * JSON de credentials tal cual.
+ * GitHub de la persona por organización en Danil (servicio `credentials`, contrato
+ * `platform/credentials-v1`, rutas `/v1/credentials/github*` del borde): una conexión
+ * con la GitHub App de Danil por `(persona, organización)`, sin workspace. El alcance
+ * de repositorios lo dan las instalaciones de la App en GitHub. La web y el teléfono
+ * llaman aquí directo; la ventana pasa por los comandos del motor (`github_account_*`),
+ * que devuelven el JSON de credentials tal cual.
  *
  * Sin APIs del DOM: `fetch` se inyecta (navegador, React Native, Node).
  */
 import { bearerCall, errorCodeOf } from "./api.ts";
+
+/** Código de error `409` cuando la cuenta GitHub alcanzó el tope de 10 conexiones activas en Danil (D4-A). */
+export const GITHUB_TOKEN_QUOTA_REACHED = "github_token_quota_reached" as const;
+
+export type GithubUserConnections = {
+  active: number;
+  limit: number;
+  warning: boolean;
+};
 
 /** `GET /v1/credentials/github`: plano; sin conexión, todo `null` salvo `install_url`. */
 export type GithubStatus = {
@@ -20,6 +29,9 @@ export type GithubStatus = {
   avatar_data: string | null;
   version: number | null;
   install_url: string | null;
+  organization_id?: string;
+  scope?: "organization";
+  github_user_connections?: GithubUserConnections;
 };
 
 export type GithubInstallation = {
@@ -82,12 +94,24 @@ const githubUrl = (v: unknown): string | null => {
   return url && url.startsWith("https://github.com/") ? url : null;
 };
 
+function githubUserConnectionsOf(raw: unknown): GithubUserConnections | undefined {
+  if (!isObj(raw)) return undefined;
+  const active = num(raw.active);
+  const limit = num(raw.limit);
+  if (active === null || limit === null || typeof raw.warning !== "boolean") return undefined;
+  if (!Number.isInteger(active) || active < 0 || !Number.isInteger(limit) || limit < 1) return undefined;
+  return { active, limit, warning: raw.warning };
+}
+
 /** `GET /v1/credentials/github` o `github_account_status`. Sin `login` no hay cuenta, diga lo que diga `connected`. */
 export function githubStatusOf(raw: unknown): GithubStatus {
   if (!isObj(raw)) throw new Error("bad_github_status");
   const login = str(raw.login);
   const connected = raw.connected === true && login !== null;
   const status = raw.status === "active" || raw.status === "reauthorize" ? raw.status : null;
+  const organizationId = str(raw.organization_id);
+  const scope = raw.scope === "organization" ? "organization" : undefined;
+  const githubUserConnections = githubUserConnectionsOf(raw.github_user_connections);
   return {
     connected,
     status: connected ? status : null,
@@ -96,6 +120,9 @@ export function githubStatusOf(raw: unknown): GithubStatus {
     avatar_data: connected ? imageData(raw.avatar_data_url ?? raw.avatar_data) : null,
     version: num(raw.version),
     install_url: githubUrl(raw.install_url),
+    ...(organizationId ? { organization_id: organizationId } : {}),
+    ...(scope ? { scope } : {}),
+    ...(githubUserConnections ? { github_user_connections: githubUserConnections } : {}),
   };
 }
 

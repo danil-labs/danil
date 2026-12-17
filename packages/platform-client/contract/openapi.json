@@ -80,6 +80,64 @@
         }
       }
     },
+    "/v1/identity/me/welcome": {
+      "post": {
+        "operationId": "markWelcomeSeen",
+        "summary": "Marca la guía de bienvenida como vista para la persona",
+        "tags": [
+          "identity"
+        ],
+        "description": "Fija una sola vez la marca `welcome_seen_at` de la persona autenticada (`sub`, no por organización; migración `048_person_welcome.sql` con RLS FORCE). Admite sesiones con organización (`identity.read`) y sin organización (`ctx=none`). Es idempotente por naturaleza: repetirla devuelve la primera marca registrada. Acepta cabecera opcional `Idempotency-Key` (1..128 caracteres; si es inválida, `400 invalid_idempotency_key`).",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Marca de bienvenida registrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WelcomeSeenResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_idempotency_key",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/v1/identity/organizations": {
       "get": {
         "operationId": "getOrganizations",
@@ -144,6 +202,12 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -162,11 +226,99 @@
               }
             }
           },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/identity/organizations/{org}/name": {
+      "post": {
+        "operationId": "renameOrganization",
+        "summary": "Renombra la organización activa (owner o admin)",
+        "tags": [
+          "identity"
+        ],
+        "description": "Solo owner o admin vigente de la organización de la sesión (scope `identity.organizations.manage`; también aplica a una organización personal; `STAFF_ORG_ID` prohibida con `403 organization_forbidden`). Exige `Idempotency-Key` (≤ 128) y `Content-Type: application/json`. Valida el nombre con las mismas reglas que la reserva D-P15: rechaza controles Unicode Cc y `< >` antes de normalizar, aplica NFC y trim, y exige 1..80 puntos de código Unicode (`400 invalid_request`). Actualiza WorkOS (`PUT /organizations/{id}`) y la proyección local antes de responder.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/OrganizationPath"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameOrganizationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Organización renombrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenameOrganizationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Petición inválida (invalid_request, idempotency_key_required, invalid_json)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "description": "Conflicto de idempotencia o intención de organización",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "json_required: falta Content-Type application/json",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -250,6 +402,12 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "409": {
             "description": "workspace_limit (con limit), runs_on_unsupported, placement_unsupported, idempotency_key_reused",
             "content": {
@@ -279,12 +437,6 @@
                 }
               }
             }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -327,14 +479,14 @@
               }
             }
           },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -416,14 +568,106 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateMachine",
+        "summary": "Renombra una máquina",
+        "tags": [
+          "machines"
+        ],
+        "description": "Scope machines.connect. relay@28bc972:src/index.ts:233-240.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/MachineId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMachineRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Máquina renombrada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Machine"
+                }
+              }
+            }
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "description": "invalid_request: nombre vacío o no válido",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteMachine",
+        "summary": "Retira una máquina o su vínculo con la organización",
+        "tags": [
+          "machines"
+        ],
+        "description": "Scope machines.connect. En una máquina conectada ligada a varias organizaciones quita solo el vínculo con la de la sesión; con el último, retira la máquina. relay@28bc972:src/index.ts:241-244.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/MachineId"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Retirada"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -450,13 +694,27 @@
         "responses": {
           "202": {
             "description": "Operación aceptada",
+            "headers": {
+              "Location": {
+                "description": "/v1/operations/{operation_id}",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Operation"
+                  "$ref": "#/components/schemas/MachineOperationAccepted"
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -475,12 +733,6 @@
                 }
               }
             }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -507,13 +759,27 @@
         "responses": {
           "202": {
             "description": "Operación aceptada",
+            "headers": {
+              "Location": {
+                "description": "/v1/operations/{operation_id}",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Operation"
+                  "$ref": "#/components/schemas/MachineOperationAccepted"
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
@@ -532,12 +798,6 @@
                 }
               }
             }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -562,26 +822,12 @@
           }
         ],
         "responses": {
-          "200": {
+          "201": {
             "description": "Ticket",
             "content": {
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MachineTicket"
-                }
-              }
-            }
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "409": {
-            "description": "machine_stopped (apagada y sin wake), machine_unreachable, ticket_already_issued u operation_in_progress",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "type": "object",
-                  "additionalProperties": true
                 }
               }
             }
@@ -592,8 +838,19 @@
           "403": {
             "$ref": "#/components/responses/Forbidden"
           },
-          "default": {
-            "$ref": "#/components/responses/Error"
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "machine_stopped (apagada y sin wake ni allow_offline), machine_suspended, membership_unavailable, machine_unreachable, ticket_already_issued, operation_in_progress, insufficient_capacity, entitlement_revoked, suspended, storage_busy o not_remotely_startable (preserva Retry-After cuando aplica)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
           },
           "503": {
             "description": "machine_starting: la VM enciende (con wake); reintentar con la misma Idempotency-Key tras Retry-After",
@@ -605,6 +862,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
           }
         },
         "requestBody": {
@@ -617,11 +877,342 @@
                 "properties": {
                   "wake": {
                     "type": "boolean",
-                    "description": "true SOLO por una acción de la persona: enciende la VM apagada. Sin wake, a una VM apagada responde 409 machine_stopped y no la enciende (relay#18)."
+                    "description": "true SOLO por una acción de la persona: enciende la VM apagada. Sin wake ni allow_offline, a una VM apagada responde 409 machine_stopped y no la enciende (relay#18)."
+                  },
+                  "allow_offline": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "true permite emitir ticket 201 aunque la VM esté stopped/suspended para abrir sesión de espejo de lectura offline y cola durable de mensajes sin despertar la VM ni reportar presencia activa. Por omisión false (conserva 409 machine_stopped para Desk 0.3.5); McpInternal mantiene allow_offline=false."
                   }
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/v1/machines/self/enroll": {
+      "post": {
+        "operationId": "enrollSelfMachine",
+        "summary": "Inscribe la máquina conectada de la persona",
+        "tags": [
+          "machines"
+        ],
+        "description": "Scope machines.connect; cupo por persona; sin Idempotency-Key. La organización y la persona salen de la sesión, nunca del cuerpo. relay@28bc972:src/index.ts:178-197.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnrollSelfMachineRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ya estaba inscrita: credencial rotada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrollSelfMachineResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Inscrita",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrollSelfMachineResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "description": "invalid_request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/machines/self/links": {
+      "post": {
+        "operationId": "linkSelfMachine",
+        "summary": "Liga la máquina personal a la organización de la sesión",
+        "tags": [
+          "machines"
+        ],
+        "description": "Scope machines.connect; sin credencial nueva y sin subir el gen. Idempotente. Errores: 404 machine_not_found, 409 not_a_member o personal_machine_limit. relay@28bc972:src/index.ts:199-216.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkSelfMachineRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Ligada (o ya lo estaba)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LinkSelfMachineResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "not_a_member o personal_machine_limit",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/machines/boot-credential": {
+      "post": {
+        "operationId": "exchangeBootCredential",
+        "summary": "Canjea la credencial de la máquina conectada por un token de arranque",
+        "tags": [
+          "machines"
+        ],
+        "description": "Portador machine (opción B): sin sesión de persona, sin Authorization, cookie, X-Danil-Session ni X-Danil-Workspace (403 carrier_not_allowed); X-Danil-Carrier opcional y solo machine. Cupo por IP en el borde y por máquina en el relay. edge@01908ab:src/carriers.ts:168-190, src/index.ts:79-98; relay@28bc972:src/index.ts:115-135.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BootCredentialRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Token de arranque",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BootCredentialResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request (forma del cuerpo, en el borde)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "invalid_session o credencial rechazada por la central",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "carrier_not_allowed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "method_not_allowed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "request_body_too_large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "invalid_request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "rate_limited",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "service_unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
           }
         }
       }
@@ -649,19 +1240,19 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Operation"
+                  "$ref": "#/components/schemas/OperationEnvelope"
                 }
               }
             }
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -736,14 +1327,14 @@
               }
             }
           },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -770,14 +1361,14 @@
           "204": {
             "description": "Desconectado"
           },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -844,18 +1435,6 @@
               }
             }
           },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          },
           "400": {
             "description": "invalid_recipient",
             "content": {
@@ -866,6 +1445,15 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
           "409": {
             "description": "credential_slot_conflict",
             "content": {
@@ -875,6 +1463,9 @@
                 }
               }
             }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
           }
         },
         "requestBody": {
@@ -1112,6 +1703,21 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "description": "Cuota de 10 conexiones activas alcanzada para el mismo github_user_id (github_token_quota_reached, D4-A)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "default": {
             "$ref": "#/components/responses/Error"
           }
@@ -1132,6 +1738,7 @@
       "get": {
         "operationId": "getCsrf",
         "summary": "CSRF de la sesión web (cookie); se manda como X-CSRF-Token en cada mutación",
+        "description": "Ruta del borde (edge), no de identity: identity no la expone en /v1. Edge lee la cookie de sesión web y la traduce a `POST /internal/csrf` del entrypoint privado `WebSessions` de identity (binding de servicio), con cuerpo `{\"session\":\"<ref>\"}`; identity responde `{\"csrf_token\":\"<token>\"}` y edge lo devuelve tal cual. Un 401 `invalid_session` de identity se reenvía como 401.",
         "tags": [
           "identity"
         ],
@@ -1164,6 +1771,7 @@
       "post": {
         "operationId": "logout",
         "summary": "Cierra la sesión web y borra la cookie",
+        "description": "Ruta del borde (edge), no de identity: identity no la expone en /v1. Edge valida Origin y `X-CSRF-Token`, traduce la llamada a `POST /internal/logout` del entrypoint privado `WebSessions` de identity (binding de servicio) con cuerpo `{\"session\":\"<ref>\",\"carrier\":\"<carrier>\"}` y, con el 204 de identity, borra la cookie. Errores de identity reenviados: 401 `invalid_session`, 403 `csrf_failed`, 503 `workos_revoke_pending`.",
         "tags": [
           "identity"
         ],
@@ -1187,11 +1795,11 @@
           "204": {
             "description": "Sesión cerrada"
           },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -1286,6 +1894,16 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "Invitación creada o la pendiente equivalente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationInvitation"
+                }
+              }
+            }
+          },
           "400": {
             "description": "Petición inválida (idempotency_key_required, invalid_json, invalid_organization_request)",
             "content": {
@@ -1300,6 +1918,12 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "409": {
             "description": "Regla de la organización o de idempotencia",
@@ -1330,22 +1954,6 @@
                 }
               }
             }
-          },
-          "200": {
-            "description": "Invitación creada o la pendiente equivalente",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OrganizationInvitation"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -1383,8 +1991,39 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "Cambio aplicado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberChange"
+                }
+              }
+            }
+          },
           "400": {
             "description": "Petición inválida (idempotency_key_required, invalid_json, invalid_organization_request)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "member_not_found",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1427,37 +2066,6 @@
                 }
               }
             }
-          },
-          "200": {
-            "description": "Cambio aplicado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MemberChange"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "member_not_found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              },
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -1495,6 +2103,16 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "Miembro quitado (state removed, role null)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemberChange"
+                }
+              }
+            }
+          },
           "400": {
             "description": "Petición inválida (idempotency_key_required, invalid_json, invalid_organization_request)",
             "content": {
@@ -1509,6 +2127,12 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "409": {
             "description": "Regla de la organización o de idempotencia",
@@ -1539,22 +2163,6 @@
                 }
               }
             }
-          },
-          "200": {
-            "description": "Miembro quitado (state removed, role null)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MemberChange"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -1592,6 +2200,16 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "Invitación revocada (idempotente)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationRevoked"
+                }
+              }
+            }
+          },
           "400": {
             "description": "Petición inválida (idempotency_key_required, invalid_json, invalid_organization_request)",
             "content": {
@@ -1606,6 +2224,12 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "409": {
             "description": "Regla de la organización o de idempotencia",
@@ -1636,22 +2260,6 @@
                 }
               }
             }
-          },
-          "200": {
-            "description": "Invitación revocada (idempotente)",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/InvitationRevoked"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -1778,9 +2386,6 @@
           }
         ],
         "responses": {
-          "302": {
-            "description": "Web: identity entrega al borde { session, return_to } (identity@0e41244:src/web-session.ts:370) y el borde fija __Host-danil_session y redirige a return_to."
-          },
           "200": {
             "description": "Desk (mode=add o confirmación) o Harness: página HTML de identity con su CSP",
             "content": {
@@ -1790,6 +2395,9 @@
                 }
               }
             }
+          },
+          "302": {
+            "description": "Web: identity entrega al borde { session, return_to } (identity@0e41244:src/web-session.ts:370) y el borde fija __Host-danil_session y redirige a return_to."
           },
           "401": {
             "description": "invalid_login_flow, login_rejected",
@@ -2530,6 +3138,12 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -2562,12 +3176,6 @@
                 }
               }
             }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -2627,6 +3235,12 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -2644,12 +3258,6 @@
                 }
               }
             }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -2709,6 +3317,12 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -2726,12 +3340,6 @@
                 }
               }
             }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -2758,14 +3366,14 @@
               }
             }
           },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
           },
           "403": {
             "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -2813,6 +3421,12 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -2846,12 +3460,6 @@
               }
             }
           },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
           "default": {
             "$ref": "#/components/responses/Error"
           }
@@ -2875,6 +3483,12 @@
           "204": {
             "description": "Hecho"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -2892,12 +3506,6 @@
                 }
               }
             }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -2920,6 +3528,12 @@
           "204": {
             "description": "Hecho"
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
@@ -2937,12 +3551,6 @@
                 }
               }
             }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -3034,8 +3642,8 @@
           }
         },
         "responses": {
-          "201": {
-            "description": "Traslado pendiente",
+          "200": {
+            "description": "Repetición o traslado pendiente equivalente",
             "content": {
               "application/json": {
                 "schema": {
@@ -3044,8 +3652,8 @@
               }
             }
           },
-          "200": {
-            "description": "Repetición o traslado pendiente equivalente",
+          "201": {
+            "description": "Traslado pendiente",
             "content": {
               "application/json": {
                 "schema": {
@@ -3068,6 +3676,12 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "404": {
             "description": "workspace_not_found",
@@ -3113,12 +3727,6 @@
                 }
               }
             }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -3181,6 +3789,12 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
           "404": {
             "description": "transfer_not_found",
             "content": {
@@ -3210,12 +3824,6 @@
                 }
               }
             }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -3256,6 +3864,12 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "422": {
             "description": "invalid_engine_workspace_id",
@@ -3302,12 +3916,6 @@
               }
             }
           },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
           "default": {
             "$ref": "#/components/responses/Error"
           }
@@ -3338,8 +3946,8 @@
           }
         },
         "responses": {
-          "201": {
-            "description": "Adoptado",
+          "200": {
+            "description": "Ya adoptado con la misma llave (o restaurado)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3348,8 +3956,8 @@
               }
             }
           },
-          "200": {
-            "description": "Ya adoptado con la misma llave (o restaurado)",
+          "201": {
+            "description": "Adoptado",
             "content": {
               "application/json": {
                 "schema": {
@@ -3372,6 +3980,12 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "409": {
             "description": "id_taken, adoption_limit (con limit), adoption_requires_personal, idempotency_key_reused",
@@ -3418,12 +4032,6 @@
               }
             }
           },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
           "default": {
             "$ref": "#/components/responses/Error"
           }
@@ -3444,6 +4052,16 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "Estado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FreeRouterState"
+                }
+              }
+            }
+          },
           "400": {
             "description": "invalid_request, idempotency_key_required",
             "content": {
@@ -3458,6 +4076,12 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "409": {
             "description": "revision_conflict, not_offered, engine_workspace_mismatch, engine_workspace_unassigned, assignment_conflict, idempotency_key_reused",
@@ -3503,22 +4127,6 @@
                 }
               }
             }
-          },
-          "200": {
-            "description": "Estado",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FreeRouterState"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -3553,6 +4161,16 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "Oferta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FreeRouterOffer"
+                }
+              }
+            }
+          },
           "400": {
             "description": "invalid_request, idempotency_key_required",
             "content": {
@@ -3567,6 +4185,12 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "409": {
             "description": "revision_conflict, not_offered, engine_workspace_mismatch, engine_workspace_unassigned, assignment_conflict, idempotency_key_reused",
@@ -3612,22 +4236,6 @@
                 }
               }
             }
-          },
-          "200": {
-            "description": "Oferta",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FreeRouterOffer"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -3662,6 +4270,16 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "Consentimiento",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FreeRouterConsent"
+                }
+              }
+            }
+          },
           "400": {
             "description": "invalid_request, idempotency_key_required",
             "content": {
@@ -3676,6 +4294,12 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "409": {
             "description": "revision_conflict, not_offered, engine_workspace_mismatch, engine_workspace_unassigned, assignment_conflict, idempotency_key_reused",
@@ -3721,22 +4345,6 @@
                 }
               }
             }
-          },
-          "200": {
-            "description": "Consentimiento",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FreeRouterConsent"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -3759,6 +4367,16 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "Consentimiento",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FreeRouterConsent"
+                }
+              }
+            }
+          },
           "400": {
             "description": "invalid_request, idempotency_key_required",
             "content": {
@@ -3773,6 +4391,12 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "409": {
             "description": "revision_conflict, not_offered, engine_workspace_mismatch, engine_workspace_unassigned, assignment_conflict, idempotency_key_reused",
@@ -3818,22 +4442,6 @@
                 }
               }
             }
-          },
-          "200": {
-            "description": "Consentimiento",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FreeRouterConsent"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -3868,6 +4476,16 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "Pase",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FreeRouterGrant"
+                }
+              }
+            }
+          },
           "400": {
             "description": "invalid_request, idempotency_key_required",
             "content": {
@@ -3882,6 +4500,12 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "409": {
             "description": "revision_conflict, not_offered, engine_workspace_mismatch, engine_workspace_unassigned, assignment_conflict, idempotency_key_reused",
@@ -3927,22 +4551,6 @@
                 }
               }
             }
-          },
-          "200": {
-            "description": "Pase",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FreeRouterGrant"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -3980,6 +4588,16 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "Reto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Challenge"
+                }
+              }
+            }
+          },
           "400": {
             "description": "invalid_request, idempotency_key_required",
             "content": {
@@ -3994,6 +4612,12 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "409": {
             "description": "revision_conflict, not_offered, engine_workspace_mismatch, engine_workspace_unassigned, assignment_conflict, idempotency_key_reused",
@@ -4039,22 +4663,6 @@
                 }
               }
             }
-          },
-          "200": {
-            "description": "Reto",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Challenge"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -4092,6 +4700,16 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "Vínculo",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FreeRouterBinding"
+                }
+              }
+            }
+          },
           "400": {
             "description": "invalid_request, idempotency_key_required",
             "content": {
@@ -4106,6 +4724,12 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "409": {
             "description": "revision_conflict, not_offered, engine_workspace_mismatch, engine_workspace_unassigned, assignment_conflict, idempotency_key_reused",
@@ -4151,22 +4775,6 @@
                 }
               }
             }
-          },
-          "200": {
-            "description": "Vínculo",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/FreeRouterBinding"
-                }
-              }
-            }
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -4192,6 +4800,9 @@
           }
         ],
         "responses": {
+          "204": {
+            "description": "Hecho"
+          },
           "400": {
             "description": "invalid_request, idempotency_key_required",
             "content": {
@@ -4206,6 +4817,12 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "409": {
             "description": "revision_conflict, not_offered, engine_workspace_mismatch, engine_workspace_unassigned, assignment_conflict, idempotency_key_reused",
@@ -4251,15 +4868,6 @@
                 }
               }
             }
-          },
-          "204": {
-            "description": "Hecho"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -4290,6 +4898,9 @@
           }
         ],
         "responses": {
+          "204": {
+            "description": "Hecho"
+          },
           "400": {
             "description": "invalid_request, idempotency_key_required",
             "content": {
@@ -4304,6 +4915,12 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "409": {
             "description": "revision_conflict, not_offered, engine_workspace_mismatch, engine_workspace_unassigned, assignment_conflict, idempotency_key_reused",
@@ -4349,15 +4966,6 @@
                 }
               }
             }
-          },
-          "204": {
-            "description": "Hecho"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -4401,6 +5009,321 @@
             }
           },
           "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/machines/{id}/schedules": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/MachineId"
+        }
+      ],
+      "get": {
+        "operationId": "listMachineSchedules",
+        "tags": [
+          "machines"
+        ],
+        "summary": "Listar trabajos programados de la máquina",
+        "description": "Scope machines.read. Lista los trabajos programados de la persona en la organización activa para una VM hospedada.",
+        "responses": {
+          "200": {
+            "description": "Lista de trabajos programados",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineScheduleListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createMachineSchedule",
+        "tags": [
+          "machines"
+        ],
+        "summary": "Crear trabajo programado en la máquina",
+        "description": "Scope machines.connect. Crea un trabajo programado por cron o evento en una VM hospedada (máximo 20 por VM, 10 por persona/VM).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMachineScheduleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Trabajo programado creado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineSchedule"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/machines/{id}/schedules/{schedule_id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/MachineId"
+        },
+        {
+          "$ref": "#/components/parameters/ScheduleId"
+        }
+      ],
+      "get": {
+        "operationId": "getMachineSchedule",
+        "tags": [
+          "machines"
+        ],
+        "summary": "Obtener trabajo programado",
+        "description": "Scope machines.read. Devuelve el detalle de un trabajo programado perteneciente a la persona.",
+        "responses": {
+          "200": {
+            "description": "Detalle del trabajo programado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineSchedule"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateMachineSchedule",
+        "tags": [
+          "machines"
+        ],
+        "summary": "Actualizar, pausar o reanudar trabajo programado",
+        "description": "Scope machines.connect. Permite pausar/reanudar (`state`) o modificar horario, comando, plazo y acción al terminar.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMachineScheduleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Trabajo programado actualizado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineSchedule"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteMachineSchedule",
+        "tags": [
+          "machines"
+        ],
+        "summary": "Eliminar trabajo programado",
+        "description": "Scope machines.connect. Elimina un trabajo programado de la persona en la máquina.",
+        "responses": {
+          "204": {
+            "description": "Trabajo programado eliminado"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/machines/{id}/schedules/{schedule_id}/trigger": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/MachineId"
+        },
+        {
+          "$ref": "#/components/parameters/ScheduleId"
+        }
+      ],
+      "post": {
+        "operationId": "triggerMachineSchedule",
+        "tags": [
+          "machines"
+        ],
+        "summary": "Disparar un trabajo programado ahora",
+        "description": "Scope machines.connect. Dispara inmediatamente un trabajo (cron o evento); si ya hay corrida activa, registra skipped por overlap.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TriggerMachineScheduleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Corrida encolada o registrada como skipped",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineScheduleRun"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/machines/{id}/schedules/{schedule_id}/runs": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/MachineId"
+        },
+        {
+          "$ref": "#/components/parameters/ScheduleId"
+        }
+      ],
+      "get": {
+        "operationId": "listMachineScheduleRuns",
+        "tags": [
+          "machines"
+        ],
+        "summary": "Listar auditoría de corridas del trabajo programado",
+        "description": "Scope machines.read. Devuelve las corridas recientes con código de salida, salida acotada, despertar y retorno a reposo.",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lista de corridas auditadas",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MachineScheduleRunListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
             "$ref": "#/components/responses/Error"
           }
         }
@@ -4565,6 +5488,16 @@
           "type": "string",
           "format": "uuid"
         }
+      },
+      "ScheduleId": {
+        "name": "schedule_id",
+        "in": "path",
+        "required": true,
+        "description": "Identificador del trabajo programado (sch_*)",
+        "schema": {
+          "type": "string",
+          "pattern": "^sch_[0-9a-z]{26}$"
+        }
       }
     },
     "responses": {
@@ -4672,6 +5605,57 @@
           },
           "code": {
             "type": "string"
+          },
+          "status_class": {
+            "type": "string",
+            "enum": [
+              "error",
+              "transient",
+              "quota_limit",
+              "info",
+              "action_required"
+            ],
+            "description": "Clase normativa del estado o problema según platform/status-class-v1. Solo 'error' corresponde a una falla real."
+          },
+          "retry_after_s": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Segundos sugeridos antes de reintentar automáticamente."
+          },
+          "retry_at": {
+            "oneOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "integer",
+                "minimum": 0
+              }
+            ],
+            "description": "Instante esperado de reanudación (ISO-8601 o epoch en segundos)."
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "switch_account",
+              "reauth",
+              "top_up",
+              "raise_spend_limit",
+              "manage_plan",
+              "select_org",
+              "select_workspace",
+              "grant_consent",
+              "pick_model",
+              "compact_context",
+              "reclaim_storage",
+              "new_task",
+              "open_desktop",
+              "update_engine",
+              "reload",
+              "retry"
+            ],
+            "description": "Acción opcional sugerida por el productor."
           }
         },
         "additionalProperties": true
@@ -4702,6 +5686,14 @@
               "null"
             ],
             "description": "free, team, enterprise…"
+          },
+          "name_state": {
+            "type": "string",
+            "enum": [
+              "provisional",
+              "set"
+            ],
+            "description": "Estado del nombre de la organización (F7): provisional (reserva D-P15 sin confirmar) o set (confirmado/renombrado o no sujeto a reserva)."
           }
         },
         "required": [
@@ -4728,6 +5720,14 @@
             ],
             "description": "Id del workspace de la sesión (claim `workspace` del acceso), o null si no hay contexto. Es un identificador, no el objeto Workspace (identity: me_profile, migración 025)."
           },
+          "welcome_seen_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Marca ISO-8601 UTC de cuándo la persona vio la guía de bienvenida, o null si aún no la marca (`identity.person_welcome`, por `sub`)."
+          },
           "organizations": {
             "type": "array",
             "items": {
@@ -4739,6 +5739,10 @@
               "string",
               "null"
             ]
+          },
+          "onboarding": {
+            "$ref": "#/components/schemas/OnboardingState",
+            "description": "Estado de onboarding durable en servidor por persona (F7): guía de bienvenida pendiente y organizaciones con nombre provisional que la persona puede nombrar."
           }
         },
         "required": [
@@ -4777,6 +5781,10 @@
               "null"
             ],
             "description": "Cursor opaco de la página siguiente; null si no hay más. Hoy identity devuelve siempre null (lista completa)."
+          },
+          "onboarding": {
+            "$ref": "#/components/schemas/OnboardingState",
+            "description": "Estado de onboarding durable en servidor por persona (F7): guía de bienvenida pendiente y organizaciones con nombre provisional que la persona puede nombrar."
           }
         },
         "additionalProperties": true,
@@ -5077,11 +6085,19 @@
             "enum": [
               "personal",
               "organization"
-            ]
+            ],
+            "description": "personal si la máquina tiene dueño; organization si no (relay@28bc972:src/session.ts:260)."
           },
           "provider": {
             "type": "string",
-            "description": "Abierto; p. ej. danil."
+            "description": "Abierto; danil (VM de la plataforma) o connected (máquina conectada de la persona)."
+          },
+          "organization_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Solo en una máquina personal y solo hacia su dueño: organizaciones con vínculo vivo (v3.1). relay@28bc972:src/session.ts:262."
           }
         },
         "required": [
@@ -5117,20 +6133,42 @@
             "type": "string"
           },
           "id": {
-            "type": "string"
+            "type": "string",
+            "deprecated": true,
+            "description": "El relay no lo emite (relay@28bc972:src/session.ts:556-558); usar operation_id y status."
           },
           "state": {
             "type": "string",
-            "description": "Abierto; el docs no enumeran los estados."
+            "description": "Abierto; el docs no enumeran los estados. El relay no lo emite (relay@28bc972:src/session.ts:556-558); usar operation_id y status.",
+            "deprecated": true
           },
           "generation": {
-            "type": "integer"
+            "type": "integer",
+            "deprecated": true,
+            "description": "El relay no lo emite (relay@28bc972:src/session.ts:556-558); usar operation_id y status."
           },
           "machine_id": {
             "type": "string"
           },
           "error": {
-            "$ref": "#/components/schemas/ErrorBody"
+            "$ref": "#/components/schemas/Problem",
+            "description": "Solo si status=failed: problem+json del relay."
+          },
+          "kind": {
+            "type": "string",
+            "description": "Abierto; machine.start o machine.stop (relay@28bc972:src/session.ts:64)."
+          },
+          "status": {
+            "type": "string",
+            "description": "Abierto; running, succeeded o failed (relay@28bc972:src/session.ts:65)."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "additionalProperties": true
@@ -5154,15 +6192,41 @@
             "type": "string"
           },
           "expires_at": {
-            "description": "Instante de caducidad; formato no verificado.",
-            "type": [
-              "string",
-              "integer"
-            ]
+            "type": "string",
+            "format": "date-time",
+            "description": "Caducidad del ticket (30 s), ISO 8601 (relay@28bc972:src/session.ts:435)."
           },
           "url": {
             "type": "string",
             "description": "URL wss si la devuelve el servidor."
+          },
+          "session_expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Caducidad de la sesión que abre el ticket; antes, renovar con un ticket nuevo."
+          },
+          "protocol": {
+            "type": "string",
+            "description": "Subprotocolo del canal; hoy danil.machine-session.v1 (relay@28bc972:src/core.ts:12)."
+          },
+          "session_mode": {
+            "type": "string",
+            "enum": [
+              "live",
+              "mirror"
+            ],
+            "description": "live cuando el motor está conectado; mirror cuando se admite con allow_offline=true sobre una VM apagada o arrancando."
+          },
+          "machine_state": {
+            "type": "string",
+            "description": "Estado actual reportado de la máquina (p. ej. running, starting, stopped, suspended)."
+          },
+          "operation_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Identificador de la operación machine.start activa cuando se disparó encendido."
           }
         },
         "additionalProperties": true
@@ -5417,6 +6481,28 @@
           }
         }
       },
+      "GithubUserConnections": {
+        "type": "object",
+        "required": [
+          "active",
+          "limit",
+          "warning"
+        ],
+        "additionalProperties": true,
+        "properties": {
+          "active": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "warning": {
+            "type": "boolean"
+          }
+        }
+      },
       "GithubConnection": {
         "type": "object",
         "required": [
@@ -5456,6 +6542,19 @@
               "string",
               "null"
             ]
+          },
+          "organization_id": {
+            "type": "string",
+            "pattern": "^org_[A-Za-z0-9]{1,64}$"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "organization"
+            ]
+          },
+          "github_user_connections": {
+            "$ref": "#/components/schemas/GithubUserConnections"
           }
         }
       },
@@ -6528,6 +7627,777 @@
           "grant"
         ],
         "additionalProperties": true
+      },
+      "OperationEnvelope": {
+        "type": "object",
+        "description": "Respuesta de getOperation (relay@28bc972:src/session.ts:546).",
+        "properties": {
+          "operation": {
+            "$ref": "#/components/schemas/Operation"
+          }
+        },
+        "additionalProperties": true
+      },
+      "MachineOperationAccepted": {
+        "type": "object",
+        "description": "Respuesta 202 de start y stop (relay@28bc972:src/session.ts:549-553).",
+        "properties": {
+          "operation": {
+            "$ref": "#/components/schemas/Operation"
+          },
+          "machine": {
+            "$ref": "#/components/schemas/Machine"
+          }
+        },
+        "additionalProperties": true
+      },
+      "UpdateMachineRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Nombre visible; el relay lo sanea y rechaza uno vacío con 422."
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": true
+      },
+      "EnrollSelfMachineRequest": {
+        "type": "object",
+        "properties": {
+          "install_id": {
+            "type": "string"
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "link_mode": {
+            "type": "string",
+            "enum": [
+              "machine"
+            ],
+            "description": "Opcional (v3.1): una máquina por (persona, install_id), ligada a la organización de la sesión. Otro valor: 422."
+          }
+        },
+        "required": [
+          "install_id",
+          "hostname",
+          "platform"
+        ],
+        "additionalProperties": true
+      },
+      "EnrollSelfMachineResponse": {
+        "type": "object",
+        "properties": {
+          "machine_id": {
+            "type": "string"
+          },
+          "machine_credential": {
+            "type": "string",
+            "description": "Secreto de la máquina; solo la central guarda su hash."
+          },
+          "name": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "organization_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Solo con link_mode=machine."
+          }
+        },
+        "additionalProperties": true
+      },
+      "LinkSelfMachineRequest": {
+        "type": "object",
+        "properties": {
+          "machine_id": {
+            "type": "string"
+          },
+          "install_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "machine_id",
+          "install_id"
+        ],
+        "additionalProperties": true
+      },
+      "LinkSelfMachineResponse": {
+        "type": "object",
+        "properties": {
+          "machine_id": {
+            "type": "string"
+          },
+          "organization_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": true
+      },
+      "BootCredentialRequest": {
+        "type": "object",
+        "properties": {
+          "machine_id": {
+            "type": "string",
+            "pattern": "^mch_[0-9a-z]{26}$"
+          },
+          "machine_credential": {
+            "type": "string",
+            "pattern": "^mcr_[A-Za-z0-9_-]{16,128}$"
+          }
+        },
+        "required": [
+          "machine_id",
+          "machine_credential"
+        ],
+        "additionalProperties": false,
+        "description": "Exacto: el borde rechaza con 400 un campo de más o un cuerpo de más de 1024 bytes (edge@01908ab:src/carriers.ts:25-27,185-190)."
+      },
+      "BootCredentialResponse": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "Token de arranque para wss://connect.danil.ai/v1/connect."
+          },
+          "expires_at": {
+            "type": "integer",
+            "description": "Epoch en segundos."
+          }
+        },
+        "additionalProperties": true
+      },
+      "WelcomeSeenResponse": {
+        "type": "object",
+        "properties": {
+          "welcome_seen_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "welcome_seen_at"
+        ],
+        "additionalProperties": false
+      },
+      "RenameOrganizationRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F<>]*$",
+            "description": "Nombre de la organización (texto plano, sin controles Unicode Cc ni < >; NFC + trim, 1..80 puntos de código Unicode)."
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "RenameOrganizationResponse": {
+        "type": "object",
+        "properties": {
+          "organization": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^org_[A-Za-z0-9]+$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "organization"
+        ],
+        "additionalProperties": false
+      },
+      "OnboardingState": {
+        "type": "object",
+        "properties": {
+          "welcome_pending": {
+            "type": "boolean",
+            "description": "True si la persona aún no ha marcado la bienvenida como vista (identity.person_welcome.seen_at IS NULL)."
+          },
+          "name_pending_organization_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "IDs de organizaciones con name_state='provisional' que la persona puede renombrar (role owner o admin)."
+          }
+        },
+        "required": [
+          "welcome_pending",
+          "name_pending_organization_ids"
+        ],
+        "additionalProperties": true
+      },
+      "MachineSchedule": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schedule_id",
+          "machine_id",
+          "organization_id",
+          "person_id",
+          "name",
+          "state",
+          "trigger_type",
+          "timezone",
+          "action_kind",
+          "timeout_s",
+          "on_complete",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "schedule_id": {
+            "type": "string",
+            "pattern": "^sch_[0-9a-z]{26}$"
+          },
+          "machine_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "organization_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "person_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "active",
+              "paused"
+            ]
+          },
+          "trigger_type": {
+            "type": "string",
+            "enum": [
+              "cron",
+              "event"
+            ]
+          },
+          "cron_expr": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 128
+          },
+          "timezone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "event_type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[a-z0-9][a-z0-9._:-]{1,63}$"
+          },
+          "action_kind": {
+            "type": "string",
+            "enum": [
+              "command",
+              "task"
+            ]
+          },
+          "command": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 4096
+          },
+          "task_prompt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 8192
+          },
+          "cwd": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 256
+          },
+          "timeout_s": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 900
+          },
+          "on_complete": {
+            "type": "string",
+            "enum": [
+              "sleep",
+              "freeze",
+              "keep_running"
+            ]
+          },
+          "next_run_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "last_run_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "last_run_status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "queued",
+              "waking",
+              "running",
+              "succeeded",
+              "failed",
+              "timed_out",
+              "skipped",
+              "cancelled",
+              "error",
+              null
+            ]
+          },
+          "last_exit_code": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "MachineScheduleListResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MachineSchedule"
+            }
+          }
+        }
+      },
+      "CreateMachineScheduleRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "trigger_type",
+          "action_kind"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "trigger_type": {
+            "type": "string",
+            "enum": [
+              "cron",
+              "event"
+            ]
+          },
+          "cron_expr": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 9,
+            "maxLength": 128
+          },
+          "timezone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "default": "UTC"
+          },
+          "event_type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[a-z0-9][a-z0-9._:-]{1,63}$"
+          },
+          "action_kind": {
+            "type": "string",
+            "enum": [
+              "command",
+              "task"
+            ]
+          },
+          "command": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "task_prompt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 8192
+          },
+          "cwd": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 256
+          },
+          "timeout_s": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 900,
+            "default": 120
+          },
+          "on_complete": {
+            "type": "string",
+            "enum": [
+              "sleep",
+              "freeze",
+              "keep_running"
+            ],
+            "default": "sleep"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "active",
+              "paused"
+            ],
+            "default": "active"
+          }
+        }
+      },
+      "UpdateMachineScheduleRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "active",
+              "paused"
+            ]
+          },
+          "cron_expr": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 9,
+            "maxLength": 128
+          },
+          "timezone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "event_type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[a-z0-9][a-z0-9._:-]{1,63}$"
+          },
+          "command": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "task_prompt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 8192
+          },
+          "cwd": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 256
+          },
+          "timeout_s": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 900
+          },
+          "on_complete": {
+            "type": "string",
+            "enum": [
+              "sleep",
+              "freeze",
+              "keep_running"
+            ]
+          }
+        }
+      },
+      "TriggerMachineScheduleRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "event_payload": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true
+          }
+        }
+      },
+      "MachineScheduleRun": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "run_id",
+          "schedule_id",
+          "machine_id",
+          "organization_id",
+          "person_id",
+          "trigger_source",
+          "status",
+          "woke_vm",
+          "post_action",
+          "output_truncated",
+          "scheduled_for"
+        ],
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "pattern": "^run_[0-9a-z]{26}$"
+          },
+          "schedule_id": {
+            "type": "string",
+            "pattern": "^sch_[0-9a-z]{26}$"
+          },
+          "machine_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "organization_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "person_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "trigger_source": {
+            "type": "string",
+            "enum": [
+              "cron",
+              "event",
+              "manual"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "waking",
+              "running",
+              "succeeded",
+              "failed",
+              "timed_out",
+              "skipped",
+              "cancelled",
+              "error"
+            ]
+          },
+          "skip_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "overlap",
+              "paused",
+              "machine_unavailable",
+              "person_revoked",
+              "host_capacity",
+              null
+            ]
+          },
+          "woke_vm": {
+            "type": "boolean"
+          },
+          "prev_machine_state": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "running",
+              "frozen",
+              "stopped",
+              null
+            ]
+          },
+          "post_action": {
+            "type": "string",
+            "enum": [
+              "slept",
+              "frozen",
+              "kept_running",
+              "kept_client_active",
+              "none"
+            ]
+          },
+          "exit_code": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "stdout_tail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 16384
+          },
+          "stderr_tail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 16384
+          },
+          "output_truncated": {
+            "type": "boolean"
+          },
+          "error_code": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 64
+          },
+          "scheduled_for": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "started_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "duration_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "wake_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          }
+        }
+      },
+      "MachineScheduleRunListResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MachineScheduleRun"
+            }
+          }
+        }
       }
     }
   }

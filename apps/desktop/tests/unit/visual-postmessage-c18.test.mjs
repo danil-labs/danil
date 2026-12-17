@@ -454,6 +454,62 @@ export function mountPlugin(root: HTMLElement, url: string) {
     } finally {
       disposeOpaque();
     }
+
+    // Non-messaging origin must receive proxyHttp:false, 403 proxy_origin_forbidden, no microphone allow, and ignored messaging events.
+    root.replaceChildren();
+    const disposeExternal = mod.mountPlugin(root, "https://external-plugin.example/app");
+    try {
+      const frame = root.querySelector("iframe");
+      assert.ok(frame);
+      assert.equal(frame.getAttribute("allow"), "clipboard-write");
+      const posted = [];
+      const frameWin = frame.contentWindow;
+      frameWin.postMessage = (data, targetOrigin) => {
+        posted.push({ data, targetOrigin });
+      };
+      let agentsChanged = 0;
+      let channelsChanged = 0;
+      const onAgents = () => { agentsChanged += 1; };
+      const onChannels = () => { channelsChanged += 1; };
+      win.addEventListener("danil:inbox-agents-changed", onAgents);
+      win.addEventListener("danil:channels-changed", onChannels);
+      try {
+        win.dispatchEvent(new win.MessageEvent("message", {
+          origin: "https://external-plugin.example",
+          source: frameWin,
+          data: { jsonrpc: "2.0", id: 11, method: "ui/initialize" },
+        }));
+        const extInit = posted.find((p) => p.data?.id === 11);
+        assert.equal(extInit?.data?.result?.hostCapabilities?.proxyHttp, false);
+
+        win.dispatchEvent(new win.MessageEvent("message", {
+          origin: "https://external-plugin.example",
+          source: frameWin,
+          data: { jsonrpc: "2.0", id: 12, method: "danil/http", params: { method: "GET", path: "/v1/extensions" } },
+        }));
+        win.dispatchEvent(new win.MessageEvent("message", {
+          origin: "https://external-plugin.example",
+          source: frameWin,
+          data: { type: "danil:agents-changed" },
+        }));
+        win.dispatchEvent(new win.MessageEvent("message", {
+          origin: "https://external-plugin.example",
+          source: frameWin,
+          data: { type: "danil:channel-connected" },
+        }));
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        const denied = posted.find((p) => p.data?.id === 12);
+        assert.equal(denied?.data?.result?.status, 403);
+        assert.equal(denied?.data?.result?.body?.code, "proxy_origin_forbidden");
+        assert.equal(agentsChanged, 0);
+        assert.equal(channelsChanged, 0);
+      } finally {
+        win.removeEventListener("danil:inbox-agents-changed", onAgents);
+        win.removeEventListener("danil:channels-changed", onChannels);
+      }
+    } finally {
+      disposeExternal();
+    }
   } finally {
     for (const [key, desc] of saved) {
       if (desc) Object.defineProperty(globalThis, key, desc);

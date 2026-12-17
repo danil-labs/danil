@@ -1,12 +1,18 @@
 import { confirm } from "@tauri-apps/plugin-dialog";
 import type { GithubInstallation, GithubInstallations, GithubStatus } from "../../../../platform-client/src/github.ts";
-import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
+import { createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { githubAccountAuthorize, githubAccountDisconnect, githubAccountInstallations, githubAccountStatus, githubAuthorizeOf, githubInstallationsOf, githubStatusOf } from "../queries/engine-github";
 import { openExternal } from "../queries/engine-open";
 import { type Failure } from "../../../../ui/src/Failure";
 import { githubAccountCode, githubAccountFailureOf, notHere, silent } from "../../../../ui/src/lib/github-account-failures.ts";
-import { deleteGithubAccountCache, readGithubAccountCache, writeGithubAccountCache } from "../model/github-account-cache.ts";
+import {
+  deleteGithubAccountCache,
+  type GithubAccountCacheScope,
+  githubAccountCacheKey,
+  readGithubAccountCache,
+  writeGithubAccountCache,
+} from "../model/github-account-cache.ts";
 import { type GithubAccountMode, POLL_FOR_MS, POLL_MS } from "./GithubAccountTypes";
 import type GithubAccount from "./GithubAccountView";
 
@@ -20,8 +26,18 @@ const MISSING_SESSION_CODES = new Set([
   "session_not_in_set",
 ]);
 
+function resolveScope(
+  personId: string | null | undefined,
+  organizationId: string | null | undefined,
+): GithubAccountCacheScope | null {
+  const p = personId?.trim();
+  const o = organizationId?.trim();
+  return p && o ? { personId: p, organizationId: o } : null;
+}
+
 export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0]) {
-  const cached = readGithubAccountCache(props.scope);
+  const initialScope = resolveScope(props.personId, props.organizationId);
+  const cached = readGithubAccountCache(initialScope);
   const [status, setStatus] = createSignal<GithubStatus | null>(cached?.status ?? null);
   /** `false` mientras se pregunta por primera vez (sin caché); `true` en cuanto responde. */
   const [ready, setReady] = createSignal<boolean>(cached !== null);
@@ -45,6 +61,11 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
   let refreshSeq = 0;
   let refreshing = false;
 
+  const organizationId = () => props.organizationId?.trim() || status()?.organization_id?.trim() || null;
+  const organizationName = () => props.organizationName?.trim() || null;
+  const cacheScope = (statusOverride?: GithubStatus | null): GithubAccountCacheScope | null =>
+    resolveScope(props.personId, props.organizationId?.trim() || (statusOverride ?? status())?.organization_id);
+
   /** La cuenta conectada (forma plana de `GET /v1/credentials/github`); `null` sin conexión. */
   const account = () => {
     const s = status();
@@ -54,6 +75,15 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
   const disconnected = () => status()?.connected === false;
   const reauthorize = () => account()?.status === "reauthorize" || (connected() && code() === "github_reauthorize");
   const license = () => code() === "license_required";
+  const quotaReached = () => code() === "github_token_quota_reached";
+  const quotaWarning = () => {
+    const q = status()?.github_user_connections;
+    return q?.warning ? q : null;
+  };
+  const sharedAccountConnections = () => {
+    const q = status()?.github_user_connections;
+    return connected() && q && q.active >= 2 ? q : null;
+  };
   const unavailable = () => code() === "github_unavailable" || statusUnavailable();
   const mode = (): GithubAccountMode => (ready() ? "account" : "unknown");
   createEffect(() =>
@@ -67,11 +97,61 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
       waiting: !!waiting(),
     }),
   );
+
+  // Si cambia `(personId, organizationId)` sin desmontar, hidrata solo la caché de la nueva org y recarga.
+  let activeScopeKey = githubAccountCacheKey(initialScope);
+  const scopeStale = (startKey: string | null) => disposed || activeScopeKey !== startKey;
+  createEffect(
+    on(
+      () => [props.personId?.trim() ?? null, props.organizationId?.trim() ?? null] as const,
+      ([personId, orgId]) => {
+        const nextScope = resolveScope(personId, orgId);
+        const nextKey = githubAccountCacheKey(nextScope);
+        if (nextKey === activeScopeKey) return;
+        const hadScope = activeScopeKey !== null;
+        activeScopeKey = nextKey;
+        const hit = readGithubAccountCache(nextScope);
+        if (!hadScope) {
+          if (hit && !ready()) {
+            setStatus(hit.status);
+            setInstalls(hit.installs);
+            setInstallUrl(hit.installs?.install_url ?? hit.status.install_url ?? null);
+            setSession(true);
+            setReady(true);
+          }
+          if (refreshing) void refresh();
+          return;
+        }
+        ++refreshSeq;
+        refreshing = false;
+        stopPolling();
+        setBusy(null);
+        setWaiting(null);
+        clearFailure();
+        setAdoptNotice(null);
+        setStatus(hit?.status ?? null);
+        setInstalls(hit?.installs ?? null);
+        setInstallUrl(hit?.installs?.install_url ?? hit?.status.install_url ?? null);
+        setSession(hit ? true : null);
+        setReady(hit !== null);
+        void refresh();
+      },
+      { defer: true },
+    ),
+  );
+
   const fail = (e: unknown, what?: unknown) => {
     const c = githubAccountCode(e);
     setCode(c);
-    // Estos tres se dicen en la fila de la cuenta, con su acción.
-    setFailure(c === "github_unavailable" || c === "github_reauthorize" || c === "license_required" ? null : (githubAccountFailureOf(e, what) as Failure));
+    // Estos cuatro se dicen en su propio aviso con su acción.
+    setFailure(
+      c === "github_unavailable" ||
+        c === "github_reauthorize" ||
+        c === "license_required" ||
+        c === "github_token_quota_reached"
+        ? null
+        : (githubAccountFailureOf(e, what) as Failure),
+    );
   };
   const clearFailure = () => {
     setFailure(null);
@@ -101,23 +181,25 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
     }
   }
 
-  async function read(seq?: number): Promise<GithubStatus | null> {
+  async function read(seq?: number, startKey = activeScopeKey): Promise<GithubStatus | null> {
+    const expectedOrg = props.organizationId?.trim() || null;
     try {
       const raw = await githubAccountStatus<unknown>({ scope: props.scope });
-      if (disposed || (seq !== undefined && seq !== refreshSeq)) return null;
+      if (scopeStale(startKey) || (seq !== undefined && seq !== refreshSeq)) return null;
+      const next = githubStatusOf(raw);
+      if (expectedOrg && next.organization_id && next.organization_id !== expectedOrg) return null;
       const notice = (raw as { adopt_notice?: { login?: unknown; account_login?: unknown } } | null)?.adopt_notice;
       if (notice && typeof notice.login === "string" && typeof notice.account_login === "string") {
         setAdoptNotice({ login: notice.login, account_login: notice.account_login });
       }
-      const next = githubStatusOf(raw);
       setSession(true);
       applyStatus(next);
       return next;
     } catch (e) {
-      if (disposed || (seq !== undefined && seq !== refreshSeq)) return null;
+      if (scopeStale(startKey) || (seq !== undefined && seq !== refreshSeq)) return null;
       const c = githubAccountCode(e);
       if (c && MISSING_SESSION_CODES.has(c)) {
-        deleteGithubAccountCache(props.scope);
+        deleteGithubAccountCache(cacheScope());
         clearFailure();
         setSession(false);
         setStatus(null);
@@ -125,10 +207,10 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
         setReady(true);
         return null;
       }
-      if (notHere(e)) deleteGithubAccountCache(props.scope);
+      if (notHere(e)) deleteGithubAccountCache(cacheScope());
       setSession(true);
       setReady(true);
-      if (c === "license_required" || (c === "github_reauthorize" && connected())) {
+      if (c === "license_required" || c === "github_token_quota_reached" || (c === "github_reauthorize" && connected())) {
         setStatusUnavailable(false);
         setUnavailableDesc(null);
         fail(e, t("providers.github.account.error.status"));
@@ -147,9 +229,9 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
     }
   }
 
-  async function readInstallations(seq?: number): Promise<GithubInstallations | null> {
+  async function readInstallations(seq?: number, startKey = activeScopeKey): Promise<GithubInstallations | null> {
     const result = await fetchInstallations();
-    if (disposed || (seq !== undefined && seq !== refreshSeq)) return null;
+    if (scopeStale(startKey) || (seq !== undefined && seq !== refreshSeq)) return null;
     if (result.ok) {
       applyInstallations(result.value);
       return result.value;
@@ -160,35 +242,38 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
 
   async function refresh() {
     const seq = ++refreshSeq;
+    const startKey = activeScopeKey;
     refreshing = true;
     setFailure(null);
     try {
       if (status()?.connected) {
-        const [next, installsResult] = await Promise.all([read(seq), fetchInstallations()]);
-        if (disposed || seq !== refreshSeq || !next) return;
+        const [next, installsResult] = await Promise.all([read(seq, startKey), fetchInstallations()]);
+        if (scopeStale(startKey) || seq !== refreshSeq || !next) return;
+        const scopeForWrite = cacheScope(next);
         if (next.connected) {
           if (installsResult.ok) {
             applyInstallations(installsResult.value);
-            writeGithubAccountCache(props.scope, { status: next, installs: installsResult.value });
+            writeGithubAccountCache(scopeForWrite, { status: next, installs: installsResult.value });
           } else {
             fail(installsResult.error, t("providers.github.account.error.installations"));
-            writeGithubAccountCache(props.scope, { status: next, installs: installs() });
+            writeGithubAccountCache(scopeForWrite, { status: next, installs: installs() });
           }
         } else {
           setInstalls(null);
-          writeGithubAccountCache(props.scope, { status: next, installs: null });
+          writeGithubAccountCache(scopeForWrite, { status: next, installs: null });
         }
         return;
       }
-      const next = await read(seq);
-      if (disposed || seq !== refreshSeq || !next) return;
+      const next = await read(seq, startKey);
+      if (scopeStale(startKey) || seq !== refreshSeq || !next) return;
+      const scopeForWrite = cacheScope(next);
       if (next.connected) {
-        const listed = await readInstallations(seq);
-        if (disposed || seq !== refreshSeq) return;
-        writeGithubAccountCache(props.scope, { status: next, installs: listed ?? installs() });
+        const listed = await readInstallations(seq, startKey);
+        if (scopeStale(startKey) || seq !== refreshSeq) return;
+        writeGithubAccountCache(scopeForWrite, { status: next, installs: listed ?? installs() });
       } else {
         setInstalls(null);
-        writeGithubAccountCache(props.scope, { status: next, installs: null });
+        writeGithubAccountCache(scopeForWrite, { status: next, installs: null });
       }
     } finally {
       if (seq === refreshSeq) refreshing = false;
@@ -215,11 +300,12 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
   }
 
   async function connect() {
+    const startKey = activeScopeKey;
     setBusy("authorize");
     clearFailure();
     try {
       const { url, opened } = githubAuthorizeOf(await githubAccountAuthorize({ scope: props.scope }));
-      if (disposed) return;
+      if (scopeStale(startKey)) return;
       setWaiting(url);
       // Si el motor no la abrió (la web, un motor sin pantalla), se abre aquí; si algo la bloquea, queda el enlace.
       if (!opened) void openUrl(url);
@@ -227,21 +313,24 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
       const reauthorizing = account()?.status === "reauthorize";
       stopPolling();
       poll = setInterval(async () => {
+        if (scopeStale(startKey)) return stopPolling();
         if (Date.now() > until) return finishWaiting();
-        const next = await read();
+        const next = await read(undefined, startKey);
+        if (scopeStale(startKey)) return stopPolling();
         if (next?.connected && !(reauthorizing && next.status === "reauthorize")) {
           finishWaiting();
-          const listed = await readInstallations();
-          if (!disposed) writeGithubAccountCache(props.scope, { status: next, installs: listed ?? installs() });
+          const listed = await readInstallations(undefined, startKey);
+          if (scopeStale(startKey)) return;
+          writeGithubAccountCache(cacheScope(next), { status: next, installs: listed ?? installs() });
           // Sin ninguna instalación no hay nada que ver: se abre la página de instalar, una vez.
           const install = listed?.install_url ?? installUrl();
           if (listed && listed.installations.length === 0 && install) void openUrl(install);
         }
       }, POLL_MS);
     } catch (e) {
-      fail(e);
+      if (!scopeStale(startKey)) fail(e);
     } finally {
-      setBusy(null);
+      if (!scopeStale(startKey)) setBusy(null);
     }
   }
 
@@ -251,21 +340,38 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
   }
 
   async function disconnect() {
-    if (!(await confirm(t("providers.github.account.disconnect_confirm"), { kind: "warning" }))) return;
+    const startKey = activeScopeKey;
+    const orgLabel = organizationName();
+    const confirmText = orgLabel
+      ? t("providers.github.account.disconnect_org_confirm", { org: orgLabel })
+      : t("providers.github.account.disconnect_confirm");
+    if (!(await confirm(confirmText, { kind: "warning" }))) return;
+    if (scopeStale(startKey)) return;
     ++refreshSeq;
     refreshing = false;
     setBusy("disconnect");
     clearFailure();
     try {
       await githubAccountDisconnect({ scope: props.scope });
-      if (disposed) return;
-      deleteGithubAccountCache(props.scope);
+      if (scopeStale(startKey)) return;
+      deleteGithubAccountCache(cacheScope());
       setInstalls(null);
-      applyStatus({ connected: false, status: null, login: null, avatar: null, avatar_data: null, version: null, install_url: installUrl() });
+      const currentOrg = organizationId();
+      applyStatus({
+        connected: false,
+        status: null,
+        login: null,
+        avatar: null,
+        avatar_data: null,
+        version: null,
+        install_url: installUrl(),
+        ...(currentOrg ? { organization_id: currentOrg } : {}),
+        scope: "organization",
+      });
     } catch (e) {
-      fail(e);
+      if (!scopeStale(startKey)) fail(e);
     } finally {
-      setBusy(null);
+      if (!scopeStale(startKey)) setBusy(null);
     }
   }
 
@@ -283,7 +389,8 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
     i.repository_selection === "all" ? t("providers.github.account.scope_all") : t("providers.github.account.scope_some");
   const changeUrl = (i: GithubInstallation) => i.html_url ?? installUrl();
   return {
-    reauthorize, license, unavailable, unavailableDesc, session, busy, check, disconnect, connect, openUrl,
+    reauthorize, license, quotaReached, quotaWarning, sharedAccountConnections, organizationId, organizationName,
+    unavailable, unavailableDesc, session, busy, check, disconnect, connect, openUrl,
     mode, waiting, finishWaiting, connected, disconnected, account, adoptNotice, installs, scopeOf,
     changeUrl, installUrl, failure,
   };

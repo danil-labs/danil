@@ -207,43 +207,6 @@ export function SessionLoading(props: { onSignOut?: () => void; minimal?: boolea
                   <span class="truncate">{t("shell.sidebar.new_task")}</span>
                 </div>
               </div>
-              <div class="shrink-0 px-2">
-                <div class="grid h-9 min-h-9 grid-cols-[16px_minmax(0,1fr)] items-center gap-2.5 rounded-md border border-transparent px-2.5 text-sm font-medium text-neutral-700">
-                  <StaticIcon
-                    size={16}
-                    polylines={["22 12 16 12 14 15 10 15 8 12 2 12"]}
-                    d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"
-                  />
-                  <span class="truncate">{t("shell.sidebar.inbox")}</span>
-                </div>
-              </div>
-              <div class="shrink-0 px-2">
-                <div class="grid h-9 min-h-9 grid-cols-[16px_minmax(0,1fr)] items-center gap-2.5 rounded-md border border-transparent px-2.5 text-sm font-medium text-neutral-700">
-                  <StaticIcon
-                    size={16}
-                    d={[
-                      "M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z",
-                      "M12 22V12",
-                      "m7.5 4.27 9 5.15",
-                    ]}
-                    polylines={["3.29 7 12 12 20.71 7"]}
-                  />
-                  <span class="truncate">{t("shell.sidebar.inventory")}</span>
-                </div>
-              </div>
-              <div class="shrink-0 px-2">
-                <div class="grid h-9 min-h-9 grid-cols-[16px_minmax(0,1fr)] items-center gap-2.5 rounded-md border border-transparent px-2.5 text-sm font-medium text-neutral-700">
-                  <StaticIcon
-                    size={16}
-                    d={[
-                      "M11 6a13 13 0 0 0 8.4-2.8A1 1 0 0 1 21 4v12a1 1 0 0 1-1.6.8A13 13 0 0 0 11 14H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z",
-                      "M6 14a12 12 0 0 0 2.4 7.2 2 2 0 0 0 3.2-2.4A8 8 0 0 1 10 14",
-                      "M8 6v8",
-                    ]}
-                  />
-                  <span class="truncate">{t("shell.sidebar.campaigns")}</span>
-                </div>
-              </div>
 
               <div class="mt-0.5 flex shrink-0 flex-col">
                 <div class="flex h-8 items-center justify-between pl-3.5 pr-3 text-ui font-medium text-neutral-500">
