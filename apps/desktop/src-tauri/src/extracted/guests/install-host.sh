@@ -7,9 +7,9 @@
 #   curl -fsSL <base>/install.sh | sh -s -- --name "VPS Hetzner"
 #
 # Opciones: --name <nombre>  --no-connect  --no-service  --home <carpeta>
-# Entorno: SELDON_HOST_BASE_URL (de dónde bajar el paquete), SELDON_HOME,
+# Entorno: DANIL_HOST_BASE_URL (de dónde bajar el paquete), DANIL_HOME,
 # DANIL_COMPUTERS_URL (plano de control; staging o pruebas).
-# Deja `danil` y `dn` en ~/.local/bin y el perfil `host` en ~/.config/terminus/engine.json.
+# Deja `danil` y `dn` en ~/.local/bin y el perfil `host` en ~/.config/danil/engine.json.
 # Volver a correrlo actualiza el motor y reutiliza la misma computadora.
 set -eu
 
@@ -20,8 +20,10 @@ SHA_x86_64_unknown_linux_gnu='@SHA_x86_64_unknown_linux_gnu@'
 SHA_aarch64_unknown_linux_gnu='@SHA_aarch64_unknown_linux_gnu@'
 SHA_aarch64_apple_darwin='@SHA_aarch64_apple_darwin@'
 
-LABEL=ai.danil.seldon.host
-UNIT=seldon-host
+LABEL=ai.danil.host
+LEGACY_LABEL=ai.danil.seldon.host
+UNIT=danil-host
+LEGACY_UNIT=seldon-host
 # Como environment/disk_space.rs: holgura de 1 GiB más tres veces lo que se baja.
 SLACK_KB=1048576
 
@@ -32,7 +34,7 @@ fail() {
   exit 1
 }
 
-name='' connect=yes service=yes home=${SELDON_HOME:-}
+name='' connect=yes service=yes home=${DANIL_HOME:-${SELDON_HOME:-}}
 while [ $# -gt 0 ]; do
   case "$1" in
     --name) [ $# -ge 2 ] || fail instalador "Falta el valor de --name." 'usa --name "Mi VPS".'; name=$2; shift 2;;
@@ -65,17 +67,29 @@ for tool in curl tar cmp; do
 done
 
 if [ -z "$home" ]; then
-  if [ "$os" = Darwin ]; then home="$HOME/Library/Application Support/$LABEL"
-  else home="${XDG_DATA_HOME:-$HOME/.local/share}/seldon-host"; fi
+  if [ "$os" = Darwin ]; then
+    canonical_home="$HOME/Library/Application Support/$LABEL"
+    legacy_home="$HOME/Library/Application Support/$LEGACY_LABEL"
+  else
+    canonical_home="${XDG_DATA_HOME:-$HOME/.local/share}/danil-host"
+    legacy_home="${XDG_DATA_HOME:-$HOME/.local/share}/$LEGACY_UNIT"
+  fi
+  # Instalaciones previas conservan su carpeta de datos en sitio para no mover
+  # workspaces ni la bóveda en caliente; toda instalación nueva usa `danil-host`.
+  if [ ! -e "$canonical_home" ] && [ ! -L "$legacy_home" ] && [ -d "$legacy_home/data" ]; then
+    home="$legacy_home"
+  else
+    home="$canonical_home"
+  fi
 fi
 case "$home" in /*) ;; *) fail instalador "La carpeta debe ser absoluta: $home" "usa --home /ruta/absoluta.";; esac
 
 # --- paquete
-base=${SELDON_HOST_BASE_URL:-$BASE_URL}
+base=${DANIL_HOST_BASE_URL:-${SELDON_HOST_BASE_URL:-$BASE_URL}}
 case "$base" in @*|'') fail descarga "Este instalador no trae de dónde bajar el motor." \
-  "usa el que publica Danil (app.danil.ai/install.sh) o pon SELDON_HOST_BASE_URL.";; esac
+  "usa el que publica Danil (app.danil.ai/install.sh) o pon DANIL_HOST_BASE_URL.";; esac
 base=${base%/}
-asset="seldon-host-$target.tar.gz"
+asset="danil-host-$target.tar.gz"
 case "$target" in
   x86_64-unknown-linux-gnu) sha=$SHA_x86_64_unknown_linux_gnu;;
   aarch64-unknown-linux-gnu) sha=$SHA_aarch64_unknown_linux_gnu;;
@@ -108,14 +122,18 @@ else got=$(shasum -a 256 "$tmp/$asset" | awk '{print $1}'); fi
 [ "$got" = "$sha" ] || fail descarga "El paquete bajado no coincide con su huella (SHA-256)." \
   "vuelve a correr esto; si se repite, avísale a Danil: alguien pudo cambiar el archivo en el camino."
 tar -xzf "$tmp/$asset" -C "$tmp"
-pkg="$tmp/seldon-host-$target"
-[ -x "$pkg/seldon-runtime" ] || fail descarga "El paquete no trae el motor." "avísale a Danil; el paquete $asset está mal armado."
+pkg="$tmp/danil-host-$target"
+pkg_bin="$pkg/danil-engine"
+if [ ! -x "$pkg_bin" ] && [ -x "$pkg/seldon-runtime" ]; then
+  pkg_bin="$pkg/seldon-runtime"
+fi
+[ -x "$pkg_bin" ] || fail descarga "El paquete no trae el motor." "avísale a Danil; el paquete $asset está mal armado."
 if [ ! -f "$pkg/resources/work-tools/$target/manifest.json" ]; then
   command -v git >/dev/null || say "Aviso: no hay git; los agentes lo necesitan para trabajar en repositorios."
 fi
 # El motor enlaza libdbus (llavero de Secret Service); una imagen mínima no la trae.
 if [ "$os" = Linux ] && command -v ldd >/dev/null; then
-  missing=$(ldd "$pkg/seldon-runtime" 2>/dev/null | awk '/not found/{print $1}' | tr '\n' ' ')
+  missing=$(ldd "$pkg_bin" 2>/dev/null | awk '/not found/{print $1}' | tr '\n' ' ')
   if [ -n "$missing" ]; then
     case "$missing" in
       *libdbus*)
@@ -135,28 +153,29 @@ case "$release" in *[!A-Za-z0-9._-]*|'') fail descarga "El paquete trae una vers
 for command_name in danil dn; do
   launcher="$HOME/.local/bin/$command_name"
   if [ -e "$launcher" ] || [ -L "$launcher" ]; then
-    if [ ! -L "$launcher" ] || [ ! -e "$launcher" ] || [ "$(readlink "$launcher")" != "$home/current/seldon-runtime" ]; then
+    target_link=$(readlink "$launcher" 2>/dev/null || true)
+    if [ ! -L "$launcher" ] || [ ! -e "$launcher" ] || {
+      [ "$target_link" != "$home/current/danil-engine" ] && [ "$target_link" != "$home/current/seldon-runtime" ]
+    }; then
       fail instalador "Colisión en $launcher; no pertenece a esta instalación." "elige otra ruta o retira ese archivo por tu cuenta."
     fi
   fi
 done
 
-# --- instalación (la versión activa y la anterior; las demás se borran)
-dest="$home/releases/$release"
 # --- instalación inmutable: motor y recursos del mismo paquete.
 # Conservamos releases: un motor o una herramienta anterior aún puede usarlas.
 release_key="$release-$sha"
 dest="$home/releases/$release_key"
-if [ ! -x "$dest/seldon-runtime" ] || [ "$(cat "$dest/sha256" 2>/dev/null)" != "$sha" ]; then
+if [ ! -x "$dest/danil-engine" ] || [ "$(cat "$dest/sha256" 2>/dev/null)" != "$sha" ]; then
   [ ! -e "$dest" ] || fail instalador "La release $release_key ya existe con contenido incompleto." "conserva esa carpeta para los procesos activos e instala una release nueva."
   rm -rf "$dest.new"
   mkdir -p "$dest.new"
-  cp "$pkg/seldon-runtime" "$dest.new/seldon-runtime"
+  cp "$pkg_bin" "$dest.new/danil-engine"
   mkdir -p "$dest.new/resources"
   [ ! -d "$pkg/resources" ] || cp -R "$pkg/resources/." "$dest.new/resources/"
   cp "$pkg"/THIRD-PARTY-NOTICES*.txt "$dest.new/" 2>/dev/null || true
   printf '%s\n' "$sha" > "$dest.new/sha256"
-  chmod 0755 "$dest.new/seldon-runtime"
+  chmod 0755 "$dest.new/danil-engine"
   # Gatekeeper no bloquea un binario bajado con curl; la marca se quita por si acaso.
   [ "$os" != Darwin ] || xattr -dr com.apple.quarantine "$dest.new" 2>/dev/null || true
   mv "$dest.new" "$dest"
@@ -190,14 +209,14 @@ fi
 resident=''
 [ "$supervisor" = none ] || resident=' --resident'
 
-cat > "$home/bin/seldon-host" <<EOF
+cat > "$home/bin/danil-host" <<EOF
 #!/bin/sh
 # Arranca el motor de este usuario (lo escribió install.sh; se reescribe al actualizar).
 set -eu
 exec 3<"$home/master"
-exec "$dest/seldon-runtime" --data-dir "$home/data" --resource-dir "$dest/resources" --identity $LABEL --master-fd 3$resident
+exec "$dest/danil-engine" --data-dir "$home/data" --resource-dir "$dest/resources" --identity $LABEL --master-fd 3$resident
 EOF
-chmod 0755 "$home/bin/seldon-host"
+chmod 0755 "$home/bin/danil-host"
 
 # Retira sólo el wrapper histórico exacto de esta instalación; conserva ajenos.
 mkdir -p "$HOME/.local/bin"
@@ -212,26 +231,31 @@ fi
 # Los dos nombres operativos usan el motor instalado y su engine.json.
 for command_name in danil dn; do
   launcher="$HOME/.local/bin/$command_name"
-  ln -sfn "$home/current/seldon-runtime" "$launcher"
+  ln -sfn "$home/current/danil-engine" "$launcher"
 done
 # Sólo retira el alias antiguo si pertenece a esta instalación.
 legacy="$HOME/.local/bin/terminus"
-if [ -L "$legacy" ] && [ "$(readlink "$legacy")" = "$home/current/seldon-runtime" ]; then
-  rm "$legacy"
+if [ -L "$legacy" ]; then
+  legacy_target=$(readlink "$legacy" 2>/dev/null || true)
+  if [ "$legacy_target" = "$home/current/danil-engine" ] || [ "$legacy_target" = "$home/current/seldon-runtime" ]; then
+    rm "$legacy"
+  fi
 fi
 
 # --- servicio
 extra=''
 [ -z "${DANIL_COMPUTERS_URL:-}" ] || extra=$DANIL_COMPUTERS_URL
 started=no
+retired_legacy_systemd=no
+retired_legacy_launchd=no
 if [ "$supervisor" = systemd ]; then
   unitdir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
   mkdir -p "$unitdir"
   {
     printf '[Unit]\nDescription=Danil Engine\nAfter=network-online.target\n\n[Service]\n'
-    printf 'Environment=SELDON_HOME=%s\nEnvironment=SELDON_HEADLESS=1\n' "$home"
+    printf 'Environment=DANIL_HOME=%s\nEnvironment=DANIL_HEADLESS=1\n' "$home"
     [ -z "$extra" ] || printf 'Environment=DANIL_COMPUTERS_URL=%s\n' "$extra"
-    printf 'ExecStart=%s/bin/seldon-host\n' "$home"
+    printf 'ExecStart=%s/bin/danil-host\n' "$home"
     # Sin UMask el servicio hereda 0002 (Ubuntu) y el motor rechaza
     # `executor-releases/` con escritura de grupo.
     printf 'UMask=0077\n'
@@ -239,6 +263,13 @@ if [ "$supervisor" = systemd ]; then
     # falla; systemd lo relanza ya con `current`.
     printf 'Restart=always\nRestartSec=2\nKillMode=mixed\nOOMPolicy=continue\nTimeoutStopSec=30\n\n[Install]\nWantedBy=default.target\n'
   } > "$unitdir/$UNIT.service"
+  # Si existía la unidad legada, detenerla antes de arrancar `danil-host` para
+  # ceder el candado de la carpeta de datos; su archivo solo se retira tras
+  # confirmar `engine_up`.
+  if [ -f "$unitdir/$LEGACY_UNIT.service" ] && [ ! -L "$unitdir/$LEGACY_UNIT.service" ]; then
+    systemctl --user disable --now "$LEGACY_UNIT" >/dev/null 2>&1 || true
+    retired_legacy_systemd=yes
+  fi
   systemctl --user daemon-reload
   systemctl --user enable "$UNIT" >/dev/null 2>&1
   systemctl --user restart "$UNIT"
@@ -249,19 +280,24 @@ if [ "$supervisor" = systemd ]; then
   fi
 elif [ "$supervisor" = launchd ]; then
   plist="$HOME/Library/LaunchAgents/$LABEL.plist"
+  legacy_plist="$HOME/Library/LaunchAgents/$LEGACY_LABEL.plist"
   mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
   {
     printf '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
     printf '<plist version="1.0"><dict>\n<key>Label</key><string>%s</string>\n' "$LABEL"
-    printf '<key>ProgramArguments</key><array><string>%s/bin/seldon-host</string></array>\n' "$home"
-    printf '<key>EnvironmentVariables</key><dict><key>SELDON_HOME</key><string>%s</string><key>SELDON_HEADLESS</key><string>1</string>' "$home"
+    printf '<key>ProgramArguments</key><array><string>%s/bin/danil-host</string></array>\n' "$home"
+    printf '<key>EnvironmentVariables</key><dict><key>DANIL_HOME</key><string>%s</string><key>DANIL_HEADLESS</key><string>1</string>' "$home"
     [ -z "$extra" ] || printf '<key>DANIL_COMPUTERS_URL</key><string>%s</string>' "$extra"
     printf '</dict>\n<key>RunAtLoad</key><true/>\n<key>KeepAlive</key><true/>\n<key>ThrottleInterval</key><integer>5</integer>\n'
-    printf '<key>StandardErrorPath</key><string>%s/Library/Logs/seldon-host.log</string>\n</dict></plist>\n' "$HOME"
+    printf '<key>StandardErrorPath</key><string>%s/Library/Logs/danil-host.log</string>\n</dict></plist>\n' "$HOME"
   } > "$plist"
   uid=$(id -u)
   domain="gui/$uid"
   launchctl print "$domain" >/dev/null 2>&1 || domain="user/$uid"
+  if [ -f "$legacy_plist" ] && [ ! -L "$legacy_plist" ]; then
+    launchctl bootout "$domain/$LEGACY_LABEL" >/dev/null 2>&1 || true
+    retired_legacy_launchd=yes
+  fi
   launchctl bootout "$domain/$LABEL" >/dev/null 2>&1 || true
   launchctl bootstrap "$domain" "$plist" \
     || fail servicio "launchd no aceptó el servicio." "revisa \`launchctl print $domain/$LABEL\` y vuelve a correr esto."
@@ -270,11 +306,11 @@ fi
 if [ "$started" = no ]; then
   # Sin servicio: en segundo plano para este arranque (contenedores, pruebas).
   # El anterior suelta la carpeta de datos al cerrar (≤ 9 s con el relay).
-  pattern="$home/(current|releases/[^/]+)/seldon-runtime --data-dir"
+  pattern="$home/(current|releases/[^/]+)/(danil-engine|seldon-runtime) --data-dir"
   pkill -f "$pattern" 2>/dev/null || true
   i=0
   while pgrep -f "$pattern" >/dev/null 2>&1 && [ $i -lt 30 ]; do sleep 1; i=$((i + 1)); done
-  env SELDON_HOME="$home" SELDON_HEADLESS=1 nohup "$home/bin/seldon-host" >>"$home/seldon-host.out" 2>&1 &
+  env DANIL_HOME="$home" DANIL_HEADLESS=1 nohup "$home/bin/danil-host" >>"$home/danil-host.out" 2>&1 &
   started=background
 fi
 
@@ -284,15 +320,15 @@ fi
 case "$started" in
   systemd) managed="systemctl --user start $UNIT";;
   launchd) managed="launchctl kickstart $domain/$LABEL";;
-  *) managed="env SELDON_HOME='$home' SELDON_HEADLESS=1 nohup '$home/bin/seldon-host' >>'$home/seldon-host.out' 2>&1 &";;
+  *) managed="env DANIL_HOME='$home' DANIL_HEADLESS=1 nohup '$home/bin/danil-host' >>'$home/danil-host.out' 2>&1 &";;
 esac
 config_dir="$HOME/.config"
 case "${XDG_CONFIG_HOME:-}" in /*) config_dir=$XDG_CONFIG_HOME;; esac
-config_dir="$config_dir/terminus"
+config_dir="$config_dir/danil"
 # La huella del ejecutable, no la del paquete (`$sha`).
-if command -v sha256sum >/dev/null; then engine_sha=$(sha256sum "$dest/seldon-runtime" | awk '{print $1}')
-else engine_sha=$(shasum -a 256 "$dest/seldon-runtime" | awk '{print $1}'); fi
-export P_DIR="$config_dir" P_ENGINE="$dest/seldon-runtime" P_SHA="$engine_sha" P_DATA="$home/data" \
+if command -v sha256sum >/dev/null; then engine_sha=$(sha256sum "$dest/danil-engine" | awk '{print $1}')
+else engine_sha=$(shasum -a 256 "$dest/danil-engine" | awk '{print $1}'); fi
+export P_DIR="$config_dir" P_ENGINE="$dest/danil-engine" P_SHA="$engine_sha" P_DATA="$home/data" \
   P_RES="$dest/resources" P_ID="$LABEL" P_MANAGED="$managed"
 mkdir -p "$config_dir/locks"
 if command -v perl >/dev/null && perl -MJSON::PP -e 1 2>/dev/null; then
@@ -323,7 +359,7 @@ if command -v perl >/dev/null && perl -MJSON::PP -e 1 2>/dev/null; then
     close $out or die "$!\n";
     rename "$path.$$.tmp", $path or die "$!\n";
   ' || rc=$?
-  [ "$rc" = 0 ] || say "Aviso: no se escribió $config_dir/engine.json (código $rc); \`danil\` necesitará --profile o SELDON_HOME=$home."
+  [ "$rc" = 0 ] || say "Aviso: no se escribió $config_dir/engine.json (código $rc); \`danil\` necesitará --profile o DANIL_HOME=$home."
 elif [ ! -e "$config_dir/engine.json" ]; then
   # Sin JSON::PP (perl-base de una imagen mínima) solo se escribe un archivo nuevo.
   esc() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
@@ -333,7 +369,7 @@ elif [ ! -e "$config_dir/engine.json" ]; then
      "$(esc "$P_ENGINE")" "$P_SHA" "$(esc "$P_DATA")" "$(esc "$P_RES")" "$P_ID" "$(esc "$P_MANAGED")" > "$config_dir/engine.json.$$.tmp")
   mv -f "$config_dir/engine.json.$$.tmp" "$config_dir/engine.json"
 else
-  say "Aviso: hay $config_dir/engine.json y falta perl con JSON::PP para combinarlo; el perfil host no se actualizó. Usa SELDON_HOME=$home danil …"
+  say "Aviso: hay $config_dir/engine.json y falta perl con JSON::PP para combinarlo; el perfil host no se actualizó. Usa DANIL_HOME=$home danil …"
 fi
 unset P_DIR P_ENGINE P_SHA P_DATA P_RES P_ID P_MANAGED
 
@@ -348,26 +384,47 @@ engine_up() {
     [ -f "$home/data/seldon-endpoint.json" ] && [ -s "$home/data/seldon-endpoint.json" ] || return 1
   fi
   rc=0
-  "$home/current/seldon-runtime" machines status --data "$home/data" --json >/dev/null 2>&1 || rc=$?
+  "$home/current/danil-engine" machines status --data "$home/data" --json >/dev/null 2>&1 || rc=$?
   [ "$rc" = 0 ] || [ "$rc" = 3 ]
 }
 deadline=$(($(date +%s) + 90))
 until engine_up; do
   if [ "$(date +%s)" -gt "$deadline" ]; then
+    if [ "$retired_legacy_systemd" = yes ]; then
+      systemctl --user disable --now "$UNIT" >/dev/null 2>&1 || true
+      rm -f "$unitdir/$UNIT.service"
+      systemctl --user daemon-reload >/dev/null 2>&1 || true
+      systemctl --user enable --now "$LEGACY_UNIT" >/dev/null 2>&1 || true
+    fi
+    if [ "$retired_legacy_launchd" = yes ]; then
+      launchctl bootout "$domain/$LABEL" >/dev/null 2>&1 || true
+      rm -f "$plist"
+      launchctl bootstrap "$domain" "$legacy_plist" >/dev/null 2>&1 || true
+    fi
     case "$started" in
       systemd) fix="revisa \`journalctl --user -u $UNIT -n 50\`";;
-      launchd) fix="revisa $HOME/Library/Logs/seldon-host.log";;
-      *) fix="revisa $home/seldon-host.out";;
+      launchd) fix="revisa $HOME/Library/Logs/danil-host.log";;
+      *) fix="revisa $home/danil-host.out";;
     esac
     fail "motor local" "El motor no arrancó en 90 s." "$fix y $home/data/host.log."
   fi
   sleep 1
 done
+
+# Tras acreditar `engine_up`, retirar únicamente los archivos de servicio legados.
+if [ "$retired_legacy_systemd" = yes ]; then
+  rm -f "$unitdir/$LEGACY_UNIT.service"
+  systemctl --user daemon-reload >/dev/null 2>&1 || true
+fi
+if [ "$retired_legacy_launchd" = yes ]; then
+  rm -f "$legacy_plist"
+fi
+
 say "✓ Danil Engine $release instalado en $home ($started)."
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) say "Aviso: agrega ~/.local/bin a tu PATH para usar \`danil\` y \`dn\`.";; esac
 
 [ "$connect" = yes ] || { say "Conéctala cuando quieras con: danil machines connect --data \"$home/data\""; exit 0; }
 if [ -n "$name" ]; then
-  exec "$home/current/seldon-runtime" machines connect --data "$home/data" --name "$name"
+  exec "$home/current/danil-engine" machines connect --data "$home/data" --name "$name"
 fi
-exec "$home/current/seldon-runtime" machines connect --data "$home/data"
+exec "$home/current/danil-engine" machines connect --data "$home/data"

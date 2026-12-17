@@ -469,13 +469,46 @@ fn read_conn_in(host_data_dir: &std::path::Path, guest_data_dir: &str) -> Result
     }
 }
 
+const GUEST_DATA_REL: &str = ".local/share/danil-host/data";
+const GUEST_LEGACY_DATA_REL: &str = ".local/share/seldon-host/data";
+
+/// Resuelve las carpetas de datos candidatas del huésped (canónica `danil-host`,
+/// respaldo legado `seldon-host` para distros instaladas antes del renombre).
+fn guest_data_dirs(home: &str) -> (String, String) {
+    let base = home.trim_end_matches('/');
+    (
+        format!("{base}/{GUEST_DATA_REL}"),
+        format!("{base}/{GUEST_LEGACY_DATA_REL}"),
+    )
+}
+
+/// Intenta primero la carpeta canónica `danil-host` y solo ante `app_unavailable`
+/// cae a `seldon-host`; cualquier error distinto (descriptor no confiable o corrupto)
+/// falla cerrado sin caer al legado.
+fn read_conn_in_roots(
+    primary_host_dir: &std::path::Path,
+    primary_guest_dir: &str,
+    legacy_host_dir: &std::path::Path,
+    legacy_guest_dir: &str,
+) -> Result<Conn, Failure> {
+    match read_conn_in(primary_host_dir, primary_guest_dir) {
+        Ok(conn) => Ok(conn),
+        Err(err) if err["code"].as_str() == Some("app_unavailable") => {
+            read_conn_in(legacy_host_dir, legacy_guest_dir)
+        }
+        Err(err) => Err(err),
+    }
+}
+
 /// WSL: por `\\wsl.localhost` (medio segundo, contra varios de `wsl.exe`).
 fn read_conn_unc(distro: &str, home: &str) -> Result<Conn, Failure> {
-    let guest_data_dir = format!(
-        "{}/.local/share/seldon-host/data",
-        home.trim_end_matches('/')
-    );
-    read_conn_in(&unc(distro, &guest_data_dir), &guest_data_dir)
+    let (primary, legacy) = guest_data_dirs(home);
+    read_conn_in_roots(
+        &unc(distro, &primary),
+        &primary,
+        &unc(distro, &legacy),
+        &legacy,
+    )
 }
 
 fn connection(entry: &ChildEntry, fresh: bool) -> Result<Conn, Failure> {
@@ -659,7 +692,12 @@ pub fn sync_spaces(entry: &ChildEntry, workspace: &str, spaces: &[Value]) -> Res
             &entry.distro,
             Some(&entry.user),
             r#"set -eu
-d="$HOME/.local/share/seldon-host/data/workspaces/$1/spaces/$2"
+if [ -d "$HOME/.local/share/danil-host/data" ]; then
+  root="$HOME/.local/share/danil-host/data"
+else
+  root="$HOME/.local/share/seldon-host/data"
+fi
+d="$root/workspaces/$1/spaces/$2"
 [ -f "$d/space.json" ] && exit 0
 mkdir -p "$d"
 printf '%s' "$3" | base64 -d > "$d/space.json.tmp"
@@ -1178,13 +1216,19 @@ pub fn lookup(app: &AppHandle, machine: &str) -> Result<ChildEntry, Failure> {
 /// En Ubuntu el servicio de usuario hereda `UMask=0002`: se fija con un drop-in
 /// también para motores instalados antes de que `install.sh` lo escriba.
 const SERVICE: &str = r#"set -e
-d="$HOME/.config/systemd/user/seldon-host.service.d"
+unit=danil-host
+if [ ! -f "$HOME/.config/systemd/user/danil-host.service" ] && [ -f "$HOME/.config/systemd/user/seldon-host.service" ]; then
+  unit=seldon-host
+fi
+d="$HOME/.config/systemd/user/${unit}.service.d"
 mkdir -p "$d"
 printf '[Service]\nUMask=0077\n' > "$d/umask.conf"
-chmod -R go-w "$HOME/.local/share/seldon-host" 2>/dev/null || true
+for home_dir in "$HOME/.local/share/danil-host" "$HOME/.local/share/seldon-host"; do
+  [ -d "$home_dir" ] && [ ! -L "$home_dir" ] && chmod -R go-w "$home_dir" 2>/dev/null || true
+done
 if systemctl --user show-environment >/dev/null 2>&1; then
   systemctl --user daemon-reload
-  systemctl --user restart seldon-host
+  systemctl --user restart "$unit"
 fi
 "#;
 
@@ -1956,5 +2000,27 @@ mod tests {
         legacy_stop.store(true, Ordering::SeqCst);
         danil_stop.store(true, Ordering::SeqCst);
         bad_stop.store(true, Ordering::SeqCst);
+    }
+
+    #[test]
+    fn guest_data_dirs_prefers_danil_host_with_legacy_fallback() {
+        let (primary, legacy) = guest_data_dirs("/home/alice/");
+        assert_eq!(primary, "/home/alice/.local/share/danil-host/data");
+        assert_eq!(legacy, "/home/alice/.local/share/seldon-host/data");
+
+        let primary_dir = tempfile::tempdir().expect("primary tmp");
+        let legacy_dir = tempfile::tempdir().expect("legacy tmp");
+        // Sin descriptor en ninguna carpeta devuelve app_unavailable.
+        let err = read_conn_in_roots(primary_dir.path(), &primary, legacy_dir.path(), &legacy)
+            .err()
+            .expect("empty roots must fail");
+        assert_eq!(err["code"], "app_unavailable");
+
+        // Descriptor corrupto en danil-host falla cerrado (no cae a seldon-host).
+        std::fs::write(primary_dir.path().join(GUEST_ENDPOINT_FILE), b"{roto").expect("corrupt");
+        let err = read_conn_in_roots(primary_dir.path(), &primary, legacy_dir.path(), &legacy)
+            .err()
+            .expect("corrupt primary must fail closed");
+        assert_eq!(err["code"], "endpoint_untrusted");
     }
 }
