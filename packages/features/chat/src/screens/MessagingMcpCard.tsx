@@ -1,9 +1,6 @@
 import { createEffect, createSignal, on, onCleanup, onMount, Show } from "solid-js";
 import { openExternalTarget } from "../../../../host/src/file-preview";
-import {
-  invokeExtensionTool,
-  issueExtensionBridgeToken,
-} from "../../../../platform-client/src/extensions.ts";
+import { createExtensionBridgeCapabilities } from "../../../../platform-client/src/plugin-bridge-capabilities.ts";
 import { t } from "../../../../ui/src/lib/i18n";
 import {
   attachPluginBridge,
@@ -16,11 +13,6 @@ import { observeViewportSuspend } from "../model/viewportSuspend";
 import { proxyMessagingCardHttp } from "../queries/messaging-connect";
 
 const PROXY_HTTP_ALLOWED_ORIGINS = new Set<string>(["https://messaging.danil.ai"]);
-
-function isInventoryProxyPath(rawPath: string): boolean {
-  const path = rawPath.split("?")[0]?.split("#")[0]?.toLowerCase() ?? "";
-  return path === "/v1/inventory" || path.startsWith("/v1/inventory/");
-}
 
 /**
  * Tarjeta compacta de plugin en el chat (`?mode=card&entity=conversation|campaign&id=<id>`
@@ -96,61 +88,15 @@ export default function MessagingMcpCard(props: {
         toolInvoke: Boolean(props.extensionId),
       }),
       onHeight: (next) => setHeight(next),
-      onHttpRpc: async (params) => {
-        if (!allowsProxyHttp()) {
-          return {
-            status: 403,
-            ok: false,
-            headers: { "content-type": "application/problem+json" },
-            body: {
-              status: 403,
-              code: "proxy_origin_forbidden",
-              title: "Origin is not allowed to call danil/http",
-            },
-          };
-        }
-        if (props.inventoryInstalled === false && isInventoryProxyPath(params.path)) {
-          return {
-            status: 403,
-            ok: false,
-            headers: { "content-type": "application/problem+json" },
-            body: {
-              status: 403,
-              code: "extension_not_installed",
-              title: "Inventory extension is not installed",
-            },
-          };
-        }
-        return proxyMessagingCardHttp({
-          method: params.method,
-          path: params.path,
-          headers: params.headers,
-          body: params.body,
-          context: props.contextId,
-          workspaceId: props.workspaceId,
-          signal: params.signal,
-        });
-      },
-      onRequestToken: (signal) => {
-        const extId = props.extensionId;
-        if (!extId) return Promise.reject(new Error("extension_token_unavailable"));
-        return issueExtensionBridgeToken(extId, {
-          context: props.contextId,
-          workspaceId: props.workspaceId,
-          orgId: props.orgId,
-          signal,
-        });
-      },
-      onInvokeTool: ({ tool, arguments: args, signal }) => {
-        const extId = props.extensionId;
-        if (!extId) return Promise.reject(new Error("tool_invoke_unavailable"));
-        return invokeExtensionTool(extId, tool, args, {
-          context: props.contextId,
-          workspaceId: props.workspaceId,
-          orgId: props.orgId,
-          signal,
-        });
-      },
+      ...createExtensionBridgeCapabilities(() => ({
+        extensionId: props.extensionId,
+        context: props.contextId,
+        workspaceId: props.workspaceId,
+        orgId: props.orgId,
+        allowProxyHttp: allowsProxyHttp(),
+        inventoryInstalled: props.inventoryInstalled,
+        proxyHttp: proxyMessagingCardHttp,
+      })),
       onOpenLink: (url) => {
         void openExternalTarget(url).catch(() => {});
       },

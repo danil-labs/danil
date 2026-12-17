@@ -19,7 +19,8 @@ import {
   type TerminalEventPayload,
   type TerminalSessionInfo,
 } from "../../../../engine-client/src/index.ts";
-import { listen } from "../../../../host/src/serviceEvents.ts";
+import { subscribeServiceEvent } from "../../../../host/src/serviceEvents.ts";
+import { InlineErrorBanner } from "../../../../ui/src/InlineErrorBanner";
 import { t } from "../../../../ui/src/lib/i18n";
 import { cn } from "../../../../ui/src/lib/utils";
 
@@ -240,39 +241,34 @@ export default function TerminalScreen(props: { workspace: string | null }) {
       attributeFilter: ["data-theme", "data-light-style", "data-dark-style", "style"],
     });
 
-    void listen<TerminalEventPayload>("terminal", (event) => {
-      const p = event.payload;
-      if (!p || typeof p !== "object") return;
-      if (p.workspace && props.workspace && p.workspace !== props.workspace) return;
-      if (p.kind === "output") {
-        try {
-          const bytes = decodeBase64Bytes(p.data_b64);
-          appendLocalBuffer(p.id, bytes);
-          if (p.id === activeId()) {
-            term?.write(bytes);
+    unlisten = subscribeServiceEvent<TerminalEventPayload>(
+      "terminal",
+      (p) => {
+        if (!p || typeof p !== "object") return;
+        if (p.workspace && props.workspace && p.workspace !== props.workspace) return;
+        if (p.kind === "output") {
+          try {
+            const bytes = decodeBase64Bytes(p.data_b64);
+            appendLocalBuffer(p.id, bytes);
+            if (p.id === activeId()) {
+              term?.write(bytes);
+            }
+          } catch {
+            // Ignorar trozo base64 inválido.
           }
-        } catch {
-          // Ignorar trozo base64 inválido.
+        } else if (p.kind === "exit") {
+          localBuffers.delete(p.id);
+          setSessions((prev) => prev.filter((s) => s.id !== p.id));
+          if (p.id === activeId()) {
+            setActiveId(null);
+            term?.writeln(`\r\n[${t("shell.terminal.exited")}]`);
+          }
         }
-      } else if (p.kind === "exit") {
-        localBuffers.delete(p.id);
-        setSessions((prev) => prev.filter((s) => s.id !== p.id));
-        if (p.id === activeId()) {
-          setActiveId(null);
-          term?.writeln(`\r\n[${t("shell.terminal.exited")}]`);
-        }
-      }
-    })
-      .then((stop) => {
-        if (disposed) {
-          stop();
-        } else {
-          unlisten = stop;
-        }
-      })
-      .catch((err) => {
-        if (!disposed) setBannerError(err instanceof Error ? err.message : String(err));
-      });
+      },
+      (err) => {
+        setBannerError(err instanceof Error ? err.message : String(err));
+      },
+    );
 
     void bootstrap();
 
@@ -355,21 +351,7 @@ export default function TerminalScreen(props: { workspace: string | null }) {
         </button>
       </div>
 
-      <Show when={bannerError()}>
-        {(msg) => (
-          <div role="alert" class="flex shrink-0 items-center justify-between gap-2 border-b border-danger/30 bg-danger/10 px-3 py-1 text-xs text-danger">
-            <span>{msg()}</span>
-            <button
-              type="button"
-              aria-label={t("shell.window.close")}
-              class="border-0 bg-transparent text-xs underline"
-              onClick={() => setBannerError(null)}
-            >
-              ×
-            </button>
-          </div>
-        )}
-      </Show>
+      <InlineErrorBanner message={bannerError()} onDismiss={() => setBannerError(null)} />
 
       <Show when={status() === "unsupported"}>
         <div class="flex flex-1 items-center justify-center p-6 text-center text-xs text-neutral-500">

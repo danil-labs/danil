@@ -17,7 +17,8 @@ import {
   type BrowserEventPayload,
   type BrowserSessionInfo,
 } from "../../../../engine-client/src/index.ts";
-import { listen } from "../../../../host/src/serviceEvents.ts";
+import { subscribeServiceEvent } from "../../../../host/src/serviceEvents.ts";
+import { InlineErrorBanner } from "../../../../ui/src/InlineErrorBanner";
 import { t } from "../../../../ui/src/lib/i18n";
 import { cn } from "../../../../ui/src/lib/utils";
 
@@ -266,47 +267,42 @@ export default function BrowserScreen(props: { workspace: string | null }) {
   };
 
   onMount(() => {
-    void listen<BrowserEventPayload>("browser", (event) => {
-      const p = event.payload;
-      if (!p || typeof p !== "object") return;
-      if (p.workspace && props.workspace && p.workspace !== props.workspace) return;
-      const cur = session();
-      if (!cur || p.session_id !== cur.session_id) return;
+    unlisten = subscribeServiceEvent<BrowserEventPayload>(
+      "browser",
+      (p) => {
+        if (!p || typeof p !== "object") return;
+        if (p.workspace && props.workspace && p.workspace !== props.workspace) return;
+        const cur = session();
+        if (!cur || p.session_id !== cur.session_id) return;
 
-      if (p.kind === "frame" && typeof p.data_b64 === "string") {
-        setFrameSrc(`data:image/jpeg;base64,${p.data_b64}`);
-        if (p.width > 0 && p.height > 0) setViewport({ width: p.width, height: p.height });
-        if (p.url && document.activeElement?.tagName !== "INPUT") setUrlInput(p.url);
-        if (p.url || p.title !== undefined) {
+        if (p.kind === "frame" && typeof p.data_b64 === "string") {
+          setFrameSrc(`data:image/jpeg;base64,${p.data_b64}`);
+          if (p.width > 0 && p.height > 0) setViewport({ width: p.width, height: p.height });
+          if (p.url && document.activeElement?.tagName !== "INPUT") setUrlInput(p.url);
+          if (p.url || p.title !== undefined) {
+            setSession((prev) =>
+              prev && prev.session_id === p.session_id
+                ? { ...prev, url: p.url || prev.url, title: p.title ?? prev.title }
+                : prev,
+            );
+          }
+        } else if (p.kind === "state") {
+          if (p.url && document.activeElement?.tagName !== "INPUT") setUrlInput(p.url);
           setSession((prev) =>
             prev && prev.session_id === p.session_id
               ? { ...prev, url: p.url || prev.url, title: p.title ?? prev.title }
               : prev,
           );
+        } else if (p.kind === "closed") {
+          setSession(null);
+          setFrameSrc(null);
+          setStatus("closed");
         }
-      } else if (p.kind === "state") {
-        if (p.url && document.activeElement?.tagName !== "INPUT") setUrlInput(p.url);
-        setSession((prev) =>
-          prev && prev.session_id === p.session_id
-            ? { ...prev, url: p.url || prev.url, title: p.title ?? prev.title }
-            : prev,
-        );
-      } else if (p.kind === "closed") {
-        setSession(null);
-        setFrameSrc(null);
-        setStatus("closed");
-      }
-    })
-      .then((stop) => {
-        if (disposed) {
-          stop();
-        } else {
-          unlisten = stop;
-        }
-      })
-      .catch((err) => {
-        if (!disposed) setBannerError(err instanceof Error ? err.message : String(err));
-      });
+      },
+      (err) => {
+        setBannerError(err instanceof Error ? err.message : String(err));
+      },
+    );
 
     const ro = new ResizeObserver(() => {
       const cur = session();
@@ -407,21 +403,7 @@ export default function BrowserScreen(props: { workspace: string | null }) {
         </button>
       </div>
 
-      <Show when={bannerError()}>
-        {(msg) => (
-          <div role="alert" class="flex shrink-0 items-center justify-between gap-2 border-b border-danger/30 bg-danger/10 px-3 py-1 text-xs text-danger">
-            <span>{msg()}</span>
-            <button
-              type="button"
-              aria-label={t("shell.window.close")}
-              class="border-0 bg-transparent text-xs underline"
-              onClick={() => setBannerError(null)}
-            >
-              ×
-            </button>
-          </div>
-        )}
-      </Show>
+      <InlineErrorBanner message={bannerError()} onDismiss={() => setBannerError(null)} />
 
       <Show when={status() === "unsupported"}>
         <div class="flex flex-1 items-center justify-center p-6 text-center text-xs text-neutral-500">
