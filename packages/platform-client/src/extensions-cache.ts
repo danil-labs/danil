@@ -162,6 +162,7 @@ export type PluginViewerItem = {
   key: string;
   extensionId: string;
   extensionSlug: string;
+  publisherTier?: ExtensionPublisherTier;
   id: string;
   title: ExtensionLocalizedText;
   icon: string;
@@ -178,6 +179,7 @@ export type PluginChatItem = {
   key: string;
   extensionId: string;
   extensionSlug: string;
+  publisherTier?: ExtensionPublisherTier;
   id: string;
   forTools: string[];
   render: ExtensionRenderMode;
@@ -614,12 +616,12 @@ export function extractResolvedViewers(
         const view = sanitizeDeclaredView(raw.view);
         if (!view) continue;
         seen.add(key);
-        out.push({ key, extensionId, extensionSlug, id, title, icon, extensions, mimeTypes, render: "declared", view, readOnly });
+        out.push({ key, extensionId, extensionSlug, ...(ext.publisher_tier ? { publisherTier: ext.publisher_tier } : {}), id, title, icon, extensions, mimeTypes, render: "declared", view, readOnly });
       } else if (raw.render === "iframe" && !isOrgTier) {
         const authMode = raw.auth_mode === "valet" ? "valet" : raw.auth_mode === "bridge" ? "bridge" : null;
         if (!authMode || !isSafeHttpsUrl(raw.entry)) continue;
         seen.add(key);
-        out.push({ key, extensionId, extensionSlug, id, title, icon, extensions, mimeTypes, render: "iframe", entry: raw.entry, authMode, readOnly });
+        out.push({ key, extensionId, extensionSlug, ...(ext.publisher_tier ? { publisherTier: ext.publisher_tier } : {}), id, title, icon, extensions, mimeTypes, render: "iframe", entry: raw.entry, authMode, readOnly });
       }
     }
   }
@@ -654,17 +656,17 @@ export function extractResolvedChatItems(
         const view = sanitizeDeclaredView(raw.view);
         if (!view) continue;
         seen.add(key);
-        out.push({ key, extensionId, extensionSlug, id, forTools, render: "declared", view });
+        out.push({ key, extensionId, extensionSlug, ...(ext.publisher_tier ? { publisherTier: ext.publisher_tier } : {}), id, forTools, render: "declared", view });
       } else if (raw.render === "iframe" && !isOrgTier) {
         if (raw.entry && raw.resource) continue;
         if (isSafeHttpsUrl(raw.entry)) {
           const authMode = raw.auth_mode === "valet" ? "valet" : raw.auth_mode === "bridge" ? "bridge" : null;
           if (!authMode) continue;
           seen.add(key);
-          out.push({ key, extensionId, extensionSlug, id, forTools, render: "iframe", entry: raw.entry, authMode });
+          out.push({ key, extensionId, extensionSlug, ...(ext.publisher_tier ? { publisherTier: ext.publisher_tier } : {}), id, forTools, render: "iframe", entry: raw.entry, authMode });
         } else if (typeof raw.resource === "string" && UI_RESOURCE_RE.test(raw.resource)) {
           seen.add(key);
-          out.push({ key, extensionId, extensionSlug, id, forTools, render: "iframe", resource: raw.resource });
+          out.push({ key, extensionId, extensionSlug, ...(ext.publisher_tier ? { publisherTier: ext.publisher_tier } : {}), id, forTools, render: "iframe", resource: raw.resource });
         }
       }
     }
@@ -757,6 +759,102 @@ export function isExtensionInstalledInResolved(
   return doc.extensions.some((entry) => entry.extension === extensionId && entry.status === "active");
 }
 
+const VALID_PUBLISHER_TIERS = new Set<string>(["first_party", "verified", "organization"]);
+const VALID_MENU_EFFECTS = new Set<string>(["read", "write", "payment", "destructive", "external_send"]);
+
+function sanitizeCachedTier(raw: unknown): ExtensionPublisherTier | undefined {
+  return typeof raw === "string" && VALID_PUBLISHER_TIERS.has(raw) ? (raw as ExtensionPublisherTier) : undefined;
+}
+
+function sanitizeCachedViewerItem(raw: unknown): PluginViewerItem | null {
+  if (!isObject(raw)) return null;
+  const extensionId = typeof raw.extensionId === "string" ? raw.extensionId.trim() : "";
+  const extensionSlug = typeof raw.extensionSlug === "string" && raw.extensionSlug.trim() ? raw.extensionSlug.trim() : extensionId;
+  const id = typeof raw.id === "string" ? raw.id.trim() : "";
+  const icon = typeof raw.icon === "string" ? raw.icon.trim() : "";
+  const title = sanitizeLocalizedText(raw.title);
+  if (!extensionId || !RAIL_ID_RE.test(id) || !RAIL_ICON_RE.test(icon) || !title) return null;
+  const extensions = Array.isArray(raw.extensions)
+    ? raw.extensions.filter((e): e is string => typeof e === "string" && FILE_EXT_RE.test(e.toLowerCase())).map((e) => e.toLowerCase())
+    : [];
+  const mimeTypes = Array.isArray(raw.mimeTypes)
+    ? raw.mimeTypes.filter((m): m is string => typeof m === "string" && MIME_TYPE_RE.test(m.toLowerCase())).map((m) => m.toLowerCase())
+    : [];
+  if (extensions.length === 0 && mimeTypes.length === 0) return null;
+  const publisherTier = sanitizeCachedTier(raw.publisherTier);
+  const readOnly = raw.readOnly !== false;
+  const key = `${extensionId}:${id}`;
+  if (raw.render === "declared") {
+    const view = sanitizeDeclaredView(raw.view);
+    if (!view) return null;
+    return { key, extensionId, extensionSlug, ...(publisherTier ? { publisherTier } : {}), id, title, icon, extensions, mimeTypes, render: "declared", view, readOnly };
+  }
+  if (raw.render === "iframe" && publisherTier !== "organization") {
+    const authMode = raw.authMode === "valet" ? "valet" : raw.authMode === "bridge" ? "bridge" : null;
+    if (!authMode || !isSafeHttpsUrl(raw.entry)) return null;
+    return { key, extensionId, extensionSlug, ...(publisherTier ? { publisherTier } : {}), id, title, icon, extensions, mimeTypes, render: "iframe", entry: raw.entry, authMode, readOnly };
+  }
+  return null;
+}
+
+function sanitizeCachedChatItem(raw: unknown): PluginChatItem | null {
+  if (!isObject(raw)) return null;
+  const extensionId = typeof raw.extensionId === "string" ? raw.extensionId.trim() : "";
+  const extensionSlug = typeof raw.extensionSlug === "string" && raw.extensionSlug.trim() ? raw.extensionSlug.trim() : extensionId;
+  const id = typeof raw.id === "string" ? raw.id.trim() : "";
+  const forTools = Array.isArray(raw.forTools)
+    ? raw.forTools.filter((t): t is string => typeof t === "string" && t.trim().length > 0).map((t) => t.trim())
+    : [];
+  if (!extensionId || !RAIL_ID_RE.test(id) || forTools.length === 0) return null;
+  const publisherTier = sanitizeCachedTier(raw.publisherTier);
+  const key = `${extensionId}:${id}`;
+  if (raw.render === "declared") {
+    const view = sanitizeDeclaredView(raw.view);
+    if (!view) return null;
+    return { key, extensionId, extensionSlug, ...(publisherTier ? { publisherTier } : {}), id, forTools, render: "declared", view };
+  }
+  if (raw.render === "iframe" && publisherTier !== "organization") {
+    if (raw.entry && raw.resource) return null;
+    if (isSafeHttpsUrl(raw.entry)) {
+      const authMode = raw.authMode === "valet" ? "valet" : raw.authMode === "bridge" ? "bridge" : null;
+      if (!authMode) return null;
+      return { key, extensionId, extensionSlug, ...(publisherTier ? { publisherTier } : {}), id, forTools, render: "iframe", entry: raw.entry, authMode };
+    }
+    if (typeof raw.resource === "string" && UI_RESOURCE_RE.test(raw.resource)) {
+      return { key, extensionId, extensionSlug, ...(publisherTier ? { publisherTier } : {}), id, forTools, render: "iframe", resource: raw.resource };
+    }
+  }
+  return null;
+}
+
+function sanitizeCachedMenuItem(raw: unknown): PluginMenuItem | null {
+  if (!isObject(raw)) return null;
+  const extensionId = typeof raw.extensionId === "string" ? raw.extensionId.trim() : "";
+  const extensionSlug = typeof raw.extensionSlug === "string" && raw.extensionSlug.trim() ? raw.extensionSlug.trim() : extensionId;
+  const id = typeof raw.id === "string" ? raw.id.trim() : "";
+  const tool = typeof raw.tool === "string" ? raw.tool.trim() : "";
+  const label = sanitizeLocalizedText(raw.label);
+  const place = typeof raw.place === "string" && MENU_PLACES.has(raw.place) ? (raw.place as PluginMenuItem["place"]) : null;
+  if (!extensionId || !RAIL_ID_RE.test(id) || !tool || !label || !place) return null;
+  const icon = typeof raw.icon === "string" && RAIL_ICON_RE.test(raw.icon) ? raw.icon : undefined;
+  const effect = typeof raw.effect === "string" && VALID_MENU_EFFECTS.has(raw.effect) ? (raw.effect as PluginMenuItem["effect"]) : undefined;
+  const description = typeof raw.description === "string" ? raw.description.slice(0, 160) : undefined;
+  const inputSchema = isObject(raw.inputSchema) ? raw.inputSchema : undefined;
+  return {
+    key: `${extensionId}:${id}`,
+    extensionId,
+    extensionSlug,
+    id,
+    tool,
+    label,
+    ...(icon ? { icon } : {}),
+    place,
+    ...(effect ? { effect } : {}),
+    ...(description ? { description } : {}),
+    ...(inputSchema ? { inputSchema } : {}),
+  };
+}
+
 function cacheKey(orgId: string): string {
   return `${RESOLVED_CACHE_PREFIX}${orgId}`;
 }
@@ -790,9 +888,15 @@ export function readCachedResolvedExtensions(
     const rail_items = Array.isArray(parsed.rail_items)
       ? parsed.rail_items.map(sanitizeCachedRailItem).filter((item): item is PluginRailItem => item !== null)
       : undefined;
-    const viewers = Array.isArray(parsed.viewers) ? (parsed.viewers as PluginViewerItem[]) : undefined;
-    const chat_items = Array.isArray(parsed.chat_items) ? (parsed.chat_items as PluginChatItem[]) : undefined;
-    const menu_items = Array.isArray(parsed.menu_items) ? (parsed.menu_items as PluginMenuItem[]) : undefined;
+    const viewers = Array.isArray(parsed.viewers)
+      ? parsed.viewers.map(sanitizeCachedViewerItem).filter((item): item is PluginViewerItem => item !== null)
+      : undefined;
+    const chat_items = Array.isArray(parsed.chat_items)
+      ? parsed.chat_items.map(sanitizeCachedChatItem).filter((item): item is PluginChatItem => item !== null)
+      : undefined;
+    const menu_items = Array.isArray(parsed.menu_items)
+      ? parsed.menu_items.map(sanitizeCachedMenuItem).filter((item): item is PluginMenuItem => item !== null)
+      : undefined;
     return {
       organization_id: orgId,
       cached_at: parsed.cached_at,

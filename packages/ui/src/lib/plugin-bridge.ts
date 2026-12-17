@@ -12,7 +12,7 @@
  *   desde memoria y nunca se persisten.
  */
 import { VISUAL_THEME_TOKENS, type VisualTheme } from "./chat/inlineVisual.ts";
-import { isSafeExternalUrl, originOf } from "./url.ts";
+import { isSafeExternalUrl } from "./url.ts";
 
 export const PLUGIN_IFRAME_SANDBOX =
   "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads";
@@ -95,12 +95,23 @@ export type PluginBridgeHandle = {
 };
 
 export function isAllowedCrossOriginIframeTarget(targetUrl: string): string | null {
-  const origin = originOf(targetUrl);
+  let parsed: URL;
+  try {
+    parsed = new URL(targetUrl);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== "https:") return null;
+  const origin = parsed.origin;
   if (!origin || origin === "null") return null;
   if (typeof window !== "undefined" && window.location?.origin && origin === window.location.origin) {
     return null;
   }
   return origin;
+}
+
+function isScalarRpcId(value: unknown): value is string | number {
+  return (typeof value === "string" && value.length > 0) || (typeof value === "number" && Number.isFinite(value));
 }
 
 export function readHostVisualTheme(container?: HTMLElement): VisualTheme {
@@ -174,13 +185,16 @@ export function attachPluginBridge(options: PluginBridgeOptions): PluginBridgeHa
       return;
     }
 
-    if (msg.method === "ui/initialize") {
+    const isJsonRpc2 = msg.jsonrpc === "2.0";
+    const rpcId = isScalarRpcId(msg.id) ? msg.id : undefined;
+
+    if (isJsonRpc2 && msg.method === "ui/initialize") {
       options.onReady?.();
       const theme = readTheme();
-      if (msg.id !== undefined) {
+      if (rpcId !== undefined) {
         post({
           jsonrpc: "2.0",
-          id: msg.id,
+          id: rpcId,
           result: {
             protocolVersion: "2025-11-25",
             hostInfo: { name: "Danil", version: "0.3.6" },
@@ -206,7 +220,8 @@ export function attachPluginBridge(options: PluginBridgeOptions): PluginBridgeHa
       msg.type === "danil:visual-height" ||
       (options.legacyHeightEventType && msg.type === options.legacyHeightEventType)
         ? msg.height
-        : msg.method === "ui/notifications/size-changed" &&
+        : isJsonRpc2 &&
+            msg.method === "ui/notifications/size-changed" &&
             msg.params &&
             typeof msg.params === "object"
           ? (msg.params as Record<string, unknown>).height
@@ -216,11 +231,11 @@ export function attachPluginBridge(options: PluginBridgeOptions): PluginBridgeHa
       return;
     }
 
-    if (msg.method === "danil/http" && msg.id !== undefined) {
+    if (isJsonRpc2 && msg.method === "danil/http" && rpcId !== undefined) {
       if (!options.onHttpRpc) {
         post({
           jsonrpc: "2.0",
-          id: msg.id,
+          id: rpcId,
           error: { code: -32601, message: "proxy_http_unavailable" },
         });
         return;
@@ -240,13 +255,13 @@ export function attachPluginBridge(options: PluginBridgeOptions): PluginBridgeHa
         })
         .then((result) => {
           if (controller.signal.aborted) return;
-          post({ jsonrpc: "2.0", id: msg.id, result });
+          post({ jsonrpc: "2.0", id: rpcId, result });
         })
         .catch((error) => {
           if (controller.signal.aborted) return;
           post({
             jsonrpc: "2.0",
-            id: msg.id,
+            id: rpcId,
             error: {
               code: -32000,
               message: error instanceof Error ? error.message : "proxy_request_failed",
@@ -256,11 +271,11 @@ export function attachPluginBridge(options: PluginBridgeOptions): PluginBridgeHa
       return;
     }
 
-    if ((msg.method === "danil/token" || msg.method === "danil/token:refresh") && msg.id !== undefined) {
+    if (isJsonRpc2 && (msg.method === "danil/token" || msg.method === "danil/token:refresh") && rpcId !== undefined) {
       if (!options.onRequestToken) {
         post({
           jsonrpc: "2.0",
-          id: msg.id,
+          id: rpcId,
           error: { code: -32601, message: "extension_token_unavailable" },
         });
         return;
@@ -270,13 +285,13 @@ export function attachPluginBridge(options: PluginBridgeOptions): PluginBridgeHa
         .onRequestToken(controller.signal)
         .then((result) => {
           if (controller.signal.aborted) return;
-          post({ jsonrpc: "2.0", id: msg.id, result });
+          post({ jsonrpc: "2.0", id: rpcId, result });
         })
         .catch((error) => {
           if (controller.signal.aborted) return;
           post({
             jsonrpc: "2.0",
-            id: msg.id,
+            id: rpcId,
             error: {
               code: -32001,
               message: error instanceof Error ? error.message : "extension_token_failed",
@@ -286,11 +301,11 @@ export function attachPluginBridge(options: PluginBridgeOptions): PluginBridgeHa
       return;
     }
 
-    if (msg.method === "danil/tool:invoke" && msg.id !== undefined) {
+    if (isJsonRpc2 && msg.method === "danil/tool:invoke" && rpcId !== undefined) {
       if (!options.onInvokeTool) {
         post({
           jsonrpc: "2.0",
-          id: msg.id,
+          id: rpcId,
           error: { code: -32601, message: "tool_invoke_unavailable" },
         });
         return;
@@ -304,7 +319,7 @@ export function attachPluginBridge(options: PluginBridgeOptions): PluginBridgeHa
       if (!tool) {
         post({
           jsonrpc: "2.0",
-          id: msg.id,
+          id: rpcId,
           error: { code: -32602, message: "invalid_tool_name" },
         });
         return;
@@ -314,13 +329,13 @@ export function attachPluginBridge(options: PluginBridgeOptions): PluginBridgeHa
         .onInvokeTool({ tool, arguments: args, signal: controller.signal })
         .then((result) => {
           if (controller.signal.aborted) return;
-          post({ jsonrpc: "2.0", id: msg.id, result });
+          post({ jsonrpc: "2.0", id: rpcId, result });
         })
         .catch((error) => {
           if (controller.signal.aborted) return;
           post({
             jsonrpc: "2.0",
-            id: msg.id,
+            id: rpcId,
             error: {
               code: -32002,
               message: error instanceof Error ? error.message : "tool_invoke_failed",
@@ -358,17 +373,17 @@ export function attachPluginBridge(options: PluginBridgeOptions): PluginBridgeHa
 
     if (
       options.orgSwitcherMessageType &&
-      msg.jsonrpc === "2.0" &&
+      isJsonRpc2 &&
       msg.method === options.orgSwitcherMessageType
     ) {
       options.onOpenOrgSwitcher?.();
-      if (msg.id !== undefined) {
-        post({ jsonrpc: "2.0", id: msg.id, result: { ok: true } });
+      if (rpcId !== undefined) {
+        post({ jsonrpc: "2.0", id: rpcId, result: { ok: true } });
       }
       return;
     }
 
-    if (msg.method === "ui/open-link") {
+    if (isJsonRpc2 && msg.method === "ui/open-link") {
       const url = (msg.params as Record<string, unknown> | undefined)?.url;
       if (typeof url === "string" && isSafeExternalUrl(url)) {
         options.onOpenLink?.(url);
@@ -376,7 +391,7 @@ export function attachPluginBridge(options: PluginBridgeOptions): PluginBridgeHa
       return;
     }
 
-    if (msg.method === "ui/download") {
+    if (isJsonRpc2 && msg.method === "ui/download") {
       const params = msg.params as Record<string, unknown> | undefined;
       const url = params?.url;
       if (typeof url === "string" && isSafeExternalUrl(url)) {
@@ -385,7 +400,7 @@ export function attachPluginBridge(options: PluginBridgeOptions): PluginBridgeHa
       return;
     }
 
-    if (msg.method === "ui/badge") {
+    if (isJsonRpc2 && msg.method === "ui/badge") {
       const count = (msg.params as Record<string, unknown> | undefined)?.count;
       if (typeof count === "number" && Number.isFinite(count)) {
         options.onBadge?.(Math.max(0, Math.floor(count)));

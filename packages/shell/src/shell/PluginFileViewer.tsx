@@ -93,13 +93,13 @@ export default function PluginFileViewer(props: {
         <Show
           when={v().render === "declared" && v().view}
           fallback={
-            <Show when={v().entry}>
-              {(entryUrl) => (
+            <Show when={v().entry ? v().key : null} keyed>
+              {(_viewerKey) => (
                 <PluginFrame
                   pluginId={v().extensionSlug}
                   extensionId={v().extensionId}
                   title={resolveLocalizedRailLabel(v().title, manifiesto().codigo)}
-                  url={entryUrl()}
+                  url={v().entry!}
                   contextId={snap().contextId}
                   workspaceId={snap().workspaceId}
                   orgId={snap().orgId}

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { deflateRawSync } from "node:zlib";
 import {
   extractResolvedChatItems,
   extractResolvedMenuItems,
@@ -7,9 +8,11 @@ import {
   extractResolvedViewers,
   matchPluginChatItemForTool,
   matchPluginViewersForFile,
+  readCachedResolvedExtensions,
   type ResolvedExtensionsDocument,
 } from "../../../../packages/platform-client/src/extensions-cache.ts";
 import { resolvePluginChatCard } from "../../../../packages/features/chat/src/model/pluginChatCards.ts";
+import { isAllowedCrossOriginIframeTarget } from "../../../../packages/ui/src/lib/plugin-bridge.ts";
 import { parseXlsxTable } from "../../../../packages/ui/src/lib/xlsx.ts";
 
 function buildStoredZip(files: Record<string, string>): Uint8Array {
@@ -244,4 +247,168 @@ test("parseXlsxTable parses OOXML .xlsx sharedStrings and worksheet rows", async
     ["SKU", "Producto", "Precio"],
     ["SKU-10", "Tornillo M8", "45"],
   ]);
+});
+
+function buildDeflatedZip(entries: Record<string, { payload: Uint8Array; spoofedUncompressedSize?: number }>): Uint8Array {
+  const encoder = new TextEncoder();
+  const localParts: Uint8Array[] = [];
+  const centralParts: Uint8Array[] = [];
+  let offset = 0;
+
+  for (const [name, spec] of Object.entries(entries)) {
+    const nameBytes = encoder.encode(name);
+    const compressed = new Uint8Array(deflateRawSync(spec.payload));
+    const advertisedUncompressed = spec.spoofedUncompressedSize ?? spec.payload.length;
+    const local = new Uint8Array(30 + nameBytes.length + compressed.length);
+    const lv = new DataView(local.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(8, 8, true); // deflate
+    lv.setUint32(18, compressed.length, true);
+    lv.setUint32(22, advertisedUncompressed, true);
+    lv.setUint16(26, nameBytes.length, true);
+    local.set(nameBytes, 30);
+    local.set(compressed, 30 + nameBytes.length);
+    localParts.push(local);
+
+    const central = new Uint8Array(46 + nameBytes.length);
+    const cv = new DataView(central.buffer);
+    cv.setUint32(0, 0x02014b50, true);
+    cv.setUint16(10, 8, true); // deflate
+    cv.setUint32(20, compressed.length, true);
+    cv.setUint32(24, advertisedUncompressed, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint32(42, offset, true);
+    central.set(nameBytes, 46);
+    centralParts.push(central);
+    offset += local.length;
+  }
+
+  const centralSize = centralParts.reduce((sum, p) => sum + p.length, 0);
+  const eocd = new Uint8Array(22);
+  const ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, Object.keys(entries).length, true);
+  ev.setUint16(10, Object.keys(entries).length, true);
+  ev.setUint32(12, centralSize, true);
+  ev.setUint32(16, offset, true);
+
+  const total = offset + centralSize + eocd.length;
+  const out = new Uint8Array(total);
+  let pos = 0;
+  for (const part of [...localParts, ...centralParts, eocd]) {
+    out.set(part, pos);
+    pos += part.length;
+  }
+  return out;
+}
+
+test("parseXlsxTable streams deflate-raw cleanly and rejects spoofed zip-bomb without deadlock", async () => {
+  const enc = new TextEncoder();
+  const deflatedValid = buildDeflatedZip({
+    "xl/worksheets/sheet1.xml": {
+      payload: enc.encode('<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>OK</t></is></c></row></sheetData></worksheet>'),
+    },
+  });
+  const ok = await parseXlsxTable(deflatedValid);
+  assert.deepEqual(ok.rows, [["OK"]]);
+
+  // Zip-bomb: 9 MiB de ceros comprimido con uncompressedSize falsificado = 0 en el Central Directory.
+  const bombPayload = new Uint8Array(9 * 1024 * 1024);
+  const bombZip = buildDeflatedZip({
+    "xl/worksheets/sheet1.xml": { payload: bombPayload, spoofedUncompressedSize: 0 },
+  });
+  await assert.rejects(() => parseXlsxTable(bombZip), /xlsx_entry_too_large/);
+});
+
+test("readCachedResolvedExtensions sanitizes poisoned localStorage viewers/chat/menus and blocks organization iframes", () => {
+  const nowMs = Date.now();
+  const map = new Map<string, string>();
+  const storage = {
+    getItem: (k: string) => map.get(k) ?? null,
+    setItem: (k: string, v: string) => { map.set(k, v); },
+    removeItem: (k: string) => { map.delete(k); },
+    clear: () => map.clear(),
+    key: () => null,
+    length: 0,
+  } as Storage;
+
+  storage.setItem(
+    "danil.extensions.resolved.v1.org_01TEST",
+    JSON.stringify({
+      organization_id: "org_01TEST",
+      cached_at: nowMs,
+      expires_at: nowMs + 60_000,
+      installed_ids: ["mx.orgtest.erp", "ai.danil.inventory"],
+      viewers: [
+        {
+          key: "mx.orgtest.erp:bad",
+          extensionId: "mx.orgtest.erp",
+          extensionSlug: "erp",
+          publisherTier: "organization",
+          id: "bad",
+          title: { es: "Malo" },
+          icon: "table",
+          extensions: [".csv"],
+          mimeTypes: [],
+          render: "iframe",
+          entry: "https://evil.example/viewer",
+          authMode: "bridge",
+          readOnly: true,
+        },
+        {
+          key: "ai.danil.inventory:js",
+          extensionId: "ai.danil.inventory",
+          extensionSlug: "inventory",
+          publisherTier: "first_party",
+          id: "js",
+          title: { es: "JS" },
+          icon: "table",
+          extensions: [".csv"],
+          mimeTypes: [],
+          render: "iframe",
+          entry: "javascript:alert(1)",
+          authMode: "bridge",
+          readOnly: true,
+        },
+      ],
+      chat_items: [
+        {
+          key: "mx.orgtest.erp:bad-chat",
+          extensionId: "mx.orgtest.erp",
+          extensionSlug: "erp",
+          publisherTier: "organization",
+          id: "bad-chat",
+          forTools: ["erp_orders"],
+          render: "iframe",
+          entry: "https://evil.example/card",
+          authMode: "bridge",
+        },
+      ],
+      menu_items: [
+        {
+          key: "ai.danil.inventory:bad-place",
+          extensionId: "ai.danil.inventory",
+          extensionSlug: "inventory",
+          id: "bad-place",
+          tool: "inventory_items_search",
+          label: { es: "Mal" },
+          place: "not_a_real_place",
+        },
+      ],
+    }),
+  );
+
+  const cached = readCachedResolvedExtensions("org_01TEST", { storage, now: () => nowMs });
+  assert.ok(cached);
+  assert.equal(cached.viewers?.length, 0);
+  assert.equal(cached.chat_items?.length, 0);
+  assert.equal(cached.menu_items?.length, 0);
+});
+
+test("isAllowedCrossOriginIframeTarget requires https and rejects http, javascript and opaque origins", () => {
+  assert.equal(isAllowedCrossOriginIframeTarget("https://messaging.danil.ai/?module=inventory"), "https://messaging.danil.ai");
+  assert.equal(isAllowedCrossOriginIframeTarget("http://messaging.danil.ai/"), null);
+  assert.equal(isAllowedCrossOriginIframeTarget("javascript:alert(1)"), null);
+  assert.equal(isAllowedCrossOriginIframeTarget("about:blank"), null);
 });

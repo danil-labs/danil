@@ -220,6 +220,8 @@ export default function PluginFrame(props: {
       getHostCapabilities: () => ({
         downloadFile: {},
         proxyHttp: Boolean(targetOrigin() && PROXY_HTTP_ALLOWED_ORIGINS.has(targetOrigin()!)),
+        extensionToken: Boolean(props.extensionId),
+        toolInvoke: Boolean(props.extensionId),
       }),
       onReady: () => {
         sent.onReady();
@@ -256,24 +258,26 @@ export default function PluginFrame(props: {
           signal: params.signal,
         });
       },
-      onRequestToken: props.extensionId
-        ? (signal) =>
-            issueExtensionBridgeToken(props.extensionId!, {
-              context: props.contextId,
-              workspaceId: props.workspaceId,
-              orgId: props.orgId,
-              signal,
-            })
-        : undefined,
-      onInvokeTool: props.extensionId
-        ? ({ tool, arguments: args, signal }) =>
-            invokeExtensionTool(props.extensionId!, tool, args, {
-              context: props.contextId,
-              workspaceId: props.workspaceId,
-              orgId: props.orgId,
-              signal,
-            })
-        : undefined,
+      onRequestToken: (signal) => {
+        const extId = props.extensionId;
+        if (!extId) return Promise.reject(new Error("extension_token_unavailable"));
+        return issueExtensionBridgeToken(extId, {
+          context: props.contextId,
+          workspaceId: props.workspaceId,
+          orgId: props.orgId,
+          signal,
+        });
+      },
+      onInvokeTool: ({ tool, arguments: args, signal }) => {
+        const extId = props.extensionId;
+        if (!extId) return Promise.reject(new Error("tool_invoke_unavailable"));
+        return invokeExtensionTool(extId, tool, args, {
+          context: props.contextId,
+          workspaceId: props.workspaceId,
+          orgId: props.orgId,
+          signal,
+        });
+      },
       onOpenLink: (url) => {
         void openExternalTarget(url).catch(() => {});
       },

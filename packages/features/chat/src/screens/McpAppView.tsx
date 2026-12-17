@@ -4,6 +4,7 @@ import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import {
   getActiveExtensionUiSnapshot,
   invokeExtensionTool,
+  peekExtensionInstallation,
   subscribeActiveExtensionUiSnapshot,
 } from "../../../../platform-client/src/extensions.ts";
 import { DeclaredPluginView } from "../../../../ui/src/DeclaredPluginView";
@@ -83,8 +84,11 @@ export default function McpAppView(props: {
     return (
       <MessagingMcpCard
         target={{ entity: "conversation", id: `${item.extensionId}:${item.id}`, url: entryUrl }}
-        workspaceId={props.workspaceId}
-        contextId={props.contextId}
+        extensionId={item.extensionId}
+        orgId={extSnap().orgId}
+        inventoryInstalled={peekExtensionInstallation(extSnap().orgId, "ai.danil.inventory") !== false}
+        workspaceId={props.workspaceId ?? extSnap().workspaceId}
+        contextId={props.contextId ?? extSnap().contextId}
       />
     );
   }

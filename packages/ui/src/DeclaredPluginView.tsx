@@ -51,17 +51,21 @@ export function pickDeclaredText(
   return text.es || fallback;
 }
 
+const FORBIDDEN_PATH_SEGMENTS = new Set(["__proto__", "constructor", "prototype"]);
+
 /** Lee una ruta con puntos (incluyendo índices numéricos como `image_read_urls.0`). */
 export function readDataPath(input: unknown, path?: string): unknown {
   if (!path) return input;
   let current: unknown = input;
   for (const segment of path.split(".")) {
     if (current === null || current === undefined) return undefined;
+    if (FORBIDDEN_PATH_SEGMENTS.has(segment)) return undefined;
     if (Array.isArray(current)) {
       const idx = Number(segment);
       current = Number.isInteger(idx) && idx >= 0 ? current[idx] : undefined;
     } else if (typeof current === "object") {
-      current = (current as Record<string, unknown>)[segment];
+      const rec = current as Record<string, unknown>;
+      current = Object.hasOwn(rec, segment) ? rec[segment] : undefined;
     } else {
       return undefined;
     }
@@ -371,9 +375,10 @@ export function DeclaredPluginView(props: {
                         <div class="flex items-start gap-2.5">
                           <Show when={isSafeDisplayImageUrl(img())}>
                             <img
-                              src={img() as string}
+                              src={(img() as string).trim()}
                               alt={title()}
                               loading="lazy"
+                              referrerPolicy="no-referrer"
                               class="size-14 shrink-0 rounded-md border border-border object-cover"
                             />
                           </Show>
