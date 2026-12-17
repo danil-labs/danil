@@ -692,7 +692,7 @@ pub fn sync_spaces(entry: &ChildEntry, workspace: &str, spaces: &[Value]) -> Res
             &entry.distro,
             Some(&entry.user),
             r#"set -eu
-if [ -d "$HOME/.local/share/danil-host/data" ]; then
+if [ -d "$HOME/.local/share/danil-host/data" ] && [ ! -L "$HOME/.local/share/danil-host/data" ]; then
   root="$HOME/.local/share/danil-host/data"
 else
   root="$HOME/.local/share/seldon-host/data"
@@ -2004,23 +2004,82 @@ mod tests {
 
     #[test]
     fn guest_data_dirs_prefers_danil_host_with_legacy_fallback() {
+        use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+        use std::sync::Arc;
+
         let (primary, legacy) = guest_data_dirs("/home/alice/");
         assert_eq!(primary, "/home/alice/.local/share/danil-host/data");
         assert_eq!(legacy, "/home/alice/.local/share/seldon-host/data");
 
         let primary_dir = tempfile::tempdir().expect("primary tmp");
         let legacy_dir = tempfile::tempdir().expect("legacy tmp");
-        // Sin descriptor en ninguna carpeta devuelve app_unavailable.
+        // 1. Sin descriptor en ninguna carpeta devuelve app_unavailable.
         let err = read_conn_in_roots(primary_dir.path(), &primary, legacy_dir.path(), &legacy)
             .err()
             .expect("empty roots must fail");
         assert_eq!(err["code"], "app_unavailable");
 
-        // Descriptor corrupto en danil-host falla cerrado (no cae a seldon-host).
+        // 2. Servidor vivo en seldon-host con danil-host vacío -> fallback exitoso.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
+        let legacy_addr = listener.local_addr().expect("addr");
+        listener.set_nonblocking(true).expect("nonblocking");
+        let hits = Arc::new(AtomicUsize::new(0));
+        let stop = Arc::new(AtomicBool::new(false));
+        let hits_t = Arc::clone(&hits);
+        let stop_t = Arc::clone(&stop);
+        let legacy_dir_str = legacy.clone();
+        std::thread::spawn(move || {
+            while !stop_t.load(Ordering::SeqCst) {
+                match listener.accept() {
+                    Ok((mut stream, _)) => {
+                        hits_t.fetch_add(1, Ordering::SeqCst);
+                        let mut line = String::new();
+                        let mut reader = BufReader::new(stream.try_clone().expect("clone"));
+                        let _ = reader.read_line(&mut line);
+                        let req: Value = serde_json::from_str(&line).unwrap_or(Value::Null);
+                        let ok = req["token"].as_str() == Some("legacy-tok")
+                            && req["command"].as_str() == Some("status");
+                        let reply = if ok {
+                            json!({"version": 1, "result": {"runtime": "rt-legacy", "data_directory": legacy_dir_str}})
+                        } else {
+                            json!({"version": 1, "error": {"code": "unauthorized"}})
+                        };
+                        let _ = stream.write_all(format!("{reply}\n").as_bytes());
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                    Err(_) => break,
+                }
+            }
+        });
+        std::fs::write(legacy_dir.path().join(GUEST_LEGACY_TOKEN_FILE), b"legacy-tok\n").expect("tok");
+        std::fs::write(
+            legacy_dir.path().join(GUEST_LEGACY_ENDPOINT_FILE),
+            serde_json::to_vec(&json!({
+                "address": legacy_addr.to_string(),
+                "token_file": format!("{legacy}/{GUEST_LEGACY_TOKEN_FILE}"),
+                "runtime": "rt-legacy",
+                "contract": "c1",
+                "data_directory": legacy,
+            }))
+            .expect("json"),
+        )
+        .expect("write");
+
+        let conn = read_conn_in_roots(primary_dir.path(), &primary, legacy_dir.path(), &legacy)
+            .expect("missing primary must fall back to live legacy");
+        assert_eq!(conn.address, legacy_addr);
+        assert_eq!(conn.runtime, "rt-legacy");
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
+
+        // 3. Descriptor corrupto en danil-host falla cerrado (0 hits adicionales al legado).
         std::fs::write(primary_dir.path().join(GUEST_ENDPOINT_FILE), b"{roto").expect("corrupt");
         let err = read_conn_in_roots(primary_dir.path(), &primary, legacy_dir.path(), &legacy)
             .err()
             .expect("corrupt primary must fail closed");
         assert_eq!(err["code"], "endpoint_untrusted");
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
+        stop.store(true, Ordering::SeqCst);
     }
 }

@@ -76,7 +76,7 @@ if [ -z "$home" ]; then
   fi
   # Instalaciones previas conservan su carpeta de datos en sitio para no mover
   # workspaces ni la bóveda en caliente; toda instalación nueva usa `danil-host`.
-  if [ ! -e "$canonical_home" ] && [ ! -L "$legacy_home" ] && [ -d "$legacy_home/data" ]; then
+  if [ ! -e "$canonical_home" ] && [ ! -L "$canonical_home" ] && [ ! -L "$legacy_home" ] && [ ! -L "$legacy_home/data" ] && [ -d "$legacy_home/data" ]; then
     home="$legacy_home"
   else
     home="$canonical_home"
@@ -248,12 +248,31 @@ extra=''
 started=no
 retired_legacy_systemd=no
 retired_legacy_launchd=no
+unitdir=''
+plist=''
+legacy_plist=''
+domain=''
+
+rollback_legacy_service() {
+  if [ "$retired_legacy_systemd" = yes ]; then
+    systemctl --user disable --now "$UNIT" >/dev/null 2>&1 || true
+    rm -f "$unitdir/$UNIT.service"
+    systemctl --user daemon-reload >/dev/null 2>&1 || true
+    systemctl --user enable --now "$LEGACY_UNIT" >/dev/null 2>&1 || true
+  fi
+  if [ "$retired_legacy_launchd" = yes ]; then
+    launchctl bootout "$domain/$LABEL" >/dev/null 2>&1 || true
+    rm -f "$plist"
+    launchctl bootstrap "$domain" "$legacy_plist" >/dev/null 2>&1 || true
+  fi
+}
+
 if [ "$supervisor" = systemd ]; then
   unitdir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
   mkdir -p "$unitdir"
   {
     printf '[Unit]\nDescription=Danil Engine\nAfter=network-online.target\n\n[Service]\n'
-    printf 'Environment=DANIL_HOME=%s\nEnvironment=DANIL_HEADLESS=1\n' "$home"
+    printf 'Environment=DANIL_HOME=%s\nEnvironment=SELDON_HOME=%s\nEnvironment=DANIL_HEADLESS=1\nEnvironment=SELDON_HEADLESS=1\n' "$home" "$home"
     [ -z "$extra" ] || printf 'Environment=DANIL_COMPUTERS_URL=%s\n' "$extra"
     printf 'ExecStart=%s/bin/danil-host\n' "$home"
     # Sin UMask el servicio hereda 0002 (Ubuntu) y el motor rechaza
@@ -265,14 +284,17 @@ if [ "$supervisor" = systemd ]; then
   } > "$unitdir/$UNIT.service"
   # Si existía la unidad legada, detenerla antes de arrancar `danil-host` para
   # ceder el candado de la carpeta de datos; su archivo solo se retira tras
-  # confirmar `engine_up`.
+  # confirmar `engine_up` y si falla cualquier paso se restaura.
   if [ -f "$unitdir/$LEGACY_UNIT.service" ] && [ ! -L "$unitdir/$LEGACY_UNIT.service" ]; then
     systemctl --user disable --now "$LEGACY_UNIT" >/dev/null 2>&1 || true
     retired_legacy_systemd=yes
   fi
-  systemctl --user daemon-reload
-  systemctl --user enable "$UNIT" >/dev/null 2>&1
-  systemctl --user restart "$UNIT"
+  if ! systemctl --user daemon-reload \
+    || ! systemctl --user enable "$UNIT" >/dev/null 2>&1 \
+    || ! systemctl --user restart "$UNIT"; then
+    rollback_legacy_service
+    fail servicio "systemd no pudo arrancar $UNIT." "revisa \`journalctl --user -u $UNIT -n 50\` y vuelve a correr esto."
+  fi
   started=systemd
   if [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null || true)" != yes ] \
     && ! loginctl enable-linger "$(id -un)" >/dev/null 2>&1; then
@@ -286,7 +308,7 @@ elif [ "$supervisor" = launchd ]; then
     printf '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n'
     printf '<plist version="1.0"><dict>\n<key>Label</key><string>%s</string>\n' "$LABEL"
     printf '<key>ProgramArguments</key><array><string>%s/bin/danil-host</string></array>\n' "$home"
-    printf '<key>EnvironmentVariables</key><dict><key>DANIL_HOME</key><string>%s</string><key>DANIL_HEADLESS</key><string>1</string>' "$home"
+    printf '<key>EnvironmentVariables</key><dict><key>DANIL_HOME</key><string>%s</string><key>SELDON_HOME</key><string>%s</string><key>DANIL_HEADLESS</key><string>1</string><key>SELDON_HEADLESS</key><string>1</string>' "$home" "$home"
     [ -z "$extra" ] || printf '<key>DANIL_COMPUTERS_URL</key><string>%s</string>' "$extra"
     printf '</dict>\n<key>RunAtLoad</key><true/>\n<key>KeepAlive</key><true/>\n<key>ThrottleInterval</key><integer>5</integer>\n'
     printf '<key>StandardErrorPath</key><string>%s/Library/Logs/danil-host.log</string>\n</dict></plist>\n' "$HOME"
@@ -299,8 +321,10 @@ elif [ "$supervisor" = launchd ]; then
     retired_legacy_launchd=yes
   fi
   launchctl bootout "$domain/$LABEL" >/dev/null 2>&1 || true
-  launchctl bootstrap "$domain" "$plist" \
-    || fail servicio "launchd no aceptó el servicio." "revisa \`launchctl print $domain/$LABEL\` y vuelve a correr esto."
+  if ! launchctl bootstrap "$domain" "$plist"; then
+    rollback_legacy_service
+    fail servicio "launchd no aceptó el servicio." "revisa \`launchctl print $domain/$LABEL\` y vuelve a correr esto."
+  fi
   started=launchd
 fi
 if [ "$started" = no ]; then
@@ -310,7 +334,7 @@ if [ "$started" = no ]; then
   pkill -f "$pattern" 2>/dev/null || true
   i=0
   while pgrep -f "$pattern" >/dev/null 2>&1 && [ $i -lt 30 ]; do sleep 1; i=$((i + 1)); done
-  env DANIL_HOME="$home" DANIL_HEADLESS=1 nohup "$home/bin/danil-host" >>"$home/danil-host.out" 2>&1 &
+  env DANIL_HOME="$home" SELDON_HOME="$home" DANIL_HEADLESS=1 SELDON_HEADLESS=1 nohup "$home/bin/danil-host" >>"$home/danil-host.out" 2>&1 &
   started=background
 fi
 
@@ -320,7 +344,7 @@ fi
 case "$started" in
   systemd) managed="systemctl --user start $UNIT";;
   launchd) managed="launchctl kickstart $domain/$LABEL";;
-  *) managed="env DANIL_HOME='$home' DANIL_HEADLESS=1 nohup '$home/bin/danil-host' >>'$home/danil-host.out' 2>&1 &";;
+  *) managed="env DANIL_HOME='$home' SELDON_HOME='$home' DANIL_HEADLESS=1 SELDON_HEADLESS=1 nohup '$home/bin/danil-host' >>'$home/danil-host.out' 2>&1 &";;
 esac
 config_dir="$HOME/.config"
 case "${XDG_CONFIG_HOME:-}" in /*) config_dir=$XDG_CONFIG_HOME;; esac
@@ -390,17 +414,7 @@ engine_up() {
 deadline=$(($(date +%s) + 90))
 until engine_up; do
   if [ "$(date +%s)" -gt "$deadline" ]; then
-    if [ "$retired_legacy_systemd" = yes ]; then
-      systemctl --user disable --now "$UNIT" >/dev/null 2>&1 || true
-      rm -f "$unitdir/$UNIT.service"
-      systemctl --user daemon-reload >/dev/null 2>&1 || true
-      systemctl --user enable --now "$LEGACY_UNIT" >/dev/null 2>&1 || true
-    fi
-    if [ "$retired_legacy_launchd" = yes ]; then
-      launchctl bootout "$domain/$LABEL" >/dev/null 2>&1 || true
-      rm -f "$plist"
-      launchctl bootstrap "$domain" "$legacy_plist" >/dev/null 2>&1 || true
-    fi
+    rollback_legacy_service
     case "$started" in
       systemd) fix="revisa \`journalctl --user -u $UNIT -n 50\`";;
       launchd) fix="revisa $HOME/Library/Logs/danil-host.log";;
