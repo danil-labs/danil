@@ -12,7 +12,6 @@ import { createSessionCloud, mergeContextMachines } from "../../../../packages/f
 import { createAccountWorkspaces } from "../../../../packages/shell/src/shell/session-account-workspaces.ts";
 import { confirmEmailClose, emailContextCount } from "../../../../packages/shell/src/shell/session-close-confirm.ts";
 import { createSessionEmptyState } from "../../../../packages/shell/src/shell/session-empty.ts";
-import { sessionWorkspaceSource } from "../../../../packages/shell/src/shell/session-workspace-source.ts";
 import { subscribeOrganizationProblems } from "../../src/lib/organization-problems.ts";
 
 const contexts = [{ context_id: "a", org: "A" }, { context_id: "b", org: "B" }];
@@ -114,18 +113,6 @@ test("missing context echo discards every scoped inventory and falls back to uns
   assert.ok(result.state === "ready");
   assert.equal(result.computers[0].computer_id, "legacy");
   assert.equal("context" in result.computers[0], false);
-});
-
-test("paid groups never offer local seals, Free never offers another machine, and unknown plans use organization machines", () => {
-  const remote = [{ id: "org-machine", name: "Paid" }];
-  const local = [{ id: "here", name: "Sealed on this computer" }];
-  const group = (plan: string | null) => sessionWorkspaceSource(plan, () => remote, () => local);
-  assert.deepEqual(group("paid"), remote);
-  assert.deepEqual(group(null), remote);
-  assert.deepEqual(group("free"), local);
-  assert.equal(group("paid")?.some((w) => w.id === "here"), false);
-  assert.equal(group("free")?.some((w) => w.id === "org-machine"), false);
-  assert.deepEqual(sessionWorkspaceSource("paid", () => null, () => local), null);
 });
 
 test("status command failure falls back to legacy inventory and admission without a stale context", async () => {

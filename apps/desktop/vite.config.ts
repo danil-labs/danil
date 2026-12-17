@@ -232,8 +232,6 @@ function webBuild(serve: boolean): UserConfig {
       __DANIL_WEB_RELAY_ORIGINS__: JSON.stringify(relayOrigins),
       __DANIL_WEB_PHONE__: JSON.stringify(env.DANIL_WEB_PHONE === "1"),
       "import.meta.env.TERMINUS_ALPHA": JSON.stringify(buildFlag(env, "DANIL_WEB_ALPHA")),
-      "import.meta.env.TERMINUS_BROADCAST_WRITES": JSON.stringify(buildFlag(env, "DANIL_WEB_BROADCAST_WRITES")),
-      "import.meta.env.TERMINUS_BROADCAST_DELIVERY": JSON.stringify(buildFlag(env, "DANIL_WEB_BROADCAST_DELIVERY")),
     },
     plugins: [page],
     // Los iconos de la pestaña solo los usa la web; la ventana de escritorio no los copia.
