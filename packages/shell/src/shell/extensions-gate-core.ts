@@ -7,8 +7,12 @@ import {
   EXTENSIONS_CHANGED_EVENT,
   readCachedResolvedExtensions,
   resolveOrgExtensions,
+  setActiveExtensionUiSnapshot,
   type ExtensionsTransportDeps,
+  type PluginChatItem,
+  type PluginMenuItem,
   type PluginRailItem,
+  type PluginViewerItem,
 } from "../../../platform-client/src/extensions.ts";
 
 export type ExtensionScope = {
@@ -27,6 +31,9 @@ export type ResolvedExtensionsState = {
   orgId: string | null;
   installedIds: readonly string[];
   railItems: readonly PluginRailItem[];
+  viewers: readonly PluginViewerItem[];
+  chatItems: readonly PluginChatItem[];
+  menuItems: readonly PluginMenuItem[];
   source: "live" | "cache" | "degraded" | null;
 };
 
@@ -36,6 +43,9 @@ const EMPTY_STATE: ResolvedExtensionsState = {
   orgId: null,
   installedIds: [],
   railItems: [],
+  viewers: [],
+  chatItems: [],
+  menuItems: [],
   source: null,
 };
 
@@ -108,10 +118,22 @@ export function watchResolvedExtensions(
           orgId: cached.organization_id,
           installedIds: cached.installed_ids,
           railItems: cached.rail_items ?? [],
+          viewers: cached.viewers ?? [],
+          chatItems: cached.chat_items ?? [],
+          menuItems: cached.menu_items ?? [],
           source: "cache",
         });
       } else {
-        setState({ ready: false, orgId, installedIds: [], railItems: [], source: null });
+        setState({
+          ready: false,
+          orgId,
+          installedIds: [],
+          railItems: [],
+          viewers: [],
+          chatItems: [],
+          menuItems: [],
+          source: null,
+        });
       }
     }
 
@@ -134,12 +156,28 @@ export function watchResolvedExtensions(
           orgId: result.organization_id ?? orgId,
           installedIds: result.installedIds,
           railItems: result.railItems,
+          viewers: result.viewers ?? [],
+          chatItems: result.chatItems ?? [],
+          menuItems: result.menuItems ?? [],
           source: result.source,
         });
       })
       .catch(() => {
         // Un aborto por cambio de organización conserva el estado vigente.
       });
+  });
+
+  createEffect(() => {
+    const s = state();
+    const sc = stableScope();
+    setActiveExtensionUiSnapshot({
+      orgId: s.orgId,
+      contextId: sc.contextId,
+      workspaceId: sc.workspaceId,
+      viewers: s.viewers,
+      chatItems: s.chatItems,
+      menuItems: s.menuItems,
+    });
   });
 
   return state;

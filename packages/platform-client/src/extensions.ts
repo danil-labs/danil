@@ -6,7 +6,10 @@ import { currentEdgeOrigin, edgeFetch, platformFetch, type EdgeMethod } from "./
 import { csrfRequest } from "./csrf-cache.ts";
 import {
   clearCachedResolvedExtensions,
+  extractResolvedChatItems,
+  extractResolvedMenuItems,
   extractResolvedRailItems,
+  extractResolvedViewers,
   EXTENSIONS_CHANGED_EVENT,
   ExtensionsApiError,
   isExtensionInstalledInResolved,
@@ -254,12 +257,18 @@ export async function getResolvedExtensions(
       .filter((entry) => entry.status === "active" && typeof entry.extension === "string")
       .map((entry) => entry.extension);
     const railItems = extractResolvedRailItems(data.document);
+    const viewers = extractResolvedViewers(data.document);
+    const chatItems = extractResolvedChatItems(data.document);
+    const menuItems = extractResolvedMenuItems(data.document);
     const expiresAtMs = typeof data.document.expires_at === "number" ? data.document.expires_at * 1000 : undefined;
     writeCachedResolvedExtensions(docOrg, activeIds, {
       now: deps.now,
       expiresAtMs,
       storage: deps && "storage" in deps ? deps.storage : undefined,
       railItems,
+      viewers,
+      chatItems,
+      menuItems,
     });
   }
   return data;
@@ -341,6 +350,51 @@ export async function registerPrivateExtension(
   return result;
 }
 
+export type ExtensionBridgeTokenResponse = {
+  token: string;
+  audience: string;
+  installation_id: string;
+  expires_at: number;
+};
+
+/**
+ * Solicita al borde un token corto (`danil-extension+jwt`, exp <= 60 s, aud=ext:<plugin>)
+ * para el puente único de plugins revisados. Nunca se persiste en disco ni storage.
+ */
+export async function issueExtensionBridgeToken(
+  extensionId: string,
+  options: ExtensionsCallOptions = {},
+  deps: ExtensionsTransportDeps = {},
+): Promise<ExtensionBridgeTokenResponse> {
+  const path = `/v1/extensions/${encodeURIComponent(extensionId)}/token`;
+  const data = await sendExtensionsRequest<ExtensionBridgeTokenResponse>("POST", path, {}, options, deps);
+  if (
+    !isObject(data) ||
+    typeof data.token !== "string" ||
+    typeof data.audience !== "string" ||
+    typeof data.installation_id !== "string" ||
+    typeof data.expires_at !== "number"
+  ) {
+    throw new ExtensionsApiError(502, "invalid_response", data);
+  }
+  return data;
+}
+
+/**
+ * Ejecuta una herramienta de un plugin instalado (`POST /v1/extensions/{id}/tools/{tool}:invoke`).
+ * Usado por vistas declaradas, menús de herramientas y llamadas `danil/tool:invoke` del puente único.
+ */
+export async function invokeExtensionTool(
+  extensionId: string,
+  toolName: string,
+  args: Record<string, unknown> = {},
+  options: ExtensionsCallOptions = {},
+  deps: ExtensionsTransportDeps = {},
+): Promise<unknown> {
+  const path = `/v1/extensions/${encodeURIComponent(extensionId)}/tools/${encodeURIComponent(toolName)}:invoke`;
+  return sendExtensionsRequest<unknown>("POST", path, { arguments: args }, options, deps);
+}
+
 export async function resolveOrgExtensions(
   params: {
     orgId?: string | null;
@@ -372,6 +426,9 @@ export async function resolveOrgExtensions(
     return {
       installedIds,
       railItems: extractResolvedRailItems(resolved.document),
+      viewers: extractResolvedViewers(resolved.document),
+      chatItems: extractResolvedChatItems(resolved.document),
+      menuItems: extractResolvedMenuItems(resolved.document),
       source: "live",
       organization_id: docOrg,
     };
@@ -382,6 +439,9 @@ export async function resolveOrgExtensions(
       return {
         installedIds: cached.installed_ids,
         railItems: cached.rail_items ?? [],
+        viewers: cached.viewers ?? [],
+        chatItems: cached.chat_items ?? [],
+        menuItems: cached.menu_items ?? [],
         source: "cache",
         organization_id: cached.organization_id,
       };
@@ -389,6 +449,9 @@ export async function resolveOrgExtensions(
     return {
       installedIds: [],
       railItems: [],
+      viewers: [],
+      chatItems: [],
+      menuItems: [],
       source: "degraded",
       organization_id: params.orgId ?? null,
     };

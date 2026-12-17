@@ -25,6 +25,48 @@ export type ExtensionSurface = "session" | "engine" | "agent_run";
 
 export type ExtensionLocalizedText = { es: string; en?: string };
 export type ExtensionPublisher = { id: string; name?: string; tier: ExtensionPublisherTier };
+export type ExtensionRenderMode = "declared" | "iframe";
+
+export type DeclaredFieldKind =
+  | "text"
+  | "number"
+  | "currency"
+  | "boolean"
+  | "date"
+  | "image"
+  | "badge"
+  | "select";
+
+export type DeclaredField = {
+  key: string;
+  label: ExtensionLocalizedText;
+  kind?: DeclaredFieldKind;
+  required?: boolean;
+  placeholder?: ExtensionLocalizedText;
+  options?: string[];
+};
+
+export type DeclaredAction = {
+  id: string;
+  label: ExtensionLocalizedText;
+  tool: string;
+  icon?: string;
+  style?: "primary" | "secondary" | "danger";
+};
+
+export type DeclaredView = {
+  component: "table" | "form" | "card" | "list";
+  tool?: string;
+  data_path?: string;
+  title_field?: string;
+  subtitle_field?: string;
+  image_field?: string;
+  badge_field?: string;
+  empty_message?: ExtensionLocalizedText;
+  columns?: DeclaredField[];
+  fields?: DeclaredField[];
+  actions?: DeclaredAction[];
+};
 
 export type ExtensionCatalogItem = {
   id: string;
@@ -60,9 +102,45 @@ export type ResolvedExtensionRailEntry = {
   label: ExtensionLocalizedText;
   icon: string;
   screen: string;
-  entry: string;
-  auth_mode: "bridge" | "valet";
+  render?: ExtensionRenderMode;
+  entry?: string;
+  auth_mode?: "bridge" | "valet";
+  view?: DeclaredView;
   badge?: ResolvedExtensionRailBadge;
+};
+
+export type ResolvedExtensionViewerEntry = {
+  id: string;
+  title: ExtensionLocalizedText;
+  icon: string;
+  extensions?: string[];
+  mime_types?: string[];
+  render: ExtensionRenderMode;
+  entry?: string;
+  auth_mode?: "bridge" | "valet";
+  view?: DeclaredView;
+  read_only?: boolean;
+};
+
+export type ResolvedExtensionChatEntry = {
+  id: string;
+  render: ExtensionRenderMode;
+  for_tools: string[];
+  resource?: string;
+  entry?: string;
+  auth_mode?: "bridge" | "valet";
+  view?: DeclaredView;
+};
+
+export type ResolvedExtensionMenuEntry = {
+  id: string;
+  tool: string;
+  label: ExtensionLocalizedText;
+  icon?: string;
+  place: "command_palette" | "file_context" | "chat_action";
+  effect?: "read" | "write" | "payment" | "destructive" | "external_send";
+  description?: string;
+  input_schema?: Record<string, unknown>;
 };
 
 export type PluginRailItem = {
@@ -73,9 +151,56 @@ export type PluginRailItem = {
   label: ExtensionLocalizedText;
   icon: string;
   screen: string;
+  render?: ExtensionRenderMode;
   entry: string;
   authMode: "bridge" | "valet";
+  view?: DeclaredView;
   badge?: ResolvedExtensionRailBadge;
+};
+
+export type PluginViewerItem = {
+  key: string;
+  extensionId: string;
+  extensionSlug: string;
+  publisherTier?: ExtensionPublisherTier;
+  id: string;
+  title: ExtensionLocalizedText;
+  icon: string;
+  extensions: string[];
+  mimeTypes: string[];
+  render: ExtensionRenderMode;
+  entry?: string;
+  authMode?: "bridge" | "valet";
+  view?: DeclaredView;
+  readOnly: boolean;
+};
+
+export type PluginChatItem = {
+  key: string;
+  extensionId: string;
+  extensionSlug: string;
+  publisherTier?: ExtensionPublisherTier;
+  id: string;
+  forTools: string[];
+  render: ExtensionRenderMode;
+  resource?: string;
+  entry?: string;
+  authMode?: "bridge" | "valet";
+  view?: DeclaredView;
+};
+
+export type PluginMenuItem = {
+  key: string;
+  extensionId: string;
+  extensionSlug: string;
+  id: string;
+  tool: string;
+  label: ExtensionLocalizedText;
+  icon?: string;
+  place: "command_palette" | "file_context" | "chat_action";
+  effect?: "read" | "write" | "payment" | "destructive" | "external_send";
+  description?: string;
+  inputSchema?: Record<string, unknown>;
 };
 
 export type ResolvedExtensionEntry = {
@@ -90,6 +215,9 @@ export type ResolvedExtensionEntry = {
     screens?: string[];
     chat?: string[];
     rail?: ResolvedExtensionRailEntry[];
+    viewers?: ResolvedExtensionViewerEntry[];
+    chat_entries?: ResolvedExtensionChatEntry[];
+    menus?: ResolvedExtensionMenuEntry[];
   };
 };
 
@@ -165,11 +293,17 @@ export type ResolvedExtensionCacheEntry = {
   expires_at: number;
   installed_ids: string[];
   rail_items?: PluginRailItem[];
+  viewers?: PluginViewerItem[];
+  chat_items?: PluginChatItem[];
+  menu_items?: PluginMenuItem[];
 };
 
 export type ResolvedOrgExtensionsResult = {
   installedIds: string[];
   railItems: PluginRailItem[];
+  viewers?: PluginViewerItem[];
+  chatItems?: PluginChatItem[];
+  menuItems?: PluginMenuItem[];
   source: "live" | "cache" | "degraded";
   organization_id: string | null;
 };
@@ -257,6 +391,81 @@ function sanitizeBadge(raw: unknown): ResolvedExtensionRailBadge | undefined {
   return undefined;
 }
 
+const DECLARED_COMPONENTS = new Set(["table", "form", "card", "list"]);
+const DECLARED_FIELD_KINDS = new Set(["text", "number", "currency", "boolean", "date", "image", "badge", "select"]);
+const DECLARED_ACTION_STYLES = new Set(["primary", "secondary", "danger"]);
+const FILE_EXT_RE = /^\.[a-z0-9]{1,16}$/;
+const MIME_TYPE_RE = /^[a-z0-9.+-]+\/[a-z0-9.+_-]+$/;
+const UI_RESOURCE_RE = /^ui:\/\/[a-z0-9][a-z0-9._/-]{0,127}$/;
+const MENU_PLACES = new Set(["command_palette", "file_context", "chat_action"]);
+
+function sanitizeDeclaredFields(raw: unknown): DeclaredField[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: DeclaredField[] = [];
+  for (const item of raw.slice(0, 32)) {
+    if (!isObject(item)) continue;
+    const key = typeof item.key === "string" ? item.key.trim().slice(0, 64) : "";
+    const label = sanitizeLocalizedText(item.label);
+    if (!key || !label) continue;
+    const kind = typeof item.kind === "string" && DECLARED_FIELD_KINDS.has(item.kind) ? (item.kind as DeclaredFieldKind) : undefined;
+    const placeholder = sanitizeLocalizedText(item.placeholder) ?? undefined;
+    const options = Array.isArray(item.options)
+      ? item.options.filter((o): o is string => typeof o === "string" && o.length > 0 && o.length <= 120).slice(0, 50)
+      : undefined;
+    out.push({
+      key,
+      label,
+      ...(kind ? { kind } : {}),
+      ...(typeof item.required === "boolean" ? { required: item.required } : {}),
+      ...(placeholder ? { placeholder } : {}),
+      ...(options && options.length > 0 ? { options } : {}),
+    });
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+function sanitizeDeclaredActions(raw: unknown): DeclaredAction[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: DeclaredAction[] = [];
+  for (const item of raw.slice(0, 8)) {
+    if (!isObject(item)) continue;
+    const id = typeof item.id === "string" ? item.id.trim() : "";
+    const label = sanitizeLocalizedText(item.label);
+    const tool = typeof item.tool === "string" ? item.tool.trim().slice(0, 128) : "";
+    if (!RAIL_ID_RE.test(id) || !label || !tool) continue;
+    const icon = typeof item.icon === "string" && RAIL_ICON_RE.test(item.icon) ? item.icon : undefined;
+    const style =
+      typeof item.style === "string" && DECLARED_ACTION_STYLES.has(item.style)
+        ? (item.style as DeclaredAction["style"])
+        : undefined;
+    out.push({ id, label, tool, ...(icon ? { icon } : {}), ...(style ? { style } : {}) });
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+export function sanitizeDeclaredView(raw: unknown): DeclaredView | null {
+  if (!isObject(raw)) return null;
+  if (typeof raw.component !== "string" || !DECLARED_COMPONENTS.has(raw.component)) return null;
+  const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 96) : undefined);
+  const emptyMessage = sanitizeLocalizedText(raw.empty_message) ?? undefined;
+  const columns = sanitizeDeclaredFields(raw.columns);
+  const fields = sanitizeDeclaredFields(raw.fields);
+  const actions = sanitizeDeclaredActions(raw.actions);
+  return {
+    component: raw.component as DeclaredView["component"],
+    ...(str(raw.tool) ? { tool: str(raw.tool) } : {}),
+    ...(str(raw.data_path) ? { data_path: str(raw.data_path) } : {}),
+    ...(str(raw.title_field) ? { title_field: str(raw.title_field) } : {}),
+    ...(str(raw.subtitle_field) ? { subtitle_field: str(raw.subtitle_field) } : {}),
+    ...(str(raw.image_field) ? { image_field: str(raw.image_field) } : {}),
+    ...(str(raw.badge_field) ? { badge_field: str(raw.badge_field) } : {}),
+    ...(emptyMessage ? { empty_message: emptyMessage } : {}),
+    ...(columns ? { columns } : {}),
+    ...(fields ? { fields } : {}),
+    ...(actions ? { actions } : {}),
+  };
+}
+
 function sanitizeCachedRailItem(raw: unknown): PluginRailItem | null {
   if (!isObject(raw)) return null;
   const extensionId = typeof raw.extensionId === "string" ? raw.extensionId.trim() : "";
@@ -265,11 +474,30 @@ function sanitizeCachedRailItem(raw: unknown): PluginRailItem | null {
   const icon = typeof raw.icon === "string" ? raw.icon.trim() : "";
   const screen = typeof raw.screen === "string" ? raw.screen.trim() : "";
   const label = sanitizeLocalizedText(raw.label);
-  const authMode = raw.authMode === "valet" ? "valet" : raw.authMode === "bridge" ? "bridge" : null;
-  if (!extensionId || !extensionSlug || !RAIL_ID_RE.test(id) || !RAIL_ICON_RE.test(icon) || !RAIL_ID_RE.test(screen)) {
+  if (!extensionId || !extensionSlug || !RAIL_ID_RE.test(id) || !RAIL_ICON_RE.test(icon) || !RAIL_ID_RE.test(screen) || !label) {
     return null;
   }
-  if (!label || !authMode || !isSafeHttpsUrl(raw.entry)) return null;
+  if (raw.render === "declared") {
+    const view = sanitizeDeclaredView(raw.view);
+    if (!view) return null;
+    const badge = sanitizeBadge(raw.badge);
+    return {
+      key: `${extensionId}:${id}`,
+      extensionId,
+      extensionSlug,
+      id,
+      label,
+      icon,
+      screen,
+      render: "declared",
+      entry: "",
+      authMode: "bridge",
+      view,
+      ...(badge && badge.source !== "bridge" ? { badge } : {}),
+    };
+  }
+  const authMode = raw.authMode === "valet" ? "valet" : raw.authMode === "bridge" ? "bridge" : null;
+  if (!authMode || !isSafeHttpsUrl(raw.entry)) return null;
   const badge = sanitizeBadge(raw.badge);
   return {
     key: `${extensionId}:${id}`,
@@ -294,7 +522,7 @@ export function extractResolvedRailItems(
   const seen = new Set<string>();
   for (const ext of doc.extensions) {
     if (!ext || ext.status !== "active" || typeof ext.extension !== "string" || !ext.extension.trim()) continue;
-    if (ext.publisher_tier === "organization") continue;
+    const isOrgTier = ext.publisher_tier === "organization";
     const extensionId = ext.extension.trim();
     const extensionSlug = typeof ext.slug === "string" && ext.slug.trim() ? ext.slug.trim() : extensionId;
     const rail = ext.ui?.rail;
@@ -305,13 +533,35 @@ export function extractResolvedRailItems(
       const icon = typeof raw.icon === "string" ? raw.icon.trim() : "";
       const screen = typeof raw.screen === "string" ? raw.screen.trim() : "";
       const label = sanitizeLocalizedText(raw.label);
-      const authMode = raw.auth_mode === "valet" ? "valet" : raw.auth_mode === "bridge" ? "bridge" : null;
-      if (!RAIL_ID_RE.test(id) || !RAIL_ICON_RE.test(icon) || !RAIL_ID_RE.test(screen) || !label || !authMode) {
-        continue;
-      }
-      if (!isSafeHttpsUrl(raw.entry)) continue;
+      if (!RAIL_ID_RE.test(id) || !RAIL_ICON_RE.test(icon) || !RAIL_ID_RE.test(screen) || !label) continue;
       const key = `${extensionId}:${id}`;
       if (seen.has(key)) continue;
+
+      if (raw.render === "declared") {
+        const view = sanitizeDeclaredView(raw.view);
+        if (!view) continue;
+        seen.add(key);
+        const badge = sanitizeBadge(raw.badge);
+        items.push({
+          key,
+          extensionId,
+          extensionSlug,
+          id,
+          label,
+          icon,
+          screen,
+          render: "declared",
+          entry: "",
+          authMode: "bridge",
+          view,
+          ...(badge && badge.source !== "bridge" ? { badge } : {}),
+        });
+        continue;
+      }
+
+      if (isOrgTier) continue;
+      const authMode = raw.auth_mode === "valet" ? "valet" : raw.auth_mode === "bridge" ? "bridge" : null;
+      if (!authMode || !isSafeHttpsUrl(raw.entry)) continue;
       seen.add(key);
       const badge = sanitizeBadge(raw.badge);
       items.push({
@@ -331,6 +581,170 @@ export function extractResolvedRailItems(
   return items;
 }
 
+/** Extrae y valida visores de archivos (`ui.viewers[]`) de extensiones activas. */
+export function extractResolvedViewers(
+  doc: Pick<ResolvedExtensionsDocument, "extensions"> | null | undefined,
+): PluginViewerItem[] {
+  if (!doc || !Array.isArray(doc.extensions)) return [];
+  const out: PluginViewerItem[] = [];
+  const seen = new Set<string>();
+  for (const ext of doc.extensions) {
+    if (!ext || ext.status !== "active" || typeof ext.extension !== "string" || !ext.extension.trim()) continue;
+    const isOrgTier = ext.publisher_tier === "organization";
+    const extensionId = ext.extension.trim();
+    const extensionSlug = typeof ext.slug === "string" && ext.slug.trim() ? ext.slug.trim() : extensionId;
+    const viewers = ext.ui?.viewers;
+    if (!Array.isArray(viewers)) continue;
+    for (const raw of viewers) {
+      if (!isObject(raw)) continue;
+      const id = typeof raw.id === "string" ? raw.id.trim() : "";
+      const icon = typeof raw.icon === "string" ? raw.icon.trim() : "";
+      const title = sanitizeLocalizedText(raw.title);
+      if (!RAIL_ID_RE.test(id) || !RAIL_ICON_RE.test(icon) || !title) continue;
+      const extensions = Array.isArray(raw.extensions)
+        ? raw.extensions.filter((e): e is string => typeof e === "string" && FILE_EXT_RE.test(e.toLowerCase())).map((e) => e.toLowerCase())
+        : [];
+      const mimeTypes = Array.isArray(raw.mime_types)
+        ? raw.mime_types.filter((m): m is string => typeof m === "string" && MIME_TYPE_RE.test(m.toLowerCase())).map((m) => m.toLowerCase())
+        : [];
+      if (extensions.length === 0 && mimeTypes.length === 0) continue;
+      const key = `${extensionId}:${id}`;
+      if (seen.has(key)) continue;
+      const readOnly = raw.read_only !== false;
+
+      if (raw.render === "declared") {
+        const view = sanitizeDeclaredView(raw.view);
+        if (!view) continue;
+        seen.add(key);
+        out.push({ key, extensionId, extensionSlug, ...(ext.publisher_tier ? { publisherTier: ext.publisher_tier } : {}), id, title, icon, extensions, mimeTypes, render: "declared", view, readOnly });
+      } else if (raw.render === "iframe" && !isOrgTier) {
+        const authMode = raw.auth_mode === "valet" ? "valet" : raw.auth_mode === "bridge" ? "bridge" : null;
+        if (!authMode || !isSafeHttpsUrl(raw.entry)) continue;
+        seen.add(key);
+        out.push({ key, extensionId, extensionSlug, ...(ext.publisher_tier ? { publisherTier: ext.publisher_tier } : {}), id, title, icon, extensions, mimeTypes, render: "iframe", entry: raw.entry, authMode, readOnly });
+      }
+    }
+  }
+  return out;
+}
+
+/** Extrae y valida tarjetas de chat (`ui.chat_entries[]`) de extensiones activas. */
+export function extractResolvedChatItems(
+  doc: Pick<ResolvedExtensionsDocument, "extensions"> | null | undefined,
+): PluginChatItem[] {
+  if (!doc || !Array.isArray(doc.extensions)) return [];
+  const out: PluginChatItem[] = [];
+  const seen = new Set<string>();
+  for (const ext of doc.extensions) {
+    if (!ext || ext.status !== "active" || typeof ext.extension !== "string" || !ext.extension.trim()) continue;
+    const isOrgTier = ext.publisher_tier === "organization";
+    const extensionId = ext.extension.trim();
+    const extensionSlug = typeof ext.slug === "string" && ext.slug.trim() ? ext.slug.trim() : extensionId;
+    const chatEntries = ext.ui?.chat_entries;
+    if (!Array.isArray(chatEntries)) continue;
+    for (const raw of chatEntries) {
+      if (!isObject(raw)) continue;
+      const id = typeof raw.id === "string" ? raw.id.trim() : "";
+      const forTools = Array.isArray(raw.for_tools)
+        ? raw.for_tools.filter((t): t is string => typeof t === "string" && t.trim().length > 0).map((t) => t.trim())
+        : [];
+      if (!RAIL_ID_RE.test(id) || forTools.length === 0) continue;
+      const key = `${extensionId}:${id}`;
+      if (seen.has(key)) continue;
+
+      if (raw.render === "declared") {
+        const view = sanitizeDeclaredView(raw.view);
+        if (!view) continue;
+        seen.add(key);
+        out.push({ key, extensionId, extensionSlug, ...(ext.publisher_tier ? { publisherTier: ext.publisher_tier } : {}), id, forTools, render: "declared", view });
+      } else if (raw.render === "iframe" && !isOrgTier) {
+        if (raw.entry && raw.resource) continue;
+        if (isSafeHttpsUrl(raw.entry)) {
+          const authMode = raw.auth_mode === "valet" ? "valet" : raw.auth_mode === "bridge" ? "bridge" : null;
+          if (!authMode) continue;
+          seen.add(key);
+          out.push({ key, extensionId, extensionSlug, ...(ext.publisher_tier ? { publisherTier: ext.publisher_tier } : {}), id, forTools, render: "iframe", entry: raw.entry, authMode });
+        } else if (typeof raw.resource === "string" && UI_RESOURCE_RE.test(raw.resource)) {
+          seen.add(key);
+          out.push({ key, extensionId, extensionSlug, ...(ext.publisher_tier ? { publisherTier: ext.publisher_tier } : {}), id, forTools, render: "iframe", resource: raw.resource });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** Extrae y valida acciones de menú (`ui.menus[]`) de extensiones activas. */
+export function extractResolvedMenuItems(
+  doc: Pick<ResolvedExtensionsDocument, "extensions"> | null | undefined,
+): PluginMenuItem[] {
+  if (!doc || !Array.isArray(doc.extensions)) return [];
+  const out: PluginMenuItem[] = [];
+  const seen = new Set<string>();
+  for (const ext of doc.extensions) {
+    if (!ext || ext.status !== "active" || typeof ext.extension !== "string" || !ext.extension.trim()) continue;
+    const extensionId = ext.extension.trim();
+    const extensionSlug = typeof ext.slug === "string" && ext.slug.trim() ? ext.slug.trim() : extensionId;
+    const menus = ext.ui?.menus;
+    if (!Array.isArray(menus)) continue;
+    for (const raw of menus) {
+      if (!isObject(raw)) continue;
+      const id = typeof raw.id === "string" ? raw.id.trim() : "";
+      const tool = typeof raw.tool === "string" ? raw.tool.trim() : "";
+      const label = sanitizeLocalizedText(raw.label);
+      const place = typeof raw.place === "string" && MENU_PLACES.has(raw.place) ? (raw.place as PluginMenuItem["place"]) : null;
+      if (!RAIL_ID_RE.test(id) || !tool || !label || !place) continue;
+      const key = `${extensionId}:${id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const icon = typeof raw.icon === "string" && RAIL_ICON_RE.test(raw.icon) ? raw.icon : undefined;
+      const description = typeof raw.description === "string" ? raw.description.slice(0, 160) : undefined;
+      const inputSchema = isObject(raw.input_schema) ? raw.input_schema : undefined;
+      out.push({
+        key,
+        extensionId,
+        extensionSlug,
+        id,
+        tool,
+        label,
+        ...(icon ? { icon } : {}),
+        place,
+        ...(typeof raw.effect === "string" ? { effect: raw.effect as PluginMenuItem["effect"] } : {}),
+        ...(description ? { description } : {}),
+        ...(inputSchema ? { inputSchema } : {}),
+      });
+    }
+  }
+  return out;
+}
+
+/** Devuelve los visores de plugin que aplican a una ruta de archivo (por extensión o MIME). */
+export function matchPluginViewersForFile(
+  viewers: readonly PluginViewerItem[],
+  filePath: string,
+  mimeType?: string | null,
+): PluginViewerItem[] {
+  const dot = filePath.lastIndexOf(".");
+  const ext = dot > 0 ? filePath.slice(dot).toLowerCase() : "";
+  const mime = mimeType ? mimeType.toLowerCase().trim() : "";
+  return viewers.filter(
+    (v) => (ext !== "" && v.extensions.includes(ext)) || (mime !== "" && v.mimeTypes.includes(mime)),
+  );
+}
+
+/** Devuelve la primera tarjeta de chat de plugin que corresponde al nombre de una herramienta MCP/extensión. */
+export function matchPluginChatItemForTool(
+  chatItems: readonly PluginChatItem[],
+  toolName: string,
+): PluginChatItem | null {
+  const clean = toolName.trim();
+  if (!clean) return null;
+  const suffix = clean.includes("__") ? clean.slice(clean.lastIndexOf("__") + 2) : clean;
+  return (
+    chatItems.find((c) => c.forTools.includes(clean) || c.forTools.includes(suffix)) ?? null
+  );
+}
+
 export function resolveLocalizedRailLabel(label: ExtensionLocalizedText, locale: string): string {
   const lower = locale.toLowerCase();
   if (lower.startsWith("en") && label.en?.trim()) return label.en.trim();
@@ -343,6 +757,102 @@ export function isExtensionInstalledInResolved(
 ): boolean {
   if (!doc || !Array.isArray(doc.extensions)) return false;
   return doc.extensions.some((entry) => entry.extension === extensionId && entry.status === "active");
+}
+
+const VALID_PUBLISHER_TIERS = new Set<string>(["first_party", "verified", "organization"]);
+const VALID_MENU_EFFECTS = new Set<string>(["read", "write", "payment", "destructive", "external_send"]);
+
+function sanitizeCachedTier(raw: unknown): ExtensionPublisherTier | undefined {
+  return typeof raw === "string" && VALID_PUBLISHER_TIERS.has(raw) ? (raw as ExtensionPublisherTier) : undefined;
+}
+
+function sanitizeCachedViewerItem(raw: unknown): PluginViewerItem | null {
+  if (!isObject(raw)) return null;
+  const extensionId = typeof raw.extensionId === "string" ? raw.extensionId.trim() : "";
+  const extensionSlug = typeof raw.extensionSlug === "string" && raw.extensionSlug.trim() ? raw.extensionSlug.trim() : extensionId;
+  const id = typeof raw.id === "string" ? raw.id.trim() : "";
+  const icon = typeof raw.icon === "string" ? raw.icon.trim() : "";
+  const title = sanitizeLocalizedText(raw.title);
+  if (!extensionId || !RAIL_ID_RE.test(id) || !RAIL_ICON_RE.test(icon) || !title) return null;
+  const extensions = Array.isArray(raw.extensions)
+    ? raw.extensions.filter((e): e is string => typeof e === "string" && FILE_EXT_RE.test(e.toLowerCase())).map((e) => e.toLowerCase())
+    : [];
+  const mimeTypes = Array.isArray(raw.mimeTypes)
+    ? raw.mimeTypes.filter((m): m is string => typeof m === "string" && MIME_TYPE_RE.test(m.toLowerCase())).map((m) => m.toLowerCase())
+    : [];
+  if (extensions.length === 0 && mimeTypes.length === 0) return null;
+  const publisherTier = sanitizeCachedTier(raw.publisherTier);
+  const readOnly = raw.readOnly !== false;
+  const key = `${extensionId}:${id}`;
+  if (raw.render === "declared") {
+    const view = sanitizeDeclaredView(raw.view);
+    if (!view) return null;
+    return { key, extensionId, extensionSlug, ...(publisherTier ? { publisherTier } : {}), id, title, icon, extensions, mimeTypes, render: "declared", view, readOnly };
+  }
+  if (raw.render === "iframe" && publisherTier !== "organization") {
+    const authMode = raw.authMode === "valet" ? "valet" : raw.authMode === "bridge" ? "bridge" : null;
+    if (!authMode || !isSafeHttpsUrl(raw.entry)) return null;
+    return { key, extensionId, extensionSlug, ...(publisherTier ? { publisherTier } : {}), id, title, icon, extensions, mimeTypes, render: "iframe", entry: raw.entry, authMode, readOnly };
+  }
+  return null;
+}
+
+function sanitizeCachedChatItem(raw: unknown): PluginChatItem | null {
+  if (!isObject(raw)) return null;
+  const extensionId = typeof raw.extensionId === "string" ? raw.extensionId.trim() : "";
+  const extensionSlug = typeof raw.extensionSlug === "string" && raw.extensionSlug.trim() ? raw.extensionSlug.trim() : extensionId;
+  const id = typeof raw.id === "string" ? raw.id.trim() : "";
+  const forTools = Array.isArray(raw.forTools)
+    ? raw.forTools.filter((t): t is string => typeof t === "string" && t.trim().length > 0).map((t) => t.trim())
+    : [];
+  if (!extensionId || !RAIL_ID_RE.test(id) || forTools.length === 0) return null;
+  const publisherTier = sanitizeCachedTier(raw.publisherTier);
+  const key = `${extensionId}:${id}`;
+  if (raw.render === "declared") {
+    const view = sanitizeDeclaredView(raw.view);
+    if (!view) return null;
+    return { key, extensionId, extensionSlug, ...(publisherTier ? { publisherTier } : {}), id, forTools, render: "declared", view };
+  }
+  if (raw.render === "iframe" && publisherTier !== "organization") {
+    if (raw.entry && raw.resource) return null;
+    if (isSafeHttpsUrl(raw.entry)) {
+      const authMode = raw.authMode === "valet" ? "valet" : raw.authMode === "bridge" ? "bridge" : null;
+      if (!authMode) return null;
+      return { key, extensionId, extensionSlug, ...(publisherTier ? { publisherTier } : {}), id, forTools, render: "iframe", entry: raw.entry, authMode };
+    }
+    if (typeof raw.resource === "string" && UI_RESOURCE_RE.test(raw.resource)) {
+      return { key, extensionId, extensionSlug, ...(publisherTier ? { publisherTier } : {}), id, forTools, render: "iframe", resource: raw.resource };
+    }
+  }
+  return null;
+}
+
+function sanitizeCachedMenuItem(raw: unknown): PluginMenuItem | null {
+  if (!isObject(raw)) return null;
+  const extensionId = typeof raw.extensionId === "string" ? raw.extensionId.trim() : "";
+  const extensionSlug = typeof raw.extensionSlug === "string" && raw.extensionSlug.trim() ? raw.extensionSlug.trim() : extensionId;
+  const id = typeof raw.id === "string" ? raw.id.trim() : "";
+  const tool = typeof raw.tool === "string" ? raw.tool.trim() : "";
+  const label = sanitizeLocalizedText(raw.label);
+  const place = typeof raw.place === "string" && MENU_PLACES.has(raw.place) ? (raw.place as PluginMenuItem["place"]) : null;
+  if (!extensionId || !RAIL_ID_RE.test(id) || !tool || !label || !place) return null;
+  const icon = typeof raw.icon === "string" && RAIL_ICON_RE.test(raw.icon) ? raw.icon : undefined;
+  const effect = typeof raw.effect === "string" && VALID_MENU_EFFECTS.has(raw.effect) ? (raw.effect as PluginMenuItem["effect"]) : undefined;
+  const description = typeof raw.description === "string" ? raw.description.slice(0, 160) : undefined;
+  const inputSchema = isObject(raw.inputSchema) ? raw.inputSchema : undefined;
+  return {
+    key: `${extensionId}:${id}`,
+    extensionId,
+    extensionSlug,
+    id,
+    tool,
+    label,
+    ...(icon ? { icon } : {}),
+    place,
+    ...(effect ? { effect } : {}),
+    ...(description ? { description } : {}),
+    ...(inputSchema ? { inputSchema } : {}),
+  };
 }
 
 function cacheKey(orgId: string): string {
@@ -378,12 +888,24 @@ export function readCachedResolvedExtensions(
     const rail_items = Array.isArray(parsed.rail_items)
       ? parsed.rail_items.map(sanitizeCachedRailItem).filter((item): item is PluginRailItem => item !== null)
       : undefined;
+    const viewers = Array.isArray(parsed.viewers)
+      ? parsed.viewers.map(sanitizeCachedViewerItem).filter((item): item is PluginViewerItem => item !== null)
+      : undefined;
+    const chat_items = Array.isArray(parsed.chat_items)
+      ? parsed.chat_items.map(sanitizeCachedChatItem).filter((item): item is PluginChatItem => item !== null)
+      : undefined;
+    const menu_items = Array.isArray(parsed.menu_items)
+      ? parsed.menu_items.map(sanitizeCachedMenuItem).filter((item): item is PluginMenuItem => item !== null)
+      : undefined;
     return {
       organization_id: orgId,
       cached_at: parsed.cached_at,
       expires_at: parsed.expires_at,
       installed_ids,
       ...(rail_items !== undefined ? { rail_items } : {}),
+      ...(viewers !== undefined ? { viewers } : {}),
+      ...(chat_items !== undefined ? { chat_items } : {}),
+      ...(menu_items !== undefined ? { menu_items } : {}),
     };
   } catch {
     return null;
@@ -398,6 +920,9 @@ export function writeCachedResolvedExtensions(
     expiresAtMs?: number;
     storage?: Storage | null;
     railItems?: readonly PluginRailItem[];
+    viewers?: readonly PluginViewerItem[];
+    chatItems?: readonly PluginChatItem[];
+    menuItems?: readonly PluginMenuItem[];
   },
 ): void {
   if (!orgId) return;
@@ -416,6 +941,9 @@ export function writeCachedResolvedExtensions(
     expires_at: expiresAt,
     installed_ids: uniqueIds,
     ...(options?.railItems ? { rail_items: [...options.railItems] } : {}),
+    ...(options?.viewers ? { viewers: [...options.viewers] } : {}),
+    ...(options?.chatItems ? { chat_items: [...options.chatItems] } : {}),
+    ...(options?.menuItems ? { menu_items: [...options.menuItems] } : {}),
   };
   try {
     storage.setItem(cacheKey(orgId), JSON.stringify(entry));
@@ -453,4 +981,49 @@ export function peekExtensionInstallation(
 ): boolean | null {
   const cached = readCachedResolvedExtensions(orgId, deps);
   return cached ? cached.installed_ids.includes(extensionId) : null;
+}
+
+export type ActiveExtensionUiSnapshot = {
+  orgId: string | null;
+  contextId: string | null;
+  workspaceId: string | null;
+  viewers: readonly PluginViewerItem[];
+  chatItems: readonly PluginChatItem[];
+  menuItems: readonly PluginMenuItem[];
+};
+
+const EMPTY_UI_SNAPSHOT: ActiveExtensionUiSnapshot = {
+  orgId: null,
+  contextId: null,
+  workspaceId: null,
+  viewers: [],
+  chatItems: [],
+  menuItems: [],
+};
+
+let activeUiSnapshot: ActiveExtensionUiSnapshot = EMPTY_UI_SNAPSHOT;
+const activeUiListeners = new Set<(snapshot: ActiveExtensionUiSnapshot) => void>();
+
+export function getActiveExtensionUiSnapshot(): ActiveExtensionUiSnapshot {
+  return activeUiSnapshot;
+}
+
+export function setActiveExtensionUiSnapshot(next: ActiveExtensionUiSnapshot): void {
+  activeUiSnapshot = next;
+  for (const listener of activeUiListeners) {
+    try {
+      listener(next);
+    } catch {
+      // No interrumpir otros suscriptores.
+    }
+  }
+}
+
+export function subscribeActiveExtensionUiSnapshot(
+  listener: (snapshot: ActiveExtensionUiSnapshot) => void,
+): () => void {
+  activeUiListeners.add(listener);
+  return () => {
+    activeUiListeners.delete(listener);
+  };
 }

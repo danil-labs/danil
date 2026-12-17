@@ -1,7 +1,14 @@
 import type { AppBridge } from "@modelcontextprotocol/ext-apps/app-bridge";
 import AppWindow from "lucide-solid/icons/app-window";
 import { createSignal, onCleanup, onMount, Show } from "solid-js";
-import { t } from "../../../../ui/src/lib/i18n";
+import {
+  getActiveExtensionUiSnapshot,
+  invokeExtensionTool,
+  peekExtensionInstallation,
+  subscribeActiveExtensionUiSnapshot,
+} from "../../../../platform-client/src/extensions.ts";
+import { DeclaredPluginView } from "../../../../ui/src/DeclaredPluginView";
+import { manifiesto, t } from "../../../../ui/src/lib/i18n";
 import {
   hasMcpApp,
   readMcpApp,
@@ -15,6 +22,7 @@ import { StatusNote } from "../../../../ui/src/StatusNote";
 import MessagingConnectCard from "./MessagingConnectCard";
 import MessagingMcpCard from "./MessagingMcpCard";
 import { isMessagingConnectCall, parseMessagingCardTarget } from "../model/messagingMcpApp";
+import { resolvePluginChatCard } from "../model/pluginChatCards";
 import { PROXY } from "../model/mcpAppProxy";
 import type { McpAppCall } from "../model/transcript";
 import { Pressable } from "../../../../ui/src/Pressable";
@@ -40,6 +48,47 @@ export default function McpAppView(props: {
         target={cardTarget}
         workspaceId={props.workspaceId}
         contextId={props.contextId}
+      />
+    );
+  }
+
+  const [extSnap, setExtSnap] = createSignal(getActiveExtensionUiSnapshot());
+  const stopExtSub = subscribeActiveExtensionUiSnapshot(setExtSnap);
+  onCleanup(stopExtSub);
+
+  const pluginChatCard = () => resolvePluginChatCard(props.call, extSnap().chatItems);
+  const initialPluginCard = pluginChatCard();
+  if (initialPluginCard?.item.render === "declared" && initialPluginCard.item.view) {
+    const { item, data } = initialPluginCard;
+    return (
+      <div class="my-2 min-w-0" data-plugin-chat-card={`${item.extensionId}:${item.id}`}>
+        <DeclaredPluginView
+          view={item.view!}
+          data={data}
+          locale={manifiesto().codigo}
+          compact
+          onInvokeTool={(tool, args) =>
+            invokeExtensionTool(item.extensionId, tool, args, {
+              context: props.contextId ?? extSnap().contextId,
+              workspaceId: props.workspaceId ?? extSnap().workspaceId,
+              orgId: extSnap().orgId,
+            })
+          }
+        />
+      </div>
+    );
+  }
+  if (initialPluginCard?.item.render === "iframe" && typeof initialPluginCard.item.entry === "string") {
+    const { item } = initialPluginCard;
+    const entryUrl: string = initialPluginCard.item.entry;
+    return (
+      <MessagingMcpCard
+        target={{ entity: "conversation", id: `${item.extensionId}:${item.id}`, url: entryUrl }}
+        extensionId={item.extensionId}
+        orgId={extSnap().orgId}
+        inventoryInstalled={peekExtensionInstallation(extSnap().orgId, "ai.danil.inventory") !== false}
+        workspaceId={props.workspaceId ?? extSnap().workspaceId}
+        contextId={props.contextId ?? extSnap().contextId}
       />
     );
   }

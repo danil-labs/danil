@@ -7,7 +7,9 @@ import { moviendoHueco } from "../../../ui/src/lib/sites";
 import { type Superficie } from "../../../ui/src/lib/surfaces.ts";
 import { taskSideLayout, taskSideUsesSplitWidth, type TaskFiles } from "../../../ui/src/lib/taskFiles.ts";
 import { cn } from "../../../ui/src/lib/utils";
-import { pluginFrameBaseKey } from "../../../platform-client/src/extensions.ts";
+import { invokeExtensionTool, pluginFrameBaseKey } from "../../../platform-client/src/extensions.ts";
+import { DeclaredPluginView } from "../../../ui/src/DeclaredPluginView";
+import { manifiesto } from "../../../ui/src/lib/i18n";
 import { type PermissionRequest } from "../../../features/chat/src/screens/Chat.tsx";
 import { taskSideWidth } from "../../../features/code/src/screens/TaskFilesRow";
 import { createDockMotion, isCompactDock, TaskSideShell } from "../../../features/code/src/screens/TaskSide";
@@ -153,34 +155,67 @@ export function createCeldasDeContenido(deps: CeldasDeContenidoDeps) {
           </div>
         </Show>
 
-        {/* Pantallas de plugins (nivel 1 iframe con puente), agrupadas por URL base para navegar módulos sin recargar y remontar rutas distintas. */}
-        <Show when={plugin() ? pluginFrameBaseKey(plugin()!.url, plugin()!.pluginId) : null} keyed>
+        {/* Pantallas de plugins (declaradas o iframe revisado con puente único). */}
+        <Show
+          when={
+            plugin()
+              ? plugin()!.render === "declared"
+                ? `declared:${plugin()!.railEntryKey ?? plugin()!.pluginId}`
+                : pluginFrameBaseKey(plugin()!.url, plugin()!.pluginId)
+              : null
+          }
+          keyed
+        >
           {(_frameKey) => {
             const currentPlugin = () => plugin()!;
             return (
               <div class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col overflow-hidden" data-active-view="plugin">
-                <PluginFrame
-                  pluginId={currentPlugin().pluginId}
-                  title={currentPlugin().title}
-                  url={currentPlugin().url}
-                  navigation={currentPlugin().navigation}
-                  contextId={platformCtx().contextId}
-                  workspaceId={platformCtx().workspaceId}
-                  orgId={platformCtx().orgId}
-                  inventoryInstalled={deps.inventoryInstalled?.() ?? true}
-                  orgName={bridgeOrgCtx().orgName}
-                  orgKind={bridgeOrgCtx().orgKind}
-                  planKey={bridgeOrgCtx().planKey}
-                  planLabel={bridgeOrgCtx().planLabel}
-                  capabilities={bridgeOrgCtx().capabilities}
-                  onBadge={(count) => {
-                    const cur = currentPlugin();
-                    const key = cur.railEntryKey ?? cur.extensionId ?? cur.pluginId;
-                    deps.onPluginBadge?.({ key, extensionId: cur.extensionId, url: cur.url, count });
-                  }}
-                  onModuleChanged={(module, agentId) =>
-                    activeView.updatePluginNavigation({ module, agentId, hideAgentList: true })}
-                />
+                <Show
+                  when={currentPlugin().render === "declared" && currentPlugin().view}
+                  fallback={
+                    <PluginFrame
+                      pluginId={currentPlugin().pluginId}
+                      extensionId={currentPlugin().extensionId}
+                      title={currentPlugin().title}
+                      url={currentPlugin().url}
+                      navigation={currentPlugin().navigation}
+                      contextId={platformCtx().contextId}
+                      workspaceId={platformCtx().workspaceId}
+                      orgId={platformCtx().orgId}
+                      inventoryInstalled={deps.inventoryInstalled?.() ?? true}
+                      orgName={bridgeOrgCtx().orgName}
+                      orgKind={bridgeOrgCtx().orgKind}
+                      planKey={bridgeOrgCtx().planKey}
+                      planLabel={bridgeOrgCtx().planLabel}
+                      capabilities={bridgeOrgCtx().capabilities}
+                      onBadge={(count) => {
+                        const cur = currentPlugin();
+                        const key = cur.railEntryKey ?? cur.extensionId ?? cur.pluginId;
+                        deps.onPluginBadge?.({ key, extensionId: cur.extensionId, url: cur.url, count });
+                      }}
+                      onModuleChanged={(module, agentId) =>
+                        activeView.updatePluginNavigation({ module, agentId, hideAgentList: true })}
+                    />
+                  }
+                >
+                  {(declaredView) => (
+                    <DeclaredPluginView
+                      view={declaredView()}
+                      title={currentPlugin().title}
+                      locale={manifiesto().codigo}
+                      onInvokeTool={
+                        currentPlugin().extensionId
+                          ? (tool, args) =>
+                              invokeExtensionTool(currentPlugin().extensionId!, tool, args, {
+                                context: platformCtx().contextId,
+                                workspaceId: platformCtx().workspaceId,
+                                orgId: platformCtx().orgId,
+                              })
+                          : undefined
+                      }
+                    />
+                  )}
+                </Show>
               </div>
             );
           }}

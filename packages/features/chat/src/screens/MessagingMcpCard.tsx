@@ -1,56 +1,51 @@
-import { createEffect, createMemo, createSignal, onCleanup, onMount, Show } from "solid-js";
+import { createEffect, createSignal, on, onCleanup, onMount, Show } from "solid-js";
 import { openExternalTarget } from "../../../../host/src/file-preview";
-import { VISUAL_THEME_TOKENS, type VisualTheme } from "../../../../ui/src/lib/chat/inlineVisual";
+import {
+  invokeExtensionTool,
+  issueExtensionBridgeToken,
+} from "../../../../platform-client/src/extensions.ts";
 import { t } from "../../../../ui/src/lib/i18n";
-import { isSafeExternalUrl, originOf } from "../../../../ui/src/lib/url";
+import {
+  attachPluginBridge,
+  isAllowedCrossOriginIframeTarget,
+  PLUGIN_CARD_SANDBOX,
+  type PluginBridgeHandle,
+} from "../../../../ui/src/lib/plugin-bridge";
 import type { MessagingCardTarget } from "../model/messagingMcpApp";
 import { observeViewportSuspend } from "../model/viewportSuspend";
 import { proxyMessagingCardHttp } from "../queries/messaging-connect";
 
-const CARD_SANDBOX =
-  "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox";
+const PROXY_HTTP_ALLOWED_ORIGINS = new Set<string>(["https://messaging.danil.ai"]);
+
+function isInventoryProxyPath(rawPath: string): boolean {
+  const path = rawPath.split("?")[0]?.split("#")[0]?.toLowerCase() ?? "";
+  return path === "/v1/inventory" || path.startsWith("/v1/inventory/");
+}
 
 /**
- * Tarjeta compacta MCP App en el chat (`?mode=card&entity=conversation|campaign&id=<id>`).
- * Ajusta su altura mediante `terminus:visual-height` / `ui/notifications/size-changed`
- * y atiende `danil/http` vía Modalidad 1 (`proxy`).
+ * Tarjeta compacta de plugin en el chat (`?mode=card&entity=conversation|campaign&id=<id>`
+ * o tarjeta `ui.chat[]` con `render: "iframe"` de un plugin revisado).
+ * Reutiliza el puente único (`packages/ui/src/lib/plugin-bridge.ts`) con suspensión fuera de vista.
  */
 export default function MessagingMcpCard(props: {
   target: MessagingCardTarget;
+  extensionId?: string | null;
+  orgId?: string | null;
+  inventoryInstalled?: boolean;
   workspaceId?: string | null;
   contextId?: string | null;
 }) {
   let container!: HTMLDivElement;
   let frame: HTMLIFrameElement | undefined;
+  let bridge: PluginBridgeHandle | undefined;
   const [visible, setVisible] = createSignal(false);
   const [height, setHeight] = createSignal(220);
-  const targetOrigin = createMemo(() => originOf(props.target.url));
 
-  const readTheme = (): VisualTheme => {
-    const root = document.documentElement;
-    const tokens = getComputedStyle(root);
-    return {
-      mode: root.dataset.theme === "dark" ? "dark" : "light",
-      tokens: Object.fromEntries(VISUAL_THEME_TOKENS.map((k) => [k, tokens.getPropertyValue(k).trim()])),
-      fontFamily: getComputedStyle(root).fontFamily,
-      fontSize: getComputedStyle(root).fontSize,
-      lineHeight: getComputedStyle(root).lineHeight,
-    };
-  };
-
-  const syncContextAndTheme = () => {
+  const targetOrigin = () => isAllowedCrossOriginIframeTarget(props.target.url);
+  const canMountFrame = () => Boolean(targetOrigin()) || props.target.url === "about:blank";
+  const allowsProxyHttp = () => {
     const origin = targetOrigin();
-    if (!origin || origin === "null" || !frame?.contentWindow) return;
-    const theme = readTheme();
-    frame.contentWindow.postMessage(
-      { type: "danil:context", mode: "proxy", workspaceId: props.workspaceId ?? null, theme: theme.mode },
-      origin,
-    );
-    frame.contentWindow.postMessage({ type: "terminus:visual-theme", theme }, origin);
-    frame.contentWindow.postMessage(
-      { jsonrpc: "2.0", method: "ui/notifications/host-context-changed", params: { theme: theme.mode } },
-      origin,
-    );
+    return Boolean(origin && PROXY_HTTP_ALLOWED_ORIGINS.has(origin));
   };
 
   onMount(() => {
@@ -67,89 +62,103 @@ export default function MessagingMcpCard(props: {
     });
   });
 
+  createEffect(
+    on([() => props.contextId, () => props.workspaceId, () => props.orgId], () => {
+      bridge?.abortPending();
+    }),
+  );
+
   createEffect(() => {
     if (!visible()) {
       frame = undefined;
+      bridge?.dispose();
+      bridge = undefined;
       return;
     }
-    const pending = new AbortController();
-    const onMessage = (event: MessageEvent) => {
-      const origin = targetOrigin();
-      if (!origin || origin === "null" || !frame?.contentWindow || event.source !== frame.contentWindow || event.origin !== origin) return;
-      const msg = event.data;
-      if (!msg || typeof msg !== "object") return;
-
-      if (msg.type === "danil:ready") {
-        syncContextAndTheme();
-        return;
-      }
-
-      if (msg.method === "ui/initialize") {
-        if (msg.id !== undefined) {
-          frame.contentWindow.postMessage(
-            {
-              jsonrpc: "2.0",
-              id: msg.id,
-              result: {
-                protocolVersion: "2025-11-25",
-                hostInfo: { name: "Danil", version: "0.3.5" },
-                hostCapabilities: { openLinks: {}, proxyHttp: true },
-                hostContext: { theme: readTheme().mode, workspaceId: props.workspaceId ?? null },
-              },
+    const handle = attachPluginBridge({
+      getFrame: () => frame,
+      getTargetUrl: () => props.target.url,
+      getContainer: () => container,
+      legacyThemeEventType: "terminus:visual-theme",
+      legacyHeightEventType: "terminus:visual-height",
+      getContextPayload: (theme) => ({
+        mode: allowsProxyHttp() ? "proxy" : "bridge",
+        workspaceId: props.workspaceId ?? null,
+        theme: theme.mode,
+      }),
+      getHostContextPayload: (theme) => ({
+        theme: theme.mode,
+        workspaceId: props.workspaceId ?? null,
+      }),
+      getHostCapabilities: () => ({
+        proxyHttp: allowsProxyHttp(),
+        extensionToken: Boolean(props.extensionId),
+        toolInvoke: Boolean(props.extensionId),
+      }),
+      onHeight: (next) => setHeight(next),
+      onHttpRpc: async (params) => {
+        if (!allowsProxyHttp()) {
+          return {
+            status: 403,
+            ok: false,
+            headers: { "content-type": "application/problem+json" },
+            body: {
+              status: 403,
+              code: "proxy_origin_forbidden",
+              title: "Origin is not allowed to call danil/http",
             },
-            origin,
-          );
+          };
         }
-        syncContextAndTheme();
-        return;
-      }
-
-      const nextHeight =
-        msg.type === "danil:visual-height" || msg.type === "terminus:visual-height"
-          ? msg.height
-          : msg.method === "ui/notifications/size-changed"
-            ? msg.params?.height
-            : undefined;
-      if (typeof nextHeight === "number" && Number.isFinite(nextHeight)) {
-        setHeight(Math.max(120, Math.min(720, Math.ceil(nextHeight))));
-        return;
-      }
-
-      if (msg.method === "danil/http" && msg.id !== undefined) {
-        const params = (msg.params && typeof msg.params === "object" ? msg.params : {}) as Record<string, unknown>;
-        void proxyMessagingCardHttp({
-          method: typeof params.method === "string" ? params.method : "GET",
-          path: typeof params.path === "string" ? params.path : "",
-          headers:
-            params.headers && typeof params.headers === "object" && !Array.isArray(params.headers)
-              ? (params.headers as Record<string, string>)
-              : undefined,
+        if (props.inventoryInstalled === false && isInventoryProxyPath(params.path)) {
+          return {
+            status: 403,
+            ok: false,
+            headers: { "content-type": "application/problem+json" },
+            body: {
+              status: 403,
+              code: "extension_not_installed",
+              title: "Inventory extension is not installed",
+            },
+          };
+        }
+        return proxyMessagingCardHttp({
+          method: params.method,
+          path: params.path,
+          headers: params.headers,
           body: params.body,
           context: props.contextId,
           workspaceId: props.workspaceId,
-          signal: pending.signal,
-        }).then((result) => {
-          if (pending.signal.aborted) return;
-          frame?.contentWindow?.postMessage({ jsonrpc: "2.0", id: msg.id, result }, origin);
-        }).catch((error) => {
-          if (pending.signal.aborted) return;
-          frame?.contentWindow?.postMessage(
-            { jsonrpc: "2.0", id: msg.id, error: { code: -32000, message: error instanceof Error ? error.message : "proxy_failed" } },
-            origin,
-          );
+          signal: params.signal,
         });
-        return;
-      }
-
-      if (msg.method === "ui/open-link" && isSafeExternalUrl(msg.params?.url)) {
-        void openExternalTarget(msg.params.url).catch(() => {});
-      }
-    };
-
-    window.addEventListener("message", onMessage);
+      },
+      onRequestToken: (signal) => {
+        const extId = props.extensionId;
+        if (!extId) return Promise.reject(new Error("extension_token_unavailable"));
+        return issueExtensionBridgeToken(extId, {
+          context: props.contextId,
+          workspaceId: props.workspaceId,
+          orgId: props.orgId,
+          signal,
+        });
+      },
+      onInvokeTool: ({ tool, arguments: args, signal }) => {
+        const extId = props.extensionId;
+        if (!extId) return Promise.reject(new Error("tool_invoke_unavailable"));
+        return invokeExtensionTool(extId, tool, args, {
+          context: props.contextId,
+          workspaceId: props.workspaceId,
+          orgId: props.orgId,
+          signal,
+        });
+      },
+      onOpenLink: (url) => {
+        void openExternalTarget(url).catch(() => {});
+      },
+    });
+    bridge = handle;
     onCleanup(() => {
-      pending.abort();
-      window.removeEventListener("message", onMessage);
+      handle.dispose();
+      if (bridge === handle) bridge = undefined;
     });
   });
 
@@ -162,16 +171,28 @@ export default function MessagingMcpCard(props: {
       data-messaging-mcp-card-suspended={visible() ? undefined : ""}
     >
       <Show when={visible()}>
-        <iframe
-          ref={frame}
-          src={props.target.url}
-          title={t("chat.mcp_app.title", { name: props.target.entity })}
-          sandbox={CARD_SANDBOX}
-          referrerPolicy="no-referrer"
-          class="block w-full border-0 bg-transparent"
-          style={{ height: `${height()}px` }}
-          onLoad={syncContextAndTheme}
-        />
+        <Show
+          when={canMountFrame()}
+          fallback={
+            <div class="flex h-full items-center justify-center p-4 text-xs text-neutral-500" role="alert">
+              {t("common.failure.generic")}
+            </div>
+          }
+        >
+          <iframe
+            ref={frame}
+            src={props.target.url}
+            title={t("chat.mcp_app.title", { name: props.target.entity })}
+            sandbox={PLUGIN_CARD_SANDBOX}
+            referrerPolicy="no-referrer"
+            class="block w-full border-0 bg-transparent"
+            style={{ height: `${height()}px` }}
+            onLoad={() => {
+              bridge?.sendContext();
+              bridge?.syncTheme();
+            }}
+          />
+        </Show>
       </Show>
     </div>
   );
