@@ -40,7 +40,7 @@ import { StatusNote } from "../../../../../ui/StatusNote";
 import { QueueMemory, steerMemory, steerNotice, steerRefusal } from "../../../../../lib/steer";
 import { handoverGate, livePending, sendWithHandover, type PendingHandover } from "../../../../../lib/handover";
 import { publishWork, releaseWork } from "../../../../../lib/workSheet";
-import { hasKey, lang, t, w } from "../../../../../lib/i18n";
+import { hasKey, lang, sayPhrase, t, w } from "../../../../../lib/i18n";
 import { storageNote, storageText } from "../../../../../lib/storage";
 import { type ScrollAnchor, anchorOf, restoreAnchor, scrollToEnd } from "../../../../../lib/scrollAnchor";
 import { type Follow, MARGIN, OPENED, fromTop, jumped, scrolled, showJump, unseen } from "../../../../../lib/follow";
@@ -264,7 +264,7 @@ export default function TaskScreen() {
             // `otherOrg`: el workspace de la tarea no está en el directorio de la organización activa.
             ...(registry ? { otherOrg: !registry.some((row) => row.id === workspace) } : {}),
           },
-          { hasKey, translate: (k, vars) => t(k as Parameters<typeof t>[0], vars) },
+          { hasKey, translate: sayPhrase },
         ),
       );
     },
@@ -1358,10 +1358,6 @@ const Row = memo(function Row({ line, theme, needle, paused, onOpen, streaming, 
   return <Bubble line={line} theme={theme} streaming={streaming} onQuickReply={onQuickReply} sessionProvider={sessionProvider} canFork={canFork} forking={forking} onFork={onFork} />;
 });
 
-function say(key: string, vars?: Record<string, string | number>) {
-  return t(key as Parameters<typeof t>[0], vars);
-}
-
 /** El aviso `system` con `meta: "provider_handover"` del motor: un separador, no un globo. */
 function HandoverRow({ line, theme }: { line: Extract<Line, { kind: "message" }>; theme: Theme }) {
   return (
@@ -1379,7 +1375,7 @@ function HandoverRow({ line, theme }: { line: Extract<Line, { kind: "message" }>
 function FailureNotice({ line, onRetry }: { line: Extract<Line, { kind: "message" }>; onRetry?: () => void }) {
   const activeLang: "es" | "en" = lang === "en" ? "en" : "es";
   const status = failureStatus(line, { lang: activeLang });
-  const sentence = failureSentence(line, say, Date.now(), activeLang) ?? line.text;
+  const sentence = failureSentence(line, sayPhrase, Date.now(), activeLang) ?? line.text;
   if (!status || !sentence) return null;
   const openAccounts = () => router.push("/accounts");
   return (

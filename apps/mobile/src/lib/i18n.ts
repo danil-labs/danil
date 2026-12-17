@@ -743,6 +743,10 @@ const es = {
   "workspace_projects.error.archived": "Este proyecto está archivado.",
   "workspace_projects.error.invalid_name": "Ponle un nombre válido al proyecto.",
   "workspace_projects.error.missing": "Ese proyecto todavía no existe en esta máquina.",
+  "error_boundary.title": "Algo salió mal al mostrar esta pantalla",
+  "error_boundary.detail": "Tus tareas siguen a salvo. Puedes reintentar o volver al inicio.",
+  "error_boundary.retry": "Reintentar",
+  "error_boundary.home": "Ir al inicio",
 } as const;
 
 type Key = keyof typeof es;
@@ -1488,6 +1492,10 @@ const en: Record<Key, string> = {
   "workspace_projects.error.archived": "This project is archived.",
   "workspace_projects.error.invalid_name": "Give the project a valid name.",
   "workspace_projects.error.missing": "That project does not exist on this machine yet.",
+  "error_boundary.title": "Something went wrong displaying this screen",
+  "error_boundary.detail": "Your tasks are safe. You can retry or go back to home.",
+  "error_boundary.retry": "Retry",
+  "error_boundary.home": "Go to home",
 };
 
 /** The language the app speaks, also for the words that come from `@danil/design`. */
@@ -1496,12 +1504,24 @@ export const lang: "es" | "en" = getLocales()[0]?.languageCode === "es" ? "es" :
 const catalog: Record<Key, string> = lang === "es" ? es : en;
 
 export function t(key: Key, vars: Record<string, string | number> = {}): string {
-  return catalog[key].replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? ""));
+  const rawKey: string = typeof key === "string" ? key : String(key ?? "");
+  if (hasKey(rawKey)) {
+    return catalog[rawKey].replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? ""));
+  }
+  if (Object.prototype.hasOwnProperty.call(WORDS[lang], rawKey)) {
+    return word(lang, rawKey as WordKey, vars);
+  }
+  return rawKey;
 }
 
 /** Si el catálogo de la app conoce esta clave; un fallo del motor trae la suya. */
 export function hasKey(key: string): key is Key {
   return Object.prototype.hasOwnProperty.call(catalog, key);
+}
+
+/** Traduce si la clave vive en el catálogo móvil; si no, la devuelve tal cual para `lookupWord` / `WORDS`. */
+export function sayPhrase(key: string, vars?: Record<string, string | number>): string {
+  return hasKey(key) ? t(key, vars) : key;
 }
 
 /** Un texto del motor: ya escrito, o una clave del catálogo compartido (si no la tiene, la clave tal cual). */

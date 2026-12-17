@@ -15,7 +15,7 @@ import { type AccountFleet, type Host, type Pairing, accountFleet, bridgeHost } 
 import type { TaskMachine } from "./task-machine";
 import { taskHostOf } from "./task-host";
 import { isMachinesContextReady, shouldRetryMachinesRead } from "./authGuard";
-import { t } from "./i18n";
+import { lang, sayPhrase, t } from "./i18n";
 import { retryingRead } from "./reload";
 
 /** `context`: el de la máquina que habló; una pantalla compara máquina y contexto, nunca solo el id (SEC-3). */
@@ -88,16 +88,12 @@ export function useMachinesMaybe() {
 
 const LAST = "danil.machine.last";
 
-function sayFailure(key: string, vars?: Record<string, string | number>) {
-  return t(key as Parameters<typeof t>[0], vars);
-}
-
 /** La frase del turno guardado. Una sola lectura: si todavía no está, queda el aviso genérico. No enciende la máquina. */
 async function failureReason(host: Host, notice: Notice): Promise<string> {
   if (notice.state !== "failed" || !notice.folder) return "";
   try {
     const turns = await recentTurns(host, notice.workspace, notice.folder, notice.session);
-    return latestFailureSentence(turns, sayFailure) ?? "";
+    return latestFailureSentence(turns, sayPhrase, Date.now(), lang) ?? "";
   } catch {
     return "";
   }
@@ -371,7 +367,7 @@ function LiveMachinesProvider({ children, active }: { children: ReactNode; activ
           triedReason.current.add(key);
           void recentTurns(host, workspace.workspace, task.project, task.session)
             .then((turns) => {
-              const reason = latestFailureSentence(turns, sayFailure);
+              const reason = latestFailureSentence(turns, sayPhrase, Date.now(), lang);
               if (reason) rememberReason(key, reason);
             })
             .catch(() => {});
