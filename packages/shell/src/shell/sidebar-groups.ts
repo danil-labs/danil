@@ -1,6 +1,7 @@
 import { workStateOf } from "../../../ui/src/lib/tasks/index.ts";
 import { createEffect, createMemo, mapArray, on, onCleanup } from "solid-js";
 import { recordarCarpetas } from "../../../ui/src/lib/folderKinds";
+import { carpetaFaltanteEnDisco } from "../../../ui/src/lib/model";
 import { createPref } from "../../../session/src/prefs";
 import { effectiveTaskGit, watchSessionGit } from "../../../features/projects/src/queries/taskGit";
 import {
@@ -134,7 +135,7 @@ export function createTareasDelRiel(props: SidebarProps) {
     // Por carpeta, una sin tareas también es grupo, con su «+»: solo tras leerse su carpeta para no
     // parpadear «Sin tareas» antes de que llegue la primera oleada de sesiones.
     const vacias = props.projects
-      .filter((p) => p.id in props.sessions && (cuentas().get(p.id) ?? 0) === 0)
+      .filter((p) => p.id in props.sessions && (cuentas().get(p.id) ?? 0) === 0 && !carpetaFaltanteEnDisco(p))
       .map((p): SidebarGroup<SessionRow> => ({ kind: "folder", key: p.id, tasks: [] }));
     const chatVacio: SidebarGroup<SessionRow>[] =
       "" in props.sessions && (cuentas().get("") ?? 0) === 0

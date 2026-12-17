@@ -1,4 +1,4 @@
-import { TEXT } from "@danil/design";
+import { carpetaFaltanteEnDisco, TEXT } from "@danil/design";
 import { StyleSheet, Text, View } from "react-native";
 import type { Folder } from "../lib/engine";
 import { t } from "../lib/i18n";
@@ -41,6 +41,7 @@ export function NewTaskSheet({
   onAddEmptyFolder: () => void;
 }) {
   const theme = useTheme();
+  const availableFolders = folders.filter((folder) => !carpetaFaltanteEnDisco(folder));
 
   return (
     <Sheet visible={visible} title={t("tasks.add.title")} onClose={onClose}>
@@ -59,10 +60,10 @@ export function NewTaskSheet({
         <View style={[styles.rule, { backgroundColor: theme.border }]} />
 
         <Text style={[styles.groupTitle, { color: theme.textMuted }]}>{t("tasks.add.start_in")}</Text>
-        {folders.length === 0 ? (
+        {availableFolders.length === 0 ? (
           <Text style={[styles.empty, { color: theme.textMuted }]}>{t("tasks.add.folders_empty")}</Text>
         ) : (
-          folders.map((folder) => (
+          availableFolders.map((folder) => (
             <SheetOption
               key={folder.key}
               testID={`tasks-add-folder-${folder.id}`}

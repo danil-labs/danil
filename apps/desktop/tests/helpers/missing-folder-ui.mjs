@@ -1,0 +1,217 @@
+import assert from "node:assert/strict";
+import { sleep } from "./jsdom-app.mjs";
+import { bootByFolder, TASK_AFTER_QUEUE } from "./mount-guard.mjs";
+
+const workTreeCalls = [];
+const deletedProjects = [];
+
+const projects = [
+  {
+    id: "git-ok",
+    name: "Repo vivo",
+    kind: "git",
+    working_directory: "/lab/repo-vivo",
+    path_exists: true,
+    sessions: 1,
+    sources: [],
+    portfolio: null,
+  },
+  {
+    id: "folder-ok",
+    name: "Clients",
+    kind: "folder",
+    working_directory: "/lab/clients",
+    path_exists: true,
+    sessions: 0,
+    sources: [],
+    portfolio: null,
+  },
+  {
+    id: "folder-legacy",
+    name: "Finance",
+    kind: "folder",
+    working_directory: "/lab/finance",
+    sessions: 0,
+    sources: [],
+    portfolio: null,
+  },
+  {
+    id: "remote-cloneable",
+    name: "Clonable",
+    kind: "git",
+    materialized: false,
+    path_exists: false,
+    remote_url: "https://example.com/clonable.git",
+    sessions: 0,
+    sources: [],
+    portfolio: null,
+  },
+  {
+    id: "missing-git",
+    name: "Repo borrado",
+    kind: "git",
+    working_directory: "/lab/gone-git",
+    path_exists: false,
+    sessions: 2,
+    sources: [],
+    portfolio: null,
+  },
+  {
+    id: "missing-folder",
+    name: "Carpeta borrada",
+    kind: "folder",
+    working_directory: "/lab/gone-folder",
+    path_exists: false,
+    sessions: 1,
+    sources: [],
+    portfolio: null,
+  },
+];
+
+const row = (id, title) => ({
+  ...TASK_AFTER_QUEUE.list_live_sessions[0],
+  id,
+  title,
+});
+
+const app = await bootByFolder("listo", "missing-folders-ui", {
+  ...TASK_AFTER_QUEUE,
+  list_projects: () => structuredClone(projects),
+  list_live_sessions: ({ project }) => {
+    if (project === "git-ok") return [row("t-git-ok", "Tarea en repo vivo")];
+    if (project === "missing-git") return [row("t-missing-git", "Historial git borrado")];
+    if (project === "missing-folder") return [row("t-missing-folder", "Historial carpeta borrada")];
+    return [];
+  },
+  list_session_git: {},
+  "plugin:dialog|open": () => "/lab/relocated-git",
+  set_project_work_tree: (args) => {
+    workTreeCalls.push(args);
+    const target = projects.find((p) => p.id === args.id);
+    if (target) {
+      target.working_directory = args.dir;
+      target.path_exists = true;
+    }
+    return {};
+  },
+  delete_project: (args) => {
+    deletedProjects.push(args);
+    const index = projects.findIndex((p) => p.id === args.id);
+    if (index !== -1) projects.splice(index, 1);
+    return {};
+  },
+});
+
+try {
+  const doc = app.w.document;
+
+  // 1. TasksAddMenu (+ -> Iniciar sesión en): filtra faltantes (con y sin Git),
+  // conserva carpetas sin Git existentes, motores viejos (undefined) y proyectos clonables (materialized: false).
+  const addTrigger = doc.querySelector("[data-tasks-add]");
+  assert.ok(addTrigger, "botón + de Tareas presente");
+  addTrigger.click();
+  await sleep(100);
+  const addMenu = doc.querySelector("[data-tasks-add-menu]");
+  assert.ok(addMenu, "menú + abierto");
+  const offeredIds = [...addMenu.querySelectorAll("[data-add-menu-folder-id]")].map((el) =>
+    el.getAttribute("data-add-menu-folder-id"),
+  );
+  assert.deepEqual(
+    offeredIds,
+    ["git-ok", "folder-ok", "folder-legacy", "remote-cloneable"],
+    "TasksAddMenu oculta missing-git y missing-folder y conserva existentes y clonables",
+  );
+  doc.dispatchEvent(new app.w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await sleep(60);
+
+  // 1b. ProjectPicker en el compositor de Nueva tarea también oculta carpetas faltantes.
+  const newTaskBtn = doc.querySelector("[data-sidebar-new-task]");
+  assert.ok(newTaskBtn, "botón Nueva tarea presente");
+  newTaskBtn.click();
+  await sleep(100);
+  const pickerTrigger = doc.querySelector('button[aria-label="Proyecto"]');
+  assert.ok(pickerTrigger, "selector de proyecto del compositor presente");
+  pickerTrigger.click();
+  await sleep(100);
+  const moreBtn = doc.querySelector("[data-more-projects]");
+  if (moreBtn) {
+    moreBtn.click();
+    await sleep(60);
+  }
+  const pickerText = doc.querySelector('[role="dialog"], [data-popper-positioner], [data-kb-popper]')?.textContent
+    ?? doc.body.textContent;
+  assert.ok(pickerText.includes("Clients"), "ProjectPicker conserva carpeta sin Git existente");
+  assert.ok(pickerText.includes("Finance"), "ProjectPicker conserva carpeta de motor viejo");
+  assert.ok(pickerText.includes("Clonable"), "ProjectPicker conserva proyecto clonable");
+  const pickerRows = [...doc.querySelectorAll('[data-project-picker] ~ *, [data-kb-popper] button')].map((el) => el.textContent?.trim() ?? "");
+  assert.equal(pickerRows.some((text) => text.includes("Repo borrado")), false, "ProjectPicker oculta repo faltante");
+  assert.equal(pickerRows.some((text) => text.includes("Carpeta borrada")), false, "ProjectPicker oculta carpeta faltante");
+  doc.dispatchEvent(new app.w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  await sleep(60);
+
+  // 2. FolderGroupHeader: carpetas faltantes con historial conservan sus tareas,
+  // muestran indicador «No encontrada en disco», ocultan Nueva tarea y ofrecen Ubicar carpeta y Quitar.
+  assert.ok(doc.querySelector('[data-sesion="t-missing-git"]'), "se conserva el historial de la carpeta git faltante");
+  assert.ok(doc.querySelector('[data-sesion="t-missing-folder"]'), "se conserva el historial de la carpeta sin git faltante");
+
+  const okHeader = doc.querySelector('[data-folder-group="git-ok"]');
+  assert.ok(okHeader, "cabecera de carpeta existente");
+  assert.equal(okHeader.hasAttribute("data-folder-missing"), false);
+  assert.ok(okHeader.querySelector('button[aria-label="Nueva tarea en Repo vivo"]'), "carpeta existente mantiene botón de nueva tarea");
+
+  const missingGitHeader = doc.querySelector('[data-folder-group="missing-git"]');
+  assert.ok(missingGitHeader, "cabecera de carpeta git faltante presente");
+  assert.equal(missingGitHeader.hasAttribute("data-folder-missing"), true);
+  assert.equal(missingGitHeader.hasAttribute("data-destino"), false, "carpeta faltante no acepta soltar tareas");
+  assert.equal(
+    missingGitHeader.querySelector("[data-folder-missing-label]")?.textContent?.trim(),
+    "No encontrada en disco",
+  );
+  assert.equal(
+    missingGitHeader.querySelector('button[aria-label="Nueva tarea en Repo borrado"]'),
+    null,
+    "carpeta faltante no ofrece botón de nueva tarea",
+  );
+  assert.ok(
+    missingGitHeader.querySelector("[data-locate-folder-action]"),
+    "carpeta faltante ofrece acción directa de Ubicar carpeta",
+  );
+
+  // Menú de cabecera en carpeta faltante: Ubicar carpeta + Quitar (sin Nuevo agente ni Cambiarle el nombre).
+  const missingGitMenuBtn = missingGitHeader.querySelector('button[aria-haspopup="menu"]');
+  assert.ok(missingGitMenuBtn);
+  missingGitMenuBtn.click();
+  await sleep(80);
+  const locateItem = doc.querySelector("[data-locate-folder]");
+  const removeItem = doc.querySelector("[data-remove-folder]");
+  assert.equal(locateItem?.textContent?.trim(), "Ubicar carpeta");
+  assert.equal(removeItem?.textContent?.trim(), "Quitar");
+  const menuTexts = [...doc.querySelectorAll('[role="menu"] [role="menuitem"]')].map((el) => el.textContent?.trim());
+  assert.deepEqual(menuTexts, ["Ubicar carpeta", "Quitar"]);
+
+  // Ubicar carpeta invoca set_project_work_tree con la ruta elegida.
+  locateItem.click();
+  await sleep(120);
+  assert.deepEqual(workTreeCalls, [{ id: "missing-git", dir: "/lab/relocated-git" }]);
+
+  // Quitar carpeta faltante abre confirmación y llama delete_project.
+  const missingFolderHeader = doc.querySelector('[data-folder-group="missing-folder"]');
+  assert.ok(missingFolderHeader);
+  missingFolderHeader.querySelector('button[aria-haspopup="menu"]').click();
+  await sleep(80);
+  doc.querySelector("[data-remove-folder]").click();
+  await sleep(80);
+  const confirmRemove = [...doc.querySelectorAll("button")].find(
+    (el) => el.textContent?.trim() === "Quitar" && el.getAttribute("role") !== "menuitem",
+  );
+  assert.ok(confirmRemove, "botón de confirmación Quitar presente");
+  confirmRemove.click();
+  await sleep(120);
+  assert.deepEqual(deletedProjects, [{ id: "missing-folder" }]);
+
+  assert.deepEqual(app.failures, []);
+  console.log("PASS: TasksAddMenu and FolderGroupHeader respect path_exists");
+  process.exit(0);
+} finally {
+  app.w.close();
+}

@@ -101,6 +101,7 @@ export type ColumnasDePrincipalDeps = {
   shellCacheWorkspace?: string | null;
   sidebar: { colapsado: () => boolean; alternar: () => boolean | void };
   taskDrag: { source: Accessor<string | null>; cursor: Accessor<DragPoint | null>; destination: Accessor<{ folder: string } | null>; start: (id: string, event: PointerEvent) => void };
+  ubicarProyecto?: (id: string, defaultPath?: string | null) => Promise<void>;
   viewerDrawer: ViewerDrawerStore;
   vivas: Accessor<string[]>;
   workspaceActivo: Accessor<string | null>;
@@ -127,7 +128,7 @@ export type ColumnasDePrincipalDeps = {
 };
 
 export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
-  const { activeView, Conversacion, abrirLlevarCarpeta, abrirProyecto, abrirSesion, abrirTraer, agent, agents, alta, arrastrando, arrastrarTarea, attention, borrarProyecto, buscando, catalogReady, channelsPlan, clonEnCurso, consumo, deleteTask, editingWorkspaceProject, enCache, enLaMaquinaDelGrupo, etaparSesion, fijarSesion, hablandoCon, hablarConEncargado, loadingWorkspace, modelosParaAgentes, moverSesion, nuevaSesion, onArchiveWorkspaceProject, onCloseEditWorkspaceProject, onConfigureWorkspaceProject, onCreateWorkspaceProject, onNewTaskInWorkspaceProject, onSelectWorkspaceProject, onUpdateWorkspaceProject, openAgentProfile, permissions, project, projectList, proyectoAbierto, proyectosDelRiel, renombrarProyecto, renombrarSesion, selectedWorkspaceProject, sesiones, sesionesDelRiel, sessionId, sessionsRetrying, setAlta, setAnadiendoCarpeta, setBuscando, setInicioDeCarpeta, setInput, setSettings, settings, shellCacheWorkspace, sidebar, taskDrag, viewerDrawer, vivas, workspaceActivo, workspaceActual, workspaceProjects, workspaceProjectsLoading } = deps;
+  const { activeView, Conversacion, abrirLlevarCarpeta, abrirProyecto, abrirSesion, abrirTraer, agent, agents, alta, arrastrando, arrastrarTarea, attention, borrarProyecto, buscando, catalogReady, channelsPlan, clonEnCurso, consumo, deleteTask, editingWorkspaceProject, enCache, enLaMaquinaDelGrupo, etaparSesion, fijarSesion, hablandoCon, hablarConEncargado, loadingWorkspace, modelosParaAgentes, moverSesion, nuevaSesion, onArchiveWorkspaceProject, onCloseEditWorkspaceProject, onConfigureWorkspaceProject, onCreateWorkspaceProject, onNewTaskInWorkspaceProject, onSelectWorkspaceProject, onUpdateWorkspaceProject, openAgentProfile, permissions, project, projectList, proyectoAbierto, proyectosDelRiel, renombrarProyecto, renombrarSesion, selectedWorkspaceProject, sesiones, sesionesDelRiel, sessionId, sessionsRetrying, setAlta, setAnadiendoCarpeta, setBuscando, setInicioDeCarpeta, setInput, setSettings, settings, shellCacheWorkspace, sidebar, taskDrag, ubicarProyecto, viewerDrawer, vivas, workspaceActivo, workspaceActual, workspaceProjects, workspaceProjectsLoading } = deps;
   // La búsqueda y el visor se piden la primera vez que hacen falta y luego siguen montados como antes.
   const buscoAlgunaVez = onceTrue(() => buscando() !== null);
   const visorAlgunaVez = onceTrue(() => viewerDrawer.items().length > 0);
@@ -306,6 +307,7 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
               onRenombrarProyecto={(id, name) =>
                 void renombrarProyecto(id, name)
               }
+              onUbicarProyecto={capabilities().nativeWindow && ubicarProyecto ? (id, dir) => void ubicarProyecto(id, dir) : undefined}
               onBorrarProyecto={borrarProyecto}
               clon={clonEnCurso()}
               onAbrirClon={() => setAnadiendoCarpeta(true)}

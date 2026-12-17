@@ -1,4 +1,4 @@
-import { TEXT, type Status } from "@danil/design";
+import { carpetaFaltanteEnDisco, TEXT, type Status } from "@danil/design";
 import * as Crypto from "expo-crypto";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
@@ -81,7 +81,7 @@ export default function Home() {
   // El disco de la máquina elegida (`critical` o `full`), en las notas de arriba del cuadro: no tapa nada.
   const storage = useStorageAlerts();
   const storageLine = host && host.power() === "on" ? storageNote(storage[host.id], lang) : null;
-  const folders = workspaceProjects(snapshot?.folders ?? [], host?.id);
+  const folders = workspaceProjects(snapshot?.folders ?? [], host?.id).filter((f) => !carpetaFaltanteEnDisco(f));
   const target = folder === "" ? null : (folders.find((f) => f.id === folder) ?? folders[0] ?? null);
   const folderId = target?.id ?? "";
   const workspace = host ? (current?.members.get(host.id) ?? null) : null;

@@ -15,7 +15,7 @@ import { DeclaredPluginView, type DeclaredFieldSpec } from "../../../ui/src/Decl
 import { manifiesto, t } from "../../../ui/src/lib/i18n";
 import { isNoMachines } from "../../../host/src/platform";
 import { callShellViewEngine } from "../../../session/src/shell-view-queries.ts";
-import type { Project } from "../../../ui/src/lib/model";
+import { carpetaFaltanteEnDisco, type Project } from "../../../ui/src/lib/model";
 import { cn } from "../../../ui/src/lib/utils";
 import { Dialog, DialogContent, DialogTitle } from "../../../ui/src/Dialog";
 import { asFailure, statusFromFailure } from "../../../ui/src/Failure";
@@ -170,6 +170,7 @@ function Panel(props: Parameters<typeof GlobalSearch>[0] & { initial: SearchFilt
       }));
     }
     const folderActions: Result[] = props.folders
+      .filter((p) => !carpetaFaltanteEnDisco(p))
       .map((p) => ({ p, title: t("search.action.new_task", { name: p.name }) }))
       .filter((x) => matchesTaskQuery([x.title, x.p.name], q))
       .map((x) => ({ key: `new:${x.p.id}`, group, title: x.title, detail: "", run: close(() => props.onNewTask(x.p.id)) }));

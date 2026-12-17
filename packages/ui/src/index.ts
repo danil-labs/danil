@@ -4,6 +4,7 @@ export { type IconShape, type LucideName, LUCIDE, STATUS_ICONS } from "./statusI
 export { type ThemeTokens, CSS_SOURCE, CSS_THEME_BLOCKS, THEMES } from "./tokens.ts";
 export { type RadiusStep, type TextStep, CHANNEL_COLORS, RADIUS, TEXT, TEXT_STEPS } from "./scale.ts";
 export { FOLDER_PALETTE, folderColor } from "./lib/folderColor.ts";
+export { carpetaFaltanteEnDisco } from "./lib/model.ts";
 export { type Plural, type Word, type WordKey, WORDS, word } from "./words.ts";
 export { type WebLayout, MOBILE_WEB_DIR, PHONE_QUERY, WEB_LAYOUT_KEY, chosenWebLayout } from "./lib/webLayout.ts";
 export {
