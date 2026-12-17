@@ -176,7 +176,8 @@ test("cached snapshot hydrates account and orgs immediately without skeleton and
 
   assert.equal(card(w)?.dataset.githubAccount, "account");
   assert.ok(card(w).querySelector('[data-github-login="octo-dev"]')?.textContent.includes("@octo-dev"));
-  assert.ok(card(w).textContent.includes("Org Alpha"), "shows active organization name");
+  assert.ok(card(w).textContent.includes("Conectada a tu cuenta de Danil."), "renders standard account_desc copy");
+  assert.equal(card(w).textContent.includes("Conectada para la organización"), false, "does not render removed account_org_desc copy");
   assert.ok(row(w, "danil-labs")?.textContent.includes("Todos los repositorios"), "cached orgs render immediately");
   assert.equal(card(w).querySelector('[aria-busy="true"]'), null, "no skeleton while revalidating warm cache");
 
@@ -454,7 +455,7 @@ test("Bitbucket provider still renders connected and disconnected views intact a
   assert.deepEqual(app.failures, []);
 });
 
-test("renders D4-A quota warning, D5-A multi-org note, and 409 github_token_quota_reached callout", async () => {
+test("renders D4-A quota warning and 409 github_token_quota_reached callout without redundant explanatory notes", async () => {
   const e = engine();
   e.table.github_account_status = (args) => {
     e.calls.push({ command: "github_account_status", args });
@@ -471,9 +472,10 @@ test("renders D4-A quota warning, D5-A multi-org note, and 409 github_token_quot
 
   assert.ok(card(w)?.querySelector("[data-github-quota-warning]"), "renders D4-A quota warning when warning=true");
   assert.ok(card(w)?.querySelector("[data-github-quota-warning]")?.textContent.includes("8 de 10"));
-  const sharedNote = card(w)?.querySelector("[data-github-shared-account-note]");
-  assert.ok(sharedNote, "renders D5-A shared account note when active >= 2");
-  assert.ok(sharedNote.textContent.includes("danil-app"));
+  assert.equal(card(w)?.querySelector("[data-github-shared-account-note]"), null, "does not render removed shared account note");
+  assert.equal(card(w)?.textContent.includes("danil-app"), false, "does not render removed shared_account_note text");
+  assert.equal(card(w)?.textContent.includes("Conectada para la organización"), false, "does not render removed account_org_desc text");
+  assert.ok(card(w)?.textContent.includes("Conectada a tu cuenta de Danil."), "renders standard account_desc copy");
   assert.deepEqual(app.failures, []);
 
   // 409 github_token_quota_reached on authorize renders actionable callout.
@@ -487,7 +489,11 @@ test("renders D4-A quota warning, D5-A multi-org note, and 409 github_token_quot
   await sleep(150);
   wq.dispatchEvent(new wq.CustomEvent("harness:open-settings", { detail: "fuentes" }));
   await sleep(400);
-  assert.ok(card(wq)?.textContent.includes("Org Alpha"), "disconnected state displays active org name");
+  assert.ok(
+    card(wq)?.textContent.includes("Apruebas en el navegador y eliges a qué organizaciones llega Danil."),
+    "disconnected state renders standard connect_desc copy",
+  );
+  assert.equal(card(wq)?.textContent.includes("Esta conexión aplica solo a"), false, "does not render removed connect_org_desc text");
   buttonIn(card(wq), "Conectar GitHub").click();
   await sleep(300);
 

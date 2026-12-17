@@ -26,7 +26,7 @@ export default function GithubAccount(props: {
   const conexion = createConexionDeGithub(props);
   const {
     mode, waiting, openUrl, finishWaiting, session, connected, disconnected, busy, connect, check,
-    license, quotaReached, quotaWarning, sharedAccountConnections, organizationId, organizationName,
+    license, quotaReached, quotaWarning, organizationId,
     unavailable, unavailableDesc, account, adoptNotice, reauthorize, installs, scopeOf, changeUrl, installUrl, failure,
   } = conexion;
   const { AccountMenu } = createPartesDeGithub(conexion);
@@ -92,11 +92,7 @@ export default function GithubAccount(props: {
       <Show when={mode() === "account" && session() !== false && disconnected() && !waiting() && !blocked()}>
         <SettingsRow
           label={<span class="font-semibold">{t("providers.github.account.connect_title")}</span>}
-          description={
-            organizationName()
-              ? t("providers.github.account.connect_org_desc", { org: organizationName()! })
-              : t("providers.github.account.connect_desc")
-          }
+          description={t("providers.github.account.connect_desc")}
         >
           <Button size="sm" disabled={busy() !== null} onClick={() => void connect()}>
             <MarcaGitHost id="github" size={14} />
@@ -175,14 +171,7 @@ export default function GithubAccount(props: {
               lead={<GitAvatar name={c().login ?? "?"} src={c().avatar_data ?? c().avatar} round size={36} />}
               label={<span class="truncate font-semibold">@{c().login ?? ""}</span>}
               description={
-                <Show
-                  when={adoptNotice()}
-                  fallback={
-                    organizationName()
-                      ? t("providers.github.account.account_org_desc", { org: organizationName()! })
-                      : t("providers.github.account.account_desc")
-                  }
-                >
+                <Show when={adoptNotice()} fallback={t("providers.github.account.account_desc")}>
                   {(n) => t("providers.github.account.adopt_kept", { account: n().account_login, machine: n().login })}
                 </Show>
               }
@@ -204,13 +193,6 @@ export default function GithubAccount(props: {
                     <AddOrganization />
                   </Show>
                 </div>
-                <Show when={sharedAccountConnections()}>
-                  {(q) => (
-                    <p data-github-shared-account-note="" class="mb-2 mt-0 text-caption leading-[18px] text-neutral-500">
-                      {t("providers.github.account.shared_account_note", { active: q().active })}
-                    </p>
-                  )}
-                </Show>
                 <Show when={installs() || reauthorize()} fallback={<SettingsBlock><Skeleton filas={2} class="h-6" /></SettingsBlock>}>
                   <Show
                     when={orgs().length > 0 || reauthorize()}

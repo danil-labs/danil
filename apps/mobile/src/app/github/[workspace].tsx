@@ -145,7 +145,6 @@ export default function GithubScreen() {
   const account = status?.connected ? status : null;
   const installUrl = installs?.install_url ?? status?.install_url;
   const quotaWarning = status?.github_user_connections?.warning ? status.github_user_connections : null;
-  const sharedCount = account && (status?.github_user_connections?.active ?? 0) >= 2 ? status?.github_user_connections?.active ?? null : null;
   const scopeLabel = [orgName, workspaceRow?.name].filter(Boolean).join(" · ");
   return <View style={{ flex: 1, backgroundColor: pageColor(theme) }}>
     <NavBar back={t("github.title")} />
@@ -156,13 +155,7 @@ export default function GithubScreen() {
         {account ? (
           <ListRow
             title={t("github.connected", { login: account.login ?? "" })}
-            subtitle={
-              account.status === "reauthorize"
-                ? t("github.reauthorize")
-                : orgName
-                  ? t("github.org_scope", { org: orgName })
-                  : undefined
-            }
+            subtitle={account.status === "reauthorize" ? t("github.reauthorize") : undefined}
           />
         ) : null}
         {status && (!account || account.status === "reauthorize") ? <ListRow testID="github-connect" title={account ? t("github.reconnect") : t("github.connect")} disabled={busy} onPress={connect} /> : null}
@@ -179,11 +172,6 @@ export default function GithubScreen() {
       {account && installs ? <>
         <GroupHeader>{t("github.accounts")}</GroupHeader>
         <Text style={{ color: theme.textMuted, marginHorizontal: 20, marginBottom: 8 }}>{t("github.accounts_help")}</Text>
-        {sharedCount ? (
-          <Text testID="github-shared-account-note" style={{ color: theme.textMuted, marginHorizontal: 20, marginBottom: 8 }}>
-            {t("github.shared_account_note", { active: sharedCount })}
-          </Text>
-        ) : null}
         <Group>
           {installs.installations.map(i => {
             const change = i.html_url;

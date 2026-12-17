@@ -80,10 +80,6 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
     const q = status()?.github_user_connections;
     return q?.warning ? q : null;
   };
-  const sharedAccountConnections = () => {
-    const q = status()?.github_user_connections;
-    return connected() && q && q.active >= 2 ? q : null;
-  };
   const unavailable = () => code() === "github_unavailable" || statusUnavailable();
   const mode = (): GithubAccountMode => (ready() ? "account" : "unknown");
   createEffect(() =>
@@ -389,7 +385,7 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
     i.repository_selection === "all" ? t("providers.github.account.scope_all") : t("providers.github.account.scope_some");
   const changeUrl = (i: GithubInstallation) => i.html_url ?? installUrl();
   return {
-    reauthorize, license, quotaReached, quotaWarning, sharedAccountConnections, organizationId, organizationName,
+    reauthorize, license, quotaReached, quotaWarning, organizationId, organizationName,
     unavailable, unavailableDesc, session, busy, check, disconnect, connect, openUrl,
     mode, waiting, finishWaiting, connected, disconnected, account, adoptNotice, installs, scopeOf,
     changeUrl, installUrl, failure,
