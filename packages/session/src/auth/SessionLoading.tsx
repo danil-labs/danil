@@ -329,17 +329,23 @@ export function SessionLoading(props: { onSignOut?: () => void; minimal?: boolea
             </span>
           </div>
 
-          <div class="flex flex-1 flex-col items-center justify-center px-6">
-            <div class="w-full max-w-[860px] rounded-xl border border-border bg-surface-raised/80 px-4 py-3">
-              <div class="h-10" />
-              <div class="flex items-center justify-between pt-2">
-                <span class="grid size-8 place-items-center text-neutral-500">
-                  <StaticIcon
-                    size={16}
-                    d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551"
-                  />
-                </span>
-                <span class="size-8 rounded-full bg-surface-muted" aria-hidden="true" />
+          <div class="flex flex-1 flex-col items-center justify-center px-4">
+            <div class="w-full max-w-[740px] rounded-[24px] border border-border bg-surface-muted p-[5px] shadow-md">
+              <div class="grid gap-1.5 rounded-[19px] border border-border bg-surface-raised px-2.5 pt-1.5 pb-2 shadow-sm">
+                <div class="min-h-10" />
+                <div class="flex min-h-[34px] items-center justify-between gap-1.5 px-1">
+                  <span class="grid size-[34px] place-items-center rounded-full border border-border bg-neutral-100 text-neutral-500">
+                    <StaticIcon size={16} d={["M5 12h14", "M12 5v14"]} />
+                  </span>
+                  <div class="flex items-center gap-1.5">
+                    <span class="h-[34px] w-36 rounded-full border border-border bg-neutral-100 motion-safe:animate-skeleton" aria-hidden="true" />
+                    <span class="size-[34px] rounded-full bg-neutral-200/80 motion-safe:animate-skeleton" aria-hidden="true" />
+                  </div>
+                </div>
+              </div>
+              <div class="flex min-h-[34px] items-center gap-2 px-2.5 pt-1 pb-0.5" aria-hidden="true">
+                <span class="h-3.5 w-16 rounded-full bg-neutral-200/70 motion-safe:animate-skeleton" />
+                <span class="h-3.5 w-24 rounded-full bg-neutral-200/70 motion-safe:animate-skeleton" />
               </div>
             </div>
             <Show when={props.onSignOut}>

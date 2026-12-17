@@ -95,7 +95,7 @@ export default function Chat(props: ChatProps) {
           <div
             class={cn(
               "mx-auto flex h-full w-full flex-col justify-end gap-6",
-              "max-w-[860px]",
+              "max-w-[740px]",
             )}
           >
             <Show when={esperaVisible()}>

@@ -37,6 +37,8 @@ export type TaskLocationProps = {
   onFiles?: () => void;
   /** Variante compacta para la bandeja inferior del composer en tareas activas. */
   compact?: boolean;
+  /** La rama/worktree todavía se está cargando. */
+  loadingBranch?: boolean;
 };
 
 const PARTE = "flex h-[30px] min-w-0 items-center gap-1.5 rounded-sm px-2 whitespace-nowrap";
@@ -91,7 +93,7 @@ export default function TaskLocation(props: TaskLocationProps) {
       aria-label={t("chat.location.label")}
       class={cn(
         "relative z-10 flex min-w-0 shrink-0 items-center text-neutral-500",
-        props.compact ? "flex-wrap gap-1 px-1.5 py-0.5 text-xs" : "gap-px px-3.5 pt-2 text-ui",
+        props.compact ? "min-h-8 flex-wrap gap-1 px-1.5 py-0.5 text-xs" : "gap-px px-3.5 pt-2 text-ui",
       )}
     >
       <Pista
@@ -106,7 +108,14 @@ export default function TaskLocation(props: TaskLocationProps) {
       <Show
         when={props.workspaceProject}
         fallback={
-          <Show when={props.project}>
+          <Show
+            when={props.project}
+            fallback={
+              <Show when={props.compact}>
+                <span class="mx-1 h-3.5 w-24 rounded-full bg-neutral-200/70 motion-safe:animate-skeleton" aria-hidden="true" />
+              </Show>
+            }
+          >
             {(proyecto) => (
               <>
                 <Sep />
@@ -142,7 +151,14 @@ export default function TaskLocation(props: TaskLocationProps) {
           </>
         )}
       </Show>
-      <Show when={!props.workspaceProject && props.branch}>
+      <Show
+        when={!props.workspaceProject && props.branch}
+        fallback={
+          <Show when={props.compact && !props.workspaceProject && props.loadingBranch}>
+            <span class="mx-1 h-3.5 w-20 rounded-full bg-neutral-200/70 motion-safe:animate-skeleton" aria-hidden="true" />
+          </Show>
+        }
+      >
         {(rama) => (
           <>
             <Sep />

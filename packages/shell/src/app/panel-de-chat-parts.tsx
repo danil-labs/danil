@@ -52,11 +52,17 @@ export function createPanelDeChatParts(deps: PanelDeChatPartsDeps) {
     inline?: boolean;
   }, { proyectoDeLaCelda, estadoDelTrabajo }: ReturnType<PanelDeChatPartsDeps["estadoDePanelDeChat"]>) => {
     const wp = () => workspaceProjectFor(pp.sesion);
+    const UbicacionSkeleton = () => (
+      <div class="flex min-h-8 items-center gap-2 px-2" aria-hidden="true">
+        <span class="h-3.5 w-16 rounded-full bg-neutral-200/70 motion-safe:animate-skeleton" />
+        <span class="h-3.5 w-24 rounded-full bg-neutral-200/70 motion-safe:animate-skeleton" />
+      </div>
+    );
     return () => (
       <Show
         when={pp.sesion}
         fallback={
-          <Suspense fallback={null}>
+          <Suspense fallback={<UbicacionSkeleton />}>
             <TaskLocation
               compact
               machine={(draftMachine() ?? (capabilities().nativeWindow ? null : rememberedRunOn(workspaceActivo()))) ?? undefined}
@@ -74,7 +80,7 @@ export function createPanelDeChatParts(deps: PanelDeChatPartsDeps) {
         }
       >
         {(id) => (
-          <Suspense fallback={null}>
+          <Suspense fallback={<UbicacionSkeleton />}>
             <TaskLocation
               compact
               machine={filaDe(id())?.machine}
@@ -90,8 +96,10 @@ export function createPanelDeChatParts(deps: PanelDeChatPartsDeps) {
               project={proyectoDeLaCelda()}
               workspaceProject={wp()}
               onEditWorkspaceProject={(() => { const current = wp(); return current ? () => onEditWorkspaceProject(current) : undefined; })()}
-              path={estadoDelTrabajo()?.path || undefined}
-              branch={workLabel(estadoDelTrabajo()?.branch, estadoDelTrabajo()?.alias) || undefined}
+              /* `.latest` evita que `<Suspense>` oculte máquina y carpeta mientras llega la rama/worktree. */
+              path={estadoDelTrabajo.latest?.path || undefined}
+              branch={workLabel(estadoDelTrabajo.latest?.branch, estadoDelTrabajo.latest?.alias) || undefined}
+              loadingBranch={estadoDelTrabajo.loading}
             />
           </Suspense>
         )}

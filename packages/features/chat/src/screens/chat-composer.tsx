@@ -46,7 +46,7 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
   const { CampoDeLaCaja, MenuDeSugerencias, PermisoDeLaCaja, PreguntaDeLaCaja, actual, attachmentFailure, bloqueoDeSuperficie, cambiarModo, carpetaDeTerminal, composerBuffer, efforts, elegido, elegirArchivos, entradaActiva, faltaUnanime, listo, mandar, modoAlMargen, modoTerminal, mostrarProyecto, opciones, preguntaPendiente, preguntaPlegada, presentation, setSoltadoDe, cajasVisibles, cancelarCaja, ordenesOcultas } = deps;
   const hasMessage = createMemo(() => composerBuffer.hasText() || props.adjuntos.length > 0);
   const BarraDeLaCaja = () => (
-        <div class="flex min-w-0 items-center gap-1.5 px-1">
+        <div class="flex min-h-[34px] min-w-0 items-center gap-1.5 px-1">
           {/* Botón `+` unificado: mismo alto (`34px`) y tono de superficie que la píldora de modelo y enviar. */}
           <Show when={!modoTerminal()}>
             <Pressable
@@ -336,11 +336,11 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
         when={mostrarProyecto()}
         fallback={
           <Show when={props.ubicacion}>
-            <div class="px-1 pt-1 pb-0.5">{props.ubicacion}</div>
+            <div class="min-h-[34px] px-1 pt-1 pb-0.5">{props.ubicacion}</div>
           </Show>
         }
       >
-        <div class="px-1 pt-1 pb-0.5">{props.proyecto}</div>
+        <div class="min-h-[34px] px-1 pt-1 pb-0.5">{props.proyecto}</div>
       </Show>
       </div>
     </div>
