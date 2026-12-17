@@ -5,7 +5,7 @@ import { type Machine, unavailable } from "../../../features/machines/src/querie
 import { FolderSquare } from "../../../features/projects/src/screens/FolderChip";
 import { Input } from "../../../ui/src/Input";
 import { t } from "../../../ui/src/lib/i18n";
-import type { Project } from "../../../ui/src/lib/model";
+import { carpetaFaltanteEnDisco, type Project } from "../../../ui/src/lib/model";
 import { cn } from "../../../ui/src/lib/utils";
 import { Pressable } from "../../../ui/src/Pressable";
 import { filterFoldersByQuery } from "../../../ui/src/projectIcons";
@@ -24,10 +24,13 @@ export function ProjectFoldersField(props: {
   selectedMachine: Machine | null;
   allMachines: Machine[];
 }) {
-  const filteredFolders = createMemo(() => filterFoldersByQuery(props.folders, props.query));
+  const availableFolders = createMemo(() =>
+    props.folders.filter((folder) => !carpetaFaltanteEnDisco(folder) || props.selectedIds.includes(folder.id)),
+  );
+  const filteredFolders = createMemo(() => filterFoldersByQuery(availableFolders(), props.query));
 
   return (
-    <Show when={props.folders.length > 0}>
+    <Show when={availableFolders().length > 0}>
       <div class="grid gap-1.5" data-project-folders-picker="">
         <span class="text-caption font-medium text-neutral-500">
           {t("shell.sidebar.projects_folders")}

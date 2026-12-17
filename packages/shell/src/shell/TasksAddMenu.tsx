@@ -3,13 +3,13 @@ import FolderPlus from "lucide-solid/icons/folder-plus";
 import Link from "lucide-solid/icons/link";
 import MessageSquare from "lucide-solid/icons/message-square";
 import Plus from "lucide-solid/icons/plus";
-import { createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 import { capabilities } from "../../../host/src/platform";
 import { FolderSquare } from "../../../features/projects/src/screens/FolderChip";
 import { Button } from "../../../ui/src/Button";
 import { MarcaGitHost } from "../../../ui/src/icons";
 import { t } from "../../../ui/src/lib/i18n";
-import type { Project } from "../../../ui/src/lib/model";
+import { carpetaFaltanteEnDisco, type Project } from "../../../ui/src/lib/model";
 import { cn } from "../../../ui/src/lib/utils";
 import type { AddWorkdirMode } from "../../../ui/src/lib/workdirKind";
 import { ITEM_DE_MENU, Popover, PopoverContent, PopoverTrigger } from "../../../ui/src/Popover";
@@ -30,6 +30,9 @@ const ROW = cn(ITEM_DE_MENU, "flex items-center gap-2 py-1.5");
 /** Popover '+' menu in the Tareas header for standalone chat, folder tasks, and AddWorkdir quick actions. */
 export default function TasksAddMenu(props: TasksAddMenuProps) {
   const [open, setOpen] = createSignal(false);
+  const availableProjects = createMemo(() =>
+    props.projects.filter((project) => !carpetaFaltanteEnDisco(project)),
+  );
 
   const pick = (action: () => void) => {
     setOpen(false);
@@ -79,7 +82,7 @@ export default function TasksAddMenu(props: TasksAddMenuProps) {
             {t("shell.sidebar.add_menu.start_in")}
           </div>
           <Show
-            when={props.projects.length > 0}
+            when={availableProjects().length > 0}
             fallback={
               <p class="m-0 px-2 py-1 text-caption text-neutral-500">
                 {t("shell.sidebar.projects_empty")}
@@ -87,7 +90,7 @@ export default function TasksAddMenu(props: TasksAddMenuProps) {
             }
           >
             <div class="grid max-h-44 gap-0.5 overflow-x-hidden overflow-y-auto" data-add-menu-folders="">
-              <For each={props.projects}>
+              <For each={availableProjects()}>
                 {(project) => {
                   const branch = () => project.branch ?? props.branchOf?.(project.id) ?? null;
                   return (

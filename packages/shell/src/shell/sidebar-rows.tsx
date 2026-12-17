@@ -5,7 +5,7 @@ import TriangleAlert from "lucide-solid/icons/triangle-alert";
 import { createMemo, type JSX, type Setter, Show } from "solid-js";
 import { destinoEnVuelo } from "../../../ui/src/lib/drag";
 import { t } from "../../../ui/src/lib/i18n";
-import type { Project } from "../../../ui/src/lib/model";
+import { carpetaDeTrabajo, carpetaFaltanteEnDisco, type Project } from "../../../ui/src/lib/model";
 import { cn } from "../../../ui/src/lib/utils";
 import { MarcaAgente } from "../../../ui/src/icons";
 import { type ClonEnCurso, faseDeClon } from "../../../features/projects/src/screens/add-workdir-model";
@@ -57,6 +57,7 @@ export type SidebarProps = {
   /** Abre el diálogo para añadir una carpeta al espacio actual. */
   onAddProject?: () => void;
   onRenombrarProyecto: (id: string, name: string) => Promise<void> | void;
+  onUbicarProyecto?: (id: string, defaultPath?: string | null) => Promise<void> | void;
   onBorrarProyecto: (id: string) => Promise<void> | void;
   /** Abre «Añadir un proyecto»; `inicio` salta a uno de sus caminos. */
   /** El clon que corre ahora mismo, si lo hay. Ver `projects/AddWorkdir.tsx`. */
@@ -154,7 +155,7 @@ export function createFilas(
    */
   const destinos = (de: string) =>
     props.projects
-      .filter((p) => p.id !== de)
+      .filter((p) => p.id !== de && !carpetaFaltanteEnDisco(p))
       .map((p) => ({ id: p.id, name: p.name }));
 
   /**
@@ -356,6 +357,7 @@ export function createFilas(
                 onToggle={() => alternarGrupo(plegado())}
                 onAbrir={() => { props.onAbrirProyecto(proj().id, g().machine); setDesplegado(false); }}
                 onRenombrar={(name) => props.onRenombrarProyecto(proj().id, name)}
+                onUbicar={props.onUbicarProyecto ? () => props.onUbicarProyecto?.(proj().id, carpetaDeTrabajo(proj())) : undefined}
                 onBorrar={() => props.onBorrarProyecto(proj().id)}
                 onNuevaTarea={() => props.onNuevaTareaEn(proj().id, g().machine)}
                 onNuevoAgente={() => setCreatingAgentIn({ id: proj().id, name: proj().name })}

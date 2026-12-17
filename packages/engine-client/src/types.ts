@@ -90,7 +90,7 @@ export type WorkspaceStorage = {
 /** `cached_at`: la ventana lo agrega cuando la máquina está apagada y la respuesta salió de su última copia. */
 export type Startup = { workspaces: Workspace[]; active: string | null; machine_resources?: MachineResources; cached_at?: number | null };
 /** `list_projects`: una carpeta del workspace. */
-export type Project = { id: string; name: string; working_directory?: string | null; kind?: "git" | "folder"; remote_url?: string | null };
+export type Project = { id: string; name: string; working_directory?: string | null; kind?: "git" | "folder"; remote_url?: string | null; path_exists?: boolean; materialized?: boolean };
 /**
  * Evento `project_clone` y respuesta de `project_clone_status`: el clon que pidió
  * `start_project_clone`. Termina con `done` y `project`, o con `error` (un

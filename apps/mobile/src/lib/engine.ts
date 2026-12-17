@@ -58,7 +58,7 @@ import {
   isSingleAttention,
   isUnknownCommand,
 } from "@danil/protocol";
-import type { TaskActivity } from "@danil/design";
+import { carpetaFaltanteEnDisco, type TaskActivity } from "@danil/design";
 import { canonicalAgentId, chipModel, defaultSurfaceModel, FREE_ROUTER_OPENCODE, type FlatRow, isFreeRouterAgent, flattenTasks, launcherOf, type RemoteScope, remoteLauncherOf, type Surface } from "@danil/tasks";
 import { AUTO_MODE, resolveProvider, resolveSurfaceModel } from "./composer.ts";
 import { readComposerCatalog, rememberComposerModels, rememberComposerProviders, rememberComposerSurfaces } from "./composer-cache.ts";
@@ -453,21 +453,26 @@ export function mergeSnapshots(parts: HostSnapshot[], tagMachines: (host: string
  * y después las carpetas git de otras máquinas sin repetir id.
  */
 export function foldersForNewTask(allFolders: readonly Folder[], hostId: string | undefined): Folder[] {
-  const here = allFolders.filter((f) => f.host === hostId);
-  const elsewhere = allFolders.filter((f) => f.host !== hostId && f.kind !== "folder" && !here.some((h) => h.id === f.id));
+  const available = allFolders.filter((f) => !carpetaFaltanteEnDisco(f));
+  const here = available.filter((f) => f.host === hostId);
+  const elsewhere = available.filter((f) => f.host !== hostId && f.kind !== "folder" && !here.some((h) => h.id === f.id));
   return [...here, ...elsewhere.filter((f, i) => elsewhere.findIndex((x) => x.id === f.id) === i)];
 }
 
 /**
  * Todas las carpetas únicas del workspace (git y carpetas locales, de todas las máquinas),
- * deduplicadas por id y priorizando las de la máquina activa primero.
+ * deduplicadas por id y priorizando las disponibles y de la máquina activa primero.
  */
 export function workspaceProjects(
   allFolders: readonly Folder[],
   hostId: string | undefined,
 ): Folder[] {
   const ordered = allFolders
-    .map((folder, index) => ({ folder, index, rank: hostId && folder.host === hostId ? 0 : 1 }))
+    .map((folder, index) => ({
+      folder,
+      index,
+      rank: (carpetaFaltanteEnDisco(folder) ? 2 : 0) + (hostId && folder.host === hostId ? 0 : 1),
+    }))
     .sort((a, b) => a.rank - b.rank || a.index - b.index);
   const seen = new Set<string>();
   const out: Folder[] = [];
