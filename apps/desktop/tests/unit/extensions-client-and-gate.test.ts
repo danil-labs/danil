@@ -5,6 +5,7 @@ import {
   approveExtensionProposal,
   clearCachedResolvedExtensions,
   CORE_EXTENSION_ID,
+  createConnectorSecretConnection,
   DEFAULT_PLUGIN_RAIL_PREFS,
   EXTENSIONS_CHANGED_EVENT,
   EXTENSIONS_RESOLVED_TTL_MS,
@@ -39,7 +40,11 @@ import {
 import { isInventoryProxyPath } from "../../../../packages/platform-client/src/messaging-proxy.ts";
 import {
   extensionActionErrorKind,
+  extensionAllowedHosts,
+  extensionConnectionProvider,
   extensionFaces,
+  extensionIsLocalStdio,
+  extensionRequiresSecretConnection,
   localizedExtensionText,
   parsePrivateExtensionManifestInput,
   partitionExtensions,
@@ -997,4 +1002,85 @@ test("resolvePluginRailBadge resolves messaging_unread and bridge sources withou
   assert.equal(resolvePluginRailBadge(bridgeItem, 99, { "com.acme.crm:deals": 5 }), 5);
   assert.equal(resolvePluginRailBadge(bridgeItem, 99, {}), 0);
   assert.equal(resolvePluginRailBadge(noBadgeItem, 99, { "ai.danil.messaging:campaigns": 5 }), 0);
+});
+
+test("generic extension helpers detect secret-auth, local_stdio, pending_consent and seal secret connections", async () => {
+  const secretExt = sampleCatalogItem({
+    id: "ai.danil.cloudflare",
+    slug: "cloudflare",
+    installed: false,
+    status: "pending_consent",
+    has_connections_face: true,
+    manifest: {
+      permissions: { hosts: ["mcp.cloudflare.com", "api.cloudflare.com"] },
+      auth: [{ id: "cloudflare_token", kind: "secret" }],
+      servers: [
+        { id: "cf_mcp", runtime: "remote_mcp" },
+        { id: "cf_api", runtime: "http_template" },
+      ],
+      connections: [{ id: "cloudflare_account", kind: "api_token", providers: ["cloudflare"] }],
+    },
+  });
+  const localExt = sampleCatalogItem({
+    id: "ai.danil.libreoffice",
+    slug: "libreoffice",
+    install_scope: "personal",
+    installed: false,
+    status: null,
+    manifest: {
+      install_scope: "personal",
+      servers: [{ id: "office", runtime: "local_stdio" }],
+    },
+  });
+
+  assert.equal(extensionRequiresSecretConnection(secretExt), true);
+  assert.equal(extensionRequiresSecretConnection(localExt), false);
+  assert.equal(extensionIsLocalStdio(localExt), true);
+  assert.equal(extensionIsLocalStdio(secretExt), false);
+  assert.deepEqual(extensionAllowedHosts(secretExt), ["mcp.cloudflare.com", "api.cloudflare.com"]);
+  assert.equal(extensionConnectionProvider(secretExt), "cloudflare");
+
+  const partitioned = partitionExtensions([secretExt, localExt]);
+  assert.deepEqual(
+    partitioned.installed.map((i) => i.id),
+    ["ai.danil.cloudflare"],
+    "pending_consent extensions appear in installed section for completion",
+  );
+  assert.deepEqual(
+    partitioned.available.map((i) => i.id),
+    ["ai.danil.libreoffice"],
+  );
+
+  let postedBody: unknown = null;
+  let postedUrl = "";
+  const fetcher: typeof fetch = async (input, init) => {
+    const url = String(input);
+    if (url.endsWith("/v1/identity/csrf")) return jsonResponse({ csrf_token: "csrf_test_1" });
+    if (url.endsWith("/v1/connectors/connections") && init?.method === "POST") {
+      postedUrl = url;
+      postedBody = JSON.parse(String(init.body));
+      return jsonResponse(
+        { connection_id: "11111111-1111-4111-8111-111111111111", provider: "cloudflare", state: "connected", version: 1 },
+        201,
+      );
+    }
+    return jsonResponse({}, 404);
+  };
+
+  const saved = await createConnectorSecretConnection(
+    {
+      provider: "cloudflare",
+      secrets: { token: "cf_demo_token_not_real" },
+      auth: { mode: "bearer", token_field: "token" },
+      allowed_hosts: ["mcp.cloudflare.com", "api.cloudflare.com"],
+    },
+    { context: "ctx_demo" },
+    { origin: "https://edge.danil.ai", fetcher },
+  );
+  assert.equal(postedUrl, "https://edge.danil.ai/v1/connectors/connections");
+  assert.equal(saved.connection_id, "11111111-1111-4111-8111-111111111111");
+  assert.deepEqual((postedBody as { allowed_hosts: string[] }).allowed_hosts, [
+    "mcp.cloudflare.com",
+    "api.cloudflare.com",
+  ]);
 });

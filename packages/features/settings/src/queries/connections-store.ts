@@ -29,7 +29,7 @@ import {
   type ConnectedMessagingChannel,
 } from "../../../../platform-client/src/messaging-connectors.ts";
 import { capabilities } from "../../../../host/src/platform";
-import { readProviders } from "./cloudflare";
+import { readProviders } from "./provider-connections";
 import { listKnownMcp, listMcpServers } from "./engine-mcp";
 import { type Conocido, type Puesto, sinSecretos } from "../screens/ToolsModel";
 

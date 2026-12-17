@@ -1,0 +1,20 @@
+#!/usr/bin/env sh
+set -eu
+
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+ROOT_DIR=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
+
+if [ -d "$ROOT_DIR/lib" ]; then
+  if [ -n "${LD_LIBRARY_PATH:-}" ]; then
+    export LD_LIBRARY_PATH="$ROOT_DIR/lib:$LD_LIBRARY_PATH"
+  else
+    export LD_LIBRARY_PATH="$ROOT_DIR/lib"
+  fi
+fi
+
+if [ -f "$ROOT_DIR/etc/fonts/fonts.conf" ] && [ -z "${FONTCONFIG_FILE:-}" ]; then
+  export FONTCONFIG_FILE="$ROOT_DIR/etc/fonts/fonts.conf"
+  export FONTCONFIG_PATH="$ROOT_DIR/etc/fonts"
+fi
+
+exec node "$ROOT_DIR/src/server.mjs" "$@"

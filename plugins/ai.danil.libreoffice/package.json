@@ -1,0 +1,16 @@
+{
+  "name": "@danil/plugin-libreoffice-mcp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Local stdio MCP server for the ai.danil.libreoffice first-party Danil plugin.",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "bin": {
+    "libreoffice-mcp": "./bin/libreoffice-mcp"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}

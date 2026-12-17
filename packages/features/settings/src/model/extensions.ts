@@ -23,8 +23,34 @@ export type PrivateManifestParseResult =
   | { ok: true; manifest: Record<string, unknown>; id: string; version: string }
   | { ok: false; error: "empty" | "invalid_json" | "not_object" | "missing_fields" | "unsupported_runtime" };
 
-const INSTALLED_ATTENTION_STATUSES = new Set(["needs_review", "needs_reconnect", "paused"]);
+const INSTALLED_ATTENTION_STATUSES = new Set([
+  "needs_review",
+  "needs_reconnect",
+  "paused",
+  "pending_consent",
+]);
 const PRIVATE_RUNTIMES = new Set(["remote_mcp", "http_template"]);
+
+export function extensionRequiresSecretConnection(item: ExtensionCatalogItem): boolean {
+  if (!item.has_connections_face) return false;
+  const auth = item.manifest?.auth ?? [];
+  return auth.some((entry) => entry.kind === "secret");
+}
+
+export function extensionIsLocalStdio(item: ExtensionCatalogItem): boolean {
+  const servers = item.manifest?.servers ?? [];
+  return servers.some((entry) => entry.runtime === "local_stdio");
+}
+
+export function extensionAllowedHosts(item: ExtensionCatalogItem): string[] {
+  const hosts = item.manifest?.permissions?.hosts ?? [];
+  return hosts.filter((h): h is string => typeof h === "string" && h.trim().length > 0);
+}
+
+export function extensionConnectionProvider(item: ExtensionCatalogItem): string {
+  const fromManifest = item.manifest?.connections?.[0]?.providers?.[0];
+  return typeof fromManifest === "string" && fromManifest.trim() ? fromManifest.trim() : item.slug;
+}
 
 export function localizedExtensionText(
   text: ExtensionLocalizedText | null | undefined,

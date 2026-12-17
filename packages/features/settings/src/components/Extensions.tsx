@@ -13,6 +13,8 @@ import { lengua, t } from "../../../../ui/src/lib/i18n";
 import { StatusNote } from "../../../../ui/src/StatusNote";
 import {
   extensionActionErrorKind,
+  extensionIsLocalStdio,
+  extensionRequiresSecretConnection,
   localizedExtensionText,
   partitionExtensions,
   pendingExtensionProposals,
@@ -24,12 +26,15 @@ import {
   loadExtensionsSnapshot,
   rejectOrgExtensionProposal,
   removeOrgExtension,
+  syncLocalEngineExtensions,
+  uninstallLocalEngineExtension,
   type ExtensionCatalogItem,
   type ExtensionProposal,
   type ExtensionsCallOptions,
 } from "../queries/extensions";
 import type { PlatformScopeResolver } from "./Connectors";
 import { AvailableExtensionCard, ExtensionProposalRow, InstalledExtensionCard } from "./ExtensionCards";
+import { ExtensionSecretDialog } from "./ExtensionSecretDialog";
 import { PrivateExtensionDialog } from "./PrivateExtensionDialog";
 
 function actionFailure(error: unknown): Failure {
@@ -76,6 +81,7 @@ export default function Extensions(props: {
   const [busyId, setBusyId] = createSignal<string | null>(null);
   const [confirmRemoveId, setConfirmRemoveId] = createSignal<string | null>(null);
   const [privateDialogOpen, setPrivateDialogOpen] = createSignal(false);
+  const [secretTarget, setSecretTarget] = createSignal<ExtensionCatalogItem | null>(null);
 
   let loadGen = 0;
   let loadController: AbortController | null = null;
@@ -137,10 +143,15 @@ export default function Extensions(props: {
 
   async function handleInstall(item: ExtensionCatalogItem) {
     if (busyId()) return;
+    if (extensionRequiresSecretConnection(item) && !item.installed) {
+      setSecretTarget(item);
+      return;
+    }
     setBusyId(item.id);
     setMutationFailure(null);
     try {
       await installOrgExtension(item.id, {}, callOptions());
+      if (extensionIsLocalStdio(item)) await syncLocalEngineExtensions();
       await reload(false);
     } catch (error) {
       if (!alive) return;
@@ -159,6 +170,7 @@ export default function Extensions(props: {
     setMutationFailure(null);
     try {
       await removeOrgExtension(item.id, callOptions());
+      if (extensionIsLocalStdio(item)) await uninstallLocalEngineExtension(item.id);
       setConfirmRemoveId(null);
       await reload(false);
     } catch (error) {
@@ -273,6 +285,7 @@ export default function Extensions(props: {
                       working={busyId() === item.id}
                       confirming={confirmRemoveId() === item.id}
                       onReviewReactivate={() => void handleInstall(item)}
+                      onConnectSecret={() => setSecretTarget(item)}
                       onStartRemove={() => setConfirmRemoveId(item.id)}
                       onCancelRemove={() => setConfirmRemoveId(null)}
                       onConfirmRemove={() => void handleRemove(item)}
@@ -348,6 +361,14 @@ export default function Extensions(props: {
         onOpenChange={setPrivateDialogOpen}
         callOptions={callOptions}
         onRegistered={() => reload(false)}
+      />
+
+      <ExtensionSecretDialog
+        item={secretTarget()}
+        name={secretTarget() ? itemName(secretTarget()!) : ""}
+        onClose={() => setSecretTarget(null)}
+        callOptions={callOptions}
+        onConnected={() => reload(false)}
       />
     </div>
   );

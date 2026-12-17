@@ -4,6 +4,8 @@
 import AlertTriangle from "lucide-solid/icons/alert-triangle";
 import Blocks from "lucide-solid/icons/blocks";
 import Calendar from "lucide-solid/icons/calendar";
+import Cloud from "lucide-solid/icons/cloud";
+import FileText from "lucide-solid/icons/file-text";
 import MessageSquare from "lucide-solid/icons/message-square";
 import Package from "lucide-solid/icons/package";
 import Shield from "lucide-solid/icons/shield";
@@ -11,15 +13,30 @@ import { For, Show } from "solid-js";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
 import { t } from "../../../../ui/src/lib/i18n";
-import { extensionFaces, type ExtensionFace } from "../model/extensions";
+import {
+  extensionFaces,
+  extensionIsLocalStdio,
+  extensionRequiresSecretConnection,
+  type ExtensionFace,
+} from "../model/extensions";
 import type { ExtensionCatalogItem, ExtensionProposal } from "../queries/extensions";
 
 function ExtensionIcon(props: { item: ExtensionCatalogItem }) {
   if (!props.item.removable) return <Shield size={20} aria-hidden="true" />;
-  if (props.item.id === "ai.danil.inventory") return <Package size={20} aria-hidden="true" />;
-  if (props.item.id === "ai.danil.messaging") return <MessageSquare size={20} aria-hidden="true" />;
-  if (props.item.id === "com.google.calendar") return <Calendar size={20} aria-hidden="true" />;
-  return <Blocks size={20} aria-hidden="true" />;
+  switch (props.item.display.icon) {
+    case "package":
+      return <Package size={20} aria-hidden="true" />;
+    case "message-square":
+      return <MessageSquare size={20} aria-hidden="true" />;
+    case "calendar":
+      return <Calendar size={20} aria-hidden="true" />;
+    case "cloud":
+      return <Cloud size={20} aria-hidden="true" />;
+    case "file-text":
+      return <FileText size={20} aria-hidden="true" />;
+    default:
+      return <Blocks size={20} aria-hidden="true" />;
+  }
 }
 
 function faceLabel(face: ExtensionFace): string {
@@ -88,14 +105,21 @@ export function InstalledExtensionCard(props: {
   working: boolean;
   confirming: boolean;
   onReviewReactivate: () => void;
+  onConnectSecret?: () => void;
   onStartRemove: () => void;
   onCancelRemove: () => void;
   onConfirmRemove: () => void;
 }) {
   const needsReview = () => props.item.status === "needs_review";
   const needsReconnect = () => props.item.status === "needs_reconnect";
+  const pendingConsent = () => props.item.status === "pending_consent";
   const paused = () => props.item.status === "paused";
   const active = () => props.item.status === "active";
+  const isLocal = () => props.item.install_scope === "personal" || extensionIsLocalStdio(props.item);
+  const canConnectSecret = () =>
+    Boolean(props.onConnectSecret) &&
+    extensionRequiresSecretConnection(props.item) &&
+    (pendingConsent() || needsReconnect());
   return (
     <li
       class="flex min-w-0 flex-col gap-3.5 rounded-lg border border-border bg-surface-raised p-5 shadow-sm"
@@ -109,6 +133,15 @@ export function InstalledExtensionCard(props: {
         <div class="flex flex-wrap items-center justify-end gap-1.5">
           <Show when={!props.item.removable}>
             <Badge tone="neutral">{t("settings.extensions.badge.core")}</Badge>
+          </Show>
+          <Show when={isLocal()}>
+            <Badge tone="neutral">{t("settings.extensions.badge.local")}</Badge>
+          </Show>
+          <Show when={pendingConsent()}>
+            <Badge tone="warning">
+              <AlertTriangle size={12} aria-hidden="true" />
+              {t("settings.extensions.badge.pending_consent")}
+            </Badge>
           </Show>
           <Show when={needsReview()}>
             <Badge tone="warning">
@@ -154,6 +187,11 @@ export function InstalledExtensionCard(props: {
           </span>
           <Show when={props.isAdmin}>
             <div class="flex items-center gap-2">
+              <Show when={canConnectSecret()}>
+                <Button type="button" variant="primary" size="sm" disabled={props.busy} onClick={() => props.onConnectSecret?.()}>
+                  {t("settings.extensions.action.connect")}
+                </Button>
+              </Show>
               <Show when={needsReview()}>
                 <Button type="button" variant="primary" size="sm" disabled={props.busy} onClick={() => props.onReviewReactivate()}>
                   {props.working ? t("settings.extensions.action.working") : t("settings.extensions.action.review_reactivate")}

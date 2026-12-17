@@ -68,6 +68,21 @@ export type DeclaredView = {
   actions?: DeclaredAction[];
 };
 
+export type ExtensionInstallScope = "organization" | "personal";
+
+export type ExtensionManifestSummary = {
+  install_scope?: ExtensionInstallScope;
+  permissions?: { hosts?: string[] };
+  auth?: Array<{ id: string; kind: string }>;
+  servers?: Array<{ id: string; runtime: string }>;
+  connections?: Array<{
+    id: string;
+    kind: string;
+    title?: ExtensionLocalizedText;
+    providers?: string[];
+  }>;
+};
+
 export type ExtensionCatalogItem = {
   id: string;
   slug: string;
@@ -76,6 +91,7 @@ export type ExtensionCatalogItem = {
   removable: boolean;
   default_installed: boolean;
   plan_minimum: ExtensionPlanMinimum;
+  install_scope?: ExtensionInstallScope;
   display: { name: ExtensionLocalizedText; summary: ExtensionLocalizedText; icon?: string };
   installed: boolean;
   status: ExtensionInstallationStatus | null;
@@ -84,6 +100,7 @@ export type ExtensionCatalogItem = {
   has_channel_face: boolean;
   has_ui_face: boolean;
   has_connections_face: boolean;
+  manifest?: ExtensionManifestSummary;
 };
 
 export type ExtensionsCatalogResponse = {
@@ -203,14 +220,31 @@ export type PluginMenuItem = {
   inputSchema?: Record<string, unknown>;
 };
 
+export type ResolvedLocalArtifact = {
+  id: string;
+  version: string;
+  targets: Record<string, { url: string; sha256: string }>;
+};
+
+export type ResolvedLocalServerEntry = {
+  id: string;
+  artifact: string;
+  command: string[];
+  launch_per?: "task" | "workspace";
+  artifacts: ResolvedLocalArtifact[];
+  tools?: string[];
+};
+
 export type ResolvedExtensionEntry = {
   extension: string;
   slug: string;
   version?: string;
   publisher_tier?: ExtensionPublisherTier;
+  install_scope?: ExtensionInstallScope;
   removable?: boolean;
   status: ExtensionInstallationStatus;
   installation_id?: string | null;
+  local?: ResolvedLocalServerEntry[];
   ui?: {
     screens?: string[];
     chat?: string[];

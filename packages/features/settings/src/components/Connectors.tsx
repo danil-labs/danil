@@ -5,7 +5,7 @@
 import "../../../../ui/src/locales/danilPhrases";
 import "../../../../ui/src/locales/onboardingPhrases";
 import "../../../../ui/src/locales/settingsPhrases";
-import { createEffect, createMemo, createSignal, For, on, onMount, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, on, Show } from "solid-js";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
 import { t } from "../../../../ui/src/lib/i18n";
@@ -13,8 +13,6 @@ import { cn } from "../../../../ui/src/lib/utils";
 import { MarcaConector } from "../../../../ui/src/toolMarks";
 import { TOOL_LABELS } from "../../../../ui/src/toolMarkNames";
 import {
-  type CloudflareStatus,
-  cloudflareStatus,
   CONNECTORS,
   type ConnectorId,
   isActiveConnectorId,
@@ -23,9 +21,7 @@ import {
   providerStatus,
 } from "../model/connectors";
 import { CATALOG_MESSAGING_CHANNELS, groupChannelsByType } from "../model/messaging-connectors";
-import { cloudflareToken } from "../queries/cloudflare";
 import { clearConnectorIntent, connectorIntent } from "../queries/connector-intent";
-import { reloadCredentials } from "../queries/credentials-store";
 import {
   type ConnectionsPart,
   type ConnectionsScope,
@@ -35,7 +31,6 @@ import {
   sameScope,
   unknownAfterError,
 } from "../queries/connections-store";
-import { CloudflareDialog } from "./CloudflareDialog";
 import { McpServersSection } from "./McpServersSection";
 import { HttpApisCard, MessagingChannelCard } from "./MessagingConnectorCards";
 import { ProviderConnectorDialog } from "./ProviderConnectorDialog";
@@ -50,7 +45,6 @@ export type PlatformScopeResolver = (
 ) => { contextId: string | null; orgId: string | null; workspaceId: string | null };
 
 const NAMES: Record<ConnectorId, () => string> = {
-  cloudflare: () => TOOL_LABELS.cloudflare,
   github: () => TOOL_LABELS.github,
   linear: () => TOOL_LABELS.linear,
   jira: () => t("settings.connectors.jira.name"),
@@ -160,23 +154,14 @@ export default function Connectors(props: {
   const messagingUnknown = () => needsMessaging() && unknownAfterError(store.peek(scope(), "messaging"));
   const channelsByType = createMemo(() => groupChannelsByType(messagingSnapshot().channels));
 
-  const token = () => {
-    const c = cloudflareToken();
-    return c ? { label: c.label, created_at: c.created_at } : null;
-  };
-  const cloudflare = (): CloudflareStatus => cloudflareStatus(providers(), token());
-
   /**
    * Después de conectar, desconectar o volver de OAuth: lo de la caché ya no
    * vale (tampoco para el menú del riel), se vuelve a leer y se espera.
    */
-  async function refresh(): Promise<CloudflareStatus> {
+  async function refresh(): Promise<void> {
     store.invalidate(parts());
-    await Promise.all([store.ensure(scope(), parts()), reloadCredentials()]);
-    return cloudflare();
+    await store.ensure(scope(), parts());
   }
-
-  onMount(() => void reloadCredentials(false));
 
   // Una lectura por alcance (lo fresco del menú se reutiliza) y otra tras cada
   // invalidación. Cambiar de alcance suelta la lectura anterior.
@@ -208,14 +193,14 @@ export default function Connectors(props: {
 
   const stateOf = (id: ConnectorId): CardState => {
     if (isComingSoonConnector(id)) return "coming_soon";
-    const s = id === "cloudflare" ? cloudflare() : providerStatus(providers(), id);
+    const s = providerStatus(providers(), id);
     if (s.kind === "connected" || s.kind === "needs_reconnect") return s.kind;
     return s.kind === "loading" ? null : "not_connected";
   };
 
   const accountLabel = (id: ConnectorId): string | null => {
     if (isComingSoonConnector(id)) return null;
-    const s = id === "cloudflare" ? cloudflare() : providerStatus(providers(), id);
+    const s = providerStatus(providers(), id);
     if (s.kind !== "connected" && s.kind !== "needs_reconnect") return null;
     return [s.account, s.email].filter(Boolean).join(" · ") || null;
   };
@@ -248,14 +233,6 @@ export default function Connectors(props: {
       </ul>
 
       <McpServersSection scope={scope} />
-
-      <CloudflareDialog
-        open={opened() === "cloudflare"}
-        status={cloudflare()}
-        refresh={refresh}
-        onOpenChange={(o) => setOpened(o ? "cloudflare" : null)}
-        maquinas={props.maquinas}
-      />
 
       <For each={OAUTH_CONNECTORS.filter(isActiveConnectorId)}>
         {(id) => (
