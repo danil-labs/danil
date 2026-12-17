@@ -303,6 +303,7 @@ const es = {
   "chat.timeline.failed": "falló",
   "chat.timeline.command.show_all": "Ver el comando completo",
   "chat.timeline.command.show_less": "Ver menos",
+  "agents.mode.read_only": "Solo lectura",
   "agents.mode.manual": "Manual",
   "agents.mode.edits": "Acepta ediciones",
   "agents.mode.auto": "Automático",

@@ -3,7 +3,7 @@ import ChevronDown from "lucide-solid/icons/chevron-down";
 import Lock from "lucide-solid/icons/lock";
 import Search from "lucide-solid/icons/search";
 import Star from "lucide-solid/icons/star";
-import { For, Show, createMemo, lazy } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, lazy, on } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { left, type Query } from "../../../../ui/src/lib/limits";
 import { modelPresentation, esFavorito } from "../../../../ui/src/lib/models";
@@ -38,12 +38,22 @@ export default function SelectorDeModelo(props: SelectorDeModeloProps) {
     return max > 0 ? (effortIdx() / max) * 100 : 100;
   });
   const modosVisibles = createMemo(() => props.modos ?? []);
-  const modoIdx = createMemo(() => {
-    const list = modosVisibles();
-    const idx = list.findIndex((m) => m.id === props.modo);
-    return idx >= 0 ? idx : 0;
-  });
   const modoActual = createMemo(() => modosVisibles().find((m) => m.id === props.modo));
+  const modeRefs = new Map<string, HTMLElement>();
+  const [modoPill, setModoPill] = createSignal<{ left: number; width: number } | null>(null);
+  const medirModoPill = () => {
+    const id = props.modo;
+    const el = id ? modeRefs.get(id) : undefined;
+    if (el && el.offsetWidth > 0) {
+      setModoPill({ left: el.offsetLeft, width: el.offsetWidth });
+    } else {
+      setModoPill(null);
+    }
+  };
+  createEffect(on([abierto, () => props.modo, modosVisibles], () => {
+    if (!abierto()) return;
+    queueMicrotask(medirModoPill);
+  }));
   const mostrarInsigniaModo = createMemo(() => {
     const m = modoActual();
     if (!m) return false;
@@ -64,6 +74,8 @@ export default function SelectorDeModelo(props: SelectorDeModeloProps) {
       onOpenChange={abrir}
       placement="bottom-end"
       gutter={8}
+      overflowPadding={12}
+      fitViewport
     >
       <PopoverTrigger
         as={(p: object) => (
@@ -73,7 +85,7 @@ export default function SelectorDeModelo(props: SelectorDeModeloProps) {
             class={cn(
               DISPARADOR,
               props.pildora
-                ? "h-[34px] max-w-[18rem] gap-1.5 rounded-full border border-border bg-neutral-100 px-3 text-neutral-950 transition-[background-color,border-color,transform] duration-150 hover:border-border-strong hover:bg-neutral-200 active:scale-[0.98] data-[expanded]:border-border-strong data-[expanded]:bg-neutral-200"
+                ? "h-[34px] max-w-[20rem] gap-1.5 rounded-full border border-border bg-neutral-100 px-3 text-neutral-950 transition-[background-color,border-color,transform] duration-150 hover:border-border-strong hover:bg-neutral-200 active:scale-[0.98] data-[expanded]:border-border-strong data-[expanded]:bg-neutral-200"
                 : "min-h-8 max-w-[11rem] gap-1 rounded-sm px-1.5 hover:bg-neutral-100 hover:text-neutral-950",
             )}
             title={props.disabledReason ?? t("chat.model.title")}
@@ -97,7 +109,17 @@ export default function SelectorDeModelo(props: SelectorDeModeloProps) {
               {(rotulo) => (
                 <>
                   <span class="shrink-0 text-neutral-500" aria-hidden="true">·</span>
-                  <span class="shrink-0 text-neutral-500">{rotulo()}</span>
+                  {/* Reserva el ancho del rótulo más largo del modelo actual para que el botón no brinque al cambiar de nivel. */}
+                  <span class="inline-grid shrink-0 items-center text-left text-neutral-500">
+                    <For each={niveles()}>
+                      {(opcion) => (
+                        <span class="invisible col-start-1 row-start-1 whitespace-nowrap" aria-hidden="true">
+                          {nombreDeNivel(opcion.label)}
+                        </span>
+                      )}
+                    </For>
+                    <span class="col-start-1 row-start-1 whitespace-nowrap">{rotulo()}</span>
+                  </span>
                 </>
               )}
             </Show>
@@ -113,9 +135,9 @@ export default function SelectorDeModelo(props: SelectorDeModeloProps) {
         )}
       />
 
-      {/* Panel más alto para leer cómodamente la lista de modelos junto con el pie compacto de Razonamiento + Permisos. */}
-      <PopoverContent class="flex h-[min(27rem,76vh)] w-[min(24.5rem,calc(100vw-2rem))] flex-col overflow-hidden p-0" data-owns-escape>
-        <div class="flex min-h-9 items-center gap-2 border-b border-border px-3 text-neutral-500">
+      {/* Panel adaptable al espacio real disponible en pantalla (`fitViewport`) para que nunca se corte arriba ni abajo. */}
+      <PopoverContent class="flex h-[min(27rem,var(--kb-popper-content-available-height,calc(100vh-2rem)))] w-[min(26.5rem,calc(100vw-2rem))] flex-col overflow-hidden p-0" data-owns-escape>
+        <div class="flex min-h-9 shrink-0 items-center gap-2 border-b border-border px-3 text-neutral-500">
           <Search size={15} class="shrink-0" />
           <Input
             variant="plain"
@@ -273,16 +295,16 @@ export default function SelectorDeModelo(props: SelectorDeModeloProps) {
         </div>
 
         <Show when={seccion() !== "danil" && (niveles().length > 0 || modosVisibles().length > 0)}>
-          <div class="flex flex-col gap-2 border-t border-border px-3 py-2.5">
+          <div class="flex shrink-0 flex-col gap-2 border-t border-border px-3 py-2.5">
             <Show when={niveles().length > 0}>
-              <div class="grid min-h-7 grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-2.5">
+              <div class="grid min-h-7 grid-cols-[5.25rem_minmax(0,1fr)] items-center gap-2">
                 <span class="truncate text-xs font-medium text-neutral-500">
                   {t("chat.effort.label")}
                 </span>
                 <div class="flex min-w-0 items-center gap-2.5">
                   <div class="flex h-6 flex-1 items-center px-[7px]">
                     <div class="relative h-6 w-full">
-                      <div class="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-neutral-200">
+                      <div class="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-border-strong">
                         <div
                           class="h-full rounded-full bg-neutral-950 transition-[width] duration-200 ease-spring motion-reduce:transition-none"
                           style={{ width: `${effortPct()}%` }}
@@ -326,44 +348,60 @@ export default function SelectorDeModelo(props: SelectorDeModeloProps) {
                       />
                     </div>
                   </div>
-                  <span class="min-w-[3.5rem] shrink-0 text-right text-xs font-semibold text-neutral-950">
-                    {nombreDeNivel(niveles()[effortIdx()]?.label)}
+                  <span class="inline-grid shrink-0 items-center text-right text-xs font-semibold text-neutral-950">
+                    <For each={niveles()}>
+                      {(opcion) => (
+                        <span class="invisible col-start-1 row-start-1 whitespace-nowrap" aria-hidden="true">
+                          {nombreDeNivel(opcion.label)}
+                        </span>
+                      )}
+                    </For>
+                    <span class="col-start-1 row-start-1 whitespace-nowrap">
+                      {nombreDeNivel(niveles()[effortIdx()]?.label)}
+                    </span>
                   </span>
                 </div>
               </div>
             </Show>
 
             <Show when={modosVisibles().length > 0}>
-              <div class="grid min-h-7 grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-2.5">
-                <span class="truncate text-xs font-medium text-neutral-500">
+              <div class="flex min-h-7 items-center justify-between gap-2">
+                <span class="shrink-0 text-xs font-medium text-neutral-500">
                   {t("chat.mode.listbox")}
                 </span>
                 <div
                   role="radiogroup"
                   aria-label={t("chat.mode.listbox")}
-                  class="relative grid rounded-[9px] border border-border bg-surface-muted p-0.5"
-                  style={{ "grid-template-columns": `repeat(${modosVisibles().length}, minmax(0, 1fr))` }}
+                  class="relative flex items-center rounded-[9px] border border-border bg-surface-muted p-0.5"
                 >
-                  <span
-                    aria-hidden="true"
-                    class="pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 rounded-[7px] bg-surface-raised shadow-sm transition-transform duration-200 ease-spring motion-reduce:transition-none"
-                    style={{
-                      width: `calc((100% - 4px) / ${modosVisibles().length})`,
-                      transform: `translateX(${modoIdx() * 100}%)`,
-                    }}
-                  />
+                  <Show when={modoPill()}>
+                    {(pill) => (
+                      <span
+                        aria-hidden="true"
+                        class="pointer-events-none absolute top-0.5 bottom-0.5 left-0 rounded-[7px] bg-surface-raised shadow-sm transition-[transform,width] duration-200 ease-spring motion-reduce:transition-none"
+                        style={{
+                          width: `${pill().width}px`,
+                          transform: `translateX(${pill().left}px)`,
+                        }}
+                      />
+                    )}
+                  </Show>
                   <For each={modosVisibles()}>
                     {(m) => {
                       const elegidoModo = () => m.id === props.modo;
                       const deshabilitado = () => Boolean(props.modoDisabled || m.falta);
                       return (
                         <Pressable
+                          ref={(el) => {
+                            modeRefs.set(m.id, el);
+                            if (elegidoModo()) queueMicrotask(medirModoPill);
+                          }}
                           role="radio"
                           aria-checked={elegidoModo()}
                           disabled={deshabilitado()}
                           title={m.falta ? prosa(m.falta) : prosa(m.label)}
                           class={cn(
-                            "relative z-[1] flex h-6 min-w-0 items-center justify-center truncate rounded-[7px] px-1.5 text-caption font-medium outline-none transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45",
+                            "relative z-[1] flex h-6 shrink-0 items-center justify-center rounded-[7px] px-2 text-caption font-medium whitespace-nowrap outline-none transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45",
                             elegidoModo()
                               ? "font-semibold text-neutral-950"
                               : "text-neutral-500 hover:text-neutral-950",
@@ -372,7 +410,7 @@ export default function SelectorDeModelo(props: SelectorDeModeloProps) {
                             if (!deshabilitado()) props.onModo?.(m.id);
                           }}
                         >
-                          <span class="truncate">{prosa(m.label)}</span>
+                          {prosa(m.label)}
                         </Pressable>
                       );
                     }}

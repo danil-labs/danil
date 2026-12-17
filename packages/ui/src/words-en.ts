@@ -292,6 +292,7 @@ export const en: Record<WordKey, Word> = {
   "chat.timeline.failed": "failed",
   "chat.timeline.command.show_all": "Show full command",
   "chat.timeline.command.show_less": "Show less",
+  "agents.mode.read_only": "Read-only",
   "agents.mode.manual": "Manual",
   "agents.mode.edits": "Accepts edits",
   "agents.mode.auto": "Automatic",
