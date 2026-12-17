@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "name": "local_extensions_v1",
+  "description": "Instalación, sincronización y baja genérica en espacio de usuario de plugins local_stdio declarados en /v1/extensions/resolved?surface=engine con verificación SHA-256. Cero código específico por plugin. Aditivo fuera de FROZEN_CONTRACT.",
+  "features": [
+    "local_extensions_v1"
+  ],
+  "commands": [
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "local_extension_list",
+      "output": "-> Result < Value , String >",
+      "parameters": [],
+      "path": "local_extensions::local_extension_list",
+      "scope": "workspace",
+      "relay": true,
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
+    },
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "local_extension_install",
+      "output": "-> Result < Value , String >",
+      "parameters": [
+        {
+          "key": "extensionId",
+          "optional": false,
+          "rust": "extension_id",
+          "type": "String"
+        }
+      ],
+      "path": "local_extensions::local_extension_install",
+      "scope": "workspace",
+      "relay": true,
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
+    },
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "local_extension_uninstall",
+      "output": "-> Result < Value , String >",
+      "parameters": [
+        {
+          "key": "extensionId",
+          "optional": false,
+          "rust": "extension_id",
+          "type": "String"
+        }
+      ],
+      "path": "local_extensions::local_extension_uninstall",
+      "scope": "workspace",
+      "relay": true,
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
+    },
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "local_extension_sync",
+      "output": "-> Result < Value , String >",
+      "parameters": [],
+      "path": "local_extensions::local_extension_sync",
+      "scope": "workspace",
+      "relay": true,
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
+    }
+  ]
+}

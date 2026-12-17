@@ -117,6 +117,7 @@ pub const EXTENSIONS: &[&str] = &[
     include_str!("../extensions/computer_use_control_v2.json"),
     include_str!("../extensions/terminal_v1.json"),
     include_str!("../extensions/browser_v1.json"),
+    include_str!("../extensions/local_extensions_v1.json"),
 ];
 
 /// Las órdenes y eventos del contrato más los de las extensiones. La huella sigue siendo
@@ -269,6 +270,23 @@ mod tests {
             assert!(
                 events.iter().any(|e| e == expected),
                 "missing vendored event {expected}"
+            );
+        }
+    }
+
+    #[test]
+    fn full_manifest_includes_local_extensions_v1() {
+        let manifest = full_manifest();
+        let commands = manifest["commands"].as_array().expect("commands array");
+        for expected in [
+            "local_extension_list",
+            "local_extension_install",
+            "local_extension_uninstall",
+            "local_extension_sync",
+        ] {
+            assert!(
+                commands.iter().any(|c| c["name"] == expected),
+                "missing vendored command {expected}"
             );
         }
     }
