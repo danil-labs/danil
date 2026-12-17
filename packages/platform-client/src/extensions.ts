@@ -228,6 +228,7 @@ export async function listExtensions(
     organization_id: typeof data.organization_id === "string" ? data.organization_id : options.orgId ?? "",
     is_admin: Boolean(data.is_admin),
     plan: typeof data.plan === "string" ? data.plan : null,
+    edition: typeof data.edition === "string" ? data.edition : null,
     items: data.items,
   };
 }
