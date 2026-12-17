@@ -18,7 +18,10 @@ export function retryableLazy<P extends object>(load: () => Promise<{ default: C
   };
 }
 
-/** Un trozo perezoso con su propia espera y aviso clasificado (nunca rojo para chunks obsoletos). */
+/**
+ * Un trozo perezoso con su propia espera y aviso clasificado (nunca rojo para chunks obsoletos).
+ * @layer molecule — Trozo de UI cargado bajo demanda con su espera y su aviso de fallo.
+ */
 export function LazyPart(props: { children: JSX.Element; fallback?: JSX.Element }) {
   return (
     <ErrorBoundary
@@ -48,6 +51,7 @@ export function LazyPart(props: { children: JSX.Element; fallback?: JSX.Element 
 /**
  * Frontera aislada para widgets perezosos dentro de Markdown u otros bloques:
  * si falla el chunk o el render, degrada a `fallback` sin tirar el mensaje entero.
+ * @layer molecule — Frontera que aísla un widget perezoso para que su fallo no tire el mensaje.
  */
 export function LazyWidgetBoundary(props: { children: JSX.Element; fallback: JSX.Element; loading?: JSX.Element }) {
   return (

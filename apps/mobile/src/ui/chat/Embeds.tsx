@@ -41,6 +41,7 @@ function Muted({ children }: { children: string }) {
  * del teléfono. Mientras carga es una tarjeta (título y loader) que no se mueve
  * hasta que el marco, pintado detrás, ya midió su alto; entonces aparece con
  * sus botones. Cerrarlo vuelve a la tarjeta, y tocarla lo carga otra vez.
+ * @layer organism — Visualización HTML del agente, aislada y a su alto.
  */
 export function ChatVisual({ file, title }: { file: string; title: string }) {
   const scope = useChatScope();
@@ -124,7 +125,10 @@ export function ChatVisual({ file, title }: { file: string; title: string }) {
   );
 }
 
-/** Una imagen que ya viene en el mensaje (`data:image/…`) o que se leyó de la máquina; tocarla la agranda con «Descargar». */
+/**
+ * Una imagen que ya viene en el mensaje (`data:image/…`) o que se leyó de la máquina; tocarla la agranda con «Descargar».
+ * @layer molecule — Imagen de un mensaje que se agranda al tocarla.
+ */
 export function ChatImage({ uri, alt, name }: { uri: string; alt?: string; name?: string }) {
   const [open, setOpen] = useState(false);
   return (
@@ -143,6 +147,7 @@ const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|avif|heic)$/i;
 /**
  * `![x](/ruta/en/la/máquina)`: una imagen se pinta; un PDF, HTML u otro archivo
  * es una tarjeta que abre el visor (`/file`), y «‹» vuelve al chat.
+ * @layer molecule — Archivo de la máquina nombrado en un mensaje: imagen o tarjeta que abre el visor.
  */
 export function LocalFile({ path, alt }: { path: string; alt?: string }) {
   const scope = useChatScope();

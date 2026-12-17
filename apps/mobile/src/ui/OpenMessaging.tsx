@@ -5,7 +5,10 @@ import { openMessaging } from "../lib/openMessaging";
 import { Tap } from "./list";
 import { useTheme } from "./theme";
 
-/** El paso siguiente de una sección que vive en Mensajería: una frase y el botón que la abre. */
+/**
+ * El paso siguiente de una sección que vive en Mensajería: una frase y el botón que la abre.
+ * @layer molecule — Frase y botón que abren una sección de Mensajería.
+ */
 export function OpenMessaging({ hint, testID }: { hint: string; testID?: string }) {
   const theme = useTheme();
   return (

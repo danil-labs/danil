@@ -27,6 +27,7 @@ const INLINE_RAIL_MAX_HEIGHT = 360;
  * cabecera compacta con indicador orbital + narración compartida + chevron animado,
  * y un carril vertical plegable con límite de alto y scroll interno para herramientas
  * y razonamientos en orden cronológico.
+ * @layer organism — Grupo de actividad del turno con cabecera y pasos.
  */
 export const WorkGroup = memo(function WorkGroup({
   line,

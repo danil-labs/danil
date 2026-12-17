@@ -7,6 +7,7 @@ export const WEB_TAP_GUARD: Record<string, unknown> = Platform.OS === "web"
   ? { onMouseDown: (e: { preventDefault: () => void }) => e.preventDefault() }
   : {};
 
+/** @layer atom — Botón de enviar del cuadro de escribir. */
 export function SendButton({ disabled = false, onPress, label, testID = "send" }: { disabled?: boolean; onPress: () => void; label: string; testID?: string }) {
   const theme = useTheme();
   return <Pressable testID={testID} hitSlop={6} disabled={disabled} onPress={onPress} {...WEB_TAP_GUARD} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }} style={[styles.button, { backgroundColor: theme.primary, opacity: disabled ? 0.4 : 1 }]}>

@@ -20,7 +20,10 @@ export function ScreenBar(props: JSX.HTMLAttributes<HTMLDivElement>) {
   );
 }
 
-/** El nombre de la pantalla dentro de `ScreenBar`, con su icono. */
+/**
+ * El nombre de la pantalla dentro de `ScreenBar`, con su icono.
+ * @layer atom — Título con icono de una `ScreenBar`.
+ */
 export function ScreenBarTitle(props: { icon?: JSX.Element; children: JSX.Element }) {
   return (
     <span class="inline-flex shrink-0 items-center gap-1.5 px-1 text-label font-medium text-neutral-950">

@@ -13,7 +13,10 @@ export function matches(query: string, ...fields: (string | null | undefined)[])
   return !q || fields.some((f) => f != null && plain(f).includes(q));
 }
 
-/** El buscador de una lista: lupa, campo y la equis para borrarlo. No abre el teclado solo. */
+/**
+ * El buscador de una lista: lupa, campo y la equis para borrarlo. No abre el teclado solo.
+ * @layer molecule — Buscador de una lista: lupa, campo y borrar.
+ */
 export function SearchField({ value, onChange, placeholder, testID }: { value: string; onChange: (value: string) => void; placeholder: string; testID?: string }) {
   const theme = useTheme();
   return (
@@ -40,7 +43,10 @@ export function SearchField({ value, onChange, placeholder, testID }: { value: s
   );
 }
 
-/** Lo que se ve cuando la búsqueda no deja nada. */
+/**
+ * Lo que se ve cuando la búsqueda no deja nada.
+ * @layer atom — Lo que se ve cuando la búsqueda no deja nada.
+ */
 export function NoMatch() {
   const theme = useTheme();
   return <Text style={[styles.empty, { color: theme.textMuted }]}>{t("search.no_match")}</Text>;

@@ -50,6 +50,7 @@ const WIDTH = 260;
  * borde y flecha que se cierra tocando fuera o con Esc; en iOS, la superficie
  * elevada con el ícono al final; en Android, el menú de Material con el ícono
  * al principio. Mismo contenido y orden en las tres.
+ * @layer molecule — Menú anclado: popover en la web y superficie elevada en el teléfono.
  */
 export function Popover({ anchor, items, onClose, align = "start", testID }: { anchor: Rect | null; items: MenuItem[]; onClose: () => void; align?: "start" | "end"; testID?: string }) {
   const theme = useTheme();

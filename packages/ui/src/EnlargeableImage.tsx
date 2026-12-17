@@ -21,12 +21,16 @@ const ImageStrip = retryableLazy(() => import("./ImageStrip"));
  * Sin la caja, la foto toma el ancho de la columna. `object-contain` mete el
  * bitmap entero ahí: `cover` recortaría una captura apaisada. La tira muestra
  * cuatro; el resto se desplaza en horizontal.
+ * @layer molecule — Miniatura de imagen que se agranda al hacer clic.
  */
 export function EnlargeableImage(props: { src: string; alt?: string; path?: string }) {
   return <CarruselDeImagenes srcs={[props.src]} alt={props.alt} paths={props.path ? [props.path] : undefined} />;
 }
 
-/** `paths`, si se sabe, es la ruta en disco de cada imagen: de ahí se bajan sus bytes. */
+/**
+ * `paths`, si se sabe, es la ruta en disco de cada imagen: de ahí se bajan sus bytes.
+ * @layer organism — Visor ampliado de varias imágenes con navegación.
+ */
 export function CarruselDeImagenes(props: { srcs: string[]; alt?: string; paths?: string[] }) {
   const delArbol = useContext(FileBytesSource);
   const enSuMaquina = useFileMachine();
@@ -168,7 +172,10 @@ export function CarruselDeImagenes(props: { srcs: string[]; alt?: string; paths?
   );
 }
 
-/** La miniatura sola: el botón que abre el diálogo. La tira repite este marcado. */
+/**
+ * La miniatura sola: el botón que abre el diálogo. La tira repite este marcado.
+ * @layer atom — Botón-miniatura que abre el visor de imágenes.
+ */
 export function Miniatura(props: { src: string; alt: string; marcada: boolean; onOpen: () => void }) {
   return (
     <button

@@ -2,6 +2,7 @@ import type { JSX } from "solid-js";
 import { splitProps } from "solid-js";
 import { cn } from "./lib/utils";
 
+/** @layer atom — Interruptor de encendido y apagado. */
 export function Toggle(
   props: {
     checked: boolean;

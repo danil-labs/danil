@@ -15,6 +15,7 @@ const mb = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
  * Un video o un audio de la tarea en el navegador del teléfono: llega por partes
  * (`tree_read_part`) y se reproduce desde un `blob:`, que es lo que Safari
  * reproduce (`media-src` de la web lo deja; nunca sale del navegador).
+ * @layer organism — Video o audio de una tarea reproducido por partes.
  */
 export function MediaView({ kind, load }: { kind: "video" | "audio"; load: LoadBytes }) {
   const theme = useTheme();

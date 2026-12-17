@@ -3,7 +3,10 @@ import { ICONS, type IconName, type LucideShape } from "./lucide";
 
 export type { IconName };
 
-/** Un ícono de Lucide, el mismo que usa el escritorio, igual en iOS y Android. */
+/**
+ * Un ícono de Lucide, el mismo que usa el escritorio, igual en iOS y Android.
+ * @layer atom — Icono de Lucide, igual en iOS, Android y la web.
+ */
 export function Icon({ name, size = 16, color, strokeWidth = 2, fill = "none" }: { name: IconName; size?: number; color: string; strokeWidth?: number; fill?: string }) {
   const stroke = { stroke: color, strokeWidth, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, fill };
   return (

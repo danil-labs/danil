@@ -88,6 +88,7 @@ export type ButtonProps<T extends ValidComponent = "button"> = Polimorfico<
   ButtonPropias
 >;
 
+/** @layer atom — Toda acción con aspecto de botón; elige `variant` y `size`, nunca pises su aspecto con `class`. */
 export function Button<T extends ValidComponent = "button">(
   props: ButtonProps<T>,
 ) {

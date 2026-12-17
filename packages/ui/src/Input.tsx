@@ -45,6 +45,7 @@ const inputVariants = cva("", {
 export type InputProps = JSX.InputHTMLAttributes<HTMLInputElement> &
   VariantProps<typeof inputVariants>;
 
+/** @layer atom — Campo de texto de una línea. */
 export function Input(props: InputProps) {
   const [propios, resto] = splitProps(props, ["class", "variant", "density", "type"]);
 

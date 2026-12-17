@@ -30,10 +30,13 @@ import { InsideDialog } from "./layer";
  * decírselo al lector de pantalla. Si una versión futura lo emite, este atributo
  * sobra; si se quita antes de comprobarlo, el diálogo vuelve a leerse como una
  * región más de la página.
+ * @layer organism — Ventana modal con foco atrapado y cierre con Escape; compón con `DialogContent` y `DialogTitle`.
  */
 export const Dialog = Kobalte;
+/** @layer atom — Título accesible de un `Dialog`. */
 export const DialogTitle = Kobalte.Title;
 
+/** @layer molecule — Panel centrado de un `Dialog` con su capa de fondo. */
 export function DialogContent(props: ComponentProps<typeof Kobalte.Content>) {
   const [propios, resto] = splitProps(props, ["class"]);
 

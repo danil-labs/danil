@@ -35,6 +35,7 @@ export type HeaderDialAction = {
  * Right-hand header speed-dial:
  *   - Bare icon trigger (`[⊞]` ↔ `[✕]`) inside a full 44×44 transparent hit area.
  *   - A local decorative veil keeps the icons legible without blocking chat scrolling.
+ * @layer molecule — Botón de herramientas de la cabecera que despliega sus acciones.
  */
 export function HeaderToolsDial({
   actions,

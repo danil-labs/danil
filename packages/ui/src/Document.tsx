@@ -17,6 +17,7 @@ import RotateCcw from "lucide-solid/icons/rotate-ccw";
 import { IconButton } from "./IconButton";
 import { ZOOM_STEP } from "./lib/zoom";
 
+/** @layer organism — Visor de un documento con su hoja y su escala. */
 export default function Documento(props: {
   html: string;
   nombre: string;

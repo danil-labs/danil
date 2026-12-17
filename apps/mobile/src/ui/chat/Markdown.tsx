@@ -26,6 +26,7 @@ type Ctx = { theme: Theme; scope: ChatScope | null; streaming: boolean; visuals:
  * imágenes (`data:` del mensaje o rutas de la máquina), tarjetas de archivo,
  * enlaces a tareas y la directiva de visualización (`::danil-visual{…}` o la anterior) sola en su párrafo. El HTML crudo
  * se queda como texto; las URLs pasan por los mismos filtros (`packages/ui/src/lib/chat/links.ts`).
+ * @layer organism — Markdown de un mensaje con tablas, código, diagramas e imágenes.
  */
 export const Markdown = memo(function Markdown({ text, streaming = false, size = 15 }: { text: string; streaming?: boolean; size?: number }) {
   const theme = useTheme();

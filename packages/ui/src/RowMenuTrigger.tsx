@@ -6,6 +6,7 @@ import { Pressable } from "./Pressable";
 /**
  * Shared vertical 3-dots row menu trigger used by both Tasks (`sessions-row-menu.tsx`)
  * and Projects (`ProjectsSection.tsx`) so rail rows render the exact same button.
+ * @layer atom — Botón de tres puntos que abre el menú de una fila del riel.
  */
 export function RowMenuTrigger(props: {
   /** Rail mode (`size={14}`, `task-card-mark`, `rounded-[5px]`) vs standard list row (`size={15}`). */

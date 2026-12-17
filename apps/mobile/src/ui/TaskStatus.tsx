@@ -48,7 +48,10 @@ function Icon({ state, color, size }: { state: Exclude<StatusLabel, "working">; 
   );
 }
 
-/** The mark of one task, or of a folded group; nothing when there is nothing to say. */
+/**
+ * The mark of one task, or of a folded group; nothing when there is nothing to say.
+ * @layer atom — Marca de estado de una tarea o de un grupo plegado.
+ */
 export function TaskMark({ state, delivered = false, size = 16, identity }: { state: TaskState | null; delivered?: boolean; size?: number; identity?: { agent?: string | null; provider?: string | null; host?: string; folder?: string } }) {
   const theme = useTheme();
   const box = { width: size, height: size, alignItems: "center" as const, justifyContent: "center" as const };

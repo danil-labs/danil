@@ -6,7 +6,10 @@ function sinAnsi(text: string) {
   return segmentosAnsi(text).map((segmento) => segmento.text).join("");
 }
 
-/** Con `enlaces`, cada URL web de la salida se abre en el navegador de la persona. */
+/**
+ * Con `enlaces`, cada URL web de la salida se abre en el navegador de la persona.
+ * @layer atom — Salida de terminal con colores ANSI y enlaces opcionales.
+ */
 export function AnsiText(props: { text: string; enlaces?: boolean }) {
   return (
     <Show when={props.enlaces} fallback={sinAnsi(props.text)}>

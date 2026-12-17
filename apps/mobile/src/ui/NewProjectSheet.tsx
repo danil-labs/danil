@@ -34,6 +34,7 @@ import { useTheme } from "./theme";
  * Sheet modal para crear o editar un Proyecto del workspace («Nuevo proyecto» / «Editar proyecto»):
  * nombre con insignia en vivo, ícono Lucide + color o imagen pequeña 96x96, y buscador instantáneo
  * de repositorios/carpetas (sin selector de Danil Bots).
+ * @layer organism — Hoja para crear o editar un proyecto del workspace.
  */
 export function NewProjectSheet({
   visible,

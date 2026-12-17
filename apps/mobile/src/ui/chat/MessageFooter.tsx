@@ -30,6 +30,7 @@ async function copyText(text: string): Promise<boolean> {
  * Pie discreto debajo de cada mensaje (paridad con `MessageDecorations.tsx` en web):
  * - Agente: copiar, crear tarea desde aquí (bifurcar), fecha/hora y logo + modelo.
  * - Persona: fecha/hora y copiar, alineado al lado de su globo.
+ * @layer molecule — Pie de un mensaje con copiar, bifurcar, fecha y modelo.
  */
 export const MessageFooter = memo(function MessageFooter({
   role,

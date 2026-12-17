@@ -10,6 +10,7 @@ import { Icon } from "./Icon";
 /**
  * Renders a Workspace Project's icon badge on mobile web: either its uploaded
  * 96x96 square image or its chosen Lucide icon tinted with its hex color.
+ * @layer atom — Insignia de un proyecto: su imagen o su icono teñido.
  */
 export function ProjectBadge({
   icon,

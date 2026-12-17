@@ -8,7 +8,10 @@ import { useTheme } from "../theme";
 import { MessageBody } from "./Message";
 import { ChatScopeContext } from "./scope";
 
-/** Lo que no cupo en la página de la conversación: se trae al pedirlo, con el mismo turno comprobado. */
+/**
+ * Lo que no cupo en la página de la conversación: se trae al pedirlo, con el mismo turno comprobado.
+ * @layer molecule — Detalle de un turno que no cupo en la página, traído al pedirlo.
+ */
 export function HistoryDetail({ reference, turnId }: { reference: HistoryRef; turnId?: string }) {
   const theme = useTheme();
   const scope = useContext(ChatScopeContext);

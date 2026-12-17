@@ -231,6 +231,32 @@ the pnpm workspace: it installs with npm from its own folder.
 - Packages are TypeScript sources without a build step; imports inside them
   carry the `.ts` extension so Node can load them directly.
 
+## UI: catálogo y guarda
+
+Antes de tocar UI se carga la skill `reuse-ui-catalog` de
+[danil-labs/danil-workspace](https://github.com/danil-labs/danil-workspace/blob/dev/.agents/skills/reuse-ui-catalog/SKILL.md).
+El catálogo vivo de Desk y Web es `packages/ui/UI-CATALOG.md` y el de Móvil
+`apps/mobile/src/ui/UI-CATALOG.md`: tokens y componentes por capa (átomo, molécula,
+organismo), con cuándo usarlos, sus variantes y sus usos. Se generan del código; cada
+componente exportado de la biblioteca declara su capa en el JSDoc que lo precede
+(`/** @layer atom — cuándo usarlo */`).
+
+```bash
+pnpm ui:catalog                  # regenera los dos catálogos
+pnpm ui:catalog --check          # falla si no coinciden o falta un @layer
+pnpm ui:ratchet                  # la guarda: valores y botones a mano no crecen
+pnpm ui:ratchet --update         # fija la línea base cuando bajó (rechaza subir)
+pnpm ui:ratchet --file <ruta>    # lo que caza en un archivo, con su línea
+```
+
+`ui-ratchet` (`apps/desktop/scripts/guards/ui-ratchet.mjs`) cuenta por archivo colores,
+radios, sombras, tamaños de letra y espaciados a mano, `<button>` y `Pressable` con aspecto
+de botón fuera de la biblioteca, `<Button>` con el aspecto pisado por `class` y componentes de
+feature con nombre de catálogo. La línea base
+(`apps/desktop/scripts/guards/ui-ratchet-baseline.json`) solo baja: CI falla si un archivo
+sube y también si la línea base queda por encima de lo real. Las dos comprobaciones corren en
+`pnpm verify`.
+
 ## Skills del repositorio
 
 El trabajo de código corre en proyectos, tareas y subtareas genéricas (sin perfiles de organigrama) apoyadas en estas skills bajo demanda en `.agents/skills/`:

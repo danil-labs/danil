@@ -11,7 +11,10 @@ import { type Theme } from "./theme";
 export type FreeRouterRow = FreeRow & { host: Host; workspace: string };
 type Row = FreeRouterRow;
 
-/** La aceptación se guarda sólo desde la hoja explícita; cancelar no cambia el workspace. */
+/**
+ * La aceptación se guarda sólo desde la hoja explícita; cancelar no cambia el workspace.
+ * @layer molecule — Aceptación de los modelos gratuitos de un workspace.
+ */
 export function FreeModels({ hosts, scopeOf, theme, tick }: { hosts: readonly Host[]; scopeOf: (host: Host) => string | null; theme: Theme; tick: unknown }) {
   const [rows, setRows] = useState<Row[]>([]);
   const [asking, setAsking] = useState<Row | null>(null);
@@ -118,7 +121,10 @@ export function FreeModels({ hosts, scopeOf, theme, tick }: { hosts: readonly Ho
   );
 }
 
-/** La hoja del sí explícito; la usan Ajustes y el selector de modelos. Su error se queda dentro de la hoja. */
+/**
+ * La hoja del sí explícito; la usan Ajustes y el selector de modelos. Su error se queda dentro de la hoja.
+ * @layer organism — Hoja del sí explícito a los modelos gratuitos.
+ */
 export function FreeConsentSheet({ row, theme, onClose, onSaved }: { row: FreeRouterRow | null; theme: Theme; onClose: () => void; onSaved: (row: FreeRouterRow, refreshed: FreeRow[]) => void }) {
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);

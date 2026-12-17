@@ -27,6 +27,7 @@ import { Select } from "./Select";
 const actionVariant = (style: DeclaredActionSpec["style"]) =>
   style === "primary" ? "primary" : style === "danger" ? "danger" : "secondary";
 
+/** @layer molecule — Botones de acción declarados por un plugin. */
 export function DeclaredActions(props: {
   actions: readonly DeclaredActionSpec[];
   locale: string;
@@ -59,10 +60,12 @@ function CellValue(props: { value: unknown; kind?: DeclaredFieldSpec["kind"] }) 
   );
 }
 
+/** @layer atom — Texto de vacío de una vista declarada. */
 export function DeclaredEmpty(props: { children: JSX.Element }) {
   return <p class="m-0 py-4 text-label text-neutral-500">{props.children}</p>;
 }
 
+/** @layer organism — Tabla de registros de una vista declarada. */
 export function DeclaredTable(props: {
   columns: readonly DeclaredFieldSpec[];
   records: readonly DeclaredRecord[];
@@ -109,6 +112,7 @@ function RecordBadge(props: { view: DeclaredViewSpec; item: DeclaredRecord }) {
   );
 }
 
+/** @layer organism — Tarjetas de registros de una vista declarada. */
 export function DeclaredCards(props: {
   view: DeclaredViewSpec;
   records: readonly DeclaredRecord[];
@@ -173,6 +177,7 @@ export function DeclaredCards(props: {
   );
 }
 
+/** @layer organism — Lista de registros de una vista declarada. */
 export function DeclaredList(props: { view: DeclaredViewSpec; records: readonly DeclaredRecord[] }) {
   return (
     <ul class="m-0 flex list-none flex-col divide-y divide-border rounded-md border border-border p-0">
@@ -188,6 +193,7 @@ export function DeclaredList(props: { view: DeclaredViewSpec; records: readonly 
   );
 }
 
+/** @layer organism — Formulario declarado por un plugin. */
 export function DeclaredForm(props: {
   fields: readonly DeclaredFieldSpec[];
   locale: string;
@@ -250,7 +256,10 @@ export function DeclaredForm(props: {
   );
 }
 
-/** El resultado crudo de una herramienta (acción o menú), en la tipografía de datos. */
+/**
+ * El resultado crudo de una herramienta (acción o menú), en la tipografía de datos.
+ * @layer molecule — Resultado crudo de una herramienta de plugin.
+ */
 export function ToolResultBlock(props: { result: unknown }) {
   return (
     <pre class="m-0 max-h-48 overflow-auto rounded-md border border-border bg-surface-raised p-2 font-mono text-caption whitespace-pre-wrap text-neutral-700">

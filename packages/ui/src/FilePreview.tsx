@@ -66,6 +66,7 @@ function Icono(props: { ext: string }) {
  * tamaño y, si es PDF u Office, su primera página. El clic abre la vista
  * previa flotante, como una imagen; lo que no tiene página va al visor.
  * La página se pide al entrar en pantalla; un HTML corre solo mientras se ve.
+ * @layer organism — Tarjeta de un archivo nombrado en una respuesta, con su vista previa (invoca al motor: deuda R4).
  */
 export function FilePreview(props: { path: string; alt?: string }) {
   const ext = extension(props.path);

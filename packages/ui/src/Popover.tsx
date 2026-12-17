@@ -22,11 +22,15 @@ import { withPointerFocus } from "./pointer-focus";
  * `gutter` la separación — los únicos términos que usa este repo. Y pone
  * `data-expanded` en el trigger abierto y `data-closed` en el cerrado: una clase
  * `data-[state=open]:…` no da error, **deja de pintar en silencio**.
+ * @layer molecule — Panel flotante anclado a un disparador; compón con `PopoverTrigger` y `PopoverContent`.
  */
 export const Popover = Kobalte;
+/** @layer atom — Disparador de un `Popover`. */
 export const PopoverTrigger = Kobalte.Trigger;
 /** Con qué se alinea el panel cuando el disparador no sirve de referencia: un
- * disparador ancho arrastra `top-start` hasta donde acaba, no donde empieza. */
+ * disparador ancho arrastra `top-start` hasta donde acaba, no donde empieza.
+ * @layer atom — Referencia de alineación de un `Popover` cuando el disparador no sirve.
+ */
 export const PopoverAnchor = Kobalte.Anchor;
 
 /**
@@ -40,6 +44,7 @@ export const PopoverAnchor = Kobalte.Anchor;
 export const ITEM_DE_MENU =
   "block w-full rounded-sm px-2 py-1.5 text-left text-ui text-neutral-950 outline-none hover:bg-surface-muted focus-visible:bg-surface-muted focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
 
+/** @layer atom — Panel flotante de un `Popover`. */
 export function PopoverContent(props: ComponentProps<typeof Kobalte.Content>) {
   const [propios, resto] = splitProps(props, ["class"]);
   // Dentro de un diálogo (z-[80]) el panel tiene que quedar encima de él.

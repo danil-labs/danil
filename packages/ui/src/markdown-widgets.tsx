@@ -24,6 +24,7 @@ export function fuenteLocal(src: unknown): string | null {
 }
 
 // El menú puede seguir abierto un instante tras copiar para que la confirmación o el fallo se lean.
+/** @layer atom — Botón para copiar un enlace del Markdown. */
 export function CopiarEnlace(props: { destino: string; onCopied?: () => void; withIcon?: boolean }) {
   const [copiado, setCopiado] = createSignal(false);
   const [fallo, setFallo] = createSignal<string | null>(null);
@@ -79,6 +80,7 @@ export function CopiarEnlace(props: { destino: string; onCopied?: () => void; wi
   );
 }
 
+/** @layer molecule — Bloque de código del Markdown con copiar y resaltado. */
 export function BloqueDeCodigo(props: { texto: string; children: JSX.Element }) {
   const [copiado, setCopiado] = createSignal(false);
   const [fallo, setFallo] = createSignal<string | null>(null);
@@ -159,6 +161,7 @@ const cargarKatex = () =>
   ));
 
 // Mientras KaTeX carga, la fórmula está a medio escribir o no es LaTeX válido, se ve su texto.
+/** @layer atom — Fórmula matemática del Markdown. */
 export function Formula(props: { tex: string; bloque: boolean }) {
   const [katex, setKatex] = createSignal(katexCargado);
   const [fallo, setFallo] = createSignal<string | null>(null);

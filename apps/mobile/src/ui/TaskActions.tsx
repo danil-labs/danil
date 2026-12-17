@@ -9,7 +9,10 @@ import { t, w } from "../lib/i18n";
 import { SheetOption } from "./Sheet";
 import { useTheme } from "./theme";
 
-/** Las mismas acciones desde la conversación y la pulsación larga de la lista. */
+/**
+ * Las mismas acciones desde la conversación y la pulsación larga de la lista.
+ * @layer molecule — Acciones de una tarea desde la conversación o la pulsación larga.
+ */
 export function TaskActions({ host, task, running, onRemoved, onChanged }: {
   host: Host;
   task: Task;

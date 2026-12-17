@@ -14,6 +14,7 @@ import { Markdown } from "./Markdown";
  * Lo que el agente pensó en el turno, plegado dentro del carril de actividad:
  * mismo lenguaje y jerarquía que `Reasoning.tsx` en web (chevron a la izquierda,
  * titular explícito cuando existe, duración discreta y cuerpo renderizado en Markdown).
+ * @layer molecule — Razonamiento del turno, plegado en el carril de actividad.
  */
 export const ReasoningRow = memo(function ReasoningRow({
   line,

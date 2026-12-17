@@ -159,6 +159,7 @@ function effortLabel(effort: string | null) {
  * («Ejecutar»). Escribir mientras trabaja deja el mensaje en cola, con
  * «Mandar ahora». Los selectores son hojas desde abajo. La tecla de retorno
  * manda; en la web, Shift+Enter hace salto de línea, como en el escritorio.
+ * @layer organism — Cuadro de escribir de una tarea con adjuntar, texto, modelo y enviar.
  */
 export function Composer({
   host,
@@ -1127,7 +1128,10 @@ function Suggestions({ children }: { children: ReactNode }) {
   );
 }
 
-/** Un selector compacto y transparente sobre el cuadro de una tarea nueva: ícono, rótulo y su valor. */
+/**
+ * Un selector compacto y transparente sobre el cuadro de una tarea nueva: ícono, rótulo y su valor.
+ * @layer atom — Selector compacto sobre el cuadro de una tarea nueva: icono, rótulo y valor.
+ */
 export function SelectorChip({ icon, left, label, value, onPress, testID, muted }: { icon?: Parameters<typeof Icon>[0]["name"]; left?: ReactNode; label?: string; value: string; onPress?: () => void; testID?: string; muted?: boolean }) {
   const theme = useTheme();
   return (

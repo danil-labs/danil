@@ -12,6 +12,7 @@ import { useTheme } from "./theme";
  * - Chat sin carpeta
  * - Iniciar sesión en una carpeta añadida del workspace
  * - Acciones rápidas de carpeta soportadas en web móvil (GitHub, clonar desde URL, carpeta vacía)
+ * @layer organism — Hoja «Nueva tarea» con sus orígenes.
  */
 export function NewTaskSheet({
   visible,

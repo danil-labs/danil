@@ -5,6 +5,7 @@ import { cn } from "./lib/utils";
  * El cuerpo de un destino de Configuración: sus secciones, una bajo otra.
  * Columna `minmax(0,1fr)`: con la implícita, una URL larga ensanchaba el
  * panel por encima de la hoja y cortaba los botones de todas las filas.
+ * @layer organism — Cuerpo de un destino de Configuración con sus secciones.
  */
 export function SettingsPanel(props: JSX.HTMLAttributes<HTMLDivElement>) {
   const [own, rest] = splitProps(props, ["class"]);
@@ -20,7 +21,10 @@ export type SettingsSectionProps = Omit<JSX.HTMLAttributes<HTMLElement>, "title"
   description?: JSX.Element;
 };
 
-/** Un título y sus filas. La línea entre filas la pone cada fila. */
+/**
+ * Un título y sus filas. La línea entre filas la pone cada fila.
+ * @layer molecule — Título y filas de una sección de Configuración.
+ */
 export function SettingsSection(props: SettingsSectionProps) {
   const [own, rest] = splitProps(props, [
     "title",
@@ -59,7 +63,10 @@ export type SettingsRowProps = Omit<JSX.HTMLAttributes<HTMLDivElement>, "childre
   children?: JSX.Element;
 };
 
-/** Nombre y descripción a la izquierda, control a la derecha. */
+/**
+ * Nombre y descripción a la izquierda, control a la derecha.
+ * @layer molecule — Fila de Configuración: nombre y descripción a la izquierda, control a la derecha.
+ */
 export function SettingsRow(props: SettingsRowProps) {
   const [own, rest] = splitProps(props, [
     "lead",
@@ -98,7 +105,10 @@ export function SettingsRow(props: SettingsRowProps) {
   );
 }
 
-/** Una fila de ancho completo: lo que no cabe en nombre y control. */
+/**
+ * Una fila de ancho completo: lo que no cabe en nombre y control.
+ * @layer molecule — Fila de Configuración a todo el ancho para lo que no cabe en nombre y control.
+ */
 export function SettingsBlock(props: JSX.HTMLAttributes<HTMLDivElement>) {
   const [own, rest] = splitProps(props, ["class"]);
   return (
