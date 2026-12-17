@@ -15,7 +15,7 @@ import { manifiesto, t } from "../../../ui/src/lib/i18n";
 import { createPointerDrag, type DragPoint } from "../../../ui/src/lib/pointer-drag";
 import { cn } from "../../../ui/src/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../ui/src/Popover";
-import { Pressable } from "../../../ui/src/Pressable";
+import { Button } from "../../../ui/src/Button";
 import { RAIL_ITEM_CLASS, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "../../../ui/src/sidebar";
 import {
   isUserPluginRailCustomized,
@@ -28,9 +28,6 @@ import {
 } from "./plugin-rail-store";
 import { PluginRailIcon } from "./PluginRailIcon";
 import { RailSection } from "./RailSection";
-
-const ICON_ACTION_CLASS =
-  "grid size-6 shrink-0 place-items-center rounded-sm text-neutral-500 outline-none hover:bg-neutral-200 hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-neutral-500";
 
 type DropTarget = { targetKey: string; position: "before" | "after" };
 
@@ -86,15 +83,19 @@ function PluginRailOrganizer(props: { items: readonly PluginRailItem[]; locale: 
     <Popover placement="bottom-end" gutter={4}>
       <PopoverTrigger
         as={(p: object) => (
-          <Pressable
+          <Button
+            type="button"
+            variant="chrome"
+            size="iconBar"
+            muted
             {...p}
             data-plugin-rail-organizer-trigger=""
-            class="relative grid size-6 shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-neutral-500 transition-colors hover:bg-neutral-200 hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary"
+            class="relative"
             aria-label={t("shell.sidebar.plugins_manage")}
             title={t("shell.sidebar.plugins_manage")}
           >
             <SlidersHorizontal size={13} aria-hidden="true" />
-          </Pressable>
+          </Button>
         )}
       />
       <PopoverContent
@@ -114,13 +115,16 @@ function PluginRailOrganizer(props: { items: readonly PluginRailItem[]; locale: 
             })}
           </span>
           <Show when={customized()}>
-            <Pressable
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              muted
               data-plugin-rail-reset=""
-              class="rounded-sm px-1.5 py-0.5 text-caption text-neutral-500 hover:bg-surface-muted hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary"
               onClick={() => resetPluginRailPrefs()}
             >
               {t("shell.rail_organizer.reset")}
-            </Pressable>
+            </Button>
           </Show>
         </div>
 
@@ -172,33 +176,42 @@ function PluginRailOrganizer(props: { items: readonly PluginRailItem[]; locale: 
                       {name()}
                     </span>
                     <div class="flex shrink-0 items-center gap-0.5">
-                      <Pressable
-                        class={ICON_ACTION_CLASS}
+                      <Button
+                        type="button"
+                        variant="chrome"
+                        size="iconBar"
+                        muted
                         data-plugin-pin-up={item.key}
                         aria-label={t("shell.rail_organizer.move_up", { name: name() })}
                         disabled={idx() === 0}
                         onClick={() => movePinnedPluginRailEntry(props.items, item.key, "up")}
                       >
                         <ChevronUp size={13} aria-hidden="true" />
-                      </Pressable>
-                      <Pressable
-                        class={ICON_ACTION_CLASS}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="chrome"
+                        size="iconBar"
+                        muted
                         data-plugin-pin-down={item.key}
                         aria-label={t("shell.rail_organizer.move_down", { name: name() })}
                         disabled={idx() === resolved().pinned.length - 1}
                         onClick={() => movePinnedPluginRailEntry(props.items, item.key, "down")}
                       >
                         <ChevronDown size={13} aria-hidden="true" />
-                      </Pressable>
-                      <Pressable
-                        class={ICON_ACTION_CLASS}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="chrome"
+                        size="iconBar"
+                        muted
                         data-plugin-unpin={item.key}
                         aria-label={t("shell.sidebar.plugins_unpin", { name: name() })}
                         title={t("shell.sidebar.plugins_unpin", { name: name() })}
                         onClick={() => unpinPluginRailEntry(props.items, item.key)}
                       >
                         <PinOff size={13} aria-hidden="true" />
-                      </Pressable>
+                      </Button>
                     </div>
                   </li>
                 );
@@ -232,8 +245,11 @@ function PluginRailOrganizer(props: { items: readonly PluginRailItem[]; locale: 
                       <span class="min-w-0 flex-1 truncate text-ui text-neutral-700">
                         {name()}
                       </span>
-                      <Pressable
-                        class={ICON_ACTION_CLASS}
+                      <Button
+                        type="button"
+                        variant="chrome"
+                        size="iconBar"
+                        muted
                         data-plugin-pin={item.key}
                         aria-label={t("shell.sidebar.plugins_pin", { name: name() })}
                         title={
@@ -245,7 +261,7 @@ function PluginRailOrganizer(props: { items: readonly PluginRailItem[]; locale: 
                         onClick={() => pinPluginRailEntry(props.items, item.key)}
                       >
                         <Pin size={13} aria-hidden="true" />
-                      </Pressable>
+                      </Button>
                     </li>
                   );
                 }}

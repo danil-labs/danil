@@ -49,7 +49,7 @@ const buttonVariants = cva(
           "border-border bg-transparent text-neutral-500 shadow-none hover:border-neutral-500 hover:text-neutral-950 disabled:bg-surface-muted disabled:opacity-100",
         ghost: "text-neutral-700 hover:bg-neutral-100 active:scale-[0.98]",
         // El fantasma sobre `surface-muted`, donde `neutral-100` es el mismo color y el hover no se vería.
-        chrome: "text-neutral-950 hover:bg-neutral-200 data-[expanded]:bg-neutral-200",
+        chrome: "text-neutral-950 hover:bg-neutral-200 data-[expanded]:bg-neutral-200 aria-pressed:bg-neutral-200",
         // `error-strong` + `--action-text` cumplen contraste: 4,83:1 en claro
         // y 6,93:1 en oscuro. `bg-error text-white` mide 3,76:1 en los dos
         // temas — ninguno de esos colores se invierte.
@@ -78,7 +78,7 @@ const buttonVariants = cva(
       // no compiten con el contenido. Sobre `ghost` (en `surface`) o `chrome`
       // (en `surface-muted`, el riel).
       muted: {
-        true: "text-neutral-500 hover:text-neutral-950 data-[expanded]:text-neutral-950",
+        true: "text-neutral-500 hover:text-neutral-950 data-[expanded]:text-neutral-950 aria-pressed:text-neutral-950",
       },
     },
     defaultVariants: {

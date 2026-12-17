@@ -23,9 +23,6 @@ import {
   type RailDropPosition,
 } from "./rail-layout";
 
-const MOVE_BUTTON =
-  "grid size-6 shrink-0 place-items-center rounded-sm text-neutral-500 outline-none hover:bg-neutral-200 hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-neutral-500";
-
 type RailDropTarget = {
   targetId: string;
   position: RailDropPosition;
@@ -138,13 +135,16 @@ export function RailOrganizerMenu(props: { layoutKey?: string; hidden?: readonly
             {t("shell.rail_organizer.title")}
           </span>
           <Show when={customized()}>
-            <Pressable
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              muted
               data-rail-organizer-reset=""
-              class="rounded-sm px-1.5 py-0.5 text-caption text-neutral-500 hover:bg-surface-muted hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary"
               onClick={() => resetRailLayout(key())}
             >
               {t("shell.rail_organizer.reset")}
-            </Pressable>
+            </Button>
           </Show>
         </div>
 
@@ -241,8 +241,11 @@ export function RailOrganizerMenu(props: { layoutKey?: string; hidden?: readonly
                   </Pressable>
 
                   <div class="flex shrink-0 items-center gap-0.5 opacity-30 transition-opacity group-hover/organizer-row:opacity-100 group-focus-within/organizer-row:opacity-100">
-                    <Pressable
-                      class={MOVE_BUTTON}
+                    <Button
+                      type="button"
+                      variant="chrome"
+                      size="iconBar"
+                      muted
                       data-rail-organizer-up={section.id}
                       aria-label={t("shell.rail_organizer.move_up", { name: title() })}
                       title={t("shell.rail_organizer.move_up", { name: title() })}
@@ -250,9 +253,12 @@ export function RailOrganizerMenu(props: { layoutKey?: string; hidden?: readonly
                       onClick={() => moveRailSection(section.id, "up", key())}
                     >
                       <ChevronUp size={13} aria-hidden="true" />
-                    </Pressable>
-                    <Pressable
-                      class={MOVE_BUTTON}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="chrome"
+                      size="iconBar"
+                      muted
                       data-rail-organizer-down={section.id}
                       aria-label={t("shell.rail_organizer.move_down", { name: title() })}
                       title={t("shell.rail_organizer.move_down", { name: title() })}
@@ -260,7 +266,7 @@ export function RailOrganizerMenu(props: { layoutKey?: string; hidden?: readonly
                       onClick={() => moveRailSection(section.id, "down", key())}
                     >
                       <ChevronDown size={13} aria-hidden="true" />
-                    </Pressable>
+                    </Button>
                   </div>
                 </li>
               );

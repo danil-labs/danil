@@ -179,20 +179,19 @@ export default function FolderGroupHeader(pp: {
             la cabecera de `Sessions.tsx`. */}
         <PopoverTrigger
           as={(disparador: object) => (
-            <Pressable
+            <Button
+              type="button"
+              variant="ghost"
+              size="iconBar"
+              muted
               {...disparador}
-              class={cn(
-                "mr-1 grid size-6 shrink-0 place-items-center rounded-sm text-neutral-500 outline-none hover:bg-surface-muted hover:text-neutral-950 data-[expanded]:opacity-100",
-                faltante()
-                  ? "opacity-100"
-                  : "opacity-0 focus-visible:opacity-100 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary group-hover:opacity-100 group-focus-within:opacity-100",
-              )}
+              class={cn("mr-1 data-[expanded]:opacity-100", faltante() ? "opacity-100" : "opacity-0 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100")}
               aria-label={t("shell.sidebar.project_actions", { name: rotulo() })}
               aria-haspopup="menu"
               title={t("shell.sidebar.actions")}
             >
               <MoreVertical size={15} />
-            </Pressable>
+            </Button>
           )}
         />
         {/* Un solo `PopoverContent` con dos vistas: cambiarlo por otro lo
@@ -308,9 +307,13 @@ export default function FolderGroupHeader(pp: {
         fallback={
           <Show when={pp.onUbicar}>
             {(ubicar) => (
-              <Pressable
+              <Button
+                type="button"
+                variant="ghost"
+                size="iconBar"
+                muted
                 data-locate-folder-action=""
-                class="mr-1 grid size-6 shrink-0 place-items-center rounded-sm text-neutral-500 outline-none hover:bg-surface-muted hover:text-neutral-950"
+                class="mr-1"
                 aria-label={t("shell.sidebar.locate_folder")}
                 title={t("shell.sidebar.locate_folder")}
                 onClick={(e) => {
@@ -319,13 +322,17 @@ export default function FolderGroupHeader(pp: {
                 }}
               >
                 <FolderSearch size={14} aria-hidden="true" />
-              </Pressable>
+              </Button>
             )}
           </Show>
         }
       >
-        <Pressable
-          class="mr-1 grid size-6 shrink-0 place-items-center rounded-sm text-neutral-500 opacity-0 outline-none hover:bg-surface-muted hover:text-neutral-950 focus-visible:opacity-100 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary group-hover:opacity-100 group-focus-within:opacity-100"
+        <Button
+          type="button"
+          variant="ghost"
+          size="iconBar"
+          muted
+          class="mr-1 opacity-0 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100"
           aria-label={t("shell.sidebar.new_task_in", { name: rotulo() })}
           title={t("shell.sidebar.new_task_in", { name: rotulo() })}
           onClick={(e) => {
@@ -334,7 +341,7 @@ export default function FolderGroupHeader(pp: {
           }}
         >
           <SquarePen size={14} aria-hidden="true" />
-        </Pressable>
+        </Button>
       </Show>
     </div>
   );
