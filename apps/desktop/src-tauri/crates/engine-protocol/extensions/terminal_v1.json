@@ -1,0 +1,137 @@
+{
+  "version": 1,
+  "name": "terminal_v1",
+  "description": "Sesiones interactivas de terminal PTY por workspace (terminal_open, terminal_write, terminal_resize, terminal_close, terminal_list y evento terminal). El motor solo gestiona sesiones PTY y su ciclo de vida sobre el canal RPC1 existente (local en Desk, relay en Web); cero lógica de UI. Aditivo fuera de FROZEN_CONTRACT.",
+  "features": [
+    "terminal_v1"
+  ],
+  "events": [
+    "terminal"
+  ],
+  "commands": [
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "terminal_list",
+      "output": "-> Result < Vec < TerminalSessionInfo > , Failure >",
+      "parameters": [],
+      "path": "terminal_session::terminal_list",
+      "scope": "workspace",
+      "relay": true,
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
+    },
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "terminal_open",
+      "output": "-> Result < TerminalSessionInfo , Failure >",
+      "parameters": [
+        {
+          "key": "cwd",
+          "name": "cwd",
+          "type": "Option < String >"
+        },
+        {
+          "key": "cols",
+          "name": "cols",
+          "type": "Option < u16 >"
+        },
+        {
+          "key": "rows",
+          "name": "rows",
+          "type": "Option < u16 >"
+        }
+      ],
+      "path": "terminal_session::terminal_open",
+      "scope": "workspace",
+      "relay": true,
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
+    },
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "terminal_write",
+      "output": "-> Result < bool , Failure >",
+      "parameters": [
+        {
+          "key": "sessionId",
+          "name": "session_id",
+          "type": "String"
+        },
+        {
+          "key": "dataB64",
+          "name": "data_b64",
+          "type": "String"
+        }
+      ],
+      "path": "terminal_session::terminal_write",
+      "scope": "workspace",
+      "relay": true,
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
+    },
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "terminal_resize",
+      "output": "-> Result < bool , Failure >",
+      "parameters": [
+        {
+          "key": "sessionId",
+          "name": "session_id",
+          "type": "String"
+        },
+        {
+          "key": "cols",
+          "name": "cols",
+          "type": "u16"
+        },
+        {
+          "key": "rows",
+          "name": "rows",
+          "type": "u16"
+        }
+      ],
+      "path": "terminal_session::terminal_resize",
+      "scope": "workspace",
+      "relay": true,
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
+    },
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "terminal_close",
+      "output": "-> Result < bool , Failure >",
+      "parameters": [
+        {
+          "key": "sessionId",
+          "name": "session_id",
+          "type": "String"
+        }
+      ],
+      "path": "terminal_session::terminal_close",
+      "scope": "workspace",
+      "relay": true,
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
+    }
+  ]
+}

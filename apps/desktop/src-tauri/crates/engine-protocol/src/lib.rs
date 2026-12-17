@@ -115,6 +115,8 @@ pub const EXTENSIONS: &[&str] = &[
     include_str!("../extensions/loopback_login_v1.json"),
     include_str!("../extensions/computer_use_control_v1.json"),
     include_str!("../extensions/computer_use_control_v2.json"),
+    include_str!("../extensions/terminal_v1.json"),
+    include_str!("../extensions/browser_v1.json"),
 ];
 
 /// Las órdenes y eventos del contrato más los de las extensiones. La huella sigue siendo
@@ -238,5 +240,36 @@ mod tests {
             events.iter().any(|e| e == "cua_state_changed"),
             "missing vendored event cua_state_changed"
         );
+    }
+
+    #[test]
+    fn full_manifest_includes_terminal_v1_and_browser_v1() {
+        let manifest = full_manifest();
+        let commands = manifest["commands"].as_array().expect("commands array");
+        for expected in [
+            "terminal_list",
+            "terminal_open",
+            "terminal_write",
+            "terminal_resize",
+            "terminal_close",
+            "browser_status",
+            "browser_open",
+            "browser_navigate",
+            "browser_input",
+            "browser_resize",
+            "browser_close",
+        ] {
+            assert!(
+                commands.iter().any(|c| c["name"] == expected),
+                "missing vendored command {expected}"
+            );
+        }
+        let events = manifest["events"].as_array().expect("events array");
+        for expected in ["terminal", "browser"] {
+            assert!(
+                events.iter().any(|e| e == expected),
+                "missing vendored event {expected}"
+            );
+        }
     }
 }

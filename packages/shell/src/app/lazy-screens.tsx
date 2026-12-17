@@ -29,8 +29,12 @@ export const AgentProfile = retryableLazy(() => import("../../../features/projec
 export const Onboarding = lazy(() => withOnboardingPorts(() => import("../../../features/onboarding/src/screens/Onboarding"))), Integraciones = lazy(() => withOnboardingPorts(() => import("../../../features/onboarding/src/components/ToolCards").then((m) => ({ default: m.Integraciones }))));
 export const TaskLocation = lazy(() => import("../../../features/chat/src/screens/TaskLocation"));
 export const Screen = lazy(() => import("../../../features/screen/src/screens/Screen"));
-export const TerminalScreen = lazy(() => import("../../../features/terminal/src/screens/TerminalScreen"));
-export const BrowserScreen = lazy(() => import("../../../features/browser/src/screens/BrowserScreen"));
+export const TerminalScreen = lazy(() =>
+  import("../../../features/terminal/src/index").then((m) => ({ default: m.TerminalScreen })),
+);
+export const BrowserScreen = lazy(() =>
+  import("../../../features/browser/src/index").then((m) => ({ default: m.BrowserScreen })),
+);
 // El aviso de licencia solo se baja si la flota lo pide (trae los textos de Danil).
 export const MachinesLicense = lazy(() =>
   import("../../../features/settings/src/screens/DanilLicense").then((m) => ({

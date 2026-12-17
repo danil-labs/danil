@@ -2,6 +2,9 @@
  * Wrappers tipados del motor para sesiones de terminal PTY (`terminal_v1`) y
  * navegador en vivo compartido con el agente (`browser_v1`).
  * El motor solo expone sesiones y ejecución; toda la presentación vive en el front.
+ *
+ * Contratos RPC1: `crates/engine-manifest/extensions/{terminal_v1,browser_v1}.json`
+ * (parámetros en camelCase en el borde de servicio).
  */
 import { callEngine, type InvokeOptions } from "./client.ts";
 
@@ -9,17 +12,19 @@ export const TERMINAL_V1_FEATURE = "terminal_v1";
 export const BROWSER_V1_FEATURE = "browser_v1";
 
 export type TerminalSessionInfo = {
-  session_id: string;
+  id: string;
   workspace: string;
   cwd: string;
   shell: string;
   cols: number;
   rows: number;
+  created_at: number;
+  replay_b64?: string;
 };
 
 export type TerminalEventPayload =
-  | { kind: "output"; session_id: string; workspace?: string; data_b64: string }
-  | { kind: "exit"; session_id: string; workspace?: string; code?: number | null };
+  | { kind: "output"; id: string; workspace?: string; data_b64: string }
+  | { kind: "exit"; id: string; workspace?: string; code?: number | null };
 
 export type BrowserSessionInfo = {
   session_id: string;
@@ -43,22 +48,40 @@ export type BrowserEventPayload =
       url?: string;
       title?: string;
     }
-  | { kind: "navigated"; session_id: string; workspace?: string; url: string; title?: string }
+  | { kind: "state"; session_id: string; workspace?: string; url: string; title?: string; loading?: boolean }
   | { kind: "closed"; session_id: string; workspace?: string; reason?: string };
 
-export type BrowserInputArgs = {
-  kind: "mousePressed" | "mouseReleased" | "mouseMoved" | "mouseWheel" | "keyDown" | "keyUp" | "char";
-  x?: number;
-  y?: number;
-  button?: "left" | "middle" | "right" | "none";
-  click_count?: number;
-  delta_x?: number;
-  delta_y?: number;
-  key?: string;
-  code?: string;
-  text?: string;
-  modifiers?: number;
-};
+export type BrowserInputArgs =
+  | {
+      kind: "mouse";
+      event_type: "mousePressed" | "mouseReleased" | "mouseMoved";
+      x: number;
+      y: number;
+      button?: "left" | "middle" | "right" | "none";
+      click_count?: number;
+      modifiers?: number;
+    }
+  | {
+      kind: "wheel";
+      x: number;
+      y: number;
+      delta_x: number;
+      delta_y: number;
+      modifiers?: number;
+    }
+  | {
+      kind: "key";
+      event_type: "keyDown" | "keyUp" | "rawKeyDown" | "char";
+      key?: string;
+      code?: string;
+      text?: string;
+      modifiers?: number;
+      windows_virtual_key_code?: number;
+    }
+  | {
+      kind: "text";
+      text: string;
+    };
 
 export function encodeUtf8Base64(text: string): string {
   const bytes = new TextEncoder().encode(text);
@@ -86,21 +109,29 @@ export function terminalOpen(
 }
 
 export function terminalWrite(
-  args: { session_id: string; data_b64: string },
+  args: { sessionId: string; dataB64: string },
   options?: InvokeOptions,
-): Promise<void> {
-  return callEngine<void>("terminal_write", args, options);
+): Promise<boolean> {
+  return callEngine<boolean>(
+    "terminal_write",
+    { sessionId: args.sessionId, dataB64: args.dataB64 },
+    options,
+  );
 }
 
 export function terminalResize(
-  args: { session_id: string; cols: number; rows: number },
+  args: { sessionId: string; cols: number; rows: number },
   options?: InvokeOptions,
-): Promise<void> {
-  return callEngine<void>("terminal_resize", args, options);
+): Promise<boolean> {
+  return callEngine<boolean>(
+    "terminal_resize",
+    { sessionId: args.sessionId, cols: args.cols, rows: args.rows },
+    options,
+  );
 }
 
-export function terminalClose(session_id: string, options?: InvokeOptions): Promise<void> {
-  return callEngine<void>("terminal_close", { session_id }, options);
+export function terminalClose(sessionId: string, options?: InvokeOptions): Promise<boolean> {
+  return callEngine<boolean>("terminal_close", { sessionId }, options);
 }
 
 export function browserStatus(options?: InvokeOptions): Promise<BrowserSessionInfo | null> {
@@ -115,25 +146,44 @@ export function browserOpen(
 }
 
 export function browserNavigate(
-  args: { url?: string; action?: "reload" | "back" | "forward" },
+  args: { sessionId: string; action: "goto" | "reload" | "back" | "forward"; url?: string },
   options?: InvokeOptions,
-): Promise<BrowserSessionInfo | null> {
-  return callEngine<BrowserSessionInfo | null>("browser_navigate", args, options);
+): Promise<BrowserSessionInfo> {
+  return callEngine<BrowserSessionInfo>(
+    "browser_navigate",
+    {
+      sessionId: args.sessionId,
+      action: args.action,
+      ...(args.url !== undefined ? { url: args.url } : {}),
+    },
+    options,
+  );
 }
 
-export function browserInput(args: BrowserInputArgs, options?: InvokeOptions): Promise<void> {
-  return callEngine<void>("browser_input", args, options);
+export function browserInput(
+  args: { sessionId: string; input: BrowserInputArgs },
+  options?: InvokeOptions,
+): Promise<boolean> {
+  return callEngine<boolean>(
+    "browser_input",
+    { sessionId: args.sessionId, input: args.input },
+    options,
+  );
 }
 
 export function browserResize(
-  args: { width: number; height: number },
+  args: { sessionId: string; width: number; height: number },
   options?: InvokeOptions,
-): Promise<void> {
-  return callEngine<void>("browser_resize", args, options);
+): Promise<boolean> {
+  return callEngine<boolean>(
+    "browser_resize",
+    { sessionId: args.sessionId, width: args.width, height: args.height },
+    options,
+  );
 }
 
-export function browserClose(options?: InvokeOptions): Promise<void> {
-  return callEngine<void>("browser_close", {}, options);
+export function browserClose(sessionId: string, options?: InvokeOptions): Promise<boolean> {
+  return callEngine<boolean>("browser_close", { sessionId }, options);
 }
 
 /** Convierte coordenadas de un elemento DOM escalado al viewport lógico de Chromium. */

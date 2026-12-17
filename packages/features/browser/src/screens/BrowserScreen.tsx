@@ -19,6 +19,7 @@ import {
 } from "../../../../engine-client/src/index.ts";
 import { listen } from "../../../../host/src/serviceEvents.ts";
 import { t } from "../../../../ui/src/lib/i18n";
+import { cn } from "../../../../ui/src/lib/utils";
 
 function normalizeNavUrl(raw: string): string {
   const trimmed = raw.trim();
@@ -50,15 +51,20 @@ export default function BrowserScreen(props: { workspace: string | null }) {
     width: 1280,
     height: 800,
   });
-  const [status, setStatus] = createSignal<"loading" | "ready" | "unsupported" | "error">("loading");
+  const [status, setStatus] = createSignal<"loading" | "ready" | "closed" | "unsupported" | "error">("loading");
   const [errorMsg, setErrorMsg] = createSignal<string | null>(null);
+  const [bannerError, setBannerError] = createSignal<string | null>(null);
 
   let stageEl: HTMLDivElement | undefined;
   let imgEl: HTMLImageElement | undefined;
   let resizeTimer: ReturnType<typeof setTimeout> | undefined;
   let unlisten: (() => void) | undefined;
+  let disposed = false;
+  let bootGeneration = 0;
   let dragging = false;
   let lastMoveAt = 0;
+
+  const controlsDisabled = () => status() !== "ready" || !session();
 
   const measureStage = () => {
     const w = Math.max(320, Math.min(1920, Math.round(stageEl?.clientWidth || 1280)));
@@ -67,16 +73,29 @@ export default function BrowserScreen(props: { workspace: string | null }) {
   };
 
   const attachOrOpen = async () => {
+    const gen = ++bootGeneration;
     setStatus("loading");
     setErrorMsg(null);
+    setBannerError(null);
     try {
       const existing = await browserStatus();
-      const info = existing ?? (await browserOpen({ ...measureStage(), url: urlInput() }));
+      if (disposed || gen !== bootGeneration) return;
+      const stageSize = measureStage();
+      const info = existing ?? (await browserOpen({ ...stageSize, url: urlInput() }));
+      if (disposed || gen !== bootGeneration) return;
       setSession(info);
       setUrlInput(info.url || "https://danil.ai");
-      setViewport({ width: info.width || 1280, height: info.height || 800 });
+      setViewport({ width: info.width || stageSize.width, height: info.height || stageSize.height });
       setStatus("ready");
+      if (existing) {
+        void browserResize({ sessionId: existing.session_id, ...stageSize }).catch((err) => {
+          if (!disposed && session()?.session_id === existing.session_id) {
+            setBannerError(err instanceof Error ? err.message : String(err));
+          }
+        });
+      }
     } catch (err) {
+      if (disposed || gen !== bootGeneration) return;
       if (isUnknownCommand(err)) {
         setStatus("unsupported");
         return;
@@ -86,15 +105,57 @@ export default function BrowserScreen(props: { workspace: string | null }) {
     }
   };
 
+  const runNavAction = (action: "back" | "forward" | "reload") => {
+    const cur = session();
+    if (!cur) return;
+    const sid = cur.session_id;
+    setBannerError(null);
+    void browserNavigate({ sessionId: sid, action })
+      .then((info) => {
+        if (disposed || session()?.session_id !== sid) return;
+        setSession(info);
+      })
+      .catch((err) => {
+        if (disposed || session()?.session_id !== sid) return;
+        setBannerError(err instanceof Error ? err.message : String(err));
+      });
+  };
+
   const submitUrl = (e: Event) => {
     e.preventDefault();
+    const cur = session();
+    if (!cur) return;
+    const sid = cur.session_id;
     const target = normalizeNavUrl(urlInput());
     setUrlInput(target);
-    void browserNavigate({ url: target })
+    setBannerError(null);
+    void browserNavigate({ sessionId: sid, action: "goto", url: target })
       .then((info) => {
-        if (info) setSession(info);
+        if (disposed || session()?.session_id !== sid) return;
+        setSession(info);
       })
-      .catch((err) => setErrorMsg(err instanceof Error ? err.message : String(err)));
+      .catch((err) => {
+        if (disposed || session()?.session_id !== sid) return;
+        setBannerError(err instanceof Error ? err.message : String(err));
+      });
+  };
+
+  const closeCurrent = () => {
+    const cur = session();
+    if (!cur) return;
+    const sid = cur.session_id;
+    setBannerError(null);
+    void browserClose(sid)
+      .then(() => {
+        if (disposed || session()?.session_id !== sid) return;
+        setSession(null);
+        setFrameSrc(null);
+        setStatus("closed");
+      })
+      .catch((err) => {
+        if (disposed || session()?.session_id !== sid) return;
+        setBannerError(err instanceof Error ? err.message : String(err));
+      });
   };
 
   const pointOf = (e: MouseEvent) => {
@@ -104,114 +165,161 @@ export default function BrowserScreen(props: { workspace: string | null }) {
     return scaleViewportPoint(e.clientX, e.clientY, el.getBoundingClientRect(), vp.width, vp.height);
   };
 
+  const sendInput = (input: Parameters<typeof browserInput>[0]["input"]) => {
+    const cur = session();
+    if (!cur || status() !== "ready") return;
+    void browserInput({ sessionId: cur.session_id, input }).catch((err) => {
+      setBannerError(err instanceof Error ? err.message : String(err));
+    });
+  };
+
   const onMouseDown = (e: MouseEvent) => {
-    if (status() !== "ready") return;
+    if (controlsDisabled()) return;
     stageEl?.focus();
     dragging = true;
     const pt = pointOf(e);
-    void browserInput({
-      kind: "mousePressed",
+    sendInput({
+      kind: "mouse",
+      event_type: "mousePressed",
       x: pt.x,
       y: pt.y,
       button: mouseButtonOf(e.button),
       click_count: e.detail || 1,
       modifiers: modifiersOf(e),
-    }).catch(() => {});
+    });
   };
 
   const onMouseUp = (e: MouseEvent) => {
-    if (status() !== "ready") return;
+    if (controlsDisabled()) return;
     dragging = false;
     const pt = pointOf(e);
-    void browserInput({
-      kind: "mouseReleased",
+    sendInput({
+      kind: "mouse",
+      event_type: "mouseReleased",
       x: pt.x,
       y: pt.y,
       button: mouseButtonOf(e.button),
       click_count: 1,
       modifiers: modifiersOf(e),
-    }).catch(() => {});
+    });
   };
 
   const onMouseMove = (e: MouseEvent) => {
-    if (!dragging || status() !== "ready") return;
+    if (!dragging || controlsDisabled()) return;
     const now = performance.now();
     if (now - lastMoveAt < 50) return;
     lastMoveAt = now;
     const pt = pointOf(e);
-    void browserInput({
-      kind: "mouseMoved",
+    sendInput({
+      kind: "mouse",
+      event_type: "mouseMoved",
       x: pt.x,
       y: pt.y,
       modifiers: modifiersOf(e),
-    }).catch(() => {});
+    });
   };
 
   const onWheel = (e: WheelEvent) => {
-    if (status() !== "ready") return;
+    if (controlsDisabled()) return;
     e.preventDefault();
     const pt = pointOf(e);
-    void browserInput({
-      kind: "mouseWheel",
+    sendInput({
+      kind: "wheel",
       x: pt.x,
       y: pt.y,
       delta_x: Math.round(e.deltaX),
       delta_y: Math.round(e.deltaY),
       modifiers: modifiersOf(e),
-    }).catch(() => {});
+    });
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (status() !== "ready") return;
+    if (controlsDisabled()) return;
     e.preventDefault();
     const printable = e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey;
-    void browserInput({
-      kind: printable ? "char" : "keyDown",
+    if (printable) {
+      sendInput({ kind: "text", text: e.key });
+      return;
+    }
+    sendInput({
+      kind: "key",
+      event_type: "keyDown",
       key: e.key,
       code: e.code,
-      text: printable ? e.key : undefined,
       modifiers: modifiersOf(e),
-    }).catch(() => {});
+      ...(e.keyCode ? { windows_virtual_key_code: e.keyCode } : {}),
+    });
   };
 
   const onKeyUp = (e: KeyboardEvent) => {
-    if (status() !== "ready") return;
+    if (controlsDisabled()) return;
     if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) return;
     e.preventDefault();
-    void browserInput({
-      kind: "keyUp",
+    sendInput({
+      kind: "key",
+      event_type: "keyUp",
       key: e.key,
       code: e.code,
       modifiers: modifiersOf(e),
-    }).catch(() => {});
+      ...(e.keyCode ? { windows_virtual_key_code: e.keyCode } : {}),
+    });
   };
 
   onMount(() => {
     void listen<BrowserEventPayload>("browser", (event) => {
       const p = event.payload;
       if (!p || typeof p !== "object") return;
+      if (p.workspace && props.workspace && p.workspace !== props.workspace) return;
+      const cur = session();
+      if (!cur || p.session_id !== cur.session_id) return;
+
       if (p.kind === "frame" && typeof p.data_b64 === "string") {
         setFrameSrc(`data:image/jpeg;base64,${p.data_b64}`);
         if (p.width > 0 && p.height > 0) setViewport({ width: p.width, height: p.height });
         if (p.url && document.activeElement?.tagName !== "INPUT") setUrlInput(p.url);
-        setStatus("ready");
-      } else if (p.kind === "navigated" && p.url) {
-        if (document.activeElement?.tagName !== "INPUT") setUrlInput(p.url);
+        if (p.url || p.title !== undefined) {
+          setSession((prev) =>
+            prev && prev.session_id === p.session_id
+              ? { ...prev, url: p.url || prev.url, title: p.title ?? prev.title }
+              : prev,
+          );
+        }
+      } else if (p.kind === "state") {
+        if (p.url && document.activeElement?.tagName !== "INPUT") setUrlInput(p.url);
+        setSession((prev) =>
+          prev && prev.session_id === p.session_id
+            ? { ...prev, url: p.url || prev.url, title: p.title ?? prev.title }
+            : prev,
+        );
       } else if (p.kind === "closed") {
         setSession(null);
         setFrameSrc(null);
+        setStatus("closed");
       }
-    }).then((stop) => {
-      unlisten = stop;
-    });
+    })
+      .then((stop) => {
+        if (disposed) {
+          stop();
+        } else {
+          unlisten = stop;
+        }
+      })
+      .catch((err) => {
+        if (!disposed) setBannerError(err instanceof Error ? err.message : String(err));
+      });
 
     const ro = new ResizeObserver(() => {
-      if (status() !== "ready") return;
+      const cur = session();
+      if (!cur || status() !== "ready") return;
       if (resizeTimer) clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => {
+        const latest = session();
+        if (!latest || status() !== "ready") return;
         const next = measureStage();
         setViewport(next);
-        void browserResize(next).catch(() => {});
+        void browserResize({ sessionId: latest.session_id, ...next }).catch((err) => {
+          setBannerError(err instanceof Error ? err.message : String(err));
+        });
       }, 220);
     });
     if (stageEl) ro.observe(stageEl);
@@ -219,6 +327,7 @@ export default function BrowserScreen(props: { workspace: string | null }) {
     void attachOrOpen();
 
     onCleanup(() => {
+      disposed = true;
       if (resizeTimer) clearTimeout(resizeTimer);
       ro.disconnect();
       unlisten?.();
@@ -231,6 +340,7 @@ export default function BrowserScreen(props: { workspace: string | null }) {
       (ws, prev) => {
         if (prev !== undefined && ws !== prev) {
           setFrameSrc(null);
+          setSession(null);
           void attachOrOpen();
         }
       },
@@ -246,35 +356,39 @@ export default function BrowserScreen(props: { workspace: string | null }) {
         <Globe size={14} class="shrink-0 text-neutral-500" aria-hidden="true" />
         <button
           type="button"
-          class="rounded p-1 text-neutral-500 hover:bg-surface hover:text-ink"
+          disabled={controlsDisabled()}
+          class="rounded p-1 text-neutral-500 hover:bg-surface hover:text-ink disabled:opacity-40"
           aria-label={t("shell.browser.back")}
-          onClick={() => void browserNavigate({ action: "back" }).catch(() => {})}
+          onClick={() => runNavAction("back")}
         >
-          <ArrowLeft size={14} />
+          <ArrowLeft size={14} aria-hidden="true" />
         </button>
         <button
           type="button"
-          class="rounded p-1 text-neutral-500 hover:bg-surface hover:text-ink"
+          disabled={controlsDisabled()}
+          class="rounded p-1 text-neutral-500 hover:bg-surface hover:text-ink disabled:opacity-40"
           aria-label={t("shell.browser.forward")}
-          onClick={() => void browserNavigate({ action: "forward" }).catch(() => {})}
+          onClick={() => runNavAction("forward")}
         >
-          <ArrowRight size={14} />
+          <ArrowRight size={14} aria-hidden="true" />
         </button>
         <button
           type="button"
-          class="rounded p-1 text-neutral-500 hover:bg-surface hover:text-ink"
+          disabled={controlsDisabled()}
+          class="rounded p-1 text-neutral-500 hover:bg-surface hover:text-ink disabled:opacity-40"
           aria-label={t("shell.browser.reload")}
-          onClick={() => void browserNavigate({ action: "reload" }).catch(() => {})}
+          onClick={() => runNavAction("reload")}
         >
-          <RotateCw size={13} />
+          <RotateCw size={13} aria-hidden="true" />
         </button>
         <form class="flex min-w-0 flex-1 items-center" onSubmit={submitUrl}>
           <input
             type="text"
+            disabled={controlsDisabled()}
             value={urlInput()}
             onInput={(e) => setUrlInput(e.currentTarget.value)}
             aria-label={t("shell.browser.url")}
-            class="h-7 w-full min-w-0 rounded-md border border-border bg-surface px-2.5 text-xs text-ink outline-none focus:border-accent"
+            class="h-7 w-full min-w-0 rounded-md border border-border bg-surface px-2.5 text-xs text-ink outline-none focus:border-accent disabled:opacity-50"
           />
         </form>
         <Show when={session()}>
@@ -284,24 +398,47 @@ export default function BrowserScreen(props: { workspace: string | null }) {
         </Show>
         <button
           type="button"
-          class="rounded p-1 text-neutral-500 hover:bg-surface hover:text-danger"
+          disabled={controlsDisabled()}
+          class="rounded p-1 text-neutral-500 hover:bg-surface hover:text-danger disabled:opacity-40"
           aria-label={t("shell.browser.close")}
-          onClick={() =>
-            void browserClose()
-              .then(() => {
-                setSession(null);
-                setFrameSrc(null);
-              })
-              .catch(() => {})
-          }
+          onClick={closeCurrent}
         >
-          <Power size={13} />
+          <Power size={13} aria-hidden="true" />
         </button>
       </div>
+
+      <Show when={bannerError()}>
+        {(msg) => (
+          <div role="alert" class="flex shrink-0 items-center justify-between gap-2 border-b border-danger/30 bg-danger/10 px-3 py-1 text-xs text-danger">
+            <span>{msg()}</span>
+            <button
+              type="button"
+              aria-label={t("shell.window.close")}
+              class="border-0 bg-transparent text-xs underline"
+              onClick={() => setBannerError(null)}
+            >
+              ×
+            </button>
+          </div>
+        )}
+      </Show>
 
       <Show when={status() === "unsupported"}>
         <div class="flex flex-1 items-center justify-center p-6 text-center text-xs text-neutral-500">
           {t("shell.browser.unsupported")}
+        </div>
+      </Show>
+
+      <Show when={status() === "closed"}>
+        <div class="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-xs text-neutral-500">
+          <span>{t("shell.browser.closed")}</span>
+          <button
+            type="button"
+            class="rounded-md border border-border bg-surface px-3 py-1 text-xs text-ink hover:bg-surface-muted"
+            onClick={() => void attachOrOpen()}
+          >
+            {t("shell.browser.reopen")}
+          </button>
         </div>
       </Show>
 
@@ -313,44 +450,50 @@ export default function BrowserScreen(props: { workspace: string | null }) {
             class="rounded-md border border-border bg-surface px-3 py-1 text-xs text-ink"
             onClick={() => void attachOrOpen()}
           >
-            {t("common.retry")}
+            {t("common.part.retry")}
           </button>
         </div>
       </Show>
 
-      <Show when={status() === "loading" || status() === "ready"}>
-        <div
-          ref={stageEl}
-          tabIndex={0}
-          class="relative flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden bg-surface-muted/30 outline-none select-none"
-          onMouseDown={onMouseDown}
-          onMouseUp={onMouseUp}
-          onMouseMove={onMouseMove}
-          onWheel={onWheel}
-          onKeyDown={onKeyDown}
-          onKeyUp={onKeyUp}
-          onContextMenu={(e) => e.preventDefault()}
+      <div
+        ref={stageEl}
+        tabIndex={0}
+        role="application"
+        aria-label={t("shell.browser.canvas_label")}
+        class={cn(
+          "relative min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden bg-surface-muted/30 outline-none select-none",
+          status() === "loading" || status() === "ready" ? "flex" : "hidden",
+        )}
+        onMouseDown={onMouseDown}
+        onMouseUp={onMouseUp}
+        onMouseMove={onMouseMove}
+        onMouseLeave={() => {
+          dragging = false;
+        }}
+        onWheel={onWheel}
+        onKeyDown={onKeyDown}
+        onKeyUp={onKeyUp}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        <Show
+          when={frameSrc()}
+          fallback={
+            <div class="text-xs text-neutral-500" role="status">
+              {session() ? t("shell.browser.connecting") : t("shell.browser.starting")}
+            </div>
+          }
         >
-          <Show
-            when={frameSrc()}
-            fallback={
-              <div class="text-xs text-neutral-500" role="status">
-                {session() ? t("shell.browser.connecting") : t("shell.browser.starting")}
-              </div>
-            }
-          >
-            {(src) => (
-              <img
-                ref={imgEl}
-                src={src()}
-                alt={t("shell.browser.title")}
-                draggable={false}
-                class="max-h-full max-w-full cursor-pointer object-contain"
-              />
-            )}
-          </Show>
-        </div>
-      </Show>
+          {(src) => (
+            <img
+              ref={imgEl}
+              src={src()}
+              alt={t("shell.browser.title")}
+              draggable={false}
+              class="max-h-full max-w-full cursor-pointer object-contain"
+            />
+          )}
+        </Show>
+      </div>
     </div>
   );
 }
