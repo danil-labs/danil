@@ -59,6 +59,14 @@ pub(super) fn update_pending() -> bool {
         && std::env::current_exe().is_ok_and(|exe| exe.is_file())
 }
 
+/// Nombre del producto e identidad anteriores (0.2.x–0.3.7) para migración de instalación,
+/// llavero y autoarranque sin perder datos.
+#[cfg_attr(not(any(windows, target_os = "linux", test)), allow(dead_code))]
+pub(super) const LEGACY_PRODUCT_NAME: &str = "Terminus";
+pub(super) const LEGACY_IDENTITY: &str = "ai.danil.terminus";
+#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+pub(super) const LEGACY_HOST_LABEL: &str = "ai.danil.seldon.host";
+
 /// Lo que dejó apartado una instalación anterior; lo que sigue abierto no se deja borrar.
 #[cfg(windows)]
 pub fn sweep() {
@@ -68,20 +76,256 @@ pub fn sweep() {
     else {
         return;
     };
+    let legacy_dir = sibling_legacy_install_dir(&dir);
     // La ventana que se reinicia tarda unos segundos en soltar su ejecutable.
     let _ = std::thread::Builder::new()
         .name("sweep".into())
         .spawn(move || {
             for _ in 0..10 {
-                if remove_set_aside(&dir) {
+                let own_clean = remove_set_aside(&dir);
+                let legacy_clean = legacy_dir
+                    .as_deref()
+                    .is_none_or(sweep_legacy_install_dir);
+                if own_clean && legacy_clean {
                     return;
                 }
                 std::thread::sleep(std::time::Duration::from_secs(3));
             }
         });
 }
-#[cfg(not(windows))]
+
+#[cfg(target_os = "macos")]
+pub fn sweep() {
+    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
+        return;
+    };
+    let _ = std::thread::Builder::new()
+        .name("sweep-legacy-macos".into())
+        .spawn(move || sweep_legacy_macos_launch_agents(&home));
+}
+
+#[cfg(target_os = "linux")]
+pub fn sweep() {
+    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
+        return;
+    };
+    let _ = std::thread::Builder::new()
+        .name("sweep-legacy-linux".into())
+        .spawn(move || sweep_legacy_linux_desktop_entries(&home));
+}
+
+#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
 pub fn sweep() {}
+
+/// Si este proceso se relanzó desde la carpeta heredada tras `/S /UPDATE` desde 0.3.7,
+/// entrega el arranque al ejecutable nuevo en la carpeta registrada y sale.
+/// Si falla el relanzamiento, devuelve `false` para seguir corriendo (rollback seguro).
+#[cfg(windows)]
+pub(super) fn handoff_legacy_install_dir(args: &[std::ffi::OsString]) -> bool {
+    let Ok(own) = std::env::current_exe() else {
+        return false;
+    };
+    let registered = read_windows_install_location();
+    let Some(target) = legacy_install_handoff_target(&own, registered.as_deref()) else {
+        return false;
+    };
+    let mut cmd = std::process::Command::new(&target);
+    if args.len() > 1 {
+        cmd.args(&args[1..]);
+    }
+    match cmd.spawn() {
+        Ok(_) => true,
+        Err(error) => {
+            log::warn!("[update] legacy install handoff failed (keeping current): {error}");
+            false
+        }
+    }
+}
+
+#[cfg(windows)]
+fn read_windows_install_location() -> Option<PathBuf> {
+    use std::ffi::OsString;
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+    use windows_sys::Win32::System::Registry::{
+        RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_SZ,
+    };
+
+    let subkey: Vec<u16> = std::ffi::OsStr::new(
+        "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Danil",
+    )
+    .encode_wide()
+    .chain(std::iter::once(0))
+    .collect();
+    let value: Vec<u16> = std::ffi::OsStr::new("InstallLocation")
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let mut size: u32 = 0;
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            subkey.as_ptr(),
+            value.as_ptr(),
+            RRF_RT_REG_SZ,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &mut size,
+        )
+    };
+    if status != 0 || size < 2 {
+        return None;
+    }
+    let mut buf = vec![0u16; (size as usize).div_ceil(2)];
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            subkey.as_ptr(),
+            value.as_ptr(),
+            RRF_RT_REG_SZ,
+            std::ptr::null_mut(),
+            buf.as_mut_ptr().cast(),
+            &mut size,
+        )
+    };
+    if status != 0 {
+        return None;
+    }
+    let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    let raw = OsString::from_wide(&buf[..len]).to_string_lossy().into_owned();
+    let cleaned = raw.trim().trim_matches('"').trim_end_matches(['\\', '/']);
+    (!cleaned.is_empty()).then(|| PathBuf::from(cleaned))
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn legacy_install_handoff_target(own_exe: &Path, registered_dir: Option<&Path>) -> Option<PathBuf> {
+    let own_dir = own_exe.parent()?;
+    let own_name = own_dir.file_name()?.to_string_lossy();
+    if !own_name.eq_ignore_ascii_case(LEGACY_PRODUCT_NAME) {
+        return None;
+    }
+    let target_dir = registered_dir?;
+    if target_dir.eq(own_dir)
+        || target_dir
+            .file_name()
+            .is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(LEGACY_PRODUCT_NAME))
+    {
+        return None;
+    }
+    let candidate = target_dir.join("danil-desktop.exe");
+    candidate.is_file().then_some(candidate)
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn sibling_legacy_install_dir(current_dir: &Path) -> Option<PathBuf> {
+    let current_name = current_dir.file_name()?.to_string_lossy();
+    if current_name.eq_ignore_ascii_case(LEGACY_PRODUCT_NAME) {
+        return None;
+    }
+    let sibling = current_dir.parent()?.join(LEGACY_PRODUCT_NAME);
+    sibling.is_dir().then_some(sibling)
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn is_known_installer_entry(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    lower == "danil-desktop.exe"
+        || lower == "danil-engine.exe"
+        || lower == "danil.exe"
+        || lower == "kn.exe"
+        || lower == "danil-auth.exe"
+        || lower == "uninstall.exe"
+        || lower == LEGACY_WINDOW_EXE
+        || lower == "work-tools"
+        || super::engine::ENGINE_NAMES
+            .iter()
+            .any(|engine| lower == format!("{engine}.exe"))
+        || (lower.starts_with("old_") && lower.ends_with(".exe"))
+}
+
+/// Retira restos conocidos del instalador en la carpeta heredada y borra la carpeta
+/// solo si queda vacía (nunca borra archivos arbitrarios de la persona).
+#[cfg_attr(not(windows), allow(dead_code))]
+fn sweep_legacy_install_dir(dir: &Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return true;
+    };
+    let mut all_known_removed = true;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !is_known_installer_entry(&name) {
+            all_known_removed = false;
+            continue;
+        }
+        let ok = if path.is_dir() {
+            std::fs::remove_dir_all(&path).is_ok()
+        } else {
+            std::fs::remove_file(&path).is_ok()
+        };
+        if !ok {
+            all_known_removed = false;
+        }
+    }
+    if all_known_removed {
+        let _ = std::fs::remove_dir(dir);
+    }
+    all_known_removed
+}
+
+/// Descarga y borra LaunchAgents heredados en `~/Library/LaunchAgents/` tras migrar a `ai.danil.desktop`.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(super) fn sweep_legacy_macos_launch_agents(home: &Path) {
+    let agents_dir = home.join("Library/LaunchAgents");
+    let labels = [
+        format!("{LEGACY_IDENTITY}.background-host"),
+        LEGACY_IDENTITY.to_owned(),
+        LEGACY_HOST_LABEL.to_owned(),
+    ];
+    for label in labels {
+        let plist = agents_dir.join(format!("{label}.plist"));
+        if !plist.is_file() {
+            continue;
+        }
+        #[cfg(target_os = "macos")]
+        {
+            let uid = unsafe { libc::geteuid() };
+            let _ = std::process::Command::new("launchctl")
+                .args(["bootout", &format!("gui/{uid}"), &plist.to_string_lossy()])
+                .status();
+        }
+        let _ = std::fs::remove_file(&plist);
+    }
+}
+
+/// Retira entradas `.desktop` y autoarranque heredados en Linux solo si apuntan al binario anterior o a `danil-desktop`.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn sweep_legacy_linux_desktop_entries(home: &Path) {
+    let lower_product = LEGACY_PRODUCT_NAME.to_ascii_lowercase();
+    let candidates = [
+        home.join(".config/autostart")
+            .join(format!("{LEGACY_PRODUCT_NAME}.desktop")),
+        home.join(".config/autostart")
+            .join(format!("{lower_product}.desktop")),
+        home.join(".local/share/applications")
+            .join(format!("{LEGACY_PRODUCT_NAME}.desktop")),
+        home.join(".local/share/applications")
+            .join(format!("{lower_product}.desktop")),
+    ];
+    for path in candidates {
+        let Ok(content) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let lower = content.to_ascii_lowercase();
+        let owned = lower.lines().any(|line| {
+            let trimmed = line.trim();
+            trimmed.starts_with("exec=")
+                && (trimmed.contains(&lower_product) || trimmed.contains("danil-desktop"))
+        });
+        if owned {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+}
 
 #[cfg(windows)]
 fn remove_set_aside(dir: &Path) -> bool {
@@ -243,33 +487,30 @@ mod tests {
 
     #[test]
     fn a_running_set_aside_engine_keeps_its_window_on_disk() {
-        let folder = folder(&["old_terminus.exe", "old_seldon-runtime.exe", "terminus.exe"]);
+        let old_win = format!("old_{}", super::LEGACY_WINDOW_EXE);
+        let old_eng = format!("old_{}.exe", super::super::engine::ENGINE_NAMES[1]);
+        let folder = folder(&[&old_win, &old_eng, super::LEGACY_WINDOW_EXE]);
         let mut asked = Vec::new();
         let clean = clear_set_aside(folder.path(), |path| {
             asked.push(path.to_path_buf());
-            !path.ends_with("old_seldon-runtime.exe")
+            !path.ends_with(&old_eng)
         });
         assert!(!clean);
-        assert_eq!(names(&asked), ["old_seldon-runtime.exe"]);
+        assert_eq!(names(&asked), [old_eng]);
     }
 
     #[test]
     fn without_set_aside_engines_every_old_file_goes() {
-        let folder = folder(&[
-            "old_terminus.exe",
-            "old_9_seldon-runtime.exe",
-            "terminus.exe",
-        ]);
+        let old_win = format!("old_{}", super::LEGACY_WINDOW_EXE);
+        let old_eng = format!("old_9_{}.exe", super::super::engine::ENGINE_NAMES[1]);
+        let folder = folder(&[&old_win, &old_eng, super::LEGACY_WINDOW_EXE]);
         let mut asked = Vec::new();
         let clean = clear_set_aside(folder.path(), |path| {
             asked.push(path.to_path_buf());
             true
         });
         assert!(clean);
-        assert_eq!(
-            names(&asked),
-            ["old_9_seldon-runtime.exe", "old_terminus.exe"]
-        );
+        assert_eq!(names(&asked), [old_eng, old_win]);
     }
 
     #[test]
@@ -323,5 +564,88 @@ mod tests {
             ),
             Some(current_wins.path().join("old_danil-desktop.exe"))
         );
+    }
+
+    #[test]
+    fn legacy_install_handoff_redirects_only_from_legacy_folder_to_valid_new_binary() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let old_dir = root.path().join(super::LEGACY_PRODUCT_NAME);
+        let new_dir = root.path().join("Danil");
+        std::fs::create_dir_all(&old_dir).expect("old dir");
+        std::fs::create_dir_all(&new_dir).expect("new dir");
+        let old_exe = old_dir.join("danil-desktop.exe");
+        let new_exe = new_dir.join("danil-desktop.exe");
+        std::fs::write(&old_exe, b"").expect("old exe");
+
+        // Sin binario nuevo en destino -> rollback: no redirige.
+        assert_eq!(
+            super::legacy_install_handoff_target(&old_exe, Some(&new_dir)),
+            None
+        );
+
+        std::fs::write(&new_exe, b"").expect("new exe");
+        assert_eq!(
+            super::legacy_install_handoff_target(&old_exe, Some(&new_dir)),
+            Some(new_exe.clone())
+        );
+        // Ya corriendo desde la carpeta nueva -> no hace bucle.
+        assert_eq!(
+            super::legacy_install_handoff_target(&new_exe, Some(&new_dir)),
+            None
+        );
+        // Registro aún apuntando a carpeta heredada -> no hace bucle.
+        assert_eq!(
+            super::legacy_install_handoff_target(&old_exe, Some(&old_dir)),
+            None
+        );
+    }
+
+    #[test]
+    fn sweep_legacy_install_dir_removes_known_installer_files_and_preserves_user_files() {
+        let root = tempfile::tempdir().expect("tempdir");
+        let clean_old = root.path().join("clean");
+        std::fs::create_dir_all(clean_old.join("work-tools")).expect("work-tools");
+        std::fs::write(clean_old.join("danil-desktop.exe"), b"").expect("desktop");
+        std::fs::write(clean_old.join("old_danil-engine.exe"), b"").expect("old engine");
+        std::fs::write(clean_old.join("uninstall.exe"), b"").expect("uninstall");
+        assert!(super::sweep_legacy_install_dir(&clean_old));
+        assert!(!clean_old.exists());
+
+        let dirty_old = root.path().join("dirty");
+        std::fs::create_dir_all(&dirty_old).expect("dirty dir");
+        std::fs::write(dirty_old.join("danil-desktop.exe"), b"").expect("desktop");
+        std::fs::write(dirty_old.join("notas-personales.txt"), b"keep").expect("user file");
+        assert!(!super::sweep_legacy_install_dir(&dirty_old));
+        assert!(!dirty_old.join("danil-desktop.exe").exists());
+        assert!(dirty_old.join("notas-personales.txt").is_file());
+    }
+
+    #[test]
+    fn sweep_legacy_macos_and_linux_entries_only_remove_legacy_owned_files() {
+        let home = tempfile::tempdir().expect("home");
+        let launch_agents = home.path().join("Library/LaunchAgents");
+        std::fs::create_dir_all(&launch_agents).expect("launch agents");
+        let old_bg = launch_agents.join(format!("{}.background-host.plist", super::LEGACY_IDENTITY));
+        let old_host = launch_agents.join(format!("{}.plist", super::LEGACY_HOST_LABEL));
+        let current_bg = launch_agents.join("ai.danil.desktop.background-host.plist");
+        std::fs::write(&old_bg, b"<plist/>").expect("old bg");
+        std::fs::write(&old_host, b"<plist/>").expect("old host");
+        std::fs::write(&current_bg, b"<plist/>").expect("current bg");
+        super::sweep_legacy_macos_launch_agents(home.path());
+        assert!(!old_bg.exists());
+        assert!(!old_host.exists());
+        assert!(current_bg.is_file());
+
+        let autostart = home.path().join(".config/autostart");
+        let apps = home.path().join(".local/share/applications");
+        std::fs::create_dir_all(&autostart).expect("autostart");
+        std::fs::create_dir_all(&apps).expect("apps");
+        let owned = autostart.join(format!("{}.desktop", super::LEGACY_PRODUCT_NAME));
+        let unrelated = apps.join(format!("{}.desktop", super::LEGACY_PRODUCT_NAME));
+        std::fs::write(&owned, "[Desktop Entry]\nExec=/opt/danil-desktop\n").expect("owned");
+        std::fs::write(&unrelated, "[Desktop Entry]\nExec=/usr/bin/other-app\n").expect("unrelated");
+        super::sweep_legacy_linux_desktop_entries(home.path());
+        assert!(!owned.exists());
+        assert!(unrelated.is_file());
     }
 }

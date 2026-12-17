@@ -106,10 +106,12 @@ fn desk(app: &tauri::AppHandle) -> &'static families::Families<Keychain> {
     static DESK: OnceLock<families::Families<Keychain>> = OnceLock::new();
     DESK.get_or_init(|| {
         let app = app.clone();
+        let service = format!("{}.desk-session", app.config().identifier);
+        migrate_legacy_desk_session(&service);
         families::Families::new(
             edge(),
             Keychain {
-                service: format!("{}.desk-session", app.config().identifier),
+                service,
                 account: KEYCHAIN_ACCOUNT.into(),
             },
             move || {
@@ -121,6 +123,98 @@ fn desk(app: &tauri::AppHandle) -> &'static families::Families<Keychain> {
             },
         )
     })
+}
+
+/// Migra la sesión Desk del servicio heredado (`<LEGACY_IDENTITY>.desk-session`) al nuevo
+/// verificando lectura byte-a-byte antes de borrar el legado (rollback limpio si falla).
+fn migrate_legacy_desk_session(target_service: &str) {
+    if std::env::var_os("DANIL_DESK_SESSION_MEMORY").is_some() {
+        return;
+    }
+    let legacy_service = format!("{}.desk-session", super::update::LEGACY_IDENTITY);
+    if target_service == legacy_service {
+        return;
+    }
+    let read = |service: &str, account: &str| -> Option<String> {
+        keyring::Entry::new(service, account)
+            .ok()?
+            .get_password()
+            .ok()
+    };
+    let write = |service: &str, account: &str, secret: &str| -> bool {
+        keyring::Entry::new(service, account)
+            .is_ok_and(|e| e.set_password(secret).is_ok())
+    };
+    let delete = |service: &str, account: &str| {
+        if let Ok(entry) = keyring::Entry::new(service, account) {
+            let _ = entry.delete_credential();
+        }
+    };
+    migrate_legacy_keychain_entries(
+        |acc| read(&legacy_service, acc),
+        |acc| read(target_service, acc),
+        |acc, secret| write(target_service, acc, secret),
+        |acc| delete(&legacy_service, acc),
+    );
+}
+
+fn migrate_legacy_keychain_entries<RL, RT, WT, DL>(
+    read_legacy: RL,
+    read_target: RT,
+    mut write_target: WT,
+    mut delete_legacy: DL,
+) where
+    RL: Fn(&str) -> Option<String>,
+    RT: Fn(&str) -> Option<String>,
+    WT: FnMut(&str, &str) -> bool,
+    DL: FnMut(&str),
+{
+    // Si el servicio nuevo ya tiene sesión o índice propio, nunca pisar encima.
+    if read_target("sessions-index").is_some() || read_target(KEYCHAIN_ACCOUNT).is_some() {
+        return;
+    }
+    let mut accounts = Vec::<String>::new();
+    let legacy_index = read_legacy("sessions-index");
+    if let Some(raw_index) = &legacy_index {
+        if let Ok(parsed) = serde_json::from_str::<Value>(raw_index) {
+            if let Some(items) = parsed.get("items").and_then(Value::as_array) {
+                for item in items {
+                    if let Some(id) = item.get("family").and_then(Value::as_str) {
+                        if !id.is_empty() {
+                            accounts.push(format!("session:{id}"));
+                        }
+                    }
+                }
+            }
+        }
+        accounts.push("sessions-index".to_owned());
+    }
+    if read_legacy(KEYCHAIN_ACCOUNT).is_some() {
+        accounts.push(KEYCHAIN_ACCOUNT.to_owned());
+    }
+    if accounts.is_empty() {
+        return;
+    }
+
+    let mut verified = Vec::<String>::new();
+    for account in &accounts {
+        let Some(secret) = read_legacy(account) else {
+            continue;
+        };
+        if !write_target(account, &secret) {
+            log::warn!("[desk_auth] legacy keychain migration write failed for {account}; keeping legacy entries");
+            return;
+        }
+        if read_target(account).as_deref() != Some(secret.as_str()) {
+            log::warn!("[desk_auth] legacy keychain migration read-back mismatch for {account}; keeping legacy entries");
+            return;
+        }
+        verified.push(account.clone());
+    }
+    // Solo tras verificar todas las entradas en destino retiramos el servicio heredado.
+    for account in verified {
+        delete_legacy(&account);
+    }
 }
 
 fn disconnected() -> Value {
@@ -667,6 +761,92 @@ fn forget_legacy_session(app: &tauri::AppHandle) {
     let service = format!("{}.agents-session", app.config().identifier);
     if let Ok(entry) = keyring::Entry::new(&service, "default") {
         let _ = entry.delete_credential();
+    }
+    let old_agents = format!("{}.agents-session", super::update::LEGACY_IDENTITY);
+    if let Ok(entry) = keyring::Entry::new(&old_agents, "default") {
+        let _ = entry.delete_credential();
+    }
+}
+
+#[cfg(test)]
+mod legacy_keychain_migration_tests {
+    use super::migrate_legacy_keychain_entries;
+    use std::cell::RefCell;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn migrates_index_families_and_single_entry_then_removes_legacy() {
+        let legacy = RefCell::new(BTreeMap::from([
+            (
+                "sessions-index".to_owned(),
+                r#"{"version":1,"items":[{"family":"fam1"}]}"#.to_owned(),
+            ),
+            ("session:fam1".to_owned(), "tok-fam1".to_owned()),
+            ("danil".to_owned(), "tok-default".to_owned()),
+        ]));
+        let target = RefCell::new(BTreeMap::<String, String>::new());
+
+        migrate_legacy_keychain_entries(
+            |acc| legacy.borrow().get(acc).cloned(),
+            |acc| target.borrow().get(acc).cloned(),
+            |acc, val| {
+                target.borrow_mut().insert(acc.to_owned(), val.to_owned());
+                true
+            },
+            |acc| {
+                legacy.borrow_mut().remove(acc);
+            },
+        );
+
+        assert!(legacy.borrow().is_empty());
+        assert_eq!(target.borrow().get("session:fam1").map(String::as_str), Some("tok-fam1"));
+        assert_eq!(target.borrow().get("danil").map(String::as_str), Some("tok-default"));
+        assert!(target.borrow().contains_key("sessions-index"));
+    }
+
+    #[test]
+    fn keeps_legacy_entries_intact_if_target_write_fails() {
+        let legacy = RefCell::new(BTreeMap::from([
+            ("danil".to_owned(), "tok-default".to_owned()),
+        ]));
+        let target = RefCell::new(BTreeMap::<String, String>::new());
+
+        migrate_legacy_keychain_entries(
+            |acc| legacy.borrow().get(acc).cloned(),
+            |acc| target.borrow().get(acc).cloned(),
+            |_acc, _val| false,
+            |acc| {
+                legacy.borrow_mut().remove(acc);
+            },
+        );
+
+        assert_eq!(legacy.borrow().get("danil").map(String::as_str), Some("tok-default"));
+        assert!(target.borrow().is_empty());
+    }
+
+    #[test]
+    fn skips_migration_when_target_already_has_session() {
+        let legacy = RefCell::new(BTreeMap::from([
+            ("danil".to_owned(), "tok-old".to_owned()),
+        ]));
+        let target = RefCell::new(BTreeMap::from([
+            ("danil".to_owned(), "tok-new".to_owned()),
+        ]));
+
+        migrate_legacy_keychain_entries(
+            |acc| legacy.borrow().get(acc).cloned(),
+            |acc| target.borrow().get(acc).cloned(),
+            |acc, val| {
+                target.borrow_mut().insert(acc.to_owned(), val.to_owned());
+                true
+            },
+            |acc| {
+                legacy.borrow_mut().remove(acc);
+            },
+        );
+
+        assert_eq!(target.borrow().get("danil").map(String::as_str), Some("tok-new"));
+        assert_eq!(legacy.borrow().get("danil").map(String::as_str), Some("tok-old"));
     }
 }
 
