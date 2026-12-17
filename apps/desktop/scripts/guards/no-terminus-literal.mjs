@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 /**
- * El nombre anterior del producto no vuelve a crecer: cuenta el literal (sin distinguir mayúsculas) en cada
- * archivo del árbol, menos `EXCLUDED`. El baseline es por archivo y solo baja; el módulo de compatibilidad
- * (`packages/ui/src/lib/legacyCompat.ts`) es el único lugar donde vive a propósito.
+ * Los nombres anteriores del producto (`terminus` y `seldon`) no vuelven a crecer:
+ * cuenta ambos literales por separado (sin distinguir mayúsculas) en cada archivo del árbol,
+ * menos `EXCLUDED`. El baseline es por archivo y por literal, y solo baja; ningún literal
+ * puede subir aunque el otro baje. El módulo de compatibilidad (`packages/ui/src/lib/legacyCompat.ts`)
+ * es el único lugar donde `terminus` vive a propósito.
  *
- *   node scripts/guards/no-terminus-literal.mjs            guarda
- *   node scripts/guards/no-terminus-literal.mjs --update   baja el trinquete (rechaza si el total sube)
+ *   node scripts/guards/no-terminus-literal.mjs            guarda (`terminus` y `seldon`)
+ *   node scripts/guards/no-terminus-literal.mjs --update   baja el trinquete (rechaza si algún total sube)
  *   node scripts/guards/no-terminus-literal.mjs --list     cuenta por archivo, de mayor a menor
  */
 import { execFileSync } from "node:child_process";
@@ -31,9 +33,13 @@ export const EXCLUDED = new Map([
 ]);
 
 const LITERAL = /terminus/gi;
+const SELDON_LITERAL = /seldon/gi;
 
-/** Cuántas veces aparece el literal en un texto. */
+/** Cuántas veces aparece `terminus` en un texto. */
 export const countLiteral = (text) => text.match(LITERAL)?.length ?? 0;
+
+/** Cuántas veces aparece `seldon` en un texto. */
+export const countSeldon = (text) => text.match(SELDON_LITERAL)?.length ?? 0;
 
 /** Sin metadata de git el guarda no corre: `main` sale con `SKIPPED_EXIT_CODE`, como `reviewable.mjs`. */
 class GitMissing extends Error {}
@@ -52,18 +58,30 @@ function trackedFiles() {
 }
 
 /** Ruta → cuenta, solo de los archivos con al menos una aparición. Un binario (con NUL) no se lee como texto. */
-export function countTree(files = trackedFiles(), read = (path) => readFileSync(join(REPO, path)), exists = (path) => existsSync(join(REPO, path))) {
+export function countTree(
+  files = trackedFiles(),
+  read = (path) => readFileSync(join(REPO, path)),
+  exists = (path) => existsSync(join(REPO, path)),
+  counter = countLiteral,
+) {
   const counts = {};
   for (const path of files) {
     // Un archivo borrado sin commit sigue en el índice: no existe y no cuenta.
     if (EXCLUDED.has(path) || !exists(path)) continue;
     const bytes = read(path);
     if (bytes.includes(0)) continue;
-    const n = countLiteral(bytes.toString("utf8"));
+    const n = counter(bytes.toString("utf8"));
     if (n > 0) counts[path] = n;
   }
   return counts;
 }
+
+/** Ruta → cuenta de `seldon`, solo de los archivos con al menos una aparición. */
+export const countSeldonTree = (
+  files = trackedFiles(),
+  read = (path) => readFileSync(join(REPO, path)),
+  exists = (path) => existsSync(join(REPO, path)),
+) => countTree(files, read, exists, countSeldon);
 
 const total = (counts) => Object.values(counts).reduce((a, b) => a + b, 0);
 
@@ -78,54 +96,92 @@ function readBaseline() {
   return existsSync(BASELINE) ? JSON.parse(readFileSync(BASELINE, "utf8")) : null;
 }
 
-function writeBaseline(counts) {
-  const files = Object.fromEntries(Object.entries(counts).sort(([a], [b]) => (a < b ? -1 : 1)));
-  writeFileSync(BASELINE, `${JSON.stringify({ total: total(files), files }, null, 2)}\n`);
+const sortFiles = (counts) => Object.fromEntries(Object.entries(counts).sort(([a], [b]) => (a < b ? -1 : 1)));
+
+function writeBaseline(terminusCounts, seldonCounts) {
+  const files = sortFiles(terminusCounts);
+  const seldonFiles = sortFiles(seldonCounts);
+  writeFileSync(
+    BASELINE,
+    `${JSON.stringify(
+      {
+        total: total(files),
+        files,
+        seldon: { total: total(seldonFiles), files: seldonFiles },
+      },
+      null,
+      2,
+    )}\n`,
+  );
+}
+
+function printList(label, counts) {
+  console.log(`=== ${label} ===`);
+  for (const [path, n] of Object.entries(counts).sort((a, b) => b[1] - a[1])) console.log(`${String(n).padStart(5)}  ${path}`);
+  console.log(`total ${label}: ${total(counts)} en ${Object.keys(counts).length} archivos`);
 }
 
 function main(args) {
-  let counts;
+  let files;
   try {
-    counts = countTree();
+    files = trackedFiles();
   } catch (error) {
     if (!(error instanceof GitMissing)) throw error;
     console.error(`No hay metadata de git alcanzable desde este árbol.\n${error.message}\nEste guarda NO corrió: no es un verde.`);
     return SKIPPED_EXIT_CODE;
   }
+  const counts = countTree(files);
+  const seldonCounts = countSeldonTree(files);
   if (args.includes("--list")) {
-    for (const [path, n] of Object.entries(counts).sort((a, b) => b[1] - a[1])) console.log(`${String(n).padStart(5)}  ${path}`);
-    console.log(`total ${total(counts)} en ${Object.keys(counts).length} archivos`);
+    printList("terminus", counts);
+    printList("seldon", seldonCounts);
     return 0;
   }
   const base = readBaseline();
   if (args.includes("--update")) {
     // Lo que entra al baseline subiendo se dice siempre, aunque el total baje: un movimiento entre archivos queda a la vista.
-    const up = base ? regressions(counts, base.files) : [];
-    for (const r of up) console.log(`  ${r.before === 0 ? "nuevo " : "subió "} ${r.path}: ${r.before} → ${r.now}`);
+    for (const r of base ? regressions(counts, base.files) : []) {
+      console.log(`  [terminus] ${r.before === 0 ? "nuevo " : "subió "} ${r.path}: ${r.before} → ${r.now}`);
+    }
+    for (const r of base?.seldon ? regressions(seldonCounts, base.seldon.files) : []) {
+      console.log(`  [seldon]   ${r.before === 0 ? "nuevo " : "subió "} ${r.path}: ${r.before} → ${r.now}`);
+    }
     if (base && total(counts) > base.total) {
-      console.error(`no-terminus-literal: el total subió (${total(counts)} > ${base.total}); el trinquete solo baja.`);
+      console.error(`no-terminus-literal: el total de terminus subió (${total(counts)} > ${base.total}); el trinquete solo baja.`);
       return 1;
     }
-    writeBaseline(counts);
-    console.log(`no-terminus-literal: baseline en ${total(counts)} (${Object.keys(counts).length} archivos).`);
+    if (base?.seldon && total(seldonCounts) > base.seldon.total) {
+      console.error(`no-terminus-literal: el total de seldon subió (${total(seldonCounts)} > ${base.seldon.total}); el trinquete solo baja.`);
+      return 1;
+    }
+    writeBaseline(counts, seldonCounts);
+    console.log(
+      `no-terminus-literal: baseline en terminus=${total(counts)} (${Object.keys(counts).length} archivos), seldon=${total(seldonCounts)} (${Object.keys(seldonCounts).length} archivos).`,
+    );
     return 0;
   }
-  if (!base) {
-    console.error(`Falta ${repoPath(REPO, BASELINE)}. Créalo con: node scripts/guards/no-terminus-literal.mjs --update`);
+  if (!base || !base.seldon) {
+    console.error(`Falta ${repoPath(REPO, BASELINE)} (o sección seldon). Créalo con: node scripts/guards/no-terminus-literal.mjs --update`);
     return 1;
   }
-  const up = regressions(counts, base.files);
-  if (up.length) {
-    for (const r of up) console.error(`${r.path}: ${r.now} (baseline ${r.before}) — subió ${r.now - r.before}`);
+  const upTerminus = regressions(counts, base.files);
+  const upSeldon = regressions(seldonCounts, base.seldon.files);
+  if (upTerminus.length || upSeldon.length) {
+    for (const r of upTerminus) console.error(`[terminus] ${r.path}: ${r.now} (baseline ${r.before}) — subió ${r.now - r.before}`);
+    for (const r of upSeldon) console.error(`[seldon]   ${r.path}: ${r.now} (baseline ${r.before}) — subió ${r.now - r.before}`);
     console.error(
-      "\nEl nombre anterior no se escribe en archivos nuevos ni crece en los viejos. Usa `danil`, o lee el anterior" +
-        " desde packages/ui/src/lib/legacyCompat.ts. Si solo moviste texto de un archivo a otro sin subir el total," +
-        " baja el baseline con --update.",
+      "\nLos nombres anteriores (`terminus` y `seldon`) no se escriben en archivos nuevos ni crecen en los viejos." +
+        " Usa `danil` / `danil-engine`, o lee compatibilidad desde packages/ui/src/lib/legacyCompat.ts." +
+        " Si solo moviste texto de un archivo a otro sin subir el total, baja el baseline con --update.",
     );
     return 1;
   }
-  const now = total(counts);
-  console.log(`no-terminus-literal: ${now} (baseline ${base.total})${now < base.total ? " — bajó: fija el trinquete con --update" : ""}`);
+  const nowT = total(counts);
+  const nowS = total(seldonCounts);
+  const dropped = nowT < base.total || nowS < base.seldon.total;
+  console.log(
+    `no-terminus-literal: terminus=${nowT} (baseline ${base.total}), seldon=${nowS} (baseline ${base.seldon.total})${dropped ? " — bajó: fija el trinquete con --update" : ""}`,
+  );
   return 0;
 }
 

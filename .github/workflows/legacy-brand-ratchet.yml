@@ -1,0 +1,27 @@
+name: legacy-brand-ratchet
+
+on:
+  pull_request:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: legacy-brand-ratchet-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ratchet:
+    name: legacy brand ratchet
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run legacy brand guard
+        run: node apps/desktop/scripts/guards/no-terminus-literal.mjs
+      - name: Run legacy brand guard unit tests
+        run: node --test apps/desktop/tests/unit/no-terminus-literal.test.mjs
