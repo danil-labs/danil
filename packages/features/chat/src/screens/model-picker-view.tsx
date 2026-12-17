@@ -411,8 +411,8 @@ export default function SelectorDeModelo(props: SelectorDeModeloProps) {
                 )}
               >
                 <div class="overflow-hidden">
-                  <div class="mt-2.5 mb-1 ml-[5.75rem] flex items-start gap-2.5 rounded-xl bg-warning/10 px-3.5 py-2.5 text-caption leading-relaxed font-medium text-warning-strong">
-                    <TriangleAlert size={13} class="mt-0.5 shrink-0" aria-hidden="true" />
+                  <div class="mt-2 mb-1 flex w-full items-center gap-2.5 rounded-xl bg-warning/10 px-3.5 py-2 text-caption leading-snug font-medium text-warning-strong">
+                    <TriangleAlert size={13} class="shrink-0" aria-hidden="true" />
                     <span>
                       {effortUsageAlert() === "max"
                         ? t("chat.effort.usage_max")
