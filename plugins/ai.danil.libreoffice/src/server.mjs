@@ -23,7 +23,7 @@ import { pathToFileURL } from "node:url";
 import { editOoxml, inspectOoxml } from "./ooxml.mjs";
 
 const SERVER_NAME = "danil-libreoffice-mcp";
-const SERVER_VERSION = "1.0.0";
+const SERVER_VERSION = "1.0.2";
 const SUPPORTED_PROTOCOL_VERSION = "2025-03-26";
 const CONVERT_TIMEOUT_MS = 90_000;
 

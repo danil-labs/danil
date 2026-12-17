@@ -1,6 +1,6 @@
 {
   "name": "@danil/plugin-libreoffice-mcp",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "private": true,
   "type": "module",
   "description": "Local stdio MCP server for the ai.danil.libreoffice first-party Danil plugin.",
