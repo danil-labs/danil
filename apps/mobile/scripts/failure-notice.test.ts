@@ -5,7 +5,9 @@
  *   node --test apps/mobile/scripts/failure-notice.test.ts
  */
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { registerHooks } from "node:module";
+import { after, test } from "node:test";
+import { STATUS_CATALOG, WORDS, formatStatusPhrase, statusOf } from "@danil/design";
 import {
   failureGesture,
   failureSentence,
@@ -14,6 +16,28 @@ import {
   quotaResolves,
   retryTarget,
 } from "../src/lib/failureNotice.ts";
+
+let mockedLocale = "es";
+const expoLocalizationHook = registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier === "expo-localization") {
+      return {
+        url: "data:text/javascript,export function getLocales() { return [{ languageCode: globalThis.__DANIL_TEST_LOCALE__ ?? 'es' }]; }",
+        shortCircuit: true,
+      };
+    }
+    return nextResolve(specifier, context);
+  },
+});
+after(() => expoLocalizationHook.deregister());
+
+type MobileI18n = typeof import("../src/lib/i18n.ts");
+
+async function loadMobileI18n(locale: "es" | "en"): Promise<MobileI18n> {
+  mockedLocale = locale;
+  (globalThis as Record<string, unknown>).__DANIL_TEST_LOCALE__ = mockedLocale;
+  return (await import(`../src/lib/i18n.ts?test_lang=${locale}`)) as MobileI18n;
+}
 
 const es: Record<string, string> = {
   "task.quota.switched": "Se acabó el cupo de {from}; la tarea siguió con {to}.",
@@ -118,4 +142,94 @@ test("«Reintentar» solo en el fallo vigente con clase error, y reenvía el úl
     ]),
     null,
   );
+});
+
+test("regresión real i18n: turno interrumpido con status_class='info' resuelve sin lanzar en es y en", async () => {
+  const failingTurn = { role: "system", meta: "fallo", status_class: "info", text: "Interrumpido." };
+  const now = new Date(2026, 11, 9, 10, 0).getTime();
+
+  for (const [locale, expected] of [
+    ["es", "Interrumpido."],
+    ["en", "Interrupted."],
+  ] as const) {
+    const i18n = await loadMobileI18n(locale);
+    assert.equal(i18n.lang, locale);
+    assert.equal(failureSentence(failingTurn, i18n.sayPhrase, now, locale), expected);
+    assert.equal(latestFailureSentence([failingTurn], i18n.sayPhrase, now, locale), expected);
+    // Incluso si alguien pasara `t` directamente, nunca lanza por clave ausente en `catalog`.
+    assert.equal(
+      failureSentence(failingTurn, (k, vars) => i18n.t(k as Parameters<typeof i18n.t>[0], vars), now, locale),
+      expected,
+    );
+  }
+});
+
+test("regresión real i18n: todos los códigos de STATUS_CATALOG resuelven sin lanzar en es y en", async () => {
+  const now = new Date(2026, 11, 9, 10, 0).getTime();
+  const entries = Object.entries(STATUS_CATALOG);
+  assert.ok(entries.length > 0, "STATUS_CATALOG no debe estar vacío");
+
+  for (const locale of ["es", "en"] as const) {
+    const i18n = await loadMobileI18n(locale);
+    for (const [code, entry] of entries) {
+      const fromTurn = failureSentence(
+        { role: "system", meta: "fallo", fallo: { clase: code, detail: "" } },
+        i18n.sayPhrase,
+        now,
+        locale,
+      );
+      assert.equal(typeof fromTurn, "string", `${locale}/${code}: failureSentence debe devolver string`);
+      assert.ok((fromTurn ?? "").length > 0, `${locale}/${code}: failureSentence no debe estar vacío`);
+
+      const status = statusOf({ code }, { lang: locale, machineName: "Nube" });
+      const formatted = formatStatusPhrase(status, locale, { say: i18n.sayPhrase, now });
+      assert.equal(typeof formatted, "string", `${locale}/${code}: formatStatusPhrase debe devolver string`);
+      assert.ok(formatted.length > 0, `${locale}/${code}: formatStatusPhrase no debe estar vacío`);
+
+      const directT = i18n.t(entry.messageKey as Parameters<typeof i18n.t>[0]);
+      assert.equal(typeof directT, "string", `${locale}/${code}: t(${entry.messageKey}) no debe lanzar`);
+      assert.ok(directT.length > 0, `${locale}/${code}: t(${entry.messageKey}) no debe estar vacío`);
+    }
+  }
+});
+
+test("regresión real i18n: t() cae a WORDS y a la clave desconocida sin lanzar, y sayPhrase cumple el contrato de lookupWord", async () => {
+  for (const locale of ["es", "en"] as const) {
+    const i18n = await loadMobileI18n(locale);
+    // Clave presente solo en WORDS (no en el catálogo local móvil).
+    assert.equal(i18n.hasKey("chat.failure.interrupted"), false);
+    assert.equal(
+      i18n.t("chat.failure.interrupted" as Parameters<typeof i18n.t>[0]),
+      WORDS[locale]["chat.failure.interrupted"],
+    );
+    assert.equal(
+      i18n.t("chat.failure.sin_cupo" as Parameters<typeof i18n.t>[0]),
+      WORDS[locale]["chat.failure.sin_cupo"],
+    );
+    // `sayPhrase` devuelve la clave tal cual cuando no está en `catalog`, para que `lookupWord` resuelva `WORDS[lang]`.
+    assert.equal(i18n.sayPhrase("chat.failure.interrupted"), "chat.failure.interrupted");
+    // Clave en el catálogo móvil: `sayPhrase` la traduce con variables.
+    assert.equal(i18n.hasKey("task.quota.switched"), true);
+    assert.equal(
+      i18n.sayPhrase("task.quota.switched", { from: "A", to: "B" }),
+      locale === "es"
+        ? "Se acabó el cupo de A; la tarea siguió con B."
+        : "A ran out of quota; the task continued with B.",
+    );
+    // Clave desconocida (ni en `catalog` ni en `WORDS`): nunca lanza y devuelve la clave.
+    const unknownKey = "unknown.nonexistent.key";
+    assert.equal(i18n.hasKey(unknownKey), false);
+    assert.equal(i18n.t(unknownKey as Parameters<typeof i18n.t>[0]), unknownKey);
+    assert.equal(i18n.sayPhrase(unknownKey), unknownKey);
+    // Claves del RootErrorBoundary presentes en ambos idiomas.
+    for (const key of [
+      "error_boundary.title",
+      "error_boundary.detail",
+      "error_boundary.retry",
+      "error_boundary.home",
+    ] as const) {
+      assert.equal(i18n.hasKey(key), true, `${locale}: falta ${key}`);
+      assert.ok(i18n.t(key).length > 0, `${locale}: ${key} vacío`);
+    }
+  }
 });

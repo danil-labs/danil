@@ -17,6 +17,7 @@ import { hydrate as hydrateTaskQueue } from "../lib/taskQueue";
 import { pinToVisibleArea } from "../lib/viewport";
 import { WorkspacesProvider } from "../lib/workspaces";
 import { ActivityNotice } from "../ui/ActivityNotice";
+import { RootErrorBoundary } from "../ui/RootErrorBoundary";
 import { StorageNotice } from "../ui/StorageNotice";
 import { NoticeStack } from "../ui/NoticeStack";
 import { UpdateNotice } from "../ui/UpdateNotice";
@@ -126,6 +127,12 @@ export default function RootLayout() {
   useEffect(() => { void hydrateTaskQueue(); }, []);
 
   return (
+    <RootErrorBoundary
+      theme={theme}
+      resetKey={pathname}
+      onGoHome={() => router.replace("/")}
+      fallbackHomeHref={`${MOBILE_BASE}/`}
+    >
     <GestureHandlerRootView style={{ flex: 1 }}>
     <AccountProvider>
     <MachinesProvider>
@@ -189,5 +196,6 @@ export default function RootLayout() {
     </MachinesProvider>
     </AccountProvider>
     </GestureHandlerRootView>
+    </RootErrorBoundary>
   );
 }
