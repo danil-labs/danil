@@ -43,10 +43,13 @@ import {
   extensionAllowedHosts,
   extensionConnectionProvider,
   extensionFaces,
+  extensionHasMessagingChannels,
   extensionIsLocalStdio,
+  extensionOAuthProvider,
   extensionRequiresSecretConnection,
   extensionSecretAuthConfig,
   extensionSecretSlot,
+  findExtensionByIntent,
   localizedExtensionText,
   parsePrivateExtensionManifestInput,
   partitionExtensions,
@@ -349,6 +352,36 @@ test("settings extensions model partitions installed/needs_review/available, pla
   assert.equal(requiresPlanUpgrade(inv, "free"), true);
   assert.equal(requiresPlanUpgrade(inv, "pro"), false);
   assert.equal(requiresPlanUpgrade(core, "free"), false);
+
+  const github = sampleCatalogItem({
+    id: "ai.danil.github",
+    slug: "github",
+    plan_minimum: "free",
+    installed: true,
+    status: "active",
+    has_connections_face: true,
+    manifest: {
+      auth: [{ id: "github_oauth", kind: "oauth2", provider: "github" }],
+      connections: [{ id: "github_account", kind: "oauth_account", providers: ["github"] }],
+    },
+  });
+  const messaging = sampleCatalogItem({
+    id: MESSAGING_EXTENSION_ID,
+    slug: "messaging",
+    installed: true,
+    status: "active",
+    has_connections_face: true,
+    manifest: {
+      connections: [{ id: "channels", kind: "messaging_channel", providers: ["whatsapp", "web"] }],
+    },
+  });
+  assert.equal(requiresPlanUpgrade(github, "free"), false);
+  assert.equal(extensionOAuthProvider(github), "github");
+  assert.equal(extensionOAuthProvider(inv), null);
+  assert.equal(extensionHasMessagingChannels(messaging), true);
+  assert.equal(extensionHasMessagingChannels(github), false);
+  assert.equal(findExtensionByIntent([inv, github, messaging], "github")?.id, "ai.danil.github");
+  assert.equal(findExtensionByIntent([inv, github, messaging], "ai.danil.messaging")?.id, MESSAGING_EXTENSION_ID);
 
   assert.deepEqual(extensionFaces(inv), ["mcp", "channel", "ui"]);
   assert.equal(localizedExtensionText(inv.display.name, "en-US"), "Inventory");

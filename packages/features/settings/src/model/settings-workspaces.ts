@@ -77,7 +77,6 @@ const WORKSPACE_SCOPED_ENTRIES: ReadonlySet<SettingsEntryId> = new Set([
   "ai-accounts",
   "source-control",
   "agents-skills",
-  "connections",
 ]);
 
 /** Una organización distinta de la cuenta personal Free. */
@@ -294,7 +293,7 @@ export function governedSectionFor(
 ): SettingsGovernedSection | null {
   if (entryId === "ai-accounts") return "models";
   if (entryId === "agents-skills") return tabId === "skills" ? "skills" : "agents";
-  if (entryId === "connections" && tabId === "operation") return "mcp_servers";
+  if (entryId === "extensions") return "mcp_servers";
   return null;
 }
 

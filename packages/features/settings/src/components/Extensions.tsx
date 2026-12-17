@@ -1,8 +1,9 @@
 /**
- * Configuración › Extensiones: propuestas pendientes de tareas, plugins
- * instalados (con núcleo no removible y revisión), catálogo disponible
- * y registro de plugins privados de organización.
+ * Configuración › Extensiones: superficie única de plugins (Instaladas y Catálogo),
+ * propuestas pendientes, cara Auth («Conectar» OAuth personal, secreto sellado o canales),
+ * instalación/baja (solo admin), plugins privados de la org y servidores MCP locales.
  */
+import "../../../../ui/src/locales/danilPhrases";
 import "../../../../ui/src/locales/settingsPhrases";
 import Plus from "lucide-solid/icons/plus";
 import Puzzle from "lucide-solid/icons/puzzle";
@@ -11,15 +12,32 @@ import { Button } from "../../../../ui/src/Button";
 import { asFailure, type Failure, statusFromFailure } from "../../../../ui/src/Failure";
 import { lengua, t } from "../../../../ui/src/lib/i18n";
 import { StatusNote } from "../../../../ui/src/StatusNote";
+import { TOOL_LABELS } from "../../../../ui/src/toolMarkNames";
+import {
+  isOAuthConnectorId,
+  providerStatus,
+  type OAuthConnectorId,
+  type OAuthProviderStatus,
+} from "../model/connectors";
 import {
   extensionActionErrorKind,
   extensionIsLocalStdio,
+  extensionOAuthProvider,
   extensionRequiresSecretConnection,
+  findExtensionByIntent,
   localizedExtensionText,
   partitionExtensions,
   pendingExtensionProposals,
   requiresPlanUpgrade,
+  type PlatformScopeResolver,
 } from "../model/extensions";
+import { clearConnectorIntent, connectorIntent } from "../queries/connector-intent";
+import {
+  type ConnectionsScope,
+  connectionsStore,
+  NO_SCOPE,
+  sameScope,
+} from "../queries/connections-store";
 import {
   approveOrgExtensionProposal,
   installOrgExtension,
@@ -32,10 +50,11 @@ import {
   type ExtensionProposal,
   type ExtensionsCallOptions,
 } from "../queries/extensions";
-import type { PlatformScopeResolver } from "./Connectors";
 import { AvailableExtensionCard, ExtensionProposalRow, InstalledExtensionCard } from "./ExtensionCards";
 import { ExtensionSecretDialog } from "./ExtensionSecretDialog";
+import { McpServersSection } from "./McpServersSection";
 import { PrivateExtensionDialog } from "./PrivateExtensionDialog";
+import { ProviderConnectorDialog } from "./ProviderConnectorDialog";
 
 function actionFailure(error: unknown): Failure {
   const kind = extensionActionErrorKind(error);
@@ -58,8 +77,10 @@ export default function Extensions(props: {
   workspace?: string | null;
   context?: string | null;
   resolvePlatformContext?: PlatformScopeResolver;
+  onOpenChannels?: () => void;
   onOpenConnectors?: () => void;
 }) {
+  const store = connectionsStore();
   const scope = createMemo(() => {
     const resolved = props.resolvePlatformContext?.(props.workspace ?? null, props.context ?? null);
     return {
@@ -68,7 +89,13 @@ export default function Extensions(props: {
       workspaceId: resolved?.workspaceId ?? null,
     };
   });
+  const connectionsScope = createMemo<ConnectionsScope>(
+    () => ({ contextId: scope().context, workspaceId: scope().workspaceId }),
+    NO_SCOPE,
+    { equals: sameScope },
+  );
   const scopeKey = createMemo(() => `${scope().context ?? ""}|${scope().orgId ?? ""}|${scope().workspaceId ?? ""}`);
+  const providersKey = createMemo(() => store.keyOf(connectionsScope()));
 
   const [items, setItems] = createSignal<ExtensionCatalogItem[]>([]);
   const [proposals, setProposals] = createSignal<ExtensionProposal[]>([]);
@@ -82,6 +109,27 @@ export default function Extensions(props: {
   const [confirmRemoveId, setConfirmRemoveId] = createSignal<string | null>(null);
   const [privateDialogOpen, setPrivateDialogOpen] = createSignal(false);
   const [secretTarget, setSecretTarget] = createSignal<ExtensionCatalogItem | null>(null);
+  const [oauthTarget, setOauthTarget] = createSignal<{ provider: OAuthConnectorId; name: string } | null>(null);
+
+  const providers = () => store.peek(connectionsScope(), "providers").value ?? null;
+
+  async function refreshProviders(): Promise<void> {
+    store.invalidate(["providers"]);
+    await store.ensure(connectionsScope(), ["providers"]);
+  }
+
+  let providersController: AbortController | null = null;
+  let lastProvidersKey: string | null | undefined;
+  createEffect(
+    on([providersKey, store.invalidations], ([key]) => {
+      if (key !== lastProvidersKey) {
+        providersController?.abort();
+        providersController = new AbortController();
+        lastProvidersKey = key;
+      }
+      void store.ensure(connectionsScope(), ["providers"], providersController?.signal);
+    }),
+  );
 
   let loadGen = 0;
   let loadController: AbortController | null = null;
@@ -89,6 +137,7 @@ export default function Extensions(props: {
   onCleanup(() => {
     alive = false;
     loadController?.abort();
+    providersController?.abort();
   });
 
   const callOptions = (): ExtensionsCallOptions => ({
@@ -140,6 +189,40 @@ export default function Extensions(props: {
 
   const itemName = (item: ExtensionCatalogItem) => localizedExtensionText(item.display.name, currentLang()) || item.id;
   const itemSummary = (item: ExtensionCatalogItem) => localizedExtensionText(item.display.summary, currentLang());
+
+  const oauthStatusOf = (item: ExtensionCatalogItem): OAuthProviderStatus | null => {
+    const provider = extensionOAuthProvider(item);
+    return provider ? providerStatus(providers(), provider) : null;
+  };
+
+  const oauthAccountOf = (item: ExtensionCatalogItem): string | null => {
+    const s = oauthStatusOf(item);
+    if (!s || (s.kind !== "connected" && s.kind !== "needs_reconnect")) return null;
+    return [s.account, s.email].filter(Boolean).join(" · ") || null;
+  };
+
+  const openOAuthDialog = (provider: OAuthConnectorId, name: string) => {
+    setOauthTarget({ provider, name });
+    void refreshProviders();
+  };
+
+  createEffect(() => {
+    const requested = connectorIntent();
+    if (!requested) return;
+    if (isOAuthConnectorId(requested)) {
+      const matched = findExtensionByIntent(items(), requested);
+      const fallbackName = requested in TOOL_LABELS ? TOOL_LABELS[requested as keyof typeof TOOL_LABELS] : requested;
+      openOAuthDialog(requested, matched ? itemName(matched) : fallbackName);
+      clearConnectorIntent(requested);
+      return;
+    }
+    if (loading()) return;
+    const matched = findExtensionByIntent(items(), requested);
+    if (matched && extensionRequiresSecretConnection(matched) && isAdmin()) {
+      setSecretTarget(matched);
+    }
+    clearConnectorIntent(requested);
+  });
 
   async function handleInstall(item: ExtensionCatalogItem) {
     if (busyId()) return;
@@ -275,22 +358,33 @@ export default function Extensions(props: {
             >
               <ul class="m-0 grid list-none grid-cols-[minmax(0,1fr)] gap-4 p-0 sm:grid-cols-2">
                 <For each={partitioned().installed}>
-                  {(item) => (
-                    <InstalledExtensionCard
-                      item={item}
-                      name={itemName(item)}
-                      summary={itemSummary(item)}
-                      isAdmin={isAdmin()}
-                      busy={Boolean(busyId())}
-                      working={busyId() === item.id}
-                      confirming={confirmRemoveId() === item.id}
-                      onReviewReactivate={() => void handleInstall(item)}
-                      onConnectSecret={() => setSecretTarget(item)}
-                      onStartRemove={() => setConfirmRemoveId(item.id)}
-                      onCancelRemove={() => setConfirmRemoveId(null)}
-                      onConfirmRemove={() => void handleRemove(item)}
-                    />
-                  )}
+                  {(item) => {
+                    const oauthProvider = () => extensionOAuthProvider(item);
+                    return (
+                      <InstalledExtensionCard
+                        item={item}
+                        name={itemName(item)}
+                        summary={itemSummary(item)}
+                        isAdmin={isAdmin()}
+                        busy={Boolean(busyId())}
+                        working={busyId() === item.id}
+                        confirming={confirmRemoveId() === item.id}
+                        oauthStatus={oauthStatusOf(item)}
+                        oauthAccount={oauthAccountOf(item)}
+                        onReviewReactivate={() => void handleInstall(item)}
+                        onConnectSecret={() => setSecretTarget(item)}
+                        onConnectOAuth={
+                          oauthProvider()
+                            ? () => openOAuthDialog(oauthProvider()!, itemName(item))
+                            : undefined
+                        }
+                        onOpenChannels={props.onOpenChannels}
+                        onStartRemove={() => setConfirmRemoveId(item.id)}
+                        onCancelRemove={() => setConfirmRemoveId(null)}
+                        onConfirmRemove={() => void handleRemove(item)}
+                      />
+                    );
+                  }}
                 </For>
               </ul>
             </Show>
@@ -353,6 +447,7 @@ export default function Extensions(props: {
               </div>
             </header>
           </section>
+          <McpServersSection scope={connectionsScope} />
         </Show>
       </Show>
 
@@ -370,6 +465,21 @@ export default function Extensions(props: {
         callOptions={callOptions}
         onConnected={() => reload(false)}
       />
+
+      <Show when={oauthTarget()}>
+        {(target) => (
+          <ProviderConnectorDialog
+            provider={target().provider}
+            name={target().name}
+            open={true}
+            status={providerStatus(providers(), target().provider)}
+            refresh={refreshProviders}
+            onOpenChange={(o) => {
+              if (!o) setOauthTarget(null);
+            }}
+          />
+        )}
+      </Show>
     </div>
   );
 }

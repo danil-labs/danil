@@ -8,6 +8,12 @@ import type {
   ExtensionLocalizedText,
   ExtensionProposal,
 } from "../../../../platform-client/src/extensions.ts";
+import { isOAuthConnectorId, type OAuthConnectorId } from "./connectors.ts";
+
+export type PlatformScopeResolver = (
+  workspace: string | null,
+  context: string | null,
+) => { contextId: string | null; orgId: string | null; workspaceId: string | null };
 
 export type ExtensionFace = "mcp" | "channel" | "ui" | "connections";
 
@@ -36,6 +42,50 @@ export function extensionRequiresSecretConnection(item: ExtensionCatalogItem): b
   if (!item.has_connections_face) return false;
   const auth = item.manifest?.auth ?? [];
   return auth.some((entry) => entry.kind === "secret");
+}
+
+/**
+ * Proveedor OAuth personal (WorkOS Pipes) declarado por la cara Auth/Conexiones
+ * de una extensión (p. ej. `github` en `ai.danil.github`). `null` si no declara
+ * OAuth Pipes soportado.
+ */
+export function extensionOAuthProvider(item: ExtensionCatalogItem): OAuthConnectorId | null {
+  const auth = item.manifest?.auth ?? [];
+  for (const entry of auth) {
+    if (entry.kind === "oauth2" && isOAuthConnectorId(entry.provider)) {
+      return entry.provider;
+    }
+  }
+  const connections = item.manifest?.connections ?? [];
+  for (const conn of connections) {
+    if (conn.kind === "oauth_account" || conn.kind === "oauth") {
+      for (const provider of conn.providers ?? []) {
+        if (isOAuthConnectorId(provider)) return provider;
+      }
+    }
+  }
+  return null;
+}
+
+/** `true` si la extensión declara conexión de canales de mensajería (WhatsApp/Instagram/Web). */
+export function extensionHasMessagingChannels(item: ExtensionCatalogItem): boolean {
+  const connections = item.manifest?.connections ?? [];
+  return connections.some((conn) => conn.kind === "messaging_channel");
+}
+
+/** Encuentra una extensión del catálogo a partir de un slug o proveedor (`danil://connect?provider=…`). */
+export function findExtensionByIntent(
+  items: readonly ExtensionCatalogItem[],
+  intent: string,
+): ExtensionCatalogItem | null {
+  const target = intent.trim().toLowerCase();
+  if (!target) return null;
+  for (const item of items) {
+    if (item.id.toLowerCase() === target || item.slug.toLowerCase() === target) return item;
+    if (extensionOAuthProvider(item) === target) return item;
+    if (extensionConnectionProvider(item).toLowerCase() === target) return item;
+  }
+  return null;
 }
 
 export function extensionIsLocalStdio(item: ExtensionCatalogItem): boolean {
@@ -117,7 +167,7 @@ export function requiresPlanUpgrade(item: ExtensionCatalogItem, plan: string | n
   if (!item.removable) return false;
   const normalizedPlan = (plan ?? "").trim().toLowerCase();
   if (normalizedPlan !== "free") return false;
-  return item.publisher.tier === "first_party" || item.plan_minimum !== "free";
+  return item.plan_minimum !== "free";
 }
 
 export function extensionFaces(item: ExtensionCatalogItem): ExtensionFace[] {

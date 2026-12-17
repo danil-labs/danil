@@ -1,26 +1,18 @@
 /**
- * Configuración › Conectores: qué servicios salen en el catálogo y en qué
- * estado está cada uno. Reglas puras, sin red ni Solid, para poder probarlas
- * con `node --test`.
- *
- * Cloudflare vive ahora como plugin de primera parte (`ai.danil.cloudflare`)
- * en Configuración › Extensiones.
+ * Estado y reglas puras de conexiones OAuth personales (WorkOS Pipes) para las
+ * extensiones con cara Auth (`ai.danil.github`, etc.) y el menú de herramientas.
  */
 import type { CredentialProvider, ProviderAnswer } from "../../../../platform-client/src/credential-providers.ts";
 
-/** Conectores OAuth por WorkOS Pipes (Lote 1 a nivel personal). */
+/** Proveedores OAuth por WorkOS Pipes (Lote 1 a nivel personal). */
 export const PIPES_CONNECTORS = ["github", "linear", "jira", "confluence", "notion"] as const;
 export type PipesConnectorId = (typeof PIPES_CONNECTORS)[number];
 
-/** Conectores de Lote 1 que usan el diálogo OAuth genérico. */
+/** Proveedores OAuth que usan el diálogo `ProviderConnectorDialog`. */
 export const OAUTH_CONNECTORS = ["github", "linear", "jira", "confluence", "notion"] as const;
 export type OAuthConnectorId = (typeof OAUTH_CONNECTORS)[number];
 
-/** El catálogo completo de Configuración › Conectores, en este orden. */
-export const CONNECTORS = [...PIPES_CONNECTORS, "drive"] as const;
-export type ConnectorId = (typeof CONNECTORS)[number];
-
-/** Conectores activos hoy en el catálogo; el resto se muestra como «Próximamente». */
+/** Proveedores OAuth activos en el menú rápido de herramientas. */
 export const ACTIVE_CONNECTORS = ["github"] as const;
 export type ActiveConnectorId = (typeof ACTIVE_CONNECTORS)[number];
 
@@ -30,16 +22,12 @@ export type ConnectedMenuConnector = {
   detail: string | null;
 };
 
-export function isConnectorId(value: unknown): value is ConnectorId {
-  return typeof value === "string" && (CONNECTORS as readonly string[]).includes(value);
+export function isOAuthConnectorId(value: unknown): value is OAuthConnectorId {
+  return typeof value === "string" && (OAUTH_CONNECTORS as readonly string[]).includes(value);
 }
 
 export function isActiveConnectorId(value: unknown): value is ActiveConnectorId {
   return typeof value === "string" && (ACTIVE_CONNECTORS as readonly string[]).includes(value);
-}
-
-export function isComingSoonConnector(id: ConnectorId): boolean {
-  return !isActiveConnectorId(id);
 }
 
 /** Lo mínimo de una credencial de la cuenta para estas reglas. */
