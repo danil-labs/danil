@@ -33,9 +33,18 @@ export default function SelectorDeModelo(props: SelectorDeModeloProps) {
     const idx = list.findIndex((o) => o.value === nivel());
     return idx >= 0 ? idx : 0;
   });
-  const effortPct = createMemo(() => {
+  const effortStepPct = (index: number) => {
     const max = niveles().length - 1;
-    return max > 0 ? (effortIdx() / max) * 100 : 100;
+    if (max <= 0) return 100;
+    return 24 + (index / max) * 76;
+  };
+  const effortFillPct = createMemo(() => effortStepPct(effortIdx()));
+  const effortDotRows = createMemo<1 | 2 | 3>(() => {
+    const max = niveles().length - 1;
+    const idx = effortIdx();
+    if (max <= 0 || idx === 0) return 1;
+    if (idx >= max || idx / max >= 0.65) return 3;
+    return 2;
   });
   const modosVisibles = createMemo(() => props.modos ?? []);
   const modoActual = createMemo(() => modosVisibles().find((m) => m.id === props.modo));
@@ -297,56 +306,73 @@ export default function SelectorDeModelo(props: SelectorDeModeloProps) {
         <Show when={seccion() !== "danil" && (niveles().length > 0 || modosVisibles().length > 0)}>
           <div class="flex shrink-0 flex-col gap-2 border-t border-border px-3 py-2.5">
             <Show when={niveles().length > 0}>
-              <div class="grid min-h-7 grid-cols-[5.25rem_minmax(0,1fr)] items-center gap-2">
+              <div class="grid min-h-8 grid-cols-[5.25rem_minmax(0,1fr)] items-center gap-2">
                 <span class="truncate text-xs font-medium text-neutral-500">
                   {t("chat.effort.label")}
                 </span>
                 <div class="flex min-w-0 items-center gap-2.5">
-                  <div class="flex h-6 flex-1 items-center px-[7px]">
-                    <div class="relative h-6 w-full">
-                      <div class="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-border-strong">
-                        <div
-                          class="h-full rounded-full bg-neutral-950 transition-[width] duration-200 ease-spring motion-reduce:transition-none"
-                          style={{ width: `${effortPct()}%` }}
+                  <div
+                    class="relative h-[26px] flex-1 overflow-hidden rounded-full border border-border-strong bg-surface-muted"
+                    onClick={(e) => {
+                      if (e.target === e.currentTarget) {
+                        const first = niveles()[0];
+                        if (first) props.onEffort?.(first.value);
+                      }
+                    }}
+                  >
+                    {/* Puntos guía del riel sin rellenar */}
+                    <For each={niveles()}>
+                      {(_, i) => (
+                        <span
+                          aria-hidden="true"
+                          class={cn(
+                            "pointer-events-none absolute top-1/2 size-[3.5px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-neutral-500/50 transition-opacity duration-150",
+                            i() <= effortIdx() ? "opacity-0" : "opacity-100",
+                          )}
+                          style={{ left: `calc(${effortStepPct(i())}% - 13px)` }}
                         />
-                      </div>
-                      <For each={niveles()}>
-                        {(_, i) => {
-                          const pos = () => (niveles().length > 1 ? (i() / (niveles().length - 1)) * 100 : 100);
-                          return (
-                            <span
-                              aria-hidden="true"
-                              class={cn(
-                                "pointer-events-none absolute top-1/2 size-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full border transition-colors duration-150",
-                                i() <= effortIdx()
-                                  ? "border-neutral-950 bg-neutral-950"
-                                  : "border-border-strong bg-surface-raised",
-                              )}
-                              style={{ left: `${pos()}%` }}
-                            />
-                          );
-                        }}
-                      </For>
-                      <input
-                        type="range"
-                        min={0}
-                        max={Math.max(0, niveles().length - 1)}
-                        step={1}
-                        value={effortIdx()}
-                        aria-label={t("chat.effort.title")}
-                        aria-valuetext={nombreDeNivel(niveles()[effortIdx()]?.label)}
-                        class="peer absolute -inset-x-[7px] inset-y-0 z-10 m-0 h-6 w-[calc(100%+14px)] cursor-pointer opacity-0"
-                        onInput={(e) => {
-                          const target = niveles()[Number(e.currentTarget.value)];
-                          if (target) props.onEffort?.(target.value);
-                        }}
+                      )}
+                    </For>
+                    {/* Cápsula activa con matriz de puntos creciente (1 → 2 → 3 filas) */}
+                    <div
+                      aria-hidden="true"
+                      class="effort-capsule-fill pointer-events-none absolute inset-y-0 left-0 overflow-hidden rounded-full transition-[width] duration-250 ease-spring motion-reduce:transition-none"
+                      style={{ width: `max(44px, ${effortFillPct()}%)` }}
+                    >
+                      <span
+                        class={cn(
+                          "effort-capsule-dots effort-dots-1 absolute inset-y-0 left-2 right-[24px] transition-opacity duration-200",
+                          effortDotRows() === 1 ? "opacity-100" : "opacity-0",
+                        )}
                       />
                       <span
-                        aria-hidden="true"
-                        class="pointer-events-none absolute top-1/2 z-[2] size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface-raised bg-neutral-950 shadow-sm ring-1 ring-border-strong transition-[left,transform] duration-200 ease-spring peer-hover:scale-115 peer-active:scale-105 motion-reduce:transition-none"
-                        style={{ left: `${effortPct()}%` }}
+                        class={cn(
+                          "effort-capsule-dots effort-dots-2 absolute inset-y-0 left-2 right-[24px] transition-opacity duration-200",
+                          effortDotRows() === 2 ? "opacity-100" : "opacity-0",
+                        )}
                       />
+                      <span
+                        class={cn(
+                          "effort-capsule-dots effort-dots-3 absolute inset-y-0 left-2 right-[24px] transition-opacity duration-200",
+                          effortDotRows() === 3 ? "opacity-100" : "opacity-0",
+                        )}
+                      />
+                      <span class="effort-capsule-thumb absolute top-1/2 right-[3px] size-5 -translate-y-1/2 rounded-full transition-transform duration-150 ease-spring motion-reduce:transition-none" />
                     </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={Math.max(0, niveles().length - 1)}
+                      step={1}
+                      value={effortIdx()}
+                      aria-label={t("chat.effort.title")}
+                      aria-valuetext={nombreDeNivel(niveles()[effortIdx()]?.label)}
+                      class="absolute inset-y-0 right-0 z-10 m-0 h-full w-[86%] cursor-pointer opacity-0"
+                      onInput={(e) => {
+                        const target = niveles()[Number(e.currentTarget.value)];
+                        if (target) props.onEffort?.(target.value);
+                      }}
+                    />
                   </div>
                   <span class="inline-grid shrink-0 items-center text-right text-xs font-semibold text-neutral-950">
                     <For each={niveles()}>

@@ -159,9 +159,9 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
       ref={deps.composerBox}
       data-composer=""
       class={cn(
-        "relative flex max-h-full min-h-0 w-full flex-col overflow-hidden [contain:layout_style] [will-change:transform]",
+        "relative flex max-h-full min-h-0 w-full flex-col [will-change:transform]",
         "max-w-[740px]",
-        !props.permission && preguntaPendiente() && !preguntaPlegada() && "h-full",
+        !props.permission && preguntaPendiente() && !preguntaPlegada() && "h-full overflow-hidden",
       )}
     >
       {/* El menú va a <body>: aquí dentro lo recortan la caja y las dos capas
@@ -185,7 +185,7 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
 
       <div
         class={cn(
-          "flex min-w-0 flex-col rounded-[24px] border border-border bg-surface-muted p-[5px] shadow-md",
+          "composer-shell flex min-w-0 flex-col rounded-[24px] border border-border bg-surface-muted p-[5px]",
           !props.permission && preguntaPendiente() && !preguntaPlegada() && "h-full",
         )}
       >

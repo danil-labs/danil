@@ -22,7 +22,7 @@ export const taskChatPresentation = {
   IncomingBubble: TaskIncomingBubble,
   userMessage: "ml-auto w-fit max-w-[80%]",
   incomingMessage: "mr-auto w-fit max-w-[80%]",
-  composerBar: "bg-transparent px-4 pt-3 pb-3",
+  composerBar: "bg-transparent px-4 pt-5 pb-4",
   composer: "",
   compactQueue: false,
 };
