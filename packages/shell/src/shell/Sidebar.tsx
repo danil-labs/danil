@@ -27,6 +27,7 @@ import type { CreateWorkspaceProjectInput, WorkspaceProjectItem } from "./Projec
 import { DEFAULT_PROJECT_COLOR, DEFAULT_PROJECT_ICON, normalizeProjectColor, normalizeProjectIcon, normalizeProjectIconImage } from "../../../ui/src/projectIcons";
 import { readBootProjectsCount } from "../../../session/src/rail-boot-hints";
 import { CORE_RAIL_SECTION_IDS, resolvedRailSections, setRailSectionCollapsed } from "./rail-layout";
+import { CoreToolsRow } from "./CoreToolsRow";
 import { createDockDelRiel } from "./sidebar-dock";
 import { createTareasDelRiel } from "./sidebar-groups";
 import { createFilas, type SidebarProps } from "./sidebar-rows";
@@ -342,6 +343,7 @@ export default function Sidebar(props: SidebarProps) {
                   </SidebarMenuItem>
                 </SidebarMenu>
               </div>
+              <CoreToolsRow active={props.activeCoreView ?? null} onOpenTerminal={props.onOpenTerminal} onOpenBrowser={props.onOpenBrowser} />
               <SidebarSections
                 sections={visibleSections()}
                 pluginRailItems={props.pluginRailItems ?? []}

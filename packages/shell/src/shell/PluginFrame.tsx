@@ -2,10 +2,8 @@ import { createEffect, createMemo, createSignal, on, onCleanup, onMount, Show, u
 import { openExternalTarget } from "../../../host/src/file-preview";
 import { hasOrganizationSelector, openOrganizationSelector } from "../../../host/src/channels-upgrade";
 import { listen } from "../../../host/src/serviceEvents";
-import { invokeExtensionTool, issueExtensionBridgeToken } from "../../../platform-client/src/extensions.ts";
+import { createExtensionBridgeCapabilities } from "../../../platform-client/src/plugin-bridge-capabilities.ts";
 import {
-  executePluginProxyHttp,
-  isInventoryProxyPath,
   subscribeMessagingEvents,
   unwrapPluginSseEvent,
   type PluginSseEvent,
@@ -230,54 +228,17 @@ export default function PluginFrame(props: {
         sendNavigation();
         sendFilePayload();
       },
-      onHttpRpc: async (params) => {
+      ...createExtensionBridgeCapabilities(() => {
         const origin = targetOrigin();
-        if (!origin || !PROXY_HTTP_ALLOWED_ORIGINS.has(origin)) {
-          return {
-            status: 403,
-            ok: false,
-            headers: { "content-type": "application/problem+json" },
-            body: { status: 403, code: "proxy_origin_forbidden", title: "Origin is not allowed to call danil/http" },
-          };
-        }
-        if (props.inventoryInstalled === false && isInventoryProxyPath(params.path)) {
-          return {
-            status: 403,
-            ok: false,
-            headers: { "content-type": "application/problem+json" },
-            body: { status: 403, code: "extension_not_installed", title: "Inventory extension is not installed" },
-          };
-        }
-        return executePluginProxyHttp({
-          method: params.method,
-          path: params.path,
-          headers: params.headers,
-          body: params.body,
-          context: props.contextId,
-          workspaceId: props.workspaceId,
-          signal: params.signal,
-        });
-      },
-      onRequestToken: (signal) => {
-        const extId = props.extensionId;
-        if (!extId) return Promise.reject(new Error("extension_token_unavailable"));
-        return issueExtensionBridgeToken(extId, {
+        return {
+          extensionId: props.extensionId,
           context: props.contextId,
           workspaceId: props.workspaceId,
           orgId: props.orgId,
-          signal,
-        });
-      },
-      onInvokeTool: ({ tool, arguments: args, signal }) => {
-        const extId = props.extensionId;
-        if (!extId) return Promise.reject(new Error("tool_invoke_unavailable"));
-        return invokeExtensionTool(extId, tool, args, {
-          context: props.contextId,
-          workspaceId: props.workspaceId,
-          orgId: props.orgId,
-          signal,
-        });
-      },
+          allowProxyHttp: Boolean(origin && PROXY_HTTP_ALLOWED_ORIGINS.has(origin)),
+          inventoryInstalled: props.inventoryInstalled,
+        };
+      }),
       onOpenLink: (url) => {
         void openExternalTarget(url).catch(() => {});
       },

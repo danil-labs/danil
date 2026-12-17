@@ -23,7 +23,7 @@ import { resolveActiveBridgeOrgContext } from "../shell/organization-label";
 import { resolveActivePlatformContext } from "../shell/session-groups";
 import type { createUsage } from "../shell/usage";
 import { createFreeRouterConsent } from "./chatSlots";
-import { PluginFrame, TaskFilesCard, UsagePanel, VistaDeProyecto } from "./lazy-screens";
+import { BrowserScreen, PluginFrame, TaskFilesCard, TerminalScreen, UsagePanel, VistaDeProyecto } from "./lazy-screens";
 
 
 export type CeldasDeContenidoDeps = {
@@ -152,6 +152,22 @@ export function createCeldasDeContenido(deps: CeldasDeContenidoDeps) {
         <Show when={showingDraft()}>
           <div class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col" data-active-view={activeView.view().kind}>
             <PanelDeChat sesion={null} />
+          </div>
+        </Show>
+
+        <Show when={activeView.view().kind === "terminal"}>
+          <div class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col overflow-hidden" data-active-view="terminal">
+            <Suspense fallback={<div class="flex flex-1 items-center justify-center text-xs text-neutral-500" role="status">{t("shell.plugin.loading_view")}</div>}>
+              <TerminalScreen workspace={workspaceActivo()} />
+            </Suspense>
+          </div>
+        </Show>
+
+        <Show when={activeView.view().kind === "browser"}>
+          <div class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col overflow-hidden" data-active-view="browser">
+            <Suspense fallback={<div class="flex flex-1 items-center justify-center text-xs text-neutral-500" role="status">{t("shell.plugin.loading_view")}</div>}>
+              <BrowserScreen workspace={workspaceActivo()} />
+            </Suspense>
           </div>
         </Show>
 

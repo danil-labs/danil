@@ -82,6 +82,9 @@ export const APP_READS = [
   "archived_tasks",
   // Los túneles de puertos (`port_tunnel_v1`): abrir desde el teléfono un `localhost` de la máquina de la tarea.
   "port_tunnel_list",
+  // Sesiones interactivas de terminal (`terminal_v1`) y navegador compartido (`browser_v1`).
+  "terminal_list",
+  "browser_status",
 ] as const;
 
 export const APP_ACTIONS = [
@@ -173,6 +176,17 @@ export const APP_ACTIONS = [
   // Abrir y cerrar el túnel de un puerto (`port_tunnel_v1`); el motor revalida que sea de la tarea.
   "port_tunnel_open",
   "port_tunnel_close",
+  // Sesiones interactivas de terminal PTY (`terminal_v1`).
+  "terminal_open",
+  "terminal_write",
+  "terminal_resize",
+  "terminal_close",
+  // Sesión en vivo de navegador compartido con el agente (`browser_v1`).
+  "browser_open",
+  "browser_navigate",
+  "browser_input",
+  "browser_resize",
+  "browser_close",
 ] as const;
 
 export const APP_COMMANDS: readonly AppCommand[] = [...APP_READS, ...APP_ACTIONS];
@@ -196,6 +210,8 @@ export const APP_FEATURES = {
   spaces: ["list_spaces", "create_space", "rename_space", "space_delete_preview", "delete_space"],
   keep_awake: ["keep_awake_status", "set_keep_awake"],
   port_tunnels: ["port_tunnel_list", "port_tunnel_open", "port_tunnel_close"],
+  terminal: ["terminal_list", "terminal_open", "terminal_write", "terminal_resize", "terminal_close"],
+  browser: ["browser_status", "browser_open", "browser_navigate", "browser_input", "browser_resize", "browser_close"],
   archived: ["archived_tasks"],
 } as const satisfies Record<string, readonly AppCommand[]>;
 
