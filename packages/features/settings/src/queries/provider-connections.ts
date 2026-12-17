@@ -26,8 +26,8 @@ function currentTransport(): ProvidersTransport | null {
 }
 
 const NO_TRANSPORT = { kind: "unavailable", code: "no_edge" } as const;
-const OAUTH_PENDING_CONTEXT_KEY = "danil.oauth.pending_context";
-const OAUTH_CONTEXT_TTL_MS = 10 * 60_000;
+const PENDING_RETURN_CONTEXT_KEY = "danil.oauth.pending_context";
+const RETURN_CONTEXT_TTL_MS = 10 * 60_000;
 
 function currentReturnTo(): string | undefined {
   if (capabilities().nativeWindow) return `${LEGACY_TASK_LINK_SCHEME}://integrations/connected`;
@@ -48,8 +48,8 @@ function rememberPendingOAuthContext(): void {
   if (!activeGroupId) return;
   try {
     localStorage.setItem(
-      OAUTH_PENDING_CONTEXT_KEY,
-      JSON.stringify({ context: activeGroupId, expires: Date.now() + OAUTH_CONTEXT_TTL_MS }),
+      PENDING_RETURN_CONTEXT_KEY,
+      JSON.stringify({ context: activeGroupId, expires: Date.now() + RETURN_CONTEXT_TTL_MS }),
     );
   } catch {
     // Ignora fallo de almacenamiento en navegación privada.
