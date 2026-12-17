@@ -3,7 +3,7 @@ import { t } from "../../../../ui/src/lib/i18n";
 import { Button } from "../../../../ui/src/Button";
 import { Input } from "../../../../ui/src/Input";
 import { Spinner } from "../../../../ui/src/Spinner";
-import { BillingCard, Eyebrow, INK, SECONDARY } from "../../../../session/src/BillingPageView";
+import { BillingCard, Eyebrow } from "../../../../session/src/BillingPageView";
 import { cleanName, NAME_MAX, organizationPlan, validName, type WelcomeFailure } from "../model/plan-welcome";
 import { classifyWelcomeFailure, createFirstWorkspace, inspectOrganizationWorkspace, nameOrganization, type PlanWelcomeApi, rememberWelcomeDestination, untilPropagated, welcomeAppHref } from "../queries/plan-welcome";
 
@@ -117,7 +117,7 @@ export default function PlanWelcome(props: {
 
   const stepLabel = (n: number) => <Show when={total() > 1}><span class="text-ui text-neutral-500">{t("web.plan_welcome.step", { n, total: total() })}</span></Show>;
   const neutral = (label: string) => <div class="flex items-center gap-2.5 text-ui text-neutral-700" role="status" data-plan-welcome-loading=""><Spinner size={16} /><span>{label}</span></div>;
-  const open = (primary: boolean) => <Button as="a" class={primary ? INK : SECONDARY} variant={primary ? undefined : "secondary"} href={appHref()} onClick={() => { rememberDestination(); props.onLeave?.(); }} data-plan-welcome-open="">
+  const open = (primary: boolean) => <Button as="a" size="lg" variant={primary ? "terminal" : "secondary"} href={appHref()} onClick={() => { rememberDestination(); props.onLeave?.(); }} data-plan-welcome-open="">
     {t(props.desk ? "web.billing_v2.back_to_desk" : "web.plan_welcome.open_app")}
   </Button>;
 
@@ -141,10 +141,10 @@ export default function PlanWelcome(props: {
             </label>
             <Show when={nameFailed()}><p role="alert" class="m-0 text-ui text-error-strong">{t("web.plan_welcome.name_failed")}</p></Show>
             <div class="flex flex-wrap gap-2">
-              <Button type="submit" class={INK} disabled={busy() || !validName(orgName())}>
+              <Button type="submit" variant="terminal" size="lg" disabled={busy() || !validName(orgName())}>
                 <Show when={busy()} fallback={t("web.plan_welcome.continue")}><Spinner size={14} /></Show>
               </Button>
-              <Button variant="ghost" class={SECONDARY} disabled={busy()} onClick={() => { setNameFailed(false); void check(); }}>{t("web.plan_welcome.later")}</Button>
+              <Button variant="ghost" size="lg" disabled={busy()} onClick={() => { setNameFailed(false); void check(); }}>{t("web.plan_welcome.later")}</Button>
             </div>
           </form>
         </BillingCard>
@@ -158,7 +158,7 @@ export default function PlanWelcome(props: {
               <Input value={workspaceName()} maxLength={NAME_MAX} onInput={event => setWorkspaceName(event.currentTarget.value)} data-plan-welcome-workspace-name="" />
             </label>
             <div class="flex flex-wrap gap-2">
-              <Button type="submit" class={INK} disabled={busy() || !validName(workspaceName())} data-plan-welcome-create="">{t("web.plan_welcome.enter")}</Button>
+              <Button type="submit" variant="terminal" size="lg" disabled={busy() || !validName(workspaceName())} data-plan-welcome-create="">{t("web.plan_welcome.enter")}</Button>
             </div>
           </form>
         </BillingCard>
@@ -169,7 +169,7 @@ export default function PlanWelcome(props: {
           <p role="alert" class="m-0 text-body text-neutral-700" data-plan-welcome-failure={failure() ?? ""}>{t(reading() && (failure() === "transient" || failure() === "persistent") ? "web.plan_welcome.check_failed" : FAILURE_TEXT[failure() ?? "persistent"])}</p>
           <div class="flex flex-wrap gap-2">
             <Show when={failure() === "transient" || failure() === "persistent"}>
-              <Button class={INK} onClick={() => again()} data-plan-welcome-retry="">{t("web.plan_welcome.retry")}</Button>
+              <Button variant="terminal" size="lg" onClick={() => again()} data-plan-welcome-retry="">{t("web.plan_welcome.retry")}</Button>
             </Show>
             {open(failure() !== "transient" && failure() !== "persistent")}
           </div>
@@ -183,7 +183,7 @@ export default function PlanWelcome(props: {
             </Show>
             <div class="flex flex-wrap gap-2">
               {open(true)}
-              <Show when={props.desk}><Button as="a" variant="ghost" class={SECONDARY} href={new URL(props.app, location.origin).href} onClick={() => props.onLeave?.()}>{t("web.plan_welcome.open_app")}</Button></Show>
+              <Show when={props.desk}><Button as="a" variant="ghost" size="lg" href={new URL(props.app, location.origin).href} onClick={() => props.onLeave?.()}>{t("web.plan_welcome.open_app")}</Button></Show>
             </div>
             <Show when={props.desk}><p class="m-0 text-ui text-neutral-500">{t("web.billing_v2.desk_fallback")}</p></Show>
           </BillingCard>

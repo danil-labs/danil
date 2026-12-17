@@ -30,11 +30,6 @@ function planPrice(value: Money) {
   return `$${shown.endsWith(".00") ? shown.slice(0, -3) : shown}`;
 }
 
-/** El botón de tinta de la landing (`.btn`): fondo `fg`, texto `bg`. */
-export const INK = "min-h-11 rounded-[10px] px-5 text-lead font-medium bg-neutral-950 text-neutral-50 hover:bg-neutral-900";
-/** El secundario de la landing (`.btn.sec`). */
-export const SECONDARY = "min-h-11 rounded-[10px] px-5 text-lead font-medium";
-
 export function Eyebrow(props: { children: JSX.Element }) {
   return <p class="m-0 font-mono text-label tracking-[0.08em] text-neutral-500 uppercase">{props.children}</p>;
 }
@@ -62,7 +57,7 @@ export function BillingNotice(props: { title?: string; message: string; onRetry?
       <p class="m-0 text-body text-neutral-700">{props.message}</p>
       <Show when={props.onRetry}><p class="m-0 text-ui text-neutral-500">{t("web.billing_v2.retrying_alone")}</p></Show>
     </div>
-    <Show when={props.onRetry}>{retry => <Button variant="secondary" class="min-h-9 rounded-[10px]" onClick={() => retry()()}>{t("web.computers.retry")}</Button>}</Show>
+    <Show when={props.onRetry}>{retry => <Button variant="secondary" onClick={() => retry()()}>{t("web.computers.retry")}</Button>}</Show>
   </div>;
 }
 
@@ -126,7 +121,7 @@ export function PlanTypePicker(props: { plan: string; types: { variant: string; 
   return <div class="grid gap-2" role="group" aria-label={t("web.billing_v2.choose_type")}>
     <p class="m-0 text-ui font-medium text-neutral-950">{t("web.billing_v2.choose_type")}</p>
     <div class="flex flex-wrap gap-2">
-      <For each={options()}>{option => <Button class={option.variant === props.value ? INK : SECONDARY} variant={option.variant === props.value ? undefined : "secondary"}
+      <For each={options()}>{option => <Button size="lg" variant={option.variant === props.value ? "terminal" : "secondary"}
         aria-pressed={option.variant === props.value} disabled={props.disabled} onClick={() => props.onPick(option.variant)}>{option.label}</Button>}</For>
     </div>
     <Show when={hint()}>{key => <p class="m-0 text-ui text-neutral-500">{t(key())}</p>}</Show>

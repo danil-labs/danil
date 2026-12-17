@@ -5,7 +5,7 @@ import { onMount, Show } from "solid-js";
 import { downloadsFor } from "../../../../host/src/downloads";
 import { t } from "../../../../ui/src/lib/i18n";
 import { Button } from "../../../../ui/src/Button";
-import { Eyebrow, INK, PlanStrip, SECONDARY } from "../../../../session/src/BillingPageView";
+import { Eyebrow, PlanStrip } from "../../../../session/src/BillingPageView";
 
 export type FreePlanChoice = "pro" | "team";
 
@@ -23,7 +23,7 @@ export default function FreePlansDialog(props: { draft: boolean; plansHref: (pla
   // El foco entra al primer plan: con teclado se elige o se cierra con `Escape` sin buscar el diálogo.
   onMount(() => card?.querySelector<HTMLElement>("[data-free-plans-choose]")?.focus({ preventScroll: true }));
   const choose = (plan: FreePlanChoice) => (
-    <Button as="a" href={props.plansHref(plan)} class={plan === "team" ? INK : SECONDARY} variant={plan === "team" ? undefined : "secondary"} data-free-plans-choose={plan}>
+    <Button as="a" href={props.plansHref(plan)} size="lg" variant={plan === "team" ? "terminal" : "secondary"} data-free-plans-choose={plan}>
       {t("web.billing_v2.choose")}
     </Button>
   );
