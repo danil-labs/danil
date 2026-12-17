@@ -154,19 +154,22 @@ fn migrate_legacy_desk_session(target_service: &str) {
         |acc| read(&legacy_service, acc),
         |acc| read(target_service, acc),
         |acc, secret| write(target_service, acc, secret),
+        |acc| delete(target_service, acc),
         |acc| delete(&legacy_service, acc),
     );
 }
 
-fn migrate_legacy_keychain_entries<RL, RT, WT, DL>(
+fn migrate_legacy_keychain_entries<RL, RT, WT, DT, DL>(
     read_legacy: RL,
     read_target: RT,
     mut write_target: WT,
+    mut delete_target: DT,
     mut delete_legacy: DL,
 ) where
     RL: Fn(&str) -> Option<String>,
     RT: Fn(&str) -> Option<String>,
     WT: FnMut(&str, &str) -> bool,
+    DT: FnMut(&str),
     DL: FnMut(&str),
 {
     // Si el servicio nuevo ya tiene sesión o índice propio, nunca pisar encima.
@@ -187,10 +190,14 @@ fn migrate_legacy_keychain_entries<RL, RT, WT, DL>(
                 }
             }
         }
-        accounts.push("sessions-index".to_owned());
     }
     if read_legacy(KEYCHAIN_ACCOUNT).is_some() {
         accounts.push(KEYCHAIN_ACCOUNT.to_owned());
+    }
+    // `sessions-index` va al final para que solo exista en destino cuando todas las
+    // credenciales de familia ya se copiaron y verificaron.
+    if legacy_index.is_some() {
+        accounts.push("sessions-index".to_owned());
     }
     if accounts.is_empty() {
         return;
@@ -202,11 +209,18 @@ fn migrate_legacy_keychain_entries<RL, RT, WT, DL>(
             continue;
         };
         if !write_target(account, &secret) {
-            log::warn!("[desk_auth] legacy keychain migration write failed; keeping legacy entries");
+            log::warn!("[desk_auth] legacy keychain migration write failed; rolling back target and keeping legacy entries");
+            for written in verified.into_iter().rev() {
+                delete_target(&written);
+            }
             return;
         }
         if read_target(account).as_deref() != Some(secret.as_str()) {
-            log::warn!("[desk_auth] legacy keychain migration read-back mismatch; keeping legacy entries");
+            log::warn!("[desk_auth] legacy keychain migration read-back mismatch; rolling back target and keeping legacy entries");
+            delete_target(account);
+            for written in verified.into_iter().rev() {
+                delete_target(&written);
+            }
             return;
         }
         verified.push(account.clone());
@@ -794,6 +808,9 @@ mod legacy_keychain_migration_tests {
                 true
             },
             |acc| {
+                target.borrow_mut().remove(acc);
+            },
+            |acc| {
                 legacy.borrow_mut().remove(acc);
             },
         );
@@ -805,8 +822,14 @@ mod legacy_keychain_migration_tests {
     }
 
     #[test]
-    fn keeps_legacy_entries_intact_if_target_write_fails() {
+    fn rolls_back_target_entries_if_mid_migration_write_fails() {
         let legacy = RefCell::new(BTreeMap::from([
+            (
+                "sessions-index".to_owned(),
+                r#"{"version":1,"items":[{"family":"fam1"},{"family":"fam2"}]}"#.to_owned(),
+            ),
+            ("session:fam1".to_owned(), "tok-fam1".to_owned()),
+            ("session:fam2".to_owned(), "tok-fam2".to_owned()),
             ("danil".to_owned(), "tok-default".to_owned()),
         ]));
         let target = RefCell::new(BTreeMap::<String, String>::new());
@@ -814,14 +837,24 @@ mod legacy_keychain_migration_tests {
         migrate_legacy_keychain_entries(
             |acc| legacy.borrow().get(acc).cloned(),
             |acc| target.borrow().get(acc).cloned(),
-            |_acc, _val| false,
+            |acc, val| {
+                if acc == "danil" {
+                    return false;
+                }
+                target.borrow_mut().insert(acc.to_owned(), val.to_owned());
+                true
+            },
+            |acc| {
+                target.borrow_mut().remove(acc);
+            },
             |acc| {
                 legacy.borrow_mut().remove(acc);
             },
         );
 
-        assert_eq!(legacy.borrow().get("danil").map(String::as_str), Some("tok-default"));
+        // Rollback completo: destino limpio (reintento futuro habilitado) y legado intacto.
         assert!(target.borrow().is_empty());
+        assert_eq!(legacy.borrow().len(), 4);
     }
 
     #[test]
@@ -839,6 +872,9 @@ mod legacy_keychain_migration_tests {
             |acc, val| {
                 target.borrow_mut().insert(acc.to_owned(), val.to_owned());
                 true
+            },
+            |acc| {
+                target.borrow_mut().remove(acc);
             },
             |acc| {
                 legacy.borrow_mut().remove(acc);
