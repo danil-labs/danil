@@ -126,6 +126,9 @@ export type SidebarProps = {
   onArchiveWorkspaceProject?: (id: string) => void | Promise<void>;
   editingWorkspaceProject?: WorkspaceProjectItem | null;
   onCloseEditWorkspaceProject?: () => void;
+  activeCoreView?: "terminal" | "browser" | null;
+  onOpenTerminal?: () => void;
+  onOpenBrowser?: () => void;
 };
 
 /** Las filas del riel: los tramos de tareas, su rótulo, el clon en curso y cada grupo. */

@@ -17,6 +17,10 @@ export type ActiveView =
   | { kind: "task"; project: string; sessionId: string; workspaceProjectId?: string | null }
   | { kind: "folder"; projectId: string }
   | { kind: "bot_profile"; project: string; agent: string }
+  /** Built-in core terminal screen (xterm.js over VM/local PTY). */
+  | { kind: "terminal" }
+  /** Built-in core live browser screen (shared CDP session + persistent profile). */
+  | { kind: "browser" }
   /** A plugin screen (declared or reviewed iframe), independent of tasks, driven by its manifest. */
   | {
       kind: "plugin";
@@ -64,7 +68,7 @@ export function createActiveView(options: ActiveViewOptions = {}) {
   const project = (): string => {
     const current = view();
     if (current.kind === "folder") return current.projectId;
-    if (current.kind === "plugin") return "";
+    if (current.kind === "plugin" || current.kind === "terminal" || current.kind === "browser") return "";
     return current.project;
   };
 
@@ -312,6 +316,14 @@ export function createActiveView(options: ActiveViewOptions = {}) {
     options.onForgetTasks?.(ids);
   }
 
+  function openTerminal() {
+    setView({ kind: "terminal" });
+  }
+
+  function openBrowser() {
+    setView({ kind: "browser" });
+  }
+
   function reset(projectId = "") {
     batch(() => {
       recencyOrder = [];
@@ -343,6 +355,8 @@ export function createActiveView(options: ActiveViewOptions = {}) {
     openFolder,
     openBotProfile,
     openPlugin,
+    openTerminal,
+    openBrowser,
     updatePluginNavigation,
     setProject,
     setTalkingTo,
