@@ -2040,7 +2040,7 @@ mod tests {
                         let ok = req["token"].as_str() == Some("legacy-tok")
                             && req["command"].as_str() == Some("status");
                         let reply = if ok {
-                            json!({"version": 1, "result": {"runtime": "rt-legacy", "data_directory": legacy_dir_str}})
+                            json!({"version": 1, "result": {"service": true, "runtime": "rt-legacy", "data_directory": legacy_dir_str}})
                         } else {
                             json!({"version": 1, "error": {"code": "unauthorized"}})
                         };
