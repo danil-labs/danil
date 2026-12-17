@@ -23,6 +23,8 @@
   "chat.drop.hint": "Chaʼaʼ utiʼal u tsʼáabal tiʼ le tʼaanoʼ",
   "chat.effort.auto": "tuukul",
   "chat.effort.title": "Bukaʼaj ku tuukul táanil tiʼ u núukik",
+  "chat.effort.usage_high": "Maas nojoch tuukul ku xupik maas a xookil meyaj.",
+  "chat.effort.usage_max": "U maas nojochil tuukul ku xupik yaʼab a xookil meyaj. Maʼalob utiaʼal talam meyajoʼob.",
   "chat.file.download": "Éensej",
   "chat.file.download.busy": "Táan u yéensaʼal…",
   "chat.file.download.failed": "Maʼ páajchaj u yéensaʼal",

@@ -113,6 +113,8 @@
   "chat.effort.title": "How much it thinks before answering",
   "chat.effort.unconfirmed": "The reasoning change could not be confirmed. This turn keeps the level it started with.",
   "chat.effort.unsupported": "This agent cannot change reasoning mid-turn. The level you chose applies from the next one.",
+  "chat.effort.usage_high": "Higher effort uses more of your usage limit.",
+  "chat.effort.usage_max": "Max effort uses significantly more of your usage limit. Best for complex tasks.",
   "chat.failure.back_at": "It comes back at {time}.",
   "chat.failure.back_day": "Comes back on {day} at {time}.",
   "chat.failure.back_today": "Comes back at {time}.",

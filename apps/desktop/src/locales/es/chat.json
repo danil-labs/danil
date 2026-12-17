@@ -113,6 +113,8 @@
   "chat.effort.title": "Cuánto piensa antes de responder",
   "chat.effort.unconfirmed": "No se pudo confirmar el cambio de razonamiento. El turno sigue con el nivel con el que empezó.",
   "chat.effort.unsupported": "Este agente no cambia de razonamiento con un turno en marcha. El nivel elegido corre a partir del siguiente.",
+  "chat.effort.usage_high": "Mayor esfuerzo consume más de tu límite de uso.",
+  "chat.effort.usage_max": "Máximo esfuerzo usa significativamente más de tu límite. Recomendado para tareas complejas.",
   "chat.failure.back_at": "Vuelve a las {time}.",
   "chat.failure.back_day": "Vuelve el {day} a las {time}.",
   "chat.failure.back_today": "Vuelve a las {time}.",

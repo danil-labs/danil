@@ -3,6 +3,7 @@ import ChevronDown from "lucide-solid/icons/chevron-down";
 import Lock from "lucide-solid/icons/lock";
 import Search from "lucide-solid/icons/search";
 import Star from "lucide-solid/icons/star";
+import TriangleAlert from "lucide-solid/icons/triangle-alert";
 import { For, Show, createEffect, createMemo, createSignal, lazy, on } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { left, type Query } from "../../../../ui/src/lib/limits";
@@ -45,6 +46,16 @@ export default function SelectorDeModelo(props: SelectorDeModeloProps) {
     if (max <= 0 || idx === 0) return 1;
     if (idx >= max || idx / max >= 0.65) return 3;
     return 2;
+  });
+  const effortUsageAlert = createMemo<"high" | "max" | null>(() => {
+    const list = niveles();
+    const cur = list[effortIdx()];
+    if (!cur) return null;
+    const v = cur.value.toLowerCase();
+    if (v === "max" || v === "xhigh") return "max";
+    if (v === "high") return "high";
+    if (list.length >= 4 && effortIdx() === list.length - 1) return "max";
+    return null;
   });
   const modosVisibles = createMemo(() => props.modos ?? []);
   const modoActual = createMemo(() => modosVisibles().find((m) => m.id === props.modo));
@@ -374,7 +385,12 @@ export default function SelectorDeModelo(props: SelectorDeModeloProps) {
                       }}
                     />
                   </div>
-                  <span class="inline-grid shrink-0 items-center text-right text-xs font-semibold text-neutral-950">
+                  <span
+                    class={cn(
+                      "inline-grid shrink-0 items-center text-right text-xs font-semibold transition-colors duration-150",
+                      effortUsageAlert() ? "text-warning-strong" : "text-neutral-950",
+                    )}
+                  >
                     <For each={niveles()}>
                       {(opcion) => (
                         <span class="invisible col-start-1 row-start-1 whitespace-nowrap" aria-hidden="true">
@@ -386,6 +402,23 @@ export default function SelectorDeModelo(props: SelectorDeModeloProps) {
                       {nombreDeNivel(niveles()[effortIdx()]?.label)}
                     </span>
                   </span>
+                </div>
+              </div>
+              <div
+                class={cn(
+                  "grid transition-[grid-template-rows,opacity] duration-200 ease-spring motion-reduce:transition-none",
+                  effortUsageAlert() ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+                )}
+              >
+                <div class="overflow-hidden">
+                  <div class="mt-2.5 mb-1 ml-[5.75rem] flex items-start gap-2.5 rounded-xl bg-warning/10 px-3.5 py-2.5 text-caption leading-relaxed font-medium text-warning-strong">
+                    <TriangleAlert size={13} class="mt-0.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      {effortUsageAlert() === "max"
+                        ? t("chat.effort.usage_max")
+                        : t("chat.effort.usage_high")}
+                    </span>
+                  </div>
                 </div>
               </div>
             </Show>
@@ -444,7 +477,7 @@ export default function SelectorDeModelo(props: SelectorDeModeloProps) {
                 </div>
               </div>
               <Show when={props.modoLimite && modoLimiteEtiqueta()}>
-                <p class="m-0 text-right text-caption text-neutral-500">
+                <p class="mt-1 mb-0 rounded-xl bg-surface-muted px-3.5 py-2.5 text-caption leading-relaxed text-neutral-500">
                   {t(modeLimitKey(props.modoLimite!.source), { mode: modoLimiteEtiqueta()! })}
                 </p>
               </Show>
