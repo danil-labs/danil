@@ -4,11 +4,17 @@ set -eu
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 ROOT_DIR=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
 
-if [ -d "$ROOT_DIR/lib" ]; then
+EXTRA_LD=""
+for d in "$ROOT_DIR/lib" "$ROOT_DIR/usr/lib/x86_64-linux-gnu" "$ROOT_DIR/usr/lib/aarch64-linux-gnu"; do
+  if [ -d "$d" ]; then
+    EXTRA_LD="${EXTRA_LD:+$EXTRA_LD:}$d"
+  fi
+done
+if [ -n "$EXTRA_LD" ]; then
   if [ -n "${LD_LIBRARY_PATH:-}" ]; then
-    export LD_LIBRARY_PATH="$ROOT_DIR/lib:$LD_LIBRARY_PATH"
+    export LD_LIBRARY_PATH="$EXTRA_LD:$LD_LIBRARY_PATH"
   else
-    export LD_LIBRARY_PATH="$ROOT_DIR/lib"
+    export LD_LIBRARY_PATH="$EXTRA_LD"
   fi
 fi
 
