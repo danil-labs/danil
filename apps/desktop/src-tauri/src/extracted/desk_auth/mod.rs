@@ -202,11 +202,11 @@ fn migrate_legacy_keychain_entries<RL, RT, WT, DL>(
             continue;
         };
         if !write_target(account, &secret) {
-            log::warn!("[desk_auth] legacy keychain migration write failed for {account}; keeping legacy entries");
+            log::warn!("[desk_auth] legacy keychain migration write failed; keeping legacy entries");
             return;
         }
         if read_target(account).as_deref() != Some(secret.as_str()) {
-            log::warn!("[desk_auth] legacy keychain migration read-back mismatch for {account}; keeping legacy entries");
+            log::warn!("[desk_auth] legacy keychain migration read-back mismatch; keeping legacy entries");
             return;
         }
         verified.push(account.clone());
