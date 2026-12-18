@@ -6,6 +6,7 @@ import { t } from "../lib/i18n";
 import { Icon, type IconName } from "./Icon";
 import { SearchField } from "./Search";
 import { RADIUS_FULL, SCRIM, useTheme } from "./theme";
+import { Tag } from "./list";
 
 /**
  * Una hoja desde abajo para los selectores del cuadro de escribir (modelo,
@@ -170,7 +171,7 @@ export function SheetOption({
           </Text>
         ) : null}
       </View>
-      {tag ? <View style={{ borderWidth: 1, borderColor: theme.border, borderRadius: RADIUS.sm, paddingHorizontal: 5, paddingVertical: 1 }}><Text style={{ color: theme.textMuted, fontSize: TEXT.label }}>{tag}</Text></View> : null}
+      {tag ? <Tag variant="outline">{tag}</Tag> : null}
       {selected ? <Icon name="check" size={17} color={theme.primary} /> : null}
     </Pressable>
   );

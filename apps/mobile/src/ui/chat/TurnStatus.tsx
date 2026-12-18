@@ -7,6 +7,7 @@ import { type WorkRun, elapsed, runningStep, statusCommandMark, statusNamesStep 
 import { ToolBrandMark } from "../BrandMark";
 import { RADIUS_FULL, useTheme } from "../theme";
 import { ActivityCaption, ActivityDots } from "./ActivityIndicator";
+import { Dot } from "../components";
 
 const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
 
@@ -41,7 +42,7 @@ export function TurnStatus({
   if (noSpace) {
     return (
       <View style={styles.status} accessibilityRole="alert" testID="turn-status-no-space">
-        <View style={[styles.dot, { backgroundColor: theme.error }]} />
+        <Dot size={7} color={theme.error} />
         <Text style={[styles.statusText, { flexShrink: 1, color: theme.textMuted }]}>{noSpace}</Text>
       </View>
     );
@@ -50,7 +51,7 @@ export function TurnStatus({
   if (waiting) {
     return (
       <View style={styles.status} accessibilityRole="text" testID="turn-status">
-        <View style={[styles.dot, { backgroundColor: theme.approving }]} />
+        <Dot size={7} color={theme.approving} />
         <Text numberOfLines={1} style={[styles.statusText, { color: theme.textMuted }]}>
           {STATUS_LABELS[lang].approving}
         </Text>
@@ -98,7 +99,6 @@ export function TurnStatus({
 
 const styles = StyleSheet.create({
   status: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 4, paddingVertical: 6 },
-  dot: { width: 7, height: 7, borderRadius: RADIUS_FULL },
   statusText: { fontSize: TEXT.ui, lineHeight: 18 },
   icon: { width: 14, height: 14 },
   mono: { fontFamily: MONO, fontSize: TEXT.label, lineHeight: 17 },

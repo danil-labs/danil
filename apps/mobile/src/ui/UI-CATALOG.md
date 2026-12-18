@@ -58,7 +58,7 @@ Antes de crear un componente, busca aquí por necesidad. Si existe, úsalo sin p
 | `body` | 14 |
 | `lead` | 15 |
 
-## Átomos (43)
+## Átomos (41)
 
 Un elemento con variantes, sin dominio ni red.
 
@@ -68,44 +68,42 @@ Un elemento con variantes, sin dominio ni red.
 | `ActivityDots` | `chat/ActivityIndicator.tsx:54` | Puntos animados de actividad del agente. | `active?`, `paused?`, `size?`, `color?` | 5 |
 | `AgentAvatar` | `AgentAvatar.tsx:79` | Avatar de un agente por su icono o su respaldo. | `name`, `size?`, `host?`, `folder?`, `working?` | 13 |
 | `AnimatedChevron` | `chat/AnimatedChevron.tsx:11` | Chevron que gira al abrir o plegar. | `open`, `size?`, `color` | 3 |
-| `Avatar` | `components.tsx:11` | Cuadrado con la primera letra de un workspace o una persona. | `name`, `size?`, `round?` | 3 |
-| `BackButton` | `list.tsx:62` | Botón atrás de la cabecera. | `label`, `onPress?` | 1 |
-| `Badge` | `components.tsx:78` | Etiqueta corta de estado. | `count`, `color?` | 0 |
+| `Avatar` | `components.tsx:8` | A square with the first letter, like a workspace or a person in Slack. | `name`, `size?`, `round?` | 3 |
+| `BackButton` | `list.tsx:55` | El botón atrás: en iOS y la web, «‹ Pantalla» en una píldora; en Android, la flecha sola. | `label`, `onPress?` | 1 |
 | `BrandMark` | `BrandMark.tsx:14` | Marca de un proveedor por su id. | `id`, `size?`, `color` | 16 |
-| `Chip` | `list.tsx:318` | Chip de filtro; el elegido va oscuro. | `label`, `count?`, `active`, `onPress`, `testID?` | 2 |
+| `Chip` | `list.tsx:288` | Un chip de filtro (Buscar, Inbox): el elegido, oscuro. | `label`, `count?`, `active`, `onPress`, `testID?` | 2 |
 | `CodeFallback` | `chat/CodeFallback.tsx:9` | Texto de un diagrama cuando no se puede dibujar. | `text` | 2 |
-| `ContactAvatar` | `InboxParts.tsx:25` | Avatar de un contacto con sus iniciales y el punto de su canal. | `row`, `size?` | 1 |
-| `CountBadge` | `list.tsx:211` | Número en un círculo de lo que te necesita. | `count`, `color?` | 2 |
-| `Dot` | `components.tsx:89` | Punto de estado. | `color` | 2 |
+| `ContactAvatar` | `InboxParts.tsx:22` | Avatar de un contacto con sus iniciales y el punto de su canal. | `row`, `size?` | 1 |
+| `CountBadge` | `list.tsx:187` | Un número en una píldora: | `count`, `color?`, `variant?` | 4 |
+| `Dot` | `components.tsx:75` | Un punto de estado de color (máquina encendida, canal, aviso); `size` en px, 8 por omisión. | `color`, `size?` | 8 |
 | `FolderIcon` | `FolderIcon.tsx:10` | Icono del tipo de carpeta de trabajo. | `folder?`, `size?` | 8 |
-| `GroupFooter` | `list.tsx:170` | Nota debajo de un grupo de filas. | `children` | 22 |
-| `GroupHeader` | `list.tsx:133` | Rótulo de un grupo de filas, plegable opcional. | `children`, `count?`, `strong?`, `right?`, `folded?`, `onToggle?`, `foldLabel?` | 22 |
+| `GroupFooter` | `list.tsx:151` | La nota debajo de un grupo. | `children` | 22 |
+| `GroupHeader` | `list.tsx:117` | El rótulo de un grupo: | `children`, `count?`, `strong?`, `right?`, `folded?`, `onToggle?`, `foldLabel?` | 22 |
 | `Icon` | `Icon.tsx:10` | Icono de Lucide, igual en iOS, Android y la web. | `name`, `size?`, `color`, `strokeWidth?`, `fill?` | 142 |
-| `IconTile` | `list.tsx:199` | Cuadrado de color con su icono al principio de una fila. | `icon`, `color`, `size?` | 1 |
+| `IconTile` | `list.tsx:174` | El cuadrado de color con su ícono blanco, al principio de una fila. | `icon`, `color`, `size?` | 1 |
 | `KeyboardScreen` | `KeyboardScreen.tsx:11` | Pantalla cuyo campo de texto se mantiene sobre el teclado. | `children`, `style?` | 6 |
-| `LabelTag` | `InboxParts.tsx:11` | Etiqueta de una conversación del Inbox. | `label`, `theme` | 1 |
-| `LargeTitle` | `list.tsx:117` | Título grande de una pantalla raíz o de una lista. | `children`, `note?` | 6 |
-| `MachineChip` | `TaskCard.tsx:22` | Chapa de la máquina que corre una tarea. | `name`, `on`, `size?` | 1 |
+| `LabelTag` | `InboxParts.tsx:12` | Etiqueta de una conversación del Inbox. | `label`, `theme` | 1 |
+| `LargeTitle` | `list.tsx:101` | El título grande (34) de una pantalla raíz o de una lista. | `children`, `note?` | 6 |
+| `MachineChip` | `TaskCard.tsx:23` | Chapa de la máquina que corre una tarea. | `name`, `on`, `size?` | 1 |
 | `Marked` | `chat/WorkRow.tsx:32` | Texto con lo buscado resaltado. | `text`, `needle`, `theme` | 5 |
 | `NoMatch` | `Search.tsx:50` | Lo que se ve cuando la búsqueda no deja nada. | — | 10 |
-| `ProjectBadge` | `ProjectBadge.tsx:15` | Insignia de un proyecto: su imagen o su icono teñido. | `icon?`, `color?`, `iconImage?`, `size?`, `radius?`, `bare?`, `testID?` | 3 |
-| `PullChip` | `TaskCard.tsx:49` | Chapa del PR de una tarea con su estado de CI. | `pull`, `git?`, `compact?` | 3 |
-| `RoundButton` | `list.tsx:83` | Botón redondo de la cabecera. | `icon`, `label`, `onPress`, `testID?` | 2 |
+| `ProjectBadge` | `ProjectBadge.tsx:16` | Insignia de un proyecto: su imagen o su icono teñido. | `icon?`, `color?`, `iconImage?`, `size?`, `radius?`, `bare?`, `testID?` | 3 |
+| `PullChip` | `TaskCard.tsx:50` | Chapa del PR de una tarea con su estado de CI. | `pull`, `git?`, `compact?` | 3 |
+| `RoundButton` | `list.tsx:73` | Un botón redondo de la cabecera (⋯, +, la ficha del contacto). | `icon`, `label`, `onPress`, `testID?` | 2 |
 | `SandboxedPage` | `chat/Page.tsx:7` | Página HTML de la máquina en un `iframe` aislado. | `html` | 1 |
-| `SectionTitle` | `components.tsx:33` | Título de una sección. | `children` | 3 |
-| `Segmented` | `list.tsx:289` | Control segmentado de pocas opciones. | `options`, `value`, `onChange`, `testID?`, `style?` | 2 |
-| `SelectorChip` | `Composer.tsx:1135` | Selector compacto sobre el cuadro de una tarea nueva: icono, rótulo y valor. | `icon?`, `left?`, `label?`, `value`, `onPress?`, `testID?`, `muted?` | 8 |
-| `SendButton` | `SendButton.tsx:11` | Botón de enviar del cuadro de escribir. | `disabled?`, `onPress`, `label`, `testID?` | 2 |
-| `SheetSection` | `Sheet.tsx:121` | Encabezado de grupo dentro de una `Sheet`. | `children` | 6 |
-| `SheetTitle` | `components.tsx:26` | Título de una hoja del sistema. | `children` | 3 |
-| `SidebarCardAction` | `SidebarCard.tsx:75` | Acción de icono compacta de una `SidebarCard`. | `accessibilityLabel`, `onPress`, `children`, `testID?` | 0 |
+| `SectionTitle` | `components.tsx:30` |  | `children` | 3 |
+| `Segmented` | `list.tsx:262` | El control segmentado (Tema, Mantener despierta). | `options`, `value`, `onChange`, `testID?`, `style?` | 2 |
+| `SelectorChip` | `Composer.tsx:1133` | Selector compacto sobre el cuadro de una tarea nueva: icono, rótulo y valor. | `icon?`, `left?`, `label?`, `value`, `onPress?`, `testID?`, `muted?` | 8 |
+| `SendButton` | `SendButton.tsx:11` | El botón redondo de mandar del cuadro de escribir; con `stop`, el de detener el turno (cuadro sobre el color del texto). | `disabled?`, `onPress`, `label`, `testID?`, `stop?` | 3 |
+| `SheetSection` | `Sheet.tsx:122` | Encabezado de grupo dentro de una `Sheet`. | `children` | 6 |
+| `SheetTitle` | `components.tsx:23` | El título de una hoja (`formSheet`). | `children` | 3 |
 | `SlideIn` | `SlideIn.tsx:15` | Entrada lateral de una pantalla apilada en el navegador. | `children`, `enter?` | 3 |
-| `SoonTag` | `list.tsx:340` | Etiqueta «Pronto» de una sección que aún no existe. | — | 1 |
-| `Tap` | `list.tsx:34` | `Pressable` con la respuesta táctil de cada plataforma. | `style?`, `pressedColor?` | 31 |
+| `Tag` | `list.tsx:311` | Una etiqueta corta junto a un nombre («Pronto», el canal, «Archivada», «Recomendado»): | `children`, `variant?`, `tone?`, `color?`, `caps?`, `style?` | 5 |
+| `Tap` | `list.tsx:30` | Un `Pressable` con la respuesta de cada plataforma. | `style?`, `pressedColor?` | 31 |
 | `TaskMark` | `TaskStatus.tsx:55` | Marca de estado de una tarea o de un grupo plegado. | `state`, `delivered?`, `size?`, `identity?` | 2 |
 | `TaskOrbit` | `TaskOrbit.tsx:8` | Indicador orbital de una tarea que trabaja. | `children?`, `size?` | 3 |
 | `ToolBrandMark` | `BrandMark.tsx:60` | Marca del servicio de una herramienta, o baldosa con su inicial. | `server`, `size?`, `color` | 4 |
-| `WebFrame` | `chat/WebFrame.tsx:15` | `iframe` aislado de una visualización en el navegador. | `html`, `minHeight?`, `maxHeight?`, `inset?`, `onError?`, `onReady?` | 2 |
+| `WebFrame` | `chat/WebFrame.tsx:16` | `iframe` aislado de una visualización en el navegador. | `html`, `minHeight?`, `maxHeight?`, `inset?`, `onError?`, `onReady?` | 2 |
 | `WorkspaceAvatar` | `WorkspaceAvatar.tsx:11` | Ficha de un workspace: su logo o su inicial. | `id`, `name`, `size?` | 2 |
 
 ## Moléculas (37)
@@ -120,10 +118,10 @@ Un elemento con variantes, sin dominio ni red.
 | `ChatHeroStage` | `ChatHeroStage.tsx:12` | Escenario centrado de inicio de una tarea o un agente: emblema, título y texto. | `testID?`, `badge`, `title`, `subtitle?`, `onSubtitlePress?`, `description?`, `onDescriptionPress?`, `compact?` … | 3 |
 | `ChatImage` | `chat/Embeds.tsx:132` | Imagen de un mensaje que se agranda al tocarla. | `uri`, `alt?`, `name?` | 3 |
 | `FreeModels` | `FreeModels.tsx:18` | Aceptación de los modelos gratuitos de un workspace. | `hosts`, `scopeOf`, `theme`, `tick` | 1 |
-| `Group` | `list.tsx:179` | Grupo de filas con esquinas redondeadas y separadores. | `children`, `inset?`, `style?` | 37 |
+| `Group` | `list.tsx:157` | Un grupo con esquinas redondeadas; las filas se separan con una línea que empieza tras el ícono. | `children`, `inset?`, `style?` | 37 |
 | `HeaderToolsDial` | `HeaderToolsDial.tsx:40` | Botón de herramientas de la cabecera que despliega sus acciones. | `actions`, `testID?` | 4 |
 | `HistoryDetail` | `chat/HistoryDetail.tsx:15` | Detalle de un turno que no cupo en la página, traído al pedirlo. | `reference`, `turnId?` | 1 |
-| `ListRow` | `list.tsx:223` | Fila de lista con icono, título, detalle y chevron. | `left?`, `icon?`, `title`, `subtitle?`, `value?`, `right?`, `chevron?`, `destructive?` … | 51 |
+| `ListRow` | `list.tsx:199` |  | `left?`, `icon?`, `title`, `subtitle?`, `value?`, `right?`, `chevron?`, `destructive?` … | 51 |
 | `LocalFile` | `chat/Embeds.tsx:152` | Archivo de la máquina nombrado en un mensaje: imagen o tarjeta que abre el visor. | `path`, `alt?` | 2 |
 | `MachineNote` | `MachineNote.tsx:15` | Nota neutra sobre el estado de las máquinas. | `hosts`, `fleet` | 1 |
 | `MachineStorage` | `MachineStorage.tsx:15` | Uso de disco de una máquina. | `hosts`, `workspace`, `theme` | 1 |
@@ -132,23 +130,23 @@ Un elemento con variantes, sin dominio ni red.
 | `MessageFooter` | `chat/MessageFooter.tsx:35` | Pie de un mensaje con copiar, bifurcar, fecha y modelo. | `role`, `text`, `at?`, `turnId?`, `authorProvider?`, `sessionProvider?`, `vendor?`, `model?` … | 3 |
 | `MobileLoginUnavailable` | `MobileLoginUnavailable.tsx:6` | Pantalla de inicio de sesión no disponible. | — | 1 |
 | `MobileScreenHeader` | `MobileScreenHeader.tsx:14` | Cabecera mínima de dos botones de Inicio, tarea y agente. | `testID?`, `leftTestID?`, `leftIcon?`, `leftLabel`, `onLeftPress`, `right?` | 4 |
-| `NavBar` | `list.tsx:96` | Cabecera de una pantalla apilada: atrás, título y acciones. | `back?`, `title?`, `subtitle?`, `right?` | 12 |
-| `NoticeCard` | `NoticeStack.tsx:20` | Tarjeta de un aviso de la pila. | — | 3 |
-| `NoticeStack` | `NoticeStack.tsx:11` | Pila de avisos de arriba, uno debajo del otro. | `children` | 1 |
+| `NavBar` | `list.tsx:83` | La cabecera de una pantalla apilada: atrás, un título centrado opcional y lo de la derecha. | `back?`, `title?`, `subtitle?`, `right?` | 12 |
+| `NoticeCard` | `NoticeStack.tsx:21` | Tarjeta de un aviso de la pila. | — | 3 |
+| `NoticeStack` | `NoticeStack.tsx:12` | Pila de avisos de arriba, uno debajo del otro. | `children` | 1 |
 | `OpenMessaging` | `OpenMessaging.tsx:12` | Frase y botón que abren una sección de Mensajería. | `hint`, `testID?` | 4 |
 | `PermissionCard` | `PermissionCard.tsx:17` | Aprobar o rechazar un permiso en el chat o en la hoja. | `permission`, `position?`, `disabled`, `busy`, `onDecide` | 2 |
 | `Popover` | `Popover.tsx:55` | Menú anclado: popover en la web y superficie elevada en el teléfono. | `anchor`, `items`, `onClose`, `align?`, `testID?` | 1 |
 | `ReasoningRow` | `chat/ReasoningRow.tsx:19` | Razonamiento del turno, plegado en el carril de actividad. | `line`, `open`, `onToggle`, `compact?` | 2 |
-| `Row` | `components.tsx:39` | Fila genérica con título, detalle y acción. | `left?`, `title`, `subtitle?`, `right?`, `bold?`, `onPress?`, `testID?` | 2 |
+| `Row` | `components.tsx:36` | Fila genérica con título, detalle y acción. | `left?`, `title`, `subtitle?`, `right?`, `bold?`, `onPress?`, `testID?` | 2 |
 | `SearchField` | `Search.tsx:20` | Buscador de una lista: lupa, campo y borrar. | `value`, `onChange`, `placeholder`, `testID?` | 2 |
-| `SheetOption` | `Sheet.tsx:130` | Opción de una `Sheet`: icono, rótulo, detalle y si está elegida. | `label`, `tag?`, `detail?`, `icon?`, `left?`, `selected?`, `disabled?`, `onPress` … | 50 |
-| `SidebarCard` | `SidebarCard.tsx:12` | Tarjeta de una sección del cajón de navegación. | `leading?`, `title`, `subtitle?`, `trailing?`, `active?`, `onPress?`, `onLongPress?`, `accessibilityLabel?` … | 2 |
+| `SheetOption` | `Sheet.tsx:131` | Opción de una `Sheet`: icono, rótulo, detalle y si está elegida. | `label`, `tag?`, `detail?`, `icon?`, `left?`, `selected?`, `disabled?`, `onPress` … | 50 |
+| `SidebarCard` | `SidebarCard.tsx:12` | Shared card primitive for the mobile navigation drawer (Projects, Agents, Tasks). | `leading?`, `title`, `subtitle?`, `trailing?`, `active?`, `onPress?`, `onLongPress?`, `accessibilityLabel?` … | 2 |
 | `StatusNote` | `StatusNote.tsx:46` | Estado o error de una operación; el único aviso de estado de Móvil. | `status`, `variant?`, `text?`, `allowRetry?`, `actions?`, `onAction?`, `style?`, `testID?` | 7 |
 | `StorageNotice` | `StorageNotice.tsx:26` | Aviso de disco casi lleno en la pila de arriba. | — | 1 |
 | `TaskActions` | `TaskActions.tsx:16` | Acciones de una tarea desde la conversación o la pulsación larga. | `host`, `task`, `running`, `onRemoved`, `onChanged` | 1 |
 | `TaskFinishConfirmation` | `TaskFinishConfirmation.tsx:13` | Confirmación de terminar una tarea. | `host`, `workspace`, `folder`, `id`, `shared`, `ready`, `onBlocked`, `onFinished` | 1 |
 | `TaskHeader` | `TaskHeader.tsx:13` | Cabecera de la pantalla de una tarea. | `title`, `hostId`, `host?`, `hostOf`, `workspace`, `folder`, `id`, `task?` … | 1 |
-| `TurnStatus` | `chat/TurnStatus.tsx:17` | Qué corre en el turno y cuánto lleva. | `run`, `since`, `waiting`, `rowsVisible?`, `fallbackLabel?`, `noSpace?` | 2 |
+| `TurnStatus` | `chat/TurnStatus.tsx:18` | Qué corre en el turno y cuánto lleva. | `run`, `since`, `waiting`, `rowsVisible?`, `fallbackLabel?`, `noSpace?` | 2 |
 | `UpdateNotice` | `UpdateNotice.tsx:14` | Aviso de una versión nueva de la web del teléfono. | — | 1 |
 | `WorkRow` | `chat/WorkRow.tsx:51` | Un paso de la actividad del turno. | `row`, `id`, `open`, `full`, `needle`, `onToggle`, `onLayout`, `theme` … | 2 |
 
@@ -162,16 +160,16 @@ Sección con layout propio que recibe datos por props.
 | `ChatVisual` | `chat/Embeds.tsx:46` | Visualización HTML del agente, aislada y a su alto. | `file`, `title` | 1 |
 | `Composer` | `Composer.tsx:164` | Cuadro de escribir de una tarea con adjuntar, texto, modelo y enviar. | `host`, `workspace`, `folder`, `session`, `providers`, `provider`, `model`, `permissionMode?` … | 5 |
 | `FreeConsentSheet` | `FreeModels.tsx:128` | Hoja del sí explícito a los modelos gratuitos. | `row`, `theme`, `onClose`, `onSaved` | 2 |
-| `ImageLightbox` | `ImageLightbox.tsx:20` | Visor de imagen a pantalla completa con descarga opcional. | `uri`, `alt?`, `visible`, `onClose`, `download?` | 2 |
+| `ImageLightbox` | `ImageLightbox.tsx:21` | Visor de imagen a pantalla completa con descarga opcional. | `uri`, `alt?`, `visible`, `onClose`, `download?` | 2 |
 | `Markdown` | `chat/Markdown.tsx:31` | Markdown de un mensaje con tablas, código, diagramas e imágenes. | `text`, `streaming?`, `size?` | 4 |
 | `MediaView` | `files/MediaView.tsx:20` | Video o audio de una tarea reproducido por partes. | `kind`, `load` | 1 |
 | `MobileDrawer` | `MobileDrawer.tsx:96` | Cajón de navegación izquierdo del teléfono. | `visible`, `onClose`, `activeTaskId?`, `activeProjectId?`, `onNewTask`, `onNewTaskInProject` | 4 |
-| `NewProjectSheet` | `NewProjectSheet.tsx:39` | Hoja para crear o editar un proyecto del workspace. | `visible`, `folders`, `hosts?`, `defaultHostId?`, `project?`, `onClose`, `onSave?`, `onCreate?` … | 2 |
+| `NewProjectSheet` | `NewProjectSheet.tsx:26` | Hoja para crear o editar un proyecto del workspace. | `visible`, `folders`, `hosts?`, `defaultHostId?`, `project?`, `onClose`, `onSave?`, `onCreate?` … | 2 |
 | `NewTaskSheet` | `NewTaskSheet.tsx:17` | Hoja «Nueva tarea» con sus orígenes. | `visible`, `folders`, `machineLabelOf?`, `multipleMachines?`, `canAddFolder`, `hasGitHub`, `onClose`, `onNewChat` … | 1 |
 | `PdfView` | `files/PdfView.tsx:46` | PDF de una tarea dibujado página a página. | `base64?`, `bytes?`, `onPage?` | 3 |
-| `Sheet` | `Sheet.tsx:27` | Hoja desde abajo para los selectores; compón con `SheetSection` y `SheetOption`. | `visible`, `title?`, `search?`, `detents?`, `onClose`, `onHidden?`, `children` | 26 |
-| `TaskCard` | `TaskCard.tsx:118` | Tarjeta de una tarea en la lista, con su agente, título y estado. | `task`, `card`, `git?`, `folderOf`, `onPress`, `onLongPress?`, `onFinish?`, `online` … | 6 |
+| `Sheet` | `Sheet.tsx:28` | Hoja desde abajo para los selectores; compón con `SheetSection` y `SheetOption`. | `visible`, `title?`, `search?`, `detents?`, `onClose`, `onHidden?`, `children` | 26 |
+| `TaskCard` | `TaskCard.tsx:119` | Tarjeta de una tarea en la lista, con su agente, título y estado. | `task`, `card`, `git?`, `folderOf`, `onPress`, `onLongPress?`, `onFinish?`, `online` … | 6 |
 | `TaskSubtasksSheet` | `TaskSubtasksSheet.tsx:19` | Hoja con las subtareas delegadas por la tarea actual. | `visible`, `subtasks`, `marks`, `folders`, `machineLabelOf`, `onClose` | 2 |
-| `TunnelSheet` | `chat/TunnelSheet.tsx:19` | Hoja de un `localhost` de una tarea que corre en su máquina. | `scope`, `port`, `onClose` | 1 |
+| `TunnelSheet` | `chat/TunnelSheet.tsx:20` | Hoja de un `localhost` de una tarea que corre en su máquina. | `scope`, `port`, `onClose` | 1 |
 | `WorkGroup` | `chat/Work.tsx:32` | Grupo de actividad del turno con cabecera y pasos. | `line`, `needle`, `paused`, `onOpen`, `expanded`, `onToggle`, `fallbackLabel?` | 1 |
 | `WorkSheet` | `chat/WorkSheet.tsx:19` | Hoja con toda la ejecución en vivo. | `state`, `run`, `last`, `focus`, `find`, `onClose` | 1 |

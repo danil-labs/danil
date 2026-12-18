@@ -10,7 +10,7 @@ import { BUILD_ALPHA } from "../lib/expoBuildEnv";
 import { standaloneTasks } from "../lib/workspaceProjects";
 import { useWorkspaces } from "../lib/workspaces";
 import { Icon, type IconName } from "../ui/Icon";
-import { Group, GroupFooter, GroupHeader, LargeTitle, ListRow, NavBar, pageColor, SoonTag } from "../ui/list";
+import { Group, GroupFooter, GroupHeader, LargeTitle, ListRow, NavBar, pageColor, Tag } from "../ui/list";
 import { ICON_TILE, ON_COLOR, useTheme } from "../ui/theme";
 
 const ICONS: Record<string, { icon: IconName; color: string }> = {
@@ -65,7 +65,7 @@ export default function Personalize() {
                         {...({ activeThumbColor: ON_COLOR } as object)}
                         accessibilityLabel={entry.title}
                       />
-                    ) : <SoonTag />}
+                    ) : <Tag>{t("lists.soon")}</Tag>}
                   />
                 );
               })}

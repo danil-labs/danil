@@ -3,7 +3,6 @@ import { router } from "expo-router";
 import { Children, type ReactNode } from "react";
 import { Platform, Pressable, type PressableProps, type StyleProp, StyleSheet, Text, View, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { t } from "../lib/i18n";
 import { Icon, type IconName } from "./Icon";
 import { ON_COLOR, RADIUS_FULL, type Theme, useTheme } from "./theme";
 
@@ -27,10 +26,7 @@ if (Platform.OS === "web" && typeof window !== "undefined") {
 
 type TapProps = Omit<PressableProps, "style"> & { style?: StyleProp<ViewStyle>; pressedColor?: string };
 
-/**
- * Un `Pressable` con la respuesta de cada plataforma.
- * @layer atom — `Pressable` con la respuesta táctil de cada plataforma.
- */
+/** @layer atom — Un `Pressable` con la respuesta de cada plataforma. */
 export function Tap({ style, pressedColor, ...props }: TapProps) {
   const theme = useTheme();
   return (
@@ -55,10 +51,7 @@ export function goBack() {
   else router.replace("/");
 }
 
-/**
- * El botón atrás: en iOS y la web, «‹ Pantalla» en una píldora; en Android, la flecha sola.
- * @layer atom — Botón atrás de la cabecera.
- */
+/** @layer atom — El botón atrás: en iOS y la web, «‹ Pantalla» en una píldora; en Android, la flecha sola. */
 export function BackButton({ label, onPress = goBack }: { label: string; onPress?: () => void }) {
   const theme = useTheme();
   if (Platform.OS === "android") {
@@ -76,10 +69,7 @@ export function BackButton({ label, onPress = goBack }: { label: string; onPress
   );
 }
 
-/**
- * Un botón redondo de la cabecera (⋯, +, la ficha del contacto).
- * @layer atom — Botón redondo de la cabecera.
- */
+/** @layer atom — Un botón redondo de la cabecera (⋯, +, la ficha del contacto). */
 export function RoundButton({ icon, label, onPress, testID }: { icon: IconName; label: string; onPress: () => void; testID?: string }) {
   const theme = useTheme();
   return (
@@ -89,10 +79,7 @@ export function RoundButton({ icon, label, onPress, testID }: { icon: IconName; 
   );
 }
 
-/**
- * La cabecera de una pantalla apilada: atrás, un título centrado opcional y lo de la derecha.
- * @layer molecule — Cabecera de una pantalla apilada: atrás, título y acciones.
- */
+/** @layer molecule — La cabecera de una pantalla apilada: atrás, un título centrado opcional y lo de la derecha. */
 export function NavBar({ back, title, subtitle, right }: { back?: string; title?: string; subtitle?: ReactNode; right?: ReactNode }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -110,10 +97,7 @@ export function NavBar({ back, title, subtitle, right }: { back?: string; title?
   );
 }
 
-/**
- * El título grande (34) de una pantalla raíz o de una lista.
- * @layer atom — Título grande de una pantalla raíz o de una lista.
- */
+/** @layer atom — El título grande (34) de una pantalla raíz o de una lista. */
 export function LargeTitle({ children, note }: { children: string; note?: ReactNode }) {
   const theme = useTheme();
   return (
@@ -128,7 +112,7 @@ export function LargeTitle({ children, note }: { children: string; note?: ReactN
  * El rótulo de un grupo: en mayúsculas pequeñas, o en negrita con su número (las secciones de Inicio).
  * Con `folded` y `onToggle` el rótulo se toca para plegar el grupo y lleva un chevron; `right` va
  * junto al chevron (lo que el grupo plegado sigue avisando).
- * @layer atom — Rótulo de un grupo de filas, plegable opcional.
+ * @layer atom
  */
 export function GroupHeader({ children, count, strong, right, folded, onToggle, foldLabel }: { children: string; count?: number; strong?: boolean; right?: ReactNode; folded?: boolean; onToggle?: () => void; foldLabel?: string }) {
   const theme = useTheme();
@@ -163,19 +147,13 @@ export function GroupHeader({ children, count, strong, right, folded, onToggle, 
   );
 }
 
-/**
- * La nota debajo de un grupo.
- * @layer atom — Nota debajo de un grupo de filas.
- */
+/** @layer atom — La nota debajo de un grupo. */
 export function GroupFooter({ children }: { children: ReactNode }) {
   const theme = useTheme();
   return <Text style={[styles.footer, { color: theme.textMuted }]}>{children}</Text>;
 }
 
-/**
- * Un grupo con esquinas redondeadas; las filas se separan con una línea que empieza tras el ícono.
- * @layer molecule — Grupo de filas con esquinas redondeadas y separadores.
- */
+/** @layer molecule — Un grupo con esquinas redondeadas; las filas se separan con una línea que empieza tras el ícono. */
 export function Group({ children, inset = 16, style }: { children: ReactNode; inset?: number; style?: StyleProp<ViewStyle> }) {
   const theme = useTheme();
   const rows = Children.toArray(children).filter(Boolean);
@@ -192,10 +170,7 @@ export function Group({ children, inset = 16, style }: { children: ReactNode; in
   );
 }
 
-/**
- * El cuadrado de color con su ícono blanco, al principio de una fila.
- * @layer atom — Cuadrado de color con su icono al principio de una fila.
- */
+/** @layer atom — El cuadrado de color con su ícono blanco, al principio de una fila. */
 export function IconTile({ icon, color, size = 28 }: { icon: IconName; color: string; size?: number }) {
   return (
     <View style={{ width: size, height: size, borderRadius: size / 4, backgroundColor: color, alignItems: "center", justifyContent: "center" }}>
@@ -205,21 +180,22 @@ export function IconTile({ icon, color, size = 28 }: { icon: IconName; color: st
 }
 
 /**
- * El número en un círculo ámbar: lo que te necesita (Inbox).
- * @layer atom — Número en un círculo de lo que te necesita.
+ * Un número en una píldora: `tint` (por omisión) es lo que te necesita (ámbar tenue, Inbox); `neutral`, un
+ * conteo sin urgencia; `solid`, los no leídos sobre `color` lleno. Sin número no se pinta.
+ * @layer atom
  */
-export function CountBadge({ count, color }: { count: number; color?: string }) {
+export function CountBadge({ count, color, variant = "tint" }: { count: number; color?: string; variant?: "tint" | "neutral" | "solid" }) {
   const theme = useTheme();
   if (!count) return null;
-  const tone = color ?? theme.approving;
+  const background = variant === "neutral" ? theme.muted : variant === "solid" ? color ?? theme.merged : `${color ?? theme.approving}33`;
   return (
-    <View style={[styles.count, { backgroundColor: `${tone}33` }]}>
-      <Text style={{ color: theme.text, fontSize: TEXT.label, fontWeight: "600" }}>{count > 99 ? "99+" : count}</Text>
+    <View style={[styles.count, { backgroundColor: background }]}>
+      <Text style={{ color: variant === "solid" ? ON_COLOR : theme.text, fontSize: TEXT.label, fontWeight: "600" }}>{count > 99 ? "99+" : count}</Text>
     </View>
   );
 }
 
-/** @layer molecule — Fila de lista con icono, título, detalle y chevron. */
+/** @layer molecule */
 export function ListRow({
   left,
   icon,
@@ -282,10 +258,7 @@ export function ListRow({
   );
 }
 
-/**
- * El control segmentado (Tema, Mantener despierta).
- * @layer atom — Control segmentado de pocas opciones.
- */
+/** @layer atom — El control segmentado (Tema, Mantener despierta). */
 export function Segmented<T extends string>({ options, value, onChange, testID, style }: { options: { value: T; label: string; icon?: IconName }[]; value: T | null; onChange: (value: T) => void; testID?: string; style?: StyleProp<ViewStyle> }) {
   const theme = useTheme();
   return (
@@ -311,10 +284,7 @@ export function Segmented<T extends string>({ options, value, onChange, testID, 
   );
 }
 
-/**
- * Un chip de filtro (Buscar, Inbox): el elegido, oscuro.
- * @layer atom — Chip de filtro; el elegido va oscuro.
- */
+/** @layer atom — Un chip de filtro (Buscar, Inbox): el elegido, oscuro. */
 export function Chip({ label, count, active, onPress, testID }: { label: string; count?: number; active: boolean; onPress: () => void; testID?: string }) {
   const theme = useTheme();
   return (
@@ -334,14 +304,19 @@ export function Chip({ label, count, active, onPress, testID }: { label: string;
 }
 
 /**
- * «Pronto»: una sección que todavía no existe.
- * @layer atom — Etiqueta «Pronto» de una sección que aún no existe.
+ * Una etiqueta corta junto a un nombre («Pronto», el canal, «Archivada», «Recomendado»): `muted` sobre el
+ * gris del tema, `tint` sobre el tono `tone` tenue y `outline` con borde. `caps` la pone en mayúsculas.
+ * @layer atom
  */
-export function SoonTag() {
+export function Tag({ children, variant = "muted", tone, color, caps = false, style }: { children: string; variant?: "muted" | "tint" | "outline"; tone?: string; color?: string; caps?: boolean; style?: StyleProp<ViewStyle> }) {
   const theme = useTheme();
+  const tint = tone ?? theme.textMuted;
+  const box = variant === "tint" ? { backgroundColor: `${tint}26` } : variant === "outline" ? { borderWidth: 1, borderColor: theme.border } : { backgroundColor: theme.muted };
   return (
-    <View style={[styles.soon, { backgroundColor: theme.muted }]}>
-      <Text style={{ color: theme.textMuted, fontSize: TEXT.caption, fontWeight: "600" }}>{t("lists.soon")}</Text>
+    <View style={[styles.tag, box, style]}>
+      <Text numberOfLines={1} style={[styles.tagText, { color: color ?? (variant === "tint" ? tint : theme.textMuted) }, caps ? styles.tagCaps : null]}>
+        {caps ? children.toLocaleUpperCase() : children}
+      </Text>
     </View>
   );
 }
@@ -374,5 +349,7 @@ const styles = StyleSheet.create({
   segmented: { flexDirection: "row", borderRadius: RADIUS.lg, padding: 3, marginHorizontal: 16 },
   segment: { flex: 1, minHeight: 38, borderRadius: RADIUS.lg, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, paddingHorizontal: 2 },
   chip: { minHeight: 36, borderRadius: RADIUS_FULL, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, justifyContent: "center" },
-  soon: { borderRadius: RADIUS.md, paddingHorizontal: 7, paddingVertical: 2 },
+  tag: { borderRadius: RADIUS.sm, paddingHorizontal: 5, paddingVertical: 1, overflow: "hidden" },
+  tagText: { fontSize: TEXT.caption, fontWeight: "600" },
+  tagCaps: { letterSpacing: 0.4 },
 });

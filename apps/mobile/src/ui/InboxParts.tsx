@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { type Conversation, type ConversationLabel, contactDisplayName, normalizeProvider } from "../../../../packages/attention/src/inbox.ts";
 import { w } from "../lib/i18n";
 import { ICON_TILE, RADIUS_FULL, useTheme, type Theme } from "./theme";
+import { Tag } from "./list";
 
 /** El color de cada canal en el punto del avatar. */
 export const CHANNEL_COLORS: Record<string, string> = { ...BRAND_CHANNELS, web: ICON_TILE.steel };
@@ -11,11 +12,7 @@ export const CHANNEL_COLORS: Record<string, string> = { ...BRAND_CHANNELS, web: 
 export function LabelTag({ label, theme }: { label: ConversationLabel; theme: Theme }) {
   const tone = label === "human_required" ? theme.approving : label === "ai_paused_loop" ? theme.info : theme.textMuted;
   const text = label === "human_required" ? w("web.alpha.filter_assistance") : label === "ai_paused_loop" ? w("web.alpha.label_ai_paused_loop") : w("web.alpha.ai_off");
-  return (
-    <View style={[styles.tag, { backgroundColor: `${tone}26` }]}>
-      <Text style={{ color: label === "human_required" && !theme.dark ? theme.warningStrong : tone, fontSize: TEXT.caption, fontWeight: "700", letterSpacing: 0.4 }}>{text.toLocaleUpperCase()}</Text>
-    </View>
-  );
+  return <Tag variant="tint" tone={tone} color={label === "human_required" && !theme.dark ? theme.warningStrong : tone} caps>{text}</Tag>;
 }
 
 /**
@@ -40,5 +37,4 @@ export function ContactAvatar({ row, size = 40 }: { row: Conversation; size?: nu
 const styles = StyleSheet.create({
   avatar: { alignItems: "center", justifyContent: "center" },
   channelDot: { position: "absolute", right: -1, bottom: -1, width: 13, height: 13, borderRadius: RADIUS_FULL, borderWidth: 2 },
-  tag: { borderRadius: RADIUS.sm, paddingHorizontal: 5, paddingVertical: 2 },
 });

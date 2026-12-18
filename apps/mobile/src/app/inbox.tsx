@@ -18,10 +18,11 @@ import { lang, t, w } from "../lib/i18n";
 import { useInbox } from "../lib/inbox";
 import { shortWhen } from "../lib/when";
 import { Icon } from "../ui/Icon";
-import { Chip, Group, GroupFooter, LargeTitle, ListRow, NavBar, pageColor, Tap } from "../ui/list";
+import { Chip, CountBadge, Group, GroupFooter, LargeTitle, ListRow, NavBar, pageColor, Tag, Tap } from "../ui/list";
 import { type MenuItem, Popover, useMenuAnchor } from "../ui/Popover";
 import { CHANNEL_COLORS, ContactAvatar, LabelTag } from "../ui/InboxParts";
 import { ON_COLOR, RADIUS_FULL, TEXT_INPUT, useTheme } from "../ui/theme";
+import { Dot } from "../ui/components";
 
 const FILTER_WORDS: Record<Exclude<InboxFilter, "all">, Parameters<typeof w>[0]> = {
   assistance: "web.alpha.filter_assistance",
@@ -69,7 +70,7 @@ export default function Inbox() {
         right={inbox.rows.length || inbox.accounts.length > 1 ? (
           <View ref={menu.ref} collapsable={false}>
             <Tap testID="inbox-channels" accessibilityRole="button" onPress={() => void menu.open()} style={[styles.channels, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-              <View style={[styles.dot, { backgroundColor: channel ? theme.merged : CHANNEL_COLORS.whatsapp }]} />
+              <Dot size={10} color={channel ? theme.merged : CHANNEL_COLORS.whatsapp} />
               <Text numberOfLines={1} style={{ color: theme.text, fontSize: TEXT.lead, fontWeight: "500", flexShrink: 1 }}>{channel ?? w("web.alpha.all_channels")}</Text>
               <Icon name="chevron-down" size={14} color={theme.textMuted} />
             </Tap>
@@ -123,12 +124,12 @@ export default function Inbox() {
                   subtitle={
                     <View style={{ gap: 3 }}>
                       <View style={styles.line}>
-                        {row.channel_name ? <Text style={[styles.channelTag, { color: theme.text, backgroundColor: theme.muted }]}>{row.channel_name}</Text> : null}
+                        {row.channel_name ? <Tag>{row.channel_name}</Tag> : null}
                         <Text numberOfLines={1} style={{ color: theme.textMuted, fontSize: TEXT.ui, flexShrink: 1 }}>{contactSubIdentifier(row) ?? ""}</Text>
                       </View>
                       <View style={styles.line}>
                         <Text numberOfLines={1} style={{ color: theme.textMuted, fontSize: TEXT.body, flex: 1 }}>{row.last_message || t("alpha.no_text")}</Text>
-                        {row.unread_count > 0 ? <View style={[styles.unread, { backgroundColor: theme.merged }]}><Text style={styles.unreadText}>{row.unread_count}</Text></View> : null}
+                        <CountBadge variant="solid" count={row.unread_count} />
                       </View>
                       {conversationLabels(row).length ? <View style={styles.line}>{conversationLabels(row).map((label) => <LabelTag key={label} label={label} theme={theme} />)}</View> : null}
                     </View>
@@ -153,7 +154,6 @@ export default function Inbox() {
 
 const styles = StyleSheet.create({
   channels: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 40, paddingHorizontal: 12, borderRadius: RADIUS_FULL, borderWidth: StyleSheet.hairlineWidth, maxWidth: 220 },
-  dot: { width: 10, height: 10, borderRadius: RADIUS_FULL },
   note: { flexDirection: "row", alignItems: "center", gap: 6 },
   search: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: 16, height: 44, borderRadius: RADIUS.lg, paddingHorizontal: 12 },
   searchInput: { flex: 1, fontSize: TEXT_INPUT, minWidth: 0, ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null) },
@@ -161,9 +161,5 @@ const styles = StyleSheet.create({
   avatar: { alignItems: "center", justifyContent: "center" },
   channelDot: { position: "absolute", right: -1, bottom: -1, width: 13, height: 13, borderRadius: RADIUS_FULL, borderWidth: 2 },
   line: { flexDirection: "row", alignItems: "center", gap: 6 },
-  channelTag: { fontSize: TEXT.caption, fontWeight: "600", paddingHorizontal: 5, paddingVertical: 1, borderRadius: RADIUS.sm, overflow: "hidden" },
-  unread: { minWidth: 20, height: 20, borderRadius: RADIUS_FULL, paddingHorizontal: 5, alignItems: "center", justifyContent: "center" },
-  unreadText: { color: ON_COLOR, fontSize: TEXT.caption, fontWeight: "700" },
-  tag: { borderRadius: RADIUS.sm, paddingHorizontal: 5, paddingVertical: 2 },
   when: { fontSize: TEXT.label, alignSelf: "flex-start", marginTop: 2 },
 });

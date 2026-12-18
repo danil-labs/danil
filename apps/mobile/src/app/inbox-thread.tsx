@@ -12,6 +12,7 @@ import { KeyboardScreen } from "../ui/KeyboardScreen";
 import { NavBar, pageColor, RoundButton, Tap } from "../ui/list";
 import { CHANNEL_COLORS } from "../ui/InboxParts";
 import { ON_COLOR, RADIUS_FULL, TEXT_INPUT, useTheme } from "../ui/theme";
+import { Dot } from "../ui/components";
 
 /**
  * La conversación del Inbox, como en Danil Agents: blanco el contacto y verde
@@ -41,7 +42,7 @@ export default function InboxThread() {
           title={name}
           subtitle={row?.channel_name ? (
             <View style={styles.sub}>
-              <View style={[styles.dot, { backgroundColor: CHANNEL_COLORS.whatsapp }]} />
+              <Dot color={CHANNEL_COLORS.whatsapp} />
               <Text numberOfLines={1} style={{ color: theme.textMuted, fontSize: TEXT.label }}>{row.channel_name}</Text>
             </View>
           ) : undefined}
@@ -95,7 +96,6 @@ export default function InboxThread() {
 
 const styles = StyleSheet.create({
   sub: { flexDirection: "row", alignItems: "center", gap: 4 },
-  dot: { width: 8, height: 8, borderRadius: RADIUS.sm },
   assist: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, minHeight: 48, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
   thread: { padding: 16, gap: 8 },
   note: { textAlign: "center", fontSize: TEXT.ui },

@@ -943,9 +943,7 @@ export function Composer({
             </Pressable>
           ) : null}
           {showStop ? (
-            <Pressable testID="stop" onPress={onStop} accessibilityRole="button" accessibilityLabel={w("chat.turn.stop")} style={[styles.send, { backgroundColor: theme.text }]}>
-              <Icon name="square" size={11} color={theme.bg} fill={theme.bg} />
-            </Pressable>
+            <SendButton stop onPress={() => onStop?.()} label={w("chat.turn.stop")} />
           ) : shell ? (
             <Pressable testID="send" hitSlop={6} disabled={!ready || !text.slice(1).trim()} onPress={send} {...WEB_TAP_GUARD} style={[styles.run, { backgroundColor: theme.text, opacity: ready && text.slice(1).trim() ? 1 : 0.4 }]}>
               <Icon name="corner-down-left" size={14} color={theme.bg} />
@@ -1177,7 +1175,6 @@ const styles = StyleSheet.create({
   round: { width: 36, height: 36, alignItems: "center", justifyContent: "center", borderRadius: RADIUS_FULL },
   pill: { flexDirection: "row", alignItems: "center", gap: 5, borderRadius: RADIUS_FULL, paddingHorizontal: 9, height: 28 },
   modelPill: { borderWidth: StyleSheet.hairlineWidth, flexShrink: 1 },
-  send: { width: 34, height: 34, borderRadius: RADIUS_FULL, alignItems: "center", justifyContent: "center" },
   run: { flexDirection: "row", alignItems: "center", gap: 6, height: 34, borderRadius: RADIUS_FULL, paddingHorizontal: 14 },
   imageFile: { width: 64, height: 64, marginTop: 6, marginRight: 6 },
   imagePreview: { width: 64, height: 64, borderRadius: RADIUS.lg },

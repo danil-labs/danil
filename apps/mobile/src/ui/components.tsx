@@ -4,10 +4,7 @@ import type { ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { RADIUS_FULL, useTheme } from "./theme";
 
-/**
- * A square with the first letter, like a workspace or a person in Slack.
- * @layer atom — Cuadrado con la primera letra de un workspace o una persona.
- */
+/** @layer atom — A square with the first letter, like a workspace or a person in Slack. */
 export function Avatar({ name, size = 32, round = false }: { name: string; size?: number; round?: boolean }) {
   const theme = useTheme();
   return (
@@ -21,7 +18,7 @@ export function Avatar({ name, size = 32, round = false }: { name: string; size?
  * El título de una hoja (`formSheet`). En Android la hoja es la del sistema y
  * no pinta la cabecera de la pila: el título va en el contenido. En iOS ya lo
  * pone la cabecera.
- * @layer atom — Título de una hoja del sistema.
+ * @layer atom
  */
 export function SheetTitle({ children }: { children: string }) {
   const theme = useTheme();
@@ -29,7 +26,7 @@ export function SheetTitle({ children }: { children: string }) {
   return <Text style={[styles.sheetTitle, { color: theme.text }]}>{children}</Text>;
 }
 
-/** @layer atom — Título de una sección. */
+/** @layer atom */
 export function SectionTitle({ children }: { children: ReactNode }) {
   const theme = useTheme();
   return <Text style={[styles.section, { color: theme.textMuted }]}>{children}</Text>;
@@ -74,20 +71,9 @@ export function Row({
   );
 }
 
-/** @layer atom — Etiqueta corta de estado. */
-export function Badge({ count, color }: { count: number; color?: string }) {
-  const theme = useTheme();
-  if (!count) return null;
-  return (
-    <View style={[styles.badge, { backgroundColor: color ?? theme.error }]}>
-      <Text style={styles.badgeText}>{count > 99 ? "99+" : count}</Text>
-    </View>
-  );
-}
-
-/** @layer atom — Punto de estado. */
-export function Dot({ color }: { color: string }) {
-  return <View style={[styles.dot, { backgroundColor: color }]} />;
+/** @layer atom — Un punto de estado de color (máquina encendida, canal, aviso); `size` en px, 8 por omisión. */
+export function Dot({ color, size = 8 }: { color: string; size?: number }) {
+  return <View style={{ width: size, height: size, borderRadius: RADIUS_FULL, backgroundColor: color }} />;
 }
 
 /** Abre una tarea en la máquina que la corre. Con `replace` ocupa el lugar de la pantalla actual (la de nueva tarea), y «volver» sale al menú. */
@@ -109,7 +95,4 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 9 },
   rowBody: { flex: 1, gap: 2 },
   rowTitle: { fontSize: TEXT.lead },
-  badge: { minWidth: 20, height: 20, borderRadius: RADIUS_FULL, paddingHorizontal: 6, alignItems: "center", justifyContent: "center" },
-  badgeText: { color: "#fff", fontSize: TEXT.label, fontWeight: "700" },
-  dot: { width: 8, height: 8, borderRadius: RADIUS.sm },
 });

@@ -13,6 +13,7 @@ import { FolderIcon } from "./FolderIcon";
 import { Icon, type IconName } from "./Icon";
 import { TaskMark } from "./TaskStatus";
 import { cardFill, type Theme, useTheme } from "./theme";
+import { Tag } from "./list";
 
 /**
  * La chapa de la máquina que corre la tarea, como `MachineChip` del escritorio:
@@ -247,9 +248,7 @@ function TaskCardView({
           ) : null}
 
           {tag ? (
-            <Text numberOfLines={1} style={[styles.tag, { color: theme.textMuted, backgroundColor: theme.muted }]}>
-              {tag}
-            </Text>
+            <Tag style={styles.tag}>{tag}</Tag>
           ) : null}
 
           {onFinish && ready ? (
@@ -378,17 +377,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     minWidth: 0,
   },
-  tag: {
-    fontSize: TEXT.caption,
-    fontWeight: "600",
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    maxWidth: 64,
-    minWidth: 0,
-    flexShrink: 1,
-    borderRadius: RADIUS.sm,
-    overflow: "hidden",
-  },
+  tag: { maxWidth: 64, minWidth: 0, flexShrink: 1 },
   rocket: {
     width: 18,
     height: 18,

@@ -14,6 +14,7 @@ import { type KeepAwakeMode, type KeepAwakeStatus, keepAwakeOf, ready, setKeepAw
 import { useWorkspaces } from "../lib/workspaces";
 import { Group, GroupFooter, GroupHeader, ListRow, NavBar, pageColor, Segmented } from "../ui/list";
 import { ICON_TILE, ON_COLOR, RADIUS_FULL, useTheme } from "../ui/theme";
+import { Dot } from "../ui/components";
 
 const initials = (text: string | null | undefined) =>
   (text ?? "").split(/[@\s._-]+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "?";
@@ -92,7 +93,7 @@ export default function Profile() {
           <>
             <GroupHeader right={
               <View style={styles.state}>
-                <View style={[styles.dot, { backgroundColor: awake.active ? theme.approving : theme.border }]} />
+                <Dot color={awake.active ? theme.approving : theme.border} />
                 <Text style={{ color: theme.textMuted, fontSize: TEXT.label }}>{w(awake.active ? "shell.keep_awake.active" : "shell.keep_awake.inactive")}</Text>
               </View>
             }>
@@ -132,6 +133,5 @@ const styles = StyleSheet.create({
   avatarText: { color: ON_COLOR, fontSize: 28, fontWeight: "700" },
   name: { fontSize: 22, fontWeight: "800" },
   state: { flexDirection: "row", alignItems: "center", gap: 5, marginLeft: 8 },
-  dot: { width: 8, height: 8, borderRadius: RADIUS.sm },
   segmentCard: { marginHorizontal: 16, borderRadius: RADIUS.lg, paddingVertical: 6 },
 });

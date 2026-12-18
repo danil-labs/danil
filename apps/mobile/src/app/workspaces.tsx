@@ -9,7 +9,7 @@ import { useMachines } from "../lib/machines";
 import { can } from "../lib/pending";
 import { type WorkspaceEntry, useWorkspaces } from "../lib/workspaces";
 import { Icon } from "../ui/Icon";
-import { Group, GroupFooter, LargeTitle, ListRow, NavBar, pageColor, RoundButton } from "../ui/list";
+import { Group, GroupFooter, LargeTitle, ListRow, NavBar, pageColor, RoundButton, CountBadge } from "../ui/list";
 import { ICON_TILE, RADIUS_FULL, useTheme } from "../ui/theme";
 import { WorkspaceAvatar } from "../ui/WorkspaceAvatar";
 
@@ -57,7 +57,7 @@ export default function Workspaces() {
         subtitle={machineText(workspace.hosts) || undefined}
         right={
           <View style={styles.right}>
-            {pending ? <Count count={pending} /> : null}
+            {pending ? <CountBadge variant="neutral" count={pending} /> : null}
             {chosen ? <Icon name="check" size={18} color={theme.merged} /> : <View style={{ width: 18 }} />}
           </View>
         }
@@ -93,16 +93,7 @@ export default function Workspaces() {
   );
 }
 
-function Count({ count }: { count: number }) {
-  const theme = useTheme();
-  return (
-    <View style={[styles.count, { backgroundColor: theme.muted }]}>
-      <Text style={{ color: theme.text, fontSize: TEXT.label, fontWeight: "600" }}>{count}</Text>
-    </View>
-  );
-}
 
 const styles = StyleSheet.create({
   right: { flexDirection: "row", alignItems: "center", gap: 10 },
-  count: { minWidth: 22, height: 22, borderRadius: RADIUS_FULL, paddingHorizontal: 6, alignItems: "center", justifyContent: "center" },
 });
