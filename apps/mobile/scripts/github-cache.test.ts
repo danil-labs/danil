@@ -14,7 +14,10 @@ import {
   disconnectGithub,
   GITHUB_TOKEN_QUOTA_REACHED,
   githubAuthorize,
+  githubHasInstallations,
   githubStatus,
+  githubWorkspaceBody,
+  githubWorkspaceChoice,
   type GithubInstallations,
   type GithubStatus,
 } from "../../../packages/platform-client/src/github.ts";
@@ -231,4 +234,40 @@ test("B-1: githubSource fails closed with 0 fetch calls when targetOrg has no co
   assert.deepEqual(disconnectRes, { kind: "failed", status: 403, code: "organization_context_unavailable" });
 
   assert.equal(fetchCount, 0, "must never issue any fetch or fall back to active org context");
+});
+
+test("pool: the cache keeps accounts and binding per (person, org, workspace) and drops them with the org", () => {
+  const A = `crd_${"a".repeat(26)}`;
+  const accounts = {
+    accounts: [{
+      credential_id: A, login: "corp-dev", github_user_id: 1, avatar: null, avatar_data_url: null, status: "active",
+      is_default: true, app_kind: "oauth_app" as const, version: 1, created_at: "2026-12-17T00:00:00Z", updated_at: "2026-12-17T00:00:00Z",
+    }],
+    github_user_connections: null,
+  };
+  const binding = { mode: "none" as const, credential_id: null, effective: null };
+  writeMobileGithubCache("user_a", "org_a", "ws_1", { status: STATUS_A, installs: null, accounts, binding });
+  const hit = readMobileGithubCache("user_a", "org_a", "ws_1");
+  assert.equal(hit?.accounts?.accounts[0]?.app_kind, "oauth_app");
+  assert.deepEqual(hit?.binding, binding);
+  assert.equal(readMobileGithubCache("user_a", "org_b", "ws_1"), null, "never crosses organizations");
+  deleteMobileGithubCacheForOrg("user_a", "org_a");
+  assert.equal(readMobileGithubCache("user_a", "org_a", "ws_1"), null);
+  clearMobileGithubCache();
+});
+
+test("pool: OAuth App accounts have no installations; binding choices map to the contract body", () => {
+  const list = (kind: "oauth_app" | "github_app") => ({
+    accounts: [{
+      credential_id: `crd_${"a".repeat(26)}`, login: "corp-dev", github_user_id: 1, avatar: null, avatar_data_url: null, status: "active",
+      is_default: true, app_kind: kind, version: 1, created_at: "", updated_at: "",
+    }],
+    github_user_connections: null,
+  });
+  assert.equal(githubHasInstallations(list("oauth_app"), "corp-dev"), false);
+  assert.equal(githubHasInstallations(list("github_app"), "corp-dev"), true);
+  assert.equal(githubHasInstallations(null, "corp-dev"), true, "without pool the legacy view stays");
+  assert.deepEqual(githubWorkspaceBody("none"), { mode: "none" });
+  assert.deepEqual(githubWorkspaceBody(`crd_${"a".repeat(26)}`), { mode: "account", credential_id: `crd_${"a".repeat(26)}` });
+  assert.equal(githubWorkspaceChoice({ mode: "account", credential_id: `crd_${"a".repeat(26)}`, effective: null }), `crd_${"a".repeat(26)}`);
 });

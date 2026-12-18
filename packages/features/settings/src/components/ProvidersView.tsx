@@ -92,7 +92,7 @@ function WorkspaceProviders(props: ProvidersProps) {
       activeGroup?.sub?.trim() ||
       (!capabilities().nativeWindow ? capabilities().webAccounts?.current?.user_id?.trim() : null) ||
       null;
-    return { personId, organizationId, organizationName };
+    return { personId, organizationId, organizationName, workspaceId: resolved?.workspaceId ?? null, contextId: activeGroup?.context_id ?? resolved?.contextId ?? ctx };
   });
   onMount(() => void reloadCredentials(false));
   return (
@@ -150,6 +150,8 @@ function WorkspaceProviders(props: ProvidersProps) {
                           personId={githubOrgContext().personId}
                           organizationId={githubOrgContext().organizationId}
                           organizationName={githubOrgContext().organizationName}
+                          workspaceId={githubOrgContext().workspaceId}
+                          contextId={githubOrgContext().contextId}
                           onState={setGithubAccount}
                         />
                       </Suspense>

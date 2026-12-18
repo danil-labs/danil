@@ -14,10 +14,17 @@ instalación en GitHub.
 | `POST /v1/credentials/github/authorize` (`{return_to?}`) | `{url, expires_at}` |
 | `GET /v1/credentials/github/installations` | `{installations: [{key, installation_id, account, repository_selection, html_url}], install_url}` |
 | `DELETE /v1/credentials/github` | `{ok: true}` |
+| `GET /v1/credentials/github/accounts` | `{accounts: [{credential_id, login, avatar_data_url, status, is_default, app_kind}], github_user_connections}` |
+| `PUT /v1/credentials/github/accounts/{id}/default` | `{account}` |
+| `DELETE /v1/credentials/github/accounts/{id}` | `{ok: true}`; sus workspaces quedan en `none` |
+| `GET`/`PUT /v1/credentials/workspaces/{ws}/github` (`{mode: default\|account\|none, credential_id?}`) | `{mode, credential_id, effective}` |
 
 Los errores son `application/problem+json` con `code` (`github_not_connected`,
 `github_reauthorize`, `github_unavailable`, `github_disabled`,
-`invalid_session`). La web llama al borde con la cookie
+`github_token_quota_reached`, `github_workspace_blocked`,
+`github_account_required`, `invalid_session`). El pool y la cuenta del
+workspace no pasan por el motor: la web usa la cookie y la ventana
+`danil_edge_fetch` (`packages/features/settings/src/queries/github-accounts.ts`). La web llama al borde con la cookie
 (`packages/session/src/github-account.ts`, sobre `webCredentialSource`). La
 ventana llama a los comandos del motor `github_account_status`,
 `github_account_authorize`, `github_account_installations` y
@@ -44,6 +51,15 @@ llega). «Añadir» abre `install_url`. Al conectar sin ninguna instalación se 
 `install_url` una vez. Al volver el foco a la ventana se vuelven a pedir las
 instalaciones. Con una conexión local y la cuenta vacía, la tarjeta ofrece
 «Conectar con tu cuenta».
+
+Con el pool (`GET /v1/credentials/github/accounts`), «Cuentas de la
+organización» lista cada cuenta con «Predeterminada» o «Reconectar» y un menú
+con «Hacer predeterminada» y «Desconectar»; «Conectar otra cuenta» abre GitHub y
+espera a que aparezca una cuenta nueva. «Cuenta de GitHub» elige la del
+workspace activo: «Predeterminada (@login)», una cuenta o «Ninguna». Las
+instalaciones y «Agregar organización» solo se muestran si la cuenta es de la
+GitHub App legada (`app_kind: "github_app"`); con `oauth_app` ni se piden. Un
+borde o una ventana que aún no sirven el pool dejan la fila única de antes.
 
 Sin sesión, la conexión local de la App Danil (`source = "device"`) dice «Solo
 en esta máquina» y ofrece «Iniciar sesión». Una conexión de la App anterior

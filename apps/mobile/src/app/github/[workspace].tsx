@@ -1,12 +1,26 @@
 import {
   disconnectGithub,
+  disconnectGithubAccount,
+  getWorkspaceGithubBinding,
+  GITHUB_ACCOUNT_REQUIRED,
   GITHUB_TOKEN_QUOTA_REACHED,
+  GITHUB_WORKSPACE_BLOCKED,
+  githubAccountArrived,
   githubAuthorize,
+  githubHasInstallations,
   githubInstallations,
   githubStatus,
+  githubWorkspaceBody,
+  githubWorkspaceChoice,
+  listGithubAccounts,
+  setDefaultGithubAccount,
+  setWorkspaceGithubBinding,
+  type GithubAccount,
+  type GithubAccountList,
   type GithubAnswer,
   type GithubInstallations,
   type GithubStatus,
+  type GithubWorkspaceBinding,
 } from "../../../../../packages/platform-client/src/github.ts";
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -34,6 +48,8 @@ export default function GithubScreen() {
   const insets = useSafeAreaInsets();
   const personId = session?.user.id ?? null;
   const workspaceRow = useMemo(() => registry?.find((w) => w.id === workspace) ?? null, [registry, workspace]);
+  /** El workspace en la cuenta (`/v1/workspaces`), que es el que asigna su cuenta de GitHub; sin él no hay selector. */
+  const accountWorkspace = workspaceRow?.account_id ?? null;
   const activeOrgId = organizations?.state.kind === "ready" ? organizations.state.active : null;
   const orgId = workspaceRow?.organization_id ?? activeOrgId ?? null;
   const orgName = useMemo(() => {
@@ -47,6 +63,11 @@ export default function GithubScreen() {
   const initial = personId && workspace && orgId ? readMobileGithubCache(personId, orgId, workspace) : null;
   const [status, setStatus] = useState<GithubStatus | null>(() => initial?.status ?? null);
   const [installs, setInstalls] = useState<GithubInstallations | null>(() => initial?.installs ?? null);
+  const [accounts, setAccounts] = useState<GithubAccountList | null>(() => initial?.accounts ?? null);
+  const [binding, setBinding] = useState<GithubWorkspaceBinding | null>(() => initial?.binding ?? null);
+  const [selected, setSelected] = useState<string | null>(null);
+  /** Las cuentas antes de «Conectar otra cuenta»: la espera termina cuando aparece una nueva. */
+  const arrivingFrom = useRef<GithubAccount[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [waiting, setWaiting] = useState(false);
@@ -61,31 +82,36 @@ export default function GithubScreen() {
     const code = e instanceof Error ? e.message : null;
     if (code === "unauthorized") return t("github.signed_out");
     if (code === GITHUB_TOKEN_QUOTA_REACHED) return t("github.quota_reached");
+    if (code === GITHUB_WORKSPACE_BLOCKED) return t("github.workspace_blocked");
+    if (code === GITHUB_ACCOUNT_REQUIRED) return t("github.account_required");
     return t("github.error");
   }, []);
   const load = useCallback(async () => {
     if (!workspace) return;
     const turn = ++request.current;
     try {
-      let next: GithubStatus;
-      let listed: GithubInstallations | null;
-      if (connectedRef.current) {
-        const [statusAnswer, installsAnswer] = await Promise.all([
-          githubStatus(source),
-          githubInstallations(source),
-        ]);
-        next = value(statusAnswer);
-        listed = next.connected ? value(installsAnswer) : null;
-      } else {
-        next = value(await githubStatus(source));
-        listed = next.connected ? value(await githubInstallations(source)) : null;
-      }
+      // El pool y la cuenta del workspace: un borde que aún no los sirve deja la conexión única (`null`).
+      const [statusAnswer, poolAnswer, bindingAnswer] = await Promise.all([
+        githubStatus(source),
+        listGithubAccounts(source),
+        accountWorkspace ? getWorkspaceGithubBinding(source, accountWorkspace) : Promise.resolve(null),
+      ]);
+      const next = value(statusAnswer);
+      if (poolAnswer.kind === "unauthorized") throw new Error("unauthorized");
+      const pool = poolAnswer.kind === "ok" ? poolAnswer.value : null;
+      const bound = pool && bindingAnswer?.kind === "ok" ? bindingAnswer.value : null;
+      // Una cuenta OAuth App no tiene instalaciones: ni se piden ni se ofrece instalar.
+      const listed = next.connected && githubHasInstallations(pool, next.login) ? value(await githubInstallations(source)) : null;
       if (turn !== request.current) return;
       const resolvedOrg = orgId ?? next.organization_id ?? null;
       if (orgId && next.organization_id && next.organization_id !== orgId) return;
-      setStatus(next); setInstalls(listed); setError(null);
-      if (personId && resolvedOrg) writeMobileGithubCache(personId, resolvedOrg, workspace, { status: next, installs: listed });
-      if (next.connected && next.status !== "reauthorize") setWaiting(false);
+      setStatus(next); setInstalls(listed); setAccounts(pool); setBinding(bound); setError(null);
+      if (personId && resolvedOrg) writeMobileGithubCache(personId, resolvedOrg, workspace, { status: next, installs: listed, accounts: pool, binding: bound });
+      const before = arrivingFrom.current;
+      if (before ? githubAccountArrived(before, pool?.accounts ?? []) : next.connected && next.status !== "reauthorize") {
+        arrivingFrom.current = null;
+        setWaiting(false);
+      }
     } catch (e) {
       if (turn === request.current) {
         const unauthorized = e instanceof Error && e.message === "unauthorized";
@@ -93,11 +119,14 @@ export default function GithubScreen() {
         setError(describeError(e));
       }
     }
-  }, [source, value, workspace, personId, orgId, describeError]);
+  }, [source, value, workspace, accountWorkspace, personId, orgId, describeError]);
   useEffect(() => {
     const cached = personId && workspace && orgId ? readMobileGithubCache(personId, orgId, workspace) : null;
     setStatus(cached?.status ?? null);
     setInstalls(cached?.installs ?? null);
+    setAccounts(cached?.accounts ?? null);
+    setBinding(cached?.binding ?? null);
+    setSelected(null);
     setError(null);
     connectedRef.current = !!cached?.status.connected;
     void load();
@@ -125,6 +154,7 @@ export default function GithubScreen() {
   };
   const open = async (url: string) => { await Linking.openURL(url); };
   const connect = () => void run(async () => {
+    arrivingFrom.current = pool.length > 0 ? pool : null;
     const result = value(await githubAuthorize(source));
     setWaiting(true);
     await open(result.url);
@@ -142,16 +172,68 @@ export default function GithubScreen() {
     if (Platform.OS === "web") { if (window.confirm(confirmText)) perform(); }
     else Alert.alert(t("github.disconnect"), confirmText, [{ text: t("github.cancel"), style: "cancel" }, { text: t("github.disconnect"), style: "destructive", onPress: perform }]);
   };
+  const pool = accounts?.accounts ?? [];
+  const makeDefault = (a: GithubAccount) => void run(async () => {
+    value(await setDefaultGithubAccount(source, a.credential_id));
+    setSelected(null);
+    await load();
+  });
+  const removeAccount = (a: GithubAccount) => {
+    const confirmText = t("github.disconnect_account_confirm", { login: a.login });
+    const perform = () => void run(async () => {
+      value(await disconnectGithubAccount(source, a.credential_id));
+      setSelected(null);
+      await load();
+    });
+    if (Platform.OS === "web") { if (window.confirm(confirmText)) perform(); }
+    else Alert.alert(t("github.disconnect"), confirmText, [{ text: t("github.cancel"), style: "cancel" }, { text: t("github.disconnect"), style: "destructive", onPress: perform }]);
+  };
+  const choose = (choice: string) => void run(async () => {
+    if (!accountWorkspace) return;
+    setBinding(value(await setWorkspaceGithubBinding(source, accountWorkspace, githubWorkspaceBody(choice))));
+  });
   const account = status?.connected ? status : null;
   const installUrl = installs?.install_url ?? status?.install_url;
-  const quotaWarning = status?.github_user_connections?.warning ? status.github_user_connections : null;
+  const quotaSource = status?.github_user_connections ?? accounts?.github_user_connections ?? null;
+  const quotaWarning = quotaSource?.warning ? quotaSource : null;
+  const defaultAccount = pool.find((a) => a.is_default) ?? null;
+  const choice = binding ? githubWorkspaceChoice(binding) : null;
   const scopeLabel = [orgName, workspaceRow?.name].filter(Boolean).join(" · ");
   return <View style={{ flex: 1, backgroundColor: pageColor(theme) }}>
     <NavBar back={t("github.title")} />
     <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}>
       <LargeTitle>{t("github.title")}</LargeTitle>
       {scopeLabel ? <Text style={{ color: theme.textMuted, marginHorizontal: 20, marginBottom: 12 }}>{scopeLabel}</Text> : null}
-      <Group>
+      {pool.length > 0 ? <>
+        <GroupHeader>{t("github.org_accounts")}</GroupHeader>
+        <Group>
+          {pool.map((a) => <View key={a.credential_id}>
+            <ListRow
+              testID={`github-account-${a.login}`}
+              title={`@${a.login}`}
+              subtitle={a.status === "reauthorize" ? t("github.reauthorize") : a.is_default ? t("github.default") : undefined}
+              chevron
+              disabled={busy}
+              onPress={() => setSelected(selected === a.credential_id ? null : a.credential_id)}
+            />
+            {selected === a.credential_id ? <>
+              {a.status === "reauthorize" ? <ListRow title={t("github.reconnect")} disabled={busy} onPress={connect} /> : null}
+              {!a.is_default ? <ListRow testID="github-make-default" title={t("github.make_default")} disabled={busy} onPress={() => makeDefault(a)} /> : null}
+              <ListRow testID="github-account-disconnect" title={t("github.disconnect")} destructive disabled={busy} onPress={() => removeAccount(a)} />
+            </> : null}
+          </View>)}
+          <ListRow testID="github-connect-another" title={t("github.connect_another")} disabled={busy} onPress={connect} />
+          {waiting ? <ListRow title={t("github.waiting")} /> : null}
+        </Group>
+        {binding && choice ? <>
+          <GroupHeader>{t("github.workspace_account")}</GroupHeader>
+          <Group>
+            <ListRow testID="github-binding-default" title={defaultAccount ? t("github.workspace_default", { login: defaultAccount.login }) : t("github.default")} value={choice === "default" ? "✓" : undefined} disabled={busy} onPress={() => choose("default")} />
+            {pool.map((a) => <ListRow key={a.credential_id} testID={`github-binding-${a.login}`} title={`@${a.login}`} value={choice === a.credential_id ? "✓" : undefined} disabled={busy} onPress={() => choose(a.credential_id)} />)}
+            <ListRow testID="github-binding-none" title={t("github.workspace_none")} value={choice === "none" ? "✓" : undefined} disabled={busy} onPress={() => choose("none")} />
+          </Group>
+        </> : null}
+      </> : <Group>
         {account ? (
           <ListRow
             title={t("github.connected", { login: account.login ?? "" })}
@@ -162,7 +244,7 @@ export default function GithubScreen() {
         {waiting ? <ListRow title={t("github.waiting")} /> : null}
         <ListRow testID="github-refresh" title={t("github.refresh")} disabled={busy} onPress={() => void run(load)} />
         {account ? <ListRow testID="github-disconnect" title={t("github.disconnect")} destructive disabled={busy} onPress={disconnect} /> : null}
-      </Group>
+      </Group>}
       {quotaWarning ? (
         <Text testID="github-quota-warning" style={{ color: theme.warningStrong, marginHorizontal: 20, marginTop: 12 }}>
           {t("github.quota_warning", { active: quotaWarning.active, limit: quotaWarning.limit })}
