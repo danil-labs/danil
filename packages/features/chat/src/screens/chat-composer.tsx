@@ -61,6 +61,11 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
     if (!bloqueada || !props.onConectar) return null;
     return { label: bloqueada.label, tooltip: bloqueada.tooltip, onConnect: props.onConectar };
   });
+  const cargandoModelo = createMemo(
+    () =>
+      props.superficies == null ||
+      (!props.model && !props.nativeSubagent && props.superficies.some((s) => s.usable)),
+  );
   const BarraDeLaCaja = () => (
         <div class="flex min-h-[34px] min-w-0 items-center gap-1.5 px-1">
           {/* Botón `+` unificado: mismo alto (`34px`) y tono de superficie que la píldora de modelo y enviar. */}
@@ -97,37 +102,51 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
               </div>
             </Show>
 
-            <Show when={!isNoMachines() && props.superficies != null && !modoTerminal()}>
-              {/* Una opción decide agente, superficie y modelo. Separarlos hacía
-                  imposible buscar Claude, Codex y OpenCode en el mismo menú.
-                  La marca sale del agente que sirve la superficie: «OpenCode»
-                  y «Modelos gratuitos» son dos entradas del mismo proveedor. */}
-              <SelectorDeModelo
-                pildora
-                alerta={Boolean(cuentaBloqueada())}
-                createFreeRouterConsent={props.createFreeRouterConsent}
-                invokeOptions={props.modelOptions}
-                marca={modelBrand(actual()?.provider ?? props.agent, props.model)}
-                models={opciones()}
-                superficie={props.superficie}
-                model={props.model}
-                missingModelLabel={props.nativeSubagent ? t("chat.model.unreported") : undefined}
-                disabled={props.modelLocked}
-                disabledReason={
-                  props.nativeSubagent ? t("chat.model.native") : props.modelLocked ? t("chat.model.locked") : undefined
+            <Show when={!isNoMachines() && !modoTerminal()}>
+              <Show
+                when={!cargandoModelo()}
+                fallback={
+                  <span
+                    aria-hidden="true"
+                    data-model-skeleton=""
+                    class="inline-flex h-[34px] w-[148px] shrink-0 items-center gap-2 rounded-full border border-border bg-neutral-100 px-3"
+                  >
+                    <span class="size-3.5 shrink-0 animate-pulse rounded-full bg-neutral-200" />
+                    <span class="h-2.5 flex-1 animate-pulse rounded-full bg-neutral-200" />
+                  </span>
                 }
-                onChange={props.onModel}
-                lockedAgent={props.agentLocked ? props.agent : undefined}
-                efforts={efforts()}
-                defaultEffort={elegido()?.default_effort ?? null}
-                effort={props.effort}
-                onEffort={props.onEffort}
-                modo={props.modo}
-                modos={props.modos}
-                modoLimite={props.modoLimite ?? null}
-                modoDisabled={!listo()}
-                onModo={cambiarModo}
-              />
+              >
+                {/* Una opción decide agente, superficie y modelo. Separarlos hacía
+                    imposible buscar Claude, Codex y OpenCode en el mismo menú.
+                    La marca sale del agente que sirve la superficie: «OpenCode»
+                    y «Modelos gratuitos» son dos entradas del mismo proveedor. */}
+                <SelectorDeModelo
+                  pildora
+                  alerta={Boolean(cuentaBloqueada())}
+                  createFreeRouterConsent={props.createFreeRouterConsent}
+                  invokeOptions={props.modelOptions}
+                  marca={props.model ? modelBrand(actual()?.provider ?? props.agent, props.model) : undefined}
+                  models={opciones()}
+                  superficie={props.superficie}
+                  model={props.model}
+                  missingModelLabel={props.nativeSubagent ? t("chat.model.unreported") : undefined}
+                  disabled={props.modelLocked}
+                  disabledReason={
+                    props.nativeSubagent ? t("chat.model.native") : props.modelLocked ? t("chat.model.locked") : undefined
+                  }
+                  onChange={props.onModel}
+                  lockedAgent={props.agentLocked ? props.agent : undefined}
+                  efforts={efforts()}
+                  defaultEffort={elegido()?.default_effort ?? null}
+                  effort={props.effort}
+                  onEffort={props.onEffort}
+                  modo={props.modo}
+                  modos={props.modos}
+                  modoLimite={props.modoLimite ?? null}
+                  modoDisabled={!listo()}
+                  onModo={cambiarModo}
+                />
+              </Show>
             </Show>
 
             {/* Un solo sitio y un solo acto posible por estado: enviar cuando
