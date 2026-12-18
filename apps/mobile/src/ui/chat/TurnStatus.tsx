@@ -5,12 +5,16 @@ import { formatDurationFor, presentMobileActivity, runningLabelFor } from "../..
 import { lang } from "../../lib/i18n";
 import { type WorkRun, elapsed, runningStep, statusCommandMark, statusNamesStep } from "../../lib/steps";
 import { ToolBrandMark } from "../BrandMark";
-import { useTheme } from "../theme";
+import { RADIUS_FULL, useTheme } from "../theme";
 import { ActivityCaption, ActivityDots } from "./ActivityIndicator";
+import { Dot } from "../components";
 
 const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
 
-/** Qué corre y cuánto lleva, con el mismo indicador orbital y narración del escritorio. */
+/**
+ * Qué corre y cuánto lleva, con el mismo indicador orbital y narración del escritorio.
+ * @layer molecule — Qué corre en el turno y cuánto lleva.
+ */
 export function TurnStatus({
   run,
   since,
@@ -38,7 +42,7 @@ export function TurnStatus({
   if (noSpace) {
     return (
       <View style={styles.status} accessibilityRole="alert" testID="turn-status-no-space">
-        <View style={[styles.dot, { backgroundColor: theme.error }]} />
+        <Dot size={7} color={theme.error} />
         <Text style={[styles.statusText, { flexShrink: 1, color: theme.textMuted }]}>{noSpace}</Text>
       </View>
     );
@@ -47,7 +51,7 @@ export function TurnStatus({
   if (waiting) {
     return (
       <View style={styles.status} accessibilityRole="text" testID="turn-status">
-        <View style={[styles.dot, { backgroundColor: theme.approving }]} />
+        <Dot size={7} color={theme.approving} />
         <Text numberOfLines={1} style={[styles.statusText, { color: theme.textMuted }]}>
           {STATUS_LABELS[lang].approving}
         </Text>
@@ -95,7 +99,6 @@ export function TurnStatus({
 
 const styles = StyleSheet.create({
   status: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 4, paddingVertical: 6 },
-  dot: { width: 7, height: 7, borderRadius: 4 },
   statusText: { fontSize: TEXT.ui, lineHeight: 18 },
   icon: { width: 14, height: 14 },
   mono: { fontFamily: MONO, fontSize: TEXT.label, lineHeight: 17 },

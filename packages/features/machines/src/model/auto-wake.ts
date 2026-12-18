@@ -16,6 +16,7 @@ export async function resolveWebWake(options: {
   if (!options.permitted) return "not_startable";
   const answer = await options.wake();
   if (answer.kind === "admitted") return true;
+  if (answer.kind === "error" && answer.code === "aborted") return false;
   if (answer.kind === "unauthorized") (options.onUnauthorized ?? options.onRefresh)();
   if (answer.kind === "ok") {
     options.onRefresh();

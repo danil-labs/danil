@@ -3,7 +3,10 @@ import Unlink from "lucide-solid/icons/unlink";
 import X from "lucide-solid/icons/x";
 import { cn } from "./lib/utils";
 
-/** Cancelar lo que está en curso: un círculo con ×, que se pone rojo al pasar encima. */
+/**
+ * Cancelar lo que está en curso: un círculo con ×, que se pone rojo al pasar encima.
+ * @layer atom — Botón circular «×» para cancelar lo que está en curso.
+ */
 export function CancelButton(props: { label: string; onClick: () => void; disabled?: boolean; class?: string }) {
   return (
     <button
@@ -22,7 +25,10 @@ export function CancelButton(props: { label: string; onClick: () => void; disabl
   );
 }
 
-/** Deshacer lo hecho en su sitio: la basura desinstala y el eslabón roto desconecta. */
+/**
+ * Deshacer lo hecho en su sitio: la basura desinstala y el eslabón roto desconecta.
+ * @layer atom — Botón de icono para quitar o desconectar algo en su sitio.
+ */
 export function RemoveButton(props: {
   label: string;
   icon: "trash" | "unlink";

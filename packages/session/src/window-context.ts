@@ -96,7 +96,7 @@ export function windowContext<Client extends MachinesList>(options: { factory: (
     engine<T extends { handle: (command: string, args?: Record<string, unknown>, options?: { headers?: HeadersInit }) => Promise<unknown>; activeWorkspace?: () => string | null }>(engine: T) {
       return { handle: async (command: string, args?: Record<string, unknown>, init?: { headers?: HeadersInit }) => {
         const headers = new Headers(init?.headers);
-        if (OF_THE_WORKSPACE.has(command) && !headers.has("x-terminus-workspace")) {
+        if (OF_THE_WORKSPACE.has(command) && !headers.has("x-danil-workspace")) {
           const deadline = Date.now() + 10_000;
           while (!engine.activeWorkspace?.() && Date.now() < deadline) {
             await new Promise((resolve) => setTimeout(resolve, Math.min(100, Math.max(1, deadline - Date.now()))));

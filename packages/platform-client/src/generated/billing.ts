@@ -1,5 +1,5 @@
 // GENERADO por packages/platform-client/scripts/generate.mjs desde contract/billing-v2/openapi/public.openapi.json. No editar a mano.
-// repo: danil-labs/danil-contracts; commit: 23b351f70eb03f241047d339510a8f1b5caef2d0; path: platform/openapi.json; billing-v2: platform/billing-v2/openapi/public.openapi.json platform/billing-v2/schemas/common.v1.schema.json (mismo commit; copiados en contract/billing-v2/)
+// repo: danil-labs/danil-contracts; commit: 1c7d16850dc084dd5afab6bc0ca1e4d2b888150b; path: platform/openapi.json; billing-v2: platform/billing-v2/openapi/public.openapi.json platform/billing-v2/schemas/common.v1.schema.json (mismo commit; copiados en contract/billing-v2/)
 
 // Dominios: treasury.
 
@@ -298,6 +298,10 @@ export type OrganizationBilling = {
   subscription_id?: SubscriptionId | null;
   current_period_end?: Timestamp | null;
   cancel_at_period_end: boolean;
+  /** Opcional y aditivo (rev. 14.1). Instante en que el plan termina si nadie hace nada: el `cancel_at` de Stripe o, si `cancel_at_period_end=true`, `current_period_end`. `null` cuando la suscripción se renueva sola o no hay suscripción. Un consumidor que no lo reciba lo trata como `null`. */
+  cancel_at?: Timestamp | null;
+  /** Opcional y aditivo (rev. 14.1). `true` cuando el plan sigue activo gracias a una promoción sin método de pago y terminará en `cancel_at` salvo que se agregue uno (fila con `cancel_at_managed_by_promo`). `false` en cualquier otro caso. Un consumidor que no lo reciba lo trata como `false`. */
+  payment_method_required?: boolean;
   suspended_at?: Timestamp | null;
   data_retention_until?: Timestamp | null;
   seats: {

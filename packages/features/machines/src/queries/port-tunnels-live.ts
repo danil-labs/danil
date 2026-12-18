@@ -33,7 +33,7 @@ const edgeRpc = withTunnelEdgeContext(
 );
 const edge = () => (edgeClient ??= machinesClient({ endpoint: EDGE_ENDPOINT, fetch: edgeFetch(edgeRpc, undefined, { retryBudgetMs: EDGE_PATIENCE_MS }) }));
 
-const onMachine = (machine: string) => ({ headers: { "x-terminus-machine": machine } });
+const onMachine = (machine: string) => ({ headers: { "x-danil-machine": machine } });
 
 /** `true`/`false` si la fila de la máquina dice qué anuncia su motor; `null` si aún no se sabe. */
 function supports(machine: string): boolean | null {
@@ -103,7 +103,7 @@ const remote = (id: string | null | undefined): RemoteMachine | null =>
 
 /** La máquina de una tarea si no es esta computadora; `null` si es esta (o no se sabe). */
 export function remoteMachineOf(session: string | null | undefined): RemoteMachine | null {
-  return remote(machineOf(session)?.headers["x-terminus-machine"]);
+  return remote(machineOf(session)?.headers["x-danil-machine"]);
 }
 
 /** En la web, la máquina de la ventana: lo que no es de una tarea (los puertos externos) vive ahí. */

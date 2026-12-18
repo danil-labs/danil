@@ -22,7 +22,7 @@ export function machineIdOf(id: string | null | undefined): string | null {
  */
 export function machineOf(id: string | null | undefined) {
   const machine = machineIdOf(id);
-  return machine ? { headers: { "x-terminus-machine": machine } } : undefined;
+  return machine ? { headers: { "x-danil-machine": machine } } : undefined;
 }
 
 export type MachineListEntry = { id: string; local?: boolean; features?: string[] };

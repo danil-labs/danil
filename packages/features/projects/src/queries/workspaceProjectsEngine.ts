@@ -150,5 +150,5 @@ export function resolveOnlineWorkspaceProjectsMachine(
     machines.find((m) => m.local);
   if (!target || target.on === false) return null;
   if (!target.features?.includes(WORKSPACE_PROJECTS_FEATURE)) return null;
-  return { headers: { "x-terminus-machine": target.id } };
+  return { headers: { "x-danil-machine": target.id } };
 }

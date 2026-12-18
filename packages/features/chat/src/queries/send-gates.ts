@@ -29,7 +29,7 @@ import type { createThreadStream } from "./thread-stream.ts";
 export type SendGatesDeps = { importCarry: () => Promise<CarryPort>; abrirConComando: ReturnType<typeof createShellCommand>["abrirConComando"]; agent: Accessor<string>; archivos: () => string[];
   attachmentsFor: ReturnType<typeof createAttachments>["attachmentsFor"]; borrador: () => Draft; busy: ReturnType<typeof createThreadStream>["busy"]; claveAbierta: () => string;
   cola: ReturnType<typeof createThreadStream>["cola"]; configDeLaSesion: ReturnType<typeof createHandover>["configDeLaSesion"];
-  deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string; }; } | undefined; drafts: DraftsPort;
+  deLaTarea: (id: string | null | undefined) => { headers: { "x-danil-machine": string; }; } | undefined; drafts: DraftsPort;
   effortDelTurno: ReturnType<typeof createHandover>["effortDelTurno"]; ejecutarComando: ReturnType<typeof createShellCommand>["ejecutarComando"]; encolar: ReturnType<typeof createSendNow>["encolar"];
   encolarYSoltar: ReturnType<typeof createSendNow>["encolarYSoltar"]; engineCanDispatch: ReturnType<typeof createThreadStream>["engineCanDispatch"]; enviar: ReturnType<typeof createSend>["enviar"];
   filaDe: (id: string) => SessionRow | undefined; gateSeq: number; input: () => string;

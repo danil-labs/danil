@@ -10,7 +10,7 @@ export type ContextRouterConfig = RouterConfig & {
   contextInfo?: (context: string) => ContextInfo | null;
   contextCatalogWorkspaces?: (context: string) => readonly CatalogWorkspaceEntry[] | null;
   /**
-   * La máquina de una tarea (`x-terminus-machine`) con el contexto de la tarea (`x-danil-context`) que aún no es de
+   * La máquina de una tarea (`x-danil-machine`) con el contexto de la tarea (`x-danil-context`) que aún no es de
    * la flota: la ventana la resuelve con una lectura de las máquinas de ese contexto y la fija (`Fleet.pin`). Sin
    * esto, una tarea de una organización no activa fallaba con `unknown_machine` (diseño «la máquina de una tarea se
    * resuelve por la tarea»).
@@ -108,15 +108,15 @@ export function createContextRouter(config: ContextRouterConfig, createRouterCor
     if (command === "set_active_workspace" && args.id === null) {
       cleared = true; activeContext = undefined; confirmWorkspaceSelection(null, null); return null;
     }
-    if (cleared && !["set_active_workspace", "list_workspaces", "workspaces_startup", "list_workspace_attention", "service_poll", "machine_list", "list_surfaces", "list_providers", "list_accounts", "list_git_hosts", "check_environment", "install_provider"].includes(command) && !headers.has("x-terminus-machine"))
+    if (cleared && !["set_active_workspace", "list_workspaces", "workspaces_startup", "list_workspace_attention", "service_poll", "machine_list", "list_surfaces", "list_providers", "list_accounts", "list_git_hosts", "check_environment", "install_provider"].includes(command) && !headers.has("x-danil-machine"))
       throw new FleetError("unknown_machine", null);
     if (!explicit && command === "list_workspace_attention") {
       const ids = [...new Set(config.fleet.machines().map(machine => machine.context).filter((id): id is string => !!id))];
       const rows = await Promise.all([legacy.handle(command, args, clean).catch(() => []), ...ids.map(async context => attention.project(await core(context).handle(command, args, clean).catch(() => attention.cached(context)), context))]);
       return rows.flat();
     }
-    const explicitMachine = Boolean(headers.get("x-terminus-machine"));
-    const taskMachine = headers.get("x-terminus-machine");
+    const explicitMachine = Boolean(headers.get("x-danil-machine"));
+    const taskMachine = headers.get("x-danil-machine");
     // Cada llamada de una tarea: si su máquina no es de la flota, o lo es pero de una organización que no es la activa
     // y nadie la fijó, se resuelve (el resolver contesta sin red cuando ya puede usarla).
     if (selected && taskMachine && config.resolveMachine && config.contextInfo?.(selected)) {
@@ -124,8 +124,8 @@ export function createContextRouter(config: ContextRouterConfig, createRouterCor
     }
     const router = !explicit && (((command === "list_workspaces" || command === "workspaces_startup") && !explicitMachine) || command === "service_poll" && config.native !== null) ? legacy : core(selected);
     const selectedWorkspace = selected && selectedWorkspaces.get(selected);
-    if (selectedWorkspace && !headers.has("x-terminus-workspace") && !["set_active_workspace", "list_workspaces", "workspaces_startup"].includes(command)) {
-      headers.set("x-terminus-workspace", selectedWorkspace); clean = { ...clean, headers: Object.fromEntries(headers) };
+    if (selectedWorkspace && !headers.has("x-danil-workspace") && !["set_active_workspace", "list_workspaces", "workspaces_startup"].includes(command)) {
+      headers.set("x-danil-workspace", selectedWorkspace); clean = { ...clean, headers: Object.fromEntries(headers) };
     }
     if (selected && typeof args.id === "string" && command === "set_active_workspace" && trackedNative && config.contextInfo?.(selected)?.plan !== "free") {
       await trackedNative("list_workspaces", {}).catch(() => {});

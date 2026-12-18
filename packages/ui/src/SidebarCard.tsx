@@ -6,6 +6,7 @@ import { cn } from "./lib/utils";
  * Shared card primitive for the left sidebar (Projects, Agents, Tasks, etc.).
  * Gives every rail item the same subtle card surface, border, hover/active states,
  * and slot geometry (`leading`, `title`, `subtitle`, `trailing`).
+ * @layer molecule — Tarjeta de una sección del riel izquierdo con cabecera y cuerpo.
  */
 export function SidebarCard(props: {
   leading?: JSX.Element;
@@ -72,7 +73,10 @@ export function SidebarCard(props: {
   );
 }
 
-/** Compact icon action inside a `SidebarCard`'s trailing slot (e.g. `+` to create a task in a project). */
+/**
+ * Compact icon action inside a `SidebarCard`'s trailing slot (e.g. `+` to create a task in a project).
+ * @layer atom — Acción de icono compacta en la cabecera de una `SidebarCard`.
+ */
 export function SidebarCardAction(props: {
   ariaLabel: string;
   title?: string;

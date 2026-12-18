@@ -9,6 +9,7 @@ import type { Machine } from "../../../features/machines/src/model";
 import { machineName } from "../../../features/machines/src/queries/store";
 import { UPDATE_FEATURE, engineVersion, hasUsage, heaviest, leftovers, level, split, updateState } from "./machineUsage";
 import { Pressable } from "../../../ui/src/Pressable";
+import { Button } from "../../../ui/src/Button";
 import { Metric, NOTE, NOTE_INFO, SEG_TASKS, taskTitle, type TaskLookup, type When } from "./machine-card-parts";
 import { RefreshSpinner } from "../../../ui/src/Spinner";
 import { disksOf } from "../../../ui/src/lib/disk-space";
@@ -125,8 +126,6 @@ export function MachineCard(props: {
     setRemoving("sending");
     setRemoving((await props.onRemove?.()) ? "idle" : "failed");
   };
-  const small = "shrink-0 rounded-[5px] border border-border px-2 py-0.5 text-caption text-neutral-950 outline-none hover:bg-surface-muted focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary disabled:opacity-60";
-
   return (
     <div
       data-machine-card={props.machine.id}
@@ -207,16 +206,16 @@ export function MachineCard(props: {
                 <Show when={removing() === "failed"}>
                   <span role="alert" class="min-w-0 flex-1 text-error-strong">{t("shell.machine_panel.remove_failed")}</span>
                 </Show>
-                <Pressable class={cn(small, "ml-auto")} onClick={() => setRemoving("confirm")}>{t("shell.machine_panel.remove")}</Pressable>
+                <Button type="button" variant="secondary" size="xs" class="ml-auto" onClick={() => setRemoving("confirm")}>{t("shell.machine_panel.remove")}</Button>
               </>
             }
           >
             <span role="alertdialog" aria-label={t("shell.machine_panel.remove")} class="flex w-full flex-wrap items-center gap-2 rounded-md bg-warning/10 px-2 py-1.5 text-warning-strong">
               <span class="min-w-0 flex-1">{t("shell.machine_panel.remove_confirm")}</span>
-              <Pressable class={cn(small, "border-error-strong text-error-strong")} data-machine-remove-yes="" disabled={removing() === "sending"} onClick={() => void remove()}>
+              <Button type="button" variant="secondary" size="xs" class="border-error-strong text-error-strong" data-machine-remove-yes="" disabled={removing() === "sending"} onClick={() => void remove()}>
                 {t("shell.machine_panel.remove")}
-              </Pressable>
-              <Pressable class={small} disabled={removing() === "sending"} onClick={() => setRemoving("idle")}>{t("shell.machine_panel.cancel")}</Pressable>
+              </Button>
+              <Button type="button" variant="secondary" size="xs" disabled={removing() === "sending"} onClick={() => setRemoving("idle")}>{t("shell.machine_panel.cancel")}</Button>
             </span>
           </Show>
         </div>
@@ -236,19 +235,23 @@ export function MachineCard(props: {
           <Show when={updatable()}>
             <span class="ml-auto flex items-center gap-1.5">
               <Show when={props.onRefresh}>
-                <Pressable class="grid size-6 place-items-center rounded-sm text-neutral-500 outline-none hover:bg-surface-muted hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-60"
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="iconBar"
+                  muted
                   aria-label={t("shell.machine_panel.update_check")} title={t("shell.machine_panel.update_check")} disabled={refreshing()} onClick={() => void refresh()}>
                   <RefreshSpinner size={12} spinning={refreshing()} aria-hidden />
-                </Pressable>
+                </Button>
               </Show>
               <Show when={update() === "idle" || update() === "sending"}>
-                <Pressable class={small} disabled={update() === "sending"} onClick={() => void ask(false)}>
+                <Button type="button" variant="secondary" size="xs" disabled={update() === "sending"} onClick={() => void ask(false)}>
                   {t("shell.machine_panel.update")}
-                </Pressable>
+                </Button>
               </Show>
               <Show when={update() === "scheduled"}>
                 <span role="status" class="text-neutral-950">{t("shell.machine_panel.update_scheduled")}</span>
-                <Pressable class={small} onClick={() => setLocal("confirm")}>{t("shell.machine_panel.update_now")}</Pressable>
+                <Button type="button" variant="secondary" size="xs" onClick={() => setLocal("confirm")}>{t("shell.machine_panel.update_now")}</Button>
               </Show>
               <Show when={update() === "now"}>
                 <span role="status" class="text-neutral-950">{t("shell.machine_panel.updating")}</span>
@@ -258,8 +261,8 @@ export function MachineCard(props: {
           <Show when={update() === "confirm"}>
             <span role="alertdialog" aria-label={t("shell.machine_panel.update_now")} class="mt-1 flex w-full flex-wrap items-center gap-2 rounded-md bg-warning/10 px-2 py-1.5 text-warning-strong">
               <span class="min-w-0 flex-1">{t("shell.machine_panel.update_now_confirm")}</span>
-              <Pressable class={cn(small, "border-error-strong text-error-strong")} onClick={() => void ask(true)}>{t("shell.machine_panel.update_now")}</Pressable>
-              <Pressable class={small} onClick={() => setLocal("scheduled")}>{t("shell.machine_panel.cancel")}</Pressable>
+              <Button type="button" variant="secondary" size="xs" class="border-error-strong text-error-strong" onClick={() => void ask(true)}>{t("shell.machine_panel.update_now")}</Button>
+              <Button type="button" variant="secondary" size="xs" onClick={() => setLocal("scheduled")}>{t("shell.machine_panel.cancel")}</Button>
             </span>
           </Show>
           <Show when={updateError() || rejected()}>

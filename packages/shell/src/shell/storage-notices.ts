@@ -31,7 +31,7 @@ export function worstStorageOn(): { machine: string; name: string; alert: Storag
 export type DiskNote = { level: "critical" | "full"; tone: "notice" | "error"; text: string };
 
 export type DiskForChatDeps = {
-  machineOf: (id: string | null | undefined) => { headers: { "x-terminus-machine": string } } | undefined;
+  machineOf: (id: string | null | undefined) => { headers: { "x-danil-machine": string } } | undefined;
   /** La máquina del borrador, si se eligió. */
   draftMachine: () => string | null;
   /** Las tareas con un turno vivo. */
@@ -41,7 +41,7 @@ export type DiskForChatDeps = {
 export function createDiskForChat(deps: DiskForChatDeps) {
   /** La máquina de la conversación: la de la tarea; sin tarea, la del borrador; si no se sabe, la de esta ventana. */
   const machineOf = (sesion: string | null | undefined) =>
-    (sesion ? deps.machineOf(sesion)?.headers["x-terminus-machine"] : deps.draftMachine()) ?? machines().find((m) => m.local)?.id ?? null;
+    (sesion ? deps.machineOf(sesion)?.headers["x-danil-machine"] : deps.draftMachine()) ?? machines().find((m) => m.local)?.id ?? null;
   const noticeOf = (sesion: string | null | undefined) => storageNotice(storageAlertOn(machineOf(sesion)));
   const live = (sesion: string | null | undefined) => !!sesion && deps.vivas().includes(sesion);
 

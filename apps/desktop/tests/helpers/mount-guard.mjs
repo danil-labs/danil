@@ -15,7 +15,7 @@ export { mount };
  */
 export const RESPONSES = {
   // La ventana ya tiene motor: el lanzador deja pasar a la app.
-  launcher_state: { phase: "ready", blank_0274: false },
+  launcher_state: { phase: "ready" },
   // La medida de arranque: la manda `App` en cuanto monta, en todos los casos.
   window_ready: null,
   // Lo que crece en la ventana: se manda al montar y cada pocos minutos.

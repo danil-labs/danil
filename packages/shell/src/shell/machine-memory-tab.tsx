@@ -7,6 +7,7 @@ import { Badge } from "../../../ui/src/Badge";
 import { ProgressBar } from "../../../ui/src/ProgressBar";
 import { active, engineVersion, hasUsage, history, leftovers, level, split, topProcesses } from "./machineUsage";
 import { Pressable } from "../../../ui/src/Pressable";
+import { Button } from "../../../ui/src/Button";
 import { Metric, NOTE_INFO, SEG_ENGINE, SEG_OTHER, SEG_TASKS, taskTitle, type TaskLookup, type When } from "./machine-card-parts";
 
 /** Las barritas de los últimos 10 minutos: la presión de memoria, una por minuto. */
@@ -58,11 +59,11 @@ function TaskRow(props: {
         </Pressable>
         <span class="shrink-0 font-mono text-caption tabular-nums text-neutral-950">{peso(props.task.memory_bytes)}</span>
         <Show when={props.left && props.canStop}>
-          <Pressable disabled={props.stopping} onClick={() => props.onStop?.()}
+          <Button type="button" variant="secondary" size="xs" disabled={props.stopping} onClick={() => props.onStop?.()}
             aria-label={t("shell.machine_panel.stop_aria", { title: title() })}
-            class="shrink-0 rounded-[5px] border border-border px-2 py-0.5 text-caption text-neutral-950 outline-none hover:border-error-strong hover:text-error-strong focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary disabled:opacity-60">
+            class="hover:border-error-strong hover:text-error-strong">
             {props.stopping ? t("shell.machine_panel.stopping") : t("shell.machine_panel.stop")}
-          </Pressable>
+          </Button>
         </Show>
       </div>
       <div class="px-1.5 pb-1.5">

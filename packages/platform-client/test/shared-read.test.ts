@@ -125,7 +125,7 @@ test("las escrituras web (POST y DELETE) van solo con la cookie: sin Authorizati
   const source = webCredentialSource(ORIGIN, transport);
   await deleteCredential(source, "w1", "cred_1");
   await restoreCredentialMachine(source, "w1", "cred_1", "cmp_1");
-  await githubAuthorize(source, "https://app.danil.ai/terminus/");
+  await githubAuthorize(source, "https://app.danil.ai/");
   await disconnectGithub(source);
   assert.deepEqual(writes.map(w => [w.method, w.url.slice(ORIGIN.length)]), [
     ["DELETE", "/v1/credentials/workspaces/w1/accounts/cred_1"],

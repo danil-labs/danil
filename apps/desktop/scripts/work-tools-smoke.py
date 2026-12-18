@@ -35,15 +35,15 @@ import pdfplumber
 from PIL import Image
 from reportlab.pdfgen.canvas import Canvas
 root=Path(sys.argv[1])
-book=Workbook();book.active['A1']='Terminus';book.save(root/'sample.xlsx')
-assert load_workbook(root/'sample.xlsx').active['A1'].value=='Terminus'
-doc=Document();doc.add_paragraph('Terminus');doc.save(root/'sample.docx')
-assert Document(root/'sample.docx').paragraphs[0].text=='Terminus'
-slides=Presentation();slide=slides.slides.add_slide(slides.slide_layouts[0]);slide.shapes.title.text='Terminus';slides.save(root/'sample.pptx')
-assert Presentation(root/'sample.pptx').slides[0].shapes.title.text=='Terminus'
-pdf=Canvas(str(root/'sample.pdf'));pdf.drawString(72,720,'Terminus');pdf.save()
-assert 'Terminus' in PdfReader(root/'sample.pdf').pages[0].extract_text()
-with pdfplumber.open(root/'sample.pdf') as opened: assert 'Terminus' in opened.pages[0].extract_text()
+book=Workbook();book.active['A1']='Danil';book.save(root/'sample.xlsx')
+assert load_workbook(root/'sample.xlsx').active['A1'].value=='Danil'
+doc=Document();doc.add_paragraph('Danil');doc.save(root/'sample.docx')
+assert Document(root/'sample.docx').paragraphs[0].text=='Danil'
+slides=Presentation();slide=slides.slides.add_slide(slides.slide_layouts[0]);slide.shapes.title.text='Danil';slides.save(root/'sample.pptx')
+assert Presentation(root/'sample.pptx').slides[0].shapes.title.text=='Danil'
+pdf=Canvas(str(root/'sample.pdf'));pdf.drawString(72,720,'Danil');pdf.save()
+assert 'Danil' in PdfReader(root/'sample.pdf').pages[0].extract_text()
+with pdfplumber.open(root/'sample.pdf') as opened: assert 'Danil' in opened.pages[0].extract_text()
 Image.new('RGB',(16,16),'red').save(root/'sample.png')
 with Image.open(root/'sample.png') as image: assert image.size==(16,16)
 print(json.dumps({'python':sys.version.split()[0],'round_trips':['xlsx','docx','pptx','pdf','png'],'distributions':{d.metadata['Name']:d.version for d in importlib.metadata.distributions()}}))
@@ -107,14 +107,14 @@ def exercise(directory, target, lab, bare):
                    GIT_TEMPLATE_DIR=str(tree / "git/share/git-core/templates"))
     repo = lab / "repo"
     run([git, "init", repo])
-    (repo / "file.txt").write_text("Terminus offline\n")
+    (repo / "file.txt").write_text("Danil offline\n")
     run([git, "add", "file.txt"], repo)
-    run([git, "-c", "user.name=Terminus smoke", "-c", "user.email=smoke@example.invalid", "commit", "-m", "smoke"], repo)
+    run([git, "-c", "user.name=Danil smoke", "-c", "user.email=smoke@example.invalid", "commit", "-m", "smoke"], repo)
     # Clonar por file:// lanza git-upload-pack desde el exec-path incluido.
     run([git, "clone", repo.as_uri(), lab / "clone"])
-    if (lab / "clone" / "file.txt").read_text() != "Terminus offline\n":
+    if (lab / "clone" / "file.txt").read_text() != "Danil offline\n":
         raise RuntimeError("Bundled Git did not clone over file://")
-    if "Terminus offline" not in run([entries["ripgrep"], "Terminus", repo]):
+    if "Danil offline" not in run([entries["ripgrep"], "Danil", repo]):
         raise RuntimeError("Bundled ripgrep did not find the text")
     python_dir = tree / "python"
     aliases = ([python_dir / "python.exe", python_dir / "python3.exe"] if os.name == "nt"
@@ -150,7 +150,7 @@ def main():
     target = native_target()
     if directory.name != target:
         raise ValueError(f"This smoke runs the native target {target}")
-    with tempfile.TemporaryDirectory(prefix="terminus-tools-smoke-") as temp:
+    with tempfile.TemporaryDirectory(prefix="danil-tools-smoke-") as temp:
         lab = Path(temp)
         print(json.dumps(exercise(directory, target, lab, bare_path(lab)), indent=2))
 

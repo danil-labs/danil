@@ -81,7 +81,7 @@ const vista = (p) => `<div class="vista p-${p.id}">
 const barra = (p) => `<div class="lado p-${p.id}">
   <div class="col">
     <div class="tit">Proyectos</div>
-    <div class="proy"><span class="ico" style="background:var(--astro-sun-2)"></span>Terminus App<span class="n">12</span></div>
+    <div class="proy"><span class="ico" style="background:var(--astro-sun-2)"></span>Danil App<span class="n">12</span></div>
     <div class="tarea">Imagen por ruta<span class="n">2 h</span></div>
     <div class="tarea hover">Cohete finalizar<span class="n">ayer</span></div>
     <div class="tarea sel">Paleta de colores<span class="n">ahora</span></div>

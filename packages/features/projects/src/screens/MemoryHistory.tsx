@@ -109,7 +109,7 @@ export default function HistorialDeEntrada(props: {
                           </div>
                         </Show>
                         <Show when={vista()?.commit === v.commit}>
-                          <pre class="m-0 max-h-64 overflow-auto rounded bg-neutral-50 p-2 text-label whitespace-pre-wrap" data-memory-version-text="">
+                          <pre class="m-0 max-h-64 overflow-auto rounded-sm bg-neutral-50 p-2 text-label whitespace-pre-wrap" data-memory-version-text="">
                             {vista()?.texto}
                           </pre>
                         </Show>

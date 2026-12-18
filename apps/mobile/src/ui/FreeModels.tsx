@@ -1,4 +1,4 @@
-import { TEXT } from "@danil/design";
+import { RADIUS, TEXT } from "@danil/design";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { type FreeModels as FreeRow, freeModelsOf, changeFreeModels } from "../lib/engine";
@@ -11,7 +11,10 @@ import { type Theme } from "./theme";
 export type FreeRouterRow = FreeRow & { host: Host; workspace: string };
 type Row = FreeRouterRow;
 
-/** La aceptación se guarda sólo desde la hoja explícita; cancelar no cambia el workspace. */
+/**
+ * La aceptación se guarda sólo desde la hoja explícita; cancelar no cambia el workspace.
+ * @layer molecule — Aceptación de los modelos gratuitos de un workspace.
+ */
 export function FreeModels({ hosts, scopeOf, theme, tick }: { hosts: readonly Host[]; scopeOf: (host: Host) => string | null; theme: Theme; tick: unknown }) {
   const [rows, setRows] = useState<Row[]>([]);
   const [asking, setAsking] = useState<Row | null>(null);
@@ -118,7 +121,10 @@ export function FreeModels({ hosts, scopeOf, theme, tick }: { hosts: readonly Ho
   );
 }
 
-/** La hoja del sí explícito; la usan Ajustes y el selector de modelos. Su error se queda dentro de la hoja. */
+/**
+ * La hoja del sí explícito; la usan Ajustes y el selector de modelos. Su error se queda dentro de la hoja.
+ * @layer organism — Hoja del sí explícito a los modelos gratuitos.
+ */
 export function FreeConsentSheet({ row, theme, onClose, onSaved }: { row: FreeRouterRow | null; theme: Theme; onClose: () => void; onSaved: (row: FreeRouterRow, refreshed: FreeRow[]) => void }) {
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -179,8 +185,8 @@ const styles = StyleSheet.create({
   section: { gap: 8 },
   head: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 4, paddingTop: 6, flexWrap: "wrap" },
   title: { fontSize: 17, fontWeight: "700" },
-  card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, padding: 14, gap: 10 },
+  card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: RADIUS.lg, padding: 14, gap: 10 },
   row: { flexDirection: "row", alignItems: "center", gap: 10, flexWrap: "wrap" },
-  button: { flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10 },
+  button: { flexDirection: "row", alignItems: "center", gap: 6, borderRadius: RADIUS.lg, paddingHorizontal: 14, paddingVertical: 10 },
   consent: { paddingHorizontal: 18, gap: 12, paddingBottom: 8 },
 });

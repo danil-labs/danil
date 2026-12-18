@@ -8,6 +8,8 @@ import type { AccountWorkspace, Computer } from "../../../../packages/platform-c
 export type EdgeWorkspace = AccountWorkspace & {
   /** Id numérico del workspace en el servicio `workspaces` (para `/v1/workspaces/{id}/projects`). */
   account_id?: string | null;
+  /** Organización dueña del workspace (`row.org` de `GET /v1/workspaces`). */
+  organization_id?: string | null;
   /** Dónde puede correr. `null`: el catálogo no lo limita. */
   runs_on?: ReadonlyArray<"personal" | "cloud"> | null;
   /** El rol de la persona en ese workspace (`owner`, `admin`, `member`…). `null`: el catálogo no lo dice. */
@@ -50,6 +52,7 @@ export function catalogPage(body: unknown): { rows: EdgeWorkspace[]; next: strin
     rows.push({
       id: engine,
       account_id: text(row.id),
+      organization_id: text(row.org) ?? text(row.organization_id),
       name: text(row.name) ?? engine,
       logo_url: logoUrl,
       projects: [],

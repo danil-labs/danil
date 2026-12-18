@@ -20,7 +20,7 @@ export function OfflineCopyBanner(props: { view: { offline: boolean; savedAt: nu
             <CloudOff size={16} class="mt-0.5 shrink-0" aria-hidden="true" />
             <div class="flex min-w-0 flex-col gap-0.5">
               <span>{props.name ? t("chat.offline.copy", { name: props.name }) : t("chat.offline.copy_unnamed")}</span>
-              <span class="text-caption text-neutral-600">{t("chat.offline.seen", { when: seenAt(view().savedAt) })}</span>
+              <span class="text-caption text-neutral-500">{t("chat.offline.seen", { when: seenAt(view().savedAt) })}</span>
             </div>
           </div>
         </div>

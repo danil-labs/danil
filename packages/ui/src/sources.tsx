@@ -19,6 +19,7 @@ import { BitbucketMark, GitHubMark } from "./icons";
  * fuente guarda de dónde se trajo, y el proveedor está ahí escrito. Un campo
  * aparte sería el mismo dato dos veces, y el día que se desincronicen gana el
  * equivocado.
+ * @layer atom — Marca del origen de un material: GitHub, Bitbucket, repo o carpeta.
  */
 export function MarcaFuente(props: { location: string; kind: string }) {
   const dir = () => props.location.toLowerCase();

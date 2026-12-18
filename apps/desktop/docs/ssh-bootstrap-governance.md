@@ -2,9 +2,9 @@
 
 **Estado:** PROPUESTA · 2026-11-03
 
-**Toca tres repositorios:** `danil-labs/terminus` (ventana, web, móvil y
+**Toca tres repositorios:** `danil-labs/danil` (ventana, web, móvil y
 `packages/`), `danil-labs/machines` (plano de control y relay) y
-`danil-labs/seldon-host` (motor).
+`danil-labs/danil-engine` (motor).
 
 **Decisión en una línea:** SSH sirve para instalar y transportar; la máquina se
 inscribe igual en la cuenta, y toda conexión —también la directa— presenta un

@@ -25,7 +25,7 @@ export type InternalTaskLink = { workspace: string; folder: string; task: string
 export type OpenTaskLinkDetail = InternalTaskLink & { machine?: string };
 export type ConnectorLink = { provider: string };
 
-/** Enlaces del chat hacia Configuración › Conectores (`danil://connect?provider=<slug>`). */
+/** Enlaces del chat hacia Configuración › Plugins (`danil://connect?provider=<slug>`). */
 export function connectorLink(value: unknown): ConnectorLink | null {
   if (typeof value !== "string" || value.length > TOPE_DESTINO || !value.startsWith("danil://connect?")) return null;
   let url: URL;

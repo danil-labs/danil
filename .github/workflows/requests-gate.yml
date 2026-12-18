@@ -43,17 +43,27 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # verify.yml está desactivado: el catálogo y el trinquete de UI corren aquí (skill reuse-ui-catalog).
+      - name: UI catalog matches the library and every component declares its layer
+        run: pnpm ui:catalog --check
+
+      - name: Hand-written UI values and buttons only decrease (ui-ratchet)
+        run: pnpm ui:ratchet && node --test apps/desktop/tests/unit/ui-ratchet.test.mjs
+
       - name: Build Danil Web
         run: pnpm -C apps/desktop web:build
         env:
           DANIL_WEB_API_ORIGIN: https://edge.danil.ai
-          TERMINUS_WEB_BASE: /
+          DANIL_WEB_BASE: /
 
       - name: Build Danil Mobile Web (/m/)
         run: npm --prefix apps/mobile ci && pnpm -C apps/desktop web:phone
         env:
           DANIL_WEB_API_ORIGIN: https://edge.danil.ai
           DANIL_WEB_BASE: /
+
+      - name: Typecheck Danil Mobile
+        run: npm --prefix apps/mobile run typecheck
 
       - name: Playwright Chromium
         working-directory: scripts/verify-parity

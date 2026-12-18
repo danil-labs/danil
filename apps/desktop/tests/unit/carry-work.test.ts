@@ -268,7 +268,7 @@ function setup(vmInfo: MachineInfo) {
     self: "cmp_home",
     fleet,
     native: async (command, args = {}, options) => {
-      native.push({ command, args, workspace: new Headers((options as { headers?: HeadersInit } | undefined)?.headers).get("x-terminus-workspace") });
+      native.push({ command, args, workspace: new Headers((options as { headers?: HeadersInit } | undefined)?.headers).get("x-danil-workspace") });
       const answer = answers[command];
       if (!answer) throw { what: { clave: "shell.service.command" }, detail: "command" };
       return answer(args);
@@ -280,7 +280,7 @@ function setup(vmInfo: MachineInfo) {
   const engine: CarryEngine = Object.fromEntries(
     ([["status", "work_status"], ["exportWork", "work_export"], ["readPart", "work_read_part"], ["writePart", "work_write_part"], ["importWork", "work_import"], ["cancel", "work_cancel"], ["key", "work_key"]] as const).map(([method, command]) => [
       method,
-      (machine: string, args: Args = {}) => router.handle(command, args, { headers: { "x-terminus-machine": machine, "x-terminus-workspace": WORKSPACE } }),
+      (machine: string, args: Args = {}) => router.handle(command, args, { headers: { "x-danil-machine": machine, "x-danil-workspace": WORKSPACE } }),
     ]),
   ) as unknown as CarryEngine;
   return { router, engine, native, vm };

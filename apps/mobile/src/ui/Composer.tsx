@@ -52,7 +52,7 @@ import { Icon } from "./Icon";
 import { ImageLightbox } from "./ImageLightbox";
 import { matches, NoMatch } from "./Search";
 import { Sheet, SheetOption, SheetSection } from "./Sheet";
-import { useTheme } from "./theme";
+import { RADIUS_FULL, SHADOW_COLOR, TEXT_INPUT, useTheme } from "./theme";
 
 /** Lo que el cuadro manda: un mensaje con sus ajustes, o un comando de terminal (`!`). */
 export type Submission = (Draft & { shell: false }) | { shell: true; command: string; provider: string; model: string | null; effort: string | null; permissionMode: string | null };
@@ -159,6 +159,7 @@ function effortLabel(effort: string | null) {
  * («Ejecutar»). Escribir mientras trabaja deja el mensaje en cola, con
  * «Mandar ahora». Los selectores son hojas desde abajo. La tecla de retorno
  * manda; en la web, Shift+Enter hace salto de línea, como en el escritorio.
+ * @layer organism — Cuadro de escribir de una tarea con adjuntar, texto, modelo y enviar.
  */
 export function Composer({
   host,
@@ -942,9 +943,7 @@ export function Composer({
             </Pressable>
           ) : null}
           {showStop ? (
-            <Pressable testID="stop" onPress={onStop} accessibilityRole="button" accessibilityLabel={w("chat.turn.stop")} style={[styles.send, { backgroundColor: theme.text }]}>
-              <Icon name="square" size={11} color={theme.bg} fill={theme.bg} />
-            </Pressable>
+            <SendButton stop onPress={() => onStop?.()} label={w("chat.turn.stop")} />
           ) : shell ? (
             <Pressable testID="send" hitSlop={6} disabled={!ready || !text.slice(1).trim()} onPress={send} {...WEB_TAP_GUARD} style={[styles.run, { backgroundColor: theme.text, opacity: ready && text.slice(1).trim() ? 1 : 0.4 }]}>
               <Icon name="corner-down-left" size={14} color={theme.bg} />
@@ -1127,7 +1126,10 @@ function Suggestions({ children }: { children: ReactNode }) {
   );
 }
 
-/** Un selector compacto y transparente sobre el cuadro de una tarea nueva: ícono, rótulo y su valor. */
+/**
+ * Un selector compacto y transparente sobre el cuadro de una tarea nueva: ícono, rótulo y su valor.
+ * @layer atom — Selector compacto sobre el cuadro de una tarea nueva: icono, rótulo y valor.
+ */
 export function SelectorChip({ icon, left, label, value, onPress, testID, muted }: { icon?: Parameters<typeof Icon>[0]["name"]; left?: ReactNode; label?: string; value: string; onPress?: () => void; testID?: string; muted?: boolean }) {
   const theme = useTheme();
   return (
@@ -1159,36 +1161,35 @@ const styles = StyleSheet.create({
   // El contenedor no tiene fondo propio: el cuadro flota sobre el del chat con su sombra.
   box: {
     borderWidth: 1,
-    borderRadius: 26,
+    borderRadius: RADIUS.lg,
     paddingVertical: 5,
     paddingHorizontal: 6,
     ...Platform.select({
       web: { outlineStyle: "solid", outlineWidth: 0, boxShadow: "0 2px 6px rgba(0, 0, 0, 0.14), 0 8px 24px rgba(0, 0, 0, 0.24)" },
-      default: { shadowColor: "#000", shadowOpacity: 0.22, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
+      default: { shadowColor: SHADOW_COLOR, shadowOpacity: 0.22, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
     }),
   },
-  input: { fontSize: 16, lineHeight: 21, flex: 1, minWidth: 0, minHeight: INPUT_MIN, maxHeight: INPUT_MAX, paddingHorizontal: 6, paddingTop: 8, paddingBottom: 7, borderWidth: 0, backgroundColor: "transparent", ...Platform.select({ web: { outlineStyle: "solid", outlineWidth: 0, boxShadow: "none", boxSizing: "border-box", resize: "none", scrollbarWidth: "none" } }) },
+  input: { fontSize: TEXT_INPUT, lineHeight: 21, flex: 1, minWidth: 0, minHeight: INPUT_MIN, maxHeight: INPUT_MAX, paddingHorizontal: 6, paddingTop: 8, paddingBottom: 7, borderWidth: 0, backgroundColor: "transparent", ...Platform.select({ web: { outlineStyle: "solid", outlineWidth: 0, boxShadow: "none", boxSizing: "border-box", resize: "none", scrollbarWidth: "none" } }) },
   row: { flexDirection: "row", alignItems: "flex-end", gap: 2 },
   shellPill: { marginBottom: 3, marginRight: 4 },
-  round: { width: 36, height: 36, alignItems: "center", justifyContent: "center", borderRadius: 17 },
-  pill: { flexDirection: "row", alignItems: "center", gap: 5, borderRadius: 14, paddingHorizontal: 9, height: 28 },
+  round: { width: 36, height: 36, alignItems: "center", justifyContent: "center", borderRadius: RADIUS_FULL },
+  pill: { flexDirection: "row", alignItems: "center", gap: 5, borderRadius: RADIUS_FULL, paddingHorizontal: 9, height: 28 },
   modelPill: { borderWidth: StyleSheet.hairlineWidth, flexShrink: 1 },
-  send: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
-  run: { flexDirection: "row", alignItems: "center", gap: 6, height: 34, borderRadius: 17, paddingHorizontal: 14 },
+  run: { flexDirection: "row", alignItems: "center", gap: 6, height: 34, borderRadius: RADIUS_FULL, paddingHorizontal: 14 },
   imageFile: { width: 64, height: 64, marginTop: 6, marginRight: 6 },
-  imagePreview: { width: 64, height: 64, borderRadius: 10 },
-  removeImage: { position: "absolute", top: -4, right: -4, width: 24, height: 24, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, alignItems: "center", justifyContent: "center" },
+  imagePreview: { width: 64, height: 64, borderRadius: RADIUS.lg },
+  removeImage: { position: "absolute", top: -4, right: -4, width: 24, height: 24, borderRadius: RADIUS_FULL, borderWidth: StyleSheet.hairlineWidth, alignItems: "center", justifyContent: "center" },
   files: { gap: 6, paddingHorizontal: 4, paddingTop: 4 },
   file: { flexDirection: "row", alignItems: "center", gap: 5, borderRadius: RADIUS.lg, paddingHorizontal: 8, paddingVertical: 5 },
-  pending: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 7 },
+  pending: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: RADIUS.lg, paddingHorizontal: 12, paddingVertical: 7 },
   handoverBody: { paddingHorizontal: 18, paddingBottom: 8, gap: 10 },
   handoverChange: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
   queue: { gap: 6 },
-  queued: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 },
+  queued: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: RADIUS.lg, paddingHorizontal: 12, paddingVertical: 8 },
   queueLabel: { fontSize: TEXT.caption, fontWeight: "600" },
   hint: { fontSize: TEXT.ui, paddingVertical: 6, paddingHorizontal: 18 },
-  suggestions: { maxHeight: 260, borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, overflow: "hidden" },
+  suggestions: { maxHeight: 260, borderWidth: StyleSheet.hairlineWidth, borderRadius: RADIUS.lg, overflow: "hidden" },
   efforts: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 18, paddingVertical: 8 },
-  effort: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 8 },
-  selector: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "transparent", borderWidth: 0, borderRadius: 10, paddingHorizontal: 6, height: 30 },
+  effort: { borderWidth: 1, borderRadius: RADIUS_FULL, paddingHorizontal: 14, paddingVertical: 8 },
+  selector: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "transparent", borderWidth: 0, borderRadius: RADIUS.lg, paddingHorizontal: 6, height: 30 },
 });

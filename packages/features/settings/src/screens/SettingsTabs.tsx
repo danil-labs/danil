@@ -2,7 +2,6 @@ import Bot from "lucide-solid/icons/bot";
 import BotMessageSquare from "lucide-solid/icons/bot-message-square";
 import CircleUserRound from "lucide-solid/icons/circle-user-round";
 import Palette from "lucide-solid/icons/palette";
-import Plug from "lucide-solid/icons/plug";
 import Puzzle from "lucide-solid/icons/puzzle";
 import Shield from "lucide-solid/icons/shield";
 import SlidersHorizontal from "lucide-solid/icons/sliders-horizontal";
@@ -15,6 +14,7 @@ import { t } from "../../../../ui/src/lib/i18n";
 import type { ModelChoices } from "../../../../ui/src/lib/model-choices";
 import { type Superficie } from "../../../../ui/src/lib/surfaces";
 import { SettingsPanel } from "../../../../ui/src/SettingsLayout";
+import { retryableLazy } from "../../../../ui/src/LazyPart";
 import AIProviders from "../components/AIProviders";
 import Connections from "../components/Connections";
 import General from "../components/General";
@@ -22,6 +22,7 @@ import LoginSecurity from "../components/LoginSecurity";
 import Providers from "../components/Providers";
 import Skills from "../components/Skills";
 import type { SurfacesState } from "../model/ai-providers-view";
+import type { ComputerUseDeAjustes } from "../model/computer-use-port";
 import type { PiezasDeAjustes } from "../model/features-port";
 import type { MaquinasDeAjustes } from "../model/machines-port";
 import type { SesionesDeAjustes } from "../model/sessions-port";
@@ -36,9 +37,7 @@ const Agents = lazy(() => import("../components/Agents"));
 
 const Maintenance = lazy(() => import("../components/Maintenance"));
 
-const Connectors = lazy(() => import("../components/Connectors"));
-
-const Extensions = lazy(() => import("../components/Extensions"));
+const Extensions = retryableLazy(() => import("../components/Extensions"));
 
 /**
  * Configuración: entradas y pestañas definidas en `settings-entries.ts`.
@@ -88,16 +87,17 @@ export const pestanasDe = (
     onOpenChannels: () => (() => void) | undefined;
     onOpenConnectors: () => (() => void) | undefined;
   },
+  computerUse?: ComputerUseDeAjustes,
 ): Record<string, Pestana | undefined> => {
   const cuenta = capabilities().danilAccount || capabilities().accountProfile;
   const tab = (id: string, name: () => string, panel: Pestana["panel"]): Pestana => ({ id, get name() { return name(); }, panel });
   return {
     "cuenta-danil": cuenta ? tab("cuenta-danil", () => t("settings.nav.danil_account"), () => <Suspense fallback={null}><SessionAccounts workspace={workspace()} context={context()} sesiones={sesiones} /></Suspense>) : undefined,
     security: tab("security", () => t("settings.tab.security"), () => <LoginSecurity />),
-    general: tab("general", () => t("settings.nav.general"), () => <General maquinas={maquinas} />),
+    general: tab("general", () => t("settings.nav.general"), () => <General maquinas={maquinas} workspace={workspace()} computerUse={computerUse} />),
     appearance: tab("appearance", () => t("settings.nav.appearance"), () => <Suspense fallback={null}><Appearance workspace={workspace()} proyecto={agentes.proyecto} maquinas={maquinas} piezas={piezas} /></Suspense>),
     "proveedores-ia": tab("proveedores-ia", () => t("settings.nav.ai_providers"), () => <AIProviders superficies={superficies()} estado={agentes.estadoSuperficies} onRetry={agentes.reintentarSuperficies} maquinas={maquinas} piezas={piezas} />),
-    fuentes: tab("fuentes", () => t("settings.nav.sources"), () => <Providers workspace={workspace()} integraciones={integraciones} maquinas={maquinas} />),
+    fuentes: tab("fuentes", () => t("settings.nav.sources"), () => <Providers workspace={workspace()} context={context()} sesiones={sesiones} integraciones={integraciones} maquinas={maquinas} />),
     agentes: tab("agentes", () => t("settings.nav.agents"), () => (
       <Suspense fallback={null}>
         <Agents
@@ -113,20 +113,6 @@ export const pestanasDe = (
       </Suspense>
     )),
     skills: tab("skills", () => t("settings.nav.skills"), () => <Skills maquinas={maquinas} />),
-    connectors: tab("connectors", () => t("settings.tab.connectors"), () => (
-      <SettingsPanel>
-        <Suspense fallback={null}>
-          <Connectors
-            workspace={workspace()}
-            context={context()}
-            resolvePlatformContext={sesiones.resolvePlatformContext}
-            onOpenChannels={conexiones?.onOpenChannels()}
-            onOpenConnectors={conexiones?.onOpenConnectors()}
-            maquinas={maquinas}
-          />
-        </Suspense>
-      </SettingsPanel>
-    )),
     extensions: tab("extensions", () => t("settings.tab.extensions"), () => (
       <SettingsPanel>
         <Suspense fallback={null}>
@@ -134,6 +120,7 @@ export const pestanasDe = (
             workspace={workspace()}
             context={context()}
             resolvePlatformContext={sesiones.resolvePlatformContext}
+            onOpenChannels={conexiones?.onOpenChannels()}
             onOpenConnectors={conexiones?.onOpenConnectors()}
           />
         </Suspense>
@@ -152,7 +139,6 @@ const ENCABEZADOS: Record<SettingsEntryId, { name: () => string; subtitle?: () =
   "ai-accounts": { name: () => t("settings.entry.ai_accounts"), icono: () => <Sparkles size={15} /> },
   "source-control": { name: () => t("settings.entry.source_control"), icono: () => <GitMark size={15} /> },
   "agents-skills": { name: () => t("settings.entry.agents_skills"), icono: () => <Bot size={15} /> },
-  connections: { name: () => t("settings.nav.connections"), icono: () => <Plug size={15} /> },
   extensions: { name: () => t("settings.entry.extensions"), icono: () => <Puzzle size={15} /> },
   "personal-ai-agent": {
     name: () => t("settings.entry.personal_ai_agent"),

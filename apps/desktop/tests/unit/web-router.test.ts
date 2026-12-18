@@ -79,7 +79,7 @@ function web(links: Record<string, ReturnType<typeof fakeLink>>, storage = memor
   return { router, fleet, storage };
 }
 
-const on = (machine: string) => ({ headers: { "x-terminus-machine": machine } });
+const on = (machine: string) => ({ headers: { "x-danil-machine": machine } });
 
 test("a machine of another contract shows outdated in its slice and the page still answers with the others", async () => {
   const vm = fakeLink({ list_live_sessions: [row("t1")] });
@@ -207,7 +207,7 @@ test("desktop keeps a machine's known task rows while a new open list is pending
   assert.deepEqual(ids(listed), ["local", "cmp_vm~t1"], "a missing slice is not an empty task list");
   assert.equal(listed[1].machine_status, "cached", "the previous observation is marked saved");
   assert.deepEqual(ids(await router.handle("list_live_sessions", { ...opened, project: "p2" })), ["local"], "another folder cannot inherit these rows");
-  assert.deepEqual(ids(await router.handle("list_live_sessions", opened, { headers: { "x-terminus-workspace": "w2" } })), ["local"], "another workspace cannot inherit these rows");
+  assert.deepEqual(ids(await router.handle("list_live_sessions", opened, { headers: { "x-danil-workspace": "w2" } })), ["local"], "another workspace cannot inherit these rows");
   const completed = fleet.read({ ...envelope, args: opened });
   pending.get(JSON.stringify(["w", "p1"]))!({ value: [], cached: null });
   await completed;

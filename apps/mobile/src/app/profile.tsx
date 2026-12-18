@@ -13,7 +13,8 @@ import { useMachines } from "../lib/machines";
 import { type KeepAwakeMode, type KeepAwakeStatus, keepAwakeOf, ready, setKeepAwake } from "../lib/pending";
 import { useWorkspaces } from "../lib/workspaces";
 import { Group, GroupFooter, GroupHeader, ListRow, NavBar, pageColor, Segmented } from "../ui/list";
-import { useTheme } from "../ui/theme";
+import { ICON_TILE, ON_COLOR, RADIUS_FULL, useTheme } from "../ui/theme";
+import { Dot } from "../ui/components";
 
 const initials = (text: string | null | undefined) =>
   (text ?? "").split(/[@\s._-]+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "?";
@@ -70,7 +71,7 @@ export default function Profile() {
         </View>
 
         <Group inset={56}>
-          <ListRow testID="danil-account" icon={{ name: "circle-user-round", color: theme.dark ? "#3f3f46" : "#0a0d23" }} title={w("danil.account.title")} chevron onPress={() => router.push({ pathname: "/settings", params: { section: "account" } })} />
+          <ListRow testID="danil-account" icon={{ name: "circle-user-round", color: theme.dark ? ICON_TILE.ink : theme.text }} title={w("danil.account.title")} chevron onPress={() => router.push({ pathname: "/settings", params: { section: "account" } })} />
         </Group>
 
         <GroupHeader>{w("shell.profile.theme")}</GroupHeader>
@@ -92,8 +93,8 @@ export default function Profile() {
           <>
             <GroupHeader right={
               <View style={styles.state}>
-                <View style={[styles.dot, { backgroundColor: awake.active ? theme.approving : theme.border }]} />
-                <Text style={{ color: theme.textMuted, fontSize: 12.5 }}>{w(awake.active ? "shell.keep_awake.active" : "shell.keep_awake.inactive")}</Text>
+                <Dot color={awake.active ? theme.approving : theme.border} />
+                <Text style={{ color: theme.textMuted, fontSize: TEXT.label }}>{w(awake.active ? "shell.keep_awake.active" : "shell.keep_awake.inactive")}</Text>
               </View>
             }>
               {w("shell.keep_awake.title")}
@@ -118,8 +119,8 @@ export default function Profile() {
 
         <View style={{ height: 20 }} />
         <Group inset={56}>
-          <ListRow testID="settings" icon={{ name: "settings", color: "#64748b" }} title={w("settings.title")} chevron onPress={() => router.push("/settings")} />
-          <ListRow testID="storage" icon={{ name: "hard-drive", color: "#8b5cf6" }} title={t("storage.title")} chevron onPress={() => router.push({ pathname: "/accounts", params: { storage: "1" } })} />
+          <ListRow testID="settings" icon={{ name: "settings", color: ICON_TILE.steel }} title={w("settings.title")} chevron onPress={() => router.push("/settings")} />
+          <ListRow testID="storage" icon={{ name: "hard-drive", color: ICON_TILE.lavender }} title={t("storage.title")} chevron onPress={() => router.push({ pathname: "/accounts", params: { storage: "1" } })} />
         </Group>
       </ScrollView>
     </View>
@@ -128,10 +129,9 @@ export default function Profile() {
 
 const styles = StyleSheet.create({
   me: { alignItems: "center", gap: 4, paddingTop: 8, paddingBottom: 20 },
-  avatar: { width: 76, height: 76, borderRadius: 38, alignItems: "center", justifyContent: "center", marginBottom: 8 },
-  avatarText: { color: "#ffffff", fontSize: 28, fontWeight: "700" },
+  avatar: { width: 76, height: 76, borderRadius: RADIUS_FULL, alignItems: "center", justifyContent: "center", marginBottom: 8 },
+  avatarText: { color: ON_COLOR, fontSize: 28, fontWeight: "700" },
   name: { fontSize: 22, fontWeight: "800" },
   state: { flexDirection: "row", alignItems: "center", gap: 5, marginLeft: 8 },
-  dot: { width: 8, height: 8, borderRadius: RADIUS.sm },
-  segmentCard: { marginHorizontal: 16, borderRadius: 14, paddingVertical: 6 },
+  segmentCard: { marginHorizontal: 16, borderRadius: RADIUS.lg, paddingVertical: 6 },
 });

@@ -13,6 +13,8 @@
   "code.file.open_with_app": "Abrir con su aplicación",
   "code.file.open_external": "Abrir o ubicar",
   "code.file.open_external.title": "Los documentos se abren con su aplicación; los demás archivos se muestran en su carpeta",
+  "code.file.open_with": "Abrir con…",
+  "code.file.open_with.default": "Visor predeterminado",
   "code.file.opening": "Abriendo…",
   "code.file.office.converting": "Preparando la vista previa con LibreOffice…",
   "code.file.office.missing": "Para verlo aquí, activa LibreOffice en Ajustes → Plugins.",

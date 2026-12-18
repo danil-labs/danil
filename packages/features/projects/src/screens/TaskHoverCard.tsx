@@ -22,7 +22,7 @@ import { type SessionRow, threadTitle } from "./Sessions";
 import EtapaDeTarea from "./TaskStage";
 import { type GitStatus } from "../queries/taskGit";
 import { type HoverCardPull, hoverCardPull } from "../model/hoverCardPull";
-import { Pressable } from "../../../../ui/src/Pressable";
+import { Button } from "../../../../ui/src/Button";
 
 
 export type TaskHoverCardProps = {
@@ -67,9 +67,6 @@ function Fila(props: { label: string; children: JSX.Element }) {
     </div>
   );
 }
-
-const BOTON =
-  "rounded-sm border border-border-strong px-2 py-0.5 text-caption text-neutral-700 outline-none hover:bg-surface-muted focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
 
 /** El cuerpo de la tarjeta: lo que se sabe de la tarea sin abrirla. */
 export function TaskHoverCard(props: TaskHoverCardProps) {
@@ -184,12 +181,12 @@ export function TaskHoverCard(props: TaskHoverCardProps) {
         </Fila>
       </Show>
       <div class="mt-0.5 flex gap-1.5">
-        <Pressable class={BOTON} onClick={() => props.onOpen()}>{t("projects.hover_card.open")}</Pressable>
-        <Pressable class={BOTON} onClick={() => props.onPin()}>
+        <Button type="button" variant="secondary" size="xs" onClick={() => props.onOpen()}>{t("projects.hover_card.open")}</Button>
+        <Button type="button" variant="secondary" size="xs" onClick={() => props.onPin()}>
           {props.task.pinned ? t("projects.sessions.unpin") : t("projects.sessions.pin")}
-        </Pressable>
+        </Button>
         <Show when={!props.task.archived}>
-          <Pressable class={BOTON} onClick={() => props.onArchive()}>{t("projects.hover_card.archive")}</Pressable>
+          <Button type="button" variant="secondary" size="xs" onClick={() => props.onArchive()}>{t("projects.hover_card.archive")}</Button>
         </Show>
       </div>
     </div>

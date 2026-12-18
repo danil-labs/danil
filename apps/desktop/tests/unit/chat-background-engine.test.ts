@@ -239,7 +239,7 @@ function _routeRecorder(answer: TaskModeState) {
   const calls: Call[] = [];
   setMachineRoute(async (command, args, routed) => {
     const headers = (routed as { headers?: Record<string, string> } | undefined)?.headers;
-    calls.push({ command, args: args as Record<string, unknown> | undefined, machine: headers?.["x-terminus-machine"] });
+    calls.push({ command, args: args as Record<string, unknown> | undefined, machine: headers?.["x-danil-machine"] });
     return command === "load_session" ? answer : null;
   });
   return calls;
@@ -248,7 +248,7 @@ function _routeRecorder(answer: TaskModeState) {
 test("a failed save is reported and the applied mode is still re-read", async () => {
   const calls: Call[] = [];
   setMachineRoute(async (command, args, routed) => {
-    calls.push({ command, args: args as Record<string, unknown> | undefined, machine: (routed as { headers?: Record<string, string> } | undefined)?.headers?.["x-terminus-machine"] });
+    calls.push({ command, args: args as Record<string, unknown> | undefined, machine: (routed as { headers?: Record<string, string> } | undefined)?.headers?.["x-danil-machine"] });
     if (command === "set_permission_mode") throw { what: "no", detail: "handler_policy_requires_restart" };
     return { permission_mode: "manual" };
   });
@@ -256,7 +256,7 @@ test("a failed save is reported and the applied mode is still re-read", async ()
   const applied: TaskModeState[] = [];
   await saveTaskMode({
     call: callEngine, project: "p1", session: "t1", mode: "auto",
-    destino: { headers: { "x-terminus-machine": "m2" } },
+    destino: { headers: { "x-danil-machine": "m2" } },
     failed: (e) => failures.push(e),
     applied: (state) => applied.push(state),
   });

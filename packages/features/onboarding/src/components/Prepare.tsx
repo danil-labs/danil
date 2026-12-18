@@ -23,7 +23,7 @@ export function PreparationProgress(props: { i: Instalacion }) {
   };
 
   return (
-    <section class="flex flex-col gap-3 rounded-xl border border-border bg-surface-muted p-4">
+    <section class="flex flex-col gap-3 rounded-lg border border-border bg-surface-muted p-4">
       <div class="flex items-center justify-between gap-3" role="status" aria-live="polite">
         <div class="flex min-w-0 items-center gap-2.5">
           <Switch fallback={<Spinner size={16} class="text-primary" />}>

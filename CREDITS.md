@@ -50,7 +50,7 @@ redistribution in a public repository.
 
 Generated, never written by hand: [third-party/npm.md](apps/desktop/third-party/npm.md)
 (production npm packages bundled in the front) and
-[third-party/rust.md](apps/desktop/third-party/rust.md) (crates compiled into `terminus` on
+[third-party/rust.md](apps/desktop/third-party/rust.md) (crates compiled into `danil-desktop` on
 any platform), each with its license texts. Regenerate them with
 `node scripts/notices.mjs` after changing `pnpm-lock.yaml` or `Cargo.lock`.
 
@@ -64,10 +64,10 @@ Notable pieces:
 
 ## The engine and the programs it runs
 
-`seldon-runtime` is proprietary software by Danil, distributed separately as a
+`danil-engine` is proprietary software by Danil, distributed separately as a
 binary with its own terms (`TERMS.md`) and third-party notices
 (`THIRD-PARTY-NOTICES-<platform>.txt`) in each engine release; see
-`seldon-runtime.lock`. The programs the engine downloads at runtime (Git, Node.js,
+`danil-engine.lock`. The programs the engine downloads at runtime (Git, Node.js,
 agent CLIs, optional plugins) keep their own licenses and are not part of this
 repository.
 

@@ -42,7 +42,7 @@ async function reload(key: string) {
       await callEngine<Record<string, AgentProfile>>(
         "list_agent_profiles",
         { project: entry.project },
-        entry.machine ? { headers: { "x-terminus-machine": entry.machine } } : undefined,
+        entry.machine ? { headers: { "x-danil-machine": entry.machine } } : undefined,
       ),
     );
   } catch {
@@ -99,7 +99,7 @@ export function notifyProfiles() {
  * por el router de la flota, como su lectura (`watchProfiles`): en Desk, el `invoke` crudo iría a esta
  * computadora y el proxy de Rust solo acepta `local`. Sin máquina, la de la ventana.
  */
-const onMachine = (machine: string | null | undefined) => (machine ? { headers: { "x-terminus-machine": machine } } : undefined);
+const onMachine = (machine: string | null | undefined) => (machine ? { headers: { "x-danil-machine": machine } } : undefined);
 
 export function setAgentModel(args: {
   project: string;
@@ -173,7 +173,7 @@ export function agentIconWritable(machine?: string | null): boolean {
 
 /**
  * Por el router de la flota (`callEngine`), no por el `invoke` crudo: en Desk el proxy de Rust solo
- * acepta `x-terminus-machine: local`, y el router manda la llamada a la máquina del agente o, si es esta,
+ * acepta `x-danil-machine: local`, y el router manda la llamada a la máquina del agente o, si es esta,
  * sin cabecera.
  */
 export function setAgentIcon(args: { project: string; name: string; icon: string }, machine?: string | null): Promise<HandlerDefinition> {

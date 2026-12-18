@@ -4,7 +4,7 @@ import { asFailure } from "../../../../ui/src/Failure";
 import { lastRoster, rememberRoster } from "../../../../ui/src/lib/handlerRoster.ts";
 import { t } from "../../../../ui/src/lib/i18n";
 import { type MentionSources } from "../../../../ui/src/lib/mentions";
-import { type HandlerDefinition, type HandlerList, type HandlerStatusRow, type Project } from "../../../../ui/src/lib/model";
+import { carpetaFaltanteEnDisco, type HandlerDefinition, type HandlerList, type HandlerStatusRow, type Project } from "../../../../ui/src/lib/model";
 import { recipientCandidatesOf, type RecipientCandidate } from "../../../../ui/src/lib/recipients";
 import { alHilo } from "../../../../ui/src/lib/side-question";
 import { type PlaceCandidate, type TaskCandidate, type TextEdit } from "../../../../ui/src/lib/taskMentions";
@@ -18,7 +18,7 @@ import {
 } from "../../../../engine-client/src/queries.ts";
 
 export type ThreadMentionsDeps = {
-  deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string } } | undefined;
+  deLaTarea: (id: string | null | undefined) => { headers: { "x-danil-machine": string } } | undefined;
   input: () => string;
   project: Accessor<string>;
   projectList: Accessor<Project[]>;
@@ -85,12 +85,17 @@ export function createThreadMentions(deps: ThreadMentionsDeps) {
       if (request === taskCandidateRequest) setTaskCandidates([]);
     }
   };
+  const carpetaDeEncargados = createMemo(() => {
+    const id = project();
+    if (!id) return "";
+    return carpetaFaltanteEnDisco(projectList().find((p) => p.id === id)) ? "" : id;
+  });
   /**
    * Los encargados de la carpeta abierta, para el menú de `@`. Sale de la
    * misma llamada que el riel ya hace, y el último listado conocido cubre la
    * lectura que falle: mejor el nombre de ayer que un menú sin encargados.
    */
-  const [rosterDelProyecto] = createResource(project, async (id) => {
+  const [rosterDelProyecto] = createResource(carpetaDeEncargados, async (id) => {
     if (!id) return [] as HandlerDefinition[];
     try {
       const listado = (await fetchEngineQuery(getEngineQueryClient(), {
@@ -110,7 +115,7 @@ export function createThreadMentions(deps: ThreadMentionsDeps) {
    */
   const [presenciaDeEncargados, setPresenciaDeEncargados] = createSignal<HandlerStatusRow[]>([]);
   createEffect(() => {
-    const id = project();
+    const id = carpetaDeEncargados();
     if (!id) {
       setPresenciaDeEncargados([]);
       return;
@@ -120,17 +125,18 @@ export function createThreadMentions(deps: ThreadMentionsDeps) {
   });
   // Los ocultos salen del menú como salen del riel; sin carpeta no hay perfiles que leer.
   const perfilesDeLaCarpeta = createMemo(() => {
-    const id = project();
+    const id = carpetaDeEncargados();
     return id ? watchProfiles(id) : () => ({});
   });
-  const recipientCandidates = createMemo<RecipientCandidate[]>(() =>
-    recipientCandidatesOf(rosterDelProyecto() ?? lastRoster(project()) ?? [], {
+  const recipientCandidates = createMemo<RecipientCandidate[]>(() => {
+    const id = carpetaDeEncargados();
+    return recipientCandidatesOf(rosterDelProyecto() ?? (id ? lastRoster(id) : null) ?? [], {
       profiles: perfilesDeLaCarpeta()(),
       // `undefined` no es un estado: es que todavía no se sabe, y el menú
       // pinta la cara despierta en vez de inventar que duerme.
       statuses: presenciaDeEncargados(),
-    }),
-  );
+    });
+  });
   const placeCandidates = createMemo<PlaceCandidate[]>(() =>
     projectList().map((f) => ({ target: { kind: "folder" as const, projectId: f.id }, name: f.name, detail: "", updatedAt: f.updated_at })),
   );

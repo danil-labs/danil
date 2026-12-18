@@ -202,7 +202,7 @@ const pantallasOrdenadas = orden.filter((p) => grupos.has(p));
 
 // ── Escribir ─────────────────────────────────────────────────────────────────
 const l = [];
-l.push("# Las frases de Terminus, y dónde sale cada una");
+l.push("# Las frases de Danil, y dónde sale cada una");
 l.push("");
 l.push("**Este archivo se genera.** No lo edites: se rehace con");
 l.push("`node scripts/phrases.mjs` y cualquier cambio a mano se pierde en la");

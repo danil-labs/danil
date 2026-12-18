@@ -1,5 +1,5 @@
 #!/bin/sh
-# Instala Seldon Host (el motor de Terminus) en esta máquina para el usuario
+# Instala Danil Engine (el motor de Danil) en esta máquina para el usuario
 # que lo corre, como servicio suyo (systemd --user en Linux, launchd en macOS),
 # y la conecta a su cuenta de Danil con un código. Sin sudo.
 #
@@ -54,7 +54,7 @@ case "$os/$arch" in
   Linux/x86_64|Linux/amd64) target=x86_64-unknown-linux-gnu;;
   Linux/aarch64|Linux/arm64) target=aarch64-unknown-linux-gnu;;
   Darwin/arm64) target=aarch64-apple-darwin;;
-  *) fail plataforma "No hay Seldon Host para $os $arch." "usa Linux (x86_64 o arm64) o macOS (Apple Silicon).";;
+  *) fail plataforma "No hay Danil Engine para $os $arch." "usa Linux (x86_64 o arm64) o macOS (Apple Silicon).";;
 esac
 if [ "$os" = Linux ] && { ldd --version 2>&1 || true; } | grep -qi musl; then
   fail plataforma "Esta distribución usa musl (Alpine) y el motor necesita glibc." \
@@ -96,7 +96,7 @@ fi
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-say "Bajando Seldon Host para ${target}…"
+say "Bajando Danil Engine para ${target}…"
 curl -fsSL --retry 3 -o "$tmp/$asset" "$base/$asset" \
   || fail descarga "No se pudo bajar $base/$asset." "revisa la salida HTTPS de esta máquina (proxy, firewall) y vuelve a correr esto."
 if [ -z "$sha" ]; then
@@ -228,7 +228,7 @@ if [ "$supervisor" = systemd ]; then
   unitdir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
   mkdir -p "$unitdir"
   {
-    printf '[Unit]\nDescription=Seldon Host (motor de Terminus)\nAfter=network-online.target\n\n[Service]\n'
+    printf '[Unit]\nDescription=Danil Engine\nAfter=network-online.target\n\n[Service]\n'
     printf 'Environment=SELDON_HOME=%s\nEnvironment=SELDON_HEADLESS=1\n' "$home"
     [ -z "$extra" ] || printf 'Environment=DANIL_COMPUTERS_URL=%s\n' "$extra"
     printf 'ExecStart=%s/bin/seldon-host\n' "$home"
@@ -340,7 +340,13 @@ unset P_DIR P_ENGINE P_SHA P_DATA P_RES P_ID P_MANAGED
 # El motor escribe su descriptor al quedar listo; `danil machines status` sale con 0
 # (conectada) o 3 (sin cuenta) cuando ya contesta.
 engine_up() {
-  [ -s "$home/data/seldon-endpoint.json" ] || return 1
+  [ ! -L "$home/data/danil-endpoint.json" ] || return 1
+  [ ! -L "$home/data/seldon-endpoint.json" ] || return 1
+  if [ -e "$home/data/danil-endpoint.json" ]; then
+    [ -f "$home/data/danil-endpoint.json" ] && [ -s "$home/data/danil-endpoint.json" ] || return 1
+  else
+    [ -f "$home/data/seldon-endpoint.json" ] && [ -s "$home/data/seldon-endpoint.json" ] || return 1
+  fi
   rc=0
   "$home/current/seldon-runtime" machines status --data "$home/data" --json >/dev/null 2>&1 || rc=$?
   [ "$rc" = 0 ] || [ "$rc" = 3 ]
@@ -357,7 +363,7 @@ until engine_up; do
   fi
   sleep 1
 done
-say "✓ Seldon Host $release instalado en $home ($started)."
+say "✓ Danil Engine $release instalado en $home ($started)."
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) say "Aviso: agrega ~/.local/bin a tu PATH para usar \`danil\` y \`dn\`.";; esac
 
 [ "$connect" = yes ] || { say "Conéctala cuando quieras con: danil machines connect --data \"$home/data\""; exit 0; }

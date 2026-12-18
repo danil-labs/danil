@@ -5,7 +5,10 @@ import { EnlargeableImage } from "./EnlargeableImage";
 import { FilePreview } from "./FilePreview";
 import { useFileMachine } from "./fileMachine";
 
-/** El disco es el de otra computadora (la web, o una tarea remota): su motor manda la imagen como `data:`. */
+/**
+ * El disco es el de otra computadora (la web, o una tarea remota): su motor manda la imagen como `data:`.
+ * @layer atom — Imagen que vive en el disco de otra máquina y llega como `data:`.
+ */
 export default function RemoteImage(props: { path: string; alt?: string }) {
   const enSuMaquina = useFileMachine();
   const [fuente] = createResource(

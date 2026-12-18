@@ -1,3 +1,4 @@
+import { RADIUS, TEXT } from "@danil/design";
 import { readCompatStorage } from "../../../../packages/ui/src/lib/legacyCompat.ts";
 import { Redirect } from "expo-router";
 import { useEffect } from "react";
@@ -52,7 +53,7 @@ export default function SignIn() {
 const styles = StyleSheet.create({
   page: { flexGrow: 1, padding: 24, paddingTop: 96, gap: 10 },
   title: { fontSize: 28, fontWeight: "800" },
-  hint: { fontSize: 16, lineHeight: 21, marginBottom: 8 },
-  button: { borderRadius: 12, paddingVertical: 13, alignItems: "center" },
-  buttonText: { fontSize: 16, fontWeight: "600" },
+  hint: { fontSize: TEXT.lead, lineHeight: 21, marginBottom: 8 },
+  button: { borderRadius: RADIUS.lg, paddingVertical: 13, alignItems: "center" },
+  buttonText: { fontSize: TEXT.lead, fontWeight: "600" },
 });

@@ -132,11 +132,11 @@ test("an AppImage build gets linuxdeploy's environment, or does not start withou
     assert.deepEqual(env, {
       NO_STRIP: "1",
       PATCHELF: join(root, "scripts/work-tools-patchelf.py"),
-      TERMINUS_REAL_PATCHELF: join(bin, "patchelf"),
-      TERMINUS_WORK_TOOLS_ROOT: join(root, "src-tauri/target/release/bundle/appimage/Danil.AppDir/usr/share/Danil/work-tools"),
+      DANIL_REAL_PATCHELF: join(bin, "patchelf"),
+      DANIL_WORK_TOOLS_ROOT: join(root, "src-tauri/target/release/bundle/appimage/Danil.AppDir/usr/share/Danil/work-tools"),
     });
     const moved = bundleEnvironment([], { ...linux, env: { PATH: bin, CARGO_TARGET_DIR: "/t" } }).env;
-    assert.equal(moved.TERMINUS_WORK_TOOLS_ROOT, "/t/release/bundle/appimage/Danil.AppDir/usr/share/Danil/work-tools");
+    assert.equal(moved.DANIL_WORK_TOOLS_ROOT, "/t/release/bundle/appimage/Danil.AppDir/usr/share/Danil/work-tools");
     assert.match(bundleEnvironment([], { ...linux, env: { PATH: join(l.dir, "none") } }).error, /patchelf/);
     assert.deepEqual(bundleEnvironment([], { platform: "win32", env: {} }).env, {});
     assert.deepEqual(bundleEnvironment(["--debug"], { ...linux, env: {} }).env, {});
@@ -145,23 +145,10 @@ test("an AppImage build gets linuxdeploy's environment, or does not start withou
   }
 });
 
-test("a macOS bundle signs danil-engine with the identifier seldon-runtime", { skip: process.platform === "win32" && "the shim is POSIX sh" }, () => {
-  const l = lab();
-  try {
-    const { env } = bundleEnvironment(["--target", "aarch64-apple-darwin"], { platform: "darwin", cwd: root, env: { PATH: "/usr/bin" } });
-    const shim = join(env.PATH.split(delimiter)[0], "codesign");
-    assert.equal(env.PATH.split(delimiter)[1], "/usr/bin");
-    const real = join(l.dir, "real-codesign");
-    writeFileSync(real, '#!/bin/sh\necho "$@"\n', { mode: 0o755 });
-    const run = (...args) => spawnSync(shim, args, { encoding: "utf8", env: { ...env, DANIL_REAL_CODESIGN: real } }).stdout.trim();
-    const app = "/b/Danil.app/Contents/MacOS";
-    assert.equal(run("--force", "-s", "ID", `${app}/danil-engine`), `--identifier seldon-runtime --force -s ID ${app}/danil-engine`);
-    assert.equal(run("--force", "-s", "ID", `${app}/seldon-runtime`), `--force -s ID ${app}/seldon-runtime`);
-    assert.equal(run("--verify", `${app}/danil-engine`), `--verify ${app}/danil-engine`);
-    assert.equal(run("--force", "-s", "ID", "--identifier", "x", `${app}/danil-engine`), `--force -s ID --identifier x ${app}/danil-engine`);
-  } finally {
-    l.done();
-  }
+test("a macOS bundle needs no codesign shim so danil-engine keeps its own identifier", () => {
+  const { env, error } = bundleEnvironment(["--target", "aarch64-apple-darwin"], { platform: "darwin", cwd: root, env: { PATH: "/usr/bin" } });
+  assert.equal(error, undefined);
+  assert.deepEqual(env, {});
 });
 
 test("every build in publish.yml goes through desktop:build", () => {

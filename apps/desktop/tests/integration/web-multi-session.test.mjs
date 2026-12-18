@@ -292,7 +292,7 @@ test('the usage control reads the active account again after switching workspace
   tile(doc, 'wx1').click();
   await until(() => fake.calls.some(c => c.command === 'account_limits' && c.workspace === 'wx1' && c.args.id === 'cloud'), 'usage reads the cloud account');
   await until(() => doc.querySelector('button [role="progressbar"][aria-valuenow="75"]'), 'the usage bar shows the remaining quota');
-  const headers = { 'x-danil-context': 'ctx_x', 'x-terminus-workspace': 'wx1', 'x-terminus-machine': 'mx' };
+  const headers = { 'x-danil-context': 'ctx_x', 'x-danil-workspace': 'wx1', 'x-danil-machine': 'mx' };
   const task = await app.w.__TAURI_INTERNALS__.invoke('send_message', { text: 'Test', space: null }, { headers });
   assert.equal(task, 'mx~test-task');
   assert.ok(fake.calls.some(c => c.command === 'send_message' && c.workspace === 'wx1' && c.args.space === null));
@@ -339,7 +339,7 @@ test('web discovers safe deletion on the engine that owns the task', async t => 
   tile(doc, 'wp').click();
   await until(() => tile(doc, 'wp')?.getAttribute('aria-current') === 'true', 'workspace selected');
   const ipc = app.w.__TAURI_INTERNALS__;
-  const headers = { 'x-danil-context': 'ctx_p', 'x-terminus-machine': 'mp', 'x-terminus-workspace': 'wp' };
+  const headers = { 'x-danil-context': 'ctx_p', 'x-danil-machine': 'mp', 'x-danil-workspace': 'wp' };
   const machines = await ipc.invoke('machine_list', {}, { headers });
   assert.ok(machines.find(row => row.id === 'mp')?.features.includes('task_lifecycle_v1'));
   const review = await ipc.invoke('task_lifecycle_preview', { project: 'p1', id: 'mp~t1', action: 'delete' }, { headers });

@@ -20,8 +20,8 @@ export type TabDragDeps = {
   archivosDeTarea: TaskFiles;
   claveAbierta: () => string;
   contextConfirmed: Accessor<boolean>;
-  deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string } } | undefined;
-  draftOptions: () => { headers: { "x-terminus-machine": string } } | undefined;
+  deLaTarea: (id: string | null | undefined) => { headers: { "x-danil-machine": string } } | undefined;
+  draftOptions: () => { headers: { "x-danil-machine": string } } | undefined;
   drafts: ReturnType<typeof T_createDeskStrip>["drafts"];
   filaDe: (id: string) => SessionRow | undefined;
   folder: Accessor<string | null>;

@@ -46,7 +46,7 @@ async function run(name, storage) {
     window_vitals: null,
     window_painted: null,
     window_background: null,
-    launcher_state: () => (state.connected ? { phase: "ready", blank_0274: false } : { phase: "connecting" }),
+    launcher_state: () => (state.connected ? { phase: "ready" } : { phase: "connecting" }),
     setup_required: engine(false),
     check_environment: engine({ ready: true, blocked: false, reason: null, items: [] }),
     list_providers: engine([{ id: "codex", label: "Codex", available: true, driver: true }]),
@@ -83,7 +83,7 @@ async function run(name, storage) {
   const app = await boot("listo", `cold-start-sidebar-${name}`, responses, undefined, storage);
   const connectAt = Math.round(performance.now() - started);
   state.connected = true;
-  app.emit("launcher", { phase: "ready", blank_0274: false });
+  app.emit("launcher", { phase: "ready" });
   await sleep(4000);
   clearInterval(watch);
   if (app.failures.length > 0) {

@@ -178,6 +178,53 @@ test("ninguna forma se tematiza: el fondo lo pone el HTML", () => {
   assert.equal(corrido(INFORME).documentElement.getAttribute("data-theme"), null);
 });
 
+test("sandbox guard neutralizes redundant html setAttribute and runaway MutationObserver loops", async () => {
+  const visualTheme = {
+    mode: "dark" as const,
+    tokens: {},
+    fontFamily: "Geist, sans-serif",
+    fontSize: "14px",
+    lineHeight: "20px",
+  };
+  const selfLoopHtml = `<div id="box"></div><script>
+    window.__themeCalls = 0;
+    function syncTheme() {
+      window.__themeCalls += 1;
+      document.documentElement.setAttribute("data-theme", "dark");
+    }
+    syncTheme();
+    new MutationObserver(syncTheme).observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class", "style", "data-theme"],
+    });
+    document.documentElement.setAttribute("data-theme", "dark");
+
+    window.__stormCalls = 0;
+    var box = document.getElementById("box");
+    new MutationObserver(function () {
+      window.__stormCalls += 1;
+      box.setAttribute("data-n", String(window.__stormCalls));
+    }).observe(box, { attributes: true });
+    box.setAttribute("data-n", "0");
+  </script>`;
+  const dom = new JSDOM(envolver(selfLoopHtml, { inline: { font: "", theme: visualTheme } }), {
+    runScripts: "dangerously",
+    beforeParse(window) {
+      window.requestAnimationFrame = () => 1;
+      Object.defineProperty(window.document, "fonts", { value: { ready: Promise.resolve() } });
+    },
+  });
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const w = dom.window as unknown as { __themeCalls: number; __stormCalls: number };
+    assert.equal(dom.window.document.documentElement.getAttribute("data-theme"), "dark");
+    assert.equal(w.__themeCalls, 1, "redundant data-theme setAttribute on <html> must not re-trigger MutationObserver");
+    assert.ok(w.__stormCalls > 0 && w.__stormCalls <= 55, `runaway MutationObserver must be disconnected (got ${w.__stormCalls})`);
+  } finally {
+    dom.window.close();
+  }
+});
+
 /**
  * **La política y el sandbox no cambian con la forma**, y esta es la prueba que
  * lo dice en el archivo donde alguien va a añadir la quinta forma: una web es

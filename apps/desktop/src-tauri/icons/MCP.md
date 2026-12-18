@@ -35,6 +35,6 @@ uno, salen con la web en `apps/desktop/web-public/mcp/`.
 - La especificación obliga a los clientes a aceptar PNG y JPEG, y sólo recomienda
   SVG; por eso van los dos formatos.
 - Las URL son públicas, con HTTPS y del mismo dominio que el servidor o de uno
-  de confianza; sin sesión. Salen de la web de Terminus (base `/terminus/`) en
+  de confianza; sin sesión. Salen de Danil Web en
   cuanto se despliegue; si el servidor prefiere servirlas él, basta copiar
   los archivos y cambiar el prefijo.

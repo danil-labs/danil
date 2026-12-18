@@ -68,6 +68,13 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
 
   // El selector compartido con la web y Desk: con una sola organización la elige; al cambiar, la página se relee entera.
   const personId = person?.id ?? null;
+  const prevPersonRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (state.kind === "signed_out" || (prevPersonRef.current && prevPersonRef.current !== personId)) {
+      clearMobileGithubCache();
+    }
+    prevPersonRef.current = personId;
+  }, [personId, state.kind]);
   const selection = useMemo(
     () => (personId ? createOrganizationSelection(edge.organizations, { onSelected: () => window.location.reload() }) : null),
     [edge, personId],

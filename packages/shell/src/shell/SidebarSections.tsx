@@ -9,7 +9,8 @@ import type { Project } from "../../../ui/src/lib/model";
 import { cn } from "../../../ui/src/lib/utils";
 import type { AddWorkdirMode } from "../../../ui/src/lib/workdirKind";
 import { Pressable } from "../../../ui/src/Pressable";
-import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "../../../ui/src/sidebar";
+import { Button } from "../../../ui/src/Button";
+import { RAIL_ITEM_CLASS, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "../../../ui/src/sidebar";
 import { AgentCollapsedStrip } from "./AgentCollapsedStrip";
 import type { AgentDockProps } from "./AgentDock";
 import { PluginRailSection } from "./PluginRailSection";
@@ -33,9 +34,6 @@ const TasksAddMenu = sharedLazy(
     </span>
   ),
 );
-
-export const RAIL_PRIMARY_BUTTON_CLASS =
-  "h-9 min-h-9 grid-cols-[16px_minmax(0,1fr)_auto] gap-2.5 rounded-md pl-2.5 pr-2.5 text-sm font-medium text-neutral-700 hover:text-neutral-950";
 
 /**
  * Expanded left-rail sections in their user-configured order:
@@ -115,18 +113,19 @@ export function SidebarSections(props: {
                     <Show
                       when={section().collapsed}
                       fallback={
-                        <Pressable
-                          class={cn(
-                            "relative grid size-6 shrink-0 place-items-center rounded-md border-0 p-0 text-neutral-500 transition-colors hover:bg-neutral-200 hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary",
-                            props.agentSearchOpen() ? "bg-neutral-200 text-neutral-950" : "bg-transparent",
-                          )}
+                        <Button
+                          type="button"
+                          variant="chrome"
+                          size="iconBar"
+                          muted
+                          class="relative"
                           aria-label={t("chat.search.placeholder")}
                           aria-pressed={props.agentSearchOpen()}
                           title={t("chat.search.placeholder")}
                           onClick={() => props.setAgentSearchOpen((open) => !open)}
                         >
                           <Search size={13} aria-hidden="true" />
-                        </Pressable>
+                        </Button>
                       }
                     >
                       <AgentCollapsedStrip
@@ -223,7 +222,7 @@ export function SidebarSections(props: {
                         selectionMark={false}
                         aria-label={section().descriptor.label()}
                         data-rail-button={section().id}
-                        class={RAIL_PRIMARY_BUTTON_CLASS}
+                        class={RAIL_ITEM_CLASS}
                         onClick={() => {
                           activate()();
                           props.onAfterPluginActivate();

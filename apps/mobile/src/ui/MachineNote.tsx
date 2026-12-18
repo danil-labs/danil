@@ -10,6 +10,7 @@ import { useTheme } from "./theme";
 /**
  * Lo que la persona tiene que saber de sus máquinas, siempre en tono neutro:
  * una VM administrada despierta sola en segundo plano sin avisos ni botón manual.
+ * @layer molecule — Nota neutra sobre el estado de las máquinas.
  */
 export function MachineNote({ hosts, fleet }: { hosts: Host[]; fleet: Fleet }) {
   const theme = useTheme();
@@ -117,6 +118,6 @@ function EmptyNote({ empty, retry }: { empty: EmptyFleet; retry: () => void }) {
 }
 
 const styles = StyleSheet.create({
-  note: { marginHorizontal: 12, marginTop: 10, padding: 10, borderRadius: 10, gap: 4 },
+  note: { marginHorizontal: 12, marginTop: 10, padding: 10, borderRadius: RADIUS.lg, gap: 4 },
   cta: { alignSelf: "flex-start", marginVertical: 4, paddingHorizontal: 14, paddingVertical: 8, borderRadius: RADIUS.lg },
 });

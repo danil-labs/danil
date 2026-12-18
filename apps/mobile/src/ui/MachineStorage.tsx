@@ -11,6 +11,7 @@ import type { Theme } from "./theme";
 const size = (bytes: number) => byteSize(bytes, lang);
 const date = (at: number) => new Date(at).toLocaleString(lang);
 
+/** @layer molecule — Uso de disco de una máquina. */
 export function MachineStorage({ hosts, workspace, theme }: { hosts: Host[]; workspace: string | null; theme: Theme }) {
   return <View style={{ gap: 12 }}>
     {!hosts.length ? <Text style={{ color: theme.textMuted }}>{t("storage.empty")}</Text> : null}
@@ -87,12 +88,12 @@ function MachineDisk({ host, workspace, theme }: { host: Host; workspace: string
   }, [host, workspace]);
 
   const text = { color: theme.textMuted, fontSize: TEXT.ui };
-  return <View testID={`storage-${host.id}`} style={{ padding: 14, gap: 8, borderWidth: 1, borderColor: theme.border, borderRadius: 12, backgroundColor: theme.surface }}>
+  return <View testID={`storage-${host.id}`} style={{ padding: 14, gap: 8, borderWidth: 1, borderColor: theme.border, borderRadius: RADIUS.lg, backgroundColor: theme.surface }}>
     <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => {
       setOpen(!open);
       if (!open && !detail) void measure();
     }} style={{ minHeight: 44, justifyContent: "center", gap: 4 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}><Text style={{ color: theme.text, fontWeight: "600", fontSize: 16, flex: 1 }}>{host.label}</Text><Icon name={open ? "chevron-down" : "chevron-right"} size={18} color={theme.textMuted} /></View>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}><Text style={{ color: theme.text, fontWeight: "600", fontSize: TEXT.lead, flex: 1 }}>{host.label}</Text><Icon name={open ? "chevron-down" : "chevron-right"} size={18} color={theme.textMuted} /></View>
       <Text style={text}>{!online ? t("storage.offline") : busy ? t("storage.loading") : error ? t("storage.error") : t("storage.online")}</Text>
     </Pressable>
     {disksOf(resources?.storage).map((disk) => {

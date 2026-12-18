@@ -49,6 +49,7 @@ function useMotionPreference(enabled: boolean): boolean {
 /**
  * Web implementation using the exact same LDRS v1.1.9 CSS loaders (`quantum`,
  * `trio`, `leapfrog`, `jellyTriangle`) and shuffle cycle as Solid desktop.
+ * @layer atom — Puntos animados de actividad del agente.
  */
 export function ActivityDots({
   active = true,
@@ -178,6 +179,7 @@ export function ActivityDots({
 /**
  * Web `ActivityCaption` using desktop's exact CSS gradient shimmer (`activity-caption-running`)
  * and shared localized thinking verbs (`THINKING_VERBS` from `@danil/chat`).
+ * @layer atom — Rótulo animado de lo que el agente está haciendo.
  */
 export function ActivityCaption({
   active,

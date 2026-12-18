@@ -2,7 +2,7 @@
 //! `full_manifest` salta un nombre repetido sin avisar: esta prueba lo hace fallar.
 use std::collections::HashSet;
 
-use terminus_engine_protocol::{full_manifest, EXTENSIONS, MANIFEST};
+use danil_engine_protocol::{full_manifest, EXTENSIONS, MANIFEST};
 
 #[test]
 fn extensions_do_not_redefine_commands() {

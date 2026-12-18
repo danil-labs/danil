@@ -11,7 +11,7 @@ El agente escribe HTML UTF-8 autocontenido en `exchange/visuals/` de su tarea
 y publica una línea fuera de código, citas y listas:
 
 ```text
-::terminus-visual{file="chart-unique.html" title="Turnos por día"}
+::danil-visual{file="chart-unique.html" title="Turnos por día"}
 ```
 
 `file` es un basename ASCII de hasta 128 bytes terminado en `.html`. No acepta
@@ -38,7 +38,7 @@ Este selector no enumera ni modifica un árbol o índice Git. El motor valida
 la sesión en el workspace de la petición y lee solo su `exchange/visuals/`.
 
 La ventana transmite el workspace capturado mediante el header IPC local
-`x-terminus-workspace`. El proxy lo coloca en el campo `workspace` del sobre
+`x-danil-workspace`. El proxy lo coloca en el campo `workspace` del sobre
 RPC1; no agrega un parámetro al comando. Exige el header para este selector.
 `commands.json` y su hash permanecen byte-exactos.
 

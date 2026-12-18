@@ -10,6 +10,7 @@ import { SidebarMenuButton } from "../../../ui/src/sidebar";
 import type { SessionRow } from "../../../features/projects/src/screens/Sessions";
 import EstadoDeTarea from "../../../features/projects/src/screens/TaskStatus";
 import { Pressable } from "../../../ui/src/Pressable";
+import { Button } from "../../../ui/src/Button";
 
 /** El rasgo que enciende la cabecera sobre la que se soltaría la tarea que va en la mano. */
 const RECIBE_LA_TAREA = ["ring-2", "ring-primary"];
@@ -74,8 +75,12 @@ export default function ChatGroupHeader(pp: {
         </Show>
       </SidebarMenuButton>
 
-      <Pressable
-        class="mr-1 grid size-6 shrink-0 place-items-center rounded-sm text-neutral-500 opacity-0 outline-none hover:bg-surface-muted hover:text-neutral-950 focus-visible:opacity-100 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary group-hover:opacity-100 group-focus-within:opacity-100"
+      <Button
+        type="button"
+        variant="ghost"
+        size="iconBar"
+        muted
+        class="mr-1 opacity-0 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100"
         data-loose-task=""
         aria-label={t("shell.sidebar.new_loose_task")}
         title={t("shell.sidebar.new_loose_task")}
@@ -85,7 +90,7 @@ export default function ChatGroupHeader(pp: {
         }}
       >
         <SquarePen size={14} aria-hidden="true" />
-      </Pressable>
+      </Button>
     </div>
   );
 }

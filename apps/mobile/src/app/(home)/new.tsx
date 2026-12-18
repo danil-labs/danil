@@ -1,4 +1,4 @@
-import { TEXT, type Status } from "@danil/design";
+import { RADIUS, TEXT, type Status } from "@danil/design";
 import * as Crypto from "expo-crypto";
 import { useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
@@ -306,6 +306,6 @@ export default function NewTask() {
 const styles = StyleSheet.create({
   top: { paddingHorizontal: 16, paddingTop: 12, gap: 4 },
   notes: { paddingHorizontal: 16, paddingBottom: 6, gap: 4 },
-  pending: { alignSelf: "flex-end", maxWidth: "92%", marginHorizontal: 12, marginBottom: 8, borderRadius: 14, padding: 10, borderWidth: StyleSheet.hairlineWidth },
+  pending: { alignSelf: "flex-end", maxWidth: "92%", marginHorizontal: 12, marginBottom: 8, borderRadius: RADIUS.lg, padding: 10, borderWidth: StyleSheet.hairlineWidth },
   selectors: { flexDirection: "row", flexWrap: "wrap", gap: 6, paddingHorizontal: 2 },
 });

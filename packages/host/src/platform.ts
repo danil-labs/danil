@@ -73,6 +73,8 @@ export type Capabilities = import("../../session/src/group-account").GroupAccoun
   danilCredits?: import("../../features/chat/src/model/danil-credits").DanilCreditsSource;
   /** Controles de ventana propios, semáforo de macOS y bandeja. */
   nativeWindow: boolean;
+  /** Control de pantalla nativo en Danil Desk local; ausente en web y móvil. */
+  computerUseNative?: boolean;
   /** El actualizador firmado de la app. */
   updater: boolean;
   /** La preparación del entorno con su instalador a la vista, y el paso del alta que instala asistentes. */
@@ -115,7 +117,7 @@ export type Capabilities = import("../../session/src/group-account").GroupAccoun
   browserFiles?: boolean;
   /** Transporte para intentar ver la pantalla; `null` si la máquina no pertenece a esta cuenta. La captura la decide el motor. */
   machineScreen?: (machine: string) => (() => Promise<WebSocket>) | null;
-  /** `license_required` si el relay detuvo las otras máquinas por falta de licencia (aviso `TerminusLicense`); `null` si no. */
+  /** `license_required` si el relay detuvo las otras máquinas por falta de licencia (aviso `DanilLicense`); `null` si no. */
   machinesLicense?: () => "license_required" | null;
   /** «Reintentar» del aviso de licencia: vuelve a abrir las sesiones de las otras máquinas. */
   retryMachines?: () => void;
@@ -146,7 +148,7 @@ export type Capabilities = import("../../session/src/group-account").GroupAccoun
   activePlan?: () => string | null;
 };
 
-const DESKTOP: Capabilities = { nativeWindow: true, updater: true, localSetup: true, computerStatus: false, danilAccount: true, radiant: true };
+const DESKTOP: Capabilities = { nativeWindow: true, computerUseNative: true, updater: true, localSetup: true, computerStatus: false, danilAccount: true, radiant: true };
 const DESKTOP_READY: import("../../features/machines/src/model/availability").MachineAvailability = { kind: "ready", online: 1, total: 1 };
 
 let current = DESKTOP;

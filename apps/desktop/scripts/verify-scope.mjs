@@ -12,7 +12,7 @@ import ts from "typescript";
 import { locateGit } from "./git.mjs";
 
 const DESKTOP = "apps/desktop/";
-const RUST = /^apps\/desktop\/(?:src-tauri\/|seldon-runtime\.lock$)/;
+const RUST = /^apps\/desktop\/(?:src-tauri\/|danil-engine\.lock$)/;
 const FULL = /(?:^|\/)(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$|^apps\/desktop\/tests\/helpers\/|^apps\/desktop\/scripts\/(?:verify|verify-scope|git)\.mjs$/;
 const OUTSIDE_CHAIN = /\.md$|^\.github\/|^apps\/mobile\/|^apps\/desktop\/(?:docs|release-notes|tests\/release|tests\/security)\//;
 const MAPPED_CODE = /^apps\/desktop\/(?:src|scripts|alpha-entry)\//;

@@ -3,6 +3,7 @@ import {
   normalizeProjectIcon,
   normalizeProjectIconImage,
   projectColorTint,
+  RADIUS,
 } from "@danil/design";
 import { Image, StyleSheet, View } from "react-native";
 import { Icon } from "./Icon";
@@ -10,6 +11,7 @@ import { Icon } from "./Icon";
 /**
  * Renders a Workspace Project's icon badge on mobile web: either its uploaded
  * 96x96 square image or its chosen Lucide icon tinted with its hex color.
+ * @layer atom — Insignia de un proyecto: su imagen o su icono teñido.
  */
 export function ProjectBadge({
   icon,
@@ -33,7 +35,7 @@ export function ProjectBadge({
   const resolvedImage = normalizeProjectIconImage(iconImage);
 
   if (bare) {
-    const imageRadius = radius ?? 4;
+    const imageRadius = radius ?? RADIUS.sm;
     return (
       <View testID={testID} style={[styles.bare, { width: size, height: size }]}>
         {resolvedImage ? (

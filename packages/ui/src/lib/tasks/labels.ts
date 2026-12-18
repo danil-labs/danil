@@ -11,7 +11,7 @@ type Lang = "es" | "en";
 
 const PROVIDER_DISPLAY_LABELS: Readonly<Record<string, string>> = {
   claude: "Claude Code",
-  codex: "Codex",
+  codex: "ChatGPT/Codex",
   antigravity: "Antigravity",
   grok: "Grok",
   opencode: "OpenCode",

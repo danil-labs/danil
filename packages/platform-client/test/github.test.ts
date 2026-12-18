@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   disconnectGithub,
+  GITHUB_TOKEN_QUOTA_REACHED,
   type GithubFetch,
   type GithubSource,
   githubAuthorize,
@@ -39,12 +40,12 @@ test("sin conexión todo es null, y reautorizar se distingue", async () => {
 
 test("autorizar manda return_to solo si lo hay; sin él credentials usa su página", async () => {
   const seen: Seen[] = [];
-  const web = await githubAuthorize(source(200, { url: "https://github.com/login/oauth/authorize?x=1", expires_at: "2026-10-23T01:00:00Z" }, seen), "https://app.danil.ai/terminus/");
+  const web = await githubAuthorize(source(200, { url: "https://github.com/login/oauth/authorize?x=1", expires_at: "2026-10-23T01:00:00Z" }, seen), "https://app.danil.ai/");
   assert.deepEqual(web, { kind: "ok", value: { url: "https://github.com/login/oauth/authorize?x=1", expires_at: "2026-10-23T01:00:00Z", opened: false } });
   assert.equal(seen[0]?.url, "https://edge.example/v1/credentials/github/authorize");
   assert.equal(seen[0]?.method, "POST");
   assert.equal(seen[0]?.headers?.["content-type"], "application/json");
-  assert.deepEqual(JSON.parse(seen[0]?.body ?? "null"), { return_to: "https://app.danil.ai/terminus/" });
+  assert.deepEqual(JSON.parse(seen[0]?.body ?? "null"), { return_to: "https://app.danil.ai/" });
   await githubAuthorize(source(200, { url: "https://github.com/x" }, seen));
   assert.deepEqual(JSON.parse(seen[1]?.body ?? "null"), {});
   const bad = await githubAuthorize(source(400, { type: "about:blank", status: 400, code: "invalid_return_to" }), "https://evil.example/");
@@ -100,4 +101,47 @@ test("cada fallo conserva el code de problem+json; la red caída no es una respu
   assert.deepEqual(await githubStatus(source(200, ["nope"])), { kind: "failed", status: 200, code: "bad_response" });
   const down: GithubSource = { endpoint: "x.example", getToken: async () => "t", fetch: async () => Promise.reject(new Error("red")) };
   assert.deepEqual(await githubStatus(down), { kind: "failed", status: null, code: null });
+});
+
+test("parsea campos aditivos de organización y cuota (D4-A) y propaga 409 github_token_quota_reached", async () => {
+  const scoped = await githubStatus(
+    source(200, {
+      ...connected,
+      organization_id: "org_alpha",
+      scope: "organization",
+      github_user_connections: { active: 8, limit: 10, warning: true },
+    }),
+  );
+  assert.equal(scoped.kind, "ok");
+  if (scoped.kind === "ok") {
+    assert.equal(scoped.value.organization_id, "org_alpha");
+    assert.equal(scoped.value.scope, "organization");
+    assert.deepEqual(scoped.value.github_user_connections, { active: 8, limit: 10, warning: true });
+  }
+
+  // Campos malformados se omiten sin romper el parseo.
+  const malformed = githubStatusOf({
+    ...connected,
+    scope: "workspace",
+    github_user_connections: { active: -1, limit: 10, warning: true },
+  });
+  assert.equal(malformed.scope, undefined);
+  assert.equal(malformed.github_user_connections, undefined);
+
+  // 409 github_token_quota_reached desde problem+json y desde transporte edge.
+  assert.deepEqual(
+    await githubAuthorize(
+      source(409, {
+        type: "urn:danil:problem:github_token_quota_reached",
+        status: 409,
+        code: GITHUB_TOKEN_QUOTA_REACHED,
+      }),
+      "https://app.danil.ai/",
+    ),
+    { kind: "failed", status: 409, code: "github_token_quota_reached" },
+  );
+  assert.deepEqual(
+    await githubAuthorize(source(409, { error: { code: GITHUB_TOKEN_QUOTA_REACHED } })),
+    { kind: "failed", status: 409, code: "github_token_quota_reached" },
+  );
 });

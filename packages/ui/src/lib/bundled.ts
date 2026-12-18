@@ -3,7 +3,7 @@
  * Compartido entre onboarding, settings y el visor de dependencias.
  */
 
-const INCLUIDAS = ["git", "python", "agent-browser", "ripgrep", "uv", "computer-use"] as const;
+const INCLUIDAS = ["git", "python", "agent-browser", "ripgrep", "uv"] as const;
 
 export type Motivo = "missing" | "version_mismatch" | "import_failed" | "timed_out" | "damaged";
 

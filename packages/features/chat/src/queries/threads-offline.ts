@@ -24,7 +24,7 @@ export type OfflineOptions = {
 };
 
 const TICK = 15_000;
-const machineHeader = (options: { headers?: Record<string, string> } | undefined) => options?.headers?.["x-terminus-machine"] ?? null;
+const machineHeader = (options: { headers?: Record<string, string> } | undefined) => options?.headers?.["x-danil-machine"] ?? null;
 
 /**
  * La copia reciente y la salida, compartidas por las vistas de cada contexto.

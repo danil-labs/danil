@@ -22,7 +22,7 @@ const adapters = () => import("../../../../packages/features/settings/src/querie
 test("each engine order reaches the workspace's engine by its own name and scope", async () => {
   const calls = tauri(() => ({ ok: true }));
   const { freeRouterEngine } = await adapters();
-  const scope = { headers: { "x-terminus-workspace": "ws_1" } };
+  const scope = { headers: { "x-danil-workspace": "ws_1" } };
   const engine = freeRouterEngine(scope);
   for (const command of ["set_free_router_union", "free_router_binding", "prove_free_router_binding", "set_free_router_grant", "clear_free_router_grant"]) {
     await engine(command, { workspace: "q3ce37ff" });

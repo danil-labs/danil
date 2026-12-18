@@ -9,6 +9,7 @@ import { useTheme } from "./theme";
  * Un deploy nuevo de la web del teléfono cuando recargar sola borraría algo
  * (`update.ts`). «Para después» solo lo cierra: vuelve con el siguiente
  * deploy o con la siguiente pantalla que ya no exista.
+ * @layer molecule — Aviso de una versión nueva de la web del teléfono.
  */
 export function UpdateNotice() {
   const theme = useTheme();

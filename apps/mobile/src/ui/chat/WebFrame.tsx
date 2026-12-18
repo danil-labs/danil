@@ -1,3 +1,4 @@
+import { RADIUS } from "@danil/design";
 import { SANDBOX_ARTEFACTO } from "@danil/chat";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -10,6 +11,7 @@ import { useTheme } from "../theme";
  * `onReady` avisa la primera vez que ya midió (o, si nunca mide, poco después
  * de cargar), para que quien lo muestra no lo destape a medio pintar.
  * `inset` separa del borde el fondo que el agente le haya puesto a su página.
+ * @layer atom — `iframe` aislado de una visualización en el navegador.
  */
 export function WebFrame({ html, minHeight = 48, maxHeight = 4096, inset = 0, onError, onReady }: { html: string; minHeight?: number; maxHeight?: number; inset?: number; onError?: () => void; onReady?: () => void }) {
   const theme = useTheme();
@@ -25,13 +27,18 @@ export function WebFrame({ html, minHeight = 48, maxHeight = 4096, inset = 0, on
   useEffect(() => () => clearTimeout(fallback.current), []);
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
-      if (event.source !== frame.current?.contentWindow) return;
+      if (!frame.current?.contentWindow || event.source !== frame.current.contentWindow || event.origin !== "null") return;
       const message = event.data as { type?: string; height?: number } | null;
-      if (message?.type === "terminus:visual-height" && typeof message.height === "number") {
+      if (!message || typeof message !== "object") return;
+      if (
+        (message.type === "danil:visual-height" || message.type === "terminus:visual-height") &&
+        typeof message.height === "number" &&
+        Number.isFinite(message.height)
+      ) {
         setHeight(Math.max(minHeight, Math.min(maxHeight, message.height)));
         announce();
       }
-      if (message?.type === "terminus:visual-error") onError?.();
+      if (message.type === "danil:visual-error" || message.type === "terminus:visual-error") onError?.();
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
@@ -44,5 +51,5 @@ export function WebFrame({ html, minHeight = 48, maxHeight = 4096, inset = 0, on
 }
 
 const styles = StyleSheet.create({
-  frame: { alignSelf: "stretch", borderRadius: 10, overflow: "hidden", borderWidth: StyleSheet.hairlineWidth },
+  frame: { alignSelf: "stretch", borderRadius: RADIUS.lg, overflow: "hidden", borderWidth: StyleSheet.hairlineWidth },
 });

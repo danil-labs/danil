@@ -4,6 +4,7 @@ import Svg, { Circle, Path } from "react-native-svg";
 import { useActivityTime } from "./activityClock";
 import { useTheme } from "./theme";
 
+/** @layer atom — Indicador orbital de una tarea que trabaja. */
 export function TaskOrbit({ children, size = 24 }: { children?: ReactNode; size?: number }) {
   const theme = useTheme();
   const time = useActivityTime(true);

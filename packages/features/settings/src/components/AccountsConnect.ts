@@ -249,7 +249,7 @@ export function createConexionDeCuentas(cuentas: ReturnType<typeof createCuentas
   }
 
   async function agregar(options?: { headers: Record<string, string> }) {
-    if (bloqueoAlta(options?.headers?.["x-terminus-machine"])) return;
+    if (bloqueoAlta(options?.headers?.["x-danil-machine"])) return;
     setAgregando(true);
     try {
       // Si la VM está apagada, la enciende primero con el flujo E4 sin fallar.

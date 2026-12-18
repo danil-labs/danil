@@ -47,9 +47,9 @@ export type SendDeps = {
   catalogos: Accessor<CatalogosDeModelos>;
   claveAbierta: () => string;
   conversationScope: ReturnType<typeof createThreadStream>["conversationScope"];
-  deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string; }; } | undefined;
+  deLaTarea: (id: string | null | undefined) => { headers: { "x-danil-machine": string; }; } | undefined;
   draftBases: Accessor<Record<string, string>>;
-  draftOptions: () => { headers: { "x-terminus-machine": string; }; } | undefined;
+  draftOptions: () => { headers: { "x-danil-machine": string; }; } | undefined;
   drafts: DraftsPort;
   ensureFreeRouterGrant?: (targetMachine?: string) => Promise<boolean>;
   ensureWorkspaceProjectOnMachine?: EnsureWorkspaceProjectFn;
@@ -223,7 +223,7 @@ export function createSend(deps: SendDeps) {
     // conteste y entrega una sola vez.
     const dormida = abierta ? apagadas()[abierta] ?? null : null;
     // Y crear en la elegida en «Ejecutar en» si está apagada: el aviso cuelga de la pestaña que nace.
-    const destino = creationOptions?.headers["x-terminus-machine"] ?? null;
+    const destino = creationOptions?.headers["x-danil-machine"] ?? null;
     const naceDormida = destino && machines().find((x) => x.id === destino)?.on === false ? destino : null;
     // Arranque, globo optimista y pestaña provisional en un único lote: la nueva
     // pestaña ya nace con su primer mensaje y sin montar el selector de carpetas.
@@ -245,11 +245,11 @@ export function createSend(deps: SendDeps) {
       if (llevar && !llevado) throw CARRY_STOPPED;
       // La respuesta de una persona no existe en la interfaz hasta que Rust la
       // validó y la escribió: primero persistir, y solo entonces pintarla.
-      const opciones = abierta ? deLaTarea(abierta) : llevado ? { headers: { "x-terminus-machine": llevado.target } } : creationOptions;
+      const opciones = abierta ? deLaTarea(abierta) : llevado ? { headers: { "x-danil-machine": llevado.target } } : creationOptions;
       let resolvedProvider = m.provider;
       let resolvedModel = m.model;
       let resolvedEffort = m.effort;
-      const targetMachineId = opciones?.headers?.["x-terminus-machine"];
+      const targetMachineId = opciones?.headers?.["x-danil-machine"];
       const targetMachine = targetMachineId
         ? machines().find((row) => row.id === targetMachineId)
         : machines().find((row) => row.local || row.active) ?? machines()[0];
@@ -323,7 +323,7 @@ export function createSend(deps: SendDeps) {
         setProvider: (provider) =>
           callEngine("set_session_provider", { project: proyecto, session: abierta ?? "", provider }, opcionesDeLaTarea(abierta, workspaceActivo())),
         send: () => {
-          const target = opciones?.headers?.["x-terminus-machine"] ?? dormida ?? naceDormida ?? undefined;
+          const target = opciones?.headers?.["x-danil-machine"] ?? dormida ?? naceDormida ?? undefined;
           intento = { args: sendArgs, machine: target ?? "local" };
           if (retenida || (abierta && threads.outboxHas(abierta))) return Promise.reject(OUTBOX_AHEAD);
           const machine = target ? machines().find((row) => row.id === target) : undefined;

@@ -245,7 +245,7 @@ function mergeProjects(ctx: MergeContext, parts: Slice[], workspace: string | nu
       const here = raw.materialized !== false;
       const seen = joined.get(raw.id);
       const entry = seen ?? { row, machines: [], remote: null, here };
-      if (seen && here && !seen.here) Object.assign(entry, { row, here });
+      if (seen && here && (!seen.here || (seen.row.path_exists === false && raw.path_exists !== false))) Object.assign(entry, { row, here });
       if (here) entry.machines.push(s.machine);
       entry.remote ??= text(raw.remote_url) || null;
       joined.set(raw.id, entry);

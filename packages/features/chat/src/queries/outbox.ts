@@ -83,8 +83,8 @@ export function createOutbox(deps: {
   }
 
   const headersOf = (entry: OutboxEntry) => {
-    const headers: Record<string, string> = { "x-terminus-workspace": entry.workspace };
-    if (entry.machine !== "local") headers["x-terminus-machine"] = entry.machine;
+    const headers: Record<string, string> = { "x-danil-workspace": entry.workspace };
+    if (entry.machine !== "local") headers["x-danil-machine"] = entry.machine;
     if (entry.context) headers["x-danil-context"] = entry.context;
     return { headers };
   };

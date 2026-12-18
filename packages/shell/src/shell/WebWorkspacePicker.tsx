@@ -138,12 +138,12 @@ export function WebWorkspacePicker(props: { picker: WorkspacePicker; fromHarness
       <Show when={!data.latest && data.loading}>
         <div class="animate-pulse space-y-2" role="status" aria-label={t("shell.workspaces.danil_loading")}>
           <For each={[0, 1]}>{() => <div class="space-y-1">
-            <div aria-hidden="true" class="h-2.5 w-24 rounded bg-surface-muted" />
+            <div aria-hidden="true" class="h-2.5 w-24 rounded-sm bg-surface-muted" />
             <div aria-hidden="true" class="flex items-center gap-2.5 rounded-lg border border-border p-2.5">
               <div class="size-8 shrink-0 rounded-md bg-surface-muted" />
               <div class="flex-1 space-y-1.5">
-                <div class="h-2.5 w-3/4 rounded bg-surface-muted" />
-                <div class="h-2 w-1/2 rounded bg-surface-muted" />
+                <div class="h-2.5 w-3/4 rounded-sm bg-surface-muted" />
+                <div class="h-2 w-1/2 rounded-sm bg-surface-muted" />
               </div>
               <div class="h-5 w-14 shrink-0 rounded-full bg-surface-muted" />
             </div>
@@ -155,7 +155,7 @@ export function WebWorkspacePicker(props: { picker: WorkspacePicker; fromHarness
         <div class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-error/25 bg-error/10 px-2.5 py-2 text-caption text-error-strong">
           <p role="alert" class="m-0">{t(error() || "shell.workspaces.catalog_error")}</p>
           <Show when={catalogError()}>
-            <Pressable role="menuitem" class="rounded px-1.5 py-1 font-semibold hover:bg-error/10 focus-visible:outline-error" disabled={busy() || data.loading} onClick={() => void refetch()}>
+            <Pressable role="menuitem" class="rounded-sm px-1.5 py-1 font-semibold hover:bg-error/10 focus-visible:outline-error" disabled={busy() || data.loading} onClick={() => void refetch()}>
               {t("common.part.retry")}
             </Pressable>
           </Show>

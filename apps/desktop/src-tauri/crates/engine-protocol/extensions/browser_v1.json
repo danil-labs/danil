@@ -1,0 +1,168 @@
+{
+  "version": 1,
+  "name": "browser_v1",
+  "description": "Sesión interactiva del navegador del agente en la VM o computadora (browser_open, browser_navigate, browser_input, browser_resize, browser_close, browser_status y evento browser). Usa Chromium con perfil persistente en disco y CDP loopback compartido con el agente (Page.startScreencast + Input.dispatch*). El motor solo gestiona el proceso y la sesión CDP; cero lógica de UI. Aditivo fuera de FROZEN_CONTRACT.",
+  "features": [
+    "browser_v1"
+  ],
+  "events": [
+    "browser"
+  ],
+  "commands": [
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "browser_status",
+      "output": "-> Result < Option < BrowserSessionInfo > , Failure >",
+      "parameters": [],
+      "path": "browser_session::browser_status",
+      "scope": "workspace",
+      "relay": true,
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
+    },
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "browser_open",
+      "output": "-> Result < BrowserSessionInfo , Failure >",
+      "parameters": [
+        {
+          "key": "url",
+          "name": "url",
+          "type": "Option < String >"
+        },
+        {
+          "key": "width",
+          "name": "width",
+          "type": "Option < u32 >"
+        },
+        {
+          "key": "height",
+          "name": "height",
+          "type": "Option < u32 >"
+        }
+      ],
+      "path": "browser_session::browser_open",
+      "scope": "workspace",
+      "relay": true,
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
+    },
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "browser_navigate",
+      "output": "-> Result < BrowserSessionInfo , Failure >",
+      "parameters": [
+        {
+          "key": "sessionId",
+          "name": "session_id",
+          "type": "String"
+        },
+        {
+          "key": "action",
+          "name": "action",
+          "type": "String"
+        },
+        {
+          "key": "url",
+          "name": "url",
+          "type": "Option < String >"
+        }
+      ],
+      "path": "browser_session::browser_navigate",
+      "scope": "workspace",
+      "relay": true,
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
+    },
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "browser_input",
+      "output": "-> Result < bool , Failure >",
+      "parameters": [
+        {
+          "key": "sessionId",
+          "name": "session_id",
+          "type": "String"
+        },
+        {
+          "key": "input",
+          "name": "input",
+          "type": "BrowserInput"
+        }
+      ],
+      "path": "browser_session::browser_input",
+      "scope": "workspace",
+      "relay": true,
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
+    },
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "browser_resize",
+      "output": "-> Result < bool , Failure >",
+      "parameters": [
+        {
+          "key": "sessionId",
+          "name": "session_id",
+          "type": "String"
+        },
+        {
+          "key": "width",
+          "name": "width",
+          "type": "u32"
+        },
+        {
+          "key": "height",
+          "name": "height",
+          "type": "u32"
+        }
+      ],
+      "path": "browser_session::browser_resize",
+      "scope": "workspace",
+      "relay": true,
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
+    },
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "browser_close",
+      "output": "-> Result < bool , Failure >",
+      "parameters": [
+        {
+          "key": "sessionId",
+          "name": "session_id",
+          "type": "String"
+        }
+      ],
+      "path": "browser_session::browser_close",
+      "scope": "workspace",
+      "relay": true,
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
+    }
+  ]
+}

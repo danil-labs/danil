@@ -40,7 +40,7 @@ export type PanelDeChatStateDeps = {
   composerProjects: ReturnType<typeof createWorkspaceSession>["composerProjects"];
   createTaskWork: typeof createTaskWork;
   DEFAULT_PROFILE: AgentProfile;
-  deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string; }; } | undefined;
+  deLaTarea: (id: string | null | undefined) => { headers: { "x-danil-machine": string; }; } | undefined;
   deleteTask: (project: string, id: string, members?: number) => void;
   draftMachine: () => string | null;
   esChatDeAgente: (s: { chat_de_agente?: boolean; }) => boolean;
@@ -54,7 +54,7 @@ export type PanelDeChatStateDeps = {
   hilos: ReturnType<typeof createDeskStrip>["hilos"];
   lecturas: Map<string, Lectura>;
   llaveDeBorrador: (proyecto: string | undefined) => string;
-  machineOf: (id: string | null | undefined) => { headers: { "x-terminus-machine": string; }; } | undefined;
+  machineOf: (id: string | null | undefined) => { headers: { "x-danil-machine": string; }; } | undefined;
   moverSesion: (de: string, id: string, a: string) => Promise<void>;
   opcionesDeLaTarea: (id: string | null | undefined, workspace: string | null | undefined) => { headers: { [k: string]: string; }; };
   origenes: ReturnType<typeof createDeskStrip>["origenes"];
@@ -276,9 +276,9 @@ export function createPanelDeChatState(deps: PanelDeChatStateDeps) {
     /** La máquina del agente de la celda: la de su tarea o, sin tarea, la del borrador. Su perfil se lee
      *  y se escribe ahí (`watchProfiles` y las escrituras de su perfil); `null` es la de la ventana. */
     const maquinaDelAgente = () => pp.sesion
-      ? filaDe(pp.sesion)?.machine ?? machineOf(pp.sesion)?.headers["x-terminus-machine"] ?? null
+      ? filaDe(pp.sesion)?.machine ?? machineOf(pp.sesion)?.headers["x-danil-machine"] ?? null
       : draftMachine() ?? (capabilities().nativeWindow ? null : rememberedRunOn(workspaceActivo()));
-    const enLaMaquinaDelAgente = (machine: string | null) => (machine ? { headers: { "x-terminus-machine": machine } } : undefined);
+    const enLaMaquinaDelAgente = (machine: string | null) => (machine ? { headers: { "x-danil-machine": machine } } : undefined);
     const perfilesDelProyecto = createMemo(() => watchProfiles(pp.proyecto ?? project(), maquinaDelAgente()));
     const profiles = () => perfilesDelProyecto()();
     const cellProfile = () => {

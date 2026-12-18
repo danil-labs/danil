@@ -16,6 +16,10 @@ spec = importlib.util.spec_from_file_location("work_tools", Path(__file__).resol
 tools = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tools)
 
+macos_spec = importlib.util.spec_from_file_location("work_tools_macos", Path(__file__).resolve().parents[2] / "scripts/work-tools-macos.py")
+tools_macos = importlib.util.module_from_spec(macos_spec)
+macos_spec.loader.exec_module(tools_macos)
+
 
 class WorkToolsTests(unittest.TestCase):
     def test_manifest_and_payload_paths_cannot_escape(self):
@@ -86,9 +90,9 @@ class WorkToolsTests(unittest.TestCase):
         (source / "licenses").mkdir()
         (source / "licenses" / "tool-LICENSE").write_text("MIT")
         entries = [dict(id=id, version="1.0", archive=f"payloads/{id}", sha256="a" * 64, format="raw",
-                        executable=None if id == "computer-use" else ("tool.exe" if "windows" in target else "tool"),
+                        executable="tool.exe" if "windows" in target else "tool",
                         url="https://example.invalid/" + id, license="MIT", source="https://example.invalid/src", strip_components=0)
-                   for id in ["git", "python", "uv", "ripgrep", "agent-browser", "computer-use"]]
+                   for id in ["git", "python", "uv", "ripgrep", "agent-browser"]]
         wheel = dict(archive="documents/wheels/sample.whl", sha256="b" * 64, name="sample", version="1",
                      url="https://example.invalid/sample.whl", license="MIT")
         requirements = f'sample==1 --hash=sha256:{wheel["sha256"]}\n'
@@ -132,7 +136,7 @@ class WorkToolsTests(unittest.TestCase):
             source, out, manifest = self.sealed(Path(temp))
             target = "x86_64-unknown-linux-gnu"
             self.assertEqual((manifest["schema"], manifest["layout"], manifest["inventory"]), (2, "tree", "inventory.json"))
-            self.assertEqual([e["id"] for e in manifest["entries"]], ["git", "python", "uv", "ripgrep", "agent-browser", "computer-use"])
+            self.assertEqual([e["id"] for e in manifest["entries"]], ["git", "python", "uv", "ripgrep", "agent-browser"])
             raw = (out / "inventory.json").read_bytes()
             self.assertEqual(manifest["inventory_sha256"], tools.hashlib.sha256(raw).hexdigest())
             inventory = json.loads(raw)
@@ -205,28 +209,98 @@ class WorkToolsTests(unittest.TestCase):
             self.assertEqual(copy.read_bytes(), b"git")
             self.assertFalse(copy.is_symlink())
 
-    def test_cua_keeps_only_what_the_engine_runs(self):
-        cases = {
-            "x86_64-unknown-linux-gnu": (["cua-driver", "cua-cursor-theme", "wayland-helper"], "linux-x86_64"),
-            "x86_64-pc-windows-msvc": (["cua-driver.exe", "cua-driver-uia.exe", "cua-cursor-theme.exe"], "windows-x86_64"),
-            "aarch64-apple-darwin": (["CuaDriver.app/Contents/MacOS/cua-driver"], "darwin-universal"),
-        }
-        for target, (binaries, label) in cases.items():
-            with self.subTest(target=target), tempfile.TemporaryDirectory() as temp:
-                root = Path(temp) / "computer-use"
-                inner = root / f"cua-driver-rs-0.32.0-{label}"
-                for name in binaries + ["LICENSE", "THIRD_PARTY_NOTICES.md", "libcua_driver_sdk.so",
-                                        "cua_driver_node_runtime.node", "include/cua_driver.h", "cua-driver"]:
-                    (inner / name).parent.mkdir(parents=True, exist_ok=True)
-                    (inner / name).write_text(name)
-                tools.keep_cua(root, target)
-                expected = {name.split("/")[0] for name in binaries} | {"LICENSE", "THIRD_PARTY_NOTICES.md"}
-                self.assertEqual({p.name for p in root.iterdir()}, expected)
+    def test_checked_in_pins_exclude_computer_use_across_all_targets(self):
+        targets = sorted(p.name for p in tools.RESOURCES.iterdir() if (p / "pins.json").exists())
+        self.assertEqual(targets, ["aarch64-apple-darwin", "x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"])
+        for target in targets:
+            with self.subTest(target=target):
+                pins = tools.load_pins(tools.RESOURCES / target, target)
+                ids = [entry["id"] for entry in pins["entries"]]
+                self.assertEqual(set(ids), {"git", "python", "uv", "ripgrep", "agent-browser"})
+                self.assertNotIn("computer-use", ids)
+
+    def test_computer_use_in_pins_or_tree_is_rejected_fail_closed(self):
+        self.assertFalse(hasattr(tools, "verify_cua"))
+        self.assertFalse(hasattr(tools, "keep_cua"))
+        self.assertFalse(hasattr(tools, "CUA_KEEP"))
         with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp) / "computer-use"
-            (root / "cua-driver-rs-0.32.0-linux-x86_64").mkdir(parents=True)
-            with self.assertRaisesRegex(ValueError, "lacks"):
-                tools.keep_cua(root, "x86_64-unknown-linux-gnu")
+            root = Path(temp)
+            source, out, pins = self.lab(root)
+            cua_entry = dict(id="computer-use", version="0.32.0", archive="payloads/cua.tar.gz", sha256="d" * 64,
+                             format="tar.gz", executable=None, url="https://example.invalid/cua.tar.gz",
+                             license="MIT", source="https://example.invalid/cua", strip_components=0)
+            bad_pins = {**pins, "entries": pins["entries"] + [cua_entry]}
+            (source / "x86_64-unknown-linux-gnu" / "pins.json").write_text(json.dumps(bad_pins))
+            with self.assertRaisesRegex(ValueError, "five authorized tools"):
+                tools.load_pins(source / "x86_64-unknown-linux-gnu", "x86_64-unknown-linux-gnu")
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, out, pins = self.lab(root)
+            (out / "staging" / "computer-use").mkdir()
+            (out / "staging" / "computer-use" / "cua-driver").write_text("orphan")
+            with patch.object(tools, "RESOURCES", source), self.assertRaisesRegex(ValueError, "five authorized tools"):
+                tools.seal(out, "x86_64-unknown-linux-gnu", pins, [{"name": "sample", "version": "1"}])
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, out, manifest = self.sealed(root)
+            orphan = out / manifest["tree"] / "computer-use"
+            orphan.mkdir()
+            (orphan / "cua-driver").write_text("orphan")
+            with patch.object(tools, "RESOURCES", source), self.assertRaisesRegex(ValueError, "five authorized tools"):
+                tools.verify_output(out, "x86_64-unknown-linux-gnu")
+
+    def test_macos_signing_never_exempts_computer_use_paths(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            target = "aarch64-apple-darwin"
+            source, out, manifest = self.sealed(root, target)
+            tree = out / manifest["tree"]
+            signed_paths = []
+            verified_paths = []
+
+            class FakeSigner:
+                team = "AB12CD34EF"
+
+                def sign(self, path, python):
+                    signed_paths.append(path.relative_to(tree).as_posix())
+                    path.write_bytes(path.read_bytes() + b"-signed")
+
+            def fake_native_files(tree_root):
+                return [(tree_root / "git" / "tool", True), (tree_root / "uv" / "tool", True)]
+
+            def fake_signature(path, executable, team=None):
+                rel = path.relative_to(out / tools.load_manifest(out, target)["tree"]).as_posix()
+                if team is None and not path.read_bytes().endswith(b"-signed"):
+                    raise ValueError("unsigned")
+                verified_paths.append((rel, team))
+
+            with patch.object(tools_macos.tools, "RESOURCES", source), \
+                 patch.object(tools_macos, "native_files", side_effect=fake_native_files), \
+                 patch.object(tools_macos, "signature", side_effect=fake_signature):
+                report = tools_macos.sign_tree(out, target, FakeSigner())
+            self.assertEqual(report["signed"], 2)
+            self.assertEqual(signed_paths, ["git/tool", "uv/tool"])
+            self.assertEqual(verified_paths[-2:], [("git/tool", "AB12CD34EF"), ("uv/tool", "AB12CD34EF")])
+
+            # Si alguien inyecta una ruta computer-use/ dentro de native_files, no se exenta de verificación.
+            def native_with_cua(tree_root):
+                fake_cua = tree_root / "computer-use" / "cua-driver"
+                fake_cua.parent.mkdir(parents=True, exist_ok=True)
+                fake_cua.write_bytes(b"unsigned-cua")
+                return [(tree_root / "git" / "tool", True), (tree_root / "uv" / "tool", True), (fake_cua, True)]
+
+            def reject_only_cua(path, executable, team=None):
+                if path.parent.name == "computer-use":
+                    raise ValueError("unsigned computer-use rejected")
+
+            with patch.object(tools_macos.tools, "RESOURCES", source), \
+                 patch.object(tools_macos.tools, "verify_output", return_value={"tree": report["tree"]}), \
+                 patch.object(tools_macos, "native_files", side_effect=native_with_cua), \
+                 patch.object(tools_macos, "signature", side_effect=reject_only_cua):
+                with self.assertRaisesRegex(ValueError, "unsigned computer-use rejected"):
+                    tools_macos.verify_signed(out, target, "AB12CD34EF")
 
     def test_tauri_overlay_keeps_symlinks_and_lists_linux_resources(self):
         with tempfile.TemporaryDirectory() as temp:

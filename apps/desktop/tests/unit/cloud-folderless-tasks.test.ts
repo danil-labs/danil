@@ -79,7 +79,7 @@ test("web router: creating and deleting a cloud folderless task returns fresh li
     const created = await router.handle(
       "send_message",
       { project: "", session: null, prompt: "hola nube" },
-      { headers: { "x-terminus-machine": "cmp_vm", "x-terminus-workspace": "w" } },
+      { headers: { "x-danil-machine": "cmp_vm", "x-danil-workspace": "w" } },
     );
     assert.equal(created, "cmp_vm~t1");
 
@@ -90,7 +90,7 @@ test("web router: creating and deleting a cloud folderless task returns fresh li
     await router.handle(
       "task_lifecycle_apply",
       { project: "", id: "cmp_vm~t1", action: "delete", consent: "ok", discard: false },
-      { headers: { "x-terminus-machine": "cmp_vm", "x-terminus-workspace": "w" } },
+      { headers: { "x-danil-machine": "cmp_vm", "x-danil-workspace": "w" } },
     );
 
     // Immediately after deletion, list_live_sessions must NOT hand back the stale cached slice with cmp_vm~t1.
@@ -137,7 +137,7 @@ test("desktop router: deleting a cloud folderless task bypasses REFRESH_GAP and 
     await router.handle(
       "task_lifecycle_apply",
       { project: "", id: "cmp_vm~t1", action: "delete", consent: "ok", discard: false },
-      { headers: { "x-terminus-machine": "cmp_vm", "x-terminus-workspace": "w" } },
+      { headers: { "x-danil-machine": "cmp_vm", "x-danil-workspace": "w" } },
     );
 
     const vmReadsBefore = vm.calls.filter((c) => c.command === "list_live_sessions").length;

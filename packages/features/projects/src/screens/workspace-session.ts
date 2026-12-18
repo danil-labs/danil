@@ -74,7 +74,7 @@ export function createWorkspaceSession(deps: WorkspaceSessionDeps) {
   const draftMachine = () => runOn(workspaceActivo()) ?? machines().find(m => m.active)?.id ?? null;
   const draftOptions = () => {
     const machine = draftMachine();
-    return machine ? { headers: { "x-terminus-machine": machine } } : undefined;
+    return machine ? { headers: { "x-danil-machine": machine } } : undefined;
   };
   /**
    * Con la máquina apagada no se le puede preguntar, y elegir proyecto no la

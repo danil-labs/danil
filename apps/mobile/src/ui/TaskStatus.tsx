@@ -6,7 +6,7 @@ import { BrandMark } from "./BrandMark";
 import { Icon as LucideIcon } from "./Icon";
 import { TaskOrbit } from "./TaskOrbit";
 import { lang } from "../lib/i18n";
-import { type Theme, useTheme } from "./theme";
+import { RADIUS_FULL, useTheme, type Theme } from "./theme";
 
 export { type TaskState, topState };
 
@@ -48,7 +48,10 @@ function Icon({ state, color, size }: { state: Exclude<StatusLabel, "working">; 
   );
 }
 
-/** The mark of one task, or of a folded group; nothing when there is nothing to say. */
+/**
+ * The mark of one task, or of a folded group; nothing when there is nothing to say.
+ * @layer atom — Marca de estado de una tarea o de un grupo plegado.
+ */
 export function TaskMark({ state, delivered = false, size = 16, identity }: { state: TaskState | null; delivered?: boolean; size?: number; identity?: { agent?: string | null; provider?: string | null; host?: string; folder?: string } }) {
   const theme = useTheme();
   const box = { width: size, height: size, alignItems: "center" as const, justifyContent: "center" as const };
@@ -68,8 +71,8 @@ export function TaskMark({ state, delivered = false, size = 16, identity }: { st
             : showFallback
               ? <LucideIcon name="message-square" size={15} color={theme.textMuted} />
               : null}
-      {state && state !== "working" ? <View pointerEvents="none" style={{ position: "absolute", top: -2, right: -2, width: 12, height: 12, borderRadius: 6, alignItems: "center", justifyContent: "center", backgroundColor: theme.surface }}>
-        <View testID="task-dot" style={{ width: SIGNAL_DOT_SIZE, height: SIGNAL_DOT_SIZE, borderRadius: SIGNAL_DOT_SIZE / 2, backgroundColor: color }} />
+      {state && state !== "working" ? <View pointerEvents="none" style={{ position: "absolute", top: -2, right: -2, width: 12, height: 12, borderRadius: RADIUS_FULL, alignItems: "center", justifyContent: "center", backgroundColor: theme.surface }}>
+        <View testID="task-dot" style={{ width: SIGNAL_DOT_SIZE, height: SIGNAL_DOT_SIZE, borderRadius: RADIUS_FULL, backgroundColor: color }} />
       </View> : null}
     </View>;
   }

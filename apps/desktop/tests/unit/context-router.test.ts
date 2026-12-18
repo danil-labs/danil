@@ -38,7 +38,7 @@ function setup(plans: Record<string, string> = {}, localOrg?: string, engineFeat
   });
   return { router, fleet, calls, native, delivered };
 }
-const contextOptions = (context: string, machine?: string) => ({ headers: { "x-danil-context": context, ...(machine ? { "x-terminus-machine": machine } : {}) } });
+const contextOptions = (context: string, machine?: string) => ({ headers: { "x-danil-context": context, ...(machine ? { "x-danil-machine": machine } : {}) } });
 
 test("same physical machine and workspace route reads and actions through the selected context", async () => {
   const { router, calls, native } = setup();
@@ -574,11 +574,11 @@ test("Desk paid-org list_workspaces and preview_file preserve local workspace lo
     assert.equal(byId.get("ws_remote_logo")?.logo, "vm_cloud~/vm/ws_remote_logo/logo.png", "remote logo must survive when local machine has no logo");
     assert.equal(byId.has("ws_other_org"), false, "workspaces from another org must remain excluded");
 
-    // preview_file with explicit x-danil-context and x-terminus-workspace must read locally on Mac, not on vm_cloud.
+    // preview_file with explicit x-danil-context and x-danil-workspace must read locally on Mac, not on vm_cloud.
     const preview = (await router.handle(
       "preview_file",
       { workspace: "ws_danil", path: "/Users/me/ws_danil/logo.png", rel: "/Users/me/ws_danil/logo.png" },
-      { headers: { "x-danil-context": "ctx_danil", "x-terminus-workspace": "ws_danil" } },
+      { headers: { "x-danil-context": "ctx_danil", "x-danil-workspace": "ws_danil" } },
     )) as { data_url: string | null };
     assert.equal(preview.data_url, "data:image/png;base64,LOCAL_LOGO");
     assert.ok(nativeCalls.some((c) => c.command === "preview_file"), "local workspace logo preview_file must hit native engine");
@@ -665,9 +665,9 @@ test("create_account_workspace stays native while viewing a remote org workspace
     }>;
     assert.equal(before.find((r) => r.local)?.hosts, false);
 
-    // Must run natively even though active workspace "same" is currently elsewhere (on vm) and no x-terminus-machine header is set.
+    // Must run natively even though active workspace "same" is currently elsewhere (on vm) and no x-danil-machine header is set.
     await router.handle("create_account_workspace", {
-      "x-terminus-machine": "local",
+      "x-danil-machine": "local",
       id: "same",
       name: "Shared",
       account: { org: "org", account_id: "99" },
@@ -733,7 +733,7 @@ test("Desk hides this machine (refuses: true) whenever it cannot run an org work
   }
 });
 
-test("Desk paid-org list_workspaces with x-terminus-machine (no x-danil-context) reads VM and local machine_resources while keeping headerless list_workspaces on legacy", async () => {
+test("Desk paid-org list_workspaces with x-danil-machine (no x-danil-context) reads VM and local machine_resources while keeping headerless list_workspaces on legacy", async () => {
   const vmResources = {
     measured_at: 1_700_000_001,
     memory: { total_bytes: 4_000_000_000, available_bytes: 2_500_000_000 },
@@ -816,7 +816,7 @@ test("Desk paid-org list_workspaces with x-terminus-machine (no x-danil-context)
       nativeCalls.length = 0;
 
       // 1. VM summary without x-danil-context routes to core("a") and returns VM machine_resources (not unknown_machine).
-      const vmSummary = (await router.handle("list_workspaces", {}, { headers: { "x-terminus-machine": "vm" } })) as {
+      const vmSummary = (await router.handle("list_workspaces", {}, { headers: { "x-danil-machine": "vm" } })) as {
         workspaces: { id: string }[];
         machine_resources?: unknown;
       };
@@ -825,7 +825,7 @@ test("Desk paid-org list_workspaces with x-terminus-machine (no x-danil-context)
 
       // 2. Local Mac summary without x-danil-context returns local machine_resources directly without calling VM or leaking other orgs.
       remoteCalls.length = 0;
-      const localSummary = (await router.handle("list_workspaces", {}, { headers: { "x-terminus-machine": "local" } })) as {
+      const localSummary = (await router.handle("list_workspaces", {}, { headers: { "x-danil-machine": "local" } })) as {
         workspaces: { id: string }[];
         active?: string | null;
         machine_resources?: unknown;

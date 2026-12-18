@@ -37,6 +37,18 @@ export type MigrationStoreDeps = {
    * cada arranque. Sin él, se recuerda solo mientras dura la ventana.
    */
   seen?: { has(fingerprint: string): boolean; add(fingerprint: string): void };
+  /**
+   * Esta máquina ya arrancó una vez sin nada que migrar. Con la marca, esperar
+   * a `workspaces_startup` no bloquea: la compuerta deja pasar de inmediato y
+   * consulta en segundo plano; solo se cierra si el motor reporta trabajo real.
+   * Se lee una vez al crear el store y se reescribe con cada respuesta del motor.
+   */
+  clear?: { get(): boolean; set(value: boolean): void };
+  /**
+   * Plazo antes de pintar `detectando` mientras el motor no contesta (ms). Hasta
+   * entonces la compuerta bloquea sin panel: queda la pantalla de carga. 0 lo pinta enseguida.
+   */
+  revealMs?: number;
 };
 
 type ReadResult =
@@ -46,6 +58,7 @@ type ReadResult =
 const DEFAULT_POLL_MS = 1000;
 const DEFAULT_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_POLLS = 120;
+const DEFAULT_REVEAL_MS = 400;
 
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number, onTimer?: (cancel: () => void) => void): Promise<T> {
   if (timeoutMs <= 0) return promise;
@@ -86,6 +99,9 @@ export function createMigrationStore(deps: MigrationStoreDeps) {
   const pollMs = deps.pollMs ?? DEFAULT_POLL_MS;
   const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const maxPolls = deps.maxPolls ?? DEFAULT_MAX_POLLS;
+  const revealMs = deps.revealMs ?? DEFAULT_REVEAL_MS;
+  // Foto del arranque: lo que se escribe durante esta sesión vale para el siguiente.
+  const startedClear = enabled() && (deps.clear?.get() ?? false);
 
   let flight = 0;
   let retryInFlight = false;
@@ -107,6 +123,11 @@ export function createMigrationStore(deps: MigrationStoreDeps) {
   const [polls, setPolls] = createSignal(0);
   const [budgetExceeded, setBudgetExceeded] = createSignal(false);
   const [committed, setCommitted] = createSignal<ReadResult | null>(null);
+  const [revealed, setRevealed] = createSignal(revealMs <= 0);
+  if (revealMs > 0) {
+    const revealTimer = setTimeout(() => setRevealed(true), revealMs);
+    onCleanup(() => clearTimeout(revealTimer));
+  }
 
   const dispatch = () => {
     setRevision((n) => n + 1);
@@ -133,13 +154,17 @@ export function createMigrationStore(deps: MigrationStoreDeps) {
         ? { estado: "nada-que-migrar" }
         : normalized;
       const result: ReadResult = { token, ok: true, state, fingerprint };
+      deps.clear?.set(state.estado === "nada-que-migrar");
       setCommitted(result);
       return result;
     } catch (error) {
       if (disposed || token !== flight) return null;
-      const result: ReadResult = isUnsupportedMigrationError(error)
+      const unsupported = isUnsupportedMigrationError(error);
+      const result: ReadResult = unsupported
         ? { token, ok: true, state: { estado: "nada-que-migrar" }, fingerprint: null }
         : { token, ok: false, cause: migrationFailureCause(error) };
+      // Un fallo al preguntar no dice nada de la máquina: la marca se queda como estaba.
+      if (unsupported) deps.clear?.set(true);
       setCommitted(result);
       return result;
     } finally {
@@ -160,15 +185,18 @@ export function createMigrationStore(deps: MigrationStoreDeps) {
     }
     const latest = committed();
     if (!latest) {
-      return { estado: "detectando" };
+      return startedClear ? { estado: "nada-que-migrar" } : { estado: "detectando" };
     }
     if (!latest.ok) {
-      return { estado: "fallido", causa: latest.cause };
+      // Con la marca, la app ya está abierta: no saber leer al motor no es trabajo de migración.
+      return startedClear ? { estado: "nada-que-migrar" } : { estado: "fallido", causa: latest.cause };
     }
     return latest.state;
   });
 
   const blocksStartup = createMemo(() => state().estado !== "nada-que-migrar");
+  /** El panel solo se pinta con trabajo real o cuando la detección tarda de verdad. */
+  const showsPanel = createMemo(() => blocksStartup() && (state().estado !== "detectando" || revealed()));
 
   // Efecto únicamente para sincronizar el temporizador externo de sondeo mientras el motor detecta o migra.
   createEffect(() => {
@@ -217,6 +245,7 @@ export function createMigrationStore(deps: MigrationStoreDeps) {
     acknowledge() {
       const latest = committed();
       if (latest?.ok && latest.fingerprint) deps.seen?.add(latest.fingerprint);
+      if (latest?.ok) deps.clear?.set(true);
       flight += 1;
       retryInFlight = false;
       setRetrying(false);
@@ -227,6 +256,7 @@ export function createMigrationStore(deps: MigrationStoreDeps) {
   return {
     state,
     blocksStartup,
+    showsPanel,
     retrying,
     ...actions,
   };

@@ -138,7 +138,7 @@ const soloApp = await boot("listo", "title-bar-one", { ...TASK_AFTER_QUEUE,
   list_workspaces: () => structuredClone(singleWorkspace),
   workspaces_startup: () => structuredClone(singleWorkspace),
   list_workspace_attention: () => [{ workspace: "w", tasks: [{ session: "s1", project: "", state: "asked" }] }],
-  "plugin:window|title": "Terminus · una-rama",
+  "plugin:window|title": "Danil · una-rama",
 }, MAC);
 await sleep(300);
 const d1 = soloApp.w.document;
@@ -371,7 +371,7 @@ assert.ok(
 assert.deepEqual(silentApp.failures, []);
 
 // El primer frame, mientras `setup_required` no contesta. Sin la foto del sidebar
-// es «Preparando Terminus»; con ella, a quien ya usa Terminus no le parpadea el alta.
+// es «Preparando Danil»; con ella, a quien ya usa Danil no le parpadea el alta.
 const unanswered = { ...RESPONSES, setup_required: () => new Promise(() => {}) };
 const newOne = await mount("listo", "primer-frame-sin-foto", unanswered);
 await sleep(100);
@@ -383,7 +383,7 @@ const known = await mount("listo", "primer-frame-con-foto", unanswered, undefine
 });
 await sleep(100);
 assert.ok(known.w.document.querySelector("#root").children.length > 0, "con foto el primer frame queda en blanco");
-assert.ok(!known.w.document.body.textContent.includes("Preparando Danil"), "con foto el alta parpadea a quien ya usa Terminus");
+assert.ok(!known.w.document.body.textContent.includes("Preparando Danil"), "con foto el alta parpadea a quien ya usa Danil");
 assert.notEqual(known.w.document.querySelector("[data-setup-skeleton]")?.dataset.setupSkeleton, "preparing");
 assert.deepEqual([...newOne.failures, ...known.failures], []);
 
@@ -448,7 +448,7 @@ assert.ok([...unintegratedNotice.querySelectorAll("button")].some(b => b.textCon
 assert.deepEqual(blockedFinishes.length, 1);
 assert.deepEqual(blockedApp.failures, []);
 
-const localPath = "/Users/prueba/Library/Application Support/Terminus/exchange/finalizar-tarea.html";
+const localPath = "/Users/prueba/Library/Application Support/Danil/exchange/finalizar-tarea.html";
 const localPreviews = [];
 const localLinks = await boot("listo", "local-file-links", {
   ...TASK_AFTER_QUEUE,

@@ -7,6 +7,7 @@ import { type MachineInfo, relayLink } from "../src/model/fleet/fleet-types.ts";
 import { memberKey } from "../src/model/fleet/member-key.ts";
 import { classifyTicketAdmissionFailure, type SocketLike } from "../src/model/relay-frames.ts";
 import { createContextRelayPool } from "../src/queries/context-relay-pool.ts";
+import { machinesQuery } from "../src/queries/machines-query.ts";
 import { RelaySession } from "../src/queries/relay.ts";
 import { createTicketClaims, knownTicketRefusal } from "../src/queries/ticket-claims.ts";
 import { FleetError, fromRelay } from "../src/model/fleet/errors.ts";
@@ -791,6 +792,38 @@ test("fromRelay preserves machine_starting, capacity, plan, storage, timeout and
   assert.equal(fromRelay({ code: "storage_busy" }, "m1").code, "storage_busy");
   assert.equal(fromRelay({ code: "start_timeout" }, "m1").code, "start_timeout");
   assert.equal(fromRelay({ code: "queue_full" }, "m1").code, "queue_full");
+});
+
+test("machinesQuery.wake forwards AbortSignal to underlying client.wake and cancels Retry-After wait", async () => {
+  let posts = 0;
+  let seenSignal: AbortSignal | null | undefined;
+  const ac = new AbortController();
+  const base = machinesClient({
+    endpoint: "https://edge.danil.ai/v1",
+    transport: {
+      call: async () => new Response(JSON.stringify({ machines: [] }), { status: 200 }),
+      mutation: async (_path, init) => {
+        posts += 1;
+        seenSignal = init?.signal;
+        if (init?.signal?.aborted) throw new DOMException("Aborted", "AbortError");
+        return new Response(JSON.stringify({ code: "machine_starting" }), {
+          status: 503,
+          headers: { "Retry-After": "10" },
+        });
+      },
+    },
+    random: () => 0,
+  });
+  const settle = async () => { for (let i = 0; i < 8; i += 1) await Promise.resolve(); };
+  const q = machinesQuery(base);
+  const pending = q.wake("cmp_1", { signal: ac.signal });
+  await settle();
+  assert.equal(seenSignal, ac.signal, "machinesQuery.wake debe propagar signal hasta transport.mutation");
+  ac.abort();
+  await settle();
+  const answer = await pending;
+  assert.deepEqual(answer, { kind: "error", status: null, code: "aborted" });
+  assert.equal(posts, 1);
 });
 
 }

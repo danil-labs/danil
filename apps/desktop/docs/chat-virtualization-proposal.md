@@ -39,7 +39,7 @@ archivados no se reprodujeron en ventana.
 - Retención: foco, selección, gesto, visual expandido, detalle abierto y fila viva.
   Un iframe que sale de la vista se desmonta y puede reiniciarse: un visual
   guarda abierto/cerrado y alto, no su estado interno.
-- `localStorage["terminus.chat.thread-chunks"]` vuelve al hilo por tramos para
+- `localStorage["danil.chat.thread-chunks"]` vuelve al hilo por tramos para
   comparar; es una marca de laboratorio y debe retirarse con ese camino.
 - Expo: conserva `FlatList`. Pasa a `history_request` con la forma exacta de la web,
   carga páginas al llegar al extremo, abre `history_refs` con un toque y no descarta

@@ -16,6 +16,7 @@ const MarkdownRender = retryableLazy<MarkdownProps>(() =>
   import("./markdown-render").then((m) => ({ default: m.Markdown })),
 );
 
+/** @layer organism — Texto Markdown de una respuesta con código, tablas, fórmulas y diagramas. */
 export function Markdown(props: MarkdownProps) {
   const plain = () => (
     <div

@@ -39,6 +39,7 @@ export function celebrateFinishedTask(rect: DOMRect) {
   window.setTimeout(() => { dispose(); host.remove(); }, 720);
 }
 
+/** @layer molecule — Acción «Terminar tarea» con su animación de cierre. */
 export function FinishTaskButton(props: {
   label: string;
   description: string;

@@ -163,7 +163,7 @@ export async function boot(environment, version, responses, userAgent, storage =
       if (cmd in responses) {
         const response = responses[cmd];
         if (response instanceof Error) return Promise.reject(response);
-        // Con sus opciones: la cabecera `x-terminus-machine` dice a qué máquina va.
+        // Con sus opciones: la cabecera `x-danil-machine` dice a qué máquina va.
         return Promise.resolve(typeof response === "function" ? response(args, options) : response);
       }
       return Promise.reject(new Error(`sin stub: ${cmd}`));

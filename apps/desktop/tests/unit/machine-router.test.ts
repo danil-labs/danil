@@ -79,7 +79,7 @@ function setup(links: Record<string, ReturnType<typeof fakeLink>>, local: Record
   return { router, fleet, native, changes };
 }
 
-const on = (machine: string) => ({ headers: { "x-terminus-machine": machine } });
+const on = (machine: string) => ({ headers: { "x-danil-machine": machine } });
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 test("the machine comes only from the envelope: a VM id in the args of this computer's call is refused before sending", async () => {
@@ -431,14 +431,14 @@ test("explicit local storage never falls back and its disk listing stays direct"
   await router.handle("list_workspaces");
   fleet.setRegistry([{ id: "remote", name: "Remote", computers: ["cmp_vm"] }] as never);
   await router.handle("set_active_workspace", { id: "remote" });
-  const target = { headers: { "x-terminus-machine": "cmp_home", "x-terminus-workspace": "remote" } };
+  const target = { headers: { "x-danil-machine": "cmp_home", "x-danil-workspace": "remote" } };
   await assert.rejects(router.handle("reclaim_storage", {}, target), (error: { detail: string }) => error.detail === "workspace_missing");
   assert.equal(vm.calls.filter((call) => call.command === "reclaim_storage").length, 0);
   assert.equal(native.filter((call) => call.command === "reclaim_storage").length, 0);
   const result = await router.handle("list_workspaces", {}, target) as { machine_resources?: unknown };
   assert.deepEqual(result.machine_resources, resources);
   assert.equal(router.activeWorkspace(), "remote");
-  assert.equal(new Headers((native.at(-1)?.options as { headers?: HeadersInit })?.headers).get("x-terminus-workspace"), null);
+  assert.equal(new Headers((native.at(-1)?.options as { headers?: HeadersInit })?.headers).get("x-danil-workspace"), null);
   router.close();
 });
 
@@ -585,7 +585,7 @@ test("cloning on this computer in an organization's workspace makes it local fir
   await router.handle("list_workspaces");
   await router.handle("set_active_workspace", { id: ORG.id });
   assert.equal(router.createsOn(ORG.id)?.machine, "cmp_home", "her pick of this computer counts");
-  const here = { headers: { "x-terminus-machine": "cmp_home" } };
+  const here = { headers: { "x-danil-machine": "cmp_home" } };
   assert.equal(await router.handle("get_project_directory", {}, here), "/Users/me/Documents/Danil", "the folder of this computer");
   await router.handle("clone_project", { url: "https://github.com/o/r.git", name: "", workspace: ORG.id }, here);
   assert.deepEqual(native.filter((c) => c.command === "materialize_workspace" || c.command === "clone_project").map((c) => c.command), ["materialize_workspace", "clone_project"]);

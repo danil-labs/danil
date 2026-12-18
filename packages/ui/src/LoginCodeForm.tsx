@@ -11,6 +11,7 @@ import { Input } from "./Input";
 import type { ManualLoginMode } from "./lib/account-auth.ts";
 import "./locales/settingsPhrases";
 
+/** @layer molecule — Abrir o copiar el enlace de inicio de sesión de un proveedor. */
 export function LoginUrlActions(props: { url: string; openLabel: string }) {
   const [copyError, setCopyError] = createSignal<string | null>(null);
   const { copied, copy } = createCopied(1400, (e) => setCopyError(prosaDe(e)));
@@ -46,6 +47,7 @@ export function LoginUrlActions(props: { url: string; openLabel: string }) {
   );
 }
 
+/** @layer organism — Formulario para pegar el código de inicio de sesión de un proveedor. */
 export function LoginCodeForm(props: {
   value: string;
   onInput: (value: string) => void;

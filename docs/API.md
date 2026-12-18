@@ -2,8 +2,7 @@
 
 Qué pide el front de Danil al borde `/v1` y al motor (RPC1), tal como está **hoy** en `dev`
 (con F4.2 y F4.4 cerradas). Cada afirmación cita su archivo; lo que no está construido dice
-**propuesta**. Regla R16 de
-[03-structure.md](https://github.com/danil-labs/terminus-workspace/blob/main/docs/plans/2026-11-20-front-rebuild/03-structure.md).
+**propuesta**. Ver criterios de modularidad en `danil-workspace` (`docs/engineering/fleet-front-invariants.md`).
 
 El front es uno: `packages/shell` + `packages/features/*`, compilado desde `apps/desktop`.
 - Desk (ventana Tauri): `apps/desktop/index.html:81` carga `packages/shell/src/app/desk-entry.tsx`, que llama a `mountApp` de `packages/shell/src/app/main.tsx`.
@@ -116,8 +115,7 @@ framework `packages/features/settings/src/agent-packages.ts`):
   sale de ella sin esperar al borde y la relectura va en reposo (`requestIdleCallback`); con el mismo `commit` es
   una sola petición (`agents/files`) y con otro solo se piden los archivos cuyo `oid` cambió.
 
-**Niveles de agentes y alcance por contexto** (Alejandro, 2026-11-30; `terminus-workspace`
-`docs/decisions/2026-11-30-agent-levels-precedence.md`): `repo`, `project` y `workspace` son el mismo tipo de agente.
+**Niveles de agentes y alcance por contexto** (decisión `2026-11-30-agent-levels-precedence.md`): `repo`, `project` y `workspace` son el mismo tipo de agente.
 Funcionan como las skills: no hay agentes globales y el alcance lo da el **contexto de la tarea**. Sin proyecto
 (tarea de workspace) solo se ven los del workspace; con proyecto, los de ese proyecto (su repo `.agents/` y su
 instalación de proyecto) más los del workspace, y la precedencia repo > proyecto > workspace aplica solo dentro de
@@ -153,7 +151,7 @@ ruta por su cuenta (`src/workspace-agents.ts`, `agentsPathFrom`).
 
 #### Subidas de archivos de tareas (`src/uploads.ts`, `src/multipartUpload.ts`, `src/partsDownload.ts`)
 
-Contrato `terminus-workspace` `docs/plans/2026-11-29-archivos-sin-limite.md` (#1322 `6761f6ea`, #1324
+Contrato de archivos sin límite (#1322 `6761f6ea`, #1324
 `303d48a3`, #1326 `9df3cc2f`, #1328 `a2ffc24f`, #1337 `f313363a`). Los archivos de las tareas **no tienen tope
 de tamaño**: solo cuenta la cuota de disco del plan. Por el borde solo pasan JSON pequeños; los bytes van
 directo a S3 con URL prefirmadas, que nunca se registran (llevan firma).
@@ -214,7 +212,7 @@ usa el `transport` de la web (cookie y CSRF), `getToken` (Bearer) o `fetch` inye
 | `GET /v1/machines/{id}` | `get` | `src/machines.ts`: 197 | 404 = `missing` |
 | `POST /v1/machines/{id}/start` | `start`: 202 con `operation` y `Location`, sondea hasta `succeeded`, `failed` o `cancelled` (tope 330 s) | `src/machines.ts`: 204-232 | `409 not_remotely_startable` conserva su código |
 | `GET /v1/operations/{id}` | sondeo de `start` (solo ids `[A-Za-z0-9_-]`) | `src/machines.ts`: 167, 219-223 | |
-| `POST /v1/machines/{id}/tickets` `{"wake":true}` | `wake`: solo por una acción de la persona; reintenta `503 machine_starting` con la misma `Idempotency-Key` | `src/machines.ts`: 240-250 | sin `wake` ni `allow_offline`, una VM apagada contesta `409 machine_stopped` |
+| `POST /v1/machines/{id}/tickets` `{"wake":true}` | `wake(id, { signal? })`: solo por una acción de la persona; reintenta `503 machine_starting` con la misma `Idempotency-Key` y backoff acotado (`1–2 s`), abortable vía `AbortSignal` propagado por `machinesQuery`, `transport.mutation` (web) y `edgeUntil` (Desk) | `src/machines.ts`: 272-310 | sin `wake` ni `allow_offline`, una VM apagada contesta `409 machine_stopped`; `Fleet.wake` resuelve por push real `state: "online"` del enlace espejo y aborta reintentos pendientes |
 | `POST /v1/machines/{id}/tickets` `{"allow_offline":true}` | `admission(id, { allowOffline: true })`: ticket de un solo uso que abre sesión espejo/cola durable incluso con la VM `stopped`/`suspended`; la URL tiene que ser `wss://<origen permitido>/v1/machines/{id}/session` | `src/machines.ts`: 253-281, 89-107 | `201` con estado `stopped`/`suspended` para lecturas desde el espejo SQLite y encolado durable de mensajes con auto-despertar |
 
 En la web y móvil `/m/`, la admisión pide `allow_offline: true` para abrir sesión espejo/cola en la organización activa sin despertar la VM al abrir. Cada reclamación de ticket (`admission` y `wake`) en la web pasa por `createTicketClaims()` (`packages/features/machines/src/queries/ticket-claims.ts`): una sola en vuelo por máquina física, entre los contextos de la sesión y entre la admisión y `wake`. Cuando el canal WebSocket espejo está abierto y la VM está apagada, las intenciones duraderas (`send_message`, `inject_message`, etc.) se envían directo por el canal (el relay las persiste en SQLite, dispara el encendido y drena FIFO al conectar el motor); si el canal no está abierto, cae a `fleet.wake`. Solo el contexto de la organización activa reclama tickets, enciende o abre sockets; las inactivas no salen a la red y cambiar de organización cierra los enlaces de la anterior (`pool.sync()`). Todos los errores de máquina pasan por `machineFailureView` (`packages/ui/src/lib/machine-status.ts`) para mostrar estado humano en ES/EN sin códigos crudos.
@@ -297,11 +295,11 @@ Las cuatro escrituras (`PUT`, los dos `DELETE` y `POST …/restore`) mandan la c
 
 | Módulo | Rutas o contrato |
 |---|---|
-| `src/github.ts` | GitHub de la persona (`platform/credentials-v1`, sin workspace): `GET /v1/credentials/github` (estado plano), `POST /v1/credentials/github/authorize`, `GET /v1/credentials/github/installations` y `DELETE /v1/credentials/github`. |
+| `src/github.ts` | GitHub de la persona (`platform/credentials-v1`): `GET /v1/credentials/github` (estado plano), `POST /v1/credentials/github/authorize`, `GET /v1/credentials/github/installations` y `DELETE /v1/credentials/github`. Pool por organización y cuenta por workspace (ola 1, D1–D6): `GET /v1/credentials/github/accounts`, `PUT …/accounts/{id}/default`, `DELETE …/accounts/{id}`, `GET`/`PUT /v1/credentials/workspaces/{ws}/github` (escrituras con `Idempotency-Key`; errores `github_workspace_blocked` y `github_account_required`). En Desk van por `danil_edge_fetch` (`deskGithubSource`; `desk_auth/session.rs` `allowed` admite esas cinco). Los consume `packages/features/settings/src/queries/github-accounts.ts` y `apps/mobile/src/app/github/[workspace].tsx`. |
 | `src/credential-providers.ts` | Conectores OAuth personales por WorkOS Pipes (Lote 1 en `Configuración › Conectores`: `cloudflare`, `github`, `linear`, `jira`, `confluence`, `notion`): `GET /v1/credentials/providers`, `POST /v1/credentials/providers/{provider}/connections` y `DELETE /v1/credentials/providers/{provider}/connections/me`. Enlazable desde el chat con `danil://connect?provider=<slug>`. |
 | `src/memory.ts` | `GET /v1/workspaces/{ws}/memory/{files,file,history,log}`, `PUT`/`DELETE …/file` (`:85-155`). |
 | `src/connections.ts` | `GET /v1/connections`, `GET /v1/connections/capabilities`, `GET`/`PATCH`/`DELETE /v1/connections/{id}`, `GET /v1/connections/{id}/audit` (`:45-86`, cliente MCP N1 `:122-309`). |
-| `src/extensions.ts`, `src/extensions-cache.ts` | Registro de extensiones por organización (`Configuración › Extensiones` y compuerta I6 de Inventario en el riel): `GET /v1/extensions`, `GET /v1/extensions/resolved?surface=session`, `POST /v1/extensions/{id}/install`, `DELETE /v1/extensions/{id}`, `GET /v1/extensions/proposals`, `POST /v1/extensions/proposals/{proposal_id}:{approve,reject}` y `POST /v1/extensions/private`, con caché local de 24 h por `organization_id` y degradación segura a visible para plugins de primera parte sin caché previa. |
+| `src/extensions.ts`, `src/extensions-cache.ts` | Registro de extensiones por organización (`Configuración › Plugins` y compuerta I6 de Inventario en el riel): `GET /v1/extensions`, `GET /v1/extensions/resolved?surface=session`, `POST /v1/extensions/{id}/install`, `DELETE /v1/extensions/{id}`, `GET /v1/extensions/proposals`, `POST /v1/extensions/proposals/{proposal_id}:{approve,reject}` y `POST /v1/extensions/private`, con caché local de 24 h por `organization_id` y degradación segura a visible para plugins de primera parte sin caché previa. |
 | `src/audit-log.ts` | Contrato de lectura `AuditLogSource` (`AuditEntry`, `AuditActorType`) para `/admin`. |
 | `src/api.ts`, `src/machine.ts` | Utilidades `bearerCall`/`apiUrl`/`errorCodeOf`, estados `MachineState` y rutas heredadas `/v1/computers*` aún usadas por Desk mientras se retiran (plan 3.4). |
 
@@ -369,7 +367,7 @@ Tras F4.4, `engine-client` ya no importa de `apps/desktop/src/lib/`: consume
 - El manifiesto del motor está en `apps/desktop/src-tauri/crates/engine-protocol/commands.json`
   (`rpc_version` 1, 547 comandos y 36 eventos, `source_commit` b40d3499; SHA-256 `3aa165a2…`). `danil-engine`
   `dev` `6709fdc6` retira `github_account_set_areas` y su huella es `bb3570fc…` (546 comandos): la copia de este
-  repo y `apps/desktop/seldon-runtime.lock` (motor `bc473ea8`, contrato `46798e86…`) no la recogen todavía.
+  repo y `apps/desktop/danil-engine.lock` (motor `bc473ea8`, contrato `46798e86…`) no la recogen todavía.
 - `engine-client` **no se genera de él**: `invoke` recibe el nombre como `string` y el resultado como
   genérico. No hay `contract/`, `src/generated/` ni `CONTRACT_HASH`, y el R7 de `verify-front` pasa
   porque no encuentra `generated/contract.ts` (`scripts/verify-front/r7-r8.mjs`).

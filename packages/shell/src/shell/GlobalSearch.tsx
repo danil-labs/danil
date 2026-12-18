@@ -3,14 +3,24 @@ import Folder from "lucide-solid/icons/folder";
 import Plus from "lucide-solid/icons/plus";
 import Search from "lucide-solid/icons/search";
 import SquarePen from "lucide-solid/icons/square-pen";
-import { createEffect, createMemo, createResource, createSignal, For, type JSX, on, Show } from "solid-js";
-import { t } from "../../../ui/src/lib/i18n";
+import X from "lucide-solid/icons/x";
+import { createEffect, createMemo, createResource, createSignal, For, type JSX, on, onCleanup, Show } from "solid-js";
+import {
+  getActiveExtensionUiSnapshot,
+  invokeExtensionTool,
+  resolveLocalizedRailLabel,
+  subscribeActiveExtensionUiSnapshot,
+  type PluginMenuItem,
+} from "../../../platform-client/src/extensions.ts";
+import { DeclaredPluginView, ToolResultBlock, type DeclaredFieldSpec } from "../../../ui/src/DeclaredPluginView";
+import { IconButton } from "../../../ui/src/IconButton";
+import { manifiesto, t } from "../../../ui/src/lib/i18n";
 import { isNoMachines } from "../../../host/src/platform";
 import { callShellViewEngine } from "../../../session/src/shell-view-queries.ts";
-import type { Project } from "../../../ui/src/lib/model";
+import { carpetaFaltanteEnDisco, type Project } from "../../../ui/src/lib/model";
 import { cn } from "../../../ui/src/lib/utils";
 import { Dialog, DialogContent, DialogTitle } from "../../../ui/src/Dialog";
-import { asFailure, statusFromFailure } from "../../../ui/src/Failure";
+import { asFailure, statusFromFailure, type Failure } from "../../../ui/src/Failure";
 import { StatusNote } from "../../../ui/src/StatusNote";
 import { Input } from "../../../ui/src/Input";
 import type { SessionRow } from "../../../features/projects/src/screens/Sessions";
@@ -71,6 +81,62 @@ function Panel(props: Parameters<typeof GlobalSearch>[0] & { initial: SearchFilt
   const [text, setText] = createSignal("");
   const [filter, setFilter] = createSignal<SearchFilter>(props.initial);
   const [active, setActive] = createSignal(0);
+  const [extSnap, setExtSnap] = createSignal(getActiveExtensionUiSnapshot());
+  const [activePluginMenu, setActivePluginMenu] = createSignal<PluginMenuItem | null>(null);
+  const [menuResult, setMenuResult] = createSignal<unknown>(undefined);
+  const [menuError, setMenuError] = createSignal<Failure | null>(null);
+  const [menuBusy, setMenuBusy] = createSignal(false);
+  onCleanup(subscribeActiveExtensionUiSnapshot(setExtSnap));
+
+  const fieldsFromMenuSchema = (menu: PluginMenuItem): DeclaredFieldSpec[] => {
+    const schema = menu.inputSchema;
+    const properties =
+      schema && typeof schema.properties === "object" && schema.properties && !Array.isArray(schema.properties)
+        ? (schema.properties as Record<string, Record<string, unknown>>)
+        : null;
+    if (!properties) return [];
+    const required = new Set(Array.isArray(schema?.required) ? (schema.required as string[]) : []);
+    return Object.entries(properties)
+      .slice(0, 16)
+      .map(([key, prop]) => ({
+        key,
+        label: { es: typeof prop.title === "string" && prop.title ? prop.title : key },
+        kind:
+          prop.type === "number" || prop.type === "integer"
+            ? "number"
+            : prop.type === "boolean"
+              ? "boolean"
+              : Array.isArray(prop.enum)
+                ? "select"
+                : "text",
+        required: required.has(key),
+        ...(Array.isArray(prop.enum)
+          ? { options: prop.enum.filter((v): v is string => typeof v === "string").slice(0, 50) }
+          : {}),
+      }));
+  };
+
+  const runPluginMenuItem = async (menu: PluginMenuItem) => {
+    const fields = fieldsFromMenuSchema(menu);
+    setMenuResult(undefined);
+    setMenuError(null);
+    setActivePluginMenu(menu);
+    if (fields.length > 0) return;
+    setMenuBusy(true);
+    try {
+      const snap = extSnap();
+      const res = await invokeExtensionTool(menu.extensionId, menu.tool, {}, {
+        context: snap.contextId,
+        workspaceId: snap.workspaceId,
+        orgId: snap.orgId,
+      });
+      setMenuResult(res);
+    } catch (err) {
+      setMenuError(asFailure(err));
+    } finally {
+      setMenuBusy(false);
+    }
+  };
   const [archived] = createResource(isNoMachines, (noMachines) =>
     noMachines ? Promise.resolve<Archivadas>({ tasks: [] }) : callShellViewEngine<Archivadas>("archived_tasks"),
   );
@@ -105,10 +171,28 @@ function Panel(props: Parameters<typeof GlobalSearch>[0] & { initial: SearchFilt
         key: `folder:${p.id}`, group, title: p.name, detail: "", run: close(() => props.onOpenFolder(p.id)),
       }));
     }
-    return props.folders
+    const folderActions: Result[] = props.folders
+      .filter((p) => !carpetaFaltanteEnDisco(p))
       .map((p) => ({ p, title: t("search.action.new_task", { name: p.name }) }))
       .filter((x) => matchesTaskQuery([x.title, x.p.name], q))
       .map((x) => ({ key: `new:${x.p.id}`, group, title: x.title, detail: "", run: close(() => props.onNewTask(x.p.id)) }));
+    const locale = manifiesto().codigo;
+    const pluginActions: Result[] = extSnap()
+      .menuItems.filter((m) => m.place === "command_palette")
+      .map((m) => ({
+        menu: m,
+        title: resolveLocalizedRailLabel(m.label, locale),
+        detail: m.extensionSlug,
+      }))
+      .filter((x) => matchesTaskQuery([x.title, x.menu.tool, x.menu.description ?? "", x.detail], q))
+      .map((x) => ({
+        key: `plugin-menu:${x.menu.key}`,
+        group,
+        title: x.title,
+        detail: x.detail,
+        run: () => void runPluginMenuItem(x.menu),
+      }));
+    return [...folderActions, ...pluginActions];
   };
 
   const sections = createMemo(() => {
@@ -160,7 +244,7 @@ function Panel(props: Parameters<typeof GlobalSearch>[0] & { initial: SearchFilt
           onInput={(e) => setText(e.currentTarget.value)}
           onKeyDown={onKeyDown}
         />
-        <kbd class="shrink-0 rounded border border-current/20 px-1 font-mono text-xs text-neutral-500">Esc</kbd>
+        <kbd class="shrink-0 rounded-sm border border-current/20 px-1 font-mono text-xs text-neutral-500">Esc</kbd>
       </div>
       <div class="flex flex-wrap gap-1.5 px-3 pt-2 pb-1" role="group" aria-label={t("search.filters")}>
         <For each={chips()}>
@@ -224,6 +308,47 @@ function Panel(props: Parameters<typeof GlobalSearch>[0] & { initial: SearchFilt
           <p role="status" class="m-0 px-3.5 py-4 text-sm text-neutral-500">{t("search.loading_archived")}</p>
         </Show>
       </div>
+      <Show when={activePluginMenu()}>
+        {(menu) => {
+          const fields = () => fieldsFromMenuSchema(menu());
+          const snap = () => extSnap();
+          return (
+            <div class="border-t border-border bg-surface-raised p-3" data-plugin-menu-runner={menu().key}>
+              <div class="mb-2 flex items-center justify-between gap-2">
+                <span class="text-xs font-semibold text-neutral-950">
+                  {resolveLocalizedRailLabel(menu().label, manifiesto().codigo)}
+                </span>
+                <IconButton label={t("shell.window.close")} onClick={() => setActivePluginMenu(null)}>
+                  <X size={12} aria-hidden="true" />
+                </IconButton>
+              </div>
+              <Show when={menuError()}>
+                {(err) => <div class="mb-2"><StatusNote class="py-0 pr-0" status={statusFromFailure(err())} /></div>}
+              </Show>
+              <Show when={menuBusy()}>
+                <p class="m-0 text-xs text-neutral-500" role="status">{t("shell.plugin.loading_view")}</p>
+              </Show>
+              <Show when={fields().length > 0}>
+                <DeclaredPluginView
+                  compact
+                  locale={manifiesto().codigo}
+                  view={{ component: "form", tool: menu().tool, fields: fields() }}
+                  onInvokeTool={(tool, args) =>
+                    invokeExtensionTool(menu().extensionId, tool, args, {
+                      context: snap().contextId,
+                      workspaceId: snap().workspaceId,
+                      orgId: snap().orgId,
+                    })
+                  }
+                />
+              </Show>
+              <Show when={fields().length === 0 && menuResult() !== undefined}>
+                <ToolResultBlock result={menuResult()} />
+              </Show>
+            </div>
+          );
+        }}
+      </Show>
       <div class="flex gap-3.5 border-t border-border px-3.5 py-2 text-xs text-neutral-500" aria-hidden="true">
         <span>{t("search.hint.move")}</span>
         <span>{t("search.hint.open")}</span>

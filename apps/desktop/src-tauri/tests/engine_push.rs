@@ -4,6 +4,11 @@
 #![cfg(unix)]
 // `allow-unwrap-in-tests` solo cubre los `#[test]`; aquí también los ayudantes del laboratorio.
 #![allow(clippy::unwrap_used)]
+use danil_engine_client::{
+    push::{Feed, Start},
+    Client,
+};
+use danil_engine_protocol::{PRODUCT, VERSION};
 use serde_json::{json, Value};
 use std::{
     io::{BufRead, BufReader, Write},
@@ -16,11 +21,6 @@ use std::{
     },
     time::{Duration, Instant},
 };
-use terminus_engine_client::{
-    push::{Feed, Start},
-    Client,
-};
-use terminus_engine_protocol::{PRODUCT, VERSION};
 
 #[derive(Default)]
 struct Seen {
@@ -46,7 +46,7 @@ fn private(path: &Path, bytes: &[u8]) {
 
 fn status(data: &Path, push: bool) -> Value {
     let mut status = json!({
-        "runtime": "r1", "product": PRODUCT, "contract": terminus_engine_client::contract(),
+        "runtime": "r1", "product": PRODUCT, "contract": danil_engine_client::contract(),
         "service": true, "protocol_version": VERSION, "service_build": "b1",
         "data_directory": data.to_string_lossy(),
     });
@@ -175,7 +175,7 @@ fn engine(push: bool) -> Engine {
     let credential = root.path().join("token");
     private(&credential, b"secreto");
     let endpoint = root.path().join("endpoint.json");
-    let contract = terminus_engine_client::contract();
+    let contract = danil_engine_client::contract();
     private(&endpoint, &serde_json::to_vec(&json!({
         "version": VERSION, "product": PRODUCT, "runtime": "r1", "pid": 1, "executable": "/bin/true",
         "address": address, "contract": contract, "data_directory": data, "token_file": credential,

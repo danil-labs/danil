@@ -100,7 +100,7 @@ function fixture(options: { fail?: () => unknown; gate?: () => Promise<void>; co
         if (error) throw error;
         return session(turns) as T;
       },
-      route: () => ({ headers: { "x-terminus-machine": "mac" } }), liveThreads: () => new Set(),
+      route: () => ({ headers: { "x-danil-machine": "mac" } }), liveThreads: () => new Set(),
       machineOn: () => on(), copies, person: () => "ana", tick: null,
       outbox: createOutbox({ invoke: async () => { throw machineOff; }, storage: { read: () => [], write: () => {} } }),
     });

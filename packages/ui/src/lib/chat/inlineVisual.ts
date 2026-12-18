@@ -74,19 +74,27 @@ export const JS_INLINE = String.raw`
   window.addEventListener("message", function (event) {
     if (event.source !== parent) return;
     var message = event.data;
-    if (!message || message.type !== "terminus:visual-theme") return;
+    if (!message || typeof message !== "object") return;
+    if (message.type !== "danil:visual-theme" && message.type !== "terminus:visual-theme") return;
     var theme = message.theme;
-    if (!theme || (theme.mode !== "light" && theme.mode !== "dark")) return;
+    if (!theme || typeof theme !== "object" || (theme.mode !== "light" && theme.mode !== "dark")) return;
     document.documentElement.dataset.theme = theme.mode;
     document.documentElement.style.colorScheme = theme.mode;
-    Object.keys(theme.tokens || {}).forEach(function (key) {
-      if (/^--color-[a-z0-9-]+$/.test(key) && typeof theme.tokens[key] === "string") {
-        document.documentElement.style.setProperty(key, theme.tokens[key]);
+    var tokens = theme.tokens && typeof theme.tokens === "object" ? theme.tokens : {};
+    Object.keys(tokens).forEach(function (key) {
+      if (/^--color-[a-z0-9-]+$/.test(key) && typeof tokens[key] === "string") {
+        document.documentElement.style.setProperty(key, tokens[key]);
       }
     });
-    document.documentElement.style.setProperty("--visual-font-family", theme.fontFamily);
-    document.documentElement.style.setProperty("--visual-font-size", theme.fontSize);
-    document.documentElement.style.setProperty("--visual-line-height", theme.lineHeight);
+    if (typeof theme.fontFamily === "string") {
+      document.documentElement.style.setProperty("--visual-font-family", theme.fontFamily);
+    }
+    if (typeof theme.fontSize === "string") {
+      document.documentElement.style.setProperty("--visual-font-size", theme.fontSize);
+    }
+    if (typeof theme.lineHeight === "string") {
+      document.documentElement.style.setProperty("--visual-line-height", theme.lineHeight);
+    }
     schedule();
   });
   window.addEventListener("keydown", function (event) {
@@ -100,6 +108,55 @@ export const JS_INLINE = String.raw`
   window.addEventListener("load", schedule);
   document.fonts.ready.then(schedule);
   schedule();
+})();
+`;
+
+/**
+ * Runs in `<head>` before any agent `<script>` inside the artifact/visual iframe.
+ * Neutralizes two patterns that freeze the shared renderer thread:
+ * 1. Redundant `setAttribute` on `<html>` with the exact same value (which in the DOM
+ *    spec still fires a `MutationObserver` and causes an infinite microtask loop).
+ * 2. Any runaway `MutationObserver` firing > 50 times in a single macrotask without
+ *    yielding to the event loop.
+ */
+export const JS_SANDBOX_GUARD = String.raw`
+(function () {
+  var elemProto = typeof Element !== "undefined" && Element.prototype;
+  var origSetAttr = elemProto && elemProto.setAttribute;
+  if (typeof origSetAttr === "function") {
+    elemProto.setAttribute = function (name, value) {
+      if (this === document.documentElement && this.hasAttribute(name) && this.getAttribute(name) === String(value)) {
+        return;
+      }
+      return origSetAttr.call(this, name, value);
+    };
+  }
+  var NativeMO = typeof MutationObserver === "function" ? MutationObserver : null;
+  if (NativeMO) {
+    var MAX_BURST = 50;
+    function GuardedMutationObserver(callback) {
+      if (typeof callback !== "function") return new NativeMO(callback);
+      var burst = 0;
+      var scheduled = false;
+      return new NativeMO(function (records, obs) {
+        burst += 1;
+        if (!scheduled) {
+          scheduled = true;
+          setTimeout(function () {
+            burst = 0;
+            scheduled = false;
+          }, 0);
+        }
+        if (burst > MAX_BURST) {
+          obs.disconnect();
+          return;
+        }
+        return callback.call(this, records, obs);
+      });
+    }
+    GuardedMutationObserver.prototype = NativeMO.prototype;
+    window.MutationObserver = GuardedMutationObserver;
+  }
 })();
 `;
 

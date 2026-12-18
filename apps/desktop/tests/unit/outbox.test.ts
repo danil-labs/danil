@@ -60,7 +60,7 @@ test("on reconnect they leave in order, each once, with its key and its machine'
   h.outbox.enqueue(entry("n1", "t9", "nube"));
   await Promise.all([h.outbox.pump("mac"), h.outbox.pump("mac")]);
   assert.deepEqual(h.sent.map((s) => s.args.clientMessageId), ["m1", "m2", "m3"]);
-  assert.deepEqual(h.sent[0].headers, { "x-terminus-workspace": "w1", "x-terminus-machine": "mac", "x-danil-context": "org_a" });
+  assert.deepEqual(h.sent[0].headers, { "x-danil-workspace": "w1", "x-danil-machine": "mac", "x-danil-context": "org_a" });
   assert.deepEqual(h.delivered, ["m1", "m2", "m3"]);
   assert.deepEqual(h.storage.saved().map((row) => row.id), ["n1"], "another machine's message waits for its machine");
   await h.outbox.pump("mac");

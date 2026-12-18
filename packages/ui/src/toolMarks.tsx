@@ -9,6 +9,7 @@ import { MarcaServicio } from "./marcas";
  * se elige cuál.
  */
 
+/** @layer atom — Marca de Google Drive. */
 export function GoogleDriveMark(props: { size?: number }) {
   return <MarcaServicio id="drive" size={props.size} />;
 }
@@ -17,15 +18,20 @@ function LibreOfficeMark(props: { size?: number }) {
   return <MarcaServicio id="libreoffice" size={props.size} />;
 }
 
+/** @layer atom — Marca de Zotero. */
 export function ZoteroMark(props: { size?: number }) {
   return <MarcaServicio id="zotero" size={props.size} />;
 }
 
-function CuaMark(props: { size?: number }) {
+/** @layer atom — Marca del uso de computadora. */
+export function CuaMark(props: { size?: number }) {
   return <MarcaServicio id="cua" size={props.size} />;
 }
 
-/** El favicon de danil.ai: la marca de Danil, en el color del texto que la rodea. */
+/**
+ * El favicon de danil.ai: la marca de Danil, en el color del texto que la rodea.
+ * @layer atom — Marca de Danil en el color del texto.
+ */
 export function TerminusMark(props: { size?: number }) {
   return <MarcaServicio id="danil" size={props.size} />;
 }
@@ -35,6 +41,7 @@ export function TerminusMark(props: { size?: number }) {
  * baldosa con su inicial. La baldosa no afirma un dueño que no sabemos, y la
  * fila escribe el nombre del servidor al lado, así que nunca queda solo el
  * símbolo.
+ * @layer atom — Marca de una herramienta con dueño, o baldosa con su inicial.
  */
 export function MarcaHerramienta(props: { source: ToolSource; size?: number; fallback?: JSX.Element }) {
   const id = () => props.source.mark ?? toolMarkId(props.source.server);
@@ -50,6 +57,7 @@ export function MarcaHerramienta(props: { source: ToolSource; size?: number; fal
  * se conoce por su nombre: `mark` (un id o alias) y luego `name` pasan por
  * `toolMarkId`; sin marca conocida, la baldosa con la inicial. Así ninguna
  * fila queda con el hueco de una marca que no existe.
+ * @layer atom — Marca de un conector o servidor MCP por su nombre.
  */
 export function MarcaConector(props: { name: string; mark?: string | null; size?: number }) {
   const id = () => toolMarkId(props.mark) ?? toolMarkId(props.name);
@@ -84,7 +92,10 @@ function Baldosa(props: { server: string; size?: number }) {
   );
 }
 
-/** La marca de un plugin por su id, como `MarcaAgente`; uno desconocido no pinta nada. */
+/**
+ * La marca de un plugin por su id, como `MarcaAgente`; uno desconocido no pinta nada.
+ * @layer atom — Marca de un plugin por su id.
+ */
 export function MarcaPlugin(props: { id: string; size?: number }) {
   return (
     <Switch>

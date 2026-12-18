@@ -13,7 +13,7 @@ export function contextGroups(status: SessionStatus | null): ContextGroup[] | nu
   return status.sessions.flatMap((s) => s.contexts.flatMap((c) => {
     if (!c.context_id || !c.org || seen.has(c.context_id)) return [];
     seen.add(c.context_id);
-    return [{ ...c, family: s.family, email: s.email, available_contexts: s.available_contexts }];
+    return [{ ...c, family: s.family, email: s.email, available_contexts: s.available_contexts, ...(s.sub ? { sub: s.sub } : {}), ...(s.expired ? { expired: true as const } : {}) }];
   }));
 }
 
@@ -21,7 +21,7 @@ export function contextGroups(status: SessionStatus | null): ContextGroup[] | nu
  * El portador se queda en Rust; una lectura vieja nunca repone un contexto cerrado.
  * `onClosed`: la persona cerró la sesión de esos contextos (o de esas personas): lo que el riel recordaba de ellos sale.
  */
-export function createSessionContexts(rpc: ContextInvoke, changed: () => void, onStatus?: (status: SessionStatus | null) => void, onClosed?: (gone: { contexts: string[]; persons: string[] }) => void) {
+export function createSessionContexts(rpc: ContextInvoke, changed: () => void, onStatus?: (status: SessionStatus | null) => void, onClosed?: (gone: { contexts: string[]; persons: string[]; scopes?: { personId: string; organizationId: string }[] }) => void) {
   let groups: ContextGroup[] | null = null;
   let families: SessionFamily[] = [];
   let epoch = 0;
@@ -54,7 +54,15 @@ export function createSessionContexts(rpc: ContextInvoke, changed: () => void, o
         if (read !== epoch) return;
       }
       families = status.sessions ?? [];
+      const removedScopes = (status.removed ?? []).flatMap((item) => {
+        const prev = groups?.find((g) => g.context_id === item.context_id);
+        const personId = prev?.sub ?? families.find((f) => f.family === prev?.family)?.sub;
+        const organizationId = prev?.org ?? item.org;
+        return personId && organizationId ? [{ personId, organizationId }] : [];
+      });
+      if (removedScopes.length) onClosed?.({ contexts: [], persons: [], scopes: removedScopes });
       empty.update({ ...status, removed: status.removed?.map((item) => ({ ...item, org: groups?.find((g) => g.context_id === item.context_id)?.org_name ?? item.org })) });
+      for (const c of families.flatMap((f) => f.expired ? f.contexts : [])) empty.note(c.context_id, { status: 401, empty_reason: "session_expired" });
       groups = contextGroups(status)?.filter((g) => !empty.excludes(g.context_id)) ?? null;
       unsupported = false;
       notify();
@@ -93,7 +101,11 @@ export function createSessionContexts(rpc: ContextInvoke, changed: () => void, o
     ++epoch;
     const closing = groups?.filter((g) => "context" in target ? g.context_id === target.context : g.family === target.family) ?? [];
     const persons = "family" in target ? families.filter((f) => f.family === target.family && f.sub).map((f) => f.sub as string) : [];
-    onClosed?.({ contexts: closing.map((g) => g.context_id), persons });
+    const scopes = closing.flatMap((g) => {
+      const personId = g.sub ?? families.find((f) => f.family === g.family)?.sub;
+      return personId && g.org ? [{ personId, organizationId: g.org }] : [];
+    });
+    onClosed?.({ contexts: closing.map((g) => g.context_id), persons, scopes });
     groups = groups?.filter((g) => "context" in target ? g.context_id !== target.context : g.family !== target.family) ?? null;
     families = families.map((f) => ({ ...f, contexts: f.contexts.filter((c) => groups?.some((g) => g.context_id === c.context_id)) }));
     notify();
@@ -114,6 +126,6 @@ export function createSessionContexts(rpc: ContextInvoke, changed: () => void, o
     groups: () => unsupported ? null : groups,
     families: () => families,
     emptyReason: empty.reason, removed: empty.removed, dismissRemoved: (context: string) => { empty.dismiss(context); changed(); },
-    addAccount: () => addSessionAccount(rpc, refresh, () => groups),
+    addAccount: () => addSessionAccount(rpc, refresh, () => groups, () => families),
   };
 }

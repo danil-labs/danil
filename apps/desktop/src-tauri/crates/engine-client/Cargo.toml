@@ -1,11 +1,11 @@
 [package]
-name = "terminus-engine-client"
+name = "danil-engine-client"
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
 publish = false
 [dependencies]
-terminus-engine-protocol = { path = "../engine-protocol" }
+danil-engine-protocol = { path = "../engine-protocol" }
 serde_json = "1"
 sha2 = "0.10"
 uuid = { version = "1", features = ["v4"] }

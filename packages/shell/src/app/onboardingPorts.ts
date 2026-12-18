@@ -15,7 +15,7 @@ function onDemand<P extends object>(load: () => Promise<{ default: Component<P> 
   return (props: P) => createComponent(Suspense, { fallback: null, get children() { return createComponent(Part, props); } });
 }
 
-const TerminusLicense: PuertosDelAlta["TerminusLicense"] = onDemand(() => import("../../../features/settings/src/screens/TerminusLicense").then((m) => ({ default: m.TerminusLicense })));
+const DanilLicense: PuertosDelAlta["DanilLicense"] = onDemand(() => import("../../../features/settings/src/screens/DanilLicense").then((m) => ({ default: m.DanilLicense })));
 const Consentir: PuertosDelAlta["Consentir"] = onDemand(() => import("../../../features/settings/src/components/FreeRouterConsentDialog").then((m) => ({ default: m.Consentir })));
 const DialogoDeConexion: PuertosDelAlta["DialogoDeConexion"] = onDemand(() => import("../../../features/settings/src/components/LoginDialog").then((m) => ({ default: m.DialogoDeConexion })));
 
@@ -24,7 +24,7 @@ export function enchufarAlta() {
   enchufarPuertosDelAlta({
     createDanilSession,
     requestAccessInBrowser,
-    TerminusLicense,
+    DanilLicense,
     Consentir,
     DialogoDeConexion,
     activatePlatformFreeRouter: activatePlatform,

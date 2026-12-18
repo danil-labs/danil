@@ -21,6 +21,7 @@ export function useStorageAlerts() {
  * vuelve si la máquina cambia de nivel y regresa a `warn`. `critical` y `full`
  * no van aquí: no se cierran y taparían la pantalla; los dicen el inicio y la
  * tarea en su flujo (`storageNote`). Sin el campo no se pinta nada y nada se enciende.
+ * @layer molecule — Aviso de disco casi lleno en la pila de arriba.
  */
 export function StorageNotice() {
   const { hosts, hostOf, tick } = useMachines();

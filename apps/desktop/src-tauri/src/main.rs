@@ -1,4 +1,4 @@
-//! The Terminus binary: opens the window against the engine named by
+//! The Danil binary: opens the window against the engine named by
 //! `--external-host <selection.json>`.
 
 // Prevents additional console window on Windows in release, DO NOT REMOVE!!

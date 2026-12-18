@@ -76,12 +76,12 @@ export function SetupPrepareCard(props: SetupPrepareCardProps) {
       class="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-8 sm:px-10"
       data-setup-prepare={props.listoLimpio ? "ready" : props.conProblema ? "failed" : "checking"}
     >
-      <div class="flex max-h-full w-full max-w-[30rem] flex-col rounded-2xl border border-border bg-surface p-6 shadow-sm sm:p-8 motion-safe:animate-entrar">
+      <div class="flex max-h-full w-full max-w-[30rem] flex-col rounded-lg border border-border bg-surface p-6 shadow-sm sm:p-8 motion-safe:animate-entrar">
         <div class="mb-5 flex items-center gap-3">
           <Switch
             fallback={
               <span
-                class="grid size-11 shrink-0 place-items-center rounded-xl border border-border bg-surface-muted text-neutral-950"
+                class="grid size-11 shrink-0 place-items-center rounded-lg border border-border bg-surface-muted text-neutral-950"
                 aria-hidden="true"
               >
                 <MarcaAgente id="danil" size={20} />
@@ -90,7 +90,7 @@ export function SetupPrepareCard(props: SetupPrepareCardProps) {
           >
             <Match when={props.listoLimpio}>
               <span
-                class="grid size-11 shrink-0 place-items-center rounded-xl bg-success/15 text-success-strong"
+                class="grid size-11 shrink-0 place-items-center rounded-lg bg-success/15 text-success-strong"
                 aria-hidden="true"
               >
                 <CircleCheck size={22} />
@@ -98,7 +98,7 @@ export function SetupPrepareCard(props: SetupPrepareCardProps) {
             </Match>
             <Match when={props.conProblema}>
               <span
-                class="grid size-11 shrink-0 place-items-center rounded-xl bg-warning/15 text-warning-strong"
+                class="grid size-11 shrink-0 place-items-center rounded-lg bg-warning/15 text-warning-strong"
                 aria-hidden="true"
               >
                 <TriangleAlert size={22} />

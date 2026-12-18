@@ -1,4 +1,4 @@
-import { TEXT } from "@danil/design";
+import { RADIUS, TEXT } from "@danil/design";
 import { memo, useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { reasoningRowPresentation } from "../../lib/activityLabels";
@@ -14,6 +14,7 @@ import { Markdown } from "./Markdown";
  * Lo que el agente pensó en el turno, plegado dentro del carril de actividad:
  * mismo lenguaje y jerarquía que `Reasoning.tsx` en web (chevron a la izquierda,
  * titular explícito cuando existe, duración discreta y cuerpo renderizado en Markdown).
+ * @layer molecule — Razonamiento del turno, plegado en el carril de actividad.
  */
 export const ReasoningRow = memo(function ReasoningRow({
   line,
@@ -88,7 +89,7 @@ const styles = StyleSheet.create({
     minHeight: 38,
     paddingHorizontal: 4,
     paddingVertical: 4,
-    borderRadius: 8,
+    borderRadius: RADIUS.lg,
   },
   compactHead: {
     flexDirection: "row",
@@ -97,7 +98,7 @@ const styles = StyleSheet.create({
     minHeight: 32,
     paddingHorizontal: 2,
     paddingVertical: 3,
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
   },
   icon: { width: 14, height: 14, alignItems: "center", justifyContent: "center" },
   label: { flexShrink: 1, fontSize: TEXT.ui, lineHeight: 18, fontWeight: "500", textAlign: "left" },

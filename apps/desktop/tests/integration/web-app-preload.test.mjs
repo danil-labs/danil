@@ -4,7 +4,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
 
-const base = `/${(process.env.TERMINUS_WEB_BASE ?? "/terminus/").replace(/^\/+|\/+$/g, "")}/`.replace("//", "/");
+const base = `/${(process.env.DANIL_WEB_BASE ?? "/terminus/").replace(/^\/+|\/+$/g, "")}/`.replace("//", "/");
 const output = new URL(`../../dist-web${base}`, import.meta.url);
 const html = readFileSync(new URL("index.html", output), "utf8");
 const manifest = JSON.parse(readFileSync(new URL(".vite/manifest.json", output), "utf8"));

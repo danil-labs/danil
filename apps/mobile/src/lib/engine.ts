@@ -58,7 +58,7 @@ import {
   isSingleAttention,
   isUnknownCommand,
 } from "@danil/protocol";
-import type { TaskActivity } from "@danil/design";
+import { carpetaFaltanteEnDisco, type TaskActivity } from "@danil/design";
 import { canonicalAgentId, chipModel, defaultSurfaceModel, FREE_ROUTER_OPENCODE, type FlatRow, isFreeRouterAgent, flattenTasks, launcherOf, type RemoteScope, remoteLauncherOf, type Surface } from "@danil/tasks";
 import { AUTO_MODE, resolveProvider, resolveSurfaceModel } from "./composer.ts";
 import { readComposerCatalog, rememberComposerModels, rememberComposerProviders, rememberComposerSurfaces } from "./composer-cache.ts";
@@ -290,16 +290,24 @@ export async function snapshotOf(host: Host, workspace: string): Promise<HostSna
     read<string[]>(host, "list_active_turns", workspace, { workspace }, [], at).catch(() => []),
     read<ProviderInfo[]>(host, "list_providers", workspace, {}, [], at).catch(() => []),
   ]);
+  const missingFolders = new Set(folders.filter((f) => carpetaFaltanteEnDisco(f)).map((f) => f.id));
   const projects = ["", ...folders.map((f) => f.id)];
   const perFolder = await Promise.all(
     projects.map(async (project) => {
+      const missing = Boolean(project) && missingFolders.has(project);
       const [rows, agents, status, profiles] = await Promise.all([
         read<SessionRow[]>(host, "list_live_sessions", workspace, { project, open: [] }, [], at),
         // Con `project: ""` el motor responde lo del workspace (más catálogo y gobierno):
         // de ahí solo cuentan los del nivel workspace, como en el escritorio.
-        read<ScopedAgentList>(host, "list_agents", workspace, { project }, { agents: [] }, at).catch(() => ({ agents: [] })),
-        read<AgentStatusRow[]>(host, "list_agent_status", workspace, { project }, [], at).catch(() => []),
-        read<AgentProfiles>(host, "list_agent_profiles", workspace, { project }, {}, at).catch((): AgentProfiles => ({})),
+        missing
+          ? Promise.resolve<ScopedAgentList>({ agents: [] })
+          : read<ScopedAgentList>(host, "list_agents", workspace, { project }, { agents: [] }, at).catch(() => ({ agents: [] })),
+        missing
+          ? Promise.resolve<AgentStatusRow[]>([])
+          : read<AgentStatusRow[]>(host, "list_agent_status", workspace, { project }, [], at).catch(() => []),
+        missing
+          ? Promise.resolve<AgentProfiles>({})
+          : read<AgentProfiles>(host, "list_agent_profiles", workspace, { project }, {}, at).catch((): AgentProfiles => ({})),
       ]);
       const listed = (agents.agents ?? []).filter((agent) => project || agent.own_scope?.kind === "workspace");
       const faces = listed.map((agent) => {
@@ -453,21 +461,26 @@ export function mergeSnapshots(parts: HostSnapshot[], tagMachines: (host: string
  * y después las carpetas git de otras máquinas sin repetir id.
  */
 export function foldersForNewTask(allFolders: readonly Folder[], hostId: string | undefined): Folder[] {
-  const here = allFolders.filter((f) => f.host === hostId);
-  const elsewhere = allFolders.filter((f) => f.host !== hostId && f.kind !== "folder" && !here.some((h) => h.id === f.id));
+  const available = allFolders.filter((f) => !carpetaFaltanteEnDisco(f));
+  const here = available.filter((f) => f.host === hostId);
+  const elsewhere = available.filter((f) => f.host !== hostId && f.kind !== "folder" && !here.some((h) => h.id === f.id));
   return [...here, ...elsewhere.filter((f, i) => elsewhere.findIndex((x) => x.id === f.id) === i)];
 }
 
 /**
  * Todas las carpetas únicas del workspace (git y carpetas locales, de todas las máquinas),
- * deduplicadas por id y priorizando las de la máquina activa primero.
+ * deduplicadas por id y priorizando las disponibles y de la máquina activa primero.
  */
 export function workspaceProjects(
   allFolders: readonly Folder[],
   hostId: string | undefined,
 ): Folder[] {
   const ordered = allFolders
-    .map((folder, index) => ({ folder, index, rank: hostId && folder.host === hostId ? 0 : 1 }))
+    .map((folder, index) => ({
+      folder,
+      index,
+      rank: (carpetaFaltanteEnDisco(folder) ? 2 : 0) + (hostId && folder.host === hostId ? 0 : 1),
+    }))
     .sort((a, b) => a.rank - b.rank || a.index - b.index);
   const seen = new Set<string>();
   const out: Folder[] = [];

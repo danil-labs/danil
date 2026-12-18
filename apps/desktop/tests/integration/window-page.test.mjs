@@ -6,7 +6,7 @@ import { boot } from '../helpers/jsdom-app.mjs';
 import { RESPONSES } from '../helpers/mount-guard.mjs';
 
 const origin = new URL(process.env.DANIL_WEB_API_ORIGIN).origin;
-const webBase = (process.env.TERMINUS_WEB_BASE ?? '/terminus/').replace(/^\/+|\/+$/g, '');
+const webBase = (process.env.DANIL_WEB_BASE ?? '/terminus/').replace(/^\/+|\/+$/g, '');
 const returnTo = webBase ? `http://localhost/${webBase}/` : 'http://localhost/';
 async function until(read) {
   const deadline = Date.now() + 8000;
@@ -582,7 +582,7 @@ for (const scenario of ['one account with two organizations', 'two accounts', 'r
   await until(() => doc.querySelectorAll('[data-picker-workspace]').length === (single ? 2 : 3));
   assert.deepEqual([...doc.querySelectorAll('[data-web-workspace-picker] section > p')].map(w => w.textContent),
     single ? ['Danil', 'Azul'] : ['Danil · a@example.test', 'Azul', 'Danil · b@example.test']);
-  assert.match(doc.querySelector('[data-picker-account]').textContent, /Conectar otra cuenta/);
+  assert.match(doc.querySelector('[data-picker-account]').textContent, /Agregar otro workspace/);
   assert.doesNotMatch(doc.querySelector('[data-web-workspace-picker]').textContent, /engine4|org_|WorkOS|Elige una organización/);
   assert.deepEqual(writes, []);
   if (single) dirs[0].contexts.pop(); else dirs.pop();
@@ -767,7 +767,7 @@ test('Desk adds a catalog workspace with the organization machine offline', asyn
       return { status: 404 };
     },
     list_workspaces: (_args, options) => {
-      assert.equal(new Headers(options?.headers).get('x-terminus-machine'), null);
+      assert.equal(new Headers(options?.headers).get('x-danil-machine'), null);
       return RESPONSES.list_workspaces;
     },
   });

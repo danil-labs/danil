@@ -2,13 +2,29 @@ import { type JSX } from "solid-js";
 import { createPref } from "../../../../session/src/prefs";
 import type { LeerParte } from "../../../../host/src/tree-download";
 
-/** Los visores de pdf, imagen, tabla, medio y sitio los compone el shell. */
+/** Opción de visor de archivo declarada por un plugin (`ui.viewers[]`). */
+export type PluginFileViewerOption = {
+  key: string;
+  label: string;
+  icon: string;
+};
+
+/** Los visores de pdf, imagen, tabla, medio, sitio y plugins los compone el shell. */
 export type Visores = {
   pdf: (props: { base64: string; name: string }) => JSX.Element;
   imagen: (props: { src: string; alt: string }) => JSX.Element;
   tabla: (props: { text: string; delim: string }) => JSX.Element;
   medio: (props: { ruta: string; tipo: "video" | "audio"; leer: LeerParte }) => JSX.Element;
   sitio?: (props: { url: string; visible: boolean }) => JSX.Element;
+  /** Lista los visores de plugins que aplican a esta ruta (`ui.viewers[]`). */
+  pluginViewers?: (ruta: string) => PluginFileViewerOption[];
+  /** Dibuja el visor de plugin elegido por `viewerKey`. */
+  renderPluginViewer?: (props: {
+    viewerKey: string;
+    ruta: string;
+    text: string | null;
+    leerParte: LeerParte | null;
+  }) => JSX.Element;
 };
 
 /**

@@ -67,7 +67,7 @@ Fase 1.3. Cada `.ts`/`.tsx` de la feature (sin `node_modules/` ni `test/`).
 
 Cada import de esta feature hacia otra feature, y qué entra en su lugar (fase 2.4). `ui`, `engine-client`, `session`, `host` y `apps/desktop/src/lib` no son features.
 
-- `src/queries/avatar-src.ts:3` → machines (`machineOf`). El archivo sube a `packages/engine-client/src/previewFile.ts` y quien llama pasa la máquina en el header `x-terminus-machine`.
+- `src/queries/avatar-src.ts:3` → machines (`machineOf`). El archivo sube a `packages/engine-client/src/previewFile.ts` y quien llama pasa la máquina en el header `x-danil-machine`.
 - `src/queries/taskHistories.ts:1` → machines (`machineOf`). Shell pasa `machineOf` como argumento de `createTaskHistories`.
 - `src/screens/TaskHistory.tsx:1` → machines (`machineOf`). Shell pasa la máquina al invocar `recreate_task_work` y `task_history`.
 - `src/screens/AddWorkdir.tsx:17` → machines (`machineName`, `machines`, `runOn`). Shell pasa la lista de máquinas y `runOn` como props del diálogo.

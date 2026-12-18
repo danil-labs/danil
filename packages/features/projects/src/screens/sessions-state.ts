@@ -30,7 +30,7 @@ export function createSessionsState(props: SessionsProps) {
   /** La cabecera que lleva una orden a la máquina de una tarea de otra máquina. */
   const enSuMaquina = (id: string) => {
     const machine = props.sessions.find((s) => s.id === id)?.machine;
-    return machine ? { headers: { "x-terminus-machine": machine } } : undefined;
+    return machine ? { headers: { "x-danil-machine": machine } } : undefined;
   };
   /** Una tarea de otra máquina que está apagada: lo que se le pide lo guarda el relay. */
   const apagada = (id: string) => {

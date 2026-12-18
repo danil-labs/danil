@@ -13,6 +13,8 @@
   "code.file.open_with_app": "Open in its app",
   "code.file.open_external": "Open or locate",
   "code.file.open_external.title": "Documents open with their app; other files are shown in their folder",
+  "code.file.open_with": "Open with…",
+  "code.file.open_with.default": "Default viewer",
   "code.file.opening": "Opening…",
   "code.file.office.converting": "Preparing the preview with LibreOffice…",
   "code.file.office.missing": "To see it here, turn on LibreOffice in Settings → Plugins.",

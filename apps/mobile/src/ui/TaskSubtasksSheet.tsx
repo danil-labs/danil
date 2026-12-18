@@ -14,6 +14,7 @@ import { useTheme } from "./theme";
  * Bottom sheet displaying subtasks delegated by the current task.
  * Reuses the unified web-faithful `TaskCard` so subtasks match the sidebar and
  * desktop browser layout identically.
+ * @layer organism — Hoja con las subtareas delegadas por la tarea actual.
  */
 export function TaskSubtasksSheet({
   visible,

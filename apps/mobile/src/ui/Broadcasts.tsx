@@ -3,6 +3,7 @@ import { Text, View } from 'react-native';
 import { t } from '../lib/i18n';
 import { useTheme } from './theme';
 
+/** @layer molecule — Avisos generales de la plataforma en la pila de arriba. */
 export function Broadcasts() {
   const theme = useTheme();
   return <View style={{ minWidth: 0, gap: 16, padding: 16 }}>

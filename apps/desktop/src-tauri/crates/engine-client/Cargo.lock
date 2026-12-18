@@ -43,6 +43,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "danil-engine-client"
+version = "0.1.0"
+dependencies = [
+ "danil-engine-protocol",
+ "libc",
+ "serde_json",
+ "sha2",
+ "uuid",
+ "windows-sys",
+]
+
+[[package]]
+name = "danil-engine-protocol"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -237,26 +257,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
-]
-
-[[package]]
-name = "terminus-engine-client"
-version = "0.1.0"
-dependencies = [
- "libc",
- "serde_json",
- "sha2",
- "terminus-engine-protocol",
- "uuid",
- "windows-sys",
-]
-
-[[package]]
-name = "terminus-engine-protocol"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
 ]
 
 [[package]]

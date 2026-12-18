@@ -72,7 +72,7 @@ function web() {
   return { fleet, router, refresh, listed, sent, tickets, taskMachines, pool, ticketReply, listReply, linksClosed, leave, listGate, view: (context: string) => { viewing = context; taskMachines.release((pin) => pin.context === context); pool.sync(); } };
 }
 
-const taskOptions = (context: string, machine: string, workspace: string) => ({ headers: { "x-danil-context": context, "x-terminus-machine": machine, "x-terminus-workspace": workspace } });
+const taskOptions = (context: string, machine: string, workspace: string) => ({ headers: { "x-danil-context": context, "x-danil-machine": machine, "x-danil-workspace": workspace } });
 const codeOf = (error: unknown) => (error as { detail?: unknown; code?: unknown })?.detail ?? (error as { code?: unknown })?.code;
 
 test("boot reads only the active organization (requests gate precondition, green today)", async () => {

@@ -1,6 +1,6 @@
 /**
  * Pedir acceso a Danil por correo (`license_required`). Separado del muro
- * (`screens/TerminusLicense.tsx`) para que la sesión y el alta lo usen sin
+ * (`screens/DanilLicense.tsx`) para que la sesión y el alta lo usen sin
  * traer el componente, que es perezoso.
  */
 import "../../../../ui/src/locales/danilPhrases";
@@ -8,7 +8,7 @@ import { accessMailto } from "../../../../ui/src/index";
 import { t } from "../../../../ui/src/lib/i18n";
 import { openExternal } from "./engine-open";
 
-/** El código con que el plano de control (o el motor) dice que la cuenta no tiene Terminus. */
+/** El código con que el plano de control (o el motor) dice que la cuenta no tiene Danil. */
 export const LICENSE_REQUIRED = "license_required";
 
 const accessRequestHref = () => accessMailto(t("danil.license.request_subject"));

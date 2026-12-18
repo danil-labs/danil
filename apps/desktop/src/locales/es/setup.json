@@ -32,7 +32,6 @@
   "setup.functions.agent_browser": "Abrir y usar páginas web",
   "setup.functions.ripgrep": "Buscar en archivos",
   "setup.functions.uv": "Paquetes extra y servidores MCP",
-  "setup.functions.computer_use": "Usar el ordenador",
   "setup.functions.environment": "Entorno de Danil",
   "setup.functions.reason.missing": "Falta una parte de lo que trae Danil.",
   "setup.functions.reason.version_mismatch": "No tiene la versión que trae esta versión de Danil.",

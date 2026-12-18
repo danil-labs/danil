@@ -1,4 +1,4 @@
-import { TEXT } from "@danil/design";
+import { RADIUS, TEXT } from "@danil/design";
 import { stripNextSteps } from "@danil/chat";
 import * as Clipboard from "expo-clipboard";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
@@ -30,6 +30,7 @@ async function copyText(text: string): Promise<boolean> {
  * Pie discreto debajo de cada mensaje (paridad con `MessageDecorations.tsx` en web):
  * - Agente: copiar, crear tarea desde aquí (bifurcar), fecha/hora y logo + modelo.
  * - Persona: fecha/hora y copiar, alineado al lado de su globo.
+ * @layer molecule — Pie de un mensaje con copiar, bifurcar, fecha y modelo.
  */
 export const MessageFooter = memo(function MessageFooter({
   role,
@@ -208,7 +209,7 @@ const styles = StyleSheet.create({
     minHeight: 24,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
   },
   disabled: {
     opacity: 0.4,
