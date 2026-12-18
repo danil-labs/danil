@@ -1,119 +1,46 @@
 {
   "totals": {
-    "raw-color": 92,
+    "raw-color": 23,
     "non-token-color-class": 10,
-    "off-scale-radius": 172,
+    "off-scale-radius": 21,
     "raw-shadow": 13,
-    "raw-font-size": 137,
+    "raw-font-size": 93,
     "arbitrary-spacing": 66,
     "raw-button": 59,
     "button-restyle": 67,
     "feature-component-name": 64
   },
   "files": {
-    "apps/mobile/src/app/(home)/index.tsx": {
-      "off-scale-radius": 1
-    },
-    "apps/mobile/src/app/(home)/new.tsx": {
-      "off-scale-radius": 1
-    },
-    "apps/mobile/src/app/(home)/notifications.tsx": {
-      "off-scale-radius": 1
-    },
     "apps/mobile/src/app/accounts.tsx": {
-      "off-scale-radius": 7,
-      "raw-font-size": 5
+      "raw-font-size": 4
     },
     "apps/mobile/src/app/activity.tsx": {
       "raw-font-size": 1
     },
-    "apps/mobile/src/app/agents.tsx": {
-      "off-scale-radius": 2,
-      "raw-font-size": 1
-    },
-    "apps/mobile/src/app/channels.tsx": {
-      "off-scale-radius": 1,
-      "raw-font-size": 1
-    },
-    "apps/mobile/src/app/chats.tsx": {
-      "off-scale-radius": 1,
-      "raw-font-size": 2
-    },
-    "apps/mobile/src/app/file.tsx": {
-      "raw-color": 8,
-      "off-scale-radius": 5,
-      "raw-font-size": 1
-    },
-    "apps/mobile/src/app/filter.tsx": {
-      "off-scale-radius": 2,
-      "raw-font-size": 1
-    },
     "apps/mobile/src/app/inbox-thread.tsx": {
-      "raw-color": 6,
-      "off-scale-radius": 5,
-      "raw-font-size": 4
-    },
-    "apps/mobile/src/app/inbox.tsx": {
-      "raw-color": 1,
-      "off-scale-radius": 5,
-      "raw-font-size": 3
-    },
-    "apps/mobile/src/app/memory/[workspace].tsx": {
-      "off-scale-radius": 3
-    },
-    "apps/mobile/src/app/pair.tsx": {
-      "off-scale-radius": 2,
-      "raw-font-size": 1
-    },
-    "apps/mobile/src/app/personalize.tsx": {
-      "raw-color": 10
+      "raw-color": 4,
+      "off-scale-radius": 2
     },
     "apps/mobile/src/app/preview.tsx": {
-      "off-scale-radius": 1,
       "raw-font-size": 1
     },
     "apps/mobile/src/app/profile.tsx": {
-      "raw-color": 5,
-      "off-scale-radius": 2,
-      "raw-font-size": 3
+      "raw-font-size": 2
     },
     "apps/mobile/src/app/project/[workspace]/[id].tsx": {
-      "off-scale-radius": 3,
       "raw-font-size": 1
     },
-    "apps/mobile/src/app/search.tsx": {
-      "raw-color": 2,
-      "off-scale-radius": 3,
-      "raw-font-size": 2
-    },
-    "apps/mobile/src/app/settings.tsx": {
-      "raw-color": 5
-    },
     "apps/mobile/src/app/signin.tsx": {
-      "off-scale-radius": 1,
-      "raw-font-size": 3
-    },
-    "apps/mobile/src/app/task-files.tsx": {
-      "off-scale-radius": 1
+      "raw-font-size": 1
     },
     "apps/mobile/src/app/task/[host]/[workspace]/[folder]/[id].tsx": {
-      "raw-color": 2,
-      "off-scale-radius": 11,
       "raw-shadow": 2,
-      "raw-font-size": 2
-    },
-    "apps/mobile/src/app/workspaces.tsx": {
-      "raw-color": 1,
-      "off-scale-radius": 1
+      "raw-font-size": 1
     },
     "apps/mobile/src/lib/workspaces.tsx": {
       "raw-color": 1
     },
     "apps/mobile/src/ui/ActivityNotice.tsx": {
-      "raw-font-size": 1
-    },
-    "apps/mobile/src/ui/AddFolder.tsx": {
-      "off-scale-radius": 2,
       "raw-font-size": 1
     },
     "apps/mobile/src/ui/AgentAvatar.tsx": {
@@ -126,165 +53,57 @@
       "raw-font-size": 1
     },
     "apps/mobile/src/ui/ChatHeroStage.tsx": {
-      "off-scale-radius": 2,
       "raw-font-size": 2
     },
     "apps/mobile/src/ui/Composer.tsx": {
-      "raw-color": 3,
-      "off-scale-radius": 12,
-      "raw-shadow": 2,
-      "raw-font-size": 1
+      "raw-color": 2,
+      "raw-shadow": 2
     },
     "apps/mobile/src/ui/FreeModels.tsx": {
-      "off-scale-radius": 2,
       "raw-font-size": 1
-    },
-    "apps/mobile/src/ui/HeaderToolsDial.tsx": {
-      "off-scale-radius": 2
-    },
-    "apps/mobile/src/ui/ImageLightbox.tsx": {
-      "raw-color": 8,
-      "off-scale-radius": 2
     },
     "apps/mobile/src/ui/InboxParts.tsx": {
-      "raw-color": 2,
-      "off-scale-radius": 2,
-      "raw-font-size": 1
-    },
-    "apps/mobile/src/ui/MachineNote.tsx": {
-      "off-scale-radius": 1
-    },
-    "apps/mobile/src/ui/MachineStorage.tsx": {
-      "off-scale-radius": 1,
       "raw-font-size": 1
     },
     "apps/mobile/src/ui/MobileDrawer.tsx": {
-      "raw-color": 2,
-      "off-scale-radius": 16,
-      "raw-shadow": 1,
-      "raw-font-size": 1
+      "raw-shadow": 1
     },
     "apps/mobile/src/ui/MobileLoginUnavailable.tsx": {
       "raw-font-size": 1
     },
-    "apps/mobile/src/ui/NewProjectSheet.tsx": {
-      "raw-color": 1,
-      "off-scale-radius": 12,
-      "raw-font-size": 3
-    },
-    "apps/mobile/src/ui/NoticeStack.tsx": {
-      "off-scale-radius": 1
-    },
-    "apps/mobile/src/ui/OpenMessaging.tsx": {
-      "off-scale-radius": 1
-    },
-    "apps/mobile/src/ui/PermissionCard.tsx": {
-      "off-scale-radius": 2
-    },
     "apps/mobile/src/ui/Popover.tsx": {
-      "raw-color": 1,
-      "raw-shadow": 1,
-      "raw-font-size": 1
+      "raw-shadow": 1
     },
     "apps/mobile/src/ui/RootErrorBoundary.tsx": {
-      "off-scale-radius": 2,
       "raw-font-size": 1
-    },
-    "apps/mobile/src/ui/Search.tsx": {
-      "off-scale-radius": 1,
-      "raw-font-size": 1
-    },
-    "apps/mobile/src/ui/SendButton.tsx": {
-      "off-scale-radius": 1
     },
     "apps/mobile/src/ui/Sheet.tsx": {
-      "off-scale-radius": 3,
-      "raw-font-size": 2
-    },
-    "apps/mobile/src/ui/SidebarCard.tsx": {
-      "raw-color": 6,
-      "off-scale-radius": 1
+      "off-scale-radius": 2,
+      "raw-font-size": 1
     },
     "apps/mobile/src/ui/StorageNotice.tsx": {
       "raw-font-size": 1
     },
     "apps/mobile/src/ui/TaskActions.tsx": {
-      "off-scale-radius": 3,
-      "raw-font-size": 2
-    },
-    "apps/mobile/src/ui/TaskCard.tsx": {
-      "raw-color": 6,
-      "off-scale-radius": 1,
       "raw-font-size": 1
-    },
-    "apps/mobile/src/ui/TaskFinishConfirmation.tsx": {
-      "off-scale-radius": 1
-    },
-    "apps/mobile/src/ui/TaskStatus.tsx": {
-      "off-scale-radius": 2
     },
     "apps/mobile/src/ui/WorkspaceAvatar.tsx": {
       "off-scale-radius": 2
     },
-    "apps/mobile/src/ui/chat/CodeFallback.tsx": {
-      "raw-font-size": 1
-    },
-    "apps/mobile/src/ui/chat/Embeds.tsx": {
-      "raw-color": 1,
-      "off-scale-radius": 2
-    },
     "apps/mobile/src/ui/chat/Markdown.tsx": {
-      "off-scale-radius": 1,
-      "raw-font-size": 3
-    },
-    "apps/mobile/src/ui/chat/Message.tsx": {
-      "off-scale-radius": 1
-    },
-    "apps/mobile/src/ui/chat/MessageFooter.tsx": {
-      "off-scale-radius": 1
-    },
-    "apps/mobile/src/ui/chat/ReasoningRow.tsx": {
-      "off-scale-radius": 2
-    },
-    "apps/mobile/src/ui/chat/TunnelSheet.tsx": {
       "raw-font-size": 2
     },
-    "apps/mobile/src/ui/chat/TurnStatus.tsx": {
-      "off-scale-radius": 1
-    },
-    "apps/mobile/src/ui/chat/WebFrame.tsx": {
-      "off-scale-radius": 1
-    },
-    "apps/mobile/src/ui/chat/Work.tsx": {
-      "off-scale-radius": 2
-    },
-    "apps/mobile/src/ui/chat/WorkRow.tsx": {
-      "off-scale-radius": 1
-    },
-    "apps/mobile/src/ui/chat/WorkSheet.tsx": {
-      "off-scale-radius": 1
-    },
-    "apps/mobile/src/ui/chat/visualTheme.ts": {
-      "raw-font-size": 1
-    },
     "apps/mobile/src/ui/components.tsx": {
-      "raw-color": 1,
-      "off-scale-radius": 2,
-      "raw-font-size": 3
-    },
-    "apps/mobile/src/ui/files/MediaView.tsx": {
-      "raw-color": 3,
-      "off-scale-radius": 1
+      "off-scale-radius": 1,
+      "raw-font-size": 2
     },
     "apps/mobile/src/ui/files/PdfView.tsx": {
       "raw-color": 2,
-      "off-scale-radius": 2,
       "raw-shadow": 1
     },
     "apps/mobile/src/ui/list.tsx": {
-      "raw-color": 1,
-      "off-scale-radius": 7,
-      "raw-font-size": 7
+      "off-scale-radius": 1,
+      "raw-font-size": 2
     },
     "packages/features/chat/src/components/ChatVisual.tsx": {
       "non-token-color-class": 1
