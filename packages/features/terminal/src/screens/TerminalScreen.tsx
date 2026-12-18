@@ -353,7 +353,6 @@ export default function TerminalScreen(props: { workspace: string | null }) {
 
       <Show when={status() === "error"}>
         <ScreenState
-          role="alert"
           action={
             <Button variant="secondary" size="sm" onClick={() => void bootstrap()}>
               {t("common.part.retry")}

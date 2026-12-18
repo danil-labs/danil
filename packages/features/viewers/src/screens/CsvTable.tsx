@@ -1,7 +1,7 @@
 import { Show, createMemo } from "solid-js";
 import { DataTable } from "../../../../ui/src/DataTable";
 import { t } from "../../../../ui/src/lib/i18n";
-import { parseTable } from "../../../../ui/src/lib/csv";
+import { paddedHeader, parseTable } from "../../../../ui/src/lib/csv";
 
 /**
  * Un `.csv` o `.tsv` como tabla. La primera fila es la de encabezados: es la
@@ -21,7 +21,7 @@ export default function DelimitedTable(props: { text: string; delim: string }) {
       >
         <DataTable
           mono
-          headers={table().rows[0] ?? []}
+          headers={paddedHeader(table().rows)}
           rows={table().rows.slice(1)}
           cell={(row, column) => row[column] ?? ""}
           truncatedNote={table().truncated ? t("code.file.table.truncated") : null}

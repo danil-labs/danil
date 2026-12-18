@@ -1,6 +1,6 @@
 import X from "lucide-solid/icons/x";
 import { Show } from "solid-js";
-import { asFailure, statusFromFailure } from "./Failure";
+import { statusFromFailure } from "./Failure";
 import { IconButton } from "./IconButton";
 import { t } from "./lib/i18n";
 import { StatusNote } from "./StatusNote";
@@ -19,7 +19,7 @@ export function InlineErrorBanner(props: {
     <Show when={props.message}>
       {(msg) => (
         <div class="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-surface-muted px-3 py-1">
-          <StatusNote variant="row" status={statusFromFailure(asFailure(new Error(msg())))} text={msg()} />
+          <StatusNote class="py-0 pr-0" status={statusFromFailure({ what: msg(), detail: "" })} />
           <IconButton label={t("shell.window.close")} onClick={props.onDismiss}>
             <X size={12} aria-hidden="true" />
           </IconButton>

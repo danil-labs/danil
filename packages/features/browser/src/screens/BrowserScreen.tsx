@@ -7,16 +7,15 @@ import { ArrowLeft, ArrowRight, Globe, Power, RotateCw } from "lucide-solid";
 import { Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
 import {
   browserClose,
-  browserInput,
   browserNavigate,
   browserOpen,
   browserResize,
   browserStatus,
   isUnknownCommand,
-  scaleViewportPoint,
   type BrowserEventPayload,
   type BrowserSessionInfo,
 } from "../../../../engine-client/src/index.ts";
+import { createBrowserInput } from "./browser-input";
 import { subscribeServiceEvent } from "../../../../host/src/serviceEvents.ts";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
@@ -37,21 +36,6 @@ function normalizeNavUrl(raw: string): string {
   return `https://${trimmed}`;
 }
 
-function mouseButtonOf(button: number): "left" | "middle" | "right" {
-  if (button === 1) return "middle";
-  if (button === 2) return "right";
-  return "left";
-}
-
-function modifiersOf(e: MouseEvent | KeyboardEvent | WheelEvent): number {
-  let mask = 0;
-  if (e.altKey) mask |= 1;
-  if (e.ctrlKey) mask |= 2;
-  if (e.metaKey) mask |= 4;
-  if (e.shiftKey) mask |= 8;
-  return mask;
-}
-
 export default function BrowserScreen(props: { workspace: string | null }) {
   const [session, setSession] = createSignal<BrowserSessionInfo | null>(null);
   const [urlInput, setUrlInput] = createSignal("https://danil.ai");
@@ -70,8 +54,6 @@ export default function BrowserScreen(props: { workspace: string | null }) {
   let unlisten: (() => void) | undefined;
   let disposed = false;
   let bootGeneration = 0;
-  let dragging = false;
-  let lastMoveAt = 0;
 
   const controlsDisabled = () => status() !== "ready" || !session();
 
@@ -167,112 +149,14 @@ export default function BrowserScreen(props: { workspace: string | null }) {
       });
   };
 
-  const pointOf = (e: MouseEvent) => {
-    const el = imgEl ?? stageEl;
-    if (!el) return { x: 0, y: 0 };
-    const vp = viewport();
-    return scaleViewportPoint(e.clientX, e.clientY, el.getBoundingClientRect(), vp.width, vp.height);
-  };
-
-  const sendInput = (input: Parameters<typeof browserInput>[0]["input"]) => {
-    const cur = session();
-    if (!cur || status() !== "ready") return;
-    void browserInput({ sessionId: cur.session_id, input }).catch((err) => {
-      setBannerError(err instanceof Error ? err.message : String(err));
-    });
-  };
-
-  const onMouseDown = (e: MouseEvent) => {
-    if (controlsDisabled()) return;
-    stageEl?.focus();
-    dragging = true;
-    const pt = pointOf(e);
-    sendInput({
-      kind: "mouse",
-      event_type: "mousePressed",
-      x: pt.x,
-      y: pt.y,
-      button: mouseButtonOf(e.button),
-      click_count: e.detail || 1,
-      modifiers: modifiersOf(e),
-    });
-  };
-
-  const onMouseUp = (e: MouseEvent) => {
-    if (controlsDisabled()) return;
-    dragging = false;
-    const pt = pointOf(e);
-    sendInput({
-      kind: "mouse",
-      event_type: "mouseReleased",
-      x: pt.x,
-      y: pt.y,
-      button: mouseButtonOf(e.button),
-      click_count: 1,
-      modifiers: modifiersOf(e),
-    });
-  };
-
-  const onMouseMove = (e: MouseEvent) => {
-    if (!dragging || controlsDisabled()) return;
-    const now = performance.now();
-    if (now - lastMoveAt < 50) return;
-    lastMoveAt = now;
-    const pt = pointOf(e);
-    sendInput({
-      kind: "mouse",
-      event_type: "mouseMoved",
-      x: pt.x,
-      y: pt.y,
-      modifiers: modifiersOf(e),
-    });
-  };
-
-  const onWheel = (e: WheelEvent) => {
-    if (controlsDisabled()) return;
-    e.preventDefault();
-    const pt = pointOf(e);
-    sendInput({
-      kind: "wheel",
-      x: pt.x,
-      y: pt.y,
-      delta_x: Math.round(e.deltaX),
-      delta_y: Math.round(e.deltaY),
-      modifiers: modifiersOf(e),
-    });
-  };
-
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (controlsDisabled()) return;
-    e.preventDefault();
-    const printable = e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey;
-    if (printable) {
-      sendInput({ kind: "text", text: e.key });
-      return;
-    }
-    sendInput({
-      kind: "key",
-      event_type: "keyDown",
-      key: e.key,
-      code: e.code,
-      modifiers: modifiersOf(e),
-      ...(e.keyCode ? { windows_virtual_key_code: e.keyCode } : {}),
-    });
-  };
-
-  const onKeyUp = (e: KeyboardEvent) => {
-    if (controlsDisabled()) return;
-    if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) return;
-    e.preventDefault();
-    sendInput({
-      kind: "key",
-      event_type: "keyUp",
-      key: e.key,
-      code: e.code,
-      modifiers: modifiersOf(e),
-      ...(e.keyCode ? { windows_virtual_key_code: e.keyCode } : {}),
-    });
-  };
+  const input = createBrowserInput({
+    session,
+    viewport,
+    disabled: controlsDisabled,
+    stage: () => stageEl,
+    image: () => imgEl,
+    onError: (err) => setBannerError(err instanceof Error ? err.message : String(err)),
+  });
 
   onMount(() => {
     unlisten = subscribeServiceEvent<BrowserEventPayload>(
@@ -405,7 +289,6 @@ export default function BrowserScreen(props: { workspace: string | null }) {
 
       <Show when={status() === "error"}>
         <ScreenState
-          role="alert"
           action={
             <Button variant="secondary" size="sm" onClick={() => void attachOrOpen()}>
               {t("common.part.retry")}
@@ -425,15 +308,13 @@ export default function BrowserScreen(props: { workspace: string | null }) {
           "relative min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden bg-surface-muted outline-none select-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
           status() === "loading" || status() === "ready" ? "flex" : "hidden",
         )}
-        onMouseDown={onMouseDown}
-        onMouseUp={onMouseUp}
-        onMouseMove={onMouseMove}
-        onMouseLeave={() => {
-          dragging = false;
-        }}
-        onWheel={onWheel}
-        onKeyDown={onKeyDown}
-        onKeyUp={onKeyUp}
+        onMouseDown={input.onMouseDown}
+        onMouseUp={input.onMouseUp}
+        onMouseMove={input.onMouseMove}
+        onMouseLeave={input.onMouseLeave}
+        onWheel={input.onWheel}
+        onKeyDown={input.onKeyDown}
+        onKeyUp={input.onKeyUp}
         onContextMenu={(e) => e.preventDefault()}
       >
         <Show

@@ -17,6 +17,7 @@ export function IconButton(props: {
 }) {
   return (
     <Button
+      type="button"
       variant="ghost"
       size="iconBar"
       title={props.label}

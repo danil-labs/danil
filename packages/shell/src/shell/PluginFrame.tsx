@@ -305,7 +305,7 @@ export default function PluginFrame(props: {
       <Show
         when={targetOrigin() || props.url === "about:blank"}
         fallback={
-          <ScreenState role="alert">
+          <ScreenState>
             <StatusNote status={statusFromFailure(asFailure(null))} />
           </ScreenState>
         }

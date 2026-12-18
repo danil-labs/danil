@@ -29,7 +29,6 @@ import {
 import { PluginRailIcon } from "./PluginRailIcon";
 import { RailSection } from "./RailSection";
 
-
 const ICON_ACTION_CLASS =
   "grid size-6 shrink-0 place-items-center rounded-sm text-neutral-500 outline-none hover:bg-neutral-200 hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-neutral-500";
 

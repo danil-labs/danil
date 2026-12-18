@@ -323,7 +323,7 @@ function Panel(props: Parameters<typeof GlobalSearch>[0] & { initial: SearchFilt
                 </IconButton>
               </div>
               <Show when={menuError()}>
-                {(err) => <div class="mb-2"><StatusNote variant="row" status={statusFromFailure(err())} /></div>}
+                {(err) => <div class="mb-2"><StatusNote class="py-0 pr-0" status={statusFromFailure(err())} /></div>}
               </Show>
               <Show when={menuBusy()}>
                 <p class="m-0 text-xs text-neutral-500" role="status">{t("shell.plugin.loading_view")}</p>

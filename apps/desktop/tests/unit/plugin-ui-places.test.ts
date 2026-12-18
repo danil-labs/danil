@@ -13,6 +13,7 @@ import {
 } from "../../../../packages/platform-client/src/extensions-cache.ts";
 import { resolvePluginChatCard } from "../../../../packages/features/chat/src/model/pluginChatCards.ts";
 import { isAllowedCrossOriginIframeTarget } from "../../../../packages/ui/src/lib/plugin-bridge.ts";
+import { paddedHeader } from "../../../../packages/ui/src/lib/csv.ts";
 import { parseXlsxTable } from "../../../../packages/ui/src/lib/xlsx.ts";
 
 function buildStoredZip(files: Record<string, string>): Uint8Array {
@@ -411,4 +412,10 @@ test("isAllowedCrossOriginIframeTarget requires https and rejects http, javascri
   assert.equal(isAllowedCrossOriginIframeTarget("http://messaging.danil.ai/"), null);
   assert.equal(isAllowedCrossOriginIframeTarget("javascript:alert(1)"), null);
   assert.equal(isAllowedCrossOriginIframeTarget("about:blank"), null);
+});
+
+test("CSV irregular: el encabezado se rellena hasta la fila más ancha y no se esconden celdas", () => {
+  assert.deepEqual(paddedHeader([["a", "b"], ["1", "2", "3", "4"], ["5"]]), ["a", "b", "", ""]);
+  assert.deepEqual(paddedHeader([["a", "b", "c"], ["1"]]), ["a", "b", "c"]);
+  assert.deepEqual(paddedHeader([]), []);
 });
