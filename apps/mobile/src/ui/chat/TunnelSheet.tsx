@@ -1,3 +1,4 @@
+import { TEXT } from "@danil/design";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect, useMemo, useReducer, useState } from "react";
@@ -85,6 +86,6 @@ export function TunnelSheet({ scope, port, onClose }: { scope: ChatScope; port: 
 }
 
 const styles = StyleSheet.create({
-  context: { fontSize: 13, paddingHorizontal: 16, paddingTop: 4, paddingBottom: 6 },
-  line: { fontSize: 14, lineHeight: 20, paddingHorizontal: 16, paddingBottom: 8 },
+  context: { fontSize: TEXT.ui, paddingHorizontal: 16, paddingTop: 4, paddingBottom: 6 },
+  line: { fontSize: TEXT.body, lineHeight: 20, paddingHorizontal: 16, paddingBottom: 8 },
 });

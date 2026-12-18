@@ -6,6 +6,7 @@ import { CAN_SAVE, saveFile } from "./files/share";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "../lib/i18n";
 import { Icon } from "./Icon";
+import { MEDIA, ON_COLOR, RADIUS_FULL } from "./theme";
 
 /**
  * Fullscreen image lightbox shared by chat embeds (`ChatImage`) and composer
@@ -168,7 +169,7 @@ export function ImageLightbox({
           onPress={() => void save()}
           style={[styles.download, { top: Math.max(insets.top, 12) + 8 }]}
         >
-          {saving ? <ActivityIndicator size="small" color="#ffffff" /> : <Icon name="download" size={17} color="#ffffff" />}
+          {saving ? <ActivityIndicator size="small" color={ON_COLOR} /> : <Icon name="download" size={17} color={ON_COLOR} />}
           <Text style={styles.downloadLabel}>{t("chat.image.save")}</Text>
         </Pressable>
       ) : null}
@@ -186,7 +187,7 @@ export function ImageLightbox({
         onPress={onClose}
         style={[styles.close, { top: Math.max(insets.top, 12) + 8 }]}
       >
-        <Icon name="x" size={20} color="#ffffff" />
+        <Icon name="x" size={20} color={ON_COLOR} />
       </Pressable>
     </View>
   );
@@ -208,7 +209,7 @@ export function ImageLightbox({
 const styles = StyleSheet.create({
   viewer: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.94)",
+    backgroundColor: MEDIA.backdrop,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -232,18 +233,18 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
     paddingHorizontal: 14,
-    borderRadius: 19,
-    backgroundColor: "rgba(255,255,255,0.18)",
+    borderRadius: RADIUS_FULL,
+    backgroundColor: MEDIA.control,
   },
-  downloadLabel: { color: "#ffffff", fontSize: TEXT.label, fontWeight: "600" },
-  error: { position: "absolute", left: 16, right: 16, textAlign: "center", color: "#ffffff", fontSize: TEXT.label },
+  downloadLabel: { color: ON_COLOR, fontSize: TEXT.label, fontWeight: "600" },
+  error: { position: "absolute", left: 16, right: 16, textAlign: "center", color: ON_COLOR, fontSize: TEXT.label },
   close: {
     position: "absolute",
     right: 16,
     width: 38,
     height: 38,
-    borderRadius: 19,
-    backgroundColor: "rgba(255,255,255,0.18)",
+    borderRadius: RADIUS_FULL,
+    backgroundColor: MEDIA.control,
     alignItems: "center",
     justifyContent: "center",
   },

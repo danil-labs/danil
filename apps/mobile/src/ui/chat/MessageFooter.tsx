@@ -1,4 +1,4 @@
-import { TEXT } from "@danil/design";
+import { RADIUS, TEXT } from "@danil/design";
 import { stripNextSteps } from "@danil/chat";
 import * as Clipboard from "expo-clipboard";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
@@ -209,7 +209,7 @@ const styles = StyleSheet.create({
     minHeight: 24,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
   },
   disabled: {
     opacity: 0.4,

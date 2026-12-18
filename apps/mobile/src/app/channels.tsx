@@ -1,3 +1,4 @@
+import { RADIUS, TEXT } from "@danil/design";
 import { Redirect, Stack, usePathname } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
@@ -27,11 +28,11 @@ export default function Channels(){
   useEffect(()=>{generation.current++;setRows([]);setError('');setBusy(false);void load();return()=>{generation.current++;};},[api,model.scope]);
   if(!model.ready)return null;
   if(!model.enabled('channels'))return pathname.endsWith('/channels')?<Redirect href={ALPHA_DEMO?'/?demo=1':'/'}/>:null;
-  const text={color:theme.text,fontSize:14,lineHeight:21};
+  const text={color:theme.text,fontSize:TEXT.body,lineHeight:21};
   return <><Stack.Screen options={{title:t('attention.channels')}}/><ScrollView contentContainerStyle={{padding:16,gap:16}}>
     {ALPHA_DEMO?<><Text style={{color:theme.textMuted}}>{t('alpha.demo_notice')}</Text><OpenMessaging testID="channels-open-messaging" hint={t('messaging.channels_hint')}/></>:<>
       <Text style={{color:theme.textMuted}}>{t('attention.channels_live')}</Text>
-      <Pressable accessibilityRole="button" disabled={busy} onPress={()=>void load()} style={{padding:14,borderWidth:1,borderColor:theme.border,borderRadius:8}}><Text style={{color:theme.primary}}>{t('alpha.refresh')}</Text></Pressable>
+      <Pressable accessibilityRole="button" disabled={busy} onPress={()=>void load()} style={{padding:14,borderWidth:1,borderColor:theme.border,borderRadius:RADIUS.lg}}><Text style={{color:theme.primary}}>{t('alpha.refresh')}</Text></Pressable>
       {busy&&<Text accessibilityLiveRegion="polite" style={text}>{t('alpha.loading')}</Text>}
       {!!error&&<Text accessibilityRole="alert" style={text}>{t(error==='HTTP 403'?'attention.channels_denied':'attention.channels_error')}</Text>}
       {!busy&&!error&&!!api&&rows.length===0&&<Text style={text}>{t('attention.channels_empty')}</Text>}

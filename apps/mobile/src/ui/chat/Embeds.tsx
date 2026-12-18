@@ -1,4 +1,4 @@
-import { TEXT } from "@danil/design";
+import { RADIUS, TEXT } from "@danil/design";
 import { envolver } from "@danil/chat";
 import type { FilePreview } from "@danil/protocol";
 import { useEffect, useMemo, useState } from "react";
@@ -8,7 +8,7 @@ import { routeTaskFolder } from "../../lib/files";
 import { t } from "../../lib/i18n";
 import { Icon } from "../Icon";
 import { ImageLightbox } from "../ImageLightbox";
-import { useTheme } from "../theme";
+import { MEDIA, useTheme } from "../theme";
 import { router } from "expo-router";
 import { useChatScope } from "./scope";
 import { visualThemeOf } from "./visualTheme";
@@ -184,10 +184,10 @@ const styles = StyleSheet.create({
   caption: { fontSize: TEXT.label, fontWeight: "600" },
   loading: { alignSelf: "flex-start", marginVertical: 8 },
   thumbnail: { width: 140, height: 140, alignSelf: "flex-start", marginVertical: 4 },
-  image: { width: "100%", height: "100%", borderRadius: 10 },
-  viewer: { flex: 1, backgroundColor: "rgba(0,0,0,0.92)", justifyContent: "center" },
+  image: { width: "100%", height: "100%", borderRadius: RADIUS.lg },
+  viewer: { flex: 1, backgroundColor: MEDIA.backdrop, justifyContent: "center" },
   full: { width: "100%", height: "100%" },
-  card: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, padding: 10, marginVertical: 4 },
+  card: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: RADIUS.lg, padding: 10, marginVertical: 4 },
   visualTop: { flexDirection: "row", alignItems: "center", gap: 4 },
   tool: { padding: 6 },
   hidden: { position: "absolute", left: 0, right: 0, top: 0, opacity: 0 },

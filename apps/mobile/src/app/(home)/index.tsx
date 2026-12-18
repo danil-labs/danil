@@ -1,4 +1,4 @@
-import { carpetaFaltanteEnDisco, TEXT, type Status } from "@danil/design";
+import { carpetaFaltanteEnDisco, RADIUS, TEXT, type Status } from "@danil/design";
 import * as Crypto from "expo-crypto";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
@@ -499,7 +499,7 @@ const styles = StyleSheet.create({
     maxWidth: "92%",
     marginHorizontal: 12,
     marginBottom: 8,
-    borderRadius: 14,
+    borderRadius: RADIUS.lg,
     padding: 10,
     borderWidth: StyleSheet.hairlineWidth,
   },

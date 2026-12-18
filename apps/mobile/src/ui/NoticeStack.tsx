@@ -1,3 +1,4 @@
+import { RADIUS } from "@danil/design";
 import type { ReactNode } from "react";
 import { View, type ViewProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -19,5 +20,5 @@ export function NoticeStack({ children }: { children: ReactNode }) {
  */
 export function NoticeCard({ alert, style, ...rest }: ViewProps & { alert?: boolean }) {
   const theme = useTheme();
-  return <View accessibilityLiveRegion="polite" {...rest} style={[{ backgroundColor: theme.surface, borderColor: alert ? theme.error : theme.border, borderWidth: 1, borderRadius: 10, padding: 14, gap: 8 }, style]} />;
+  return <View accessibilityLiveRegion="polite" {...rest} style={[{ backgroundColor: theme.surface, borderColor: alert ? theme.error : theme.border, borderWidth: 1, borderRadius: RADIUS.lg, padding: 14, gap: 8 }, style]} />;
 }

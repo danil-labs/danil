@@ -1,4 +1,4 @@
-import { TEXT } from "@danil/design";
+import { RADIUS, TEXT } from "@danil/design";
 import { imagenInerte, splitNextSteps } from "@danil/chat";
 import type { TurnTool } from "@danil/protocol";
 import { memo, useState } from "react";
@@ -89,7 +89,7 @@ export function Attachments({ paths }: { paths: string[] }) {
 const styles = StyleSheet.create({
   body: { gap: 8 },
   steps: { gap: 6 },
-  reply: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9 },
+  reply: { borderWidth: StyleSheet.hairlineWidth, borderRadius: RADIUS.lg, paddingHorizontal: 12, paddingVertical: 9 },
   attachments: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   attachment: { width: 140 },
 });

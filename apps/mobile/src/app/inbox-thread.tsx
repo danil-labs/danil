@@ -11,7 +11,8 @@ import { Icon } from "../ui/Icon";
 import { KeyboardScreen } from "../ui/KeyboardScreen";
 import { NavBar, pageColor, RoundButton, Tap } from "../ui/list";
 import { CHANNEL_COLORS } from "../ui/InboxParts";
-import { useTheme } from "../ui/theme";
+import { ON_COLOR, RADIUS_FULL, TEXT_INPUT, useTheme } from "../ui/theme";
+import { Dot } from "../ui/components";
 
 /**
  * La conversación del Inbox, como en Danil Agents: blanco el contacto y verde
@@ -41,7 +42,7 @@ export default function InboxThread() {
           title={name}
           subtitle={row?.channel_name ? (
             <View style={styles.sub}>
-              <View style={[styles.dot, { backgroundColor: CHANNEL_COLORS.whatsapp }]} />
+              <Dot color={CHANNEL_COLORS.whatsapp} />
               <Text numberOfLines={1} style={{ color: theme.textMuted, fontSize: TEXT.label }}>{row.channel_name}</Text>
             </View>
           ) : undefined}
@@ -50,8 +51,8 @@ export default function InboxThread() {
         <View style={[styles.assist, { backgroundColor: theme.surface, borderColor: theme.border }]}>
           <Text style={{ color: theme.text, fontWeight: "700", fontSize: TEXT.body }}>{w("web.alpha.ai_assistance")}</Text>
           <Text numberOfLines={1} style={{ color: theme.textMuted, fontSize: TEXT.ui, flex: 1 }}>{w("web.alpha.ai_read_only")}</Text>
-          <Switch disabled value={row?.ai_assistance ?? false} trackColor={{ true: `${theme.merged}88`, false: theme.border }} thumbColor="#ffffff"
-                        {...({ activeThumbColor: "#ffffff" } as object)} accessibilityLabel={w("web.alpha.ai_assistance")} />
+          <Switch disabled value={row?.ai_assistance ?? false} trackColor={{ true: `${theme.merged}88`, false: theme.border }} thumbColor={ON_COLOR}
+                        {...({ activeThumbColor: ON_COLOR } as object)} accessibilityLabel={w("web.alpha.ai_assistance")} />
         </View>
         <ScrollView contentContainerStyle={styles.thread}>
           {inbox.busy ? <Text style={[styles.note, { color: theme.textMuted }]}>{t("alpha.loading")}</Text> : null}
@@ -72,7 +73,7 @@ export default function InboxThread() {
             const who = message.sender_type === "ai-agent" ? w("web.alpha.sender_ai") : message.sender_type === "human-agent" ? w("web.alpha.sender_team") : null;
             return (
               <View key={message.id} style={[styles.bubble, out ? [styles.out, { backgroundColor: outgoing, borderColor: outgoingBorder }] : [styles.in, { backgroundColor: theme.surface, borderColor: theme.border }]]}>
-                <Text selectable style={{ color: theme.text, fontSize: 16, lineHeight: 22, fontStyle: message.deleted_at ? "italic" : "normal" }}>
+                <Text selectable style={{ color: theme.text, fontSize: TEXT.lead, lineHeight: 22, fontStyle: message.deleted_at ? "italic" : "normal" }}>
                   {message.deleted_at ? w("web.alpha.deleted") : message.content || t("alpha.no_text")}
                 </Text>
                 {out && who ? <Text style={[styles.who, { color: theme.text }]}>{who}</Text> : null}
@@ -95,18 +96,17 @@ export default function InboxThread() {
 
 const styles = StyleSheet.create({
   sub: { flexDirection: "row", alignItems: "center", gap: 4 },
-  dot: { width: 8, height: 8, borderRadius: RADIUS.sm },
   assist: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, minHeight: 48, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
   thread: { padding: 16, gap: 8 },
   note: { textAlign: "center", fontSize: TEXT.ui },
   retry: { alignItems: "center", gap: 4, padding: 8, borderRadius: RADIUS.lg },
-  bubble: { maxWidth: "82%", paddingHorizontal: 14, paddingVertical: 10, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, gap: 4 },
+  bubble: { maxWidth: "82%", paddingHorizontal: 14, paddingVertical: 10, borderRadius: RADIUS.lg, borderWidth: StyleSheet.hairlineWidth, gap: 4 },
   in: { alignSelf: "flex-start", borderTopLeftRadius: 6 },
   out: { alignSelf: "flex-end", borderTopRightRadius: 6 },
-  who: { alignSelf: "flex-end", fontSize: 11.5, fontWeight: "700" },
+  who: { alignSelf: "flex-end", fontSize: TEXT.caption, fontWeight: "700" },
   footer: { paddingHorizontal: 12, gap: 8 },
-  unavailable: { textAlign: "center", fontSize: 12.5, lineHeight: 17, paddingHorizontal: 12 },
+  unavailable: { textAlign: "center", fontSize: TEXT.label, lineHeight: 17, paddingHorizontal: 12 },
   composer: { flexDirection: "row", alignItems: "center", gap: 8 },
-  round: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
-  input: { flex: 1, minHeight: 44, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, fontSize: 16, opacity: 0.7 },
+  round: { width: 40, height: 40, borderRadius: RADIUS_FULL, alignItems: "center", justifyContent: "center" },
+  input: { flex: 1, minHeight: 44, borderRadius: RADIUS_FULL, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, fontSize: TEXT_INPUT, opacity: 0.7 },
 });

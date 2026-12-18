@@ -1,4 +1,4 @@
-import { TEXT } from "@danil/design";
+import { RADIUS, TEXT } from "@danil/design";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { WEB_BASE } from "../../lib/alpha-mode";
@@ -354,7 +354,7 @@ const styles = StyleSheet.create({
   zoomButton: {
     width: 32,
     height: 28,
-    borderRadius: 8,
+    borderRadius: RADIUS.lg,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: "center",
     justifyContent: "center",
@@ -363,7 +363,7 @@ const styles = StyleSheet.create({
     minWidth: 58,
     height: 28,
     paddingHorizontal: 10,
-    borderRadius: 8,
+    borderRadius: RADIUS.lg,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: "center",
     justifyContent: "center",

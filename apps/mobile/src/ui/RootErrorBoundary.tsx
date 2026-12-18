@@ -155,7 +155,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   primary: {
-    borderRadius: 12,
+    borderRadius: RADIUS.lg,
     paddingHorizontal: 16,
     paddingVertical: 10,
   },
@@ -164,7 +164,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   secondary: {
-    borderRadius: 12,
+    borderRadius: RADIUS.lg,
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 16,
     paddingVertical: 10,

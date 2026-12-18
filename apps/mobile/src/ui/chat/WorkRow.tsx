@@ -1,4 +1,4 @@
-import { TEXT } from "@danil/design";
+import { RADIUS, TEXT } from "@danil/design";
 import { type ReactNode, memo } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { rowLabelFor, sameStepRow } from "../../lib/activityLabels";
@@ -194,7 +194,7 @@ const styles = StyleSheet.create({
     minHeight: 32,
     paddingHorizontal: 2,
     paddingVertical: 3,
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
   },
   chevronGap: { width: 12 },
   icon: { width: 14, height: 14, alignItems: "center", justifyContent: "center" },

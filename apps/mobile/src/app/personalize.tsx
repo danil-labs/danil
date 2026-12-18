@@ -10,18 +10,18 @@ import { BUILD_ALPHA } from "../lib/expoBuildEnv";
 import { standaloneTasks } from "../lib/workspaceProjects";
 import { useWorkspaces } from "../lib/workspaces";
 import { Icon, type IconName } from "../ui/Icon";
-import { Group, GroupFooter, GroupHeader, LargeTitle, ListRow, NavBar, pageColor, SoonTag } from "../ui/list";
-import { useTheme } from "../ui/theme";
+import { Group, GroupFooter, GroupHeader, LargeTitle, ListRow, NavBar, pageColor, Tag } from "../ui/list";
+import { ICON_TILE, ON_COLOR, useTheme } from "../ui/theme";
 
 const ICONS: Record<string, { icon: IconName; color: string }> = {
-  inbox: { icon: "inbox", color: "#6539f5" },
-  broadcasts: { icon: "megaphone", color: "#ec4899" },
-  agents: { icon: "bot", color: "#10b981" },
-  channels: { icon: "radio", color: "#0ea5e9" },
-  contacts: { icon: "contact", color: "#94a3b8" },
-  funnels: { icon: "funnel", color: "#94a3b8" },
-  calendar: { icon: "calendar", color: "#94a3b8" },
-  inventory: { icon: "package", color: "#94a3b8" },
+  inbox: { icon: "inbox", color: ICON_TILE.violet },
+  broadcasts: { icon: "megaphone", color: ICON_TILE.pink },
+  agents: { icon: "bot", color: ICON_TILE.green },
+  channels: { icon: "radio", color: ICON_TILE.sky },
+  contacts: { icon: "contact", color: ICON_TILE.slate },
+  funnels: { icon: "funnel", color: ICON_TILE.slate },
+  calendar: { icon: "calendar", color: ICON_TILE.slate },
+  inventory: { icon: "package", color: ICON_TILE.slate },
 };
 
 /**
@@ -61,11 +61,11 @@ export default function Personalize() {
                         value={entry.selected}
                         onValueChange={() => void model.toggle(entry.id)}
                         trackColor={{ true: theme.merged, false: theme.border }}
-                        thumbColor="#ffffff"
-                        {...({ activeThumbColor: "#ffffff" } as object)}
+                        thumbColor={ON_COLOR}
+                        {...({ activeThumbColor: ON_COLOR } as object)}
                         accessibilityLabel={entry.title}
                       />
-                    ) : <SoonTag />}
+                    ) : <Tag>{t("lists.soon")}</Tag>}
                   />
                 );
               })}

@@ -17,7 +17,7 @@ import { useMachines } from "../../lib/machines";
 import { type MemoryItem, type MemoryOutcome, type MemoryProblem, entryFileName, loadMemory, memoryScopes, outcomeOf } from "../../lib/memory";
 import { COMPUTERS } from "../../lib/computersEndpoint";
 import { Icon } from "../../ui/Icon";
-import { useTheme } from "../../ui/theme";
+import { RADIUS_FULL, useTheme } from "../../ui/theme";
 
 const PROBLEM: Record<MemoryProblem, "memory.busy" | "memory.disabled" | "memory.signed_out" | "memory.error"> = {
   busy: "memory.busy",
@@ -305,12 +305,12 @@ export default function MemoryScreen() {
 const styles = StyleSheet.create({
   page: { padding: 12, gap: 10 },
   chips: { gap: 8, paddingVertical: 4 },
-  chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth },
-  card: { padding: 12, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, gap: 6 },
+  chip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: RADIUS_FULL, borderWidth: StyleSheet.hairlineWidth },
+  card: { padding: 12, borderRadius: RADIUS.lg, borderWidth: StyleSheet.hairlineWidth, gap: 6 },
   input: { borderWidth: StyleSheet.hairlineWidth, borderRadius: RADIUS.lg, paddingHorizontal: 10, paddingVertical: 8, fontSize: TEXT.lead },
   body: { minHeight: 110, textAlignVertical: "top" },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 14, alignItems: "center" },
-  button: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, borderWidth: 1, alignItems: "center" },
+  button: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: RADIUS.lg, borderWidth: 1, alignItems: "center" },
   write: { flexDirection: "row", gap: 8, justifyContent: "center" },
   link: { flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 4 },
   history: { gap: 6, paddingTop: 4 },

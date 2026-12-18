@@ -1,4 +1,4 @@
-import { TEXT } from "@danil/design";
+import { RADIUS, TEXT } from "@danil/design";
 import {
   applySidebarView,
   dockStatusText,
@@ -62,7 +62,7 @@ import { ProjectBadge } from "./ProjectBadge";
 import { Sheet, SheetOption } from "./Sheet";
 import { SidebarCard } from "./SidebarCard";
 import { TaskCard } from "./TaskCard";
-import { SCRIM, useTheme } from "./theme";
+import { ON_COLOR, RADIUS_FULL, SCRIM, SHADOW_COLOR, useTheme } from "./theme";
 import { WorkspaceAvatar } from "./WorkspaceAvatar";
 import { BUILD_ALPHA } from "../lib/expoBuildEnv";
 
@@ -1129,7 +1129,7 @@ const styles = StyleSheet.create({
   panel: {
     height: "100%",
     borderRightWidth: StyleSheet.hairlineWidth,
-    shadowColor: "#000",
+    shadowColor: SHADOW_COLOR,
     shadowOpacity: 0.24,
     shadowRadius: 24,
     shadowOffset: { width: 4, height: 0 },
@@ -1146,14 +1146,14 @@ const styles = StyleSheet.create({
   brandButton: {
     width: 38,
     height: 38,
-    borderRadius: 12,
+    borderRadius: RADIUS.lg,
     alignItems: "center",
     justifyContent: "center",
   },
   iconBtn: {
     width: 36,
     height: 36,
-    borderRadius: 10,
+    borderRadius: RADIUS.lg,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1169,7 +1169,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    borderRadius: 12,
+    borderRadius: RADIUS.lg,
     paddingHorizontal: 14,
     minHeight: 44,
   },
@@ -1186,7 +1186,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    borderRadius: 10,
+    borderRadius: RADIUS.lg,
     paddingHorizontal: 10,
     minHeight: 40,
   },
@@ -1230,7 +1230,7 @@ const styles = StyleSheet.create({
     position: "relative",
     width: 28,
     height: 28,
-    borderRadius: 8,
+    borderRadius: RADIUS.lg,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1242,7 +1242,7 @@ const styles = StyleSheet.create({
     position: "relative",
     width: 26,
     height: 26,
-    borderRadius: 13,
+    borderRadius: RADIUS_FULL,
     borderWidth: 1.5,
     alignItems: "center",
     justifyContent: "center",
@@ -1253,7 +1253,7 @@ const styles = StyleSheet.create({
     right: 0,
     width: 180,
     minHeight: 26,
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
     paddingHorizontal: 8,
     paddingVertical: 5,
   },
@@ -1263,14 +1263,14 @@ const styles = StyleSheet.create({
     bottom: -1,
     width: 8,
     height: 8,
-    borderRadius: 4,
+    borderRadius: RADIUS_FULL,
     borderWidth: 1.5,
   },
   agentAvatarBox: {
     position: "relative",
     width: 34,
     height: 34,
-    borderRadius: 10,
+    borderRadius: RADIUS.lg,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: "center",
     justifyContent: "center",
@@ -1281,14 +1281,14 @@ const styles = StyleSheet.create({
     bottom: -2,
     width: 9,
     height: 9,
-    borderRadius: 4.5,
+    borderRadius: RADIUS_FULL,
     borderWidth: 1.5,
   },
   searchBox: {
     flexDirection: "row",
     alignItems: "center",
     gap: 7,
-    borderRadius: 10,
+    borderRadius: RADIUS.lg,
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 10,
     height: 36,
@@ -1306,7 +1306,7 @@ const styles = StyleSheet.create({
   projectRow: {
     flexDirection: "row",
     alignItems: "center",
-    borderRadius: 9,
+    borderRadius: RADIUS.lg,
     minHeight: 38,
     overflow: "hidden",
   },
@@ -1319,7 +1319,7 @@ const styles = StyleSheet.create({
     paddingLeft: 10,
     paddingRight: 4,
     minHeight: 38,
-    borderRadius: 9,
+    borderRadius: RADIUS.lg,
   },
   projectRowLabel: {
     flex: 1,
@@ -1328,7 +1328,7 @@ const styles = StyleSheet.create({
   projectRowMenuBtn: {
     width: 32,
     height: 32,
-    borderRadius: 8,
+    borderRadius: RADIUS.lg,
     alignItems: "center",
     justifyContent: "center",
     marginRight: 4,
@@ -1371,20 +1371,20 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    borderRadius: 12,
+    borderRadius: RADIUS.lg,
     paddingHorizontal: 8,
     paddingVertical: 8,
   },
   avatar: {
     width: 34,
     height: 34,
-    borderRadius: 17,
+    borderRadius: RADIUS_FULL,
     alignItems: "center",
     justifyContent: "center",
   },
   avatarText: {
-    color: "#ffffff",
-    fontSize: 13,
+    color: ON_COLOR,
+    fontSize: TEXT.ui,
     fontWeight: "700",
   },
   profileInfo: {

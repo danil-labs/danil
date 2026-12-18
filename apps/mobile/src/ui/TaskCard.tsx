@@ -12,7 +12,8 @@ import { BrandMark } from "./BrandMark";
 import { FolderIcon } from "./FolderIcon";
 import { Icon, type IconName } from "./Icon";
 import { TaskMark } from "./TaskStatus";
-import { type Theme, useTheme } from "./theme";
+import { cardFill, type Theme, useTheme } from "./theme";
+import { Tag } from "./list";
 
 /**
  * La chapa de la máquina que corre la tarea, como `MachineChip` del escritorio:
@@ -146,9 +147,6 @@ function TaskCardView({
   const machine = card.machine ?? (machineLabel ? { id: machineLabel, on: online } : null);
   const showMachine = Boolean(machine && (chips.includes("machine") || machineLabel));
 
-  const cardBaseBg = theme.dark ? "rgba(255,255,255,0.055)" : "rgba(15,23,42,0.038)";
-  const cardActiveBg = theme.dark ? "rgba(255,255,255,0.11)" : "rgba(15,23,42,0.075)";
-  const cardPressedBg = theme.dark ? "rgba(255,255,255,0.09)" : "rgba(15,23,42,0.065)";
 
   return (
     <Pressable
@@ -175,13 +173,13 @@ function TaskCardView({
           ? [
               styles.framedCard,
               {
-                backgroundColor: active ? cardActiveBg : pressed ? cardPressedBg : cardBaseBg,
+                backgroundColor: cardFill(theme, active ? "active" : pressed ? "pressed" : "base"),
                 borderColor: active ? theme.borderStrong : theme.border,
               },
             ]
           : [
               styles.rowCard,
-              { backgroundColor: active ? cardActiveBg : pressed && Platform.OS !== "android" ? theme.border : "transparent" },
+              { backgroundColor: active ? cardFill(theme, "active") : pressed && Platform.OS !== "android" ? theme.border : "transparent" },
             ]
       }
     >
@@ -250,9 +248,7 @@ function TaskCardView({
           ) : null}
 
           {tag ? (
-            <Text numberOfLines={1} style={[styles.tag, { color: theme.textMuted, backgroundColor: theme.muted }]}>
-              {tag}
-            </Text>
+            <Tag style={styles.tag}>{tag}</Tag>
           ) : null}
 
           {onFinish && ready ? (
@@ -302,7 +298,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    borderRadius: 12,
+    borderRadius: RADIUS.lg,
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 11,
     paddingVertical: 8,
@@ -381,17 +377,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     minWidth: 0,
   },
-  tag: {
-    fontSize: TEXT.caption,
-    fontWeight: "600",
-    paddingHorizontal: 5,
-    paddingVertical: 1,
-    maxWidth: 64,
-    minWidth: 0,
-    flexShrink: 1,
-    borderRadius: RADIUS.sm,
-    overflow: "hidden",
-  },
+  tag: { maxWidth: 64, minWidth: 0, flexShrink: 1 },
   rocket: {
     width: 18,
     height: 18,
@@ -413,7 +399,7 @@ const styles = StyleSheet.create({
   when: {
     height: 16,
     lineHeight: 16,
-    fontSize: 11.5,
+    fontSize: TEXT.caption,
     fontVariant: ["tabular-nums"],
     textAlign: "right",
   },

@@ -1,17 +1,4 @@
-import {
-  DEFAULT_PROJECT_COLOR,
-  DEFAULT_PROJECT_ICON,
-  PROJECT_COLOR_PALETTE,
-  PROJECT_ICON_IDS,
-  PROJECT_ICON_IMAGE_ACCEPT,
-  TEXT,
-  filterFoldersByQuery,
-  normalizeProjectColor,
-  normalizeProjectIcon,
-  normalizeProjectIconImage,
-  projectColorTint,
-  type ProjectIconId,
-} from "@danil/design";
+import { DEFAULT_PROJECT_COLOR, DEFAULT_PROJECT_ICON, filterFoldersByQuery, normalizeProjectColor, normalizeProjectIcon, normalizeProjectIconImage, PROJECT_COLOR_PALETTE, PROJECT_ICON_IDS, PROJECT_ICON_IMAGE_ACCEPT, RADIUS, projectColorTint, TEXT, type ProjectIconId } from "@danil/design";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { failureText, type Folder } from "../lib/engine";
@@ -28,7 +15,7 @@ import { FolderIcon } from "./FolderIcon";
 import { Icon } from "./Icon";
 import { ProjectBadge } from "./ProjectBadge";
 import { Sheet } from "./Sheet";
-import { useTheme } from "./theme";
+import { ON_COLOR, RADIUS_FULL, TEXT_INPUT, useTheme } from "./theme";
 
 /**
  * Sheet modal para crear o editar un Proyecto del workspace («Nuevo proyecto» / «Editar proyecto»):
@@ -258,7 +245,7 @@ export function NewProjectSheet({
                     active ? { borderColor: theme.text, borderWidth: 2 } : null,
                   ]}
                 >
-                  {active ? <Icon name="check" size={13} color="#FFFFFF" strokeWidth={3} /> : null}
+                  {active ? <Icon name="check" size={13} color={ON_COLOR} strokeWidth={3} /> : null}
                 </Pressable>
               );
             })}
@@ -503,8 +490,8 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   input: {
-    fontSize: 16,
-    borderRadius: 10,
+    fontSize: TEXT_INPUT,
+    borderRadius: RADIUS.lg,
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 12,
     minHeight: 44,
@@ -520,7 +507,7 @@ const styles = StyleSheet.create({
     gap: 5,
     paddingHorizontal: 9,
     paddingVertical: 5,
-    borderRadius: 8,
+    borderRadius: RADIUS.lg,
     borderWidth: StyleSheet.hairlineWidth,
   },
   smallBtnText: {
@@ -535,7 +522,7 @@ const styles = StyleSheet.create({
   colorSwatch: {
     width: 26,
     height: 26,
-    borderRadius: 999,
+    borderRadius: RADIUS_FULL,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -544,13 +531,13 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     gap: 4,
     padding: 6,
-    borderRadius: 10,
+    borderRadius: RADIUS.lg,
     borderWidth: StyleSheet.hairlineWidth,
   },
   iconCell: {
     width: 38,
     height: 36,
-    borderRadius: 8,
+    borderRadius: RADIUS.lg,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
@@ -567,13 +554,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     minHeight: 34,
     maxWidth: "100%",
-    borderRadius: 999,
+    borderRadius: RADIUS_FULL,
     borderWidth: StyleSheet.hairlineWidth,
   },
   hostDot: {
     width: 7,
     height: 7,
-    borderRadius: 999,
+    borderRadius: RADIUS_FULL,
   },
   hostChipText: {
     fontSize: TEXT.ui,
@@ -584,18 +571,18 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    borderRadius: 10,
+    borderRadius: RADIUS.lg,
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 10,
     minHeight: 38,
   },
   searchInput: {
     flex: 1,
-    fontSize: 14,
+    fontSize: TEXT.body,
     paddingVertical: 6,
   },
   checklist: {
-    borderRadius: 10,
+    borderRadius: RADIUS.lg,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
   },
@@ -614,7 +601,7 @@ const styles = StyleSheet.create({
   box: {
     width: 18,
     height: 18,
-    borderRadius: 4,
+    borderRadius: RADIUS.sm,
     borderWidth: 1.5,
     alignItems: "center",
     justifyContent: "center",
@@ -634,7 +621,7 @@ const styles = StyleSheet.create({
   secondaryBtn: {
     flex: 1,
     minHeight: 44,
-    borderRadius: 10,
+    borderRadius: RADIUS.lg,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: "center",
     justifyContent: "center",
@@ -642,12 +629,12 @@ const styles = StyleSheet.create({
   primaryBtn: {
     flex: 1.4,
     minHeight: 44,
-    borderRadius: 10,
+    borderRadius: RADIUS.lg,
     alignItems: "center",
     justifyContent: "center",
   },
   btnText: {
-    fontSize: 15,
+    fontSize: TEXT.lead,
     fontWeight: "600",
   },
 });
