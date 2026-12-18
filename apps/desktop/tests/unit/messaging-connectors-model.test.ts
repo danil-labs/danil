@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   groupChannelsByType,
-  summarizeChipLabels,
   summarizeMenuChip,
 } from "../../../../packages/features/settings/src/model/messaging-connectors.ts";
 
@@ -30,15 +29,7 @@ test("groupChannelsByType agrupa whatsapp/instagram/web en orden alfabético e i
   );
 });
 
-test("summarizeChipLabels y summarizeMenuChip calculan chips visibles y conteos de desborde", () => {
-  assert.deepEqual(summarizeChipLabels([], 4), { visible: [], overflow: 0 });
-  assert.deepEqual(summarizeChipLabels([{ name: "A" }], 4), { visible: [{ name: "A" }], overflow: 0 });
-
-  const six = [1, 2, 3, 4, 5, 6].map((n) => ({ name: `Ch ${n}` }));
-  const summary4 = summarizeChipLabels(six, 4);
-  assert.equal(summary4.visible.length, 4);
-  assert.equal(summary4.overflow, 2);
-
+test("summarizeMenuChip resume la fila del menú y cuenta el desborde", () => {
   assert.deepEqual(summarizeMenuChip([]), { label: null, extraCount: 0 });
   assert.deepEqual(summarizeMenuChip([{ name: "Principal" }]), { label: "Principal", extraCount: 0 });
   assert.deepEqual(summarizeMenuChip([{ name: "Principal" }, { name: "Secundario" }, { name: "Extra" }]), {

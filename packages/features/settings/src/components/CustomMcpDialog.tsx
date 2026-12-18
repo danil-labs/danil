@@ -230,11 +230,7 @@ export function CustomMcpDialog(props: {
             </p>
 
             <Show when={validationError()}>
-              {(msg) => (
-                <p class="m-0 text-xs text-error-strong" role="alert">
-                  {msg()}
-                </p>
-              )}
+              {(msg) => <StatusNote variant="row" status={statusFromFailure({ what: msg(), detail: "" })} />}
             </Show>
 
             <Show when={submitFailure()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
