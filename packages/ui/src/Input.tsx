@@ -30,9 +30,15 @@ const inputVariants = cva("", {
       /** Sin clases propias: casillas nativas y campos únicos que traen su className exacto (como `Pressable`). */
       plain: "",
     },
+    /** `sm` para barras de pantalla y formularios compactos (28 px); `md` es el de siempre. */
+    density: {
+      md: "",
+      sm: "min-h-7 px-2.5 py-1 text-caption",
+    },
   },
   defaultVariants: {
     variant: "default",
+    density: "md",
   },
 });
 
@@ -40,12 +46,12 @@ export type InputProps = JSX.InputHTMLAttributes<HTMLInputElement> &
   VariantProps<typeof inputVariants>;
 
 export function Input(props: InputProps) {
-  const [propios, resto] = splitProps(props, ["class", "variant", "type"]);
+  const [propios, resto] = splitProps(props, ["class", "variant", "density", "type"]);
 
   return (
     <input
       type={propios.type ?? "text"}
-      class={cn(inputVariants({ variant: propios.variant }), propios.class)}
+      class={cn(inputVariants({ variant: propios.variant, density: propios.density }), propios.class)}
       {...resto}
     />
   );

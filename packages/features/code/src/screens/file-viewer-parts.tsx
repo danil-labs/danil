@@ -1,5 +1,4 @@
 import { For, Show, Suspense, createMemo, lazy, type JSX } from "solid-js";
-import { Button } from "../../../../ui/src/Button";
 import { Markdown } from "../../../../ui/src/Markdown";
 import { formaDe } from "../../../../ui/src/lib/sandbox";
 import { cn } from "../../../../ui/src/lib/utils";
@@ -90,22 +89,6 @@ function Migas(props: { ruta: string; children: JSX.Element }) {
   );
 }
 
-/** Lo pulsado se marca como el conmutador Agentes · Tareas: `secondary` pulsado, `ghost` suelto. */
-function BotonDeBarra(props: { pulsado: boolean; titulo: string; onClick: () => void; class?: string; children: JSX.Element }) {
-  return (
-    <Button
-      variant={props.pulsado ? "secondary" : "ghost"}
-      size="compact"
-      aria-pressed={props.pulsado}
-      title={props.titulo}
-      onClick={() => props.onClick()}
-      class={cn("shrink-0 gap-1.5", !props.pulsado && "text-neutral-500 hover:text-neutral-950", props.class)}
-    >
-      {props.children}
-    </Button>
-  );
-}
-
 /** Lo que se ve del archivo: una tabla si es tabular, su HTML en el marco de los artefactos o su Markdown pintado. */
 function Previa(props: { texto: string; ruta: string; aSangre: boolean; visores: Visores }) {
   const delim = () => delimiterFor(props.ruta);
@@ -171,4 +154,4 @@ function BarraDeEstado(props: {
   );
 }
 
-export { Divisor, Migas, BotonDeBarra, Previa, BarraDeEstado };
+export { Divisor, Migas, Previa, BarraDeEstado };

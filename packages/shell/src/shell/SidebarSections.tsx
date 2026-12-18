@@ -9,7 +9,7 @@ import type { Project } from "../../../ui/src/lib/model";
 import { cn } from "../../../ui/src/lib/utils";
 import type { AddWorkdirMode } from "../../../ui/src/lib/workdirKind";
 import { Pressable } from "../../../ui/src/Pressable";
-import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "../../../ui/src/sidebar";
+import { RAIL_ITEM_CLASS, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "../../../ui/src/sidebar";
 import { AgentCollapsedStrip } from "./AgentCollapsedStrip";
 import type { AgentDockProps } from "./AgentDock";
 import { PluginRailSection } from "./PluginRailSection";
@@ -33,9 +33,6 @@ const TasksAddMenu = sharedLazy(
     </span>
   ),
 );
-
-export const RAIL_PRIMARY_BUTTON_CLASS =
-  "h-9 min-h-9 grid-cols-[16px_minmax(0,1fr)_auto] gap-2.5 rounded-md pl-2.5 pr-2.5 text-sm font-medium text-neutral-700 hover:text-neutral-950";
 
 /**
  * Expanded left-rail sections in their user-configured order:
@@ -223,7 +220,7 @@ export function SidebarSections(props: {
                         selectionMark={false}
                         aria-label={section().descriptor.label()}
                         data-rail-button={section().id}
-                        class={RAIL_PRIMARY_BUTTON_CLASS}
+                        class={RAIL_ITEM_CLASS}
                         onClick={() => {
                           activate()();
                           props.onAfterPluginActivate();

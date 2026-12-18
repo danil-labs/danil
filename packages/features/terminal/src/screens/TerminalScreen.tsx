@@ -20,28 +20,43 @@ import {
   type TerminalSessionInfo,
 } from "../../../../engine-client/src/index.ts";
 import { subscribeServiceEvent } from "../../../../host/src/serviceEvents.ts";
+import { BarButton } from "../../../../ui/src/BarButton";
+import { Button } from "../../../../ui/src/Button";
+import { asFailure, statusFromFailure } from "../../../../ui/src/Failure";
+import { IconButton } from "../../../../ui/src/IconButton";
 import { InlineErrorBanner } from "../../../../ui/src/InlineErrorBanner";
 import { t } from "../../../../ui/src/lib/i18n";
 import { cn } from "../../../../ui/src/lib/utils";
+import { ScreenBar, ScreenBarTitle } from "../../../../ui/src/ScreenBar";
+import { ScreenState } from "../../../../ui/src/ScreenState";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 
 const MAX_LOCAL_REPLAY_BYTES = 64 * 1024;
 
+/**
+ * Los colores de xterm salen de la segunda capa (`--color-terminal-*`), la que
+ * elige el workspace en `terminal_theme` (`styles/terminal.css`). xterm pinta en
+ * su propio lienzo y no lee clases: se leen los tokens ya resueltos.
+ */
 function readTerminalTheme() {
   const cs = getComputedStyle(document.documentElement);
-  const bg = cs.getPropertyValue("--surface").trim() || "#111214";
-  const fg = cs.getPropertyValue("--ink").trim() || "#e5e7eb";
-  const muted = cs.getPropertyValue("--neutral-500").trim() || "#8b949e";
-  const accent = cs.getPropertyValue("--accent").trim() || "#3b82f6";
+  const token = (name: string) => cs.getPropertyValue(`--color-terminal${name}`).trim() || undefined;
+  const background = token("");
   return {
-    background: bg,
-    foreground: fg,
-    cursor: accent,
-    cursorAccent: bg,
-    selectionBackground: "rgba(59, 130, 246, 0.28)",
-    black: "#1f242c",
-    brightBlack: muted,
-    white: fg,
+    background,
+    foreground: token("-text"),
+    cursor: token("-accent"),
+    cursorAccent: background,
+    selectionBackground: token("-line"),
+    brightBlack: token("-muted"),
+    red: token("-error"),
+    green: token("-ok"),
+    yellow: token("-warn"),
   };
+}
+
+function readMonoFont(): string {
+  return getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim() || "monospace";
 }
 
 export default function TerminalScreen(props: { workspace: string | null }) {
@@ -206,7 +221,7 @@ export default function TerminalScreen(props: { workspace: string | null }) {
   onMount(() => {
     term = new Terminal({
       cursorBlink: true,
-      fontFamily: "var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace)",
+      fontFamily: readMonoFont(),
       fontSize: 13,
       lineHeight: 1.3,
       theme: readTerminalTheme(),
@@ -238,7 +253,7 @@ export default function TerminalScreen(props: { workspace: string | null }) {
     });
     themeObserver.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["data-theme", "data-light-style", "data-dark-style", "style"],
+      attributeFilter: ["data-theme", "data-light-style", "data-dark-style", "data-terminal-theme", "style"],
     });
 
     unlisten = subscribeServiceEvent<TerminalEventPayload>(
@@ -295,87 +310,63 @@ export default function TerminalScreen(props: { workspace: string | null }) {
     ),
   );
 
+  const failure = () => asFailure(errorMsg() ? new Error(errorMsg()!) : null);
+
   return (
-    <div
-      class="flex h-full min-h-0 w-full min-w-0 flex-col bg-surface text-ink"
-      data-core-screen="terminal"
-    >
-      <div class="flex shrink-0 items-center justify-between gap-2 border-b border-border/60 bg-surface-muted/40 px-3 py-1.5">
-        <div class="flex min-w-0 items-center gap-1.5 overflow-x-auto">
-          <TerminalIcon size={14} class="shrink-0 text-neutral-500" aria-hidden="true" />
-          <span class="shrink-0 text-xs font-medium">{t("shell.terminal.title")}</span>
-          <div class="flex min-w-0 items-center gap-1" role="tablist" aria-label={t("shell.terminal.title")}>
-            <For each={sessions()}>
-              {(s, idx) => {
-                const label = () => `#${idx() + 1} · ${s.shell.split("/").pop() || "sh"}`;
-                return (
-                  <div
-                    class={cn(
-                      "flex items-center gap-1 rounded px-2 py-0.5 text-xs",
-                      activeId() === s.id
-                        ? "bg-surface text-ink shadow-xs"
-                        : "text-neutral-500 hover:text-ink",
-                    )}
-                  >
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={activeId() === s.id}
-                      class="border-0 bg-transparent p-0 text-xs text-inherit"
-                      onClick={() => selectSession(s.id)}
-                    >
-                      {label()}
-                    </button>
-                    <button
-                      type="button"
-                      class="border-0 bg-transparent p-0 text-neutral-400 hover:text-ink"
-                      aria-label={`${t("shell.terminal.close")} ${label()}`}
-                      onClick={() => void closeSession(s.id)}
-                    >
-                      <X size={12} aria-hidden="true" />
-                    </button>
-                  </div>
-                );
-              }}
-            </For>
-          </div>
+    <div class="flex h-full min-h-0 w-full min-w-0 flex-col bg-surface" data-core-screen="terminal">
+      <ScreenBar>
+        <ScreenBarTitle icon={<TerminalIcon size={14} aria-hidden="true" />}>{t("shell.terminal.title")}</ScreenBarTitle>
+        <div class="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto" role="tablist" aria-label={t("shell.terminal.title")}>
+          <For each={sessions()}>
+            {(s, idx) => {
+              const label = () => `#${idx() + 1} · ${(s.shell ?? "").split("/").pop() || "sh"}`;
+              return (
+                <span class="inline-flex shrink-0 items-center">
+                  <BarButton role="tab" pressed={activeId() === s.id} onClick={() => selectSession(s.id)}>
+                    {label()}
+                  </BarButton>
+                  <IconButton label={`${t("shell.terminal.close")} ${label()}`} onClick={() => void closeSession(s.id)}>
+                    <X size={12} aria-hidden="true" />
+                  </IconButton>
+                </span>
+              );
+            }}
+          </For>
         </div>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="compact"
+          class="gap-1.5"
           disabled={status() === "unsupported" || status() === "loading"}
-          class="inline-flex shrink-0 items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 text-xs text-ink hover:bg-surface-muted disabled:opacity-40"
           onClick={() => void openNewSession()}
         >
-          <Plus size={12} aria-hidden="true" />
-          <span>{t("shell.terminal.new")}</span>
-        </button>
-      </div>
+          <Plus size={13} aria-hidden="true" />
+          {t("shell.terminal.new")}
+        </Button>
+      </ScreenBar>
 
       <InlineErrorBanner message={bannerError()} onDismiss={() => setBannerError(null)} />
 
       <Show when={status() === "unsupported"}>
-        <div class="flex flex-1 items-center justify-center p-6 text-center text-xs text-neutral-500">
-          {t("shell.terminal.unsupported")}
-        </div>
+        <ScreenState>{t("shell.terminal.unsupported")}</ScreenState>
       </Show>
 
       <Show when={status() === "error"}>
-        <div class="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-xs text-danger">
-          <span>{errorMsg() || t("common.failure.generic")}</span>
-          <button
-            type="button"
-            class="rounded-md border border-border bg-surface px-3 py-1 text-xs text-ink"
-            onClick={() => void bootstrap()}
-          >
-            {t("common.part.retry")}
-          </button>
-        </div>
+        <ScreenState
+          action={
+            <Button variant="secondary" size="sm" onClick={() => void bootstrap()}>
+              {t("common.part.retry")}
+            </Button>
+          }
+        >
+          <StatusNote status={statusFromFailure(failure())} />
+        </ScreenState>
       </Show>
 
       <div
         ref={hostEl}
         class={cn(
-          "min-h-0 min-w-0 flex-1 overflow-hidden p-2",
+          "min-h-0 min-w-0 flex-1 overflow-hidden bg-terminal p-2",
           status() === "unsupported" || status() === "error" ? "hidden" : "block",
         )}
       />

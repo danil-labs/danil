@@ -65,6 +65,8 @@ const buttonVariants = cva(
         sm: "min-h-8 px-[11px] text-ui",
         md: "min-h-9 px-[14px] py-[7px] text-ui",
         iconCompact: "size-8 p-0",
+        // El botón de icono de una barra (visor, terminal, navegador): 24 px y radio `sm`.
+        iconBar: "size-6 rounded-sm p-0",
         icon: "size-9 p-0",
       },
     },

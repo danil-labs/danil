@@ -111,7 +111,7 @@ export default function MessagingMcpCard(props: {
   return (
     <div
       ref={container}
-      class="my-2 overflow-hidden rounded-xl border border-border bg-surface-raised"
+      class="my-2 overflow-hidden rounded-lg border border-border bg-surface-raised"
       style={{ height: `${height()}px` }}
       data-messaging-mcp-card={`${props.target.entity}:${props.target.id}`}
       data-messaging-mcp-card-suspended={visible() ? undefined : ""}

@@ -16,7 +16,7 @@ import { createPointerDrag, type DragPoint } from "../../../ui/src/lib/pointer-d
 import { cn } from "../../../ui/src/lib/utils";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../ui/src/Popover";
 import { Pressable } from "../../../ui/src/Pressable";
-import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "../../../ui/src/sidebar";
+import { RAIL_ITEM_CLASS, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "../../../ui/src/sidebar";
 import {
   isUserPluginRailCustomized,
   movePinnedPluginRailEntry,
@@ -28,9 +28,6 @@ import {
 } from "./plugin-rail-store";
 import { PluginRailIcon } from "./PluginRailIcon";
 import { RailSection } from "./RailSection";
-
-const ITEM_BUTTON_CLASS =
-  "h-9 min-h-9 grid-cols-[16px_minmax(0,1fr)_auto] gap-2.5 rounded-md pl-2.5 pr-2.5 text-sm font-medium text-neutral-700 hover:text-neutral-950";
 
 const ICON_ACTION_CLASS =
   "grid size-6 shrink-0 place-items-center rounded-sm text-neutral-500 outline-none hover:bg-neutral-200 hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-neutral-500";
@@ -295,7 +292,7 @@ export function PluginRailSection(props: {
           data-plugin-rail-id={item().id}
           isActive={active()}
           selectionMark={false}
-          class={ITEM_BUTTON_CLASS}
+          class={RAIL_ITEM_CLASS}
           aria-current={active() ? "page" : undefined}
           onClick={() => props.onOpenItem(item())}
         >
@@ -334,7 +331,7 @@ export function PluginRailSection(props: {
                 <SidebarMenuButton
                   data-plugin-rail-more=""
                   selectionMark={false}
-                  class={cn(ITEM_BUTTON_CLASS, "text-neutral-500 hover:text-neutral-950")}
+                  class={cn(RAIL_ITEM_CLASS, "text-neutral-500 hover:text-neutral-950")}
                   aria-expanded={moreOpen()}
                   onClick={() => setMoreOpen((open) => !open)}
                 >

@@ -25,7 +25,11 @@ import {
   type PluginBridgeHandle,
 } from "../../../ui/src/lib/plugin-bridge";
 import { t } from "../../../ui/src/lib/i18n";
+import { asFailure, statusFromFailure } from "../../../ui/src/Failure";
+import { InlineErrorBanner } from "../../../ui/src/InlineErrorBanner";
+import { ScreenState } from "../../../ui/src/ScreenState";
 import { Spinner } from "../../../ui/src/Spinner";
+import { StatusNote } from "../../../ui/src/StatusNote";
 import { createSentTracker } from "./plugin-frame-sent";
 import { buildPluginUrl } from "./inbox-plugin";
 
@@ -288,38 +292,22 @@ export default function PluginFrame(props: {
       class="relative flex h-full w-full flex-col overflow-hidden bg-surface"
       data-plugin-frame={props.pluginId}
     >
-      <Show when={pluginError()}>
-        {(err) => (
-          <div
-            role="alert"
-            class="flex shrink-0 items-center justify-between gap-2 border-b border-danger/30 bg-danger/10 px-3 py-1.5 text-xs text-danger"
-          >
-            <span>{err().message}</span>
-            <button
-              type="button"
-              class="border-0 bg-transparent text-xs underline"
-              onClick={() => setPluginError(null)}
-            >
-              ×
-            </button>
-          </div>
-        )}
-      </Show>
+      <InlineErrorBanner message={pluginError()?.message ?? null} onDismiss={() => setPluginError(null)} />
       <Show when={!loaded()}>
         <div
-          class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 bg-surface text-xs text-neutral-500"
+          class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 bg-surface text-ui text-neutral-500"
           role="status"
         >
-          <Spinner size={16} label={t("shell.plugin.loading", { name: props.title })} />
+          <Spinner size={16} />
           <span>{t("shell.plugin.loading", { name: props.title })}</span>
         </div>
       </Show>
       <Show
         when={targetOrigin() || props.url === "about:blank"}
         fallback={
-          <div class="flex flex-1 items-center justify-center p-6 text-xs text-neutral-500" role="alert">
-            {t("common.failure.generic")}
-          </div>
+          <ScreenState>
+            <StatusNote status={statusFromFailure(asFailure(null))} />
+          </ScreenState>
         }
       >
         <iframe
