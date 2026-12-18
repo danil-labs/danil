@@ -1,5 +1,5 @@
 /**
- * Consultas y mutaciones de Configuración › Extensiones sobre `@danil/platform-client`.
+ * Consultas y mutaciones de Configuración › Plugins sobre `@danil/platform-client`.
  */
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import {

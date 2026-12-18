@@ -137,7 +137,7 @@ assert.equal(authentications, 0);
 assert.ok(providerCalls.includes("ws-a") && providerCalls.includes("ws-b"));
 assert.deepEqual(providers.failures, []);
 /**
- * Configuración › Extensiones (la página única de plugins): si `/v1/extensions` falla, los servidores MCP locales
+ * Configuración › Plugins (la página única de plugins; `extensions` en código): si `/v1/extensions` falla, los servidores MCP locales
  * siguen montados; al reintentar, GitHub instalado muestra su cuenta y «Administrar» abre su diálogo de cuenta.
  */
 let mcpServers = [
@@ -214,13 +214,13 @@ cDoc.querySelector("#cfg-tab-extensions")?.click();
 await sleep(150);
 assert.equal(cDoc.querySelector("#cfg-tab-connections"), null, "la entrada Conectores ya no existe");
 const extPanel = () => cPanel()?.querySelector("[data-extensions-panel]");
-assert.ok(extPanel(), "Extensiones monta su panel");
+assert.ok(extPanel(), "Plugins monta su panel");
 const mcpSection = extPanel().querySelector("[data-mcp-servers-section]");
 assert.ok(mcpSection, "Servidores MCP se monta aunque /v1/extensions falle");
 [...extPanel().querySelectorAll("button")].find((b) => b.textContent?.trim() === "Reintentar")?.click();
 await sleep(150);
 const ghCard = extPanel().querySelector('[data-extensions-installed] li');
-assert.ok(ghCard, "GitHub instalado aparece en Instaladas");
+assert.ok(ghCard, "GitHub instalado aparece en Instalados");
 assert.ok(ghCard.textContent.includes("octocat"), "la tarjeta dice la cuenta conectada");
 [...ghCard.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Administrar")?.click();
 await sleep(60);

@@ -6,7 +6,7 @@ import { t } from "../../../../ui/src/lib/i18n";
 import { EmptyState } from "../../../../ui/src/EmptyState";
 
 /**
- * Una sección de Configuración › Extensiones (Propuestas, Instaladas, Catálogo):
+ * Una sección de Configuración › Plugins (Propuestas, Instaladas, Catálogo):
  * título, lista en rejilla de tarjetas y el hueco de `EmptyState` cuando no hay nada.
  */
 export function ExtensionSection(props: {

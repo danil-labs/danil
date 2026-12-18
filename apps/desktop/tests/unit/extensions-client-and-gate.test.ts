@@ -376,7 +376,16 @@ test("settings extensions model partitions installed/needs_review/available, pla
       connections: [{ id: "channels", kind: "messaging_channel", providers: ["whatsapp", "web"] }],
     },
   });
-  assert.equal(requiresPlanUpgrade(github, "free"), false);
+  // En Free ningún plugin de Danil se instala, aunque declare `plan_minimum: "free"`.
+  assert.equal(requiresPlanUpgrade(github, "free"), true);
+  assert.equal(requiresPlanUpgrade(github, "pro"), false);
+  const privateFree = sampleCatalogItem({
+    id: "org.acme.crm",
+    slug: "crm",
+    plan_minimum: "free",
+    publisher: { id: "org_acme", name: "Acme", tier: "organization" },
+  });
+  assert.equal(requiresPlanUpgrade(privateFree, "free"), false);
   assert.equal(extensionOAuthProvider(github), "github");
   assert.equal(extensionOAuthProvider(inv), null);
   assert.equal(extensionHasMessagingChannels(messaging), true);
