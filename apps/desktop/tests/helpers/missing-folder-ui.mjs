@@ -4,6 +4,31 @@ import { bootByFolder, TASK_AFTER_QUEUE } from "./mount-guard.mjs";
 
 const workTreeCalls = [];
 const deletedProjects = [];
+const listAgentsProjects = [];
+
+const makeAgent = (name, extra = {}) => ({
+  name,
+  description: `Bot ${name}`,
+  instructions: "",
+  tools: [],
+  model: null,
+  origin: extra.own === false ? "repo" : "workspace",
+  folder: null,
+  providers: ["codex"],
+  own: true,
+  own_scope: { kind: "workspace" },
+  ...extra,
+});
+
+const agentsByProject = {
+  "": [makeAgent("direccion", { own: true, own_scope: { kind: "workspace" } })],
+  "git-ok": [makeAgent("bot-repo-vivo", { own: false, own_scope: null })],
+  "folder-ok": [makeAgent("bot-carpeta-viva", { own: true, own_scope: { kind: "project", id: "folder-ok" } })],
+  "folder-legacy": [makeAgent("bot-motor-viejo", { own: false, own_scope: null })],
+  "remote-cloneable": [makeAgent("bot-clonable", { own: false, own_scope: null })],
+  "missing-git": [makeAgent("bot-fantasma-git", { own: false, own_scope: null })],
+  "missing-folder": [makeAgent("bot-fantasma-folder", { own: true, own_scope: { kind: "project", id: "missing-folder" } })],
+};
 
 const projects = [
   {
@@ -61,6 +86,7 @@ const projects = [
     name: "Carpeta borrada",
     kind: "folder",
     working_directory: "/lab/gone-folder",
+    materialized: true,
     path_exists: false,
     sessions: 1,
     sources: [],
@@ -83,6 +109,13 @@ const app = await bootByFolder("listo", "missing-folders-ui", {
     if (project === "missing-folder") return [row("t-missing-folder", "Historial carpeta borrada")];
     return [];
   },
+  list_agents: (args) => {
+    const project = args?.project ?? "";
+    listAgentsProjects.push(project);
+    return { agents: structuredClone(agentsByProject[project] ?? []) };
+  },
+  list_agent_status: () => [],
+  list_agent_profiles: () => ({}),
   list_session_git: {},
   "plugin:dialog|open": () => "/lab/relocated-git",
   set_project_work_tree: (args) => {
@@ -104,6 +137,50 @@ const app = await bootByFolder("listo", "missing-folders-ui", {
 
 try {
   const doc = app.w.document;
+
+  // 0. Danil Bots: no solicita ni pinta bots de carpetas faltantes en disco (aunque tengan tareas),
+  // pero conserva los bots del workspace y los de carpetas existentes, motor viejo y clonables.
+  const botsToggle = doc.querySelector('[data-rail-section-toggle="agents"]');
+  assert.ok(botsToggle, "sección Danil Bots presente en el riel");
+  if (botsToggle.getAttribute("aria-expanded") !== "true") {
+    botsToggle.click();
+    await sleep(100);
+  }
+  for (let i = 0; i < 60 && !doc.querySelector('[data-dock-agent="direccion"]'); i++) await sleep(25);
+  const visibleBots = () =>
+    [...doc.querySelectorAll("[data-dock-agent]")].map((el) => el.getAttribute("data-dock-agent")).sort();
+  assert.deepEqual(
+    visibleBots(),
+    ["bot-carpeta-viva", "bot-clonable", "bot-motor-viejo", "bot-repo-vivo", "direccion"],
+    "Danil Bots conserva bots de workspace, carpetas existentes, motor viejo y clonables, y oculta los de carpetas faltantes",
+  );
+  assert.equal(
+    listAgentsProjects.includes("missing-git"),
+    false,
+    "no se llama list_agents para repo git faltante en disco",
+  );
+  assert.equal(
+    listAgentsProjects.includes("missing-folder"),
+    false,
+    "no se llama list_agents para carpeta sin git faltante en disco",
+  );
+
+  // 0b. Abrir una tarea histórica de una carpeta faltante conserva el historial y los bots del workspace
+  // sin cargar ni mostrar los bots fantasma de esa carpeta.
+  const missingTaskRow = doc.querySelector('[data-sesion="t-missing-folder"]');
+  assert.ok(missingTaskRow, "tarea histórica de carpeta faltante presente antes de abrirla");
+  missingTaskRow.click();
+  await sleep(120);
+  assert.deepEqual(
+    visibleBots(),
+    ["bot-carpeta-viva", "bot-clonable", "bot-motor-viejo", "bot-repo-vivo", "direccion"],
+    "abrir tarea histórica de carpeta faltante mantiene bots de workspace/existentes y no muestra bots fantasma",
+  );
+  assert.equal(
+    listAgentsProjects.includes("missing-folder"),
+    false,
+    "abrir tarea histórica de carpeta faltante no pide list_agents de esa carpeta",
+  );
 
   // 1. TasksAddMenu (+ -> Iniciar sesión en): filtra faltantes (con y sin Git),
   // conserva carpetas sin Git existentes, motores viejos (undefined) y proyectos clonables (materialized: false).
