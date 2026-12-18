@@ -132,5 +132,17 @@
   "providers.github.account.license_desc": "Necesitas Danil activo en tu cuenta. Pídelo a quien administra tu organización.",
   "providers.github.account.unavailable_desc": "Tu conexión sigue guardada. Vuelve a intentarlo en un momento.",
   "providers.github.cli.failed_title": "No se pudo instalar gh",
-  "providers.github.cli.failed_desc": "Tus agentes lo usan para abrir pull requests. Revisa tu internet y vuelve a intentarlo."
+  "providers.github.cli.failed_desc": "Tus agentes lo usan para abrir pull requests. Revisa tu internet y vuelve a intentarlo.",
+  "providers.github.account.error.github_workspace_blocked": "Este workspace no tiene cuenta de GitHub. Elige una.",
+  "providers.github.account.error.github_account_required": "Elige la cuenta de GitHub de este workspace o marca una como predeterminada.",
+  "providers.github.account.error.binding": "No se pudo cambiar la cuenta de GitHub de este workspace. Inténtalo otra vez.",
+  "providers.github.account.accounts_title": "Cuentas de la organización",
+  "providers.github.account.connect_another": "Conectar otra cuenta",
+  "providers.github.account.default_badge": "Predeterminada",
+  "providers.github.account.make_default": "Hacer predeterminada",
+  "providers.github.account.disconnect_account_confirm": "¿Desconectar @{login}? Los workspaces que la usan se quedan sin GitHub.",
+  "providers.github.account.workspace_label": "Cuenta de GitHub",
+  "providers.github.account.workspace_default": "Predeterminada (@{login})",
+  "providers.github.account.workspace_default_empty": "Predeterminada",
+  "providers.github.account.workspace_none": "Ninguna"
 }

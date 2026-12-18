@@ -502,3 +502,53 @@ test("renders D4-A quota warning and 409 github_token_quota_reached callout with
   assert.ok(reached.textContent.includes("10"));
   assert.deepEqual(appQuota.failures, []);
 });
+
+test("pool: lists the organization accounts, hides OAuth App installations and assigns the workspace account", async () => {
+  const A = `crd_${"a".repeat(26)}`;
+  const B = `crd_${"b".repeat(26)}`;
+  const account = (id, login, extra = {}) => ({
+    credential_id: id, login, github_user_id: 1, avatar: null, avatar_data_url: null, status: "active",
+    is_default: false, app_kind: "oauth_app", version: 1, created_at: "2026-12-17T00:00:00Z", updated_at: "2026-12-17T00:00:00Z", ...extra,
+  });
+  let binding = { mode: "default", credential_id: null, effective: { credential_id: A, login: "octo-dev", avatar_data_url: null, status: "active", app_kind: "oauth_app" } };
+  const edgeCalls = [];
+  const edge = (args) => {
+    edgeCalls.push(args);
+    if (args?.path === "/v1/credentials/github/accounts") {
+      return { status: 200, body: { accounts: [account(A, "octo-dev", { is_default: true }), account(B, "octo-alt", { status: "reauthorize" })], github_user_connections: null } };
+    }
+    if (/^\/v1\/credentials\/workspaces\/[^/]+\/github$/.test(args?.path ?? "")) {
+      if (args.method === "PUT") binding = { mode: args.body.mode, credential_id: args.body.credential_id ?? null, effective: null };
+      return { status: 200, body: binding };
+    }
+    return BASE.danil_edge_fetch(args);
+  };
+  const e = engine();
+  const app = await boot("listo", "github-account-pool", { ...BASE, ...e.table, danil_edge_fetch: edge });
+  const { w } = app;
+  await sleep(150);
+  w.dispatchEvent(new w.CustomEvent("harness:open-settings", { detail: "fuentes" }));
+  await sleep(600);
+
+  const rows = [...card(w).querySelectorAll("[data-github-account-row]")];
+  assert.deepEqual(rows.map((r) => r.dataset.githubAccountRow), [A, B]);
+  assert.ok(rows[0].querySelector("[data-github-default]")?.textContent.includes("Predeterminada"));
+  assert.ok(rows[1].textContent.includes("Reconectar"), "reauthorize state shown on its row");
+  assert.ok(buttonIn(card(w), "Conectar otra cuenta"));
+  assert.equal(card(w).querySelector("[data-github-installations]"), null, "OAuth App accounts have no installations");
+  assert.equal(card(w).querySelector("[data-github-add-organization]"), null, "no install_url button for OAuth App");
+  assert.equal(e.calls.filter((c) => c.command === "github_account_installations").length, 0, "installations are not requested");
+
+  const select = card(w).querySelector("[data-github-workspace-binding] select");
+  assert.ok(select, "workspace selector rendered");
+  assert.deepEqual([...select.options].map((o) => o.textContent), ["Predeterminada (@octo-dev)", "@octo-dev", "@octo-alt", "Ninguna"]);
+  assert.equal(select.value, "default");
+  select.value = B;
+  select.dispatchEvent(new w.Event("change", { bubbles: true }));
+  await sleep(300);
+  const put = edgeCalls.find((c) => c.method === "PUT" && /\/github$/.test(c.path));
+  assert.deepEqual(put?.body, { mode: "account", credential_id: B });
+  assert.equal(typeof put?.idempotencyKey, "string");
+  assert.equal(card(w).querySelector("[data-github-workspace-binding]")?.dataset.githubWorkspaceBinding, "account");
+  assert.deepEqual(app.failures, []);
+});

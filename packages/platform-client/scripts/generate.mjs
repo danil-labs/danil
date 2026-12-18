@@ -34,6 +34,8 @@ const SOURCES = [
         "getWorkspaceAccounts", "putWorkspaceAccount", "deleteWorkspaceAccount",
         "removeWorkspaceAccountMachine", "restoreWorkspaceAccountMachine",
         "getGithubConnection", "disconnectGithub", "authorizeGithub",
+        "listGithubAccounts", "setDefaultGithubAccount", "deleteGithubAccount",
+        "getWorkspaceGithub", "putWorkspaceGithub",
       ],
     },
   },

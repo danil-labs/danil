@@ -132,5 +132,17 @@
   "providers.github.account.license_desc": "You need Danil active on your account. Ask whoever manages your organization.",
   "providers.github.account.unavailable_desc": "Your connection is still saved. Try again in a moment.",
   "providers.github.cli.failed_title": "Couldn't install gh",
-  "providers.github.cli.failed_desc": "Your agents use it to open pull requests. Check your internet and try again."
+  "providers.github.cli.failed_desc": "Your agents use it to open pull requests. Check your internet and try again.",
+  "providers.github.account.error.github_workspace_blocked": "This workspace has no GitHub account. Choose one.",
+  "providers.github.account.error.github_account_required": "Choose this workspace's GitHub account or set one as default.",
+  "providers.github.account.error.binding": "Couldn't change this workspace's GitHub account. Try again.",
+  "providers.github.account.accounts_title": "Organization accounts",
+  "providers.github.account.connect_another": "Connect another account",
+  "providers.github.account.default_badge": "Default",
+  "providers.github.account.make_default": "Make default",
+  "providers.github.account.disconnect_account_confirm": "Disconnect @{login}? Workspaces that use it are left without GitHub.",
+  "providers.github.account.workspace_label": "GitHub account",
+  "providers.github.account.workspace_default": "Default (@{login})",
+  "providers.github.account.workspace_default_empty": "Default",
+  "providers.github.account.workspace_none": "None"
 }

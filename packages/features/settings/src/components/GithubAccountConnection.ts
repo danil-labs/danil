@@ -13,29 +13,10 @@ import {
   readGithubAccountCache,
   writeGithubAccountCache,
 } from "../model/github-account-cache.ts";
-import { type GithubAccountMode, POLL_FOR_MS, POLL_MS } from "./GithubAccountTypes";
+import { type FetchResult, type GithubAccountMode, type GithubConnectionOptions, MISSING_SESSION_CODES, NO_INSTALLATIONS, POLL_FOR_MS, POLL_MS, resolveScope } from "./GithubAccountTypes";
 import type GithubAccount from "./GithubAccountView";
 
-type FetchResult<T> = { ok: true; value: T } | { ok: false; error: unknown };
-
-const MISSING_SESSION_CODES = new Set([
-  "not_linked",
-  "workspace_not_linked",
-  "no_session",
-  "unauthorized",
-  "session_not_in_set",
-]);
-
-function resolveScope(
-  personId: string | null | undefined,
-  organizationId: string | null | undefined,
-): GithubAccountCacheScope | null {
-  const p = personId?.trim();
-  const o = organizationId?.trim();
-  return p && o ? { personId: p, organizationId: o } : null;
-}
-
-export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0]) {
+export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0], options: GithubConnectionOptions = {}) {
   const initialScope = resolveScope(props.personId, props.organizationId);
   const cached = readGithubAccountCache(initialScope);
   const [status, setStatus] = createSignal<GithubStatus | null>(cached?.status ?? null);
@@ -170,6 +151,8 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
 
   async function fetchInstallations(): Promise<FetchResult<GithubInstallations>> {
     try {
+      // Una cuenta OAuth App no tiene instalaciones: ni se piden ni se ofrece instalar.
+      if (options.wantsInstallations && !(await options.wantsInstallations(status()?.login ?? null))) return { ok: true, value: NO_INSTALLATIONS, skipped: true };
       const listed = githubInstallationsOf(await githubAccountInstallations({ scope: props.scope }));
       return { ok: true, value: listed };
     } catch (e) {
@@ -230,7 +213,7 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
     if (scopeStale(startKey) || (seq !== undefined && seq !== refreshSeq)) return null;
     if (result.ok) {
       applyInstallations(result.value);
-      return result.value;
+      return result.skipped ? null : result.value;
     }
     fail(result.error, t("providers.github.account.error.installations"));
     return null;
@@ -295,7 +278,8 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
     poll = undefined;
   }
 
-  async function connect() {
+  /** `arrived`: cuándo termina la espera (otra cuenta del pool); sin él, cuando el estado queda conectado. */
+  async function connect(arrived?: () => Promise<boolean>) {
     const startKey = activeScopeKey;
     setBusy("authorize");
     clearFailure();
@@ -313,7 +297,8 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
         if (Date.now() > until) return finishWaiting();
         const next = await read(undefined, startKey);
         if (scopeStale(startKey)) return stopPolling();
-        if (next?.connected && !(reauthorizing && next.status === "reauthorize")) {
+        const done = arrived ? next?.connected && (await arrived()) : next?.connected && !(reauthorizing && next.status === "reauthorize");
+        if (next && done) {
           finishWaiting();
           const listed = await readInstallations(undefined, startKey);
           if (scopeStale(startKey)) return;

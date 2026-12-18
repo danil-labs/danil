@@ -12,7 +12,10 @@ import { StatusNote } from "../../../../ui/src/StatusNote";
 import { MarcaGitHost } from "../../../../ui/src/icons";
 import { Skeleton } from "../../../../ui/src/Skeleton";
 import { SettingsBlock, SettingsRow } from "../../../../ui/src/SettingsLayout";
+import { githubHasInstallations } from "../../../../platform-client/src/github.ts";
 import { createConexionDeGithub } from "./GithubAccountConnection";
+import { GithubAccountsList } from "./GithubAccountsList";
+import { createCuentasDeGithub } from "./GithubAccountsPool";
 import { GitAvatar, GitCallout, createPartesDeGithub } from "./GithubAccountParts";
 import { PLANS_URL, type GithubAccountState } from "./GithubAccountTypes";
 
@@ -21,9 +24,14 @@ export default function GithubAccount(props: {
   personId?: string | null;
   organizationId?: string | null;
   organizationName?: string | null;
+  /** El workspace de la cuenta (`/v1/workspaces`) y el contexto de su organización, para la cuenta del workspace. */
+  workspaceId?: string | null;
+  contextId?: string | null;
   onState: (state: GithubAccountState) => void;
 }) {
-  const conexion = createConexionDeGithub(props);
+  // Al cambiar la predeterminada o quitar una cuenta, el estado y las instalaciones se vuelven a leer.
+  const pool = createCuentasDeGithub(props, () => void conexion.check());
+  const conexion = createConexionDeGithub(props, { wantsInstallations: pool.wantsInstallations });
   const {
     mode, waiting, openUrl, finishWaiting, session, connected, disconnected, busy, connect, check,
     license, quotaReached, quotaWarning, organizationId,
@@ -32,6 +40,12 @@ export default function GithubAccount(props: {
   const { AccountMenu } = createPartesDeGithub(conexion);
   const blocked = () => license() || unavailable();
   const orgs = () => installs()?.installations ?? [];
+  /** Las instalaciones y «Agregar organización» solo existen en la GitHub App legada; una cuenta OAuth App no las tiene. */
+  const legacyApp = () => !pool.ready() || githubHasInstallations(pool.list(), account()?.login ?? null);
+  const quota = () => {
+    const q = pool.list()?.github_user_connections;
+    return quotaWarning() ?? (q?.warning ? q : null);
+  };
 
   /** Agregar es instalar la App en otra organización: no depende del token, también vale mientras pide reconectar. */
   const AddOrganization = (p: { primary?: boolean }) => (
@@ -89,7 +103,7 @@ export default function GithubAccount(props: {
       </Show>
 
       {/* Sin conectar: un solo botón principal, y una línea que dice qué pasa al pulsarlo. */}
-      <Show when={mode() === "account" && session() !== false && disconnected() && !waiting() && !blocked()}>
+      <Show when={mode() === "account" && session() !== false && disconnected() && !pool.ready() && !waiting() && !blocked()}>
         <SettingsRow
           label={<span class="font-semibold">{t("providers.github.account.connect_title")}</span>}
           description={t("providers.github.account.connect_desc")}
@@ -133,10 +147,14 @@ export default function GithubAccount(props: {
         />
       </Show>
 
+      <Show when={mode() === "account" && pool.ready() && !blocked()}>
+        <GithubAccountsList pool={pool} busy={busy() !== null || !!waiting()} onConnect={() => void connect(pool.arrival())} />
+      </Show>
+
       <Show when={mode() === "account" && connected() ? account() : null}>
         {(c) => (
           <>
-            <Show when={reauthorize() && !waiting()}>
+            <Show when={reauthorize() && !waiting() && !pool.ready()}>
               <GitCallout
                 tone="warning"
                 icon={<TriangleAlert size={18} aria-hidden />}
@@ -151,7 +169,7 @@ export default function GithubAccount(props: {
               />
             </Show>
 
-            <Show when={!reauthorize() && !quotaReached() ? quotaWarning() : null}>
+            <Show when={!reauthorize() && !quotaReached() ? quota() : null}>
               {(q) => (
                 <div class="contents" data-github-quota-warning="">
                   <GitCallout
@@ -165,23 +183,25 @@ export default function GithubAccount(props: {
               )}
             </Show>
 
-            <SettingsRow
-              class={cn(reauthorize() && "opacity-60")}
-              data-github-login={c().login ?? ""}
-              lead={<GitAvatar name={c().login ?? "?"} src={c().avatar_data ?? c().avatar} round size={36} />}
-              label={<span class="truncate font-semibold">@{c().login ?? ""}</span>}
-              description={
-                <Show when={adoptNotice()} fallback={t("providers.github.account.account_desc")}>
-                  {(n) => t("providers.github.account.adopt_kept", { account: n().account_login, machine: n().login })}
+            <Show when={!pool.ready()}>
+              <SettingsRow
+                class={cn(reauthorize() && "opacity-60")}
+                data-github-login={c().login ?? ""}
+                lead={<GitAvatar name={c().login ?? "?"} src={c().avatar_data ?? c().avatar} round size={36} />}
+                label={<span class="truncate font-semibold">@{c().login ?? ""}</span>}
+                description={
+                  <Show when={adoptNotice()} fallback={t("providers.github.account.account_desc")}>
+                    {(n) => t("providers.github.account.adopt_kept", { account: n().account_login, machine: n().login })}
+                  </Show>
+                }
+              >
+                <Show when={!waiting()}>
+                  <AccountMenu />
                 </Show>
-              }
-            >
-              <Show when={!waiting()}>
-                <AccountMenu />
-              </Show>
-            </SettingsRow>
+              </SettingsRow>
+            </Show>
 
-            <Show when={!unavailable() && !license()}>
+            <Show when={!unavailable() && !license() && legacyApp()}>
               <div class="contents" data-github-installations="">
                 <div class="flex min-h-11 items-center gap-2 pt-2">
                   <span class="text-sm font-semibold">{t("providers.github.account.organizations")}</span>
@@ -240,7 +260,7 @@ export default function GithubAccount(props: {
         )}
       </Show>
 
-      <Show when={failure()}>
+      <Show when={failure() ?? pool.failure()}>
         {(f) => (
           <SettingsBlock>
             <StatusNote status={statusFromFailure(f())} />
