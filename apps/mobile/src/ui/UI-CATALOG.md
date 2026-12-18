@@ -79,7 +79,7 @@ Un elemento con variantes, sin dominio ni red.
 | `Dot` | `components.tsx:89` | Punto de estado. | `color` | 2 |
 | `FolderIcon` | `FolderIcon.tsx:10` | Icono del tipo de carpeta de trabajo. | `folder?`, `size?` | 8 |
 | `GroupFooter` | `list.tsx:170` | Nota debajo de un grupo de filas. | `children` | 22 |
-| `GroupHeader` | `list.tsx:133` | Rótulo de un grupo de filas, plegable opcional. | `children`, `count?`, `strong?`, `right?`, `folded?`, `onToggle?`, `foldLabel?` | 20 |
+| `GroupHeader` | `list.tsx:133` | Rótulo de un grupo de filas, plegable opcional. | `children`, `count?`, `strong?`, `right?`, `folded?`, `onToggle?`, `foldLabel?` | 22 |
 | `Icon` | `Icon.tsx:10` | Icono de Lucide, igual en iOS, Android y la web. | `name`, `size?`, `color`, `strokeWidth?`, `fill?` | 142 |
 | `IconTile` | `list.tsx:199` | Cuadrado de color con su icono al principio de una fila. | `icon`, `color`, `size?` | 1 |
 | `KeyboardScreen` | `KeyboardScreen.tsx:11` | Pantalla cuyo campo de texto se mantiene sobre el teclado. | `children`, `style?` | 6 |
@@ -120,10 +120,10 @@ Un elemento con variantes, sin dominio ni red.
 | `ChatHeroStage` | `ChatHeroStage.tsx:12` | Escenario centrado de inicio de una tarea o un agente: emblema, título y texto. | `testID?`, `badge`, `title`, `subtitle?`, `onSubtitlePress?`, `description?`, `onDescriptionPress?`, `compact?` … | 3 |
 | `ChatImage` | `chat/Embeds.tsx:132` | Imagen de un mensaje que se agranda al tocarla. | `uri`, `alt?`, `name?` | 3 |
 | `FreeModels` | `FreeModels.tsx:18` | Aceptación de los modelos gratuitos de un workspace. | `hosts`, `scopeOf`, `theme`, `tick` | 1 |
-| `Group` | `list.tsx:179` | Grupo de filas con esquinas redondeadas y separadores. | `children`, `inset?`, `style?` | 35 |
+| `Group` | `list.tsx:179` | Grupo de filas con esquinas redondeadas y separadores. | `children`, `inset?`, `style?` | 37 |
 | `HeaderToolsDial` | `HeaderToolsDial.tsx:40` | Botón de herramientas de la cabecera que despliega sus acciones. | `actions`, `testID?` | 4 |
 | `HistoryDetail` | `chat/HistoryDetail.tsx:15` | Detalle de un turno que no cupo en la página, traído al pedirlo. | `reference`, `turnId?` | 1 |
-| `ListRow` | `list.tsx:223` | Fila de lista con icono, título, detalle y chevron. | `left?`, `icon?`, `title`, `subtitle?`, `value?`, `right?`, `chevron?`, `destructive?` … | 42 |
+| `ListRow` | `list.tsx:223` | Fila de lista con icono, título, detalle y chevron. | `left?`, `icon?`, `title`, `subtitle?`, `value?`, `right?`, `chevron?`, `destructive?` … | 51 |
 | `LocalFile` | `chat/Embeds.tsx:152` | Archivo de la máquina nombrado en un mensaje: imagen o tarjeta que abre el visor. | `path`, `alt?` | 2 |
 | `MachineNote` | `MachineNote.tsx:15` | Nota neutra sobre el estado de las máquinas. | `hosts`, `fleet` | 1 |
 | `MachineStorage` | `MachineStorage.tsx:15` | Uso de disco de una máquina. | `hosts`, `workspace`, `theme` | 1 |

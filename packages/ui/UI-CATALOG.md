@@ -126,11 +126,11 @@ Un elemento con variantes, sin dominio ni red.
 | `AstroShape` | `AstroShape.tsx:8` | Dibujo de un astro o una cara de agente a partir de su árbol de formas. | `node` | 3 |
 | `Atajo` | `Shortcut.tsx:18` | Combinación de teclas de un atajo. | `accion`, `etiqueta` | 1 |
 | `Back` | `icons.tsx:54` | Icono de atrás. | `size?` | 1 |
-| `Badge` | `Badge.tsx:42` | Etiqueta corta de estado o categoría; elige `tone` y `forma`. | `forma`: **etiqueta**, dato; `tone`: **neutral**, active, info, success, warning, danger, terminal | 86 |
+| `Badge` | `Badge.tsx:42` | Etiqueta corta de estado o categoría; elige `tone` y `forma`. | `forma`: **etiqueta**, dato; `tone`: **neutral**, active, info, success, warning, danger, terminal | 88 |
 | `BarButton` | `BarButton.tsx:11` | El conmutador de una barra con texto (visor, sesiones de terminal): | `pressed`, `title?`, `onClick`, `disabled?`, `class?`, `role?`, `children` | 5 |
 | `BitbucketMark` | `icons.tsx:109` | Marca de Bitbucket. | `size?` | 1 |
 | `BordeDeColumna` | `MarkdownTable.tsx:170` | Borde arrastrable de una columna de `MarkdownTable`. | — | 1 |
-| `Button` | `Button.tsx:92` | Toda acción con aspecto de botón; elige `variant` y `size`, nunca pises su aspecto con `class`. | `variant`: **primary**, secondary, outline, ghost, chrome, danger, terminal; `size`: compact, sm, **md**, iconCompact, iconBar, icon | 530 |
+| `Button` | `Button.tsx:92` | Toda acción con aspecto de botón; elige `variant` y `size`, nunca pises su aspecto con `class`. | `variant`: **primary**, secondary, outline, ghost, chrome, danger, terminal; `size`: compact, sm, **md**, iconCompact, iconBar, icon | 533 |
 | `CancelButton` | `IconAction.tsx:10` | Botón circular «×» para cancelar lo que está en curso. | `label`, `onClick`, `disabled?`, `class?` | 2 |
 | `CarouselContent` | `Carousel.tsx:159` | Pista del `Carousel` que contiene los elementos. | `ComponentProps` | 1 |
 | `CarouselItem` | `Carousel.tsx:173` | Una diapositiva dentro de `CarouselContent`. | `ComponentProps` | 1 |
@@ -148,12 +148,12 @@ Un elemento con variantes, sin dominio ni red.
 | `DashedRing` | `Spinner.tsx:55` | Anillo punteado de una tarea que el motor aún registra. | `size?` | 2 |
 | `DeclaredEmpty` | `DeclaredViewParts.tsx:64` | Texto de vacío de una vista declarada. | `children` | 1 |
 | `DialogTitle` | `Dialog.tsx:37` | Título accesible de un `Dialog`. | = `Kobalte.Title` | 32 |
-| `DropdownMenuContent` | `DropdownMenu.tsx:20` | Panel flotante de un `DropdownMenu`. | — | 4 |
+| `DropdownMenuContent` | `DropdownMenu.tsx:20` | Panel flotante de un `DropdownMenu`. | — | 5 |
 | `DropdownMenuGroup` | `DropdownMenu.tsx:17` | Grupo de renglones dentro de un `DropdownMenu`. | = `Kobalte.Group` | 1 |
 | `DropdownMenuGroupLabel` | `DropdownMenu.tsx:37` | Título de un grupo de un `DropdownMenu`. | — | 1 |
-| `DropdownMenuItem` | `DropdownMenu.tsx:31` | Renglón accionable de un `DropdownMenu`. | — | 6 |
-| `DropdownMenuSeparator` | `DropdownMenu.tsx:45` | Raya entre grupos de un `DropdownMenu`. | — | 2 |
-| `DropdownMenuTrigger` | `DropdownMenu.tsx:15` | Botón que abre un `DropdownMenu`. | = `Kobalte.Trigger` | 4 |
+| `DropdownMenuItem` | `DropdownMenu.tsx:31` | Renglón accionable de un `DropdownMenu`. | — | 8 |
+| `DropdownMenuSeparator` | `DropdownMenu.tsx:45` | Raya entre grupos de un `DropdownMenu`. | — | 3 |
+| `DropdownMenuTrigger` | `DropdownMenu.tsx:15` | Botón que abre un `DropdownMenu`. | = `Kobalte.Trigger` | 5 |
 | `ExternalLink` | `ExternalLink.tsx:10` | Enlace que abre fuera de la app con su estilo de enlace. | `url`, `class?`, `children` | 2 |
 | `Formula` | `markdown-widgets.tsx:165` | Fórmula matemática del Markdown. | `tex`, `bloque` | 2 |
 | `GitHubMark` | `icons.tsx:93` | Marca de GitHub. | `size?` | 2 |
@@ -167,7 +167,7 @@ Un elemento con variantes, sin dominio ni red.
 | `MarcaAgente` | `icons.tsx:204` | Marca de un agente por su id. | `id`, `size?` | 30 |
 | `MarcaConector` | `toolMarks.tsx:62` | Marca de un conector o servidor MCP por su nombre. | `name`, `mark?`, `size?` | 3 |
 | `MarcaFuente` | `sources.tsx:24` | Marca del origen de un material: GitHub, Bitbucket, repo o carpeta. | `location`, `kind` | 2 |
-| `MarcaGitHost` | `icons.tsx:239` | Marca de un servicio de código. | `id`, `size?` | 11 |
+| `MarcaGitHost` | `icons.tsx:239` | Marca de un servicio de código. | `id`, `size?` | 12 |
 | `MarcaHerramienta` | `toolMarks.tsx:46` | Marca de una herramienta con dueño, o baldosa con su inicial. | `source`, `size?`, `fallback?` | 1 |
 | `MarcaPlugin` | `toolMarks.tsx:99` | Marca de un plugin por su id. | `id`, `size?` | 2 |
 | `MarcaProveedor` | `icons.tsx:231` | Marca de un proveedor de código o conexión. | `id`, `size?` | 1 |
@@ -191,7 +191,7 @@ Un elemento con variantes, sin dominio ni red.
 | `RowMenuTrigger` | `RowMenuTrigger.tsx:11` | Botón de tres puntos que abre el menú de una fila del riel. | `rail?`, `open?`, `label`, `title`, `class?`, `data-project-menu-trigger?` | 2 |
 | `ScreenBarTitle` | `ScreenBar.tsx:27` | Título con icono de una `ScreenBar`. | `icon?`, `children` | 2 |
 | `SectionLabel` | `SectionLabel.tsx:8` | Rótulo pequeño en mayúsculas de una sección de panel. | `as?`, `children` | 2 |
-| `Select` | `Select.tsx:60` | Selector desplegable de una opción. | `variant`: **default**, ghost; `density`: **md**, sm | 15 |
+| `Select` | `Select.tsx:60` | Selector desplegable de una opción. | `variant`: **default**, ghost; `density`: **md**, sm | 16 |
 | `SidebarCardAction` | `SidebarCard.tsx:80` | Acción de icono compacta en la cabecera de una `SidebarCard`. | `ariaLabel`, `title?`, `onClick`, `class?`, `children` | 0 |
 | `SidebarContent` | `sidebar.tsx:43` | Cuerpo desplazable del `Sidebar`. | `JSX.HTMLAttributes` | 2 |
 | `SidebarHeader` | `sidebar.tsx:37` | Cabecera del `Sidebar`. | `JSX.HTMLAttributes` | 1 |
@@ -232,7 +232,7 @@ Un elemento con variantes, sin dominio ni red.
 | `DeclaredActions` | `DeclaredViewParts.tsx:31` | Botones de acción declarados por un plugin. | `actions`, `locale`, `busyId`, `onRun` | 2 |
 | `DialogContent` | `Dialog.tsx:40` | Panel centrado de un `Dialog` con su capa de fondo. | — | 34 |
 | `DownloadButton` | `DownloadButton.tsx:14` | «Descargar» en la cabecera de un visor; lee los bytes al pulsar. | `name`, `read` | 3 |
-| `DropdownMenu` | `DropdownMenu.tsx:13` | Menú que abre un botón; compón con `DropdownMenuTrigger`, `DropdownMenuContent` y `DropdownMenuItem`. | = `Kobalte` | 4 |
+| `DropdownMenu` | `DropdownMenu.tsx:13` | Menú que abre un botón; compón con `DropdownMenuTrigger`, `DropdownMenuContent` y `DropdownMenuItem`. | = `Kobalte` | 5 |
 | `EmptyState` | `EmptyState.tsx:19` | Lista o panel vacío: icono, título, texto y acción opcional. | `title`, `description?` | 9 |
 | `EnlargeableImage` | `EnlargeableImage.tsx:26` | Miniatura de imagen que se agranda al hacer clic. | `src`, `alt?`, `path?` | 2 |
 | `FinishTaskButton` | `FinishTaskButton.tsx:43` | Acción «Terminar tarea» con su animación de cierre. | `label`, `description`, `busy`, `onFinish`, `compact?` | 1 |
@@ -251,7 +251,7 @@ Un elemento con variantes, sin dominio ni red.
 | `ScreenBar` | `ScreenBar.tsx:10` | La barra superior de una pantalla del área principal (terminal, navegador, pantallas de plugins): | `JSX.HTMLAttributes` | 2 |
 | `ScreenState` | `ScreenState.tsx:10` | Lo que ocupa una pantalla mientras no hay contenido: | `children`, `action?`, `role?` | 6 |
 | `SettingsBlock` | `SettingsLayout.tsx:112` | Fila de Configuración a todo el ancho para lo que no cabe en nombre y control. | `JSX.HTMLAttributes` | 31 |
-| `SettingsRow` | `SettingsLayout.tsx:70` | Fila de Configuración: nombre y descripción a la izquierda, control a la derecha. | `nombre`, `lead?`, `label`, `description?`, `children?` | 57 |
+| `SettingsRow` | `SettingsLayout.tsx:70` | Fila de Configuración: nombre y descripción a la izquierda, control a la derecha. | `nombre`, `lead?`, `label`, `description?`, `children?` | 59 |
 | `SettingsSection` | `SettingsLayout.tsx:28` | Título y filas de una sección de Configuración. | `title?`, `derecha`, `aside?`, `description?` | 28 |
 | `SidebarCard` | `SidebarCard.tsx:11` | Tarjeta de una sección del riel izquierdo con cabecera y cuerpo. | `leading?`, `title`, `subtitle?`, `trailing?`, `active?`, `onClick?`, `ariaLabel?`, `titleAttr?` … | 1 |
 | `StatusNote` | `StatusNote.tsx:52` | Estado o error de una operación en fila, bloque o toast; el único aviso de estado. | `status`, `variant?`, `text?`, `allowRetry?`, `actions?`, `onAction?`, `extra?`, `class?` | 81 |
