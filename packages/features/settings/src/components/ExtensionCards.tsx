@@ -28,8 +28,11 @@ import type { ExtensionCatalogItem, ExtensionProposal } from "../queries/extensi
 function ExtensionIcon(props: { item: ExtensionCatalogItem; name: string }) {
   if (!props.item.removable) return <Shield size={20} aria-hidden="true" />;
   const icon = props.item.display.icon ?? props.item.slug;
-  // Una marca del catálogo de marcas (GitHub, Cloudflare…) la pinta `MarcaConector`; el resto, un icono de Lucide.
-  if (toolMarkId(icon)) return <MarcaConector name={props.name} mark={icon} size={20} />;
+  // Una marca del catálogo de marcas (por `display.icon` o por el `slug` del plugin) la pinta `MarcaConector`;
+  // el resto, un icono de Lucide.
+  // Por `slug` solo en plugins revisados: uno privado de la organización no toma la marca de otro.
+  const mark = toolMarkId(icon) ?? (props.item.publisher.tier === "organization" ? null : toolMarkId(props.item.slug));
+  if (mark) return <MarcaConector name={props.name} mark={mark} size={20} />;
   switch (icon) {
     case "package":
       return <Package size={20} aria-hidden="true" />;
@@ -235,12 +238,16 @@ export function InstalledExtensionCard(props: {
             <Show when={props.isAdmin && hasSecretAuth()}>
               <Button
                 type="button"
-                variant={secretNeedsConnect() ? "primary" : "secondary"}
+                variant={secretNeedsConnect() && !props.onConnectOAuth ? "primary" : "secondary"}
                 size="sm"
                 disabled={props.busy}
                 onClick={() => props.onConnectSecret?.()}
               >
-                {secretNeedsConnect() ? t("settings.extensions.action.connect") : t("settings.connectors.manage")}
+                {props.onConnectOAuth
+                  ? t("settings.extensions.action.api_token")
+                  : secretNeedsConnect()
+                    ? t("settings.extensions.action.connect")
+                    : t("settings.connectors.manage")}
               </Button>
             </Show>
             <Show when={props.isAdmin && props.item.removable}>

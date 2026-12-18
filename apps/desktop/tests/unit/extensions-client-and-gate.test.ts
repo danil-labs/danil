@@ -56,6 +56,7 @@ import {
   partitionExtensions,
   pendingExtensionProposals,
   requiresPlanUpgrade,
+  extensionConnectMode,
 } from "../../../../packages/features/settings/src/model/extensions.ts";
 import {
   resolveExtensionScope,
@@ -388,6 +389,42 @@ test("settings extensions model partitions installed/needs_review/available, pla
   assert.equal(requiresPlanUpgrade(privateFree, "free"), false);
   assert.equal(extensionOAuthProvider(github), "github");
   assert.equal(extensionOAuthProvider(inv), null);
+
+  // Cloudflare declara OAuth (Pipes) y token: la cuenta se conecta por OAuth mientras `credentials` lo ofrezca;
+  // el token sellado solo cuando OAuth no está disponible. Nada fijo por proveedor.
+  const cloudflare = sampleCatalogItem({
+    id: "ai.danil.cloudflare",
+    slug: "cloudflare",
+    has_connections_face: true,
+    manifest: {
+      auth: [
+        { id: "cloudflare_oauth", kind: "oauth2", provider: "cloudflare" },
+        { id: "cloudflare_token", kind: "secret" },
+      ],
+    },
+  });
+  assert.equal(extensionOAuthProvider(cloudflare), "cloudflare");
+  assert.equal(extensionConnectMode(cloudflare, null), "oauth");
+  assert.equal(extensionConnectMode(cloudflare, { kind: "not_connected" }), "oauth");
+  assert.equal(extensionConnectMode(cloudflare, { kind: "not_offered" }), "secret");
+  assert.equal(extensionConnectMode(cloudflare, { kind: "unavailable", code: "route_unavailable" }), "secret");
+  const tokenOnly = sampleCatalogItem({
+    id: "org.acme.crm",
+    slug: "crm",
+    has_connections_face: true,
+    manifest: { auth: [{ id: "crm_token", kind: "secret" }] },
+  });
+  assert.equal(extensionConnectMode(tokenOnly, null), "secret");
+  const oauthOnly = sampleCatalogItem({
+    id: "ai.danil.notes",
+    slug: "notes",
+    has_connections_face: true,
+    manifest: { auth: [{ id: "notes_oauth", kind: "oauth2", provider: "notes" }] },
+  });
+  // Solo OAuth: aunque `credentials` no lo ofrezca, se abre su diálogo (que explica por qué), nunca un callejón sin salida.
+  assert.equal(extensionConnectMode(oauthOnly, { kind: "not_offered" }), "oauth");
+  assert.equal(extensionConnectMode(oauthOnly, { kind: "unavailable", code: "route_unavailable" }), "oauth");
+  assert.equal(extensionConnectMode(inv, null), null);
   assert.equal(extensionHasMessagingChannels(messaging), true);
   assert.equal(extensionHasMessagingChannels(github), false);
   assert.equal(findExtensionByIntent([inv, github, messaging], "github")?.id, "ai.danil.github");

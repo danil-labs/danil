@@ -61,7 +61,7 @@
   "settings.extensions.badge.local": "Teʼ kúuchilaʼ",
   "settings.extensions.badge.pending_consent": "Táan u páaʼtik nupʼbal",
   "settings.extensions.secret.dialog_summary": "Le chʼaab ku kanáantaʼal ichil u kúuchil tsʼíiboʼob; le aj meyajoʼoboʼ maʼ tu yilikoʼob.",
-  "settings.extensions.secret.dialog_title": "Nupʼ {{name}}",
+  "settings.extensions.secret.dialog_title": "Nupʼ {name}",
   "settings.extensions.secret.error_empty": "Tsʼíibt jumpʼéel token de API táanil tiʼ a bin táanil.",
   "settings.extensions.secret.submit": "Kanáant yéetel tsʼáa",
   "settings.extensions.secret.submitting": "Táan u nupʼaʼal…",

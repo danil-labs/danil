@@ -1,16 +1,8 @@
 /**
- * Estado y reglas puras de conexiones OAuth personales (WorkOS Pipes) para las
- * extensiones con cara Auth (`ai.danil.github`, etc.) y el menú de herramientas.
+ * Estado y reglas puras de conexiones OAuth personales (WorkOS Pipes) para los
+ * plugins con cara Auth (el proveedor sale de su manifiesto) y el menú de herramientas.
  */
 import type { CredentialProvider, ProviderAnswer } from "../../../../platform-client/src/credential-providers.ts";
-
-/** Proveedores OAuth por WorkOS Pipes (Lote 1 a nivel personal). */
-export const PIPES_CONNECTORS = ["github", "linear", "jira", "confluence", "notion"] as const;
-export type PipesConnectorId = (typeof PIPES_CONNECTORS)[number];
-
-/** Proveedores OAuth que usan el diálogo `ProviderConnectorDialog`. */
-export const OAUTH_CONNECTORS = ["github", "linear", "jira", "confluence", "notion"] as const;
-export type OAuthConnectorId = (typeof OAUTH_CONNECTORS)[number];
 
 /** Proveedores OAuth activos en el menú rápido de herramientas. */
 export const ACTIVE_CONNECTORS = ["github"] as const;
@@ -21,10 +13,6 @@ export type ConnectedMenuConnector = {
   state: "connected" | "needs_reconnect";
   detail: string | null;
 };
-
-export function isOAuthConnectorId(value: unknown): value is OAuthConnectorId {
-  return typeof value === "string" && (OAUTH_CONNECTORS as readonly string[]).includes(value);
-}
 
 export function isActiveConnectorId(value: unknown): value is ActiveConnectorId {
   return typeof value === "string" && (ACTIVE_CONNECTORS as readonly string[]).includes(value);
