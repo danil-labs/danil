@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createRoot, createSignal } from "solid-js";
 import {
@@ -1088,4 +1089,49 @@ test("generic extension helpers detect secret-auth, local_stdio, pending_consent
     "mcp.cloudflare.com",
     "api.cloudflare.com",
   ]);
+});
+
+test("libreoffice manifest is opt-in recommended for business and listExtensions preserves recommendation fields", async () => {
+  const manifestUrl = new URL("../../../../plugins/ai.danil.libreoffice/extension.json", import.meta.url);
+  const manifest = JSON.parse(readFileSync(manifestUrl, "utf8")) as Record<string, unknown>;
+  assert.equal(manifest.id, "ai.danil.libreoffice");
+  assert.equal(manifest.default_installed, false);
+  assert.equal(manifest.removable, true);
+  assert.equal("default_installed_editions" in manifest, false);
+  assert.deepEqual(manifest.recommended_editions, ["business"]);
+  assert.deepEqual(manifest.agent_connector, { tools: [] });
+
+  const libreofficeItem = sampleCatalogItem({
+    id: "ai.danil.libreoffice",
+    slug: "libreoffice",
+    default_installed: false,
+    recommended_editions: ["business"],
+    recommended: true,
+    installed: false,
+    status: null,
+  });
+  const legacyItem = sampleCatalogItem({
+    id: "ai.danil.legacy",
+    slug: "legacy",
+    default_installed: false,
+    default_installed_editions: ["business"],
+  });
+
+  const fetcher: typeof fetch = async () =>
+    jsonResponse({
+      organization_id: "org_biz",
+      is_admin: true,
+      plan: "team",
+      edition: "business",
+      items: [libreofficeItem, legacyItem],
+    });
+
+  const catalog = await listExtensions(
+    { context: "ctx_biz", orgId: "org_biz" },
+    { origin: "https://edge.danil.ai", fetcher },
+  );
+  assert.equal(catalog.edition, "business");
+  assert.deepEqual(catalog.items[0]?.recommended_editions, ["business"]);
+  assert.equal(catalog.items[0]?.recommended, true);
+  assert.deepEqual(catalog.items[1]?.default_installed_editions, ["business"]);
 });
