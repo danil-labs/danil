@@ -109,7 +109,7 @@ export default function UsageTool(props: {
                 when={creditsBalance.amount() === undefined}
                 fallback={<AlertTriangle size={12} class="shrink-0 text-warning-strong" aria-hidden />}
               >
-                <span class="text-xs tabular-nums text-neutral-400">…</span>
+                <span class="text-xs tabular-nums text-neutral-500">…</span>
               </Show>
             }
           >

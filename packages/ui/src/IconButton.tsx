@@ -20,11 +20,12 @@ export function IconButton(props: {
       type="button"
       variant="ghost"
       size="iconBar"
+      muted
       title={props.label}
       aria-label={props.label}
       disabled={props.disabled}
       onClick={() => props.onClick()}
-      class={cn("text-neutral-500 hover:bg-surface-muted hover:text-neutral-950 active:scale-100", props.class)}
+      class={cn("active:scale-100", props.class)}
     >
       {props.children}
     </Button>

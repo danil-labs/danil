@@ -97,7 +97,7 @@ export default function ComputerUse(props: {
                     shortcut: shortcut(),
                   })}
                 </p>
-                <p class="m-0 text-xs text-neutral-600">
+                <p class="m-0 text-xs text-neutral-500">
                   {t("settings.computer_use.killswitch_conflict_fallback")}
                 </p>
                 <Show when={killSwitch()?.detail}>

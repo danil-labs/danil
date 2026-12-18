@@ -180,7 +180,7 @@ export default function NewWorkspaceProjectDialog(props: {
                 color={color()}
                 iconImage={iconImage()}
                 size={40}
-                class="rounded-[10px] border border-border"
+                class="rounded-lg border border-border"
               />
             </div>
             <label class="grid min-w-0 flex-1 gap-1 text-ui">

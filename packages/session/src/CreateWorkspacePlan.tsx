@@ -9,7 +9,7 @@ import { displayPlans } from "./billing-v2-plans";
 import { PAYMENT_URL_DEADLINE_MS } from "./billing-v2-return";
 import { billingErrorMessage } from "./billing-v2-errors";
 import { startWorkspaceCheckout } from "./create-workspace-checkout";
-import { BillingCard, BillingLoading, BillingNotice, displayMoney, Eyebrow, INK, PlanTier, PlanTypePicker, SECONDARY } from "./BillingPageView";
+import { BillingCard, BillingLoading, BillingNotice, displayMoney, Eyebrow, PlanTier, PlanTypePicker } from "./BillingPageView";
 
 type Api = ReturnType<typeof billingV2>;
 type Choice = "pro" | "team";
@@ -86,8 +86,8 @@ export default function CreateWorkspacePlan(props: { api: Api; context: string; 
   function pick(id: Choice) { setChosen(id); setVariant(undefined); setFailure(""); setPromotionInvalid(false); }
   function back() { setChosen(undefined); setFailure(""); setPromotionInvalid(false); }
 
-  const action = (id: string) => <Show when={id !== "pro" || !proOwned()} fallback={<Button variant="secondary" class={SECONDARY} disabled>{t("web.billing_v2.your_current_plan")}</Button>}>
-    <Button data-create-workspace-plan={id} class={id === "team" ? INK : SECONDARY} variant={id === "team" ? undefined : "secondary"} disabled={busy()} onClick={() => pick(id as Choice)}>{t("web.billing_v2.choose")}</Button>
+  const action = (id: string) => <Show when={id !== "pro" || !proOwned()} fallback={<Button variant="secondary" size="lg" disabled>{t("web.billing_v2.your_current_plan")}</Button>}>
+    <Button data-create-workspace-plan={id} size="lg" variant={id === "team" ? "terminal" : "secondary"} disabled={busy()} onClick={() => pick(id as Choice)}>{t("web.billing_v2.choose")}</Button>
   </Show>;
 
   return <div class="grid gap-10" data-create-workspace="">
@@ -119,8 +119,8 @@ export default function CreateWorkspacePlan(props: { api: Api; context: string; 
                 <BillingPromotionField label={t("web.billing_v2.have_code")} value={promotion()} disabled={busy()} invalid={promotionInvalid()}
                   onEdit={next => { setPromotion(next); setPromotionInvalid(false); }} />
                 <div class="flex flex-wrap gap-2">
-                  <Button class={INK} data-create-workspace-continue="" disabled={busy() || !ready()} onClick={() => void submit()}>{t("web.billing_v2.continue")}</Button>
-                  <Button variant="ghost" class={SECONDARY} disabled={busy()} onClick={back}>{t("web.billing_v2.choose_another_plan")}</Button>
+                  <Button variant="terminal" size="lg" data-create-workspace-continue="" disabled={busy() || !ready()} onClick={() => void submit()}>{t("web.billing_v2.continue")}</Button>
+                  <Button variant="ghost" size="lg" disabled={busy()} onClick={back}>{t("web.billing_v2.choose_another_plan")}</Button>
                 </div>
               </BillingCard>
             </div>

@@ -130,7 +130,7 @@ Un elemento con variantes, sin dominio ni red.
 | `BarButton` | `BarButton.tsx:11` | El conmutador de una barra con texto (visor, sesiones de terminal): | `pressed`, `title?`, `onClick`, `disabled?`, `class?`, `role?`, `children` | 5 |
 | `BitbucketMark` | `icons.tsx:109` | Marca de Bitbucket. | `size?` | 1 |
 | `BordeDeColumna` | `MarkdownTable.tsx:170` | Borde arrastrable de una columna de `MarkdownTable`. | — | 1 |
-| `Button` | `Button.tsx:92` | Toda acción con aspecto de botón; elige `variant` y `size`, nunca pises su aspecto con `class`. | `variant`: **primary**, secondary, outline, ghost, chrome, danger, terminal; `size`: compact, sm, **md**, iconCompact, iconBar, icon | 533 |
+| `Button` | `Button.tsx:103` | Toda acción con aspecto de botón; elige `variant`, `size` y `muted`, nunca pises su aspecto con `class`. | `variant`: **primary**, secondary, outline, ghost, chrome, danger, terminal; `size`: xs, compact, sm, **md**, lg, iconCompact, iconBar, icon; `muted`: true | 565 |
 | `CancelButton` | `IconAction.tsx:10` | Botón circular «×» para cancelar lo que está en curso. | `label`, `onClick`, `disabled?`, `class?` | 2 |
 | `CarouselContent` | `Carousel.tsx:159` | Pista del `Carousel` que contiene los elementos. | `ComponentProps` | 1 |
 | `CarouselItem` | `Carousel.tsx:173` | Una diapositiva dentro de `CarouselContent`. | `ComponentProps` | 1 |
@@ -179,7 +179,7 @@ Un elemento con variantes, sin dominio ni red.
 | `PopoverAnchor` | `Popover.tsx:34` | Referencia de alineación de un `Popover` cuando el disparador no sirve. | = `Kobalte.Anchor` | 4 |
 | `PopoverContent` | `Popover.tsx:48` | Panel flotante de un `Popover`. | — | 32 |
 | `PopoverTrigger` | `Popover.tsx:29` | Disparador de un `Popover`. | = `Kobalte.Trigger` | 24 |
-| `Pressable` | `Pressable.tsx:8` | Envoltorio clicable sin aspecto propio para filas o tarjetas enteras; si se ve como botón, usa `Button`. | `JSX.ButtonHTMLAttributes` | 236 |
+| `Pressable` | `Pressable.tsx:10` | Envoltorio clicable sin aspecto propio para filas o tarjetas enteras; si se ve como botón, usa `Button`. | `JSX.ButtonHTMLAttributes` | 204 |
 | `Print` | `icons.tsx:72` | Icono de imprimir. | `size?` | 1 |
 | `ProgressBar` | `ProgressBar.tsx:49` | Barra de avance determinado con `value` y `max`. | `value`, `max`, `OBLIGATORIO`, `label`, `segments?`, `barClass?` | 9 |
 | `ProjectGlyph` | `ProjectIcon.tsx:69` | Icono Lucide de un proyecto, sin contenedor. | `icon?`, `size?`, `class?` | 3 |

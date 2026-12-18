@@ -106,7 +106,7 @@ function Texto(props: { linea: Linea; tramos: Tramo[] }) {
         marcado ? (
           <span
             class={cn(
-              "rounded-[2px]",
+              "rounded-sm",
               props.linea.tipo === "add" ? "bg-diff-add-word" : "bg-diff-del-word",
             )}
           >

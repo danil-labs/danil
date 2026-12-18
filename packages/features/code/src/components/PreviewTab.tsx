@@ -112,7 +112,7 @@ export default function PreviewTab(props: {
             when={!props.tab.closed && !props.tab.error && frameInstanceKey() ? props.tab.url : null}
             fallback={
               <div class="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
-                <p class="m-0 max-w-sm text-sm text-neutral-600">
+                <p class="m-0 max-w-sm text-sm text-neutral-500">
                   {props.tab.error ?? t("code.preview.closed")}
                 </p>
                 <Button type="button" variant="secondary" size="sm" onClick={reload}>

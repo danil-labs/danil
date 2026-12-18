@@ -214,7 +214,7 @@ export default function Sidebar(props: SidebarProps) {
   };
 
   const Lista = () => (
-    <div data-sidebar-tasks class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 rounded-[14px]">
+    <div data-sidebar-tasks class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 rounded-lg">
       <Show when={!props.loadingWorkspace}>
         <Show when={props.clon}>{(c) => <FilaDeClon clon={c()} />}</Show>
         <Show when={tareasReveladas()}>

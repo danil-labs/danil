@@ -244,7 +244,7 @@ function Panel(props: Parameters<typeof GlobalSearch>[0] & { initial: SearchFilt
           onInput={(e) => setText(e.currentTarget.value)}
           onKeyDown={onKeyDown}
         />
-        <kbd class="shrink-0 rounded border border-current/20 px-1 font-mono text-xs text-neutral-500">Esc</kbd>
+        <kbd class="shrink-0 rounded-sm border border-current/20 px-1 font-mono text-xs text-neutral-500">Esc</kbd>
       </div>
       <div class="flex flex-wrap gap-1.5 px-3 pt-2 pb-1" role="group" aria-label={t("search.filters")}>
         <For each={chips()}>

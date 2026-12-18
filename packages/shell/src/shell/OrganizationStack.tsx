@@ -7,6 +7,7 @@ import type { AttentionState } from "./attention";
 import type { OrgTile, RailOrganization } from "./organization-rail-model";
 import "./organization-stack.css";
 import { Pressable } from "../../../ui/src/Pressable";
+import { Button } from "../../../ui/src/Button";
 
 export function OrganizationStack(props: { organization: RailOrganization; stale?: boolean; state: AttentionState | null; stateLabel: string; badge: Component<{ state: AttentionState; class?: string }>; render: (tile: Accessor<OrgTile>) => JSX.Element; onPin: () => void; onMove?: (step: -1 | 1) => void }) {
   const [open, setOpen] = createSignal(false);
@@ -42,7 +43,7 @@ export function OrganizationStack(props: { organization: RailOrganization; stale
     </Pressable></PopoverAnchor>
     <PopoverContent ref={panel} role="menu" class="flex w-12 flex-col items-center gap-1 overflow-y-auto p-1" data-org-stack-panel={props.organization.id} data-reduced-motion={reduced() ? "" : undefined} onInteractOutside={(event: CustomEvent<{ originalEvent: Event }>) => { if (trigger?.contains(event.detail.originalEvent.target as Node | null)) event.preventDefault(); }} onOpenAutoFocus={(event) => event.preventDefault()} onCloseAutoFocus={(event) => event.preventDefault()} onEscapeKeyDown={(event: KeyboardEvent) => { event.preventDefault(); close(true); }} onKeyDown={arrows} onPointerEnter={cancel} onPointerLeave={leave} onBlur={(event: FocusEvent) => { if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) close(); }}>
       <KeyedList each={props.organization.tiles} by={(tile) => tile.key}>{(tile) => { const contents = untrack(() => props.render(tile)); return <div class="organization-stack-row w-10" data-row-context={tile().context.context_id} style={{ "--org-row-index": props.organization.tiles.findIndex((row) => row.key === tile().key) }} onClick={() => close()}>{contents}</div>; }}</KeyedList>
-      <Pressable role="menuitem" data-org-pin={props.organization.id} class="grid size-8 place-items-center rounded-md text-neutral-500 outline-none hover:bg-neutral-200 focus-visible:bg-neutral-200" aria-label={t("shell.rail.pin_named", { name: props.organization.name })} onClick={() => { close(true); props.onPin(); }}><Pin size={14} aria-hidden="true" /></Pressable>
+      <Button type="button" variant="chrome" size="iconCompact" muted role="menuitem" data-org-pin={props.organization.id} aria-label={t("shell.rail.pin_named", { name: props.organization.name })} onClick={() => { close(true); props.onPin(); }}><Pin size={14} aria-hidden="true" /></Button>
     </PopoverContent>
   </Popover>;
 }

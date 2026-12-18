@@ -1,24 +1,16 @@
 {
   "totals": {
     "raw-color": 92,
-    "non-token-color-class": 24,
-    "off-scale-radius": 250,
+    "non-token-color-class": 10,
+    "off-scale-radius": 172,
     "raw-shadow": 13,
     "raw-font-size": 137,
     "arbitrary-spacing": 66,
-    "raw-button": 91,
-    "button-restyle": 92,
+    "raw-button": 59,
+    "button-restyle": 67,
     "feature-component-name": 64
   },
   "files": {
-    "apps/desktop/src/web/OAuthReturnPage.tsx": {
-      "non-token-color-class": 2,
-      "off-scale-radius": 1
-    },
-    "apps/desktop/src/web/PreviewAuthPage.tsx": {
-      "non-token-color-class": 1,
-      "off-scale-radius": 1
-    },
     "apps/mobile/src/app/(home)/index.tsx": {
       "off-scale-radius": 1
     },
@@ -302,7 +294,6 @@
       "button-restyle": 7
     },
     "packages/features/chat/src/components/MessagingConnectSections.tsx": {
-      "off-scale-radius": 1,
       "feature-component-name": 1
     },
     "packages/features/chat/src/components/ModePicker.tsx": {
@@ -312,7 +303,6 @@
       "arbitrary-spacing": 1
     },
     "packages/features/chat/src/components/OfflineCopy.tsx": {
-      "non-token-color-class": 1,
       "feature-component-name": 1
     },
     "packages/features/chat/src/components/SearchPanel.tsx": {
@@ -320,12 +310,8 @@
       "feature-component-name": 1
     },
     "packages/features/chat/src/components/ShellCard.tsx": {
-      "off-scale-radius": 1,
       "arbitrary-spacing": 1,
       "raw-button": 1
-    },
-    "packages/features/chat/src/components/SideQuestion.tsx": {
-      "off-scale-radius": 2
     },
     "packages/features/chat/src/components/Suggestions.tsx": {
       "raw-font-size": 1
@@ -344,7 +330,6 @@
       "button-restyle": 3
     },
     "packages/features/chat/src/screens/Attachments.tsx": {
-      "off-scale-radius": 1,
       "raw-button": 1
     },
     "packages/features/chat/src/screens/DanilServices.tsx": {
@@ -353,11 +338,7 @@
     "packages/features/chat/src/screens/HandoverDialog.tsx": {
       "feature-component-name": 1
     },
-    "packages/features/chat/src/screens/HistoryDetails.tsx": {
-      "off-scale-radius": 1
-    },
     "packages/features/chat/src/screens/MessagingConnectCard.tsx": {
-      "off-scale-radius": 1,
       "feature-component-name": 1
     },
     "packages/features/chat/src/screens/MessagingMcpCard.tsx": {
@@ -376,7 +357,6 @@
       "button-restyle": 1
     },
     "packages/features/chat/src/screens/chat-composer.tsx": {
-      "off-scale-radius": 3,
       "arbitrary-spacing": 3,
       "raw-button": 1,
       "button-restyle": 2
@@ -400,14 +380,8 @@
     "packages/features/chat/src/screens/model-picker-view.tsx": {
       "raw-button": 5
     },
-    "packages/features/code/src/components/PreviewTab.tsx": {
-      "non-token-color-class": 1
-    },
     "packages/features/code/src/components/changes-layout.tsx": {
       "button-restyle": 1
-    },
-    "packages/features/code/src/components/changes-lines.tsx": {
-      "off-scale-radius": 1
     },
     "packages/features/code/src/model/editorTheme.ts": {
       "off-scale-radius": 1,
@@ -440,7 +414,6 @@
       "feature-component-name": 1
     },
     "packages/features/migration/src/components/MigrationPanel.tsx": {
-      "off-scale-radius": 8,
       "raw-font-size": 1,
       "button-restyle": 4,
       "feature-component-name": 1
@@ -448,11 +421,7 @@
     "packages/features/onboarding/src/components/DownloadProgress.tsx": {
       "raw-button": 1
     },
-    "packages/features/onboarding/src/components/Prepare.tsx": {
-      "off-scale-radius": 1
-    },
     "packages/features/onboarding/src/components/SetupPrepareCard.tsx": {
-      "off-scale-radius": 4,
       "raw-font-size": 1,
       "raw-button": 1,
       "button-restyle": 3,
@@ -466,45 +435,35 @@
     "packages/features/onboarding/src/components/TourSpotlight.tsx": {
       "raw-color": 1,
       "non-token-color-class": 2,
-      "off-scale-radius": 2,
       "raw-shadow": 1
     },
     "packages/features/onboarding/src/screens/ConnectAIMap.tsx": {
-      "off-scale-radius": 2,
       "arbitrary-spacing": 3
     },
     "packages/features/onboarding/src/screens/FreePlansDialog.tsx": {
       "non-token-color-class": 1,
-      "off-scale-radius": 1,
-      "button-restyle": 1,
       "feature-component-name": 1
     },
     "packages/features/onboarding/src/screens/Personalize.tsx": {
       "arbitrary-spacing": 1
     },
     "packages/features/onboarding/src/screens/PlanWelcome.tsx": {
-      "raw-font-size": 1,
-      "button-restyle": 6
+      "raw-font-size": 1
     },
     "packages/features/onboarding/src/screens/PlanWelcomeResume.tsx": {
-      "non-token-color-class": 1,
-      "off-scale-radius": 1,
-      "button-restyle": 2
+      "non-token-color-class": 1
     },
     "packages/features/onboarding/src/screens/Setup.tsx": {
       "button-restyle": 1
     },
     "packages/features/onboarding/src/screens/SetupSkeleton.tsx": {
-      "off-scale-radius": 3,
       "raw-font-size": 1
     },
     "packages/features/projects/src/components/DelegatedReference.tsx": {
-      "off-scale-radius": 1,
       "raw-font-size": 1,
       "arbitrary-spacing": 1
     },
     "packages/features/projects/src/components/DelegatedSkeleton.tsx": {
-      "off-scale-radius": 2,
       "arbitrary-spacing": 1,
       "feature-component-name": 1
     },
@@ -528,7 +487,6 @@
       "feature-component-name": 1
     },
     "packages/features/projects/src/screens/DelegatedToolbar.tsx": {
-      "off-scale-radius": 1,
       "raw-font-size": 1,
       "button-restyle": 2
     },
@@ -538,11 +496,7 @@
     "packages/features/projects/src/screens/FolderChip.tsx": {
       "feature-component-name": 1
     },
-    "packages/features/projects/src/screens/MemoryHistory.tsx": {
-      "off-scale-radius": 1
-    },
     "packages/features/projects/src/screens/TaskHoverCard.tsx": {
-      "raw-button": 3,
       "feature-component-name": 1
     },
     "packages/features/projects/src/screens/TaskHoverCardTrigger.tsx": {
@@ -562,7 +516,6 @@
       "raw-font-size": 1
     },
     "packages/features/projects/src/screens/sessions-row.tsx": {
-      "off-scale-radius": 2,
       "raw-font-size": 1,
       "arbitrary-spacing": 4
     },
@@ -578,14 +531,8 @@
     "packages/features/settings/src/components/AppearanceView.tsx": {
       "raw-button": 2
     },
-    "packages/features/settings/src/components/ComputerUse.tsx": {
-      "non-token-color-class": 1
-    },
     "packages/features/settings/src/components/ComputerUsePolicy.tsx": {
       "raw-button": 2
-    },
-    "packages/features/settings/src/components/ConnectionsRow.tsx": {
-      "non-token-color-class": 1
     },
     "packages/features/settings/src/components/CustomMcpDialog.tsx": {
       "feature-component-name": 1
@@ -610,7 +557,6 @@
       "feature-component-name": 1
     },
     "packages/features/settings/src/components/MaterialPickerRepos.tsx": {
-      "raw-button": 2,
       "button-restyle": 1
     },
     "packages/features/settings/src/components/PrivateExtensionDialog.tsx": {
@@ -645,7 +591,6 @@
       "feature-component-name": 1
     },
     "packages/features/settings/src/screens/SettingsScreen.tsx": {
-      "off-scale-radius": 1,
       "raw-button": 1,
       "button-restyle": 1
     },
@@ -665,34 +610,24 @@
       "arbitrary-spacing": 3
     },
     "packages/session/src/BillingPageView.tsx": {
-      "off-scale-radius": 10,
       "raw-shadow": 1,
       "raw-font-size": 7,
       "arbitrary-spacing": 5,
-      "button-restyle": 2,
       "feature-component-name": 2
     },
     "packages/session/src/BillingPlan.tsx": {
-      "off-scale-radius": 2,
-      "raw-font-size": 3,
-      "button-restyle": 8
-    },
-    "packages/session/src/BillingPlanStatus.tsx": {
-      "off-scale-radius": 1,
-      "button-restyle": 1
+      "raw-font-size": 3
     },
     "packages/session/src/BillingPromotionField.tsx": {
       "feature-component-name": 1
     },
     "packages/session/src/CreateWorkspacePlan.tsx": {
-      "raw-font-size": 1,
-      "button-restyle": 4
+      "raw-font-size": 1
     },
     "packages/session/src/UpdateNotice.tsx": {
       "feature-component-name": 1
     },
     "packages/session/src/auth/SessionLoading.tsx": {
-      "off-scale-radius": 2,
       "arbitrary-spacing": 1
     },
     "packages/session/src/auth/workos.tsx": {
@@ -711,9 +646,6 @@
     "packages/shell/src/app/panel-de-chat-cell.tsx": {
       "button-restyle": 1
     },
-    "packages/shell/src/app/principal-columns.tsx": {
-      "off-scale-radius": 1
-    },
     "packages/shell/src/app/task-toolbar.tsx": {
       "button-restyle": 1
     },
@@ -724,31 +656,24 @@
       "raw-button": 2
     },
     "packages/shell/src/shell/AgentDock.tsx": {
-      "off-scale-radius": 1,
       "raw-button": 1
     },
     "packages/shell/src/shell/ArtifactDrawer.tsx": {
       "button-restyle": 2
     },
     "packages/shell/src/shell/ChatGroupHeader.tsx": {
-      "raw-button": 2
-    },
-    "packages/shell/src/shell/DanilFooterEntry.tsx": {
       "raw-button": 1
     },
     "packages/shell/src/shell/FolderGroupHeader.tsx": {
-      "raw-button": 4
+      "raw-button": 1
     },
     "packages/shell/src/shell/GlobalSearch.tsx": {
-      "off-scale-radius": 1,
       "raw-button": 1
     },
     "packages/shell/src/shell/KeepAwake.tsx": {
       "raw-button": 1
     },
     "packages/shell/src/shell/MachineCard.tsx": {
-      "off-scale-radius": 1,
-      "raw-button": 8,
       "feature-component-name": 1
     },
     "packages/shell/src/shell/MoveWorkspaceDialog.tsx": {
@@ -756,45 +681,35 @@
     },
     "packages/shell/src/shell/NewWorkspaceProjectDialog.tsx": {
       "non-token-color-class": 1,
-      "off-scale-radius": 1,
       "raw-button": 2,
       "feature-component-name": 1
     },
-    "packages/shell/src/shell/OrganizationStack.tsx": {
-      "raw-button": 1
-    },
     "packages/shell/src/shell/OrganizationWorkspaceTile.tsx": {
-      "off-scale-radius": 1,
       "arbitrary-spacing": 1
     },
     "packages/shell/src/shell/OrganizationWorkspaceTooltip.tsx": {
       "feature-component-name": 1
     },
     "packages/shell/src/shell/PluginRailSection.tsx": {
-      "arbitrary-spacing": 2,
-      "raw-button": 6
+      "arbitrary-spacing": 2
     },
     "packages/shell/src/shell/ProfileMenuItems.tsx": {
       "raw-button": 1
     },
     "packages/shell/src/shell/ProjectFoldersField.tsx": {
-      "off-scale-radius": 1,
       "feature-component-name": 1
     },
     "packages/shell/src/shell/ProjectMachineField.tsx": {
       "feature-component-name": 1
     },
     "packages/shell/src/shell/ProjectsSection.tsx": {
-      "off-scale-radius": 1,
       "arbitrary-spacing": 1
     },
     "packages/shell/src/shell/RailLoadingSkeletons.tsx": {
       "feature-component-name": 1
     },
     "packages/shell/src/shell/RailOrganizerMenu.tsx": {
-      "off-scale-radius": 1,
       "arbitrary-spacing": 2,
-      "raw-button": 3,
       "button-restyle": 1
     },
     "packages/shell/src/shell/RailSection.tsx": {
@@ -804,14 +719,10 @@
       "feature-component-name": 1
     },
     "packages/shell/src/shell/Sidebar.tsx": {
-      "off-scale-radius": 1,
       "arbitrary-spacing": 2
     },
-    "packages/shell/src/shell/SidebarFilter.tsx": {
-      "raw-button": 1
-    },
     "packages/shell/src/shell/SidebarSections.tsx": {
-      "raw-button": 4
+      "raw-button": 3
     },
     "packages/shell/src/shell/SidebarUsageBar.tsx": {
       "arbitrary-spacing": 2,
@@ -834,7 +745,6 @@
       "feature-component-name": 1
     },
     "packages/shell/src/shell/UsageTool.tsx": {
-      "non-token-color-class": 1,
       "button-restyle": 1
     },
     "packages/shell/src/shell/ViewerDrawer.tsx": {
@@ -843,15 +753,11 @@
       "button-restyle": 2
     },
     "packages/shell/src/shell/WebWorkspacePicker.tsx": {
-      "off-scale-radius": 4,
       "raw-button": 2
     },
     "packages/shell/src/shell/WindowControls.tsx": {
       "non-token-color-class": 1,
       "raw-button": 3
-    },
-    "packages/shell/src/shell/WorkspaceColumn.tsx": {
-      "raw-button": 1
     },
     "packages/shell/src/shell/WorkspaceMarks.tsx": {
       "feature-component-name": 1
@@ -860,9 +766,8 @@
       "off-scale-radius": 1
     },
     "packages/shell/src/shell/machine-memory-tab.tsx": {
-      "off-scale-radius": 5,
-      "arbitrary-spacing": 1,
-      "raw-button": 1
+      "off-scale-radius": 4,
+      "arbitrary-spacing": 1
     },
     "packages/shell/src/shell/organization-stack.css": {
       "raw-shadow": 1
@@ -885,18 +790,9 @@
     "packages/ui/src/EmptyState.tsx": {
       "arbitrary-spacing": 1
     },
-    "packages/ui/src/EnlargeableImage.tsx": {
-      "off-scale-radius": 1
-    },
-    "packages/ui/src/FilePreview.tsx": {
-      "off-scale-radius": 1
-    },
     "packages/ui/src/FinishTaskButton.tsx": {
       "off-scale-radius": 1,
       "arbitrary-spacing": 2,
-      "button-restyle": 1
-    },
-    "packages/ui/src/IconButton.tsx": {
       "button-restyle": 1
     },
     "packages/ui/src/Input.tsx": {
@@ -911,17 +807,8 @@
     "packages/ui/src/MarkdownTable.tsx": {
       "raw-font-size": 1
     },
-    "packages/ui/src/MessagingChannelIcon.tsx": {
-      "non-token-color-class": 4
-    },
-    "packages/ui/src/ProjectIcon.tsx": {
-      "off-scale-radius": 1
-    },
     "packages/ui/src/QuotaRing.tsx": {
       "arbitrary-spacing": 2
-    },
-    "packages/ui/src/RowMenuTrigger.tsx": {
-      "off-scale-radius": 1
     },
     "packages/ui/src/Select.tsx": {
       "arbitrary-spacing": 1
@@ -929,11 +816,7 @@
     "packages/ui/src/SettingsLayout.tsx": {
       "arbitrary-spacing": 1
     },
-    "packages/ui/src/Shortcut.tsx": {
-      "off-scale-radius": 1
-    },
     "packages/ui/src/StatusNote.tsx": {
-      "non-token-color-class": 1,
       "raw-font-size": 1,
       "arbitrary-spacing": 2
     },
@@ -957,9 +840,6 @@
     },
     "packages/ui/src/markdown-render.tsx": {
       "raw-font-size": 2
-    },
-    "packages/ui/src/markdown-tunnel.tsx": {
-      "non-token-color-class": 1
     },
     "packages/ui/src/markdown-widgets.tsx": {
       "raw-font-size": 2,

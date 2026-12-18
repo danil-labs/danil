@@ -279,7 +279,7 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
         <Show when={modoAlMargen() && props.sideCommand}>
           {(comando) => (
             <div class="flex min-w-0 items-center gap-2 px-2 pt-1.5">
-              <span class="inline-flex h-5 items-center gap-1 rounded-[5px] bg-side/10 px-[7px] text-xs font-medium text-side">
+              <span class="inline-flex h-5 items-center gap-1 rounded-sm bg-side/10 px-[7px] text-xs font-medium text-side">
                 <MessageCircleQuestion size={12} aria-hidden="true" />
                 /{comando()}
               </span>
@@ -308,7 +308,7 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
               when={modoTerminal()}
               fallback={
                 <Pressable
-                  class="flex h-5 items-center gap-1 rounded-[5px] px-[7px] text-caption font-medium text-neutral-700 outline-none hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-primary"
+                  class="flex h-5 items-center gap-1 rounded-sm px-[7px] text-caption font-medium text-neutral-700 outline-none hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-primary"
                   onClick={() => {
                     setSoltadoDe(null);
                     if (deps.campo) enfocar(deps.campo);
@@ -319,7 +319,7 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
                 </Pressable>
               }
             >
-              <Badge forma="dato" tone="terminal" class="h-5 gap-1 rounded-[5px] px-[7px] py-0 font-sans font-medium">
+              <Badge forma="dato" tone="terminal" class="h-5 gap-1 rounded-sm px-[7px] py-0 font-sans font-medium">
                 <SquareTerminal size={12} aria-hidden="true" />
                 {entradaActiva() ? t("chat.composer.stdin") : t("chat.composer.terminal")}
               </Badge>

@@ -35,7 +35,7 @@ import { SessionWorkspaceRows } from "./SessionWorkspaceRows";
 import { sessionRail } from "./session-groups";
 import { sessionVisible } from "./session-rail-view";
 import { isOfflineContext } from "./rail-known-groups";
-import { Pressable } from "../../../ui/src/Pressable";
+import { Button } from "../../../ui/src/Button";
 import { WorkspaceRailSkeleton } from "./RailLoadingSkeletons";
 
 /** Lo más que el riel espera el logo de la organización activa antes de quitar el esqueleto. */
@@ -370,7 +370,6 @@ function ColumnFoot(props: {
   open: string | null;
   activeContext?: string | null;
 }) {
-  const boton = "grid size-8 shrink-0 place-items-center rounded-md text-neutral-500 outline-none hover:bg-neutral-200 hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
   // Leer `props.tools` dos veces montaría dos copias, y cada una consulta por su cuenta.
   const tools = children(() => props.tools);
   return (
@@ -381,9 +380,9 @@ function ColumnFoot(props: {
       </Show>
       {/* Sólo la computadora de esta ventana: en la web la orden iría a una máquina remota. */}
       <Show when={import.meta.env.MODE !== "web"}><Suspense fallback={null}><KeepAwake /></Suspense></Show>
-      <Pressable class={boton} aria-label={t("settings.title")} title={t("settings.title")} onClick={() => props.onSettings()}>
+      <Button type="button" variant="chrome" size="iconCompact" muted aria-label={t("settings.title")} title={t("settings.title")} onClick={() => props.onSettings()}>
         <SettingsIcon size={17} aria-hidden="true" />
-      </Pressable>
+      </Button>
       <ProfileMenu open={props.open} context={props.activeContext} onAccount={() => props.onSettings("cuenta-danil")} onReportarBug={props.onReportarBug} />
     </div>
   );

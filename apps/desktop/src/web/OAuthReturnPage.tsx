@@ -134,14 +134,14 @@ function OAuthReturnPage(props: { options: WebSessionDeployment }) {
   return (
     <Show when={state() !== "loading"} fallback={<SessionLoading minimal />}>
       <main class="flex h-full items-center justify-center bg-bg px-6 py-10 text-neutral-950">
-        <div class="grid w-full max-w-md gap-4 rounded-xl border border-border bg-surface p-6 text-center shadow-sm">
+        <div class="grid w-full max-w-md gap-4 rounded-lg border border-border bg-surface p-6 text-center shadow-sm">
           <Show when={state() === "connected"}>
             <h1 class="m-0 text-lg font-semibold">{t("web.oauth_return.connected_title")}</h1>
-            <p class="m-0 text-sm text-neutral-600">{t("web.oauth_return.connected_body")}</p>
+            <p class="m-0 text-sm text-neutral-500">{t("web.oauth_return.connected_body")}</p>
           </Show>
           <Show when={state() === "failed"}>
             <h1 class="m-0 text-lg font-semibold">{t("web.oauth_return.failed_title")}</h1>
-            <p class="m-0 text-sm text-neutral-600">{t("web.oauth_return.failed_body")}</p>
+            <p class="m-0 text-sm text-neutral-500">{t("web.oauth_return.failed_body")}</p>
             <Show when={errorCode()}>{(code) => <p class="m-0 font-mono text-xs text-error-strong">{code()}</p>}</Show>
             <Show when={errorDetail()}>
               {(detail) => <p class="m-0 break-words text-xs text-neutral-500">{detail().slice(0, 500)}</p>}
