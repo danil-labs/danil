@@ -8,7 +8,7 @@ import type {
   ExtensionLocalizedText,
   ExtensionProposal,
 } from "../../../../platform-client/src/extensions.ts";
-import { isOAuthConnectorId, type OAuthConnectorId } from "./connectors.ts";
+import type { OAuthProviderStatus } from "./connectors.ts";
 
 export type PlatformScopeResolver = (
   workspace: string | null,
@@ -44,27 +44,43 @@ export function extensionRequiresSecretConnection(item: ExtensionCatalogItem): b
   return auth.some((entry) => entry.kind === "secret");
 }
 
+const PROVIDER_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+
 /**
- * Proveedor OAuth personal (WorkOS Pipes) declarado por la cara Auth/Conexiones
- * de una extensión (p. ej. `github` en `ai.danil.github`). `null` si no declara
- * OAuth Pipes soportado.
+ * Proveedor OAuth personal (WorkOS Pipes) que declara el manifiesto del plugin: su `auth[]` de
+ * `kind: "oauth2"` (o una conexión `oauth_account`). Lo que el front sabe del proveedor sale del
+ * manifiesto; si `credentials` lo ofrece lo dice `/v1/credentials/providers`.
  */
-export function extensionOAuthProvider(item: ExtensionCatalogItem): OAuthConnectorId | null {
-  const auth = item.manifest?.auth ?? [];
-  for (const entry of auth) {
-    if (entry.kind === "oauth2" && isOAuthConnectorId(entry.provider)) {
+export function extensionOAuthProvider(item: ExtensionCatalogItem): string | null {
+  for (const entry of item.manifest?.auth ?? []) {
+    if (entry.kind === "oauth2" && typeof entry.provider === "string" && PROVIDER_RE.test(entry.provider)) {
       return entry.provider;
     }
   }
-  const connections = item.manifest?.connections ?? [];
-  for (const conn of connections) {
-    if (conn.kind === "oauth_account" || conn.kind === "oauth") {
-      for (const provider of conn.providers ?? []) {
-        if (isOAuthConnectorId(provider)) return provider;
-      }
-    }
+  for (const conn of item.manifest?.connections ?? []) {
+    if (conn.kind !== "oauth_account" && conn.kind !== "oauth") continue;
+    const provider = (conn.providers ?? []).find((p) => typeof p === "string" && PROVIDER_RE.test(p));
+    if (provider) return provider;
   }
   return null;
+}
+
+export type ExtensionConnectMode = "oauth" | "secret" | null;
+
+/**
+ * Cómo se conecta la cuenta del plugin: OAuth si el manifiesto lo declara y `credentials` lo ofrece
+ * (o todavía no se sabe); el token de API (`secret`) solo si no hay OAuth disponible.
+ */
+export function extensionConnectMode(
+  item: ExtensionCatalogItem,
+  oauthStatus: OAuthProviderStatus | null,
+): ExtensionConnectMode {
+  const oauthOffered =
+    extensionOAuthProvider(item) !== null &&
+    oauthStatus?.kind !== "not_offered" &&
+    oauthStatus?.kind !== "unavailable";
+  if (oauthOffered) return "oauth";
+  return extensionRequiresSecretConnection(item) ? "secret" : null;
 }
 
 /** `true` si la extensión declara conexión de canales de mensajería (WhatsApp/Instagram/Web). */
