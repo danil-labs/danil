@@ -220,7 +220,7 @@ assert.ok(mcpSection, "Servidores MCP se monta aunque /v1/extensions falle");
 [...extPanel().querySelectorAll("button")].find((b) => b.textContent?.trim() === "Reintentar")?.click();
 await sleep(150);
 const ghCard = extPanel().querySelector('[data-extensions-installed] li');
-assert.ok(ghCard, "GitHub instalado aparece en Instaladas");
+assert.ok(ghCard, "GitHub instalado aparece en Instalados");
 assert.ok(ghCard.textContent.includes("octocat"), "la tarjeta dice la cuenta conectada");
 [...ghCard.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Administrar")?.click();
 await sleep(60);
