@@ -1,4 +1,5 @@
 /**
+ * @layer organism
  * Renderizador nativo para vistas declaradas de plugins (`render: "declared"`).
  * El plugin solo provee datos y estructura (`table` | `form` | `card` | `list`);
  * Danil aporta todos los estilos, componentes y accesibilidad (cero código JS del plugin).

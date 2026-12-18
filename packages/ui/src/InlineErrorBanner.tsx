@@ -6,6 +6,7 @@ import { t } from "./lib/i18n";
 import { StatusNote } from "./StatusNote";
 
 /**
+ * @layer molecule
  * Aviso descartable para errores no fatales bajo la barra de una pantalla
  * (navegador, terminal, marcos de plugin). El texto lo pinta `StatusNote`, el
  * componente único de estados; aquí solo la franja y el botón de cerrar.

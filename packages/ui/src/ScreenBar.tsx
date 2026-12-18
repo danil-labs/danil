@@ -2,6 +2,7 @@ import { splitProps, type JSX } from "solid-js";
 import { cn } from "./lib/utils";
 
 /**
+ * @layer molecule
  * La barra superior de una pantalla del área principal (terminal, navegador,
  * pantallas de plugins): título, controles y acciones en una fila. La pantalla
  * pone su contenido; la barra pone alto, borde y separación.

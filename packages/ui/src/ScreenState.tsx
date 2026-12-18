@@ -1,6 +1,7 @@
 import { Show, type JSX } from "solid-js";
 
 /**
+ * @layer molecule
  * Lo que ocupa una pantalla mientras no hay contenido: cargando, sin soporte,
  * cerrada o con error. Centrado en el área, con una acción opcional debajo.
  * Un error se pasa como `StatusNote` en `children`, para que siga siendo el

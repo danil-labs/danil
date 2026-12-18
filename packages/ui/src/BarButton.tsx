@@ -3,6 +3,7 @@ import { Button } from "./Button";
 import { cn } from "./lib/utils";
 
 /**
+ * @layer atom
  * El conmutador de una barra con texto (visor, sesiones de terminal): lo pulsado
  * se marca como el conmutador Agentes · Tareas, `secondary` pulsado y `ghost`
  * suelto. La selección es forma, no el color de acción.

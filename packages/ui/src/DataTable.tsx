@@ -2,6 +2,7 @@ import { For, Show, type JSX } from "solid-js";
 import { cn } from "./lib/utils";
 
 /**
+ * @layer organism
  * La tabla de datos: encabezado fijo, filas alternas y celdas con borde fino.
  * La usan el visor de `.csv`/`.tsv` y las vistas declaradas de plugins; una
  * tabla nueva en una pantalla empieza aquí y no en un `<table>` suelto.

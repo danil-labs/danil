@@ -1,4 +1,5 @@
 /**
+ * @layer organism
  * Las formas de una vista declarada de plugin, armadas con los átomos de
  * `packages/ui`: tabla (`DataTable`), tarjetas, lista y formulario
  * (`Input`/`Select`/`Button`). El plugin no pone estilos.

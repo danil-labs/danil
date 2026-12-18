@@ -1,10 +1,12 @@
 import type { JSX } from "solid-js";
+import { Button } from "./Button";
 import { cn } from "./lib/utils";
 
 /**
- * El botón de icono de una barra (visor, terminal, navegador): mismo foco y
- * misma altura que los demás. Deshabilitado conserva su forma y baja de opacidad,
- * como `Button`.
+ * @layer atom
+ * El botón de icono de una barra (visor, terminal, navegador): `Button` en su
+ * tamaño `iconBar`, con el nombre como `aria-label` y `title`. El foco y el
+ * deshabilitado son los de `Button`.
  */
 export function IconButton(props: {
   label: string;
@@ -14,18 +16,16 @@ export function IconButton(props: {
   children: JSX.Element;
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
+      size="iconBar"
       title={props.label}
       aria-label={props.label}
       disabled={props.disabled}
       onClick={() => props.onClick()}
-      class={cn(
-        "grid size-6 shrink-0 place-items-center rounded-sm text-neutral-500 outline-none hover:bg-surface-muted hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:pointer-events-none disabled:opacity-60",
-        props.class,
-      )}
+      class={cn("text-neutral-500 hover:bg-surface-muted hover:text-neutral-950 active:scale-100", props.class)}
     >
       {props.children}
-    </button>
+    </Button>
   );
 }
