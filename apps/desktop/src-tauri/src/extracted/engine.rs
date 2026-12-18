@@ -1314,6 +1314,9 @@ mod tests {
             started.elapsed() < std::time::Duration::from_millis(1500),
             "no debe agotar el timeout de 2.5s si el hijo ya salió"
         );
-        assert!(!data.exists(), "no debe pre-crear paths.data antes del motor");
+        assert!(
+            !data.exists(),
+            "no debe pre-crear paths.data antes del motor"
+        );
     }
 }

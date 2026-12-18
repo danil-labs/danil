@@ -1417,7 +1417,10 @@ fn credentials_github_pool_routes_allowlist() {
     let id = "crd_aaaaaaaaaaaaaaaaaaaaaaaaaa";
     for (m, p) in [
         ("GET", "/v1/credentials/github/accounts".to_string()),
-        ("PUT", format!("/v1/credentials/github/accounts/{id}/default")),
+        (
+            "PUT",
+            format!("/v1/credentials/github/accounts/{id}/default"),
+        ),
         ("DELETE", format!("/v1/credentials/github/accounts/{id}")),
         ("GET", "/v1/credentials/workspaces/123/github".to_string()),
         ("PUT", "/v1/credentials/workspaces/123/github".to_string()),
@@ -1428,8 +1431,14 @@ fn credentials_github_pool_routes_allowlist() {
     for (m, p) in [
         ("POST", "/v1/credentials/github/accounts".to_string()),
         ("GET", format!("/v1/credentials/github/accounts/{id}")),
-        ("POST", format!("/v1/credentials/github/accounts/{id}/default")),
-        ("DELETE", "/v1/credentials/workspaces/123/github".to_string()),
+        (
+            "POST",
+            format!("/v1/credentials/github/accounts/{id}/default"),
+        ),
+        (
+            "DELETE",
+            "/v1/credentials/workspaces/123/github".to_string(),
+        ),
         ("PUT", "/v1/credentials/workspaces/../github".to_string()),
         ("POST", "/v1/credentials/machine/github/token".to_string()),
         ("GET", format!("/v1/credentials/github/accounts/{id}/token")),

@@ -26,8 +26,7 @@ pub(crate) fn capability_of_plugin_proxy(path: &str) -> Option<&'static str> {
         Some("agents")
     } else if matches_prefix_ci(path, "/v1/inventory") {
         Some("inventory")
-    } else if matches_prefix_ci(path, "/v1/connectors")
-        || matches_prefix_ci(path, "/v1/extensions")
+    } else if matches_prefix_ci(path, "/v1/connectors") || matches_prefix_ci(path, "/v1/extensions")
     {
         Some("connectors")
     } else {
