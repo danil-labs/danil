@@ -39,7 +39,7 @@ import {
   type ExtensionProposal,
   type ExtensionsCallOptions,
 } from "../queries/extensions";
-import { actionFailure } from "./extension-failures";
+import { actionFailure, isExtensionNotice } from "./extension-failures";
 import { AvailableExtensionCard, ExtensionProposalRow, InstalledExtensionCard } from "./ExtensionCards";
 import { ExtensionSecretDialog } from "./ExtensionSecretDialog";
 import { ExtensionSection, PrivateExtensionsSection } from "./ExtensionSection";
@@ -235,7 +235,9 @@ export default function Extensions(props: {
 
   return (
     <div class="grid min-w-0 gap-8" data-extensions-panel="">
-      <Show when={mutationFailure()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
+      <Show when={mutationFailure()}>
+        {(f) => <StatusNote status={statusFromFailure(f(), isExtensionNotice(f()) ? "notice" : undefined)} />}
+      </Show>
 
       <Show
         when={!loading()}

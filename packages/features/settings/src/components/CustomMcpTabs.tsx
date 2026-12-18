@@ -247,7 +247,7 @@ export function CustomMcpJsonFields(props: {
           when={props.preview.ok}
           fallback={
             <StatusNote
-              variant="row"
+              class="py-0 pr-0"
               status={statusFromFailure({ what: props.preview.ok ? "" : jsonErrorMessage(props.preview.error), detail: "" })}
             />
           }
