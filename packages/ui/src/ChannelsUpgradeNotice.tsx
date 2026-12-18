@@ -14,6 +14,7 @@ export type ChannelsUpgradeNoticeProps = {
 /**
  * Aviso operacional-crisp que se muestra únicamente cuando el servidor rechaza conectar un canal
  * con `403 plan_upgrade_required`.
+ * @layer organism — Aviso de plan cuando el servidor rechaza conectar un canal por `plan_upgrade_required`.
  */
 export function ChannelsUpgradeNotice(props: ChannelsUpgradeNoticeProps) {
   const size = () => (props.compact ? "compact" : "sm");

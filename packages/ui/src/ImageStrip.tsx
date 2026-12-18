@@ -3,7 +3,10 @@ import { t } from "./lib/i18n";
 import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious, type EmblaApi } from "./Carousel";
 import { Miniatura } from "./EnlargeableImage";
 
-/** La tira de miniaturas de varias imágenes. Muestra cuatro; el resto se desplaza en horizontal. */
+/**
+ * La tira de miniaturas de varias imágenes. Muestra cuatro; el resto se desplaza en horizontal.
+ * @layer molecule — Tira horizontal de miniaturas de varias imágenes.
+ */
 export default function ImageStrip(props: {
   srcs: string[];
   alt: string;

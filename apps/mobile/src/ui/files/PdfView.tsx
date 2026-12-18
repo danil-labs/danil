@@ -41,6 +41,7 @@ function bytesOf(base64: string) {
  * llamador), reacciona a cambios de ancho (`ResizeObserver`) sin perder la página
  * ni la posición de lectura, y ofrece controles de zoom (`-`, `100%`, `+`) con
  * desplazamiento horizontal al acercar.
+ * @layer organism — PDF de una tarea dibujado página a página.
  */
 export function PdfView({
   base64,

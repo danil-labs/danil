@@ -8,6 +8,7 @@ import { t } from "./lib/i18n";
 
 const [toastHost, setToastHost] = createSignal<HTMLDivElement>();
 
+/** @layer atom — Portal donde se montan los toasts. */
 export function ToastPortal(props: { children?: JSX.Element }) {
   return <Show when={toastHost()}>{host => <Portal mount={host()}>{props.children}</Portal>}</Show>;
 }
@@ -18,6 +19,7 @@ export function ToastPortal(props: { children?: JSX.Element }) {
  * El primero que se monta queda arriba. `pointer-events-none` en la pila y
  * `auto` en cada tarjeta: sin eso el hueco entre dos avisos se come los clics
  * de la esquina de la conversación.
+ * @layer molecule — Pila de avisos que no interrumpen, abajo a la derecha.
  */
 export function ToastStack(props: { children?: JSX.Element }) {
   let host: HTMLDivElement | undefined;
@@ -58,6 +60,7 @@ type ToastPropias = VariantProps<typeof toastVariants> & {
 
 export type ToastProps = JSX.HTMLAttributes<HTMLDivElement> & ToastPropias;
 
+/** @layer molecule — Un aviso de la pila con su cierre. */
 export function Toast(props: ToastProps) {
   const [propios, resto] = splitProps(props, [
     "class",

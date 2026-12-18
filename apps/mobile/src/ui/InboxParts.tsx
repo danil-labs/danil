@@ -7,6 +7,7 @@ import { type Theme, useTheme } from "./theme";
 /** El color de cada canal en el punto del avatar. */
 export const CHANNEL_COLORS: Record<string, string> = { ...BRAND_CHANNELS, web: "#64748b" };
 
+/** @layer atom — Etiqueta de una conversación del Inbox. */
 export function LabelTag({ label, theme }: { label: ConversationLabel; theme: Theme }) {
   const tone = label === "human_required" ? theme.approving : label === "ai_paused_loop" ? theme.info : theme.textMuted;
   const text = label === "human_required" ? w("web.alpha.filter_assistance") : label === "ai_paused_loop" ? w("web.alpha.label_ai_paused_loop") : w("web.alpha.ai_off");
@@ -17,7 +18,10 @@ export function LabelTag({ label, theme }: { label: ConversationLabel; theme: Th
   );
 }
 
-/** El avatar de un contacto: sus iniciales y el punto de su canal. */
+/**
+ * El avatar de un contacto: sus iniciales y el punto de su canal.
+ * @layer atom — Avatar de un contacto con sus iniciales y el punto de su canal.
+ */
 export function ContactAvatar({ row, size = 40 }: { row: Conversation; size?: number }) {
   const theme = useTheme();
   const name = contactDisplayName(row, "?");

@@ -31,9 +31,9 @@ function planPrice(value: Money) {
 }
 
 /** El botón de tinta de la landing (`.btn`): fondo `fg`, texto `bg`. */
-export const INK = "min-h-11 rounded-[10px] px-5 text-[15px] font-medium bg-neutral-950 text-neutral-50 hover:bg-neutral-900";
+export const INK = "min-h-11 rounded-[10px] px-5 text-lead font-medium bg-neutral-950 text-neutral-50 hover:bg-neutral-900";
 /** El secundario de la landing (`.btn.sec`). */
-export const SECONDARY = "min-h-11 rounded-[10px] px-5 text-[15px] font-medium";
+export const SECONDARY = "min-h-11 rounded-[10px] px-5 text-lead font-medium";
 
 export function Eyebrow(props: { children: JSX.Element }) {
   return <p class="m-0 font-mono text-label tracking-[0.08em] text-neutral-500 uppercase">{props.children}</p>;
@@ -99,14 +99,14 @@ export function PlanTier(props: { id: string; label?: string; price: Money | nul
   )}>
     <div class="flex items-center justify-between gap-2">
       <strong class="text-base font-semibold text-neutral-950">{props.label ?? t(`web.billing_v2.plan_${props.id}`)}</strong>
-      <Show when={props.current}><span class="rounded-full border border-border-strong px-2 py-0.5 font-mono text-[11px] tracking-[0.04em] text-neutral-500 uppercase">{t("web.billing_v2.current")}</span></Show>
+      <Show when={props.current}><span class="rounded-full border border-border-strong px-2 py-0.5 font-mono text-caption tracking-[0.04em] text-neutral-500 uppercase">{t("web.billing_v2.current")}</span></Show>
     </div>
     <p class="mt-[18px] mb-0 text-[34px] leading-none font-semibold tracking-[-0.035em] whitespace-nowrap text-neutral-950 sm:text-[38px]">
       <Show when={props.price} fallback={<span class="text-[28px] sm:text-[30px]">{t("web.billing_v2.contact_price")}</span>}>{price => <Show when={BigInt(price().amount_micro) > 0n} fallback={t("web.billing_v2.free_price")}>
-        {planPrice(price())}<small class="ml-1 text-[13px] font-normal tracking-normal text-neutral-500">MXN / {t("web.billing_v2.month_plus_tax")}</small>
+        {planPrice(price())}<small class="ml-1 text-ui font-normal tracking-normal text-neutral-500">MXN / {t("web.billing_v2.month_plus_tax")}</small>
       </Show>}</Show>
     </p>
-    <Show when={DESCRIPTION[props.id]}>{key => <p class="mt-[18px] mb-0 text-[15px] leading-[1.45] text-neutral-700 sm:min-h-[44px]">{t(key())}</p>}</Show>
+    <Show when={DESCRIPTION[props.id]}>{key => <p class="mt-[18px] mb-0 text-lead leading-[1.45] text-neutral-700 sm:min-h-[44px]">{t(key())}</p>}</Show>
     <Show when={props.action}><div class="mt-[18px] grid">{props.action}</div></Show>
     <Show when={facts(props.id, props.facts).length}>
       <ul class="m-0 mt-6 grid list-none gap-[11px] border-t border-border p-0 pt-5 text-[14.5px] text-neutral-700">
@@ -136,7 +136,7 @@ export function PlanTypePicker(props: { plan: string; types: { variant: string; 
 /** El plan sin precio de lista (Enterprise) como franja bajo las tarjetas, igual que `.research` de la landing. */
 export function PlanStrip(props: { id: string; action?: JSX.Element }) {
   return <article class="flex flex-wrap items-center justify-between gap-4 rounded-[14px] border border-border bg-surface-muted/60 px-6 py-[18px]">
-    <p class="m-0 min-w-0 text-[15px] text-neutral-700">
+    <p class="m-0 min-w-0 text-lead text-neutral-700">
       <strong class="font-semibold text-neutral-950">{t(`web.billing_v2.plan_${props.id}`)}</strong>
       <Show when={DESCRIPTION[props.id]}>{key => <> · {t(key())}</>}</Show>
     </p>

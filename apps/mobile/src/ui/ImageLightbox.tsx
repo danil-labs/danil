@@ -15,6 +15,7 @@ import { Icon } from "./Icon";
  * - On web, portals directly into `document.body` above all headers/composers,
  *   marks background siblings `inert` + `aria-hidden`, traps keyboard focus inside
  *   the dialog, closes on Escape / backdrop tap / close button, and restores prior focus.
+ * @layer organism — Visor de imagen a pantalla completa con descarga opcional.
  */
 export function ImageLightbox({
   uri,

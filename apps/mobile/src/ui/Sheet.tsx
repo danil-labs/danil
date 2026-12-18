@@ -22,6 +22,7 @@ import { SCRIM, useTheme } from "./theme";
  * hoja nace abierta (las pantallas `task-work` y `preview` en web): entra
  * igual que las demás. `onHidden` avisa cuando terminó de bajar, para que esas
  * pantallas se quiten de la pila después y no a media animación.
+ * @layer organism — Hoja desde abajo para los selectores; compón con `SheetSection` y `SheetOption`.
  */
 export function Sheet({
   visible,
@@ -113,13 +114,19 @@ export function Sheet({
   );
 }
 
-/** Un encabezado de grupo dentro de una hoja. */
+/**
+ * Un encabezado de grupo dentro de una hoja.
+ * @layer atom — Encabezado de grupo dentro de una `Sheet`.
+ */
 export function SheetSection({ children }: { children: string }) {
   const theme = useTheme();
   return <Text style={[styles.section, { color: theme.textMuted }]}>{children}</Text>;
 }
 
-/** Una opción de una hoja: ícono o marca, rótulo, detalle y si está elegida. */
+/**
+ * Una opción de una hoja: ícono o marca, rótulo, detalle y si está elegida.
+ * @layer molecule — Opción de una `Sheet`: icono, rótulo, detalle y si está elegida.
+ */
 export function SheetOption({
   label,
   tag,

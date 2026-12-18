@@ -44,6 +44,7 @@ export type ProgressBarProps = Omit<
  * Genérica y sin acoplamiento al dominio. Quien la usa pasa `value` y `max`
  * absolutos y utilities de relleno. El ancho transiciona para que una lectura
  * nueva se lea como movimiento y no como un salto.
+ * @layer atom — Barra de avance determinado con `value` y `max`.
  */
 export function ProgressBar(props: ProgressBarProps) {
   const [propios, resto] = splitProps(props, [

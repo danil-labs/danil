@@ -62,7 +62,10 @@ const PROJECT_ICON_COMPONENTS: Record<ProjectIconId, LucideIconComponent> = {
   "git-branch": GitBranch,
 };
 
-/** Renders a standard Lucide icon from `PROJECT_ICON_IDS` without container styling. */
+/**
+ * Renders a standard Lucide icon from `PROJECT_ICON_IDS` without container styling.
+ * @layer atom — Icono Lucide de un proyecto, sin contenedor.
+ */
 export function ProjectGlyph(props: {
   icon?: string | null;
   size?: number;
@@ -75,6 +78,7 @@ export function ProjectGlyph(props: {
 /**
  * Renders a Workspace Project's visual identity: either its uploaded small square
  * image or a tinted rounded badge with its chosen Lucide icon and hex color.
+ * @layer atom — Insignia de un proyecto: su imagen o su icono teñido.
  */
 export function ProjectIconBadge(props: {
   icon?: string | null;

@@ -11,6 +11,7 @@ import type { Theme } from "./theme";
 const size = (bytes: number) => byteSize(bytes, lang);
 const date = (at: number) => new Date(at).toLocaleString(lang);
 
+/** @layer molecule — Uso de disco de una máquina. */
 export function MachineStorage({ hosts, workspace, theme }: { hosts: Host[]; workspace: string | null; theme: Theme }) {
   return <View style={{ gap: 12 }}>
     {!hosts.length ? <Text style={{ color: theme.textMuted }}>{t("storage.empty")}</Text> : null}

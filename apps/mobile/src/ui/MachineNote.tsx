@@ -10,6 +10,7 @@ import { useTheme } from "./theme";
 /**
  * Lo que la persona tiene que saber de sus máquinas, siempre en tono neutro:
  * una VM administrada despierta sola en segundo plano sin avisos ni botón manual.
+ * @layer molecule — Nota neutra sobre el estado de las máquinas.
  */
 export function MachineNote({ hosts, fleet }: { hosts: Host[]; fleet: Fleet }) {
   const theme = useTheme();

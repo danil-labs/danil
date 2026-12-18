@@ -22,6 +22,7 @@ const ACTION_ROW =
  * navegador, Copiar enlace); lo que cambia es la línea de arriba —dónde corre— y que
  * los tres van por el túnel privado de esa máquina. Abierto tal cual, `localhost`
  * sería esta computadora, donde no escucha nada.
+ * @layer molecule — Menú de un `localhost` de una tarea que corre en otra máquina.
  */
 export function MenuDeEnlaceRemoto(props: { remoto: RemoteLoopback; path?: string; onClose?: () => void }) {
   const r = () => props.remoto;

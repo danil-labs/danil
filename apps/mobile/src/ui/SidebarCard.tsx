@@ -7,6 +7,7 @@ import { useTheme } from "./theme";
  * Shared card primitive for the mobile navigation drawer (Projects, Agents,
  * Tasks). Gives every section the same visible subtle card background, hairline
  * border, and slot geometry (`leading`, `title`, `subtitle`, `trailing`).
+ * @layer molecule — Tarjeta de una sección del cajón de navegación.
  */
 export function SidebarCard({
   leading,
@@ -69,6 +70,7 @@ export function SidebarCard({
 /**
  * Compact trailing icon button inside a `SidebarCard` (for example `+` on a
  * Project card to immediately start a new task inside that project).
+ * @layer atom — Acción de icono compacta de una `SidebarCard`.
  */
 export function SidebarCardAction({
   accessibilityLabel,

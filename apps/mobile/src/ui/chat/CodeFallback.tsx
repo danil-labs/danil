@@ -2,7 +2,10 @@ import { RADIUS } from "@danil/design";
 import { Platform, StyleSheet, Text } from "react-native";
 import { useTheme } from "../theme";
 
-/** El texto del diagrama tal cual, cuando no se puede dibujar (terminus-workspace#155). */
+/**
+ * El texto del diagrama tal cual, cuando no se puede dibujar (terminus-workspace#155).
+ * @layer atom — Texto de un diagrama cuando no se puede dibujar.
+ */
 export function CodeFallback({ text }: { text: string }) {
   const theme = useTheme();
   return (

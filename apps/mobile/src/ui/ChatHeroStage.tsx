@@ -7,6 +7,7 @@ import { useTheme } from "./theme";
  * Shared centered hero stage used by both Nueva tarea (`(home)/index.tsx`) and
  * Agent screens (`agent/[workspace]/[name].tsx`): rounded center emblem badge,
  * title, optional compact subtitle pill, and optional concise 2-line blurb.
+ * @layer molecule — Escenario centrado de inicio de una tarea o un agente: emblema, título y texto.
  */
 export function ChatHeroStage({
   testID,

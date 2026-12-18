@@ -23,6 +23,7 @@ export function channelIconColorClass(type: MessagingChannelMark): string {
   return "text-inbox-channel-whatsapp";
 }
 
+/** @layer atom — Icono de un canal de mensajería con su color de marca. */
 export function MessagingChannelIcon(props: {
   type: MessagingChannelMark;
   size?: number;

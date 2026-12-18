@@ -25,7 +25,10 @@ const STEP_ICON: Record<StepRow["kind"], IconName> = {
 
 const isLongBody = (text: string) => text.split("\n").length > 6 || text.length > 260;
 
-/** Un texto con lo buscado resaltado: `text` sobre `userBubble` es el par que da contraste en los dos temas. */
+/**
+ * Un texto con lo buscado resaltado: `text` sobre `userBubble` es el par que da contraste en los dos temas.
+ * @layer atom — Texto con lo buscado resaltado.
+ */
 export function Marked({ text, needle, theme }: { text: string; needle: string; theme: Theme }) {
   if (!needle) return text;
   const lower = text.toLowerCase();
@@ -44,6 +47,7 @@ export function Marked({ text, needle, theme }: { text: string; needle: string; 
   return out;
 }
 
+/** @layer molecule — Un paso de la actividad del turno. */
 export const WorkRow = memo(
   function WorkRow({
     row,

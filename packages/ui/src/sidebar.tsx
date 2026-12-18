@@ -17,6 +17,7 @@ type SidebarState = "expanded" | "collapsed";
  * va por instancia, así que `SidebarMenuButton` lo aplica con
  * `RETARDO_TOOLTIP`, que es el
  * mismo número que había.
+ * @layer organism — Riel de navegación; compón con `SidebarHeader`, `SidebarContent` y `SidebarMenu`.
  */
 export function Sidebar(
   props: JSX.HTMLAttributes<HTMLElement> & { state?: SidebarState },
@@ -32,11 +33,13 @@ export function Sidebar(
   );
 }
 
+/** @layer atom — Cabecera del `Sidebar`. */
 export function SidebarHeader(props: JSX.HTMLAttributes<HTMLDivElement>) {
   const [propios, resto] = splitProps(props, ["class"]);
   return <div class={cn("p-3 min-w-0", propios.class)} {...resto} />;
 }
 
+/** @layer atom — Cuerpo desplazable del `Sidebar`. */
 export function SidebarContent(props: JSX.HTMLAttributes<HTMLDivElement>) {
   const [propios, resto] = splitProps(props, ["class"]);
   return (
@@ -50,6 +53,7 @@ export function SidebarContent(props: JSX.HTMLAttributes<HTMLDivElement>) {
   );
 }
 
+/** @layer atom — Lista de entradas del `Sidebar`. */
 export function SidebarMenu(props: JSX.HTMLAttributes<HTMLUListElement>) {
   const [propios, resto] = splitProps(props, ["class"]);
   return (
@@ -60,6 +64,7 @@ export function SidebarMenu(props: JSX.HTMLAttributes<HTMLUListElement>) {
   );
 }
 
+/** @layer atom — Una entrada de `SidebarMenu`. */
 export function SidebarMenuItem(props: JSX.HTMLAttributes<HTMLLIElement>) {
   const [propios, resto] = splitProps(props, ["class"]);
   return <li class={cn("min-w-0", propios.class)} {...resto} />;
@@ -86,6 +91,7 @@ export type SidebarMenuButtonProps =
 export const RAIL_ITEM_CLASS =
   "h-9 min-h-9 grid-cols-[16px_minmax(0,1fr)_auto] gap-2.5 rounded-md pl-2.5 pr-2.5 text-sm font-medium text-neutral-700 hover:text-neutral-950";
 
+/** @layer atom — Botón de una entrada del riel con su globo cuando está plegado. */
 export function SidebarMenuButton(props: SidebarMenuButtonProps) {
   const [propios, resto] = splitProps(props, [
     "as",

@@ -11,6 +11,7 @@ const intrinseco = (valor: string) =>
  * Tabla del markdown con columnas medidas por su contenido y bordes que la
  * persona arrastra. Después de arrastrar, la tabla conserva sus anchos aunque
  * cambie la ventana; doble clic en el borde vuelve al ajuste automático.
+ * @layer molecule — Tabla del Markdown con columnas que la persona puede ensanchar.
  */
 export function MarkdownTable(props: { children: JSX.Element }) {
   let marco!: HTMLDivElement;
@@ -162,7 +163,10 @@ export function MarkdownTable(props: { children: JSX.Element }) {
   );
 }
 
-/** El borde que se arrastra, dentro de cada encabezado. */
+/**
+ * El borde que se arrastra, dentro de cada encabezado.
+ * @layer atom — Borde arrastrable de una columna de `MarkdownTable`.
+ */
 export function BordeDeColumna() {
   return (
     <span

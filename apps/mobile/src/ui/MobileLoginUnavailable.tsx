@@ -2,6 +2,7 @@ import { Text, View } from "react-native";
 import { t, w } from "../lib/i18n";
 import { useTheme } from "./theme";
 
+/** @layer molecule — Pantalla de inicio de sesión no disponible. */
 export function MobileLoginUnavailable() {
   const theme = useTheme();
   return (

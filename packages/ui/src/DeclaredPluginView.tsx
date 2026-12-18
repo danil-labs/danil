@@ -45,6 +45,7 @@ export { ToolResultBlock } from "./DeclaredViewParts";
 /** A partir de cuántas filas la tabla ofrece filtrar. */
 const FILTER_FROM_ROWS = 6;
 
+/** @layer organism — Pantalla de un plugin declarado a partir de su manifiesto de UI. */
 export function DeclaredPluginView(props: {
   view: DeclaredViewSpec;
   title?: string;

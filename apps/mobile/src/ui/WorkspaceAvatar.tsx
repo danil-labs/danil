@@ -6,6 +6,7 @@ import { Avatar } from "./components";
 /**
  * La ficha de un workspace: su logo de la cuenta encima de la inicial. Sin
  * logo, mientras carga o si la imagen falla, queda la inicial de siempre.
+ * @layer atom — Ficha de un workspace: su logo o su inicial.
  */
 export function WorkspaceAvatar({ id, name, size = 32 }: { id: string | null | undefined; name: string; size?: number }) {
   const logo = useWorkspaceLogo(id);

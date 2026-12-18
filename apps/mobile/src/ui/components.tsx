@@ -4,7 +4,10 @@ import type { ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useTheme } from "./theme";
 
-/** A square with the first letter, like a workspace or a person in Slack. */
+/**
+ * A square with the first letter, like a workspace or a person in Slack.
+ * @layer atom — Cuadrado con la primera letra de un workspace o una persona.
+ */
 export function Avatar({ name, size = 32, round = false }: { name: string; size?: number; round?: boolean }) {
   const theme = useTheme();
   return (
@@ -18,6 +21,7 @@ export function Avatar({ name, size = 32, round = false }: { name: string; size?
  * El título de una hoja (`formSheet`). En Android la hoja es la del sistema y
  * no pinta la cabecera de la pila: el título va en el contenido. En iOS ya lo
  * pone la cabecera.
+ * @layer atom — Título de una hoja del sistema.
  */
 export function SheetTitle({ children }: { children: string }) {
   const theme = useTheme();
@@ -25,11 +29,13 @@ export function SheetTitle({ children }: { children: string }) {
   return <Text style={[styles.sheetTitle, { color: theme.text }]}>{children}</Text>;
 }
 
+/** @layer atom — Título de una sección. */
 export function SectionTitle({ children }: { children: ReactNode }) {
   const theme = useTheme();
   return <Text style={[styles.section, { color: theme.textMuted }]}>{children}</Text>;
 }
 
+/** @layer molecule — Fila genérica con título, detalle y acción. */
 export function Row({
   left,
   title,
@@ -68,6 +74,7 @@ export function Row({
   );
 }
 
+/** @layer atom — Etiqueta corta de estado. */
 export function Badge({ count, color }: { count: number; color?: string }) {
   const theme = useTheme();
   if (!count) return null;
@@ -78,6 +85,7 @@ export function Badge({ count, color }: { count: number; color?: string }) {
   );
 }
 
+/** @layer atom — Punto de estado. */
 export function Dot({ color }: { color: string }) {
   return <View style={[styles.dot, { backgroundColor: color }]} />;
 }

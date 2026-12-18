@@ -21,6 +21,7 @@ const REHYPE_PLUGINS = [preserveSoftBreaks];
 const HAS_MATH = /\$|\\\(|\\\[/;
 const HAS_MARKDOWN = /[*_`~#[\]()<>|\\!\n-]|www\.|https?:|^\d+[.)]\s/m;
 
+/** @layer organism — Texto Markdown de una respuesta con código, tablas, fórmulas y diagramas. */
 export function Markdown(props: {
   children: string;
   /** Se compone con el envoltorio. Deja a quien lo usa cambiar la escala. */

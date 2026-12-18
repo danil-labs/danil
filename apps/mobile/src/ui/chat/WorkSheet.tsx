@@ -12,7 +12,10 @@ import { useTheme } from "../theme";
 import { TurnStatus } from "./TurnStatus";
 import { Marked, WorkRow } from "./WorkRow";
 
-/** Toda la ejecución, en vivo: los pasos y avances en su orden. Sirve igual en la hoja nativa y en la de web. */
+/**
+ * Toda la ejecución, en vivo: los pasos y avances en su orden. Sirve igual en la hoja nativa y en la de web.
+ * @layer organism — Hoja con toda la ejecución en vivo.
+ */
 export function WorkSheet({
   state,
   run,

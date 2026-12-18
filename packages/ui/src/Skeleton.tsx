@@ -14,6 +14,7 @@ import { cn } from "./lib/utils";
  *
  * Se para con `prefers-reduced-motion`. Quien lo pide no quiere nada latiendo en
  * la pantalla, y el bloque sigue diciendo lo mismo quieto.
+ * @layer atom — Bloque que late mientras llega un contenido de forma conocida.
  */
 export function Skeleton(props: {
   class?: string;

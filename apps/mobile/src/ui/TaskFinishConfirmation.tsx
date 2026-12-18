@@ -6,7 +6,10 @@ import type { Host } from "../lib/hosts";
 import { t } from "../lib/i18n";
 import { useTheme } from "./theme";
 
-/** La confirmación es la misma desde la cabecera y desde la lista. */
+/**
+ * La confirmación es la misma desde la cabecera y desde la lista.
+ * @layer molecule — Confirmación de terminar una tarea.
+ */
 export function TaskFinishConfirmation(props: {
   host: Host;
   workspace: string;

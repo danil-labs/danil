@@ -10,7 +10,10 @@ import { ActivityCaption, ActivityDots } from "./ActivityIndicator";
 
 const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
 
-/** Qué corre y cuánto lleva, con el mismo indicador orbital y narración del escritorio. */
+/**
+ * Qué corre y cuánto lleva, con el mismo indicador orbital y narración del escritorio.
+ * @layer molecule — Qué corre en el turno y cuánto lleva.
+ */
 export function TurnStatus({
   run,
   since,

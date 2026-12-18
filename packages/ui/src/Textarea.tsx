@@ -26,6 +26,7 @@ export type TextareaProps = JSX.TextareaHTMLAttributes<HTMLTextAreaElement> &
 /**
  * `ref` es una prop normal: `<Textarea ref={caja} />` funciona porque `resto`
  * la reenvía al `<textarea>`.
+ * @layer atom — Campo de texto de varias líneas.
  */
 export function Textarea(props: TextareaProps) {
   const [propios, resto] = splitProps(props, ["class", "variant", "value", "ref"]);

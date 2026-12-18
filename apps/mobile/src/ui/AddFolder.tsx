@@ -37,6 +37,7 @@ function failureText(error: unknown, host: Host): string | null {
  * «Nueva carpeta» y «Clonar repo» de la tarea nueva, en la máquina elegida: la
  * carpeta queda en su carpeta de proyectos. El clon sigue en la máquina si se
  * cierra la hoja; cancelar lo detiene.
+ * @layer organism — Hojas «Nueva carpeta» y «Clonar repo» de una tarea nueva.
  */
 export function AddFolderSheets({
   mode,

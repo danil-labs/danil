@@ -1,6 +1,7 @@
 import { type Accessor, createMemo, For, type JSX } from "solid-js";
 
 // Los refrescos cambian los datos; el identificador conserva el DOM y el foco.
+/** @layer atom — Lista que conserva cada fila por su clave al reordenar. */
 export function KeyedList<T>(props: {
   each: readonly T[];
   by: (item: T) => string;

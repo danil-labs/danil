@@ -74,6 +74,7 @@ function Shape({ node, colors, time, eye }: { node: AstroNode; colors: readonly 
  * El avatar de un agente en `/m`: la misma regla del escritorio (`agentIcon` de
  * `packages/ui`): el `icon` que el motor devuelve para el agente o, sin él, el
  * respaldo por su nombre. Nunca el paquete ni el nombre del agente.
+ * @layer atom — Avatar de un agente por su icono o su respaldo.
  */
 export function AgentAvatar({ name, size = 32, host, folder, working = false }: { name: string; size?: number; host?: string; folder?: string; working?: boolean }) {
   const { snapshot, agentsIn } = useWorkspaces();

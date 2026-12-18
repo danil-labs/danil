@@ -40,6 +40,7 @@ function Svg(props: { size?: number; children: JSX.Element }) {
   );
 }
 
+/** @layer atom — Icono de cerrar. */
 export function Close(props: { size?: number }) {
   return (
     <Svg size={props.size}>
@@ -49,6 +50,7 @@ export function Close(props: { size?: number }) {
   );
 }
 
+/** @layer atom — Icono de atrás. */
 export function Back(props: { size?: number }) {
   return (
     <Svg size={props.size}>
@@ -57,6 +59,7 @@ export function Back(props: { size?: number }) {
   );
 }
 
+/** @layer atom — Icono de siguiente. */
 export function Next(props: { size?: number }) {
   return (
     <Svg size={props.size}>
@@ -65,6 +68,7 @@ export function Next(props: { size?: number }) {
   );
 }
 
+/** @layer atom — Icono de imprimir. */
 export function Print(props: { size?: number }) {
   return (
     <Svg size={props.size}>
@@ -79,17 +83,20 @@ export function Print(props: { size?: number }) {
  * Las marcas de los servicios se pintan desde `packages/ui`, que el
  * teléfono pinta igual; `MarcaServicio` pide los trazos cuando se ve la primera
  * y aquí solo se elige cuál.
+ * @layer atom — Marca de un servidor MCP.
  */
 export function McpMark(props: { size?: number }) {
   return <MarcaServicio id="mcp" size={props.size} />;
 }
 
+/** @layer atom — Marca de GitHub. */
 export function GitHubMark(props: { size?: number }) {
   return <MarcaServicio id="github" size={props.size} />;
 }
 
 // Git Logo by Jason Long, CC BY 3.0 (https://git-scm.com/community/logos),
 // monocromo con `currentColor` para rieles y controles que siguen el tema.
+/** @layer atom — Marca de git. */
 export function GitMark(props: { size?: number }) {
   return (
     <svg class="block shrink-0" width={props.size ?? 14} height={props.size ?? 14} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -98,6 +105,7 @@ export function GitMark(props: { size?: number }) {
   );
 }
 
+/** @layer atom — Marca de Bitbucket. */
 export function BitbucketMark(props: { size?: number }) {
   return <MarcaServicio id="bitbucket" size={props.size} />;
 }
@@ -191,6 +199,7 @@ const DANIL_MARK: AgentMark = {
  * mismo que usa el teléfono; repartir esa decisión deja a un agente nuevo con
  * marca en unas pantallas y sin ella en otras, sin aviso. Uno desconocido no
  * pinta nada.
+ * @layer atom — Marca de un agente por su id.
  */
 export function MarcaAgente(props: { id: string; size?: number }) {
   const marca = () => agentMarkId(props.id);
@@ -215,12 +224,18 @@ const MARCAS_PROVEEDOR: Record<string, (props: { size?: number }) => JSX.Element
   notion: NotionMark,
 };
 
-/** Lo mismo para proveedores de código y conexiones. Sin marca conocida no pinta nada. */
+/**
+ * Lo mismo para proveedores de código y conexiones. Sin marca conocida no pinta nada.
+ * @layer atom — Marca de un proveedor de código o conexión.
+ */
 export function MarcaProveedor(props: { id: string; size?: number }) {
   return <Dynamic component={MARCAS_PROVEEDOR[props.id]} size={props.size} />;
 }
 
-/** La marca de un servicio de código. Uno que el motor agregue sin marca aquí sale con una rama genérica, no vacío. */
+/**
+ * La marca de un servicio de código. Uno que el motor agregue sin marca aquí sale con una rama genérica, no vacío.
+ * @layer atom — Marca de un servicio de código.
+ */
 export function MarcaGitHost(props: { id: string; size?: number }) {
   return <Dynamic component={MARCAS_PROVEEDOR[props.id] ?? GitHostGenerico} size={props.size} />;
 }

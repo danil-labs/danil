@@ -13,6 +13,7 @@ export function workdirKindLabel(kind: string, cloud?: string | null): string {
   return t("code.tree.kind.folder");
 }
 
+/** @layer atom — Icono del tipo de carpeta de trabajo. */
 export default function WorkdirIcon(props: {
   kind: string;
   cloud?: string | null;

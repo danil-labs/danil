@@ -91,6 +91,7 @@ const UNGROUPED = "\u0000all";
  *   4. Proyectos (compact rows + `+` New Project sheet; Project tasks stay inside their Project)
  *   5. Tareas (standalone tasks only, with Filter trigger and `+` New Task sheet)
  * Footer: account / profile row only.
+ * @layer organism — Cajón de navegación izquierdo del teléfono.
  */
 export function MobileDrawer({
   visible,

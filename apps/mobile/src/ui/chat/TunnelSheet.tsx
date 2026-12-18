@@ -14,6 +14,7 @@ import type { ChatScope } from "./scope";
  * abrirlo tal cual no lleva a nada. La hoja dice dónde corre y abre, copia o detiene el
  * túnel privado de esa máquina (`port_tunnel_v1`), como el menú del enlace en la ventana.
  * «Abrir aquí» es el navegador dentro de la app; en la web no existe y no se ofrece.
+ * @layer organism — Hoja de un `localhost` de una tarea que corre en su máquina.
  */
 export function TunnelSheet({ scope, port, onClose }: { scope: ChatScope; port: number | null; onClose: () => void }) {
   const theme = useTheme();

@@ -10,7 +10,10 @@ const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
 const SHOWN_LINES = 6;
 const isLong = (text: string) => text.split("\n").length > SHOWN_LINES || text.length > 260;
 
-/** Aprobar o rechazar, en el chat y en la hoja. `busy`: la decisión ya salió y no se manda dos veces. */
+/**
+ * Aprobar o rechazar, en el chat y en la hoja. `busy`: la decisión ya salió y no se manda dos veces.
+ * @layer molecule — Aprobar o rechazar un permiso en el chat o en la hoja.
+ */
 export function PermissionCard({ permission, position, disabled, busy, onDecide }: { permission: Permission; position?: { current: number; total: number } | null; disabled: boolean; busy: boolean; onDecide: (allow: boolean) => void }) {
   const theme = useTheme();
   const [full, setFull] = useState(false);

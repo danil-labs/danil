@@ -56,6 +56,7 @@ const selectVariants = cva(
 export type SelectProps = JSX.SelectHTMLAttributes<HTMLSelectElement> &
   VariantProps<typeof selectVariants>;
 
+/** @layer atom — Selector desplegable de una opción. */
 export function Select(props: SelectProps) {
   const [propios, resto] = splitProps(props, ["class", "variant", "density"]);
 
