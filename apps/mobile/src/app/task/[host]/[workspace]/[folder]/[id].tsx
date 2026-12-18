@@ -59,7 +59,7 @@ import { useStorageAlerts } from "../../../../../ui/StorageNotice";
 import { type OptimisticSend, canContinueFork, ownsForkOperation, settleOptimisticSend, shouldShowOptimisticUser } from "../../../../../lib/messageMeta";
 import { Composer, type ComposerChoice, type Submission } from "../../../../../ui/Composer";
 import { Sheet, SheetOption } from "../../../../../ui/Sheet";
-import { type Theme, useTheme } from "../../../../../ui/theme";
+import { RADIUS_FULL, useTheme, type Theme } from "../../../../../ui/theme";
 import { Icon } from "../../../../../ui/Icon";
 import { openTask } from "../../../../../ui/components";
 import { KeyboardScreen } from "../../../../../ui/KeyboardScreen";
@@ -1423,7 +1423,7 @@ function Bubble({ line, theme, streaming, onQuickReply, sessionProvider, canFork
       {line.attachments.length ? <Attachments paths={line.attachments} /> : null}
       {/* Lo que escribe la persona y la salida de un `!` van tal cual; lo del agente, con su markdown. */}
       {line.text && (line.role === "user" || system || shell) ? (
-        <Text selectable style={{ color: system ? theme.textMuted : theme.text, fontSize: shell ? 13 : 15, lineHeight: 21, fontFamily: shell ? MONO : undefined }}>
+        <Text selectable style={{ color: system ? theme.textMuted : theme.text, fontSize: shell ? TEXT.ui : TEXT.lead, lineHeight: 21, fontFamily: shell ? MONO : undefined }}>
           {line.text}
         </Text>
       ) : line.text || line.images.length ? (
@@ -1581,12 +1581,12 @@ function QuestionCard({
 
 const styles = StyleSheet.create({
   findWrap: { paddingHorizontal: 16, paddingBottom: 8 },
-  findBar: { flexDirection: "row", alignItems: "center", gap: 8, height: 38, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingLeft: 12 },
+  findBar: { flexDirection: "row", alignItems: "center", gap: 8, height: 38, borderRadius: RADIUS.lg, borderWidth: StyleSheet.hairlineWidth, paddingLeft: 12 },
   findInput: { flex: 1, fontSize: TEXT.lead, minWidth: 0, ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null) },
   findClose: { width: 38, height: 38, alignItems: "center", justifyContent: "center" },
   banner: { padding: 8, borderRadius: RADIUS.lg, fontSize: TEXT.ui },
   thread: { flex: 1 },
-  delegated: { marginHorizontal: 12, marginTop: 8, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
+  delegated: { marginHorizontal: 12, marginTop: 8, paddingHorizontal: 10, paddingVertical: 4, borderRadius: RADIUS.lg, borderWidth: StyleSheet.hairlineWidth },
   delegatedRow: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 6 },
   // En nativo (`inverted={true}`), `flex-end` queda visualmente arriba; en web (`inverted={false}`), `flex-start` empieza arriba.
   list: { flexGrow: 1, justifyContent: Platform.OS === "web" ? "flex-start" : "flex-end", paddingHorizontal: 16, paddingTop: 14, paddingBottom: 20, gap: 20 },
@@ -1601,7 +1601,7 @@ const styles = StyleSheet.create({
     paddingLeft: 12,
     paddingRight: 10,
     paddingVertical: 7,
-    borderRadius: 999,
+    borderRadius: RADIUS_FULL,
     borderWidth: StyleSheet.hairlineWidth,
     shadowColor: "#000",
     shadowOpacity: 0.15,
@@ -1609,12 +1609,12 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 2 },
     elevation: 3,
   },
-  questionRestore: { marginHorizontal: 12, marginBottom: 6, padding: 10, borderRadius: 10, borderWidth: 1, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  questionRestore: { marginHorizontal: 12, marginBottom: 6, padding: 10, borderRadius: RADIUS.lg, borderWidth: 1, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   footer: { gap: 10 },
   liveFooter: { gap: 18 },
   olderRow: { alignItems: "center", gap: 4, paddingVertical: 6 },
   pending: { flexGrow: 0, maxHeight: "55%", paddingHorizontal: 12, paddingBottom: 8 },
-  bubble: { maxWidth: "92%", borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10, borderWidth: StyleSheet.hairlineWidth },
+  bubble: { maxWidth: "92%", borderRadius: RADIUS.lg, paddingHorizontal: 14, paddingVertical: 10, borderWidth: StyleSheet.hairlineWidth },
   userColumn: { alignSelf: "flex-end", alignItems: "flex-end", maxWidth: "92%" },
   userBubbleInner: { maxWidth: "100%" },
   forkDesc: { fontSize: TEXT.ui, lineHeight: 19, paddingHorizontal: 18, paddingBottom: 8 },
@@ -1622,23 +1622,23 @@ const styles = StyleSheet.create({
   incomingRow: { flexDirection: "row", alignItems: "flex-end", gap: 8, maxWidth: "88%", alignSelf: "flex-start" },
   incomingFace: { paddingBottom: 2 },
   incomingColumn: { flexShrink: 1, gap: 3 },
-  taskFace: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", borderWidth: StyleSheet.hairlineWidth },
+  taskFace: { width: 28, height: 28, borderRadius: RADIUS_FULL, alignItems: "center", justifyContent: "center", borderWidth: StyleSheet.hairlineWidth },
   signature: { fontSize: TEXT.label, fontWeight: "600", paddingLeft: 2 },
   reply: { alignSelf: "stretch", paddingHorizontal: 4, paddingVertical: 2 },
   progress: { alignSelf: "stretch", paddingHorizontal: 4 },
   notice: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 6 },
   noticeRule: { width: 24, height: StyleSheet.hairlineWidth },
   noticeRest: { flex: 1, height: StyleSheet.hairlineWidth },
-  card: { borderWidth: 1, borderRadius: 14, padding: 12, gap: 10 },
-  option: { borderWidth: 1, borderRadius: 10, padding: 10 },
-  input: { flex: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, fontSize: TEXT.lead, maxHeight: 140 },
+  card: { borderWidth: 1, borderRadius: RADIUS.lg, padding: 12, gap: 10 },
+  option: { borderWidth: 1, borderRadius: RADIUS.lg, padding: 10 },
+  input: { flex: 1, borderRadius: RADIUS.lg, paddingHorizontal: 12, paddingVertical: 8, fontSize: TEXT.lead, maxHeight: 140 },
   recovery: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 28, gap: 10 },
   recoveryNote: { maxWidth: 320, alignItems: "center" },
   recoveryTitle: { fontSize: 18, fontWeight: "600", textAlign: "center" },
   recoveryDetail: { fontSize: TEXT.ui, lineHeight: 20, textAlign: "center", maxWidth: 300 },
   recoveryActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 10, marginTop: 8 },
-  recoveryPrimary: { borderRadius: 12, paddingHorizontal: 16, paddingVertical: 10 },
+  recoveryPrimary: { borderRadius: RADIUS.lg, paddingHorizontal: 16, paddingVertical: 10 },
   recoveryPrimaryText: { fontSize: TEXT.ui, fontWeight: "600" },
-  recoverySecondary: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingVertical: 10 },
+  recoverySecondary: { borderRadius: RADIUS.lg, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingVertical: 10 },
   recoverySecondaryText: { fontSize: TEXT.ui, fontWeight: "500" },
 });

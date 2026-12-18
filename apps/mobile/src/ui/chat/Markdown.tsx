@@ -1,4 +1,4 @@
-import { RADIUS } from "@danil/design";
+import { RADIUS, TEXT } from "@danil/design";
 import { imagenInerte, imagenLocal, localFilePath, MAX_CHAT_VISUALS, parseVisualDirective, startsVisualDirective } from "@danil/chat";
 import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
@@ -329,8 +329,8 @@ const styles = StyleSheet.create({
   bullet: { minWidth: 14 },
   itemBody: { flex: 1, gap: 4 },
   hr: { height: StyleSheet.hairlineWidth, marginVertical: 6 },
-  code: { borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, padding: 10, paddingRight: 30 },
-  codeText: { fontFamily: MONO, fontSize: 12.5, lineHeight: 18 },
+  code: { borderRadius: RADIUS.lg, borderWidth: StyleSheet.hairlineWidth, padding: 10, paddingRight: 30 },
+  codeText: { fontFamily: MONO, fontSize: TEXT.label, lineHeight: 18 },
   copy: { position: "absolute", top: 8, right: 8 },
   tableWrap: { flexGrow: 0 },
   table: { borderWidth: StyleSheet.hairlineWidth, borderRadius: RADIUS.lg, overflow: "hidden" },

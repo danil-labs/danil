@@ -1,5 +1,5 @@
 import { folderByKey } from "../lib/folderIcon";
-import { TEXT } from "@danil/design";
+import { RADIUS, TEXT } from "@danil/design";
 import { contactDisplayName, contactSubIdentifier } from "../../../../packages/attention/src/inbox.ts";
 import { taskTitle } from "@danil/tasks";
 import { router } from "expo-router";
@@ -19,7 +19,7 @@ import { Icon } from "../ui/Icon";
 import { Chip, goBack, Group, GroupHeader, ListRow, pageColor, Tap } from "../ui/list";
 import { FolderIcon } from "../ui/FolderIcon";
 import { TaskCard } from "../ui/TaskCard";
-import { useTheme } from "../ui/theme";
+import { RADIUS_FULL, TEXT_INPUT, useTheme } from "../ui/theme";
 
 type Kind = "all" | "tasks" | "archived" | "folders" | "inbox" | "actions";
 
@@ -135,7 +135,7 @@ export default function Search() {
           ) : null}
         </View>
         <Tap testID="search-cancel" accessibilityRole="button" onPress={goBack} style={styles.cancel} pressedColor="transparent">
-          <Text style={{ color: theme.text, fontSize: 16 }}>{t("task.header.cancel")}</Text>
+          <Text style={{ color: theme.text, fontSize: TEXT.lead }}>{t("task.header.cancel")}</Text>
         </Tap>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsScroll} contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled">
@@ -208,12 +208,12 @@ export default function Search() {
 
 const styles = StyleSheet.create({
   bar: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, paddingBottom: 10 },
-  field: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8, height: 44, borderRadius: 12, paddingHorizontal: 12 },
-  input: { flex: 1, fontSize: 16, paddingVertical: 8, minWidth: 0, ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null) },
-  clear: { width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  field: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8, height: 44, borderRadius: RADIUS.lg, paddingHorizontal: 12 },
+  input: { flex: 1, fontSize: TEXT_INPUT, paddingVertical: 8, minWidth: 0, ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null) },
+  clear: { width: 24, height: 24, borderRadius: RADIUS_FULL, alignItems: "center", justifyContent: "center" },
   cancel: { minHeight: 44, justifyContent: "center" },
   chipsScroll: { flexGrow: 0 },
   chips: { gap: 8, paddingHorizontal: 16, paddingBottom: 4 },
-  plus: { width: 28, height: 28, borderRadius: 7, alignItems: "center", justifyContent: "center" },
+  plus: { width: 28, height: 28, borderRadius: RADIUS.lg, alignItems: "center", justifyContent: "center" },
   empty: { paddingHorizontal: 32, paddingVertical: 16, fontSize: TEXT.lead },
 });

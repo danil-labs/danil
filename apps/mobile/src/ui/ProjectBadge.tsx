@@ -3,6 +3,7 @@ import {
   normalizeProjectIcon,
   normalizeProjectIconImage,
   projectColorTint,
+  RADIUS,
 } from "@danil/design";
 import { Image, StyleSheet, View } from "react-native";
 import { Icon } from "./Icon";
@@ -34,7 +35,7 @@ export function ProjectBadge({
   const resolvedImage = normalizeProjectIconImage(iconImage);
 
   if (bare) {
-    const imageRadius = radius ?? 4;
+    const imageRadius = radius ?? RADIUS.sm;
     return (
       <View testID={testID} style={[styles.bare, { width: size, height: size }]}>
         {resolvedImage ? (

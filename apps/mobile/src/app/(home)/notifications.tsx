@@ -7,7 +7,7 @@ import { useMachines } from "../../lib/machines";
 import { useWorkspaces } from "../../lib/workspaces";
 import { Avatar, Row, SectionTitle, openTask } from "../../ui/components";
 import { TaskMark, type TaskState, stateText } from "../../ui/TaskStatus";
-import { useTheme } from "../../ui/theme";
+import { RADIUS_FULL, useTheme } from "../../ui/theme";
 
 const ORDER: TaskState[] = ["approving", "asked", "failed", "unseen"];
 
@@ -98,6 +98,6 @@ export default function Notifications() {
 }
 
 const styles = StyleSheet.create({
-  mark: { position: "absolute", right: -6, bottom: -6, borderRadius: 10, padding: 2 },
+  mark: { position: "absolute", right: -6, bottom: -6, borderRadius: RADIUS_FULL, padding: 2 },
   empty: { padding: 32, textAlign: "center" },
 });

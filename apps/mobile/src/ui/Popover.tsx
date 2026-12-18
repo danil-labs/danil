@@ -1,4 +1,4 @@
-import { TEXT } from "@danil/design";
+import { RADIUS, TEXT } from "@danil/design";
 import * as Haptics from "expo-haptics";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import type { HostInstance } from "react-native";
@@ -80,7 +80,7 @@ export function Popover({ anchor, items, onClose, align = "start", testID }: { a
         accessibilityRole="menu"
         style={[
           styles.menu,
-          { top, left, width, backgroundColor: theme.raised, borderColor: web ? theme.borderStrong : "transparent", borderRadius: Platform.OS === "android" ? 6 : 14 },
+          { top, left, width, backgroundColor: theme.raised, borderColor: web ? theme.borderStrong : "transparent", borderRadius: Platform.OS === "android" ? RADIUS.md : RADIUS.lg },
           web ? styles.webBorder : null,
         ]}
       >
@@ -115,7 +115,7 @@ const styles = StyleSheet.create({
   arrow: { position: "absolute", top: -7, width: 14, height: 14, borderLeftWidth: 1, borderTopWidth: 1, transform: [{ rotate: "45deg" }] },
   item: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 46, paddingHorizontal: 16 },
   check: { width: 18, alignItems: "center" },
-  label: { flex: 1, fontSize: 16 },
+  label: { flex: 1, fontSize: TEXT.lead },
   rule: { height: 6, marginVertical: 1, opacity: 0.6 },
   hair: { height: StyleSheet.hairlineWidth, marginLeft: 16 },
 });

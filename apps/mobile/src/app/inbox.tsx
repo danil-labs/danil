@@ -21,7 +21,7 @@ import { Icon } from "../ui/Icon";
 import { Chip, Group, GroupFooter, LargeTitle, ListRow, NavBar, pageColor, Tap } from "../ui/list";
 import { type MenuItem, Popover, useMenuAnchor } from "../ui/Popover";
 import { CHANNEL_COLORS, ContactAvatar, LabelTag } from "../ui/InboxParts";
-import { useTheme } from "../ui/theme";
+import { RADIUS_FULL, TEXT_INPUT, useTheme } from "../ui/theme";
 
 const FILTER_WORDS: Record<Exclude<InboxFilter, "all">, Parameters<typeof w>[0]> = {
   assistance: "web.alpha.filter_assistance",
@@ -152,18 +152,18 @@ export default function Inbox() {
 }
 
 const styles = StyleSheet.create({
-  channels: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 40, paddingHorizontal: 12, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, maxWidth: 220 },
-  dot: { width: 10, height: 10, borderRadius: 5 },
+  channels: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 40, paddingHorizontal: 12, borderRadius: RADIUS_FULL, borderWidth: StyleSheet.hairlineWidth, maxWidth: 220 },
+  dot: { width: 10, height: 10, borderRadius: RADIUS_FULL },
   note: { flexDirection: "row", alignItems: "center", gap: 6 },
-  search: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: 16, height: 44, borderRadius: 12, paddingHorizontal: 12 },
-  searchInput: { flex: 1, fontSize: 16, minWidth: 0, ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null) },
+  search: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: 16, height: 44, borderRadius: RADIUS.lg, paddingHorizontal: 12 },
+  searchInput: { flex: 1, fontSize: TEXT_INPUT, minWidth: 0, ...(Platform.OS === "web" ? ({ outlineStyle: "none" } as object) : null) },
   chips: { gap: 8, paddingHorizontal: 16, paddingVertical: 12 },
   avatar: { alignItems: "center", justifyContent: "center" },
-  channelDot: { position: "absolute", right: -1, bottom: -1, width: 13, height: 13, borderRadius: 7, borderWidth: 2 },
+  channelDot: { position: "absolute", right: -1, bottom: -1, width: 13, height: 13, borderRadius: RADIUS_FULL, borderWidth: 2 },
   line: { flexDirection: "row", alignItems: "center", gap: 6 },
-  channelTag: { fontSize: 11.5, fontWeight: "600", paddingHorizontal: 5, paddingVertical: 1, borderRadius: RADIUS.sm, overflow: "hidden" },
-  unread: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, alignItems: "center", justifyContent: "center" },
+  channelTag: { fontSize: TEXT.caption, fontWeight: "600", paddingHorizontal: 5, paddingVertical: 1, borderRadius: RADIUS.sm, overflow: "hidden" },
+  unread: { minWidth: 20, height: 20, borderRadius: RADIUS_FULL, paddingHorizontal: 5, alignItems: "center", justifyContent: "center" },
   unreadText: { color: "#ffffff", fontSize: TEXT.caption, fontWeight: "700" },
   tag: { borderRadius: RADIUS.sm, paddingHorizontal: 5, paddingVertical: 2 },
-  when: { fontSize: 12.5, alignSelf: "flex-start", marginTop: 2 },
+  when: { fontSize: TEXT.label, alignSelf: "flex-start", marginTop: 2 },
 });

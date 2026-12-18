@@ -1,6 +1,6 @@
 import { Platform, Pressable, StyleSheet } from "react-native";
 import { Icon } from "./Icon";
-import { useTheme } from "./theme";
+import { RADIUS_FULL, useTheme } from "./theme";
 
 /** Evita que en web el toque robe el foco del `<textarea>` y colapse el teclado virtual antes del clic. */
 export const WEB_TAP_GUARD: Record<string, unknown> = Platform.OS === "web"
@@ -16,5 +16,5 @@ export function SendButton({ disabled = false, onPress, label, testID = "send" }
 }
 
 const styles = StyleSheet.create({
-  button: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
+  button: { width: 34, height: 34, borderRadius: RADIUS_FULL, alignItems: "center", justifyContent: "center" },
 });

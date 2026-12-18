@@ -1,4 +1,4 @@
-import { TEXT } from "@danil/design";
+import { RADIUS, TEXT } from "@danil/design";
 import { memo, useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { reasoningRowPresentation } from "../../lib/activityLabels";
@@ -89,7 +89,7 @@ const styles = StyleSheet.create({
     minHeight: 38,
     paddingHorizontal: 4,
     paddingVertical: 4,
-    borderRadius: 8,
+    borderRadius: RADIUS.lg,
   },
   compactHead: {
     flexDirection: "row",
@@ -98,7 +98,7 @@ const styles = StyleSheet.create({
     minHeight: 32,
     paddingHorizontal: 2,
     paddingVertical: 3,
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
   },
   icon: { width: 14, height: 14, alignItems: "center", justifyContent: "center" },
   label: { flexShrink: 1, fontSize: TEXT.ui, lineHeight: 18, fontWeight: "500", textAlign: "left" },

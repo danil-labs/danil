@@ -2,7 +2,7 @@ import { TEXT } from "@danil/design";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { t } from "../../lib/i18n";
-import { useTheme } from "../theme";
+import { RADIUS_FULL, useTheme } from "../theme";
 
 export type LoadBytes = (
   onProgress: (done: number, total: number) => void,
@@ -59,7 +59,7 @@ export function MediaView({ kind, load }: { kind: "video" | "audio"; load: LoadB
       <View style={{ alignItems: "center", gap: 10, padding: 24 }}>
         <ActivityIndicator color={color} />
         <Text style={{ color, fontSize: TEXT.label }}>{t("task.files.media_loading")}</Text>
-        <View style={{ width: 200, height: 4, borderRadius: 2, backgroundColor: "rgba(128,128,128,.3)", overflow: "hidden" }}>
+        <View style={{ width: 200, height: 4, borderRadius: RADIUS_FULL, backgroundColor: "rgba(128,128,128,.3)", overflow: "hidden" }}>
           <View style={{ width: `${Math.round(share * 100)}%`, height: 4, backgroundColor: theme.primary }} />
         </View>
         {progress ? <Text style={{ color, fontSize: TEXT.label, fontVariant: ["tabular-nums"] }}>{`${mb(progress.done)} / ${mb(progress.total)}`}</Text> : null}

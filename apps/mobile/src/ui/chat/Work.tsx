@@ -1,4 +1,4 @@
-import { TEXT } from "@danil/design";
+import { RADIUS, TEXT } from "@danil/design";
 import { memo, useMemo } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { formatDurationFor, presentMobileActivity, workSummaryFor } from "../../lib/activityLabels";
@@ -190,7 +190,7 @@ const styles = StyleSheet.create({
     minHeight: 36,
     paddingHorizontal: 4,
     paddingVertical: 4,
-    borderRadius: 8,
+    borderRadius: RADIUS.lg,
   },
   inlineRail: {
     maxHeight: INLINE_RAIL_MAX_HEIGHT,
@@ -212,7 +212,7 @@ const styles = StyleSheet.create({
     minHeight: 30,
     paddingHorizontal: 4,
     paddingVertical: 4,
-    borderRadius: 6,
+    borderRadius: RADIUS.md,
   },
   detailsText: { fontSize: TEXT.label, lineHeight: 16, fontWeight: "500" },
   hit: { minHeight: 32, paddingLeft: 24, paddingRight: 4, paddingBottom: 8, paddingTop: 4 },

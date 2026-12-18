@@ -5,7 +5,7 @@ import { formatDurationFor, presentMobileActivity, runningLabelFor } from "../..
 import { lang } from "../../lib/i18n";
 import { type WorkRun, elapsed, runningStep, statusCommandMark, statusNamesStep } from "../../lib/steps";
 import { ToolBrandMark } from "../BrandMark";
-import { useTheme } from "../theme";
+import { RADIUS_FULL, useTheme } from "../theme";
 import { ActivityCaption, ActivityDots } from "./ActivityIndicator";
 
 const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
@@ -98,7 +98,7 @@ export function TurnStatus({
 
 const styles = StyleSheet.create({
   status: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 4, paddingVertical: 6 },
-  dot: { width: 7, height: 7, borderRadius: 4 },
+  dot: { width: 7, height: 7, borderRadius: RADIUS_FULL },
   statusText: { fontSize: TEXT.ui, lineHeight: 18 },
   icon: { width: 14, height: 14 },
   mono: { fontFamily: MONO, fontSize: TEXT.label, lineHeight: 17 },

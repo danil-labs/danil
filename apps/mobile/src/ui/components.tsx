@@ -2,7 +2,7 @@ import { RADIUS, TEXT } from "@danil/design";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
-import { useTheme } from "./theme";
+import { RADIUS_FULL, useTheme } from "./theme";
 
 /**
  * A square with the first letter, like a workspace or a person in Slack.
@@ -11,7 +11,7 @@ import { useTheme } from "./theme";
 export function Avatar({ name, size = 32, round = false }: { name: string; size?: number; round?: boolean }) {
   const theme = useTheme();
   return (
-    <View style={[styles.avatar, { width: size, height: size, borderRadius: round ? size / 2 : size / 4, backgroundColor: theme.primary }]}>
+    <View style={[styles.avatar, { width: size, height: size, borderRadius: round ? RADIUS_FULL : size / 4, backgroundColor: theme.primary }]}>
       <Text style={{ color: theme.onPrimary, fontWeight: "700", fontSize: size * 0.45 }}>{name.trim().charAt(0).toUpperCase() || "?"}</Text>
     </View>
   );
@@ -108,8 +108,8 @@ const styles = StyleSheet.create({
   section: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 6, fontSize: TEXT.ui, fontWeight: "700" },
   row: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 9 },
   rowBody: { flex: 1, gap: 2 },
-  rowTitle: { fontSize: 16 },
-  badge: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 6, alignItems: "center", justifyContent: "center" },
+  rowTitle: { fontSize: TEXT.lead },
+  badge: { minWidth: 20, height: 20, borderRadius: RADIUS_FULL, paddingHorizontal: 6, alignItems: "center", justifyContent: "center" },
   badgeText: { color: "#fff", fontSize: TEXT.label, fontWeight: "700" },
   dot: { width: 8, height: 8, borderRadius: RADIUS.sm },
 });

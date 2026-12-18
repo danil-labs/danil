@@ -1,8 +1,8 @@
-import { TEXT } from "@danil/design";
+import { RADIUS, TEXT } from "@danil/design";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { t } from "../lib/i18n";
 import { Icon } from "./Icon";
-import { useTheme } from "./theme";
+import { TEXT_INPUT, useTheme } from "./theme";
 
 /** Sin acentos ni mayúsculas: buscar «administracion» encuentra la con tilde. */
 const plain = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
@@ -53,7 +53,7 @@ export function NoMatch() {
 }
 
 const styles = StyleSheet.create({
-  field: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: 12, marginVertical: 6, paddingHorizontal: 12, borderRadius: 10, minHeight: 40 },
-  input: { flex: 1, fontSize: 16, paddingVertical: 8 },
+  field: { flexDirection: "row", alignItems: "center", gap: 8, marginHorizontal: 12, marginVertical: 6, paddingHorizontal: 12, borderRadius: RADIUS.lg, minHeight: 40 },
+  input: { flex: 1, fontSize: TEXT_INPUT, paddingVertical: 8 },
   empty: { paddingHorizontal: 18, paddingVertical: 14, fontSize: TEXT.lead },
 });

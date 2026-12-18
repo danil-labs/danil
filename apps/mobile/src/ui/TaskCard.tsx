@@ -302,7 +302,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    borderRadius: 12,
+    borderRadius: RADIUS.lg,
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 11,
     paddingVertical: 8,
@@ -413,7 +413,7 @@ const styles = StyleSheet.create({
   when: {
     height: 16,
     lineHeight: 16,
-    fontSize: 11.5,
+    fontSize: TEXT.caption,
     fontVariant: ["tabular-nums"],
     textAlign: "right",
   },

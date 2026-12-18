@@ -13,7 +13,7 @@ import { useMachines } from "../lib/machines";
 import { type KeepAwakeMode, type KeepAwakeStatus, keepAwakeOf, ready, setKeepAwake } from "../lib/pending";
 import { useWorkspaces } from "../lib/workspaces";
 import { Group, GroupFooter, GroupHeader, ListRow, NavBar, pageColor, Segmented } from "../ui/list";
-import { useTheme } from "../ui/theme";
+import { RADIUS_FULL, useTheme } from "../ui/theme";
 
 const initials = (text: string | null | undefined) =>
   (text ?? "").split(/[@\s._-]+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "?";
@@ -93,7 +93,7 @@ export default function Profile() {
             <GroupHeader right={
               <View style={styles.state}>
                 <View style={[styles.dot, { backgroundColor: awake.active ? theme.approving : theme.border }]} />
-                <Text style={{ color: theme.textMuted, fontSize: 12.5 }}>{w(awake.active ? "shell.keep_awake.active" : "shell.keep_awake.inactive")}</Text>
+                <Text style={{ color: theme.textMuted, fontSize: TEXT.label }}>{w(awake.active ? "shell.keep_awake.active" : "shell.keep_awake.inactive")}</Text>
               </View>
             }>
               {w("shell.keep_awake.title")}
@@ -128,10 +128,10 @@ export default function Profile() {
 
 const styles = StyleSheet.create({
   me: { alignItems: "center", gap: 4, paddingTop: 8, paddingBottom: 20 },
-  avatar: { width: 76, height: 76, borderRadius: 38, alignItems: "center", justifyContent: "center", marginBottom: 8 },
+  avatar: { width: 76, height: 76, borderRadius: RADIUS_FULL, alignItems: "center", justifyContent: "center", marginBottom: 8 },
   avatarText: { color: "#ffffff", fontSize: 28, fontWeight: "700" },
   name: { fontSize: 22, fontWeight: "800" },
   state: { flexDirection: "row", alignItems: "center", gap: 5, marginLeft: 8 },
   dot: { width: 8, height: 8, borderRadius: RADIUS.sm },
-  segmentCard: { marginHorizontal: 16, borderRadius: 14, paddingVertical: 6 },
+  segmentCard: { marginHorizontal: 16, borderRadius: RADIUS.lg, paddingVertical: 6 },
 });

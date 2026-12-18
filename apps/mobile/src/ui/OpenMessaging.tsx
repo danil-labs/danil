@@ -1,4 +1,4 @@
-import { TEXT } from "@danil/design";
+import { RADIUS, TEXT } from "@danil/design";
 import { Text, View } from "react-native";
 import { t } from "../lib/i18n";
 import { openMessaging } from "../lib/openMessaging";
@@ -18,7 +18,7 @@ export function OpenMessaging({ hint, testID }: { hint: string; testID?: string 
         testID={testID ?? "open-messaging"}
         accessibilityRole="button"
         onPress={openMessaging}
-        style={{ alignSelf: "flex-start", paddingHorizontal: 16, paddingVertical: 12, borderRadius: 12, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface }}
+        style={{ alignSelf: "flex-start", paddingHorizontal: 16, paddingVertical: 12, borderRadius: RADIUS.lg, borderWidth: 1, borderColor: theme.border, backgroundColor: theme.surface }}
       >
         <Text style={{ color: theme.primary, fontSize: TEXT.ui, fontWeight: "600" }}>{t("chats.open")}</Text>
       </Tap>

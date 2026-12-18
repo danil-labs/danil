@@ -1,4 +1,4 @@
-import { TEXT } from "@danil/design";
+import { RADIUS, TEXT } from "@danil/design";
 import { type ComponentRef, useCallback, useMemo, useRef, useState } from "react";
 import { type NativeScrollEvent, type NativeSyntheticEvent, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { formatDurationFor, workSummaryFor } from "../../lib/activityLabels";
@@ -174,7 +174,7 @@ const styles = StyleSheet.create({
   sheetSummary: { flex: 1, fontSize: TEXT.label, lineHeight: 16 },
   close: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   top: { flexShrink: 1, minHeight: 0, paddingHorizontal: 12, paddingBottom: 8 },
-  question: { marginHorizontal: 12, marginBottom: 8, padding: 10, minHeight: 44, justifyContent: "center", borderRadius: 10, borderWidth: 1 },
+  question: { marginHorizontal: 12, marginBottom: 8, padding: 10, minHeight: 44, justifyContent: "center", borderRadius: RADIUS.lg, borderWidth: 1 },
   notice: { paddingHorizontal: 16, paddingBottom: 8, fontSize: TEXT.ui },
   list: { flex: 1, minHeight: 0 },
   listContent: { paddingHorizontal: 12, paddingBottom: 16 },

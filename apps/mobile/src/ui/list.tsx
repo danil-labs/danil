@@ -5,7 +5,7 @@ import { Platform, Pressable, type PressableProps, type StyleProp, StyleSheet, T
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "../lib/i18n";
 import { Icon, type IconName } from "./Icon";
-import { type Theme, useTheme } from "./theme";
+import { RADIUS_FULL, useTheme, type Theme } from "./theme";
 
 /**
  * Las piezas de las listas nativas (diseño «listas nativas v2»): fondo de la
@@ -135,7 +135,7 @@ export function GroupHeader({ children, count, strong, right, folded, onToggle, 
   const label = (
     <Text accessibilityRole={onToggle ? undefined : "header"} numberOfLines={2} style={strong ? [styles.strongText, { color: theme.text }] : [styles.capsText, { color: theme.textMuted }]}>
       {strong ? children : children.toLocaleUpperCase()}
-      {count !== undefined ? <Text style={{ color: theme.textMuted, fontWeight: "500", fontSize: strong ? 14 : 12 }}>{`  ${count}`}</Text> : null}
+      {count !== undefined ? <Text style={{ color: theme.textMuted, fontWeight: "500", fontSize: strong ? TEXT.body : TEXT.label }}>{`  ${count}`}</Text> : null}
     </Text>
   );
   if (!onToggle) {
@@ -351,28 +351,28 @@ const styles = StyleSheet.create({
   navSide: { minWidth: 44, flexDirection: "row", alignItems: "center" },
   navRight: { marginLeft: "auto", justifyContent: "flex-end", gap: 8 },
   navTitle: { position: "absolute", left: 112, right: 112, bottom: 8, alignItems: "center" },
-  navTitleText: { fontSize: 16, fontWeight: "700" },
-  pill: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 40, paddingLeft: 10, paddingRight: 14, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, maxWidth: 160 },
+  navTitleText: { fontSize: TEXT.lead, fontWeight: "700" },
+  pill: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 40, paddingLeft: 10, paddingRight: 14, borderRadius: RADIUS_FULL, borderWidth: StyleSheet.hairlineWidth, maxWidth: 160 },
   pillText: { fontSize: TEXT.lead, fontWeight: "500", flexShrink: 1 },
-  round: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  round: { width: 40, height: 40, borderRadius: RADIUS_FULL, alignItems: "center", justifyContent: "center" },
   large: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 8, gap: 4 },
   largeText: { fontSize: 34, fontWeight: "800", letterSpacing: -0.5 },
   groupHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 32, paddingTop: 18, paddingBottom: 6 },
   groupHeaderStrong: { paddingHorizontal: 20, paddingTop: 22, paddingBottom: 8 },
   groupHeaderTap: { minHeight: 44 },
   groupHeaderLabel: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 },
-  capsText: { fontSize: 12.5, fontWeight: "600", letterSpacing: 0.4, flexShrink: 1 },
+  capsText: { fontSize: TEXT.label, fontWeight: "600", letterSpacing: 0.4, flexShrink: 1 },
   strongText: { fontSize: 19, fontWeight: "700", flexShrink: 1 },
   footer: { paddingHorizontal: 32, paddingTop: 8, fontSize: TEXT.ui, lineHeight: 18 },
-  group: { marginHorizontal: 16, borderRadius: 14, overflow: "hidden" },
+  group: { marginHorizontal: 16, borderRadius: RADIUS.lg, overflow: "hidden" },
   separator: { height: StyleSheet.hairlineWidth },
   row: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48, paddingHorizontal: 16, paddingVertical: 8 },
   rowBody: { flex: 1, minWidth: 0, gap: 2 },
-  rowTitle: { fontSize: 16 },
-  value: { fontSize: 16, maxWidth: "50%" },
-  count: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, alignItems: "center", justifyContent: "center" },
-  segmented: { flexDirection: "row", borderRadius: 10, padding: 3, marginHorizontal: 16 },
+  rowTitle: { fontSize: TEXT.lead },
+  value: { fontSize: TEXT.lead, maxWidth: "50%" },
+  count: { minWidth: 22, height: 22, borderRadius: RADIUS_FULL, paddingHorizontal: 6, alignItems: "center", justifyContent: "center" },
+  segmented: { flexDirection: "row", borderRadius: RADIUS.lg, padding: 3, marginHorizontal: 16 },
   segment: { flex: 1, minHeight: 38, borderRadius: RADIUS.lg, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, paddingHorizontal: 2 },
-  chip: { minHeight: 36, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, justifyContent: "center" },
+  chip: { minHeight: 36, borderRadius: RADIUS_FULL, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, justifyContent: "center" },
   soon: { borderRadius: RADIUS.md, paddingHorizontal: 7, paddingVertical: 2 },
 });

@@ -10,7 +10,7 @@ import { can } from "../lib/pending";
 import { type WorkspaceEntry, useWorkspaces } from "../lib/workspaces";
 import { Icon } from "../ui/Icon";
 import { Group, GroupFooter, LargeTitle, ListRow, NavBar, pageColor, RoundButton } from "../ui/list";
-import { useTheme } from "../ui/theme";
+import { RADIUS_FULL, useTheme } from "../ui/theme";
 import { WorkspaceAvatar } from "../ui/WorkspaceAvatar";
 
 const NEEDS_YOU = new Set<AttentionState>(["approving", "asked", "failed"]);
@@ -104,5 +104,5 @@ function Count({ count }: { count: number }) {
 
 const styles = StyleSheet.create({
   right: { flexDirection: "row", alignItems: "center", gap: 10 },
-  count: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, alignItems: "center", justifyContent: "center" },
+  count: { minWidth: 22, height: 22, borderRadius: RADIUS_FULL, paddingHorizontal: 6, alignItems: "center", justifyContent: "center" },
 });

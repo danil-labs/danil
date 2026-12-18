@@ -6,6 +6,7 @@ import { CAN_SAVE, saveFile } from "./files/share";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "../lib/i18n";
 import { Icon } from "./Icon";
+import { RADIUS_FULL } from "./theme";
 
 /**
  * Fullscreen image lightbox shared by chat embeds (`ChatImage`) and composer
@@ -232,7 +233,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
     paddingHorizontal: 14,
-    borderRadius: 19,
+    borderRadius: RADIUS_FULL,
     backgroundColor: "rgba(255,255,255,0.18)",
   },
   downloadLabel: { color: "#ffffff", fontSize: TEXT.label, fontWeight: "600" },
@@ -242,7 +243,7 @@ const styles = StyleSheet.create({
     right: 16,
     width: 38,
     height: 38,
-    borderRadius: 19,
+    borderRadius: RADIUS_FULL,
     backgroundColor: "rgba(255,255,255,0.18)",
     alignItems: "center",
     justifyContent: "center",

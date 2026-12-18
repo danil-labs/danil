@@ -1,3 +1,4 @@
+import { RADIUS } from "@danil/design";
 import { SANDBOX_ARTEFACTO } from "@danil/chat";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -50,5 +51,5 @@ export function WebFrame({ html, minHeight = 48, maxHeight = 4096, inset = 0, on
 }
 
 const styles = StyleSheet.create({
-  frame: { alignSelf: "stretch", borderRadius: 10, overflow: "hidden", borderWidth: StyleSheet.hairlineWidth },
+  frame: { alignSelf: "stretch", borderRadius: RADIUS.lg, overflow: "hidden", borderWidth: StyleSheet.hairlineWidth },
 });

@@ -6,7 +6,7 @@ import { lang, w } from "../lib/i18n";
 import { standaloneTasks } from "../lib/workspaceProjects";
 import { useWorkspaces } from "../lib/workspaces";
 import { SheetTitle } from "../ui/components";
-import { useTheme } from "../ui/theme";
+import { RADIUS_FULL, useTheme } from "../ui/theme";
 
 /**
  * «Filtrar y agrupar» para Tareas (paridad con escritorio PR 4):
@@ -55,7 +55,7 @@ export default function Filter() {
   );
 
   const text = (s: string) => (
-    <Text style={{ color: theme.text, fontSize: 16 }} numberOfLines={1}>
+    <Text style={{ color: theme.text, fontSize: TEXT.lead }} numberOfLines={1}>
       {s}
     </Text>
   );
@@ -100,7 +100,7 @@ const styles = StyleSheet.create({
   title: { fontSize: TEXT.ui, fontWeight: "600" },
   option: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 8, paddingVertical: 10 },
   label: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8 },
-  radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
-  dot: { width: 10, height: 10, borderRadius: 5 },
+  radio: { width: 20, height: 20, borderRadius: RADIUS_FULL, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
+  dot: { width: 10, height: 10, borderRadius: RADIUS_FULL },
   rule: { height: StyleSheet.hairlineWidth, marginVertical: 8 },
 });

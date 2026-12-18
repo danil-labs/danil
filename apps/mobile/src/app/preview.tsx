@@ -1,5 +1,5 @@
 import { AgentAvatar } from "../ui/AgentAvatar";
-import { TEXT } from "@danil/design";
+import { RADIUS, TEXT } from "@danil/design";
 import { canFinishTask, cardPull, previewLabel, taskPreview } from "@danil/tasks";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState, type ReactNode } from "react";
@@ -138,5 +138,5 @@ const styles = StyleSheet.create({
   label: { width: 84, fontSize: TEXT.ui },
   fieldValue: { flex: 1, flexDirection: "row", alignItems: "center", gap: 6 },
   value: { flex: 1, fontSize: TEXT.body },
-  button: { minHeight: 48, flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center", borderWidth: 1, borderRadius: 10, paddingVertical: 11 },
+  button: { minHeight: 48, flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center", borderWidth: 1, borderRadius: RADIUS.lg, paddingVertical: 11 },
 });

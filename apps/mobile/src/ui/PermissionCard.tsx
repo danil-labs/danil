@@ -51,11 +51,11 @@ export function PermissionCard({ permission, position, disabled, busy, onDecide 
 
 const styles = StyleSheet.create({
   // Lo que encoge es el comando: los botones siguen a la vista aunque la tarjeta no quepa en la hoja.
-  card: { flexShrink: 1, minHeight: 0, borderWidth: 1, borderRadius: 14, padding: 12, gap: 10 },
+  card: { flexShrink: 1, minHeight: 0, borderWidth: 1, borderRadius: RADIUS.lg, padding: 12, gap: 10 },
   command: { flexShrink: 1, minHeight: 0, maxHeight: 168 },
   head: { flexDirection: "row", alignItems: "center", gap: 8 },
   code: { fontFamily: MONO, fontSize: TEXT.ui, padding: 8, borderRadius: RADIUS.lg },
   more: { alignSelf: "flex-start", paddingVertical: 4 },
   actions: { flexDirection: "row", justifyContent: "flex-end", gap: 8 },
-  action: { borderRadius: 10, paddingHorizontal: 16, paddingVertical: 10 },
+  action: { borderRadius: RADIUS.lg, paddingHorizontal: 16, paddingVertical: 10 },
 });

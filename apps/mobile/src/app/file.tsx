@@ -1,5 +1,5 @@
 import { envolver, parseTable, delimiterFor } from "@danil/chat";
-import { TEXT } from "@danil/design";
+import { RADIUS, TEXT } from "@danil/design";
 import { TreeFileError, type FilePreview, type TreeContent } from "@danil/protocol";
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -22,7 +22,7 @@ import { CAN_SAVE, saveFile, saveUrl } from "../ui/files/share";
 import { Icon, type IconName } from "../ui/Icon";
 import { NavBar, Tap, pageColor } from "../ui/list";
 import { SlideIn } from "../ui/SlideIn";
-import { useTheme } from "../ui/theme";
+import { RADIUS_FULL, useTheme } from "../ui/theme";
 
 type PreparedDownload =
   | { kind: "bytes"; name: string; bytes: Uint8Array; mime: string }
@@ -318,7 +318,7 @@ export default function FileScreen() {
                   alignItems: "center",
                   gap: 6,
                   padding: "6px 16px",
-                  borderRadius: 10,
+                  borderRadius: RADIUS.lg,
                   backgroundColor: theme.primary,
                   color: "#ffffff",
                   fontSize: TEXT.label,
@@ -638,13 +638,13 @@ const styles = StyleSheet.create({
   note: { fontSize: TEXT.body, paddingHorizontal: 24, paddingVertical: 16, textAlign: "center" },
   page: { padding: 16, paddingBottom: 40 },
   sides: { flexDirection: "row", gap: 2 },
-  side: { width: 34, height: 30, borderRadius: 8, borderWidth: StyleSheet.hairlineWidth, borderColor: "transparent", alignItems: "center", justifyContent: "center" },
+  side: { width: 34, height: 30, borderRadius: RADIUS.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: "transparent", alignItems: "center", justifyContent: "center" },
   bar: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 10 },
   barButton: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 16, paddingVertical: 6 },
-  readyButton: { borderRadius: 10 },
-  progressTrack: { width: 200, height: 4, borderRadius: 2, backgroundColor: "rgba(128,128,128,.3)", overflow: "hidden" },
+  readyButton: { borderRadius: RADIUS.lg },
+  progressTrack: { width: 200, height: 4, borderRadius: RADIUS_FULL, backgroundColor: "rgba(128,128,128,.3)", overflow: "hidden" },
   progressFill: { height: 4 },
-  mono: { fontFamily: Platform.select({ ios: "Menlo", default: "monospace" }), fontSize: 12.5, lineHeight: 18, padding: 12 },
+  mono: { fontFamily: Platform.select({ ios: "Menlo", default: "monospace" }), fontSize: TEXT.label, lineHeight: 18, padding: 12 },
   cell: { borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 8, paddingVertical: 5, fontSize: TEXT.label },
-  big: { width: 76, height: 88, borderRadius: 12, alignItems: "center", justifyContent: "center", marginBottom: 4 },
+  big: { width: 76, height: 88, borderRadius: RADIUS.lg, alignItems: "center", justifyContent: "center", marginBottom: 4 },
 });
