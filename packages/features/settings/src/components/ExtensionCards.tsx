@@ -30,7 +30,8 @@ function ExtensionIcon(props: { item: ExtensionCatalogItem; name: string }) {
   const icon = props.item.display.icon ?? props.item.slug;
   // Una marca del catálogo de marcas (por `display.icon` o por el `slug` del plugin) la pinta `MarcaConector`;
   // el resto, un icono de Lucide.
-  const mark = toolMarkId(icon) ?? toolMarkId(props.item.slug);
+  // Por `slug` solo en plugins revisados: uno privado de la organización no toma la marca de otro.
+  const mark = toolMarkId(icon) ?? (props.item.publisher.tier === "organization" ? null : toolMarkId(props.item.slug));
   if (mark) return <MarcaConector name={props.name} mark={mark} size={20} />;
   switch (icon) {
     case "package":
