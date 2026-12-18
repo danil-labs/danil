@@ -45,7 +45,7 @@ export function createComposerStore(deps: {
   const borrador = () => ({ configuration: deps.draftConfiguration() });
   let disposed = false, installed = false;
   const [agents, setAgents] = createSignal<Agent[]>([]);
-  const [agent, setAgent] = createSignal("claude");
+  const [agent, setAgent] = createSignal("");
   const [superficies, setSuperficies] = createSignal<Superficie[] | null>(null);
   /** `true` solo cuando el motor confirmó en vivo `list_surfaces` para este ámbito (nunca tras un fallo con VM apagada). */
   const [surfacesConfirmed, setSurfacesConfirmed] = createSignal(false);
@@ -159,7 +159,7 @@ export function createComposerStore(deps: {
     return true;
   }
   function cargarModelos(a: string, forzar = false, fresh = forzar, workspaceOverride?: string | null) {
-    if (disposed || isNoMachines()) return Promise.resolve();
+    if (!a || disposed || isNoMachines()) return Promise.resolve();
     if (!forzar && untrack(() => catalogos()[a])) return Promise.resolve();
     const machine = composerMachine(), workspace = workspaceOverride ?? workspaceActivo(), routed = options(workspace);
     const flightKey = `${a}\u0000${workspace ?? ""}`;
@@ -399,19 +399,30 @@ export function createComposerStore(deps: {
       on([superficies, agent, model, models, sessionId], ([sups, a, m, cat, sesion]) => {
         if (disposed || !sups) return;
         if (!sesion) {
-          const elegida = sups.find((s) => s.id === superficie());
-          if (!elegida?.usable) {
-            const primera = sups.find((s) => s.usable);
-            batch(() => {
-              setSuperficie(primera?.id ?? "");
-              if (primera && primera.provider !== a) {
+          // Chat nuevo (incluido un encargado sin mensajes): nunca arranca en un proveedor sin cuenta
+          // ni cae al paso 4 de `surfaceOf`. Si el proveedor pedido no tiene superficie usable, toma
+          // la primera usable disponible (normalmente Danil).
+          const candidateId = a ? superficieDe(sups, a, m, cat?.models ?? [], superficie()) : undefined;
+          const candidate = candidateId ? sups.find((s) => s.id === candidateId) : undefined;
+          if (candidate?.usable) {
+            if (candidate.id !== superficie()) setSuperficie(candidate.id);
+            return;
+          }
+          const primera = sups.find((s) => s.usable);
+          batch(() => {
+            setSuperficie(primera?.id ?? "");
+            if (primera) {
+              if (primera.provider !== a) {
                 setAgent(primera.provider);
                 setModel("");
                 setEffort("");
               }
-            });
-            return;
-          }
+            } else {
+              setModel("");
+              setEffort("");
+            }
+          });
+          return;
         }
         const id = superficieDe(sups, a, m, cat?.models ?? [], superficie());
         if ((id ?? "") !== superficie()) setSuperficie(id ?? "");

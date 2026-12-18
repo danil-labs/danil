@@ -31,7 +31,6 @@ import CornerDownLeft from "lucide-solid/icons/corner-down-left";
 import MessageCircleQuestion from "lucide-solid/icons/message-circle-question-mark";
 import Plus from "lucide-solid/icons/plus";
 import SquareTerminal from "lucide-solid/icons/square-terminal";
-import TriangleAlert from "lucide-solid/icons/triangle-alert";
 import { createMemo, Show } from "solid-js";
 import { Input } from "../../../../ui/src/Input";
 
@@ -45,6 +44,23 @@ export type ChatComposerDeps = { CampoDeLaCaja: ReturnType<typeof createChatComp
 export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
   const { CampoDeLaCaja, MenuDeSugerencias, PermisoDeLaCaja, PreguntaDeLaCaja, actual, attachmentFailure, bloqueoDeSuperficie, cambiarModo, carpetaDeTerminal, composerBuffer, efforts, elegido, elegirArchivos, entradaActiva, faltaUnanime, listo, mandar, modoAlMargen, modoTerminal, mostrarProyecto, opciones, preguntaPendiente, preguntaPlegada, presentation, setSoltadoDe, cajasVisibles, cancelarCaja, ordenesOcultas } = deps;
   const hasMessage = createMemo(() => composerBuffer.hasText() || props.adjuntos.length > 0);
+  const sinCuentasUsables = createMemo(
+    () => !isNoMachines() && props.surfacesConfirmed !== false && props.superficies != null && !props.superficies.some((s) => s.usable),
+  );
+  const cuentaBloqueada = createMemo(() => {
+    if (isNoMachines() || props.surfacesConfirmed === false) return null;
+    const motivo = bloqueoDeSuperficie();
+    if (!motivo && !sinCuentasUsables()) return null;
+    const falta = faltaUnanime();
+    const label = falta?.marca === MARCA_SIN_ELEGIR ? t("chat.account.pick") : t("chat.account.connect");
+    const tooltip = motivo ?? (falta?.porque ? prosa(falta.porque) : t("chat.account.connect_tip"));
+    return { label, tooltip };
+  });
+  const connectAction = createMemo(() => {
+    const bloqueada = cuentaBloqueada();
+    if (!bloqueada || !props.onConectar) return null;
+    return { label: bloqueada.label, tooltip: bloqueada.tooltip, onConnect: props.onConectar };
+  });
   const BarraDeLaCaja = () => (
         <div class="flex min-h-[34px] min-w-0 items-center gap-1.5 px-1">
           {/* Botón `+` unificado: mismo alto (`34px`) y tono de superficie que la píldora de modelo y enviar. */}
@@ -80,26 +96,6 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
                 <span class="truncate px-1.5 text-xs text-neutral-500">{t("chat.no_machines.status")}</span>
               </div>
             </Show>
-            <Show
-              when={!isNoMachines() && props.surfacesConfirmed !== false && props.superficies && !props.superficies.some((s) => s.usable)}
-            >
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={props.onConectar}
-                // Sin frase no se pone el atributo: «sin elegir» no trae
-                // ninguna (`surfaces::sin_cuenta`) y un `title=""` es un
-                // tooltip vacío donde no debería haber ninguno.
-                title={(() => {
-                  const falta = faltaUnanime()?.porque;
-                  return falta ? prosa(falta) : undefined;
-                })()}
-              >
-                {faltaUnanime()?.marca === MARCA_SIN_ELEGIR
-                  ? t("chat.account.pick")
-                  : t("chat.account.connect")}
-              </Button>
-            </Show>
 
             <Show when={!isNoMachines() && props.superficies != null && !modoTerminal()}>
               {/* Una opción decide agente, superficie y modelo. Separarlos hacía
@@ -108,6 +104,7 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
                   y «Modelos gratuitos» son dos entradas del mismo proveedor. */}
               <SelectorDeModelo
                 pildora
+                alerta={Boolean(cuentaBloqueada())}
                 createFreeRouterConsent={props.createFreeRouterConsent}
                 invokeOptions={props.modelOptions}
                 marca={modelBrand(actual()?.provider ?? props.agent, props.model)}
@@ -148,7 +145,14 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
               </Button>
             </Show>
             <Show when={!modoTerminal() || props.busy}>
-            <ComposerAction busy={props.busy || Boolean(props.handoff && props.stopping)} stopping={props.stopping} hasMessage={hasMessage()} canSend={listo() || !!sendInterceptor()} onStop={props.onStop} />
+            <ComposerAction
+              busy={props.busy || Boolean(props.handoff && props.stopping)}
+              stopping={props.stopping}
+              hasMessage={hasMessage()}
+              canSend={listo() || !!sendInterceptor()}
+              connectAccount={connectAction()}
+              onStop={props.onStop}
+            />
             </Show>
           </div>
         </div>
@@ -318,15 +322,6 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
         </Show>
 
         <CampoDeLaCaja />
-
-        <Show when={bloqueoDeSuperficie()}>
-          {(motivo) => (
-            <p class="m-0 flex items-start gap-1.5 px-2 text-xs text-warning-strong">
-              <TriangleAlert size={14} class="mt-0.5 shrink-0" />
-              <span>{motivo()}</span>
-            </p>
-          )}
-        </Show>
 
         <BarraDeLaCaja />
         </Show>

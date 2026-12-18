@@ -29,6 +29,8 @@ type SelectorDeModeloProps = {
   lockedAgent?: string;
   /** La píldora de la caja del chat; sin ella, el disparador fantasma. */
   pildora?: boolean;
+  /** Punto ámbar en la píldora cuando la superficie del modelo actual necesita atención (p. ej. cuenta sin conectar). */
+  alerta?: boolean;
   /** El agente que responde, para pintar su marca en el disparador. */
   marca?: string;
   /** Los niveles del modelo elegido. Sin `onEffort` no se ofrecen. */
