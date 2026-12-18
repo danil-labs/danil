@@ -62,7 +62,7 @@ import { ProjectBadge } from "./ProjectBadge";
 import { Sheet, SheetOption } from "./Sheet";
 import { SidebarCard } from "./SidebarCard";
 import { TaskCard } from "./TaskCard";
-import { RADIUS_FULL, SCRIM, useTheme } from "./theme";
+import { ON_COLOR, RADIUS_FULL, SCRIM, SHADOW_COLOR, useTheme } from "./theme";
 import { WorkspaceAvatar } from "./WorkspaceAvatar";
 import { BUILD_ALPHA } from "../lib/expoBuildEnv";
 
@@ -1129,7 +1129,7 @@ const styles = StyleSheet.create({
   panel: {
     height: "100%",
     borderRightWidth: StyleSheet.hairlineWidth,
-    shadowColor: "#000",
+    shadowColor: SHADOW_COLOR,
     shadowOpacity: 0.24,
     shadowRadius: 24,
     shadowOffset: { width: 4, height: 0 },
@@ -1383,7 +1383,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   avatarText: {
-    color: "#ffffff",
+    color: ON_COLOR,
     fontSize: TEXT.ui,
     fontWeight: "700",
   },

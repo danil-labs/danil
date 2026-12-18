@@ -1,7 +1,7 @@
 import { RADIUS, TEXT } from "@danil/design";
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
-import { useTheme } from "./theme";
+import { cardFill, useTheme } from "./theme";
 
 /**
  * Shared card primitive for the mobile navigation drawer (Projects, Agents,
@@ -31,9 +31,6 @@ export function SidebarCard({
   testID?: string;
 }) {
   const theme = useTheme();
-  const baseBg = theme.dark ? "rgba(255,255,255,0.055)" : "rgba(15,23,42,0.038)";
-  const activeBg = theme.dark ? "rgba(255,255,255,0.11)" : "rgba(15,23,42,0.075)";
-  const pressedBg = theme.dark ? "rgba(255,255,255,0.09)" : "rgba(15,23,42,0.065)";
 
   return (
     <Pressable
@@ -46,7 +43,7 @@ export function SidebarCard({
       style={({ pressed }) => [
         styles.card,
         {
-          backgroundColor: active ? activeBg : pressed ? pressedBg : baseBg,
+          backgroundColor: cardFill(theme, active ? "active" : pressed ? "pressed" : "base"),
           borderColor: active ? theme.borderStrong : theme.border,
         },
       ]}

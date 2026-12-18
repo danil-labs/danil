@@ -52,7 +52,7 @@ import { Icon } from "./Icon";
 import { ImageLightbox } from "./ImageLightbox";
 import { matches, NoMatch } from "./Search";
 import { Sheet, SheetOption, SheetSection } from "./Sheet";
-import { RADIUS_FULL, TEXT_INPUT, useTheme } from "./theme";
+import { RADIUS_FULL, SHADOW_COLOR, TEXT_INPUT, useTheme } from "./theme";
 
 /** Lo que el cuadro manda: un mensaje con sus ajustes, o un comando de terminal (`!`). */
 export type Submission = (Draft & { shell: false }) | { shell: true; command: string; provider: string; model: string | null; effort: string | null; permissionMode: string | null };
@@ -1168,7 +1168,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     ...Platform.select({
       web: { outlineStyle: "solid", outlineWidth: 0, boxShadow: "0 2px 6px rgba(0, 0, 0, 0.14), 0 8px 24px rgba(0, 0, 0, 0.24)" },
-      default: { shadowColor: "#000", shadowOpacity: 0.22, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
+      default: { shadowColor: SHADOW_COLOR, shadowOpacity: 0.22, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
     }),
   },
   input: { fontSize: TEXT_INPUT, lineHeight: 21, flex: 1, minWidth: 0, minHeight: INPUT_MIN, maxHeight: INPUT_MAX, paddingHorizontal: 6, paddingTop: 8, paddingBottom: 7, borderWidth: 0, backgroundColor: "transparent", ...Platform.select({ web: { outlineStyle: "solid", outlineWidth: 0, boxShadow: "none", boxSizing: "border-box", resize: "none", scrollbarWidth: "none" } }) },

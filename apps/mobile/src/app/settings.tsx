@@ -12,7 +12,7 @@ import { useMachines } from "../lib/machines";
 import { Dot } from "../ui/components";
 import { Icon } from "../ui/Icon";
 import { Group, GroupFooter, GroupHeader, LargeTitle, ListRow, NavBar, pageColor } from "../ui/list";
-import { useTheme } from "../ui/theme";
+import { ICON_TILE, useTheme } from "../ui/theme";
 
 /**
  * La raíz de la web de escritorio: la que fijó la compilación
@@ -104,8 +104,8 @@ export default function Settings() {
           <>
             {hosts.length ? (
               <Group inset={56}>
-                <ListRow testID="open-accounts" icon={{ name: "key-round", color: "#f59e0b" }} title={w("settings.nav.ai_providers")} subtitle={t("accounts.subtitle")} chevron onPress={() => router.push("/accounts")} />
-                <ListRow testID="open-activity" icon={{ name: "terminal", color: "#334155" }} title={t("activity.title")} subtitle={t("activity.description")} chevron onPress={() => router.push("/activity")} />
+                <ListRow testID="open-accounts" icon={{ name: "key-round", color: ICON_TILE.amber }} title={w("settings.nav.ai_providers")} subtitle={t("accounts.subtitle")} chevron onPress={() => router.push("/accounts")} />
+                <ListRow testID="open-activity" icon={{ name: "terminal", color: ICON_TILE.ink }} title={t("activity.title")} subtitle={t("activity.description")} chevron onPress={() => router.push("/activity")} />
               </Group>
             ) : null}
             {plane.bearerServices && session && registry?.length ? (
@@ -113,7 +113,7 @@ export default function Settings() {
                 <GroupHeader>{t("github.title")}</GroupHeader>
                 <Group inset={56}>
                   {registry.map((workspace) => (
-                    <ListRow key={workspace.id} testID={`github-${workspace.id}`} icon={{ name: "key-round", color: "#24292f" }} title={`${t("github.title")} · ${workspace.name}`} subtitle={t("github.subtitle")} chevron onPress={() => router.push({ pathname: "/github/[workspace]", params: { workspace: workspace.id } })} />
+                    <ListRow key={workspace.id} testID={`github-${workspace.id}`} icon={{ name: "key-round", color: ICON_TILE.github }} title={`${t("github.title")} · ${workspace.name}`} subtitle={t("github.subtitle")} chevron onPress={() => router.push({ pathname: "/github/[workspace]", params: { workspace: workspace.id } })} />
                   ))}
                 </Group>
               </>
@@ -126,7 +126,7 @@ export default function Settings() {
                     <ListRow
                       key={workspace.id}
                       testID={`agent-packages-${workspace.id}`}
-                      icon={{ name: "package", color: "#7c3aed" }}
+                      icon={{ name: "package", color: ICON_TILE.purple }}
                       title={t("agent_packages.open", { name: workspace.name })}
                       subtitle={t("agent_packages.subtitle")}
                       chevron
@@ -144,7 +144,7 @@ export default function Settings() {
                     <ListRow
                       key={workspace.id}
                       testID={`memory-${workspace.id}`}
-                      icon={{ name: "brain", color: "#ec4899" }}
+                      icon={{ name: "brain", color: ICON_TILE.pink }}
                       title={t("memory.open", { name: workspace.name })}
                       subtitle={t("memory.subtitle")}
                       chevron

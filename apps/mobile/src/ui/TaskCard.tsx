@@ -12,7 +12,7 @@ import { BrandMark } from "./BrandMark";
 import { FolderIcon } from "./FolderIcon";
 import { Icon, type IconName } from "./Icon";
 import { TaskMark } from "./TaskStatus";
-import { type Theme, useTheme } from "./theme";
+import { cardFill, type Theme, useTheme } from "./theme";
 
 /**
  * La chapa de la máquina que corre la tarea, como `MachineChip` del escritorio:
@@ -146,9 +146,6 @@ function TaskCardView({
   const machine = card.machine ?? (machineLabel ? { id: machineLabel, on: online } : null);
   const showMachine = Boolean(machine && (chips.includes("machine") || machineLabel));
 
-  const cardBaseBg = theme.dark ? "rgba(255,255,255,0.055)" : "rgba(15,23,42,0.038)";
-  const cardActiveBg = theme.dark ? "rgba(255,255,255,0.11)" : "rgba(15,23,42,0.075)";
-  const cardPressedBg = theme.dark ? "rgba(255,255,255,0.09)" : "rgba(15,23,42,0.065)";
 
   return (
     <Pressable
@@ -175,13 +172,13 @@ function TaskCardView({
           ? [
               styles.framedCard,
               {
-                backgroundColor: active ? cardActiveBg : pressed ? cardPressedBg : cardBaseBg,
+                backgroundColor: cardFill(theme, active ? "active" : pressed ? "pressed" : "base"),
                 borderColor: active ? theme.borderStrong : theme.border,
               },
             ]
           : [
               styles.rowCard,
-              { backgroundColor: active ? cardActiveBg : pressed && Platform.OS !== "android" ? theme.border : "transparent" },
+              { backgroundColor: active ? cardFill(theme, "active") : pressed && Platform.OS !== "android" ? theme.border : "transparent" },
             ]
       }
     >

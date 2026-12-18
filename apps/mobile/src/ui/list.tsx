@@ -5,7 +5,7 @@ import { Platform, Pressable, type PressableProps, type StyleProp, StyleSheet, T
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "../lib/i18n";
 import { Icon, type IconName } from "./Icon";
-import { RADIUS_FULL, useTheme, type Theme } from "./theme";
+import { ON_COLOR, RADIUS_FULL, type Theme, useTheme } from "./theme";
 
 /**
  * Las piezas de las listas nativas (diseño «listas nativas v2»): fondo de la
@@ -199,7 +199,7 @@ export function Group({ children, inset = 16, style }: { children: ReactNode; in
 export function IconTile({ icon, color, size = 28 }: { icon: IconName; color: string; size?: number }) {
   return (
     <View style={{ width: size, height: size, borderRadius: size / 4, backgroundColor: color, alignItems: "center", justifyContent: "center" }}>
-      <Icon name={icon} size={size * 0.6} color="#ffffff" />
+      <Icon name={icon} size={size * 0.6} color={ON_COLOR} />
     </View>
   );
 }

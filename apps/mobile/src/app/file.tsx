@@ -22,7 +22,7 @@ import { CAN_SAVE, saveFile, saveUrl } from "../ui/files/share";
 import { Icon, type IconName } from "../ui/Icon";
 import { NavBar, Tap, pageColor } from "../ui/list";
 import { SlideIn } from "../ui/SlideIn";
-import { RADIUS_FULL, useTheme } from "../ui/theme";
+import { MEDIA, ON_COLOR, RADIUS_FULL, useTheme } from "../ui/theme";
 
 type PreparedDownload =
   | { kind: "bytes"; name: string; bytes: Uint8Array; mime: string }
@@ -282,7 +282,7 @@ export default function FileScreen() {
     <SlideIn>
       <View style={{ flex: 1, backgroundColor: pageColor(theme) }}>
         <NavBar back={back} title={baseName(path)} subtitle={subtitle} right={right} />
-        <View style={{ flex: 1, backgroundColor: dark ? "#000" : undefined }}>
+        <View style={{ flex: 1, backgroundColor: dark ? MEDIA.black : undefined }}>
           {waitingHost ? (
             <Loading light={dark} />
           ) : !activeHost ? (
@@ -320,13 +320,13 @@ export default function FileScreen() {
                   padding: "6px 16px",
                   borderRadius: RADIUS.lg,
                   backgroundColor: theme.primary,
-                  color: "#ffffff",
+                  color: ON_COLOR,
                   fontSize: TEXT.label,
                   fontWeight: 600,
                   textDecoration: "none",
                 }}
               >
-                <Icon name="download" size={17} color="#ffffff" />
+                <Icon name="download" size={17} color={ON_COLOR} />
                 <span>{t("task.files.save_ready")}</span>
               </a>
             ) : prepared ? (
@@ -336,8 +336,8 @@ export default function FileScreen() {
                 onPress={() => void (prepared.kind === "bytes" ? savePreparedBytes(prepared) : savePreparedUrl(prepared))}
                 style={[styles.barButton, styles.readyButton, { backgroundColor: theme.primary }]}
               >
-                {saving ? <ActivityIndicator size="small" color="#ffffff" /> : <Icon name="download" size={17} color="#ffffff" />}
-                <Text style={{ color: "#ffffff", fontSize: TEXT.label, fontWeight: "600" }}>{t("task.files.save_ready")}</Text>
+                {saving ? <ActivityIndicator size="small" color={ON_COLOR} /> : <Icon name="download" size={17} color={ON_COLOR} />}
+                <Text style={{ color: ON_COLOR, fontSize: TEXT.label, fontWeight: "600" }}>{t("task.files.save_ready")}</Text>
               </Pressable>
             ) : (
               <Pressable accessibilityRole="button" disabled={saving} onPress={() => void share()} style={styles.barButton}>
@@ -405,7 +405,7 @@ function Loading({ light }: { light?: boolean }) {
   const theme = useTheme();
   return (
     <View style={styles.center}>
-      <ActivityIndicator color={light ? "#ddd" : theme.textMuted} />
+      <ActivityIndicator color={light ? MEDIA.spinner : theme.textMuted} />
     </View>
   );
 }
@@ -642,7 +642,7 @@ const styles = StyleSheet.create({
   bar: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 10 },
   barButton: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 16, paddingVertical: 6 },
   readyButton: { borderRadius: RADIUS.lg },
-  progressTrack: { width: 200, height: 4, borderRadius: RADIUS_FULL, backgroundColor: "rgba(128,128,128,.3)", overflow: "hidden" },
+  progressTrack: { width: 200, height: 4, borderRadius: RADIUS_FULL, backgroundColor: MEDIA.track, overflow: "hidden" },
   progressFill: { height: 4 },
   mono: { fontFamily: Platform.select({ ios: "Menlo", default: "monospace" }), fontSize: TEXT.label, lineHeight: 18, padding: 12 },
   cell: { borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 8, paddingVertical: 5, fontSize: TEXT.label },

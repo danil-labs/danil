@@ -35,7 +35,7 @@ function Marked({ text, query, style }: { text: string; query: string; style: ob
   return (
     <Text numberOfLines={1} style={style}>
       {text.slice(0, at)}
-      <Text style={{ backgroundColor: theme.dark ? "#5b5320" : "#fdf3a7" }}>{text.slice(at, at + q.length)}</Text>
+      <Text style={{ backgroundColor: `${theme.asked}${theme.dark ? "59" : "99"}` }}>{text.slice(at, at + q.length)}</Text>
       {text.slice(at + q.length)}
     </Text>
   );

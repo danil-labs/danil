@@ -15,7 +15,7 @@ import { FolderIcon } from "./FolderIcon";
 import { Icon } from "./Icon";
 import { ProjectBadge } from "./ProjectBadge";
 import { Sheet } from "./Sheet";
-import { RADIUS_FULL, TEXT_INPUT, useTheme } from "./theme";
+import { ON_COLOR, RADIUS_FULL, TEXT_INPUT, useTheme } from "./theme";
 
 /**
  * Sheet modal para crear o editar un Proyecto del workspace («Nuevo proyecto» / «Editar proyecto»):
@@ -245,7 +245,7 @@ export function NewProjectSheet({
                     active ? { borderColor: theme.text, borderWidth: 2 } : null,
                   ]}
                 >
-                  {active ? <Icon name="check" size={13} color="#FFFFFF" strokeWidth={3} /> : null}
+                  {active ? <Icon name="check" size={13} color={ON_COLOR} strokeWidth={3} /> : null}
                 </Pressable>
               );
             })}

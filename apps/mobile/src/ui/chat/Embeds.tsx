@@ -8,7 +8,7 @@ import { routeTaskFolder } from "../../lib/files";
 import { t } from "../../lib/i18n";
 import { Icon } from "../Icon";
 import { ImageLightbox } from "../ImageLightbox";
-import { useTheme } from "../theme";
+import { MEDIA, useTheme } from "../theme";
 import { router } from "expo-router";
 import { useChatScope } from "./scope";
 import { visualThemeOf } from "./visualTheme";
@@ -185,7 +185,7 @@ const styles = StyleSheet.create({
   loading: { alignSelf: "flex-start", marginVertical: 8 },
   thumbnail: { width: 140, height: 140, alignSelf: "flex-start", marginVertical: 4 },
   image: { width: "100%", height: "100%", borderRadius: RADIUS.lg },
-  viewer: { flex: 1, backgroundColor: "rgba(0,0,0,0.92)", justifyContent: "center" },
+  viewer: { flex: 1, backgroundColor: MEDIA.backdrop, justifyContent: "center" },
   full: { width: "100%", height: "100%" },
   card: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: RADIUS.lg, padding: 10, marginVertical: 4 },
   visualTop: { flexDirection: "row", alignItems: "center", gap: 4 },

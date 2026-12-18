@@ -6,7 +6,7 @@ import { Modal, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, type IconName } from "./Icon";
 import { Tap } from "./list";
-import { SCRIM, useTheme } from "./theme";
+import { SCRIM, SHADOW_COLOR, useTheme } from "./theme";
 
 export type Rect = { x: number; y: number; width: number; height: number };
 
@@ -110,7 +110,7 @@ export function Popover({ anchor, items, onClose, align = "start", testID }: { a
 }
 
 const styles = StyleSheet.create({
-  menu: { position: "absolute", paddingVertical: 6, shadowColor: "#000", shadowOpacity: 0.18, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 8 },
+  menu: { position: "absolute", paddingVertical: 6, shadowColor: SHADOW_COLOR, shadowOpacity: 0.18, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 8 },
   webBorder: { borderWidth: 1 },
   arrow: { position: "absolute", top: -7, width: 14, height: 14, borderLeftWidth: 1, borderTopWidth: 1, transform: [{ rotate: "45deg" }] },
   item: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 46, paddingHorizontal: 16 },

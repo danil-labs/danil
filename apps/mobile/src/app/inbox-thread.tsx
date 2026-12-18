@@ -11,7 +11,7 @@ import { Icon } from "../ui/Icon";
 import { KeyboardScreen } from "../ui/KeyboardScreen";
 import { NavBar, pageColor, RoundButton, Tap } from "../ui/list";
 import { CHANNEL_COLORS } from "../ui/InboxParts";
-import { RADIUS_FULL, TEXT_INPUT, useTheme } from "../ui/theme";
+import { ON_COLOR, RADIUS_FULL, TEXT_INPUT, useTheme } from "../ui/theme";
 
 /**
  * La conversación del Inbox, como en Danil Agents: blanco el contacto y verde
@@ -50,8 +50,8 @@ export default function InboxThread() {
         <View style={[styles.assist, { backgroundColor: theme.surface, borderColor: theme.border }]}>
           <Text style={{ color: theme.text, fontWeight: "700", fontSize: TEXT.body }}>{w("web.alpha.ai_assistance")}</Text>
           <Text numberOfLines={1} style={{ color: theme.textMuted, fontSize: TEXT.ui, flex: 1 }}>{w("web.alpha.ai_read_only")}</Text>
-          <Switch disabled value={row?.ai_assistance ?? false} trackColor={{ true: `${theme.merged}88`, false: theme.border }} thumbColor="#ffffff"
-                        {...({ activeThumbColor: "#ffffff" } as object)} accessibilityLabel={w("web.alpha.ai_assistance")} />
+          <Switch disabled value={row?.ai_assistance ?? false} trackColor={{ true: `${theme.merged}88`, false: theme.border }} thumbColor={ON_COLOR}
+                        {...({ activeThumbColor: ON_COLOR } as object)} accessibilityLabel={w("web.alpha.ai_assistance")} />
         </View>
         <ScrollView contentContainerStyle={styles.thread}>
           {inbox.busy ? <Text style={[styles.note, { color: theme.textMuted }]}>{t("alpha.loading")}</Text> : null}

@@ -10,7 +10,7 @@ import { can } from "../lib/pending";
 import { type WorkspaceEntry, useWorkspaces } from "../lib/workspaces";
 import { Icon } from "../ui/Icon";
 import { Group, GroupFooter, LargeTitle, ListRow, NavBar, pageColor, RoundButton } from "../ui/list";
-import { RADIUS_FULL, useTheme } from "../ui/theme";
+import { ICON_TILE, RADIUS_FULL, useTheme } from "../ui/theme";
 import { WorkspaceAvatar } from "../ui/WorkspaceAvatar";
 
 const NEEDS_YOU = new Set<AttentionState>(["approving", "asked", "failed"]);
@@ -78,7 +78,7 @@ export default function Workspaces() {
         <View style={{ height: 20 }} />
         <Group>
           {/* Regla 11: sin workspaces (Free sin máquina) no hay «Crear workspace»: solo contratar un plan. */}
-          <ListRow testID={list.length ? "create-workspace" : "hire-plan"} icon={{ name: "plus", color: "#2563eb" }} title={t(list.length ? "workspaces.create" : "workspaces.hire_plan")} subtitle={t("workspaces.create_subtitle")} chevron onPress={createWorkspace} />
+          <ListRow testID={list.length ? "create-workspace" : "hire-plan"} icon={{ name: "plus", color: ICON_TILE.blue }} title={t(list.length ? "workspaces.create" : "workspaces.hire_plan")} subtitle={t("workspaces.create_subtitle")} chevron onPress={createWorkspace} />
         </Group>
         {MANAGE ? (
           <>

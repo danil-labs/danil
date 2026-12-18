@@ -59,7 +59,7 @@ import { useStorageAlerts } from "../../../../../ui/StorageNotice";
 import { type OptimisticSend, canContinueFork, ownsForkOperation, settleOptimisticSend, shouldShowOptimisticUser } from "../../../../../lib/messageMeta";
 import { Composer, type ComposerChoice, type Submission } from "../../../../../ui/Composer";
 import { Sheet, SheetOption } from "../../../../../ui/Sheet";
-import { RADIUS_FULL, useTheme, type Theme } from "../../../../../ui/theme";
+import { RADIUS_FULL, SHADOW_COLOR, type Theme, useTheme } from "../../../../../ui/theme";
 import { Icon } from "../../../../../ui/Icon";
 import { openTask } from "../../../../../ui/components";
 import { KeyboardScreen } from "../../../../../ui/KeyboardScreen";
@@ -1603,7 +1603,7 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: RADIUS_FULL,
     borderWidth: StyleSheet.hairlineWidth,
-    shadowColor: "#000",
+    shadowColor: SHADOW_COLOR,
     shadowOpacity: 0.15,
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 },
@@ -1618,7 +1618,7 @@ const styles = StyleSheet.create({
   userColumn: { alignSelf: "flex-end", alignItems: "flex-end", maxWidth: "92%" },
   userBubbleInner: { maxWidth: "100%" },
   forkDesc: { fontSize: TEXT.ui, lineHeight: 19, paddingHorizontal: 18, paddingBottom: 8 },
-  incoming: { alignSelf: "flex-start", maxWidth: "100%", borderColor: "transparent", shadowColor: "#000", shadowOpacity: 0.08, shadowRadius: 2, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
+  incoming: { alignSelf: "flex-start", maxWidth: "100%", borderColor: "transparent", shadowColor: SHADOW_COLOR, shadowOpacity: 0.08, shadowRadius: 2, shadowOffset: { width: 0, height: 1 }, elevation: 1 },
   incomingRow: { flexDirection: "row", alignItems: "flex-end", gap: 8, maxWidth: "88%", alignSelf: "flex-start" },
   incomingFace: { paddingBottom: 2 },
   incomingColumn: { flexShrink: 1, gap: 3 },

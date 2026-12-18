@@ -21,7 +21,7 @@ import { Icon } from "../ui/Icon";
 import { Chip, Group, GroupFooter, LargeTitle, ListRow, NavBar, pageColor, Tap } from "../ui/list";
 import { type MenuItem, Popover, useMenuAnchor } from "../ui/Popover";
 import { CHANNEL_COLORS, ContactAvatar, LabelTag } from "../ui/InboxParts";
-import { RADIUS_FULL, TEXT_INPUT, useTheme } from "../ui/theme";
+import { ON_COLOR, RADIUS_FULL, TEXT_INPUT, useTheme } from "../ui/theme";
 
 const FILTER_WORDS: Record<Exclude<InboxFilter, "all">, Parameters<typeof w>[0]> = {
   assistance: "web.alpha.filter_assistance",
@@ -163,7 +163,7 @@ const styles = StyleSheet.create({
   line: { flexDirection: "row", alignItems: "center", gap: 6 },
   channelTag: { fontSize: TEXT.caption, fontWeight: "600", paddingHorizontal: 5, paddingVertical: 1, borderRadius: RADIUS.sm, overflow: "hidden" },
   unread: { minWidth: 20, height: 20, borderRadius: RADIUS_FULL, paddingHorizontal: 5, alignItems: "center", justifyContent: "center" },
-  unreadText: { color: "#ffffff", fontSize: TEXT.caption, fontWeight: "700" },
+  unreadText: { color: ON_COLOR, fontSize: TEXT.caption, fontWeight: "700" },
   tag: { borderRadius: RADIUS.sm, paddingHorizontal: 5, paddingVertical: 2 },
   when: { fontSize: TEXT.label, alignSelf: "flex-start", marginTop: 2 },
 });
