@@ -231,7 +231,7 @@ test("computes governed sections and discrete scope badges (including context-on
   assert.equal(governedSectionFor("ai-accounts", "proveedores-ia"), "models");
   assert.equal(governedSectionFor("agents-skills", "agentes"), "agents");
   assert.equal(governedSectionFor("agents-skills", "skills"), "skills");
-  assert.equal(governedSectionFor("connections", "operation"), "mcp_servers");
+  assert.equal(governedSectionFor("extensions", "extensions"), "mcp_servers");
 
   assert.deepEqual(
     settingsScopeBadge({

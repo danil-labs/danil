@@ -2,33 +2,27 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   ACTIVE_CONNECTORS,
-  CONNECTORS,
+  OAUTH_CONNECTORS,
   PIPES_CONNECTORS,
   connectedMenuConnectors,
   hasZoteroCredential,
   isActiveConnectorId,
-  isComingSoonConnector,
-  isConnectorId,
+  isOAuthConnectorId,
   providerStatus,
 } from "../../../../packages/features/settings/src/model/connectors.ts";
 
 const none = { state: "not_connected", account: null, email: null, connected_at: null } as const;
 
-test("the catalog holds Batch 1 WorkOS Pipes connectors (without Cloudflare, now a first-party plugin) plus Google Drive", () => {
+test("OAuth Pipes connectors expose supported providers cleanly after merging Connectors into Extensions", () => {
   assert.deepEqual([...PIPES_CONNECTORS], ["github", "linear", "jira", "confluence", "notion"]);
-  assert.deepEqual([...CONNECTORS], ["github", "linear", "jira", "confluence", "notion", "drive"]);
+  assert.deepEqual([...OAUTH_CONNECTORS], ["github", "linear", "jira", "confluence", "notion"]);
   assert.deepEqual([...ACTIVE_CONNECTORS], ["github"]);
-  assert.equal(isConnectorId("cloudflare"), false);
-  assert.equal(isConnectorId("linear"), true);
-  assert.equal(isConnectorId("slack"), false);
+  assert.equal(isOAuthConnectorId("cloudflare"), false);
+  assert.equal(isOAuthConnectorId("linear"), true);
+  assert.equal(isOAuthConnectorId("slack"), false);
   assert.equal(isActiveConnectorId("cloudflare"), false);
   assert.equal(isActiveConnectorId("github"), true);
   assert.equal(isActiveConnectorId("linear"), false);
-  assert.equal(isActiveConnectorId("drive"), false);
-  assert.equal(isComingSoonConnector("github"), false);
-  for (const id of ["linear", "jira", "confluence", "notion", "drive"] as const) {
-    assert.equal(isComingSoonConnector(id), true);
-  }
 });
 
 test("providerStatus resolves OAuth state cleanly for Batch 1 providers", () => {

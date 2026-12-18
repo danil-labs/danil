@@ -78,7 +78,7 @@ export type ExtensionManifestAuthSlot = {
 export type ExtensionManifestSummary = {
   install_scope?: ExtensionInstallScope;
   permissions?: { hosts?: string[] };
-  auth?: Array<{ id: string; kind: string; slots?: ExtensionManifestAuthSlot[] }>;
+  auth?: Array<{ id: string; kind: string; provider?: string; slots?: ExtensionManifestAuthSlot[] }>;
   servers?: Array<{ id: string; runtime: string }>;
   connections?: Array<{
     id: string;

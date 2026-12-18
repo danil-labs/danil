@@ -214,7 +214,7 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
             tools={<>
             <ConexionesMenu
               triggerClass="size-8 rounded-md"
-              onManage={() => setSettings("mcp")}
+              onManage={() => setSettings("extensions")}
               onOpenChannels={() => activeView.openPlugin(channelsPlugin())}
               onOpenConnectors={() => activeView.openPlugin(connectorsPlugin())}
               platformContext={() => resolveActivePlatformContext(workspaceActivo(), activeWorkspaceContext() ?? displayWorkspaceContext())}
