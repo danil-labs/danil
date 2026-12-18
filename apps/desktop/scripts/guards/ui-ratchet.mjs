@@ -43,6 +43,7 @@ export const EXCLUDED = [
   ["packages/ui/src/styles/terminal.css", "las paletas de cada tema de terminal, tokens de su segunda capa"],
   ["packages/ui/src/scale.ts", "la escala de texto y radios"],
   ["packages/ui/src/tokens.ts", "los temas para los clientes que no leen el CSS"],
+  ["apps/mobile/src/ui/theme.ts", "los tokens de Móvil (colores del tema, sobre-color, medios y paleta de iconos)"],
   ["packages/ui/src/lib/chat/sandbox-runtime.ts", "la hoja del documento aislado del sandbox, que no hereda los tokens"],
   ["/node_modules/", "dependencias"],
   ["/dist/", "salida de compilación"],

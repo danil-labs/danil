@@ -1,6 +1,6 @@
 {
   "totals": {
-    "raw-color": 93,
+    "raw-color": 92,
     "non-token-color-class": 24,
     "off-scale-radius": 250,
     "raw-shadow": 13,
@@ -293,9 +293,6 @@
       "raw-color": 1,
       "off-scale-radius": 7,
       "raw-font-size": 7
-    },
-    "apps/mobile/src/ui/theme.ts": {
-      "raw-color": 1
     },
     "packages/features/chat/src/components/ChatVisual.tsx": {
       "non-token-color-class": 1
