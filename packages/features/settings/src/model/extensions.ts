@@ -163,10 +163,16 @@ export function pendingExtensionProposals(proposals: readonly ExtensionProposal[
   return proposals.filter((proposal) => proposal.status === "pending");
 }
 
+/**
+ * `true` si el plan no alcanza para instalar el plugin. En Free ningún plugin de Danil se instala
+ * (solo Pro y superiores, aunque el manifiesto declare `plan_minimum: "free"`); un plugin privado de
+ * la organización sigue su `plan_minimum`. El servidor responde `plan_upgrade_required` igual.
+ */
 export function requiresPlanUpgrade(item: ExtensionCatalogItem, plan: string | null | undefined): boolean {
   if (!item.removable) return false;
   const normalizedPlan = (plan ?? "").trim().toLowerCase();
   if (normalizedPlan !== "free") return false;
+  if (item.publisher.tier === "first_party") return true;
   return item.plan_minimum !== "free";
 }
 

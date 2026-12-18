@@ -13,6 +13,7 @@ import { For, Show } from "solid-js";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
 import { t } from "../../../../ui/src/lib/i18n";
+import { toolMarkId } from "../../../../ui/src/toolMarkNames";
 import { MarcaConector } from "../../../../ui/src/toolMarks";
 import type { OAuthProviderStatus } from "../model/connectors";
 import {
@@ -27,9 +28,8 @@ import type { ExtensionCatalogItem, ExtensionProposal } from "../queries/extensi
 function ExtensionIcon(props: { item: ExtensionCatalogItem; name: string }) {
   if (!props.item.removable) return <Shield size={20} aria-hidden="true" />;
   const icon = props.item.display.icon ?? props.item.slug;
-  if (icon === "github" || icon === "linear" || icon === "jira" || icon === "confluence" || icon === "notion" || icon === "cloudflare") {
-    return <MarcaConector name={props.name} mark={icon} size={20} />;
-  }
+  // Una marca del catálogo de marcas (GitHub, Cloudflare…) la pinta `MarcaConector`; el resto, un icono de Lucide.
+  if (toolMarkId(icon)) return <MarcaConector name={props.name} mark={icon} size={20} />;
   switch (icon) {
     case "package":
       return <Package size={20} aria-hidden="true" />;
