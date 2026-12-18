@@ -1,5 +1,5 @@
 /**
- * Tarjetas de extensión (instalada y catálogo) y filas de propuestas para Configuración › Extensiones.
+ * Tarjetas de extensión (instalada y catálogo) y filas de propuestas para Configuración › Plugins.
  */
 import AlertTriangle from "lucide-solid/icons/alert-triangle";
 import Blocks from "lucide-solid/icons/blocks";

@@ -1,5 +1,5 @@
 /**
- * Modelo puro de Configuración › Extensiones: partición del catálogo,
+ * Modelo puro de Configuración › Plugins: partición del catálogo,
  * localización ES/EN, reglas de plan mínimo y validación del manifiesto privado.
  */
 import type {

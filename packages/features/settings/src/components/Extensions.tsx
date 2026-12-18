@@ -1,5 +1,5 @@
 /**
- * Configuración › Extensiones: superficie única de plugins (Instaladas y Catálogo),
+ * Configuración › Plugins: superficie única de plugins (Instaladas y Catálogo),
  * propuestas pendientes, cara Auth («Conectar» OAuth personal, secreto sellado o canales),
  * instalación/baja (solo admin), plugins privados de la org y servidores MCP locales.
  */
