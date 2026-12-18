@@ -22,6 +22,7 @@ import { type SettingsEntryId, settingsTarget } from "../model/settings-entries"
 import { governedSectionFor, resolveSettingsWorkspaces, type SettingsWorkspaceOption, settingsScopeBadge } from "../model/settings-workspaces";
 import { createAccountSessionContext } from "../queries/account-session";
 import { openConnectorIfValid } from "../queries/connector-intent";
+import { connectIntentOf } from "../../../../ui/src/lib/chat/links.ts";
 import { createWorkspaces } from "../queries/workspaces-store";
 import { createSuperficiesDeAjustes } from "./SettingsSurfaces";
 import { type Entrada, idSub, idTab, type Pestana, SIN_PESTANA } from "./SettingsTabs";
@@ -83,7 +84,7 @@ export default function Settings(props: {
     context: activeContext,
   });
   const pedido = settingsTarget(props.panel);
-  openConnectorIfValid(props.panel);
+  openConnectorIfValid(connectIntentOf(props.panel));
   const inicial = ENTRADAS.find((e) => e.id === pedido?.entry) ?? ENTRADAS[0];
   const [activo, setActivo] = createSignal<SettingsEntryId>(inicial.id);
   // La pestaña elegida en cada entrada: volver a una entrada la deja como estaba.
@@ -121,7 +122,7 @@ export default function Settings(props: {
       const target = settingsTarget(typeof id === "string" ? id : undefined);
       const d = ENTRADAS.find((x) => x.id === target?.entry);
       if (!d) return;
-      openConnectorIfValid(id);
+      openConnectorIfValid(connectIntentOf(typeof id === "string" ? id : undefined));
       if (target?.tab) setSubs((s) => ({ ...s, [d.id]: target.tab! }));
       abrir(d);
     };

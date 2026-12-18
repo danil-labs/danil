@@ -10,21 +10,17 @@ import { Button } from "../../../../ui/src/Button";
 import { asFailure, type Failure, statusFromFailure } from "../../../../ui/src/Failure";
 import { lengua, t } from "../../../../ui/src/lib/i18n";
 import { StatusNote } from "../../../../ui/src/StatusNote";
-import { TOOL_LABELS, toolMarkId } from "../../../../ui/src/toolMarkNames";
 import { providerStatus } from "../model/connectors";
 import {
   extensionActionErrorKind,
   extensionIsLocalStdio,
-  extensionOAuthProvider,
-  extensionConnectMode,
-  findExtensionByIntent,
   localizedExtensionText,
   partitionExtensions,
   pendingExtensionProposals,
+  extensionRequiresSecretConnection,
   requiresPlanUpgrade,
   type PlatformScopeResolver,
 } from "../model/extensions";
-import { clearConnectorIntent, connectorIntent } from "../queries/connector-intent";
 import { type ConnectionsScope, NO_SCOPE, sameScope } from "../queries/connections-store";
 import { createExtensionOAuth } from "../queries/extension-oauth";
 import {
@@ -39,6 +35,7 @@ import {
   type ExtensionProposal,
   type ExtensionsCallOptions,
 } from "../queries/extensions";
+import { createExtensionConnect } from "./extension-connect";
 import { actionFailure, isExtensionNotice } from "./extension-failures";
 import { AvailableExtensionCard, ExtensionProposalRow, InstalledExtensionCard } from "./ExtensionCards";
 import { ExtensionSecretDialog } from "./ExtensionSecretDialog";
@@ -80,8 +77,6 @@ export default function Extensions(props: {
   const [busyId, setBusyId] = createSignal<string | null>(null);
   const [confirmRemoveId, setConfirmRemoveId] = createSignal<string | null>(null);
   const [privateDialogOpen, setPrivateDialogOpen] = createSignal(false);
-  const [secretTarget, setSecretTarget] = createSignal<ExtensionCatalogItem | null>(null);
-  const [oauthTarget, setOauthTarget] = createSignal<{ provider: string; name: string; summary: string } | null>(null);
 
   const oauth = createExtensionOAuth(connectionsScope);
 
@@ -146,39 +141,17 @@ export default function Extensions(props: {
   const isPlanLocked = (item: ExtensionCatalogItem) =>
     Boolean(planLockedIds()[item.id]) || requiresPlanUpgrade(item, plan());
 
-  const connectModeOf = (item: ExtensionCatalogItem) => extensionConnectMode(item, oauth.statusOf(item));
-
-  /** Abre la conexión de cuenta del plugin: OAuth si lo declara y se ofrece; si no, el token sellado (solo admin). */
-  const openConnect = (item: ExtensionCatalogItem) => {
-    const mode = connectModeOf(item);
-    const provider = extensionOAuthProvider(item);
-    if (mode === "oauth" && provider) {
-      setOauthTarget({ provider, name: itemName(item), summary: itemSummary(item) });
-      void oauth.refresh();
-    } else if (mode === "secret" && isAdmin()) {
-      setSecretTarget(item);
-    }
-  };
-
-  createEffect(() => {
-    const requested = connectorIntent();
-    if (!requested || loading()) return;
-    const matched = findExtensionByIntent(items(), requested);
-    if (matched) {
-      if (matched.installed || !isPlanLocked(matched)) openConnect(matched);
-    } else {
-      // Una cuenta OAuth personal que `credentials` ofrece sin plugin en el catálogo (p. ej. desde el
-      // menú de herramientas): el nombre sale del catálogo de marcas, no de una lista de proveedores.
-      const answer = oauth.providers();
-      if (!answer) return;
-      const offered = answer.kind === "ok" && answer.value.some((p) => p.provider === requested && p.kind === "oauth" && p.enabled);
-      if (offered) {
-        const mark = toolMarkId(requested);
-        setOauthTarget({ provider: requested, name: (mark && TOOL_LABELS[mark]) || requested, summary: "" });
-      }
-    }
-    clearConnectorIntent(requested);
+  const connect = createExtensionConnect({
+    items,
+    loading,
+    isAdmin,
+    isPlanLocked,
+    oauth,
+    name: itemName,
+    summary: itemSummary,
   });
+  const { oauthTarget, setOauthTarget, secretTarget, setSecretTarget, openConnect } = connect;
+  const connectModeOf = connect.modeOf;
 
   async function handleInstall(item: ExtensionCatalogItem) {
     if (busyId()) return;
@@ -187,6 +160,7 @@ export default function Extensions(props: {
       setSecretTarget(item);
       return;
     }
+    const wasInstalled = item.installed;
     setBusyId(item.id);
     setMutationFailure(null);
     try {
@@ -194,7 +168,7 @@ export default function Extensions(props: {
       if (extensionIsLocalStdio(item)) await syncLocalEngineExtensions();
       await reload(false);
       // Recién instalado con cuenta OAuth: se ofrece conectarla de inmediato.
-      if (alive && !item.installed && connectModeOf(item) === "oauth") openConnect(item);
+      if (alive && !wasInstalled && connectModeOf(item) === "oauth") openConnect(item);
     } catch (error) {
       if (!alive) return;
       if (extensionActionErrorKind(error) === "plan_upgrade_required") {
@@ -318,7 +292,9 @@ export default function Extensions(props: {
                     oauthStatus={oauth.statusOf(item)}
                     oauthAccount={oauth.accountOf(item)}
                     onReviewReactivate={() => void handleInstall(item)}
-                    onConnectSecret={mode() === "secret" ? () => setSecretTarget(item) : undefined}
+                    onConnectSecret={
+                      mode() === "secret" || extensionRequiresSecretConnection(item) ? () => setSecretTarget(item) : undefined
+                    }
                     onConnectOAuth={mode() === "oauth" ? () => openConnect(item) : undefined}
                     onOpenChannels={props.onOpenChannels}
                     onStartRemove={() => setConfirmRemoveId(item.id)}

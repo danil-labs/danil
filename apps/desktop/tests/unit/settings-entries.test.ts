@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { SETTINGS_ENTRIES, settingsTarget } from "../../../../packages/features/settings/src/model/settings-entries.ts";
+import { connectIntentOf, connectRequest } from "../../../../packages/ui/src/lib/chat/links.ts";
 
 test("old settings ids open the entry and tab that now hold them", () => {
   assert.deepEqual(settingsTarget("general"), { entry: "general", tab: null });
@@ -103,4 +104,17 @@ test("ten flat entries in final order (nine main + maintenance footer), unified 
   assert.ok(!tabs.includes("business"));
   assert.ok(!tabs.includes("fiscal"));
   assert.equal(new Set(tabs).size, tabs.length);
+});
+
+test("un pedido connect:<slug> abre Plugins con su intención; un id de panel nunca es un plugin", () => {
+  assert.equal(connectRequest("cloudflare"), "connect:cloudflare");
+  assert.equal(connectIntentOf("connect:cloudflare"), "cloudflare");
+  assert.equal(connectIntentOf("connect:Stripe"), "stripe");
+  assert.deepEqual(settingsTarget("connect:stripe"), { entry: "extensions", tab: null });
+  assert.equal(connectIntentOf("general"), null);
+  assert.equal(connectIntentOf("extensions"), null);
+  assert.equal(connectIntentOf("connect:../x"), null);
+  assert.equal(connectIntentOf(undefined), null);
+  // Un id de proveedor suelto (enlaces guardados) solo abre la página; no pide conectar nada.
+  assert.equal(connectIntentOf("cloudflare"), null);
 });

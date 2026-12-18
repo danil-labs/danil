@@ -518,6 +518,7 @@
   "settings.extensions.proposal.pending_badge": "Pending",
   "settings.extensions.action.install": "Install",
   "settings.extensions.action.connect": "Connect",
+  "settings.extensions.action.api_token": "API token",
   "settings.extensions.action.remove": "Remove",
   "settings.extensions.secret.dialog_title": "Connect {name}",
   "settings.extensions.secret.dialog_summary": "Your key is sealed in Danil credentials; agents never see it.",

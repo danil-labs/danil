@@ -415,6 +415,15 @@ test("settings extensions model partitions installed/needs_review/available, pla
     manifest: { auth: [{ id: "crm_token", kind: "secret" }] },
   });
   assert.equal(extensionConnectMode(tokenOnly, null), "secret");
+  const oauthOnly = sampleCatalogItem({
+    id: "ai.danil.notes",
+    slug: "notes",
+    has_connections_face: true,
+    manifest: { auth: [{ id: "notes_oauth", kind: "oauth2", provider: "notes" }] },
+  });
+  // Solo OAuth: aunque `credentials` no lo ofrezca, se abre su diálogo (que explica por qué), nunca un callejón sin salida.
+  assert.equal(extensionConnectMode(oauthOnly, { kind: "not_offered" }), "oauth");
+  assert.equal(extensionConnectMode(oauthOnly, { kind: "unavailable", code: "route_unavailable" }), "oauth");
   assert.equal(extensionConnectMode(inv, null), null);
   assert.equal(extensionHasMessagingChannels(messaging), true);
   assert.equal(extensionHasMessagingChannels(github), false);

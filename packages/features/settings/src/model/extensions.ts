@@ -68,19 +68,20 @@ export function extensionOAuthProvider(item: ExtensionCatalogItem): string | nul
 export type ExtensionConnectMode = "oauth" | "secret" | null;
 
 /**
- * Cómo se conecta la cuenta del plugin: OAuth si el manifiesto lo declara y `credentials` lo ofrece
- * (o todavía no se sabe); el token de API (`secret`) solo si no hay OAuth disponible.
+ * Cómo se conecta la cuenta del plugin. OAuth si el manifiesto lo declara, salvo que `credentials`
+ * no lo ofrezca (`not_offered`/`unavailable`) y el plugin tenga token: entonces el token sellado. Un
+ * plugin solo OAuth siempre abre su diálogo, que explica por qué no está disponible.
  */
 export function extensionConnectMode(
   item: ExtensionCatalogItem,
   oauthStatus: OAuthProviderStatus | null,
 ): ExtensionConnectMode {
-  const oauthOffered =
-    extensionOAuthProvider(item) !== null &&
-    oauthStatus?.kind !== "not_offered" &&
-    oauthStatus?.kind !== "unavailable";
-  if (oauthOffered) return "oauth";
-  return extensionRequiresSecretConnection(item) ? "secret" : null;
+  const hasSecret = extensionRequiresSecretConnection(item);
+  if (extensionOAuthProvider(item) !== null) {
+    const offered = oauthStatus?.kind !== "not_offered" && oauthStatus?.kind !== "unavailable";
+    if (offered || !hasSecret) return "oauth";
+  }
+  return hasSecret ? "secret" : null;
 }
 
 /** `true` si la extensión declara conexión de canales de mensajería (WhatsApp/Instagram/Web). */

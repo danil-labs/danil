@@ -518,6 +518,7 @@
   "settings.extensions.proposal.pending_badge": "Pendiente",
   "settings.extensions.action.install": "Instalar",
   "settings.extensions.action.connect": "Conectar",
+  "settings.extensions.action.api_token": "Token de API",
   "settings.extensions.action.remove": "Quitar",
   "settings.extensions.secret.dialog_title": "Conectar {name}",
   "settings.extensions.secret.dialog_summary": "La clave se guarda sellada en el almacén de credenciales; los agentes nunca la ven.",

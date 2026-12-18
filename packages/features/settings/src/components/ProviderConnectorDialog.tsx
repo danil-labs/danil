@@ -136,9 +136,9 @@ export function ProviderConnectorDialog(props: {
                 <Badge tone="warning">{t("settings.connectors.state.needs_reconnect")}</Badge>
               </Show>
             </DialogTitle>
-            <Dialog.Description class="m-0 truncate text-xs text-neutral-500">
-              {accountSummary() ?? props.summary}
-            </Dialog.Description>
+            <Show when={accountSummary() ?? props.summary}>
+              {(text) => <Dialog.Description class="m-0 truncate text-xs text-neutral-500">{text()}</Dialog.Description>}
+            </Show>
           </div>
         </div>
         <div class="min-h-0 overflow-auto py-3">
@@ -190,7 +190,9 @@ export function ProviderConnectorDialog(props: {
                   {t("settings.connectors.provider.needs_reconnect_body", { name: props.name })}
                 </p>
               </Show>
-              <p class="m-0 text-ui text-neutral-700">{props.summary}</p>
+              <Show when={props.summary}>
+                <p class="m-0 text-ui text-neutral-700">{props.summary}</p>
+              </Show>
               <Show when={confirming()}>
                 <div class="grid gap-2 rounded-md border border-border bg-surface-muted px-3 py-2" data-connector-disconnect={props.provider}>
                   <p class="m-0 text-xs text-neutral-950">{t("settings.connectors.provider.disconnect_body", { name: props.name })}</p>
