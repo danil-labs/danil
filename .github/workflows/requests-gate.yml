@@ -62,6 +62,9 @@ jobs:
           DANIL_WEB_API_ORIGIN: https://edge.danil.ai
           DANIL_WEB_BASE: /
 
+      - name: Typecheck Danil Mobile
+        run: npm --prefix apps/mobile run typecheck
+
       - name: Playwright Chromium
         working-directory: scripts/verify-parity
         run: npm ci && npx playwright install --with-deps chromium
