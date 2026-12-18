@@ -52,7 +52,7 @@ export function createStorageTasks(s: StorageState) {
     setLiberado((prev) => ({ ...prev, [key]: "" }));
     try {
       const list = await callShellEngine<Machine[]>("machine_list", {}, {
-        headers: { "x-terminus-workspace": captured.workspace },
+        headers: { "x-danil-workspace": captured.workspace },
       });
       if (!current(captured)) return;
       setInventory((previous) => conservar(previous, list, (m) => m.id));

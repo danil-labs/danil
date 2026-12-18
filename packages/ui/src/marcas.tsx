@@ -23,6 +23,7 @@ function pedir() {
   });
 }
 
+/** @layer atom — Marca de un servicio por su id, cargada al verse. */
 export function MarcaServicio(props: { id: ToolMarkId; size?: number; class?: string; fallback?: JSX.Element }) {
   pedir();
   const lado = () => props.size ?? 14;

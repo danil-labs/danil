@@ -101,6 +101,7 @@ export type ColumnasDePrincipalDeps = {
   shellCacheWorkspace?: string | null;
   sidebar: { colapsado: () => boolean; alternar: () => boolean | void };
   taskDrag: { source: Accessor<string | null>; cursor: Accessor<DragPoint | null>; destination: Accessor<{ folder: string } | null>; start: (id: string, event: PointerEvent) => void };
+  ubicarProyecto?: (id: string, defaultPath?: string | null) => Promise<void>;
   viewerDrawer: ViewerDrawerStore;
   vivas: Accessor<string[]>;
   workspaceActivo: Accessor<string | null>;
@@ -127,7 +128,7 @@ export type ColumnasDePrincipalDeps = {
 };
 
 export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
-  const { activeView, Conversacion, abrirLlevarCarpeta, abrirProyecto, abrirSesion, abrirTraer, agent, agents, alta, arrastrando, arrastrarTarea, attention, borrarProyecto, buscando, catalogReady, channelsPlan, clonEnCurso, consumo, deleteTask, editingWorkspaceProject, enCache, enLaMaquinaDelGrupo, etaparSesion, fijarSesion, hablandoCon, hablarConEncargado, loadingWorkspace, modelosParaAgentes, moverSesion, nuevaSesion, onArchiveWorkspaceProject, onCloseEditWorkspaceProject, onConfigureWorkspaceProject, onCreateWorkspaceProject, onNewTaskInWorkspaceProject, onSelectWorkspaceProject, onUpdateWorkspaceProject, openAgentProfile, permissions, project, projectList, proyectoAbierto, proyectosDelRiel, renombrarProyecto, renombrarSesion, selectedWorkspaceProject, sesiones, sesionesDelRiel, sessionId, sessionsRetrying, setAlta, setAnadiendoCarpeta, setBuscando, setInicioDeCarpeta, setInput, setSettings, settings, shellCacheWorkspace, sidebar, taskDrag, viewerDrawer, vivas, workspaceActivo, workspaceActual, workspaceProjects, workspaceProjectsLoading } = deps;
+  const { activeView, Conversacion, abrirLlevarCarpeta, abrirProyecto, abrirSesion, abrirTraer, agent, agents, alta, arrastrando, arrastrarTarea, attention, borrarProyecto, buscando, catalogReady, channelsPlan, clonEnCurso, consumo, deleteTask, editingWorkspaceProject, enCache, enLaMaquinaDelGrupo, etaparSesion, fijarSesion, hablandoCon, hablarConEncargado, loadingWorkspace, modelosParaAgentes, moverSesion, nuevaSesion, onArchiveWorkspaceProject, onCloseEditWorkspaceProject, onConfigureWorkspaceProject, onCreateWorkspaceProject, onNewTaskInWorkspaceProject, onSelectWorkspaceProject, onUpdateWorkspaceProject, openAgentProfile, permissions, project, projectList, proyectoAbierto, proyectosDelRiel, renombrarProyecto, renombrarSesion, selectedWorkspaceProject, sesiones, sesionesDelRiel, sessionId, sessionsRetrying, setAlta, setAnadiendoCarpeta, setBuscando, setInicioDeCarpeta, setInput, setSettings, settings, shellCacheWorkspace, sidebar, taskDrag, ubicarProyecto, viewerDrawer, vivas, workspaceActivo, workspaceActual, workspaceProjects, workspaceProjectsLoading } = deps;
   // La búsqueda y el visor se piden la primera vez que hacen falta y luego siguen montados como antes.
   const buscoAlgunaVez = onceTrue(() => buscando() !== null);
   const visorAlgunaVez = onceTrue(() => viewerDrawer.items().length > 0);
@@ -213,7 +214,7 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
             tools={<>
             <ConexionesMenu
               triggerClass="size-8 rounded-md"
-              onManage={() => setSettings("mcp")}
+              onManage={() => setSettings("extensions")}
               onOpenChannels={() => activeView.openPlugin(channelsPlugin())}
               onOpenConnectors={() => activeView.openPlugin(connectorsPlugin())}
               platformContext={() => resolveActivePlatformContext(workspaceActivo(), activeWorkspaceContext() ?? displayWorkspaceContext())}
@@ -234,7 +235,7 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
             </>}
           />
           {/* La superficie: barra, ventana y panel derecho, una caja redondeada pegada a la franja para fundirse con la pestaña activa. */}
-          <div class="relative flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-[10px] bg-surface" data-surface="">
+          <div class="relative flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-lg bg-surface" data-surface="">
           {/* Los topes los pone quien monta: el ancho por debajo del
               cual algo deja de caber solo lo sabe su contenido. Por
               debajo de 220 los títulos del historial dejan de caber; por
@@ -250,7 +251,7 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
           >
             <div class="relative h-full min-h-0 w-full min-w-0">
             {/* Las otras máquinas se ven por el relay, que es de pago: si la flota lo
-                detuvo por la licencia, el aviso de Terminus (el pago vive en la web). */}
+                detuvo por la licencia, el aviso de Danil (el pago vive en la web). */}
             <Show when={capabilities().machinesLicense?.() === "license_required" && !sidebar.colapsado()}>
               <div class="absolute inset-x-2 bottom-2 z-10 rounded-md border border-border bg-surface-raised p-3 shadow-sm" data-machines-license="">
                 <MachinesLicense onRetry={() => capabilities().retryMachines?.()} />
@@ -306,6 +307,7 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
               onRenombrarProyecto={(id, name) =>
                 void renombrarProyecto(id, name)
               }
+              onUbicarProyecto={capabilities().nativeWindow && ubicarProyecto ? (id, dir) => void ubicarProyecto(id, dir) : undefined}
               onBorrarProyecto={borrarProyecto}
               clon={clonEnCurso()}
               onAbrirClon={() => setAnadiendoCarpeta(true)}
@@ -354,6 +356,9 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
               onArchiveWorkspaceProject={onArchiveWorkspaceProject}
               editingWorkspaceProject={editingWorkspaceProject()}
               onCloseEditWorkspaceProject={onCloseEditWorkspaceProject}
+              activeCoreView={activeView.view().kind === "terminal" ? "terminal" : activeView.view().kind === "browser" ? "browser" : null}
+              onOpenTerminal={() => activeView.openTerminal()}
+              onOpenBrowser={() => activeView.openBrowser()}
             />
             </div>
             <Show when={!sidebar.colapsado()}>

@@ -275,7 +275,7 @@ export default function MessagingConnectCard(props: {
 
   return (
     <div
-      class="my-2.5 flex flex-col gap-3 rounded-xl border border-border bg-surface-raised p-4"
+      class="my-2.5 flex flex-col gap-3 rounded-lg border border-border bg-surface-raised p-4"
       data-messaging-connect-card={initial.channelType}
       data-connect-phase={phase()}
     >

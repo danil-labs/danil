@@ -8,7 +8,7 @@ import { memberContext, memberKey } from "./member-key.ts";
  * - `no_answer`: no contestó a tiempo; se queda lo que había.
  * - `off`: apagada y sin copia: no aporta nada, y nada se inventa en su lugar.
  * - `outdated`: su motor habla otro contrato.
- * - `license_required`: la cuenta no tiene Terminus de pago; se queda lo que había.
+ * - `license_required`: la cuenta no tiene Danil de pago; se queda lo que había.
  *
  * Una rebanada sin valor (`has: false`) no aporta filas: nunca es una lista vacía.
  */

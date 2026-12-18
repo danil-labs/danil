@@ -1,3 +1,4 @@
+use danil_engine_protocol::Error;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
@@ -5,7 +6,6 @@ use std::{
     time::{Duration, Instant},
 };
 use tauri::Manager;
-use terminus_engine_protocol::Error;
 
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "lowercase", deny_unknown_fields)]

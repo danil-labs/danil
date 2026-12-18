@@ -1,12 +1,13 @@
-import { TEXT } from "@danil/design";
+import { RADIUS, TEXT } from "@danil/design";
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { useTheme } from "./theme";
+import { RADIUS_FULL, useTheme } from "./theme";
 
 /**
  * Shared centered hero stage used by both Nueva tarea (`(home)/index.tsx`) and
  * Agent screens (`agent/[workspace]/[name].tsx`): rounded center emblem badge,
  * title, optional compact subtitle pill, and optional concise 2-line blurb.
+ * @layer molecule — Escenario centrado de inicio de una tarea o un agente: emblema, título y texto.
  */
 export function ChatHeroStage({
   testID,
@@ -105,7 +106,7 @@ const styles = StyleSheet.create({
   badge: {
     width: 58,
     height: 58,
-    borderRadius: 18,
+    borderRadius: RADIUS.lg,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: "center",
     justifyContent: "center",
@@ -122,7 +123,7 @@ const styles = StyleSheet.create({
   subtitlePill: {
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 999,
+    borderRadius: RADIUS_FULL,
   },
   subtitleText: {
     fontSize: TEXT.ui,

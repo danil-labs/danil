@@ -13,8 +13,8 @@ type Opciones = { headers: Record<string, string> } | undefined;
 
 /** Lo que usa del cuerpo de App, como `createAttachments`. */
 export type LargeAttachmentsDeps = {
-  deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string } } | undefined;
-  draftOptions: () => { headers: { "x-terminus-machine": string } } | undefined;
+  deLaTarea: (id: string | null | undefined) => { headers: { "x-danil-machine": string } } | undefined;
+  draftOptions: () => { headers: { "x-danil-machine": string } } | undefined;
   machines: MachinesPort;
   pegadasEn: Map<string, string>;
   sessionId: Accessor<string | null>;
@@ -26,7 +26,7 @@ export function createLargeAttachments(deps: LargeAttachmentsDeps) {
 
   /** Si la máquina de esas opciones trae archivos de una URL (`attachment_url_v1`). */
   function grandesEn(options: Opciones): boolean {
-    const machine = options?.headers["x-terminus-machine"];
+    const machine = options?.headers["x-danil-machine"];
     const fila = machines().find((m) => (machine ? m.id === machine : m.local));
     return aceptaGrandes(fila?.features);
   }

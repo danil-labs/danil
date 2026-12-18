@@ -17,7 +17,7 @@ export function DelegatedSkeleton(props: { rows?: number }) {
       <span class="sr-only">{t("chat.delegation.loading")}</span>
       <For each={rows()}>
         {() => (
-          <div aria-hidden="true" class="flex h-[52px] flex-col justify-center rounded-[10px] border border-transparent py-[7px] pr-2.5 pl-2.5">
+          <div aria-hidden="true" class="flex h-[52px] flex-col justify-center rounded-lg border border-transparent py-[7px] pr-2.5 pl-2.5">
             <div class="task-card-lines">
               <div class="task-card-main">
                 <div class="flex h-[22px] min-w-0 items-center gap-1.5">
@@ -45,7 +45,7 @@ export function DelegatedSkeleton(props: { rows?: number }) {
 /** Una barra tenue con un brillo que la cruza; quieta si se pide menos movimiento. */
 function Bar(props: { class: string }) {
   return (
-    <div class={`relative shrink-0 overflow-hidden rounded-[4px] bg-neutral-950/7 ${props.class}`}>
+    <div class={`relative shrink-0 overflow-hidden rounded-sm bg-neutral-950/7 ${props.class}`}>
       <div class="absolute inset-y-0 left-0 w-1/3 bg-linear-to-r from-transparent via-neutral-950/8 to-transparent motion-safe:animate-barrido motion-reduce:hidden" />
     </div>
   );

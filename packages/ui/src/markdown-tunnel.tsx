@@ -22,6 +22,7 @@ const ACTION_ROW =
  * navegador, Copiar enlace); lo que cambia es la línea de arriba —dónde corre— y que
  * los tres van por el túnel privado de esa máquina. Abierto tal cual, `localhost`
  * sería esta computadora, donde no escucha nada.
+ * @layer molecule — Menú de un `localhost` de una tarea que corre en otra máquina.
  */
 export function MenuDeEnlaceRemoto(props: { remoto: RemoteLoopback; path?: string; onClose?: () => void }) {
   const r = () => props.remoto;
@@ -160,7 +161,7 @@ export function MenuDeEnlaceRemoto(props: { remoto: RemoteLoopback; path?: strin
             {/* Cierra el túnel, no el servidor: el agente lo sigue teniendo. */}
             <button
               type="button"
-              class="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-ui text-neutral-600 outline-none transition-colors hover:bg-error/10 hover:text-error-strong focus-visible:bg-error/10 focus-visible:text-error-strong focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              class="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-ui text-neutral-500 outline-none transition-colors hover:bg-error/10 hover:text-error-strong focus-visible:bg-error/10 focus-visible:text-error-strong focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               onClick={() => {
                 props.onClose?.();
                 void r().stop();

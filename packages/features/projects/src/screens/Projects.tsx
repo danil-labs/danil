@@ -11,7 +11,7 @@ import {
 } from "../../../../ui/src/Popover";
 import { enfocar } from "../../../../ui/src/lib/focus";
 import { t } from "../../../../ui/src/lib/i18n";
-import { type Project, type Source } from "../../../../ui/src/lib/model";
+import { carpetaFaltanteEnDisco, type Project, type Source } from "../../../../ui/src/lib/model";
 import { cn } from "../../../../ui/src/lib/utils";
 import { lineaDeProcedencia, procedencia } from "../../../../ui/src/lib/sourceOrigin";
 import { Badge } from "../../../../ui/src/Badge";
@@ -62,11 +62,12 @@ export function ProjectPicker(props: {
   const plano = (s: string) =>
     s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
   const ocultos = (): ReadonlySet<string> => props.hidden ?? new Set();
-  const recientes = () => pickerSections(props.projects, props.activity ?? {}, props.picked ?? {}, ocultos(), props.project);
+  const seleccionables = () => props.projects.filter((p) => !carpetaFaltanteEnDisco(p));
+  const recientes = () => pickerSections(seleccionables(), props.activity ?? {}, props.picked ?? {}, ocultos(), props.project);
   // Con texto se busca en todo, ocultos incluidos, y sin corte.
   const filtradas = () => {
     const q = plano(busca().trim());
-    if (q) return byRecent(props.projects.filter((p) => plano(p.name).includes(q)), props.activity ?? {}, props.picked ?? {});
+    if (q) return byRecent(seleccionables().filter((p) => plano(p.name).includes(q)), props.activity ?? {}, props.picked ?? {});
     const { visible, rest, hidden } = recientes();
     return todos() ? [...visible, ...rest, ...hidden] : visible;
   };

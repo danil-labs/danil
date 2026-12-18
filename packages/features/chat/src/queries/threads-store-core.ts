@@ -45,7 +45,7 @@ export function createThreadsCore(deps: {
   const activityChanged = () => setActivityRevision(value => value + 1);
   const route = (id: string) => {
     const options = deps.route(id), workspace = deps.scope.workspace();
-    return { ...options, headers: { ...options?.headers, ...(workspace ? { "x-terminus-workspace": workspace } : {}) } };
+    return { ...options, headers: { ...options?.headers, ...(workspace ? { "x-danil-workspace": workspace } : {}) } };
   };
   type Hilo = OptimisticHistoryState & { base: Msg[]; vivo: Msg[]; guardados?: ReadonlySet<string> };
   const SIN_HILO: Hilo = { base: [], vivo: [] };

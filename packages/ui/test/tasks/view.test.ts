@@ -61,7 +61,7 @@ test("agrupar por proveedor IA normaliza ids, pone Sin proveedor IA al final y f
   assert.equal(scopeLabel("en", { ...DEFAULT_SIDEBAR_VIEW, group: "provider" }, (id) => id), "All folders · by AI provider");
   assert.deepEqual(
     grouped.map((g) => groupLabel("es", g, (id) => id)),
-    ["Claude Code", "Codex", "Free Router · OpenCode", "Antigravity", "Grok", "OpenCode", "custom-llm", "Sin proveedor IA"],
+    ["Claude Code", "ChatGPT/Codex", "Free Router · OpenCode", "Antigravity", "Grok", "OpenCode", "custom-llm", "Sin proveedor IA"],
   );
   assert.equal(groupLabel("en", grouped[grouped.length - 1], (id) => id), "No AI provider");
   assert.equal(providerDisplayLabel("claude"), "Claude Code");
@@ -78,26 +78,26 @@ test("por máquina, la de la ventana primero y las demás por su tarea más nuev
 });
 
 const byFolder = { ...DEFAULT_SIDEBAR_VIEW, group: "folder" as const };
-const names = (id: string) => ({ terminus: "Terminus", radiant: "Radiant" })[id] ?? id;
+const names = (id: string) => ({ danil: "Danil", harness: "Harness" })[id] ?? id;
 
 test("una carpeta en dos máquinas son dos grupos rotulados, esta primero y las demás por su tarea más nueva", () => {
   const tasks = [
-    task("t1", null, { folder: "terminus", machine: "vm-2" }),
-    task("t2", null, { folder: "radiant" }),
-    task("t3", null, { folder: "terminus", machine: "vm-1" }),
-    task("t4", null, { folder: "terminus" }),
-    task("t5", null, { folder: "terminus", machine: "vm-2", pinned: true }),
+    task("t1", null, { folder: "danil", machine: "vm-2" }),
+    task("t2", null, { folder: "harness" }),
+    task("t3", null, { folder: "danil", machine: "vm-1" }),
+    task("t4", null, { folder: "danil" }),
+    task("t5", null, { folder: "danil", machine: "vm-2", pinned: true }),
   ];
   const grouped = applySidebarView(tasks, byFolder, ctx);
   assert.deepEqual(grouped.map((g) => [g.key, g.machine, g.tasks.map((t) => t.id)]), [
-    ["terminus", "", ["t4"]],
-    ["terminus", "vm-2", ["t5", "t1"]],
-    ["terminus", "vm-1", ["t3"]],
-    ["radiant", undefined, ["t2"]],
+    ["danil", "", ["t4"]],
+    ["danil", "vm-2", ["t5", "t1"]],
+    ["danil", "vm-1", ["t3"]],
+    ["harness", undefined, ["t2"]],
   ]);
   const machine = (id: string) => ({ "vm-1": "vm-principal", "vm-2": "vm-pruebas" })[id] ?? id;
-  assert.deepEqual(grouped.map((g) => groupLabel("es", g, names, machine)), ["Terminus · Esta máquina", "Terminus · vm-pruebas", "Terminus · vm-principal", "Radiant"]);
-  assert.deepEqual(grouped.map(groupKey), ["folder:terminus@", "folder:terminus@vm-2", "folder:terminus@vm-1", "folder:radiant"]);
+  assert.deepEqual(grouped.map((g) => groupLabel("es", g, names, machine)), ["Danil · Esta máquina", "Danil · vm-pruebas", "Danil · vm-principal", "Harness"]);
+  assert.deepEqual(grouped.map(groupKey), ["folder:danil@", "folder:danil@vm-2", "folder:danil@vm-1", "folder:harness"]);
 });
 
 test("ordenar por estado pone arriba lo que te necesita, luego lo listo sin ver, lo que trabaja y lo visto", () => {
@@ -131,13 +131,13 @@ test("el grupo Chat (clave vacía) se rotula «Chat», sobrevive al filtro guard
   assert.equal(groupLabel("es", emptyChat, names), "Chat");
   assert.equal(groupLabel("en", emptyChat, names), "Chat");
 
-  const saved = sanitizeSidebarView({ folders: ["", "terminus", "", 42], group: "folder" });
-  assert.deepEqual(saved.folders, ["", "terminus"]);
+  const saved = sanitizeSidebarView({ folders: ["", "danil", "", 42], group: "folder" });
+  assert.deepEqual(saved.folders, ["", "danil"]);
   assert.equal(scopeLabel("es", { ...DEFAULT_SIDEBAR_VIEW, folders: [""] }, names), "Chat · por carpeta");
-  assert.equal(scopeLabel("en", { ...DEFAULT_SIDEBAR_VIEW, folders: ["terminus", ""] }, names), "Terminus, Chat · by folder");
+  assert.equal(scopeLabel("en", { ...DEFAULT_SIDEBAR_VIEW, folders: ["danil", ""] }, names), "Danil, Chat · by folder");
 
   const tasks = [
-    task("p1", null, { folder: "terminus" }),
+    task("p1", null, { folder: "danil" }),
     task("c1", null, { folder: "" }),
     task("c2", null, { folder: null, machine: "vm-1" }),
   ];

@@ -14,7 +14,7 @@ import { CLAVES, EN_CURSO, explicar, type Fila, fueCancelada, type Modo, type Pa
 import { type Agente, cuentaConectada } from "./connect-login";
 import type { EstadoDeConexiones } from "./connect-state";
 
-/** Una sesión ya iniciada en esta computadora, fuera de Terminus (`list_system_sessions`). */
+/** Una sesión ya iniciada en esta computadora, fuera de Danil (`list_system_sessions`). */
 type SesionDelSistema = { provider: string; identity: string | null; plan: string | null };
 
 /** Lo que hay en esta computadora: carga los proveedores, el paso guardado de cada fila y las descargas. */
@@ -48,7 +48,7 @@ export function crearCargaDeConexiones(estado: EstadoDeConexiones) {
 
   async function pasoGuardado(f: Fila): Promise<Paso> {
     const a = agente(f.agente);
-    // El binario que Terminus bajó para otra fila del mismo agente no cuenta como instalado en el sistema.
+    // El binario que Danil bajó para otra fila del mismo agente no cuenta como instalado en el sistema.
     const base: Paso = a?.available && (f.detectada || f.modo !== "clave") ? { k: "instalada" } : { k: "falta" };
     try {
       if (f.modo === "consentimiento") {

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Danil billing v2 — API pública por el borde",
-    "version": "2.13.0-draft",
+    "version": "2.14.0-draft",
     "description": "Servicio billing (aud=billing), repo treasury. Todo el tráfico de clientes pasa por el borde; la organización de upgrade/operaciones existentes sale del JWT interno (`org`), nunca del cuerpo. Excepción: checkout intent=new_organization autentica a la persona en cualquier contexto y identity reserva la org nueva; no usa la org actual del JWT. Escrituras con Idempotency-Key (alcance: organización; huella = JCS de {method, plantilla de ruta, todos los parámetros de ruta, organization_id, body}; misma clave y otra huella → 409 idempotency_key_reused; vive ≥ 30 días). Errores application/problem+json con códigos cerrados. IDs opacos y listas con cursor. Importes como cadenas de micro-unidades (contract.mjs). Contrato PROPUESTO: no acredita implementación. Para new_organization la idempotencia pública se liga a (sub,intent,Idempotency-Key), sin org/contexto, con huella del cuerpo normalizado; cambiar de contexto no crea otra alta. El checkout_id propio se persiste antes de reservar y es la clave idempotente de identity. Consulta de checkout de alta nueva: creador por sub, en cualquier contexto y sin scope; las consultas de upgrade conservan org/billing.read. organization_id solo aparece en CheckoutStatus activo y terminal."
   },
   "x-danil-service": {
@@ -2082,6 +2082,21 @@
           },
           "cancel_at_period_end": {
             "type": "boolean"
+          },
+          "cancel_at": {
+            "oneOf": [
+              {
+                "$ref": "../schemas/common.v1.schema.json#/$defs/timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Opcional y aditivo (rev. 14.1). Instante en que el plan termina si nadie hace nada: el `cancel_at` de Stripe o, si `cancel_at_period_end=true`, `current_period_end`. `null` cuando la suscripción se renueva sola o no hay suscripción. Un consumidor que no lo reciba lo trata como `null`."
+          },
+          "payment_method_required": {
+            "type": "boolean",
+            "description": "Opcional y aditivo (rev. 14.1). `true` cuando el plan sigue activo gracias a una promoción sin método de pago y terminará en `cancel_at` salvo que se agregue uno (fila con `cancel_at_managed_by_promo`). `false` en cualquier otro caso. Un consumidor que no lo reciba lo trata como `false`."
           },
           "suspended_at": {
             "oneOf": [

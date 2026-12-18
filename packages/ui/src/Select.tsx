@@ -40,9 +40,15 @@ const selectVariants = cva(
         ghost:
           "border-transparent bg-transparent shadow-none focus-visible:border-transparent focus-visible:outline-none focus-visible:shadow-none",
       },
+      /** `sm` para formularios compactos (28 px), igual que `Input`. */
+      density: {
+        md: "",
+        sm: "min-h-7 px-2 text-caption",
+      },
     },
     defaultVariants: {
       variant: "default",
+      density: "md",
     },
   },
 );
@@ -50,12 +56,13 @@ const selectVariants = cva(
 export type SelectProps = JSX.SelectHTMLAttributes<HTMLSelectElement> &
   VariantProps<typeof selectVariants>;
 
+/** @layer atom — Selector desplegable de una opción. */
 export function Select(props: SelectProps) {
-  const [propios, resto] = splitProps(props, ["class", "variant"]);
+  const [propios, resto] = splitProps(props, ["class", "variant", "density"]);
 
   return (
     <select
-      class={cn(selectVariants({ variant: propios.variant }), propios.class)}
+      class={cn(selectVariants({ variant: propios.variant, density: propios.density }), propios.class)}
       {...resto}
     />
   );

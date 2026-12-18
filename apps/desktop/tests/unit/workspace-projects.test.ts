@@ -300,7 +300,7 @@ test("ensureWorkspaceProjectOnMachine sends create_workspace_project with id to 
     folderIds: ["repo_a"],
     taskIds: [],
   };
-  const opts = { headers: { "x-terminus-machine": "vm_cloud_7" } };
+  const opts = { headers: { "x-danil-machine": "vm_cloud_7" } };
   const ok = await ensureWorkspaceProjectOnMachine(wp, opts, invoke);
   assert.equal(ok, true);
   assert.equal(calls.length, 1);
@@ -352,7 +352,7 @@ test("sendMessageWithWorkspaceProject materializes before send_message and falls
     folderIds: ["repo_pay"],
     taskIds: [],
   };
-  const targetOptions = { headers: { "x-terminus-machine": "vm_cloud_9" } };
+  const targetOptions = { headers: { "x-danil-machine": "vm_cloud_9" } };
 
   // 1) Happy path: materializes on the target machine BEFORE send_message, then sends with workspaceProjectId.
   const order: Array<{ command: string; args: Record<string, unknown>; machine?: string }> = [];
@@ -361,7 +361,7 @@ test("sendMessageWithWorkspaceProject materializes before send_message and falls
     args?: Record<string, unknown>,
     options?: { headers?: Record<string, string> },
   ) => {
-    order.push({ command, args: args ?? {}, machine: options?.headers?.["x-terminus-machine"] });
+    order.push({ command, args: args ?? {}, machine: options?.headers?.["x-danil-machine"] });
     if (command === "create_workspace_project") return { id: wp.id };
     return "sess_ok_1";
   }) as never;
@@ -475,7 +475,7 @@ test("workspaceProjectsStore best-effort syncs create, update, and archive to on
     args?: Record<string, unknown>,
     options?: { headers?: Record<string, string> },
   ) => {
-    engineCalls.push({ command, args: args ?? {}, machine: options?.headers?.["x-terminus-machine"] });
+    engineCalls.push({ command, args: args ?? {}, machine: options?.headers?.["x-danil-machine"] });
     if (command === "delete_workspace_project") throw new Error("unsupported");
     return { id: args?.id };
   }) as never;
@@ -487,7 +487,7 @@ test("workspaceProjectsStore best-effort syncs create, update, and archive to on
     ],
     "vm_live",
   );
-  assert.deepEqual(onlineOptions, { headers: { "x-terminus-machine": "vm_live" } });
+  assert.deepEqual(onlineOptions, { headers: { "x-danil-machine": "vm_live" } });
   assert.equal(
     resolveOnlineWorkspaceProjectsMachine(
       [{ id: "vm_off", local: false, active: true, on: false, features: ["workspace_projects_v1"] }],
@@ -599,7 +599,7 @@ test("workspaceProjectsStore materializes on the chosen machineId and actions sy
         ) => {
           engineCalls.push({
             command,
-            machine: options?.headers?.["x-terminus-machine"],
+            machine: options?.headers?.["x-danil-machine"],
             args: args ?? {},
           });
           return { id: args?.id };

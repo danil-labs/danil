@@ -2,9 +2,11 @@ import "../../../ui/src/locales/danilPhrases";
 import "../../../ui/src/locales/onboardingPhrases";
 import type { ComponentProps } from "solid-js";
 import Settings from "../../../features/settings/src/screens/Settings";
+import type { ComputerUseDeAjustes } from "../../../features/settings/src/model/computer-use-port";
 import type { MaquinasDeAjustes } from "../../../features/settings/src/model/machines-port";
 import type { PiezasDeAjustes } from "../../../features/settings/src/model/features-port";
 import type { SesionesDeAjustes } from "../../../features/settings/src/model/sessions-port";
+import { getComputerUseStore } from "../../../session/src/computer-use";
 import { accountReturn } from "../shell/account-return-state";
 import MoveWorkspaceDialog from "../shell/MoveWorkspaceDialog";
 import { sessionRailState } from "../shell/session-groups";
@@ -48,7 +50,11 @@ const sesionesDeAjustes: SesionesDeAjustes = {
   resolvePlatformContext: resolveActivePlatformContext,
 };
 
+const computerUseDeAjustes: ComputerUseDeAjustes = {
+  store: getComputerUseStore,
+};
+
 /** Configuración con sus máquinas: viaja en el mismo chunk perezoso que la pantalla. */
-export default function SettingsWithMachines(props: Omit<ComponentProps<typeof Settings>, "maquinas" | "piezas" | "sesiones">) {
-  return <Settings {...props} maquinas={maquinasDeAjustes} piezas={piezasDeAjustes} sesiones={sesionesDeAjustes} />;
+export default function SettingsWithMachines(props: Omit<ComponentProps<typeof Settings>, "maquinas" | "piezas" | "sesiones" | "computerUse">) {
+  return <Settings {...props} maquinas={maquinasDeAjustes} piezas={piezasDeAjustes} sesiones={sesionesDeAjustes} computerUse={computerUseDeAjustes} />;
 }

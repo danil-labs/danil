@@ -51,7 +51,7 @@ def main():
                    HARNESS_IGNORE_SYSTEM_GIT="1", HARNESS_IGNORE_SYSTEM_AGENTS="1", SELDON_PROJECTS_DIR=str(home / "projects"))
         log = (lab / "engine.log").open("wb")
         process = subprocess.Popen([str(engine), "--data-dir", str(data), "--resource-dir", str(resources),
-                                    "--identity", "ai.danil.seldon.dev"], env=env, stdout=log, stderr=log)
+                                    "--identity", "ai.danil.desktop.dev"], env=env, stdout=log, stderr=log)
         try:
             endpoint = None
             deadline = time.monotonic() + 60
@@ -105,8 +105,8 @@ def main():
             if (store / "active.json").exists() or (store / "versions").exists():
                 raise RuntimeError("With a prepared tree the engine must not extract a copy")
             plugins = {item["id"]: item for item in invoke("list_integrations", {}, workspace)["plugins"]}
-            if not plugins["computer-use"]["installed"] or plugins["computer-use"]["enabled"]:
-                raise RuntimeError("Cua must be installed and initially inactive")
+            if "computer-use" in plugins and (plugins["computer-use"]["installed"] or plugins["computer-use"]["enabled"]):
+                raise RuntimeError("Cua must stay uninstalled (on-demand) and inactive")
             (lab / "tools").mkdir()
             tools = smoke.exercise(directory, target, lab / "tools", bare)
             if (store / "browser-navigation/active.json").exists():
@@ -134,7 +134,7 @@ def main():
                 if chrome is None:
                     raise RuntimeError("The activated Chrome is not where its pin says")
                 page = lab / "page.html"
-                page.write_text("<title>Terminus smoke</title><p>ok</p>")
+                page.write_text("<title>Danil smoke</title><p>ok</p>")
                 browser = tree_tool(directory, manifest, "agent-browser")
                 browser_env = dict(env, AGENT_BROWSER_EXECUTABLE_PATH=str(chrome), AGENT_BROWSER_SOCKET_DIR=str(lab / "ab"))
                 try:
@@ -143,7 +143,7 @@ def main():
                                            capture_output=True, text=True).stdout
                 finally:
                     subprocess.run([str(browser), "close"], env=browser_env, timeout=60)
-                if "Terminus smoke" not in title:
+                if "Danil smoke" not in title:
                     raise RuntimeError(f"agent-browser did not open the page: {title!r}")
             if smoke.tools.verify_output(directory, target)["inventory_sha256"] != manifest["inventory_sha256"]:
                 raise RuntimeError("The tree changed while the engine used it")
@@ -151,7 +151,7 @@ def main():
                 subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", "--verbose=2", str(args.app)],
                                check=True, timeout=300)
             print(json.dumps({"packaged_engine": str(engine), "tools": tools, "health": "check.json ok",
-                              "cua": "installed, inactive",
+                              "cua": "not installed (on-demand), inactive",
                               "app_signature": "strict after use" if args.app else "not requested",
                               "public_clone": "passed" if args.clone else "not requested",
                               "browser": "activated; agent-browser opened a page" if args.browser else "not activated"}))

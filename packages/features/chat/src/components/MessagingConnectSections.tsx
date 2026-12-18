@@ -57,7 +57,7 @@ export function MessagingConnectedBanner(props: {
       <Show when={props.publishableKey}>
         {(key) => (
           <div class="flex items-center gap-2">
-            <code class="min-w-0 flex-1 truncate rounded bg-surface-muted px-2 py-1 font-mono text-2xs text-neutral-950">
+            <code class="min-w-0 flex-1 truncate rounded-sm bg-surface-muted px-2 py-1 font-mono text-2xs text-neutral-950">
               {key()}
             </code>
             <Button variant="outline" size="sm" onClick={() => props.onCopyKey()}>

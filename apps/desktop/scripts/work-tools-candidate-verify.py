@@ -41,10 +41,10 @@ base = metadata_path.parent
 target = metadata['target']
 if target != 'x86_64-unknown-linux-gnu' or metadata['published_engine_lock']:
     raise ValueError('Expected the unpublished native Linux overlay')
-source = base / 'binaries' / f'seldon-runtime-{target}'
+source = base / 'binaries' / f'danil-engine-{target}'
 if digest(source) != metadata['engine_sha256']:
     raise ValueError('Candidate source engine SHA-256 mismatch')
-lock = json.loads((Path(__file__).resolve().parent.parent / 'seldon-runtime.lock').read_text())
+lock = json.loads((Path(__file__).resolve().parent.parent / 'danil-engine.lock').read_text())
 if any(pin['sha256'] == digest(source) for pin in lock['platforms'].values()):
     raise ValueError('Candidate engine is the old published pin')
 appimage = args.appimage.resolve()
@@ -53,7 +53,7 @@ with tempfile.TemporaryDirectory(prefix='candidate-appimage-') as temporary:
     lab = Path(temporary)
     subprocess.run([str(appimage), '--appimage-extract'], cwd=lab, check=True, stdout=subprocess.DEVNULL)
     unpacked = lab / 'squashfs-root'
-    engine = unpacked / 'usr/bin/seldon-runtime'
+    engine = unpacked / 'usr/bin/danil-engine'
     expected = lab / 'expected-engine'
     shutil.copy2(source, expected)
     subprocess.run([str(patchelf), '--set-rpath', '$ORIGIN/../lib', str(expected)], check=True)
@@ -70,7 +70,7 @@ with tempfile.TemporaryDirectory(prefix='candidate-appimage-') as temporary:
         raise ValueError('Packaged browser catalog SHA-256 mismatch')
     metadata['appimage'] = {'file': str(appimage), 'bytes': appimage.stat().st_size, 'sha256': digest(appimage)}
     metadata['packaged_engine_sha256'] = digest(engine)
-    metadata['packaged_window_sha256'] = digest(unpacked / 'usr/bin/terminus')
+    metadata['packaged_window_sha256'] = digest(unpacked / 'usr/bin/danil-desktop')
     metadata['engine_transform'] = {'command': 'patchelf --set-rpath $ORIGIN/../lib', 'patchelf_sha256': digest(patchelf), 'byte_exact': True}
     metadata['packaged_resources_byte_exact'] = True
 staged = metadata_path.with_suffix('.verified.tmp')

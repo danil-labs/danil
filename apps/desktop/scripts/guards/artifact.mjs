@@ -70,12 +70,14 @@ const JS = literal("JS_RUNTIME");
 const inline = readFileSync(fileURLToPath(new URL("../../../../packages/ui/src/lib/chat/inlineVisual.ts", import.meta.url)), "utf8");
 const inlineCss = literal("CSS_INLINE", inline);
 const inlineJs = literal("JS_INLINE", inline);
+const sandboxGuardJs = literal("JS_SANDBOX_GUARD", inline);
 
 for (const [nombre, l] of [
   ["CSS_BASE", CSS],
   ["JS_RUNTIME", JS],
   ["CSS_INLINE", inlineCss],
   ["JS_INLINE", inlineJs],
+  ["JS_SANDBOX_GUARD", sandboxGuardJs],
 ]) {
   if (!l) {
     failures.push(
@@ -95,7 +97,7 @@ for (const [nombre, l] of [
 
 // --------------------------------------------------- 2. el runtime parsea
 
-for (const [name, runtime] of [["JS_RUNTIME", JS], ["JS_INLINE", inlineJs]]) {
+for (const [name, runtime] of [["JS_RUNTIME", JS], ["JS_INLINE", inlineJs], ["JS_SANDBOX_GUARD", sandboxGuardJs]]) {
   if (!runtime?.cuerpo) continue;
   // `"__FORMA__"` es el hueco que `envolver()` sustituye por la forma del
   // documento. Como literal ya parsea, así que se le pasa tal cual.

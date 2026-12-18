@@ -4,7 +4,7 @@ import { providerMark } from "../../../../ui/src/lib/models";
 /** Known launch metadata only: a reference is not a discovered native task. */
 export function DelegatedReference(props: { id: string; title: string; provider: string; model?: string | null }) {
   const mark = () => providerMark(props.provider, props.model) ?? props.provider;
-  return <div data-delegated-reference={props.id} class="flex h-[52px] min-w-0 flex-col justify-center rounded-[10px] px-2.5 py-[7px]">
+  return <div data-delegated-reference={props.id} class="flex h-[52px] min-w-0 flex-col justify-center rounded-lg px-2.5 py-[7px]">
     <div class="task-card-lines">
       <div class="task-card-main">
         <div class="task-card-title flex h-[22px] min-w-0 items-center gap-1.5"><span class="min-w-0 truncate text-[0.84375rem] leading-[18px]">{props.title}</span></div>

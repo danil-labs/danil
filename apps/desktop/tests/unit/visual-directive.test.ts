@@ -4,7 +4,7 @@ import test from "node:test";
 import { MAX_CHAT_VISUALS, splitChatVisuals } from "../../../../packages/features/chat/src/model/visualDirective.ts";
 
 test("una directiva sigue siendo texto dentro de código, citas, listas o código en línea", () => {
-  const directive = '::terminus-visual{file="chart-a.html"}';
+  const directive = '::danil-visual{file="chart-a.html"}';
   for (const text of [
     `\`\`\`text\n${directive}`,
     `~~~~text\n${directive}`,
@@ -28,7 +28,7 @@ test("una directiva sigue siendo texto dentro de código, citas, listas o códig
 
 test("el límite de visuales incluye la última directiva durante el streaming", () => {
   const directives = Array.from({ length: MAX_CHAT_VISUALS + 1 }, (_, i) =>
-    `::terminus-visual{file="chart-${i}.html"}`);
+    `::danil-visual{file="chart-${i}.html"}`);
   const atLimit = splitChatVisuals(directives.slice(0, MAX_CHAT_VISUALS).join("\n\n"), true);
   assert.equal(atLimit.filter((part) => part.kind === "visual").length, MAX_CHAT_VISUALS);
   const overLimit = splitChatVisuals(directives.join("\n\n"), true);

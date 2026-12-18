@@ -8,8 +8,13 @@ export type GrupoDelRiel = {
   org_name: string | null;
   plan: string | null;
   role?: string | null;
+  personal?: boolean;
+  org_type?: string | null;
+  status?: string | null;
   email: string | null;
   family: string;
+  person?: string | null;
+  sub?: string;
   added: ReadonlySet<string> | null;
   /** `role`: el de la persona en ese workspace si el catálogo del riel lo trae (Desk); la web no. */
   available: readonly { id: string; name?: string; logo?: string | null; role?: string | null }[] | null;

@@ -37,7 +37,7 @@ export function TourSpotlight(props: {
               <div
                 aria-hidden="true"
                 data-welcome-ring=""
-                class="fixed z-[81] rounded-[10px] border-[1.5px] border-[rgb(232_232_238/0.92)] shadow-[0_0_0_4px_rgb(232_232_238/0.14),0_0_22px_2px_rgb(255_255_255/0.22)] transition-all duration-200 motion-reduce:transition-none"
+                class="fixed z-[81] rounded-lg border-[1.5px] border-[rgb(232_232_238/0.92)] shadow-[0_0_0_4px_rgb(232_232_238/0.14),0_0_22px_2px_rgb(255_255_255/0.22)] transition-all duration-200 motion-reduce:transition-none"
                 style={{ top: `${h().top}px`, left: `${h().left}px`, width: `${h().width}px`, height: `${h().height}px` }}
               />
             </>
@@ -51,7 +51,7 @@ export function TourSpotlight(props: {
           data-welcome-card={props.place.side}
           tabIndex={-1}
           class={cn(
-            "pointer-events-auto fixed z-[82] flex flex-col gap-2 rounded-xl border border-border-strong bg-surface-raised p-4 shadow-lg outline-none",
+            "pointer-events-auto fixed z-[82] flex flex-col gap-2 rounded-lg border border-border-strong bg-surface-raised p-4 shadow-lg outline-none",
             props.place.side === "center" ? "w-[min(400px,calc(100vw-24px))]" : "w-[min(336px,calc(100vw-24px))]",
           )}
           style={{ top: `${props.place.top}px`, left: `${props.place.left}px` }}

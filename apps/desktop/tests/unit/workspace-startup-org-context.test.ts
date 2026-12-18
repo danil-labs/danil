@@ -22,7 +22,7 @@ after(() => rm(out, { recursive: true, force: true }));
 await build({
   configFile: false,
   logLevel: "silent",
-  define: { __TERMINUS_VERSION__: '"0.0.0-startup-org-context"' },
+  define: { __DANIL_VERSION__: '"0.0.0-startup-org-context"' },
   plugins: [solid()],
   resolve: { conditions: ["browser"] },
   build: { outDir: out, target: "esnext", minify: false, lib: { entry: FIXTURE, formats: ["es"], fileName: () => "fixture.mjs" }, rollupOptions: { output: { inlineDynamicImports: true } } },

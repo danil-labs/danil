@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { screenConnection, type Phase } from "../../../../packages/features/screen/src/queries/connection.ts";
+import { isScreenControlDesktop, SCREEN_CONTROL_DESKTOP, SCREEN_CONTROL_DESKTOPS } from "../../../../packages/features/screen/src/model/screen.ts";
+import { LEGACY_NAME } from "../../../../packages/ui/src/lib/legacyCompat.ts";
 import { capabilities, openMachineScreen, setCapabilities } from "../../../../packages/host/src/platform.ts";
 import { createScreenAccess } from "../../../../packages/features/machines/src/queries/screen-access.ts";
 
@@ -101,5 +103,34 @@ test("una pestaña que sobrevive a la sesión usa el acceso nuevo al reconectar"
     replacement.close();
   } finally {
     setCapabilities(previous);
+  }
+});
+
+test("SCREEN_CONTROL_DESKTOPS acepta únicamente el conjunto cerrado exacto y rechaza variantes o prefijos parciales (C22)", () => {
+  const legacyDesktop = `${LEGACY_NAME[0].toUpperCase()}${LEGACY_NAME.slice(1)} VM control v1`;
+  assert.equal(SCREEN_CONTROL_DESKTOP, "Danil VM control v1");
+  assert.deepEqual([...SCREEN_CONTROL_DESKTOPS], ["Danil VM control v1", legacyDesktop]);
+
+  assert.equal(isScreenControlDesktop("Danil VM control v1"), true);
+  assert.equal(isScreenControlDesktop(legacyDesktop), true);
+
+  for (const invalid of [
+    "",
+    "Danil VM control",
+    "Danil VM control v1 ",
+    " Danil VM control v1",
+    "Danil VM control v2",
+    "danil vm control v1",
+    "Danil VM control v1 extra",
+    `prefix ${legacyDesktop}`,
+    `${legacyDesktop} extra`,
+    legacyDesktop.toLowerCase(),
+    legacyDesktop.slice(0, -1),
+    null,
+    undefined,
+    42,
+    {},
+  ]) {
+    assert.equal(isScreenControlDesktop(invalid), false, `debe rechazar ${String(invalid)}`);
   }
 });

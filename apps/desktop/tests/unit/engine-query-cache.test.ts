@@ -50,7 +50,7 @@ test("createProjectsStore shares cached list_projects by (machine, workspace) an
         if (command === "list_projects") {
           calls++;
           seenHeaders.push(options?.headers ?? {});
-          const machine = options?.headers?.["x-terminus-machine"] ?? "local";
+          const machine = options?.headers?.["x-danil-machine"] ?? "local";
           return [row(`${machine}-v${version}`)] as T;
         }
         if (command === "rename_project") {

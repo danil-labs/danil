@@ -49,6 +49,7 @@ function useCarousel() {
   return context;
 }
 
+/** @layer molecule — Carrusel horizontal con flechas; envuelve `CarouselContent` e `CarouselItem`. */
 export function Carousel(props: CarouselProps) {
   const merge = mergeProps({ orientation: "horizontal" as const }, props);
   const [local, rest] = splitProps(merge, [
@@ -154,6 +155,7 @@ export function Carousel(props: CarouselProps) {
   );
 }
 
+/** @layer atom — Pista del `Carousel` que contiene los elementos. */
 export function CarouselContent(props: ComponentProps<"div">) {
   const { ref, orientation } = useCarousel();
   const [local, rest] = splitProps(props, ["class"]);
@@ -167,6 +169,7 @@ export function CarouselContent(props: ComponentProps<"div">) {
   );
 }
 
+/** @layer atom — Una diapositiva dentro de `CarouselContent`. */
 export function CarouselItem(props: ComponentProps<"div">) {
   const { orientation } = useCarousel();
   const [local, rest] = splitProps(props, ["class"]);
@@ -217,6 +220,7 @@ function CarouselButton(props: {
   );
 }
 
+/** @layer atom — Flecha «anterior» del `Carousel`. */
 export function CarouselPrevious(props: { class?: string; "aria-label"?: string }) {
   return (
     <CarouselButton side="previous" class={props.class} aria-label={props["aria-label"]}>
@@ -225,6 +229,7 @@ export function CarouselPrevious(props: { class?: string; "aria-label"?: string 
   );
 }
 
+/** @layer atom — Flecha «siguiente» del `Carousel`. */
 export function CarouselNext(props: { class?: string; "aria-label"?: string }) {
   return (
     <CarouselButton side="next" class={props.class} aria-label={props["aria-label"]}>

@@ -35,7 +35,7 @@ function toneClass(clase: Status["clase"]): string {
     case "error":
       return "text-error-strong";
     case "transient":
-      return "text-neutral-600";
+      return "text-neutral-500";
     case "quota_limit":
     case "action_required":
       return "text-neutral-700";
@@ -47,6 +47,7 @@ function toneClass(clase: Status["clase"]): string {
 /**
  * Componente único por clase de estado para Desk y Web (`row` en el hilo, `block` en pantallas/paneles, `toast`).
  * Solo `clase === "error"` lleva rojo, «Hubo un error:», `role="alert"` y «Detalle para reportarlo».
+ * @layer molecule — Estado o error de una operación en fila, bloque o toast; el único aviso de estado.
  */
 export function StatusNote(props: StatusNoteProps) {
   const variant = () => props.variant ?? "block";

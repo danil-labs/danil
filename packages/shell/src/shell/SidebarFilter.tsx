@@ -12,6 +12,7 @@ import {
 import { cn } from "../../../ui/src/lib/utils";
 import { ITEM_DE_MENU, Popover, PopoverContent, PopoverTrigger } from "../../../ui/src/Popover";
 import { Pressable } from "../../../ui/src/Pressable";
+import { Button } from "../../../ui/src/Button";
 
 export type SidebarFilterProps = {
   view: SidebarView;
@@ -95,16 +96,20 @@ export function TasksFilterMenu(props: SidebarFilterProps) {
     <Popover placement="bottom-end" gutter={4}>
       <PopoverTrigger
         as={(p: object) => (
-          <Pressable
+          <Button
+            type="button"
+            variant="chrome"
+            size="iconBar"
+            muted
             {...p}
-            class="relative grid size-6 shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-neutral-500 transition-colors hover:bg-neutral-200 hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary data-[expanded]:bg-neutral-200 data-[expanded]:text-neutral-950"
+            class="relative"
             aria-haspopup="dialog"
             aria-label={t("shell.sidebar.view.trigger")}
             title={t("shell.sidebar.view.trigger")}
             data-sidebar-filter=""
           >
             <ListFilter size={13} aria-hidden="true" />
-          </Pressable>
+          </Button>
         )}
       />
       <PopoverContent

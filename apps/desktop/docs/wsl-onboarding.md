@@ -2,8 +2,8 @@
 
 **Estado:** PROPUESTA · 2026-11-03
 
-**Toca tres repositorios:** `danil-labs/terminus` (ventana y `packages/`),
-`danil-labs/machines` (plano de control y relay) y `danil-labs/seldon-host`
+**Toca tres repositorios:** `danil-labs/danil` (ventana y `packages/`),
+`danil-labs/machines` (plano de control y relay) y `danil-labs/danil-engine`
 (motor e instalador).
 
 **Decisión en una línea:** un distro de WSL es una máquina normal de la cuenta:
@@ -17,7 +17,7 @@ de miembro sí.
 ## Problema
 
 Windows es un cliente de primera clase, pero sus agentes corren en el motor
-nativo (`seldon-runtime.exe`, incluido en el instalador y lanzado aparte de la
+nativo (`danil-engine.exe`, incluido en el instalador y lanzado aparte de la
 ventana). Quien quiere herramientas de Linux —Node, Python, git, los CLIs de los
 agentes— termina usando WSL, y hoy Danil no lo ve: la única salida es tratar el
 distro como una máquina remota y repetir el flujo de copiar un comando, abrir
@@ -159,7 +159,7 @@ Es un `wake` local, no del relay.
   `/mnt/c/...` por defecto: 9p es lento, `inotify` no se comporta igual y los
   permisos y finales de línea mueren ahí.
 - **Datos del motor** en el directorio del distro
-  (`~/.local/share/ai.danil.terminus`, tentativo), con adjuntos y artefactos.
+  (`~/.local/share/ai.danil.desktop`, tentativo), con adjuntos y artefactos.
   Nada de datos del motor en `%LOCALAPPDATA%`.
 - **La UI muestra rutas de Linux.** El cliente nunca traduce a `C:\`; los
   archivos se leen y se sirven por el motor, como en una máquina remota. Para

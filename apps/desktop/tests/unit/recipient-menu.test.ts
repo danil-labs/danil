@@ -48,7 +48,7 @@ const roster = [
   declarado("qa-visual", null),
   declarado("oculto", null),
   declarado("revisor", { kind: "workspace" }),
-  declarado("redactor", { kind: "project", id: "terminus" }),
+  declarado("redactor", { kind: "project", id: "danil" }),
 ];
 test("los ocultos no salen y los del repositorio se distinguen de los tuyos", () => {
   const candidatos = recipientCandidatesOf(roster, {

@@ -103,7 +103,7 @@ destination engine (348 commands, 30 events): `work_key` (no parameters) →
 `work.error.sealed_open_failed`.
 
 The source is `crates/engine-protocol/commands.json` in `danil-labs/danil-engine`
-(here, seldon-host `c30e399` on `feat/carry-work-4-sealed`). The engine pinned in `seldon-runtime.lock` must
+(here, seldon-host `c30e399` on `feat/carry-work-4-sealed`). The engine pinned in `danil-engine.lock` must
 announce this same hash as its `contract`; the `contract` guard
 (`scripts/guards/contract.mjs`) compares the three.
 
@@ -342,3 +342,5 @@ them answers that the command is unknown, and only that feature turns off.
   SHA-256 `67bbaf7c85962e7d19275dcf40310bfe98eb257355951e1e1dbb05f0c7ad510f`.
 - `account_rename_v1.json`: `rename_account` (`custom_label` persisted in `meta.json` so user-chosen names survive identity discovery, danil-engine#533), copied from danil-engine `feat/antigravity-identity-and-account-rename` `0f0cf070`,
   SHA-256 `6e13ca78f685db33cfa5e9f7cfccc19e0a59aeda233d0d5d7626f52b1b9ef991`.
+- `local_extensions_v1.json`: `local_extension_list`, `local_extension_install`, `local_extension_uninstall` and `local_extension_sync` (danil-engine#750, #751), copied from danil-engine dev `33745465`,
+  SHA-256 `630972003a56de70bf8e1313632f8b39cdfbbdb5eadfa7673a6ba81c92d3f7a5`.

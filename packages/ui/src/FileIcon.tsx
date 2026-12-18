@@ -6,6 +6,7 @@ import { iconoDe } from "./lib/icons";
  * El icono de un archivo, pintado. Sin icono en el catálogo pinta el genérico
  * (`file` de lucide): un hueco vacío desalinearía el nombre y la fila se
  * leería rota.
+ * @layer atom — Icono de un archivo según su nombre o extensión.
  */
 export function IconoDeArchivo(props: {
   ruta: string;

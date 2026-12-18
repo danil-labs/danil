@@ -14,7 +14,7 @@ import { StatusNote } from "../../../../ui/src/StatusNote";
 import { t } from "../../../../ui/src/lib/i18n";
 import { MarcaConector } from "../../../../ui/src/toolMarks";
 import { OAUTH_POLL_MS, OAUTH_WAIT_MS, type OAuthConnectorId, type OAuthProviderStatus } from "../model/connectors";
-import { disconnectProviderConnection, startProviderConnection } from "../queries/cloudflare";
+import { disconnectProviderConnection, startProviderConnection } from "../queries/provider-connections";
 
 const CAPABILITIES: Record<OAuthConnectorId, readonly string[]> = {
   github: ["repos", "issues", "prs"],

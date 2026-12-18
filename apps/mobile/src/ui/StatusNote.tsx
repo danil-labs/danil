@@ -41,6 +41,7 @@ function colorForClass(clase: Status["clase"], theme: Theme): string {
 /**
  * Componente único por clase de estado para Móvil (`/m/`).
  * Solo `clase === "error"` lleva rojo, «Hubo un error:», `accessibilityRole="alert"` y detalle desplegable.
+ * @layer molecule — Estado o error de una operación; el único aviso de estado de Móvil.
  */
 export function StatusNote({
   status,

@@ -16,6 +16,7 @@ const NOMBRE_DE_TERMINAL = "font-medium text-terminal-text";
 const CUERPO_DE_TERMINAL =
   "m-0 min-h-0 overflow-auto p-3 font-mono text-xs leading-5 break-words whitespace-pre-wrap outline-none";
 
+/** @layer molecule — Ventana de terminal con su barra; compón con `TerminalName` y `TerminalBody`. */
 export function Terminal(props: JSX.HTMLAttributes<HTMLDivElement>) {
   const [propios, resto] = splitProps(props, ["class"]);
   return (
@@ -26,6 +27,7 @@ export function Terminal(props: JSX.HTMLAttributes<HTMLDivElement>) {
   );
 }
 
+/** @layer atom — Nombre en la barra de un `Terminal`. */
 export function TerminalName(props: JSX.HTMLAttributes<HTMLElement>) {
   const [propios, resto] = splitProps(props, ["class"]);
   return <strong class={cn(NOMBRE_DE_TERMINAL, propios.class)} {...resto} />;
@@ -33,6 +35,7 @@ export function TerminalName(props: JSX.HTMLAttributes<HTMLElement>) {
 
 /* Ajusta la línea: una URL de OAuth sin cortar empuja un scroll horizontal que
    esconde el resto de la salida. */
+/** @layer atom — Superficie de texto de un `Terminal` con el tema de terminal. */
 export function TerminalBody(props: JSX.HTMLAttributes<HTMLPreElement>) {
   const [propios, resto] = splitProps(props, ["class"]);
   return (
@@ -43,7 +46,10 @@ export function TerminalBody(props: JSX.HTMLAttributes<HTMLPreElement>) {
   );
 }
 
-/** El cursor que dice que sigue trabajando. Respeta `prefers-reduced-motion`. */
+/**
+ * El cursor que dice que sigue trabajando. Respeta `prefers-reduced-motion`.
+ * @layer atom — Cursor parpadeante de un `Terminal` que sigue trabajando.
+ */
 export function TerminalCursor(props: { class?: string }) {
   return (
     <span

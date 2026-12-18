@@ -18,7 +18,7 @@ import { FreeModels } from "../ui/FreeModels";
 import { Icon } from "../ui/Icon";
 import { MachineStorage } from "../ui/MachineStorage";
 import { Sheet, SheetOption } from "../ui/Sheet";
-import { type Theme, useTheme } from "../ui/theme";
+import { RADIUS_FULL, TEXT_INPUT, useTheme, type Theme } from "../ui/theme";
 
 type ProviderAccounts = { provider: ProviderInfo; groups: AccountGroup<AiAccount>[]; limits: Record<string, AccountLimits | null>; cachedAt: Record<string, number | null> };
 /** `workspace`: el de las llamadas de cuentas a esa máquina (`accountWorkspace`). */
@@ -382,23 +382,23 @@ function Usage({ limits, signedIn, theme }: { limits: AccountLimits | null | und
 
 const styles = StyleSheet.create({
   page: { padding: 12, gap: 14, paddingBottom: 40 },
-  note: { padding: 10, borderRadius: 10, fontSize: TEXT.ui },
+  note: { padding: 10, borderRadius: RADIUS.lg, fontSize: TEXT.ui },
   provider: { gap: 8 },
   providerHead: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 4, paddingTop: 6 },
   providerName: { fontSize: 17, fontWeight: "700" },
-  card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 14, padding: 14, gap: 12 },
+  card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: RADIUS.lg, padding: 14, gap: 12 },
   cardHead: { flexDirection: "row", alignItems: "center", gap: 8 },
   accountName: { flex: 1, fontSize: TEXT.lead, fontWeight: "600" },
   windowHead: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
-  track: { height: 5, borderRadius: 3, overflow: "hidden" },
-  fill: { height: 5, borderRadius: 3 },
+  track: { height: 5, borderRadius: RADIUS_FULL, overflow: "hidden" },
+  fill: { height: 5, borderRadius: RADIUS_FULL },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   chip: { flexDirection: "row", alignItems: "center", gap: 6, borderWidth: StyleSheet.hairlineWidth, borderRadius: RADIUS.lg, paddingLeft: 8, paddingRight: 6, paddingVertical: 5 },
   link: { flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 4, paddingHorizontal: 4 },
   login: { paddingHorizontal: 18, gap: 12, paddingBottom: 8 },
   step: { fontSize: TEXT.lead, fontWeight: "600" },
   row: { flexDirection: "row", gap: 8, flexWrap: "wrap" },
-  button: { flexDirection: "row", alignItems: "center", gap: 6, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10 },
-  code: { fontSize: 26, fontWeight: "700", letterSpacing: 3, textAlign: "center", paddingVertical: 12, borderRadius: 10, fontVariant: ["tabular-nums"] },
-  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16 },
+  button: { flexDirection: "row", alignItems: "center", gap: 6, borderRadius: RADIUS.lg, paddingHorizontal: 14, paddingVertical: 10 },
+  code: { fontSize: 26, fontWeight: "700", letterSpacing: 3, textAlign: "center", paddingVertical: 12, borderRadius: RADIUS.lg, fontVariant: ["tabular-nums"] },
+  input: { borderWidth: 1, borderRadius: RADIUS.lg, paddingHorizontal: 12, paddingVertical: 10, fontSize: TEXT_INPUT },
 });

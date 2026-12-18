@@ -9,6 +9,7 @@ import { cn } from "./lib/utils";
  * «Descargar» en la cabecera de un visor del chat. Lee los bytes al pulsar y
  * los guarda en el equipo de quien mira; si no hay bytes, lo dice en el mismo
  * botón un momento, sin abrir otra cosa.
+ * @layer molecule — «Descargar» en la cabecera de un visor; lee los bytes al pulsar.
  */
 export function DownloadButton(props: { name: string; read: () => Promise<FileBytes | null> }) {
   const [estado, setEstado] = createSignal<"listo" | "bajando" | "fallo">("listo");

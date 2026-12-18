@@ -110,7 +110,7 @@ export function ProjectsSection(props: {
                         alt=""
                         data-project-row-icon=""
                         data-project-icon-id="image"
-                        class="size-[18px] shrink-0 rounded-[4px] object-cover"
+                        class="size-[18px] shrink-0 rounded-sm object-cover"
                         draggable={false}
                       />
                     )}

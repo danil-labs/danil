@@ -1,5 +1,5 @@
 import { listen } from "../../../host/src/serviceEvents.ts";
-import { createEffect, For, type JSX, Match, onCleanup, onMount, Show, Switch, createSignal } from "solid-js";
+import { createEffect, type JSX, Match, onCleanup, onMount, Show, Switch, createSignal } from "solid-js";
 import { capabilities } from "../../../host/src/platform";
 import { markConnected } from "../../../session/src/engineConnection.ts";
 import { t } from "../../../ui/src/lib/i18n";
@@ -14,39 +14,19 @@ import {
   toggleMaximizeFromHeader,
 } from "../../../host/src/window";
 import { Button } from "../../../ui/src/Button";
-import { Toast, ToastPortal } from "../../../ui/src/Toast";
+import { Toast } from "../../../ui/src/Toast";
 import ControlesDeVentana from "./WindowControls";
 
 /**
- * Lo que la ventana enseña antes de tener motor: el traspaso desde 0.2.74, el
- * aviso mientras la versión anterior termina sus turnos (o «Detener y entrar ya») y la salida si el motor no arranca. Rust decide la fase (`launcher.rs`). Mientras
- * conecta o espera se monta la app: lo que pide al motor espera (`lib/invoke.ts`).
+ * Lo que la ventana enseña antes de tener motor: el aviso mientras la versión anterior termina sus turnos (o «Detener y entrar ya») y la salida si el motor no arranca. Rust decide la fase (`launcher.rs`). Mientras conecta o espera se monta la app: lo que pide al motor espera (`lib/invoke.ts`).
  */
 
-type Paso = "pending" | "active" | "done";
-type Traspaso = {
-  phase: "handoff";
-  reason: "first" | "readopt";
-  started: boolean;
-  window: Paso;
-  work: Paso;
-  tasks: number | null;
-  git: Paso;
-  engine: Paso;
-  done: boolean;
-};
 type Fase =
   | { phase: "connecting" }
-  | { phase: "ready"; blank_0274?: boolean }
-  | Traspaso
+  | { phase: "ready" }
   | { phase: "previous"; tasks: number | null; stopping: boolean }
   | { phase: "failed"; code: string; log: string; data: string };
 
-const RELEASE_0274 = "https://github.com/danil-labs/danil/releases/tag/v0.2.74";
-const TEXTOS = {
-  first: () => [t("launcher.handoff.first.title"), t("launcher.handoff.first.body")],
-  readopt: () => [t("launcher.handoff.readopt.title"), t("launcher.handoff.readopt.body")],
-};
 const MOTIVOS: Record<string, () => string> = {
   version_mismatch: () => t("launcher.failed.reason.version_mismatch"),
   managed_service_unavailable: () => t("shell.service.managed"),
@@ -55,7 +35,6 @@ const MOTIVOS: Record<string, () => string> = {
   invalid_token: () => t("launcher.failed.reason.not_private"),
   service_busy: () => t("launcher.failed.reason.service_busy"),
   authority_incompatible: () => t("launcher.failed.reason.authority_incompatible"),
-  adoption_required: () => t("launcher.failed.reason.adoption_required"),
   engine_start_failed: () => t("launcher.failed.reason.engine_start_failed"),
 };
 
@@ -85,10 +64,6 @@ export default function Lanzador(props: { children: JSX.Element }) {
   const seguir = () => void callShellViewEngine("launcher_continue");
   // «Detener y entrar ya» corta turnos: se confirma diciendo cuántos.
   const [confirmando, setConfirmando] = createSignal(false);
-  const traspaso = () => {
-    const f = fase();
-    return f?.phase === "handoff" ? f : null;
-  };
   const anterior = () => {
     const f = fase();
     return f?.phase === "previous" ? f : null;
@@ -98,50 +73,10 @@ export default function Lanzador(props: { children: JSX.Element }) {
     return f?.phase === "failed" ? f : null;
   };
 
-  const pasos = (h: Traspaso) => [
-    {
-      estado: h.window,
-      texto:
-        h.window === "done"
-          ? t("launcher.step.window.done")
-          : h.window === "active"
-            ? t("launcher.step.window.open")
-            : t("launcher.step.window.pending"),
-      oculto: false,
-    },
-    {
-      estado: h.work,
-      texto:
-        h.work === "done"
-          ? t("launcher.step.work.done")
-          : h.tasks
-            ? t("launcher.step.work.tasks", { count: h.tasks })
-            : t("launcher.step.work.pending"),
-      oculto: false,
-    },
-    {
-      estado: h.git,
-      texto: h.git === "done" ? t("launcher.step.git.done") : t("launcher.step.git.pending"),
-      oculto: h.git === "pending",
-    },
-    {
-      estado: h.engine,
-      texto: h.engine === "done" ? t("launcher.step.engine.done") : t("launcher.step.engine.pending"),
-      oculto: false,
-    },
-  ];
-
   return (
     <Switch>
       <Match when={montada()}>
         {props.children}
-        <Show when={fase()?.phase === "ready" && (fase() as { blank_0274?: boolean }).blank_0274}>
-          <ToastPortal>
-            <Toast tone="status" data-launcher-blank="">
-              <p class="m-0 break-words text-xs text-neutral-950">{t("launcher.blank_0274")}</p>
-            </Toast>
-          </ToastPortal>
-        </Show>
         <Show when={anterior()}>
           {(a) => (
             // Fuera de la pila de avisos: sin motor, la app que la monta todavía no pintó.
@@ -201,50 +136,6 @@ export default function Lanzador(props: { children: JSX.Element }) {
         <main class="flex h-full flex-col overflow-hidden bg-bg" data-launcher={fase()?.phase}>
           <Cabecera apartar={apartarSemaforo()} />
           <section class="flex min-h-0 flex-1 flex-col items-start overflow-y-auto px-10 py-10">
-            <Show when={traspaso()}>
-              {(h) => (
-                <>
-                  <h1 class="m-0 mb-5 max-w-[22ch] text-3xl leading-tight font-display font-bold tracking-[-0.03em] text-neutral-950">
-                    {TEXTOS[h().reason]()[0]}
-                  </h1>
-                  <p class="m-0 max-w-[60ch] text-sm text-neutral-500">{TEXTOS[h().reason]()[1]}</p>
-                  <p class="m-0 mt-3 max-w-[60ch] text-sm text-neutral-500">{t("launcher.handoff.nothing_killed")}</p>
-                  <ol class="m-0 mt-8 flex list-none flex-col gap-3 p-0" aria-live="polite">
-                    <For each={pasos(h()).filter((p) => !p.oculto)}>
-                      {(paso) => (
-                        <li class="flex items-center gap-3 text-sm" data-step={paso.estado}>
-                          <span
-                            aria-hidden="true"
-                            class={cn(
-                              "size-2.5 shrink-0 rounded-full",
-                              paso.estado === "done" && "bg-success",
-                              paso.estado === "active" && "bg-primary",
-                              paso.estado === "pending" && "bg-neutral-300",
-                            )}
-                          />
-                          <span class={paso.estado === "pending" ? "text-neutral-500" : "text-neutral-950"}>
-                            {paso.texto}
-                          </span>
-                        </li>
-                      )}
-                    </For>
-                  </ol>
-                  <div class="mt-8 flex gap-2">
-                    <Show when={!h().started}>
-                      <Button size="sm" onClick={seguir}>
-                        {t("launcher.handoff.start")}
-                      </Button>
-                    </Show>
-                    <Show when={h().done}>
-                      <p class="m-0 self-center text-sm text-neutral-950">{t("launcher.handoff.done")}</p>
-                      <Button size="sm" onClick={seguir}>
-                        {t("launcher.handoff.open")}
-                      </Button>
-                    </Show>
-                  </div>
-                </>
-              )}
-            </Show>
             <Show when={fallo()}>
               {(f) => (
                 <>
@@ -257,9 +148,7 @@ export default function Lanzador(props: { children: JSX.Element }) {
                   <p class="m-0 mt-4 max-w-[60ch] text-sm text-neutral-500">{t("launcher.failed.log")}</p>
                   <code class="mt-1 block max-w-full text-xs break-all text-neutral-950 select-text">{f().log}</code>
                   <p class="m-0 mt-1 text-xs text-neutral-500">{t("launcher.failed.code", { code: f().code })}</p>
-                  <p class="m-0 mt-6 max-w-[60ch] text-sm text-neutral-500">
-                    {t("launcher.failed.back", { url: RELEASE_0274 })}
-                  </p>
+                  <p class="m-0 mt-6 max-w-[60ch] text-sm text-neutral-500">{t("launcher.failed.data")}</p>
                   <code class="mt-1 block max-w-full text-xs break-all text-neutral-950 select-text">{f().data}</code>
                   <div class="mt-8">
                     <Button size="sm" variant="secondary" onClick={seguir}>

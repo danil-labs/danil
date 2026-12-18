@@ -253,7 +253,7 @@
   "chat.thread.to_bottom": "Jump to bottom",
   "chat.timeline.command.show_all": "Show full command",
   "chat.timeline.command.show_less": "Show less",
-  "chat.timeline.edit.codex_no_content": "Codex does not publish the content of the change.",
+  "chat.timeline.edit.codex_no_content": "ChatGPT/Codex does not publish the content of the change.",
   "chat.timeline.edit.no_content": "The agent did not publish the content of the change.",
   "chat.timeline.exit_code": "code {code}",
   "chat.timeline.failed": "failed",

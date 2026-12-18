@@ -212,7 +212,7 @@ assert.equal(sidebar.w.document.querySelector("[data-project-sessions]"), null);
     list_live_turns: () => listError ? Promise.reject(new Error("list failed")) : liveOnes,
     pending_requests: () => ({ questions: [], permissions: [{ id: "durable-r", revision: 1, request_id: "r", tool: "Write", target: "hola.txt" }] }),
     stop_turn: (_args, options) => {
-      stopScope = options?.headers?.["x-terminus-workspace"];
+      stopScope = options?.headers?.["x-danil-workspace"];
       return stopError ? Promise.reject(new Error("stop failed")) : null;
     },
     quit_completely: null,

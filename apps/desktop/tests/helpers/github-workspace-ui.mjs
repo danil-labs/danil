@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { boot as arrancar, sleep as espera } from "./jsdom-app.mjs";
 
 const base = {
-  launcher_state: { phase: "ready", blank_0274: false },
+  launcher_state: { phase: "ready" },
   check_environment: () => ({ ready: true, blocked: false, reason: null, items: [], githubCli: { available: true, version: "gh version 2.102.0", managed_supported: true, installable: true } }),
   list_language_packs: [], list_bundled_language_packs: [], window_ready: null,
   window_vitals: null, setup_required: false, list_providers: [],

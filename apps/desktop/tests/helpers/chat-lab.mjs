@@ -36,7 +36,7 @@ const browser = await browserType.launch({ headless: true, args: flag("--browser
 async function open(options) {
   const context = await browser.newContext({ viewport: { width: options.width ?? 1280, height: 800 } });
   const page = await context.newPage();
-  if (args.includes("--chunks")) await page.addInitScript(() => localStorage.setItem("terminus.chat.thread-chunks", "1"));
+  if (args.includes("--chunks")) await page.addInitScript(() => localStorage.setItem("danil.chat.thread-chunks", "1"));
   const failures = [];
   page.on("pageerror", (error) => failures.push(String(error.stack ?? error)));
   page.on("console", (message) => { if (message.type() === "error" && !/sin stub|Failed to load resource/.test(message.text())) failures.push(message.text()); });

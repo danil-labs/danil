@@ -6,14 +6,14 @@ from pathlib import Path
 import subprocess
 import sys
 
-root = Path(os.environ['TERMINUS_WORK_TOOLS_ROOT']).resolve()
+root = Path(os.environ['DANIL_WORK_TOOLS_ROOT']).resolve()
 if root.parts[-4:] != ('usr', 'share', 'Danil', 'work-tools'):
     raise ValueError('Expected the canonical AppDir work-tools root')
-real = Path(os.environ['TERMINUS_REAL_PATCHELF']).resolve(strict=True)
+real = Path(os.environ['DANIL_REAL_PATCHELF']).resolve(strict=True)
 args = sys.argv[1:]
 protected = any(Path(arg).resolve().is_relative_to(root) for arg in args if not arg.startswith('--'))
 if protected and len(args) == 3 and args[0] == '--set-rpath' and Path(args[-1]).resolve().is_relative_to(root):
-    log = os.environ.get('TERMINUS_BUNDLE_PATCH_LOG')
+    log = os.environ.get('DANIL_BUNDLE_PATCH_LOG')
     if log:
         with open(log, 'a') as output:
             output.write(str(Path(args[-1]).resolve()) + '\n')

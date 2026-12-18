@@ -32,12 +32,12 @@ export type AttachmentsDeps = {
   asleep: (error: unknown) => boolean;
   composer: ComposerPort;
   confirmContext: (token: Parameters<WorkspaceContextPort["confirmContext"]>[0], root: string | null, listed: Source[]) => void;
-  deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string; }; } | undefined;
+  deLaTarea: (id: string | null | undefined) => { headers: { "x-danil-machine": string; }; } | undefined;
   documentosEn: (options: { headers: Record<string, string>; } | undefined) => boolean;
-  draftOptions: () => { headers: { "x-terminus-machine": string; }; } | undefined;
+  draftOptions: () => { headers: { "x-danil-machine": string; }; } | undefined;
   drafts: DraftsPort;
   enCache: Accessor<boolean>;
-  enMaquina: (machine: string | undefined) => { headers: { "x-terminus-machine": string; }; } | undefined;
+  enMaquina: (machine: string | undefined) => { headers: { "x-danil-machine": string; }; } | undefined;
   finishedTurns: ReturnType<typeof createThreadStream>["finishedTurns"];
   grupos: Accessor<string[]>;
   guardarCache: { save(snapshot: ShellSnapshot): void; flush: () => void; cancel(): void; };
@@ -92,7 +92,7 @@ export function createAttachments(deps: AttachmentsDeps) {
    * antes de mandar (`lib/remoteAttachments.ts`).
    */
   async function attachmentsFor(paths: string[], options: { headers: Record<string, string> } | undefined, proyecto: string): Promise<string[]> {
-    const machine = options?.headers["x-terminus-machine"];
+    const machine = options?.headers["x-danil-machine"];
     const local = (id: string | undefined) => !id || !!machines().find((x) => x.id === id)?.local;
     const alla = (path: string) => adjuntosEn.get(path) === machine || (local(adjuntosEn.get(path)) && local(machine));
     const documentos = documentosEn(options);
@@ -123,7 +123,7 @@ export function createAttachments(deps: AttachmentsDeps) {
     const ruta = documentosEn(opciones)
       ? await callEngine<string>("guardar_adjunto", { mime, nombre: nombre ?? null, datos }, opciones)
       : await callEngine<string>("guardar_imagen_pegada", { mime, datos }, opciones);
-    const machine = opciones?.headers["x-terminus-machine"];
+    const machine = opciones?.headers["x-danil-machine"];
     if (machine) pegadasEn.set(ruta, machine);
     return ruta;
   }

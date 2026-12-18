@@ -10,7 +10,8 @@ type Failure = { what: unknown; detail: string };
 
 /** Los códigos de `credentials` (`code` de problem+json, y `offline` del motor) que la pantalla sabe decir. */
 const KNOWN = new Set([
-  "github_not_connected", "workspace_not_linked", "not_linked", "github_reauthorize", "github_unavailable", "github_disabled", "license_required", "invalid_return_to", "not_found", "offline",
+  "github_not_connected", "workspace_not_linked", "not_linked", "github_reauthorize", "github_token_quota_reached", "github_unavailable", "github_disabled", "license_required", "invalid_return_to", "not_found", "offline",
+  "github_workspace_blocked", "github_account_required",
 ]);
 
 /** Sin estos no hay GitHub de la cuenta aquí: un motor que aún no tiene los comandos, sin sesión, sin licencia o un Worker sin la App. */

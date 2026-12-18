@@ -3,9 +3,9 @@ fn main() {
     let args: Vec<_> = std::env::args().collect();
     let result = (|| {
         if !(3..=4).contains(&args.len()) {
-            return Err(terminus_engine_protocol::Error::new("invalid_request"));
+            return Err(danil_engine_protocol::Error::new("invalid_request"));
         }
-        let client = terminus_engine_client::Client::select(Path::new(&args[1]))?;
+        let client = danil_engine_client::Client::select(Path::new(&args[1]))?;
         let body = if args.len() == 4 {
             serde_json::from_slice(&std::fs::read(&args[3])?)?
         } else {

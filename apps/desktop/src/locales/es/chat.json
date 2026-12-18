@@ -253,7 +253,7 @@
   "chat.thread.to_bottom": "Ir al final",
   "chat.timeline.command.show_all": "Ver el comando completo",
   "chat.timeline.command.show_less": "Ver menos",
-  "chat.timeline.edit.codex_no_content": "Codex no publica el contenido del cambio.",
+  "chat.timeline.edit.codex_no_content": "ChatGPT/Codex no publica el contenido del cambio.",
   "chat.timeline.edit.no_content": "El agente no publicó el contenido del cambio.",
   "chat.timeline.exit_code": "código {code}",
   "chat.timeline.failed": "falló",

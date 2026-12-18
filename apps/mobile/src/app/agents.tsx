@@ -1,3 +1,4 @@
+import { RADIUS, TEXT } from "@danil/design";
 import { dockStatusText, orderDockAgents } from "@danil/tasks";
 import { router } from "expo-router";
 import { useState } from "react";
@@ -10,7 +11,7 @@ import { SheetTitle } from "../ui/components";
 import { Icon } from "../ui/Icon";
 import { matches, NoMatch, SearchField } from "../ui/Search";
 import { SidebarCard } from "../ui/SidebarCard";
-import { useTheme } from "../ui/theme";
+import { RADIUS_FULL, useTheme } from "../ui/theme";
 
 /** «Ver todos» de Danil Bots: cada bot como `SidebarCard` para abrir su conversación. */
 export default function Agents() {
@@ -65,7 +66,7 @@ export default function Agents() {
 }
 
 const styles = StyleSheet.create({
-  empty: { fontSize: 15, textAlign: "center", paddingVertical: 24 },
+  empty: { fontSize: TEXT.lead, textAlign: "center", paddingVertical: 24 },
   content: {
     paddingVertical: 8,
     paddingBottom: 24,
@@ -79,7 +80,7 @@ const styles = StyleSheet.create({
     position: "relative",
     width: 36,
     height: 36,
-    borderRadius: 10,
+    borderRadius: RADIUS.lg,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: "center",
     justifyContent: "center",
@@ -90,7 +91,7 @@ const styles = StyleSheet.create({
     bottom: -2,
     width: 9,
     height: 9,
-    borderRadius: 4.5,
+    borderRadius: RADIUS_FULL,
     borderWidth: 1.5,
   },
 });

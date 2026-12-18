@@ -8,7 +8,7 @@ import type { ControlesDeVentanaDelShell } from "../model/shell-port";
 
 /** El hueco de una tarjeta mientras llega su trozo: mismo borde, sin contenido. */
 export function TarjetaVacia() {
-  return <div class="h-[74px] rounded-xl border border-border bg-surface-muted" aria-hidden="true" />;
+  return <div class="h-[74px] rounded-lg border border-border bg-surface-muted" aria-hidden="true" />;
 }
 
 /**
@@ -33,9 +33,9 @@ export function Esqueleto(props: { preparando: boolean; ControlesDeVentana: Cont
       <main class="flex h-full flex-col overflow-hidden bg-bg" aria-busy="true" data-setup-skeleton="preparing">
         <CabeceraDelAlta ControlesDeVentana={props.ControlesDeVentana} />
         <section class="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-8 sm:px-10">
-          <div class="flex w-full max-w-[30rem] flex-col rounded-2xl border border-border bg-surface p-6 shadow-sm sm:p-8">
+          <div class="flex w-full max-w-[30rem] flex-col rounded-lg border border-border bg-surface p-6 shadow-sm sm:p-8">
             <span
-              class="mb-5 grid size-11 shrink-0 place-items-center rounded-xl border border-border bg-surface-muted text-neutral-950"
+              class="mb-5 grid size-11 shrink-0 place-items-center rounded-lg border border-border bg-surface-muted text-neutral-950"
               aria-hidden="true"
             >
               <MarcaAgente id="danil" size={20} />

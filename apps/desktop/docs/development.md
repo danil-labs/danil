@@ -1,8 +1,8 @@
 # Development
 
 La marca visible es Danil. La instalación y compatibilidad de `danil` y `dn`
-están en [danil-cli.md](danil-cli.md). El empaquetado conserva `Terminus` y
-el binario `terminus` para actualizar las instalaciones existentes.
+están en [danil-cli.md](danil-cli.md). El binario de escritorio es `danil-desktop`
+(`productName: "Danil"`, `identifier: "ai.danil.desktop"`).
 
 ## Daily loop
 
@@ -21,9 +21,9 @@ window` to open another window against the running engine.
 
 | Command | What it does |
 |---|---|
-| `download [--from <path>]` | Downloads the engine pinned in `seldon-runtime.lock` and checks its SHA-256, or copies a local binary |
+| `download [--from <path>]` | Downloads the engine pinned in `danil-engine.lock` and checks its SHA-256, or copies a local binary |
 | `sidecar` | Places the pinned engine in `src-tauri/binaries/` for `bundle.externalBin`; Rust builds need it, and `beforeDevCommand`, `beforeBuildCommand` and `pnpm verify` run it |
-| `engine` | Starts the engine with data under `.engine/lab/` and identity `ai.danil.seldon.dev` |
+| `engine` | Starts the engine with data under `.engine/lab/` and identity `ai.danil.desktop.dev` |
 | `select` | Asks the engine for `status` and writes a private `selection.json` |
 | `window [--window <path>]` | Opens the window against that selection |
 | `start` | `engine`, `select` and `window` |
@@ -32,7 +32,7 @@ window` to open another window against the running engine.
 All commands accept `--lab <dir>` to use another lab folder. The engine's log is
 `engine.log` in the lab, the window's stderr is `window.err`.
 
-The lab drops every `SELDON_*`, `TERMINUS_*` and `DANIL_*` variable of the calling
+The lab drops every `SELDON_*`, `DANIL_*` and legacy CLI variable of the calling
 shell, so it never signs in with the machine's real Danil credential. The one
 exception is a `DANIL_COMPUTERS_URL` pointing at `localhost`, `127.0.0.1` or `[::1]`,
 for a local fake control plane.
@@ -108,7 +108,7 @@ rest, run as administrator. `uninstall.ps1` removes all of it.
 |---|---|---|
 | Queue | `server.mjs` as user `verify`, task `verify-queue`, on the pipe `\\.\pipe\verify-queue` (the firewall does not filter loopback) | `verify-queue.service`, loopback 8787 |
 | Run users | `verify-run`, `verify-run-1`… (group `verify-runners`), reached through a private `sshd` on `127.0.0.1:8722` with the queue's key; `lane.mjs` sets the environment and kills leftovers | `sudo -u … env -i`, `kill -9 -1` |
-| Lanes | `D:\ci\lanes\<n>\terminus` (checkout, target, pnpm store) | `/var/lib/verify-queue/lanes/<n>` |
+| Lanes | `D:\ci\lanes\<n>\<repo>` (checkout, target, pnpm store) | `/var/lib/verify-queue/lanes/<n>` |
 | Network | firewall rule `verify-queue`: no 10/8, 100.64/10, 169.254/16, 172.16/12, 192.168/16 for those users | `egress.nft` |
 | Entry | `gate.mjs` on the Tailscale IP, task `verify-queue-gate` | Tailscale SSH tunnel |
 | Profile | `HKCU\...\Command Processor` and `HKCU\Environment` read-only for run users: `cmd /c` from sshd would run an AutoRun a branch left | `HOME` is new each run |
@@ -129,10 +129,9 @@ stays silent; a machine that is still stopping refuses the first attempts.
 
 1. `danil machines machine start vm-verify --json`, with the caller's Danil
    session (`DANIL_CLI` for the binary).
-2. `terminus machine start vm-verify --json`, the same with the installed client
-   (`TERMINUS_CLI` for the binary), only when `danil` is missing, does not know
-   the command, or refuses the environment because it holds `TERMINUS_*` context.
-   `VERIFY_REMOTE_TERMINUS` replaces steps 1 and 2 with one binary, called with
+2. Fallback to the legacy installed CLI when `danil` is missing, does not know
+   the command, or rejects legacy environment variables.
+   `VERIFY_REMOTE_DANIL` replaces steps 1 and 2 with one binary, called with
    `machine start vm-verify --json`.
 3. `aws ec2 start-instances` with the caller's credentials (`AWS_PROFILE`,
    `VERIFY_REMOTE_AWS` for the binary), only when no CLI knows the command, or
@@ -224,11 +223,11 @@ messaging. With `DANIL_WEB_PHONE=1` the SPA sends a phone that opens the web
 (also on its way back from identity, whose exact return URL is the root) to
 `<base>m/`. A phone is a touch screen under 600 px wide, or at most 500 px tall in
 landscape (`PHONE_QUERY`); a tablet that opens `<base>m/`, as the installed PWA does, goes back
-to the root. «Open the desktop version» on the phone lasts one visit (`sessionStorage`). For beta, build with
-`TERMINUS_WEB_BASE=/ DANIL_WEB_API_ORIGIN=https://edge.danil.ai DANIL_WEB_PHONE=1 corepack pnpm -C apps/desktop web:build`
+to the root. «Open the desktop version» on the phone lasts one visit (`sessionStorage`). For production and integration builds, run
+`DANIL_WEB_BASE=/ DANIL_WEB_API_ORIGIN=https://edge.danil.ai DANIL_WEB_PHONE=1 corepack pnpm -C apps/desktop web:build`
 followed by the same variables and `corepack pnpm -C apps/desktop web:phone`.
-`alpha-entry/wrangler.beta.toml` serves those assets on `beta.danil.ai` without a
-backend proxy. `TERMINUS_WEB_BASE=/` serves the root;
+`alpha-entry/wrangler.alfa.toml` and `alpha-entry/wrangler.app.toml` serve those assets on `alfa.danil.ai` and `app.danil.ai` without a
+backend proxy. `DANIL_WEB_BASE=/` serves the root;
 `DANIL_WEB_API_ORIGIN` is required: the build fails if it is absent or is not
 a valid HTTPS origin without credentials, path, query or fragment. HTTP is
 rejected, including localhost. There is no default.
@@ -273,26 +272,26 @@ platform audit service.
 
 ## The engine pin
 
-`seldon-runtime.lock` pins the engine release for each platform, keyed by Rust
-target triple, as published in the release manifest `seldon-runtime.json`:
+`danil-engine.lock` pins the engine release for each platform, keyed by Rust
+target triple, as published in the release manifest (`danil-engine.json`):
 
 ```json
-"x86_64-pc-windows-msvc": { "url": "https://github.com/danil-labs/danil/releases/download/seldon-runtime-v…/seldon-runtime-x86_64-pc-windows-msvc.exe", "sha256": "…" }
+"x86_64-pc-windows-msvc": { "url": "https://github.com/danil-labs/danil/releases/download/danil-engine-v…/danil-engine-x86_64-pc-windows-msvc.exe", "sha256": "…" }
 ```
 
 A platform with an empty `url` has no published engine yet; `engine.mjs
 download` stops with an error that says so.
 
 `url` may point to a bare executable or to a `.zip`/`.tar.gz` that contains
-`seldon-runtime` (or `seldon-runtime.exe`). The SHA-256 is of the downloaded
+`danil-engine` (or `danil-engine.exe`). The SHA-256 is of the downloaded
 file. `contract` must match the hash in
 [PROVENANCE](../src-tauri/crates/engine-protocol/PROVENANCE.md); the window
 refuses an engine that speaks another contract.
 
-The contract comes from seldon-host (`crates/engine-protocol/commands.json`),
+The contract comes from `danil-engine` (`crates/engine-protocol/commands.json`),
 copied byte for byte. Copying a newer one is not enough: the window computes
 its contract from those bytes, so it refuses the pinned engine until a
-`seldon-runtime` release with the same contract is published
+`danil-engine` release with the same contract is published
 ([runtime-binary-release.md](https://github.com/danil-labs/danil-engine/blob/dev/docs/runtime-binary-release.md)) and pinned here. Until then
 the `contract` guard requires the pending contract to be named in
 `MOTOR_PENDIENTE`, and `publish.yml` refuses to publish.
@@ -344,8 +343,8 @@ needs a network on a Windows 10 without WebView2).
 
 GitHub Actions no longer run: `publish.yml` does not build or publish
 anything. Desktop releases are built and checked by hand on the VMs, following
-[docs/release/desktop-manual.md](https://github.com/danil-labs/terminus-workspace/blob/main/docs/release/desktop-manual.md)
-in terminus-workspace. Every publication, pre-release or release, needs the
+[docs/release/desktop-manual.md](https://github.com/danil-labs/danil-workspace/blob/main/docs/release/desktop-manual.md)
+in `danil-workspace`. Every publication, pre-release or release, needs the
 person's explicit confirmation of the version and its type.
 
 1. Bump the version in `package.json`, `src-tauri/Cargo.toml` and
@@ -355,15 +354,12 @@ person's explicit confirmation of the version and its type.
    --directory <dir>`; on macOS sign them with `python3
    scripts/work-tools-macos.py --directory <dir>/work-tools`.
 3. Build with `pnpm desktop:build --config <dir>/tauri.work-tools.json …`
-   On macOS `desktop-build.mjs` puts `scripts/macos-codesign/` first on the
-   `PATH`: Tauri signs each sidecar with `codesign --force -s` and the file name
-   as identifier, and that shim adds `--identifier seldon-runtime` when it signs
-   `Contents/MacOS/danil-engine`. The window trusts the engine by that
-   identifier (`master_handoff.rs`); do not sign the bundle by another path.
+   On macOS Tauri signs `Contents/MacOS/danil-engine` directly with
+   `codesign --force -s` and the identifier `danil-engine` (`master_handoff.rs`).
    (on Linux also `--config src-tauri/tauri.linux.conf.json`).
    `scripts/desktop-build.mjs` refuses a bundle without the tools and, on
    Linux, sets the linuxdeploy environment (`NO_STRIP`, `PATCHELF`,
-   `TERMINUS_REAL_PATCHELF`, `TERMINUS_WORK_TOOLS_ROOT`) or stops without
+   `DANIL_REAL_PATCHELF`, `DANIL_WORK_TOOLS_ROOT`) or stops without
    `patchelf`.
 4. Run `node scripts/desktop-release-verify.mjs <artifact>` on the final
    `*_x64-setup.exe` (needs 7-Zip), `*.AppImage`, `Danil.app` or `.dmg`
@@ -371,16 +367,15 @@ person's explicit confirmation of the version and its type.
    `work-tools/<target>` with a schema 2 manifest, then runs
    `work-tools-release.py verify` and
    `work-tools-runtime-smoke.py --browser --clone` against the packaged
-   engine. It also requires `danil-engine` and its alias `seldon-runtime`
-   beside the window: on Windows both with the SHA-256 of
-   `seldon-runtime.lock`, on Linux that one or the same binary with
+   engine. It also requires `danil-engine` beside the window: on Windows with
+   the SHA-256 of `danil-engine.lock`, on Linux that one or the same binary with
    linuxdeploy's RUNPATH (`patchelf --set-rpath '$ORIGIN/../lib'`, needs the
-   sidecar from `node scripts/engine.mjs sidecar`), and on macOS both signed
-   with the identifier `seldon-runtime` (`codesign -dv`). Nothing is uploaded from an artifact that did not pass it. The
+   sidecar from `node scripts/engine.mjs sidecar`), and on macOS signed
+   with the identifier `danil-engine` (`codesign -dv`). Nothing is uploaded from an artifact that did not pass it. The
    browser phase needs a host where Chrome's sandbox starts (on Ubuntu 23.10+,
    unprivileged user namespaces allowed).
 
-The release still refuses to ship while `seldon-runtime.lock` is not pinned for
+The release still refuses to ship while `danil-engine.lock` is not pinned for
 every platform or the engine is not bundled (`bundle.externalBin`): an
 installed copy updated to a window without its engine would not open.
 `publish.yml` stays as the reference of the signing and packaging steps;
@@ -388,18 +383,14 @@ installed copy updated to a window without its engine would not open.
 them with fixtures and temporary signing keys.
 
 The identity of the installed app — updater public key, bundle identifier
-`ai.danil.terminus` and product name — is duplicated in `publish.yml` on
+`ai.danil.desktop` and product name `Danil` — is duplicated in `publish.yml` on
 purpose. Changing any of them strands installed copies; read the comments
 there first.
 
-Las descargas estables viven en `danil.ai/download`. La tarea del renombre es
-dueña de las URLs, las redirecciones y los nombres de artefactos
-(`docs/download-urls.md`): los de 0.3.0 serán `Danil_0.3.0_*`, `latest.json`
-apuntará a ellos y las copias `Terminus-*` se conservan por compatibilidad. Una
-*pre-release* no reemplaza los archivos estables hasta que se promueve.
-
-La prueba de upgrade 0.2.x → 0.3.0 tiene que cubrir `/download`, las
-redirecciones viejas y que la *pre-release* no reemplaza lo estable.
+Las descargas estables viven en `danil.ai/download` (`docs/download-urls.md`):
+los artefactos versionados llevan el prefijo `Danil_<v>_*`, los manifiestos por
+SO en `updater-stable` apuntan a ellos y una *pre-release* no reemplaza los
+archivos estables hasta que se promueve.
 
 ## Line endings
 

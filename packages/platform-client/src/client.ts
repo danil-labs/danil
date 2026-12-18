@@ -190,6 +190,11 @@ export function currentEdgeSession(): string | null {
   return edgeContext?.current() ?? null;
 }
 
+/** Identificador opaco de contexto activo de grupo/organización (no es secreto ni portador). */
+export function activeEdgeContextId(): string | null {
+  return edgeContext?.current() ?? null;
+}
+
 /** Origen del borde configurado en la ventana web, o `null` en Desk. */
 export function currentEdgeOrigin(): string | null {
   return edgeContext?.origin ?? null;

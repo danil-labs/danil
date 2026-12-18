@@ -105,7 +105,7 @@ test("el clon local del historial sobrevive a la fila accesible del proveedor", 
 const _PALETTE = ["#a78bfa", "#38bdf8", "#f59e0b", "#f472b6", "#34d399", "#fb7185", "#60a5fa", "#facc15"];
 
 test("una carpeta de disco se enseña con el home abreviado", () => {
-  assert.equal(ubicacionDeProyecto("/Users/ana/code/terminus"), "~/code/terminus");
+  assert.equal(ubicacionDeProyecto("/Users/ana/code/danil"), "~/code/danil");
   assert.equal(ubicacionDeProyecto("/home/ana/brand", null), "~/brand");
   assert.equal(ubicacionDeProyecto(null), null);
   assert.equal(ubicacionDeProyecto("  "), null);

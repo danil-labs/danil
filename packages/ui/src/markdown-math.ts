@@ -19,13 +19,13 @@ const PARENTESIS_CIERRA = 41;
 const CORCHETE_ABRE = 91;
 const CORCHETE_CIERRA = 93;
 const ESPACIO = 32;
-const TIPO = "formulaTerminus";
-const TEXTO = "formulaTerminusTexto";
+const TIPO = "formulaDanil";
+const TEXTO = "formulaDanilTexto";
 
 declare module "micromark-util-types" {
   interface TokenTypeMap {
-    formulaTerminus: "formulaTerminus";
-    formulaTerminusTexto: "formulaTerminusTexto";
+    formulaDanil: "formulaDanil";
+    formulaDanilTexto: "formulaDanilTexto";
   }
 }
 

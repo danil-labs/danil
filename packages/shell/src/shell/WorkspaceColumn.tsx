@@ -35,7 +35,7 @@ import { SessionWorkspaceRows } from "./SessionWorkspaceRows";
 import { sessionRail } from "./session-groups";
 import { sessionVisible } from "./session-rail-view";
 import { isOfflineContext } from "./rail-known-groups";
-import { Pressable } from "../../../ui/src/Pressable";
+import { Button } from "../../../ui/src/Button";
 import { WorkspaceRailSkeleton } from "./RailLoadingSkeletons";
 
 /** Lo más que el riel espera el logo de la organización activa antes de quitar el esqueleto. */
@@ -330,7 +330,7 @@ export default function WorkspaceColumn(props: {
       <div class="flex min-h-0 flex-1 flex-col items-center gap-2 overflow-x-hidden overflow-y-auto pt-1 pb-2">
         <Show when={accounts && others().length > 0}><Suspense fallback={null}><AccountHeader accounts={accounts} id={accounts!.current.user_id} email={accounts!.current.email} extra={accounts!.current.extra} signedIn /></Suspense></Show>
         <Show when={!showRailSkeleton()} fallback={<WorkspaceRailSkeleton groups={skeletonGroups} />}>
-          <SessionWorkspaceRows suppressTooltips={addMenuOpen()} sessions={sessions} rows={visibles()} active={ws.activo() && activeCtx() ? { workspace: ws.activo()!, context: activeCtx()! } : null} tasksOf={(id, context) => props.attention.find((row) => row.workspace === id && row.context === context)?.tasks ?? []} staleOf={(id, context) => props.attention.find((row) => row.workspace === id && row.context === context)?.stale ?? false} stateLabel={(state) => state ? taskLabel(state, true) : ""} onOpen={(id, context) => void openWorkspace(id, context)} onHide={hide} onRemove={setRemoving} hidden={isHidden} />
+          <SessionWorkspaceRows suppressTooltips={addMenuOpen()} sessions={sessions} rows={visibles()} active={ws.activo() && activeCtx() ? { workspace: ws.activo()!, context: activeCtx()! } : null} tasksOf={(id, context) => props.attention.find((row) => row.workspace === id && row.context === context)?.tasks ?? []} staleOf={(id, context) => props.attention.find((row) => row.workspace === id && row.context === context)?.stale ?? false} stateLabel={(state) => state ? taskLabel(state, true) : ""} onOpen={(id, context) => void (groupOf(context)?.expired ? sessions.sessions.addAccount().catch(() => {}) : openWorkspace(id, context))} onHide={hide} onRemove={setRemoving} hidden={isHidden} />
         </Show>
         <AddWorkspaceMenu
           onOpenChange={setAddMenuOpen}
@@ -370,7 +370,6 @@ function ColumnFoot(props: {
   open: string | null;
   activeContext?: string | null;
 }) {
-  const boton = "grid size-8 shrink-0 place-items-center rounded-md text-neutral-500 outline-none hover:bg-neutral-200 hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
   // Leer `props.tools` dos veces montaría dos copias, y cada una consulta por su cuenta.
   const tools = children(() => props.tools);
   return (
@@ -381,9 +380,9 @@ function ColumnFoot(props: {
       </Show>
       {/* Sólo la computadora de esta ventana: en la web la orden iría a una máquina remota. */}
       <Show when={import.meta.env.MODE !== "web"}><Suspense fallback={null}><KeepAwake /></Suspense></Show>
-      <Pressable class={boton} aria-label={t("settings.title")} title={t("settings.title")} onClick={() => props.onSettings()}>
+      <Button type="button" variant="chrome" size="iconCompact" muted aria-label={t("settings.title")} title={t("settings.title")} onClick={() => props.onSettings()}>
         <SettingsIcon size={17} aria-hidden="true" />
-      </Pressable>
+      </Button>
       <ProfileMenu open={props.open} context={props.activeContext} onAccount={() => props.onSettings("cuenta-danil")} onReportarBug={props.onReportarBug} />
     </div>
   );

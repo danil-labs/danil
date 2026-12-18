@@ -185,7 +185,7 @@ export default function AgentDock(props: AgentDockProps) {
                           <span class="flex min-w-0 items-center gap-1.5">
                             <span
                               data-inbox-agent-badge=""
-                              class="inline-flex shrink-0 items-center rounded bg-primary/12 px-1.5 py-0.5 text-[10px] leading-none font-medium text-primary"
+                              class="inline-flex shrink-0 items-center rounded-sm bg-primary/12 px-1.5 py-0.5 text-2xs leading-none font-medium text-primary"
                             >
                               {t("shell.agent_dock.inbox_badge")}
                             </span>

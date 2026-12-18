@@ -1,6 +1,7 @@
 //! Una conexión RPC1 persistente: varias peticiones en vuelo, correlacionadas
 //! por `request_id`, y los marcos empujados de sus suscripciones por la misma
 //! línea. Solo se abre con un motor que anunció `push_stream_v1`.
+use danil_engine_protocol::{Error, Push, Request, Response, MAX_FRAME, VERSION};
 use serde_json::Value;
 use std::{
     collections::HashMap,
@@ -12,7 +13,6 @@ use std::{
     },
     time::{Duration, Instant},
 };
-use terminus_engine_protocol::{Error, Push, Request, Response, MAX_FRAME, VERSION};
 
 /// Por qué no volvió la respuesta. `Unsent` garantiza que el motor no recibió
 /// la línea entera: reenviarla por otra conexión no la duplica.

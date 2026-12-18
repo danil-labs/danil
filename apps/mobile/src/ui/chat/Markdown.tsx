@@ -1,4 +1,4 @@
-import { RADIUS } from "@danil/design";
+import { RADIUS, TEXT } from "@danil/design";
 import { imagenInerte, imagenLocal, localFilePath, MAX_CHAT_VISUALS, parseVisualDirective, startsVisualDirective } from "@danil/chat";
 import * as Clipboard from "expo-clipboard";
 import { router } from "expo-router";
@@ -26,6 +26,7 @@ type Ctx = { theme: Theme; scope: ChatScope | null; streaming: boolean; visuals:
  * imágenes (`data:` del mensaje o rutas de la máquina), tarjetas de archivo,
  * enlaces a tareas y la directiva de visualización (`::danil-visual{…}` o la anterior) sola en su párrafo. El HTML crudo
  * se queda como texto; las URLs pasan por los mismos filtros (`packages/ui/src/lib/chat/links.ts`).
+ * @layer organism — Markdown de un mensaje con tablas, código, diagramas e imágenes.
  */
 export const Markdown = memo(function Markdown({ text, streaming = false, size = 15 }: { text: string; streaming?: boolean; size?: number }) {
   const theme = useTheme();
@@ -328,8 +329,8 @@ const styles = StyleSheet.create({
   bullet: { minWidth: 14 },
   itemBody: { flex: 1, gap: 4 },
   hr: { height: StyleSheet.hairlineWidth, marginVertical: 6 },
-  code: { borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, padding: 10, paddingRight: 30 },
-  codeText: { fontFamily: MONO, fontSize: 12.5, lineHeight: 18 },
+  code: { borderRadius: RADIUS.lg, borderWidth: StyleSheet.hairlineWidth, padding: 10, paddingRight: 30 },
+  codeText: { fontFamily: MONO, fontSize: TEXT.label, lineHeight: 18 },
   copy: { position: "absolute", top: 8, right: 8 },
   tableWrap: { flexGrow: 0 },
   table: { borderWidth: StyleSheet.hairlineWidth, borderRadius: RADIUS.lg, overflow: "hidden" },

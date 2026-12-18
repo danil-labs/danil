@@ -1,7 +1,7 @@
 /**
  * Llevar el trabajo de una carpeta a la máquina donde nace la tarea: la parte
  * de la ventana de `@danil/carry`. Los motores nunca hablan entre sí; la
- * ventana hace de puente con la cabecera `x-terminus-machine`. Se carga solo
+ * ventana hace de puente con la cabecera `x-danil-machine`. Se carga solo
  * al enviar a otra máquina: no entra en la carga inicial.
  */
 import { createRoot, createSignal } from "solid-js";
@@ -16,7 +16,7 @@ import { escribirPref, leerPref } from "../../../../session/src/prefs";
 import { t } from "../../../../ui/src/lib/i18n";
 import { type CarryOrigin, machineName, rememberOrigin } from "./store";
 
-const on = (machine: string) => ({ headers: { "x-terminus-machine": machine } });
+const on = (machine: string) => ({ headers: { "x-danil-machine": machine } });
 
 /** Los `work_*` por el proxy de la ventana (o el transporte de la web), con la máquina en la cabecera. */
 export const engine: CarryEngine = {

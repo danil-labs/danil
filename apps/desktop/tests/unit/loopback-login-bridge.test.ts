@@ -162,15 +162,15 @@ test("router tags remote loopback-login events, routes pending/deliver without w
     assert.equal(ev.machine, "cmp_vm");
     assert.equal(ev.origin.kind === "account" ? ev.origin.account : null, "cmp_vm~acct_1");
 
-    const pending = await router.handle("loopback_login_pending", {}, { headers: { "x-terminus-machine": "cmp_vm" } }) as LoopbackLoginPending[];
+    const pending = await router.handle("loopback_login_pending", {}, { headers: { "x-danil-machine": "cmp_vm" } }) as LoopbackLoginPending[];
     assert.equal(pending.length, 1);
     assert.equal(pending[0].state, "opaque_state_abc");
 
-    await router.handle("loopback_login_deliver", { login_id: "login_1", target: "/oauth-callback?code=c&state=opaque_state_abc" }, { headers: { "x-terminus-machine": "cmp_vm" } });
+    await router.handle("loopback_login_deliver", { login_id: "login_1", target: "/oauth-callback?code=c&state=opaque_state_abc" }, { headers: { "x-danil-machine": "cmp_vm" } });
     assert.deepEqual(vmCalls.map((c) => c.command), ["loopback_login_pending", "loopback_login_deliver"]);
 
     vmState = "offline";
-    await assert.rejects(() => router.handle("loopback_login_pending", {}, { headers: { "x-terminus-machine": "cmp_vm" } }));
+    await assert.rejects(() => router.handle("loopback_login_pending", {}, { headers: { "x-danil-machine": "cmp_vm" } }));
   } finally {
     router.close();
     fleet.close();

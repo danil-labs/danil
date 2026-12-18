@@ -21,8 +21,8 @@ export type SessionMutationsDeps = {
   claveAbierta: () => string;
   contextConfirmed: Accessor<boolean>;
   contiene: (carpeta: string, absoluta: string) => boolean;
-  deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string } } | undefined;
-  draftOptions: () => { headers: { "x-terminus-machine": string } } | undefined;
+  deLaTarea: (id: string | null | undefined) => { headers: { "x-danil-machine": string } } | undefined;
+  draftOptions: () => { headers: { "x-danil-machine": string } } | undefined;
   drafts: DraftsStore;
   esDeCodigo: (kind: string) => boolean;
   filaDe: (id: string) => SessionRow | undefined;
@@ -30,7 +30,7 @@ export type SessionMutationsDeps = {
   irAlBlanco: (enProyecto?: string, agent?: string | null) => void;
   llaveDeBorrador: (proyecto: string | undefined) => string;
   machineName: (id: string, local?: boolean) => string;
-  machineOf: (id: string | null | undefined) => { headers: { "x-terminus-machine": string } } | undefined;
+  machineOf: (id: string | null | undefined) => { headers: { "x-danil-machine": string } } | undefined;
   machines: Accessor<Machine[]>;
   maquinaDeLaVentana: () => string;
   nuevaSesion: (enProyecto?: string) => void;
@@ -72,7 +72,7 @@ export function createSessionMutations(deps: SessionMutationsDeps) {
   function deleteTask(project: string, id: string, members?: number) {
     // One deletion at a time: its preview and consent belong to the task that started it.
     if (deleteTarget()) return;
-    const machine = deLaTarea(id)?.headers["x-terminus-machine"] ?? machines().find(item => item.local || item.active)?.id;
+    const machine = deLaTarea(id)?.headers["x-danil-machine"] ?? machines().find(item => item.local || item.active)?.id;
     const target = machines().find(item => item.id === machine);
     const folderNames = new Map(projectList().map(folder => [folder.id, folder.name]));
     setDeleteTarget({
@@ -255,7 +255,7 @@ export function createSessionMutations(deps: SessionMutationsDeps) {
     if (sid && !row && !named) return undefined;
     const chosen = sid ? undefined : draftOptions();
     const machine = row?.machine ?? named ?? machines().find((m) => m.local || m.active)?.id;
-    return chosen ?? (machine ? { headers: { "x-terminus-machine": machine } } : undefined);
+    return chosen ?? (machine ? { headers: { "x-danil-machine": machine } } : undefined);
   }
 
   const materialTarget = () => `${workspaceActivo()}:${workspaceContext.generation()}:${sessionId()}:${claveAbierta()}:${JSON.stringify(taskMaterialOptions())}`;

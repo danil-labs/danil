@@ -79,6 +79,16 @@ export function keptTiles(known: KnownGroups, group: Pick<SessionRailGroup, "per
 }
 
 /**
+ * Desk: los cuadros conocidos de un grupo con persona. El de una familia vencida toma la persona del motor (su `/me`
+ * ya no contesta) y se pinta «sin conexión»; abrirlo vuelve a entrar.
+ */
+export function keptFields(known: KnownGroups, group: Pick<SessionRailGroup, "org" | "expired" | "sub">, person: string | null): Partial<Pick<SessionRailGroup, "kept" | "person" | "offline">> {
+  const who = person ?? (group.expired ? group.sub ?? null : null);
+  if (!who) return {};
+  return { kept: keptTiles(known, { person: who, org: group.org }), ...(group.expired ? { person: who, offline: true } : {}) };
+}
+
+/**
  * Los grupos conocidos cuya organización ya no tiene contexto mientras la misma persona sigue con sesión: se pintan
  * «sin conexión» con sus últimos cuadros. Sin ninguna sesión de esa persona no hay por dónde recuperarlos.
  */

@@ -202,6 +202,8 @@ export type Session = {
   can_hand_over?: boolean;
   /** La clave `chat.handover.*` que explica el rechazo, cuando lo hay. */
   hand_over_blocked?: string | null;
+  /** Opt-in explícito por tarea para Control de Pantalla (`Session.computer_use`). */
+  computer_use?: boolean;
 };
 
 /** De qué archivo del CLI salió lo que dijo el agente, y en cuántas respuestas. */

@@ -9,10 +9,9 @@ import {
 
 const META_LABELS = {
   personal: "Personal",
-  local: "Local",
-  expired: "Sesión caducada",
   planFree: "Free",
   planBusiness: "Business",
+  planInactive: "Sin plan activo",
 };
 
 const SCOPE_LABELS = {
@@ -21,30 +20,39 @@ const SCOPE_LABELS = {
   workspace: "Workspace",
 };
 
-test("falls back to engine workspaces when no session groups exist (Desk local)", () => {
-  const { options, active } = resolveSettingsWorkspaces({
+test("never exposes raw Local engine workspaces when signed out (no groups and no fallbackAccount)", () => {
+  const engineWorkspaces = [
+    { id: "w1", name: "Acme", logo: null },
+    { id: "w2", name: "Beta", logo: "logo.png" },
+  ];
+
+  const nullGroups = resolveSettingsWorkspaces({
     activeId: "w2",
     activeContext: null,
-    engineWorkspaces: [
-      { id: "w1", name: "Acme", logo: null },
-      { id: "w2", name: "Beta", logo: "logo.png" },
-    ],
+    engineWorkspaces,
     groups: null,
   });
+  assert.deepEqual(nullGroups.options, []);
+  assert.equal(nullGroups.active, null);
 
-  assert.equal(options.length, 2);
-  assert.equal(active?.id, "w2");
-  assert.equal(active?.logo, "logo.png");
-  assert.equal(active?.context, null);
-  assert.equal(active?.isOrg, false);
-  assert.equal(workspaceMetadataLabel(active!, META_LABELS), "Local");
+  const emptyGroups = resolveSettingsWorkspaces({
+    activeId: "w1",
+    activeContext: null,
+    engineWorkspaces,
+    groups: [],
+  });
+  assert.deepEqual(emptyGroups.options, []);
+  assert.equal(emptyGroups.active, null);
 });
 
-test("merges session groups across organizations and enriches logo from engine workspaces", () => {
+test("merges session groups across organizations and enriches logo only from engine workspaces", () => {
   const { options, active } = resolveSettingsWorkspaces({
     activeId: "ws-eng",
     activeContext: "ctx-acme",
-    engineWorkspaces: [{ id: "ws-eng", name: "Ingeniería local", logo: "eng.png" }],
+    engineWorkspaces: [
+      { id: "ws-eng", name: "Ingeniería local", logo: "eng.png" },
+      { id: "ws-unlinked", name: "Solo motor", logo: null },
+    ],
     groups: [
       {
         context_id: "ctx-acme",
@@ -82,47 +90,148 @@ test("merges session groups across organizations and enriches logo from engine w
   assert.equal(active?.name, "Ingeniería");
   assert.equal(active?.logo, "eng.png");
   assert.equal(active?.isOrg, true);
+  assert.equal(active?.isContextOnly, undefined);
   assert.equal(workspaceMetadataLabel(active!, META_LABELS), "Acme Corp · Business");
   assert.equal(workspaceMetadataLabel(options[1], META_LABELS), "Personal · Free");
 });
 
-test("includes other browser accounts on Web with signed-in and expired metadata", () => {
-  const loader = async () => "data:image/png;base64,abc";
-  const { options } = resolveSettingsWorkspaces({
-    activeId: "ws-1",
-    activeContext: "ctx-1",
-    engineWorkspaces: [{ id: "ws-1", name: "Principal" }],
-    groups: null,
-    otherAccounts: [
+test("returns a static context-only card when signed-in account has 0 workspaces", () => {
+  // 1. Cuenta personal Free sin workspaces todavía.
+  const personalFree = resolveSettingsWorkspaces({
+    activeId: null,
+    activeContext: "ctx-free",
+    engineWorkspaces: [],
+    groups: [
       {
-        user_id: "u2",
-        email: "otra@danil.ai",
-        signedIn: true,
-        workspaces: [{ id: "ws-2", name: "Secundario", logo: loader }],
+        context_id: "ctx-free",
+        org: "org_personal",
+        org_name: null,
+        plan: "free",
+        personal: true,
+        email: "ana@danil.test",
+        family: "f1",
+        added: new Set(),
+        available: [],
       },
+    ],
+    fallbackAccount: {
+      email: "ana@danil.test",
+      name: "Ana Pérez",
+      personal: true,
+    },
+  });
+  assert.deepEqual(personalFree.options, []);
+  assert.equal(personalFree.active?.isContextOnly, true);
+  assert.equal(personalFree.active?.name, "Ana Pérez");
+  assert.equal(personalFree.active?.isOrg, false);
+  assert.equal(workspaceMetadataLabel(personalFree.active!, META_LABELS), "Personal · Free");
+
+  // 2. Organización inactiva/sin plan con 0 workspaces.
+  const inactiveOrg = resolveSettingsWorkspaces({
+    activeId: null,
+    activeContext: "ctx-acme",
+    engineWorkspaces: [],
+    groups: [
       {
-        user_id: "u3",
-        email: "vieja@danil.ai",
-        signedIn: false,
-        workspaces: [{ id: "ws-3", name: "Caducado", logo: loader }],
+        context_id: "ctx-acme",
+        org: "org_acme",
+        org_name: "Acme",
+        plan: null,
+        status: "blocked",
+        email: "usuario@acme.example",
+        family: "f1",
+        added: new Set(),
+        available: [],
       },
     ],
   });
+  assert.deepEqual(inactiveOrg.options, []);
+  assert.equal(inactiveOrg.active?.isContextOnly, true);
+  assert.equal(inactiveOrg.active?.name, "Acme");
+  assert.equal(inactiveOrg.active?.isOrg, true);
+  assert.equal(
+    workspaceMetadataLabel(inactiveOrg.active!, META_LABELS),
+    "Acme · Sin plan activo",
+  );
 
-  assert.equal(options.length, 3);
-  assert.equal(options[1].otherAccount?.signedIn, true);
-  assert.equal(workspaceMetadataLabel(options[1], META_LABELS), "otra@danil.ai");
-  assert.equal(options[2].otherAccount?.signedIn, false);
-  assert.equal(workspaceMetadataLabel(options[2], META_LABELS), "vieja@danil.ai · Sesión caducada");
+  // 3. Sesión iniciada en Web con groups vacío y 0 organizaciones (caso usuario@acme.example).
+  const emailOnly = resolveSettingsWorkspaces({
+    activeId: null,
+    activeContext: null,
+    engineWorkspaces: [],
+    groups: [],
+    fallbackAccount: {
+      email: "usuario@acme.example",
+      name: null,
+      org: null,
+      orgName: null,
+      plan: null,
+    },
+  });
+  assert.deepEqual(emailOnly.options, []);
+  assert.equal(emailOnly.active?.isContextOnly, true);
+  assert.equal(emailOnly.active?.name, "usuario@acme.example");
+  assert.equal(emailOnly.active?.isOrg, false);
+  assert.equal(workspaceMetadataLabel(emailOnly.active!, META_LABELS), "Sin plan activo");
+
+  // 4. Sesión iniciada con groups vacío y respaldo de organización cancelada desde organizations/catalog.
+  const canceledOrgFallback = resolveSettingsWorkspaces({
+    activeId: null,
+    activeContext: null,
+    engineWorkspaces: [],
+    groups: [],
+    fallbackAccount: {
+      org: "org_acme",
+      orgName: "Acme",
+      plan: "canceled",
+      email: "usuario@acme.example",
+      personal: false,
+    },
+  });
+  assert.deepEqual(canceledOrgFallback.options, []);
+  assert.equal(canceledOrgFallback.active?.isContextOnly, true);
+  assert.equal(canceledOrgFallback.active?.name, "Acme");
+  assert.equal(
+    workspaceMetadataLabel(canceledOrgFallback.active!, META_LABELS),
+    "Acme · Sin plan activo",
+  );
 });
 
-test("computes governed sections and discrete scope badges", () => {
+test("ignores unlinked activeId outside session groups", () => {
+  const result = resolveSettingsWorkspaces({
+    activeId: "w-unlinked",
+    activeContext: null,
+    engineWorkspaces: [
+      { id: "w1", name: "Acme", logo: null },
+      { id: "w-unlinked", name: "Solo Motor", logo: null },
+    ],
+    groups: [
+      {
+        context_id: "ctx-1",
+        org: "org_1",
+        org_name: "Acme",
+        plan: "business",
+        email: "ana@acme.test",
+        family: "f1",
+        added: new Set(["w1"]),
+        available: [{ id: "w1", name: "Acme WS" }],
+      },
+    ],
+  });
+  assert.deepEqual(
+    result.options.map((o) => [o.id, o.context]),
+    [["w1", "ctx-1"]],
+  );
+  assert.equal(result.active?.id, "w1");
+});
+
+test("computes governed sections and discrete scope badges (including context-only cards)", () => {
   assert.equal(governedSectionFor("general", "general"), null);
   assert.equal(governedSectionFor("appearance", "appearance"), null);
   assert.equal(governedSectionFor("ai-accounts", "proveedores-ia"), "models");
   assert.equal(governedSectionFor("agents-skills", "agentes"), "agents");
   assert.equal(governedSectionFor("agents-skills", "skills"), "skills");
-  assert.equal(governedSectionFor("connections", "operation"), "mcp_servers");
+  assert.equal(governedSectionFor("extensions", "extensions"), "mcp_servers");
 
   assert.deepEqual(
     settingsScopeBadge({
@@ -154,6 +263,28 @@ test("computes governed sections and discrete scope badges", () => {
     { kind: "workspace", tone: "neutral", label: "Workspace" },
   );
 
+  // Una tarjeta de solo contexto (0 workspaces) no muestra insignia de Workspace.
+  assert.equal(
+    settingsScopeBadge({
+      entryId: "general",
+      workspace: { isOrg: true, isContextOnly: true },
+      governed: false,
+      labels: SCOPE_LABELS,
+    }),
+    null,
+  );
+
+  // Pero si la sección está gobernada por política de organización, conserva la insignia de política.
+  assert.deepEqual(
+    settingsScopeBadge({
+      entryId: "ai-accounts",
+      workspace: { isOrg: true, isContextOnly: true },
+      governed: true,
+      labels: SCOPE_LABELS,
+    }),
+    { kind: "policy", tone: "info", label: "Política de organización" },
+  );
+
   assert.equal(governedSectionFor("personal-ai-agent", "external"), null);
   assert.equal(
     settingsScopeBadge({
@@ -176,102 +307,61 @@ test("computes governed sections and discrete scope badges", () => {
   );
 });
 
-test("hides raw Local engine workspaces when allowLocalFallback is false (Desk SessionGate)", () => {
-  const localEngines = [
-    { id: "w1", name: "Local Uno", logo: null },
-    { id: "w2", name: "Local Dos", logo: null },
-  ];
-
-  const nullGroups = resolveSettingsWorkspaces({
-    activeId: "w1",
-    activeContext: null,
-    engineWorkspaces: localEngines,
-    groups: null,
-    allowLocalFallback: false,
-  });
-  assert.deepEqual(nullGroups.options, []);
-  assert.equal(nullGroups.active, null);
-
-  const emptyGroups = resolveSettingsWorkspaces({
-    activeId: "w1",
-    activeContext: null,
-    engineWorkspaces: localEngines,
-    groups: [],
-    allowLocalFallback: false,
-  });
-  assert.deepEqual(emptyGroups.options, []);
-  assert.equal(emptyGroups.active, null);
-
-  const unloadedCatalog = resolveSettingsWorkspaces({
-    activeId: "w1",
-    activeContext: "ctx-1",
-    engineWorkspaces: localEngines,
-    groups: [
-      {
-        context_id: "ctx-1",
-        org: "org_1",
-        org_name: "Acme",
-        plan: "business",
-        email: "ana@acme.test",
-        family: "f1",
-        added: new Set(),
-        available: [],
-      },
-    ],
-    allowLocalFallback: false,
-  });
-  assert.deepEqual(unloadedCatalog.options, []);
-  assert.equal(unloadedCatalog.active, null);
-
-  const localActiveOutsideGroups = resolveSettingsWorkspaces({
-    activeId: "w-local-only",
-    activeContext: null,
-    engineWorkspaces: [...localEngines, { id: "w-local-only", name: "Solo Local" }],
-    groups: [
-      {
-        context_id: "ctx-1",
-        org: "org_1",
-        org_name: "Acme",
-        plan: "business",
-        email: "ana@acme.test",
-        family: "f1",
-        added: new Set(["w1"]),
-        available: [{ id: "w1", name: "Acme WS" }],
-      },
-    ],
-    allowLocalFallback: false,
-  });
-  assert.deepEqual(
-    localActiveOutsideGroups.options.map((o) => [o.id, o.context]),
-    [["w1", "ctx-1"]],
-  );
-  assert.equal(localActiveOutsideGroups.active?.id, "w1");
-});
-
 test("a new Team workspace its catalog does not list yet stays in its context, never Personal · Free", () => {
   const groups = [
-    { context_id: "ctx_free", org: "org_free", org_name: "Cuenta Personal", plan: "free", email: "a@x.test", family: "f1", added: null, available: [{ id: "w_free", name: "Personal" }] },
-    { context_id: "ctx_team", org: "org_team", org_name: "Equipo Ejemplo", plan: "team", email: "a@x.test", family: "f1", added: null, available: [] },
+    {
+      context_id: "ctx_free",
+      org: "org_free",
+      org_name: "Cuenta de Alejandro",
+      plan: "free",
+      email: "a@x.test",
+      family: "f1",
+      added: null,
+      available: [{ id: "w_free", name: "Personal" }],
+    },
+    {
+      context_id: "ctx_team",
+      org: "org_team",
+      org_name: "Equipo Acme",
+      plan: "team",
+      email: "a@x.test",
+      family: "f1",
+      added: null,
+      available: [],
+    },
   ];
-  for (const allowLocalFallback of [true, false]) {
-    const { options, active } = resolveSettingsWorkspaces({ activeId: "ws_team_new", activeContext: "ctx_team", engineWorkspaces: [], groups, allowLocalFallback });
-    assert.equal(active?.context, "ctx_team", `allowLocalFallback=${allowLocalFallback}`);
-    assert.equal(active?.id, "ws_team_new");
-    assert.equal(active?.orgName, "Equipo Ejemplo");
-    assert.equal(active?.plan, "team");
-    assert.equal(active?.isOrg, true);
-    assert.equal(options.filter((o) => o.active).length, 1);
-    assert.ok(options.some((o) => o.id === "w_free" && !o.active), "Personal stays listed, not active");
-  }
+  const { options, active } = resolveSettingsWorkspaces({
+    activeId: "ws_team_new",
+    activeContext: "ctx_team",
+    engineWorkspaces: [],
+    groups,
+  });
+  assert.equal(active?.context, "ctx_team");
+  assert.equal(active?.id, "ws_team_new");
+  assert.equal(active?.orgName, "Equipo Acme");
+  assert.equal(active?.plan, "team");
+  assert.equal(active?.isOrg, true);
+  assert.equal(options.filter((o) => o.active).length, 1);
+  assert.ok(options.some((o) => o.id === "w_free" && !o.active), "Personal stays listed, not active");
+
   // Con el motor que ya lo conoce, se usa su nombre.
-  const named = resolveSettingsWorkspaces({ activeId: "ws_team_new", activeContext: "ctx_team", engineWorkspaces: [{ id: "ws_team_new", name: "Ventas" }], groups, allowLocalFallback: true });
+  const named = resolveSettingsWorkspaces({
+    activeId: "ws_team_new",
+    activeContext: "ctx_team",
+    engineWorkspaces: [{ id: "ws_team_new", name: "Ventas" }],
+    groups,
+  });
   assert.equal(named.active?.name, "Ventas");
   assert.equal(named.active?.context, "ctx_team");
+
   // Un id que ya está en otro grupo no se fabrica bajo la Team ni se elige el de la personal.
-  for (const allowLocalFallback of [true, false]) {
-    const elsewhere = resolveSettingsWorkspaces({ activeId: "w_free", activeContext: "ctx_team", engineWorkspaces: [], groups, allowLocalFallback });
-    assert.equal(elsewhere.active, null, `allowLocalFallback=${allowLocalFallback}`);
-    assert.ok(!elsewhere.options.some((o) => o.context === "ctx_team"), "no option is made up under the Team");
-    assert.ok(elsewhere.options.every((o) => !o.active));
-  }
+  const elsewhere = resolveSettingsWorkspaces({
+    activeId: "w_free",
+    activeContext: "ctx_team",
+    engineWorkspaces: [],
+    groups,
+  });
+  assert.equal(elsewhere.active, null);
+  assert.ok(!elsewhere.options.some((o) => o.context === "ctx_team"), "no option is made up under the Team");
+  assert.ok(elsewhere.options.every((o) => !o.active));
 });

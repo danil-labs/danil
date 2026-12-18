@@ -151,7 +151,7 @@ test("an unknown state or absent connection never makes a machine connectable or
   assert.equal(machineToComputer({ ...machine, state: 'future' }).wakeable, false);
 });
 
-// Ejemplos de los contratos mvp-v1 (terminus-workspace#35); sin el directorio, la prueba se omite.
+// Ejemplos de los contratos mvp-v1; sin el directorio, la prueba se omite.
 const EXAMPLES = process.env.MVP_CONTRACTS ?? "/home/alejandro/danil/mvp/contracts/mvp-v1/examples/machines";
 const example = (name: string) => JSON.parse(readFileSync(`${EXAMPLES}/${name}`, "utf8"));
 const withExamples = existsSync(EXAMPLES) ? test : test.skip;
@@ -270,4 +270,61 @@ test("wakeRetryDelayMs no suma más de 2 s de backoff sobre el arranque de la VM
     assert.ok(high >= 1_000 && high <= 2_000, `attempt ${attempt} high=${high}`);
   }
   assert.equal(wakeRetryDelayMs(5, 4_000, () => 1), 4_000, "respeta un Retry-After explícito mayor del servidor");
+});
+
+test("wake aborts Retry-After sleep immediately when signal fires without issuing another ticket request", async () => {
+  const { fetch, calls } = edge({
+    "POST /machines/cmp_1/tickets": [
+      { status: 503, headers: { "Retry-After": "10" }, body: { code: "machine_starting" } },
+      { status: 201, body: { ticket: "t_late", url: "wss://connect.danil.ai/v1/machines/cmp_1/session" } },
+    ],
+  });
+  const ac = new AbortController();
+  const c = machinesClient({ endpoint: "https://edge.danil.ai/v1", fetch, random: () => 0 });
+  const startedAt = Date.now();
+  const pending = c.wake("cmp_1", { signal: ac.signal });
+  await new Promise((r) => setTimeout(r, 15));
+  ac.abort();
+  const answer = await pending;
+  assert.deepEqual(answer, { kind: "error", status: null, code: "aborted" });
+  assert.equal(calls.length, 1, "no debe lanzar un segundo POST /tickets tras abortar");
+  assert.ok(Date.now() - startedAt < 500, "debe cancelar el sleep inmediatamente al recibir abort");
+});
+
+test("wake propagates AbortSignal to config.transport.mutation and returns aborted if aborted during response.json()", async () => {
+  // 1. Danil Web usa `config.transport.mutation`: debe recibir `init.signal` y abortar en vuelo.
+  let seenSignal: AbortSignal | null | undefined;
+  const transport1 = {
+    call: async () => new Response("{}", { status: 200 }),
+    mutation: (_path: string, init?: RequestInit) => {
+      seenSignal = init?.signal;
+      return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true });
+      });
+    },
+  };
+  const ac1 = new AbortController();
+  const c1 = machinesClient({ endpoint: "https://edge.danil.ai/v1", transport: transport1, random: () => 0 });
+  const p1 = c1.wake("cmp_1", { signal: ac1.signal });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(seenSignal, ac1.signal, "transport.mutation debe recibir el AbortSignal");
+  ac1.abort();
+  assert.deepEqual(await p1, { kind: "error", status: null, code: "aborted" });
+
+  // 2. Carrera post-respuesta: si `signal` se aborta mientras `response.json()` resuelve, devuelve `aborted` y nunca `ok`.
+  const ac2 = new AbortController();
+  const transport2 = {
+    call: async () => new Response("{}", { status: 200 }),
+    mutation: async () => ({
+      status: 201,
+      ok: true,
+      headers: new Headers(),
+      json: async () => {
+        ac2.abort();
+        return { ticket: "t_race", url: "wss://connect.danil.ai/v1/machines/cmp_1/session" };
+      },
+    }) as unknown as Response,
+  };
+  const c2 = machinesClient({ endpoint: "https://edge.danil.ai/v1", transport: transport2, random: () => 0 });
+  assert.deepEqual(await c2.wake("cmp_1", { signal: ac2.signal }), { kind: "error", status: null, code: "aborted" });
 });

@@ -1,4 +1,4 @@
-import { Show, Suspense, lazy } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show, Suspense, lazy } from "solid-js";
 import { Portal } from "solid-js/web";
 import Navegador from "lucide-solid/icons/external-link";
 import IconoDescarga from "lucide-solid/icons/download";
@@ -19,7 +19,8 @@ import { cargarEditor } from "../model/editorLoad";
 import { alternarAjuste, esAtajoDeAjuste } from "../../../../ui/src/lib/wrap";
 import PaginaEnVivo from "../components/PagePreview";
 import { type VisorProps, reparto, extension } from "./file-viewer-model";
-import { Divisor, Migas, BotonDeBarra, Previa, BarraDeEstado } from "./file-viewer-parts";
+import { Divisor, Migas, Previa, BarraDeEstado } from "./file-viewer-parts";
+import { BarButton } from "../../../../ui/src/BarButton";
 import { CON_SU_APP, Cuerpo } from "./file-viewer-body";
 import { etiquetaDeDescarga } from "./file-viewer-download";
 import { type EstadoDelVisor } from "./file-viewer-state";
@@ -40,6 +41,39 @@ export function vistaDelVisor(props: VisorProps, deps: EstadoDelVisor & Disposic
     pedirOffice, descartar, conGuardadoManual, textoDeLaPrevia,
   } = deps;
   let fila: HTMLDivElement | undefined;
+  const pluginViewerOptions = createMemo(() => props.visores.pluginViewers?.(props.ruta) ?? []);
+  const extKey = () => extension(props.ruta);
+  const readSavedViewer = (ext: string): string => {
+    if (!ext || typeof localStorage === "undefined") return "default";
+    try {
+      return localStorage.getItem(`danil.file.viewer.${ext}`) || "default";
+    } catch {
+      return "default";
+    }
+  };
+  const [selectedViewer, setSelectedViewer] = createSignal<string>(readSavedViewer(extKey()));
+  createEffect(() => {
+    const saved = readSavedViewer(extKey());
+    const valid = saved === "default" || pluginViewerOptions().some((o) => o.key === saved);
+    setSelectedViewer(valid ? saved : "default");
+  });
+  const chooseViewer = (next: string) => {
+    setSelectedViewer(next);
+    const ext = extKey();
+    if (ext && typeof localStorage !== "undefined") {
+      try {
+        if (next === "default") localStorage.removeItem(`danil.file.viewer.${ext}`);
+        else localStorage.setItem(`danil.file.viewer.${ext}`, next);
+      } catch {
+        // Sin acceso a storage.
+      }
+    }
+  };
+  const activePluginViewerKey = createMemo(() => {
+    const sel = selectedViewer();
+    if (sel === "default") return null;
+    return pluginViewerOptions().some((o) => o.key === sel) ? sel : null;
+  });
 
   const controles = () => (
     <div data-file-controls class={cn("flex shrink-0 items-center gap-2", !props.toolbarMount && "border-b border-border pr-1.5 pl-2.5", !props.toolbarMount && HEADER_HEIGHT)}>
@@ -93,14 +127,14 @@ export function vistaDelVisor(props: VisorProps, deps: EstadoDelVisor & Disposic
       </Show>
 
       <Show when={hayCambios() && !previa()}>
-        <BotonDeBarra
-          pulsado={verCambios()}
-          titulo={t("code.file.changes.title")}
+        <BarButton
+          pressed={verCambios()}
+          title={t("code.file.changes.title")}
           onClick={alternarCambios}
         >
           <IconoCambios size={13} aria-hidden="true" />
           <span class="sr-only">{t("code.file.view.changes")}</span>
-        </BotonDeBarra>
+        </BarButton>
       </Show>
       <Show when={mostrarCambios()}>
         <div class="flex @max-[560px]:hidden"><SelectorDeDisposicion /></div>
@@ -108,19 +142,38 @@ export function vistaDelVisor(props: VisorProps, deps: EstadoDelVisor & Disposic
 
       <Show when={conPrevia()}>
         <div role="group" aria-label={t("code.file.layout.label")} class="flex shrink-0 gap-0.5">
-          <BotonDeBarra pulsado={disposicion() === "codigo"} onClick={() => elegir("codigo")} titulo={t("code.file.layout.code")}>
+          <BarButton pressed={disposicion() === "codigo"} onClick={() => elegir("codigo")} title={t("code.file.layout.code")}>
             <IconoCodigo size={13} aria-hidden="true" />
             <span class="sr-only">{t("code.file.layout.code")}</span>
-          </BotonDeBarra>
-          <BotonDeBarra pulsado={disposicion() === "lado"} onClick={() => elegir("lado")} titulo={t("code.file.layout.split.title")} class="@max-[560px]:hidden">
+          </BarButton>
+          <BarButton pressed={disposicion() === "lado"} onClick={() => elegir("lado")} title={t("code.file.layout.split.title")} class="@max-[560px]:hidden">
             <IconoLado size={13} aria-hidden="true" />
             <span class="sr-only">{t("code.file.layout.split")}</span>
-          </BotonDeBarra>
-          <BotonDeBarra pulsado={disposicion() === "previa"} onClick={() => elegir("previa")} titulo={t("code.file.view.preview")}>
+          </BarButton>
+          <BarButton pressed={disposicion() === "previa"} onClick={() => elegir("previa")} title={t("code.file.view.preview")}>
             <IconoPrevia size={13} aria-hidden="true" />
             <span class="sr-only">{t("code.file.view.preview")}</span>
-          </BotonDeBarra>
+          </BarButton>
         </div>
+      </Show>
+
+      <Show when={pluginViewerOptions().length > 0 && props.visores.renderPluginViewer}>
+        <label class="flex shrink-0 items-center gap-1 text-caption text-neutral-500">
+          <span class="sr-only">{t("code.file.open_with")}</span>
+          <select
+            data-open-with-select=""
+            aria-label={t("code.file.open_with")}
+            title={t("code.file.open_with")}
+            value={activePluginViewerKey() ?? "default"}
+            onChange={(e) => chooseViewer(e.currentTarget.value)}
+            class="h-6 max-w-[160px] rounded-md border border-border bg-surface-raised px-1.5 text-caption text-neutral-700 outline-none focus:border-primary"
+          >
+            <option value="default">{t("code.file.open_with.default")}</option>
+            <For each={pluginViewerOptions()}>
+              {(opt) => <option value={opt.key}>{opt.label}</option>}
+            </For>
+          </select>
+        </label>
       </Show>
 
       {/* Los scripts se muestran en su carpeta; no se ejecutan al abrirlos. */}
@@ -210,8 +263,13 @@ export function vistaDelVisor(props: VisorProps, deps: EstadoDelVisor & Disposic
         )}
       </Show>
 
-      {/* Solo el lado del código espera al archivo: el panel de la vista existe desde que se abre la pestaña. */}
-      <div ref={fila} class="flex min-h-0 min-w-0 flex-1">
+      {/* Visor declarado o iframe provisto por un plugin (`ui.viewers[]`) cuando se eligió en «Abrir con…». */}
+      <Show
+        when={activePluginViewerKey() && props.visores.renderPluginViewer ? activePluginViewerKey() : null}
+        fallback={
+          <>
+            {/* Solo el lado del código espera al archivo: el panel de la vista existe desde que se abre la pestaña. */}
+            <div ref={fila} class="flex min-h-0 min-w-0 flex-1">
         <div
           class={cn("min-h-0 min-w-0 flex-col", ladoCodigo() ? "flex" : "hidden", !partida() && "flex-1")}
           style={partida() ? { flex: `0 0 ${reparto() * 100}%` } : undefined}
@@ -302,6 +360,22 @@ export function vistaDelVisor(props: VisorProps, deps: EstadoDelVisor & Disposic
           texto={textoActual()}
           lenguaje={lenguaje()}
         />
+      </Show>
+          </>
+        }
+      >
+        {(viewerKey) => (
+          <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" data-plugin-file-viewer={viewerKey()}>
+            <Suspense fallback={<p class="m-0 p-3 text-xs text-neutral-500">{t("code.file.opening")}</p>}>
+              {props.visores.renderPluginViewer!({
+                viewerKey: viewerKey(),
+                ruta: props.ruta,
+                text: contenido()?.kind === "text" ? textoActual() : null,
+                leerParte: leerParte(),
+              })}
+            </Suspense>
+          </div>
+        )}
       </Show>
     </div>
   );

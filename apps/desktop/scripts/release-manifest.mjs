@@ -3,12 +3,12 @@
 // actualización (`latest-darwin.json`, `latest-windows.json`, `latest-linux.json`).
 //
 // Lo consumen `.github/workflows/publish.yml`, `.github/workflows/promote-update.yml`
-// y las publicaciones manuales (`terminus-workspace/docs/release/desktop-manual.md`).
+// y las publicaciones manuales (`danil-workspace/docs/release/desktop-manual.md`).
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { verifyFile } from '../npx/lib/minisign.mjs';
+import { verifyFile } from './lib/minisign.mjs';
 
 export const POINTER_RELEASE_TAG = 'updater-stable';
 export const UPDATER_ENDPOINT =

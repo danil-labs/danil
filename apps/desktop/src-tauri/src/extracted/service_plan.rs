@@ -7,8 +7,8 @@ pub const LABEL: &str = "ai.danil.desktop.background-host";
 
 pub fn metadata(value: &Value, contract: &str) -> io::Result<()> {
     let engine = &value["result"]["engine"];
-    if engine["product"] != terminus_engine_protocol::PRODUCT
-        || engine["protocol_version"] != terminus_engine_protocol::VERSION
+    if engine["product"] != danil_engine_protocol::PRODUCT
+        || engine["protocol_version"] != danil_engine_protocol::VERSION
         || engine["contract"] != contract
         || !["resident", "require_master_fd", "expected_contract"]
             .iter()
@@ -102,7 +102,7 @@ pub fn configured(
 }
 
 pub fn ready(
-    found: &terminus_engine_protocol::Endpoint,
+    found: &danil_engine_protocol::Endpoint,
     status: &Value,
     pid: u32,
     data: &Path,
@@ -117,8 +117,8 @@ pub fn ready(
         || status["runtime"] != found.runtime
         || status["pid"] != pid
         || status["data_directory"] != json!(data)
-        || status["product"] != terminus_engine_protocol::PRODUCT
-        || status["protocol_version"] != terminus_engine_protocol::VERSION
+        || status["product"] != danil_engine_protocol::PRODUCT
+        || status["protocol_version"] != danil_engine_protocol::VERSION
         || status["contract"] != contract
         || status["service"] != true
         || status["resident"] != true
@@ -214,7 +214,7 @@ mod tests {
     #[test]
     fn preflight_requires_exact_contract_and_all_strict_features() {
         let mut value = json!({"result":{"engine": {
-            "product":terminus_engine_protocol::PRODUCT,"protocol_version":1,
+            "product":danil_engine_protocol::PRODUCT,"protocol_version":1,
             "contract":"expected","launch_features":["resident","require_master_fd","expected_contract"]
         }}});
         assert!(metadata(&value, "expected").is_ok());
@@ -277,9 +277,9 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let data = dunce::canonicalize(tmp.path()).unwrap();
         let engine = data.join("seldon-runtime");
-        let endpoint = terminus_engine_protocol::Endpoint {
+        let endpoint = danil_engine_protocol::Endpoint {
             version: 1,
-            product: terminus_engine_protocol::PRODUCT.into(),
+            product: danil_engine_protocol::PRODUCT.into(),
             runtime: "new-runtime".into(),
             pid: 42,
             executable: engine.clone(),
@@ -289,7 +289,7 @@ mod tests {
             token_file: data.join("token"),
         };
         let status = json!({"runtime":"new-runtime","pid":42,"data_directory":data,
-            "product":terminus_engine_protocol::PRODUCT,"protocol_version":1,"contract":"expected",
+            "product":danil_engine_protocol::PRODUCT,"protocol_version":1,"contract":"expected",
             "service":true,"resident":true,"service_build":"build","service_features":["safe_maintenance_restart_v1"]});
         assert!(ready(&endpoint, &status, 42, &data, &engine, "expected").is_ok());
         assert!(ready(&endpoint, &status, 43, &data, &engine, "expected").is_err());

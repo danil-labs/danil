@@ -9,6 +9,7 @@ import { cn } from "./lib/utils";
  *
  * `speed="slow"` es el giro lento de la tarjeta del riel (`--animate-spin-lento`),
  * quieto con movimiento reducido.
+ * @layer atom — El loader de toda la app.
  */
 export function Spinner(props: { size?: number; class?: string; label?: string; speed?: "slow" }) {
   const size = () => props.size ?? 16;
@@ -40,13 +41,17 @@ export function Spinner(props: { size?: number; class?: string; label?: string; 
 /**
  * El ícono de refrescar que gira mientras se actualiza (`spinning`). Es el
  * `RefreshCw` de lucide tal cual: el resto de las props pasa al ícono.
+ * @layer atom — Icono de refrescar que gira mientras actualiza.
  */
 export function RefreshSpinner(props: ComponentProps<typeof RefreshCw> & { spinning?: boolean }) {
   const [propios, resto] = splitProps(props, ["spinning", "class"]);
   return <RefreshCw {...resto} class={cn(propios.spinning && "animate-spin", propios.class)} />;
 }
 
-/** El anillo punteado que gira lento: la tarea que el motor todavía registra. */
+/**
+ * El anillo punteado que gira lento: la tarea que el motor todavía registra.
+ * @layer atom — Anillo punteado de una tarea que el motor aún registra.
+ */
 export function DashedRing(props: { size?: number }) {
   return (
     <svg data-spinner viewBox="0 0 16 16" width={props.size ?? 14} height={props.size ?? 14} class="animate-spin-lento [contain:strict] [will-change:transform] text-neutral-500 motion-reduce:animate-none" aria-hidden="true">

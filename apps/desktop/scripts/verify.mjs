@@ -85,11 +85,11 @@ const steps = [
   ["Workspace logo assets go through the web and Desk edge", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/workspace-logo-assets.test.ts")], root],
   ["Package tests: packages/attention/test", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/attention/test/inbox.test.ts")], root],
   ["Package tests: packages/features/machines/test", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/features/machines/test/links.test.ts")], root],
-  ["Package tests: packages/engine-client/test", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/engine-client/test/chatFileParts.test.ts"), join(root, "../../packages/engine-client/test/history.test.ts")], root],
+  ["Package tests: packages/engine-client/test", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/engine-client/test/chatFileParts.test.ts"), join(root, "../../packages/engine-client/test/computerUse.test.ts"), join(root, "../../packages/engine-client/test/history.test.ts")], root],
   ["Package tests: packages/platform-client/test", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/platform-client/test/connections.test.ts"), join(root, "../../packages/platform-client/test/memory.test.ts"), join(root, "../../packages/platform-client/test/messaging-events.test.ts"), join(root, "../../packages/platform-client/test/plan-rules.test.ts"), join(root, "../../packages/platform-client/test/registry.test.ts"), join(root, "../../packages/platform-client/test/shared-read.test.ts")], root],
-  ["Package tests: packages/ui/test", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/ui/test/command.test.ts"), join(root, "../../packages/ui/test/legacy-compat.test.ts"), join(root, "../../packages/ui/test/machine-status.test.ts"), join(root, "../../packages/ui/test/tasks/view.test.ts"), join(root, "../../packages/ui/test/tool-marks.test.ts")], root],
+  ["Package tests: packages/ui/test", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/ui/test/bundled.test.ts"), join(root, "../../packages/ui/test/command.test.ts"), join(root, "../../packages/ui/test/legacy-compat.test.ts"), join(root, "../../packages/ui/test/machine-status.test.ts"), join(root, "../../packages/ui/test/missing-folder.test.ts"), join(root, "../../packages/ui/test/tasks/view.test.ts"), join(root, "../../packages/ui/test/tool-marks.test.ts")], root],
   ["Chat visual directives split the message with the Danil and the old name", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/visual-directive.test.ts")], root],
-  ["Startup identity migration gate covers all states, retry and continue-without-migrating", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/migration-store.test.ts")], root],
+  ["Startup identity migration gate covers all states, retry, continue-without-migrating and the nothing-to-migrate mark", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/migration-store.test.ts")], root],
   ["Build variables read the Danil name and fall back to the old one", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/build-env.test.ts")], root],
   ["The published phone build fixes alpha and its base over the builder environment", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/web-mobile-env.test.ts")], root],
   ["The old product name only decreases outside legacyCompat", process.execPath, [join(root, "scripts/guards/no-terminus-literal.mjs")], root],
@@ -134,13 +134,17 @@ const steps = [
   ["Settings with a stopped or suspended VM stays calm, never classifies as machine_lost and reuses E4 wake", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/settings-stopped-vm.test.ts")], root],
   ["The web window runs Desk's session contexts over the cookie, one X-Danil-Session per call", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/web-session-contexts.test.ts")], root],
   ["Session contexts isolate calls, groups and partial logout", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/session-contexts.test.ts")], root],
+  ["Adding an account that was already connected says so and names only new organizations", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/account-add-already.test.ts")], root],
   ["Danil workspaces are added by the person, seeded once atomically and kept local on 404/501/403", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/workspace-added-sync.test.ts")], root],
   ["The rail keeps added workspaces through transient session or catalog failures and adds through the workspace's own organization", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/rail-known-groups.test.ts")], root],
   ["Client-data CI guard rejects disallowed *.danil.ai subdomains and realistic MX phones", process.execPath, ["--test", join(root, "tests/unit/check-no-client-data.test.mjs")], root],
+  ["An expired Desk family stays in the rail offline with its last tiles, and reconnecting brings its organizations back", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/desk-expired-family.test.ts")], root],
   ["The added list goes through Desk's edge and the web cookie with CSRF, and its record stays per person and organization", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/workspace-added-transport.test.ts")], root],
   ["Messaging stays isolated from Desk and web", process.execPath, [join(root, "scripts/guards/messaging-isolation.mjs")], root],
   ["Messaging isolation guard rejects reintroduced transports", process.execPath, ["--test", join(root, "tests/unit/messaging-isolation.test.mjs")], root],
   ["Plugin proxy allows only messaging, agents and inventory and forwards their calls safely", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/messaging-proxy-and-mcp-app.test.ts")], root],
+  ["Plugin UI places enforce closed places, organization no-iframe invariant, product chat card and XLSX parser", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/plugin-ui-places.test.ts")], root],
+  ["Core terminal and browser views switch cleanly, register engine commands and scale viewport points", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/core-terminal-browser.test.ts")], root],
   ["Messaging connect card opens normal flow without querying billing and renders Pro+ notice only on creation error", process.execPath, ["--test", join(root, "tests/unit/messaging-connect-authority.test.mjs")], root],
   ["Web uses platform without direct database dependencies", process.execPath, [join(root, "scripts/guards/web-platform.mjs")], root],
   ["El consentimiento gratuito conserva su política y destino (free-model-policy.test.ts)", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/free-model-policy.test.ts")], root],
@@ -164,7 +168,7 @@ const steps = [
   ],
   ["No process opens a console on Windows", process.execPath, [join(root, "scripts/guards/console-window.mjs")], root],
   ["What depends on productName says the same name, and Windows adopts the Terminus copy", process.execPath, [join(root, "scripts/guards/product-name.mjs")], root],
-  ["The engine ships as danil-engine and its alias with the pinned bytes", process.execPath, [join(root, "scripts/guards/engine-names.mjs")], root],
+  ["The engine ships as danil-engine with the pinned bytes", process.execPath, [join(root, "scripts/guards/engine-names.mjs")], root],
   ["No process is awaited without a deadline", process.execPath, [join(root, "scripts/guards/processes.mjs")], root],
   ["The window is not built twice", process.execPath, [join(root, "scripts/guards/window.mjs")], root],
   ["Docs do not point to a missing file", process.execPath, [join(root, "scripts/guards/doc-paths.mjs")], root],
@@ -193,7 +197,9 @@ const steps = [
   ["The window lets no material out", process.execPath, [join(root, "scripts/guards/csp.mjs")], root],
   ["The terminal theme does not repaint the chrome", process.execPath, [join(root, "scripts/guards/terminal-themes.mjs")], root],
   ["The catalog defines what the code asks for", process.execPath, [join(root, "scripts/guards/locales.mjs")], root],
-  ["Font sizes come from the scale", process.execPath, ["--experimental-strip-types", join(root, "scripts/guards/design-tokens.mjs")], root],
+  ["Hand-written UI values and buttons only decrease (ui-ratchet)", process.execPath, ["--experimental-strip-types", join(root, "scripts/guards/ui-ratchet.mjs")], root],
+  ["The ui-ratchet guard counts, excludes and only lets the baseline go down", process.execPath, ["--test", join(root, "tests/unit/ui-ratchet.test.mjs")], root],
+  ["The UI catalog matches the library and every component declares its layer", process.execPath, ["--experimental-strip-types", join(root, "../../packages/ui/scripts/ui-catalog.mjs"), "--check"], root],
   ["Remote children group by their row and deletion asks the engine when features are unknown", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/remote-children-scope.test.ts")], root],
   ["The shared packages pass their tests", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/ui/test/*.test.ts"), join(root, "../../packages/ui/test/tasks/*.test.ts")], root],
   ["`cn` recognizes the text scale", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/cn-text-scale.test.ts")], root],
@@ -494,7 +500,7 @@ const steps = [
   [
     "Connectors lists Cloudflare and Drive, reads provider connections tolerantly and keeps Zotero only for saved keys",
     process.execPath,
-    ["--test", "--experimental-strip-types", join(root, "tests/unit/connectors-model.test.ts"), join(root, "../../packages/platform-client/test/credential-providers.test.ts")],
+    ["--test", "--experimental-strip-types", join(root, "tests/unit/connectors-model.test.ts"), join(root, "tests/unit/custom-mcp.test.ts"), join(root, "../../packages/platform-client/test/credential-providers.test.ts")],
     root,
   ],
   [
@@ -507,6 +513,18 @@ const steps = [
     "Settings resolves workspaces across Desk and Web with metadata and scope badges",
     process.execPath,
     ["--test", "--experimental-strip-types", join(root, "tests/unit/settings-workspaces.test.ts")],
+    root,
+  ],
+  [
+    "Computer Use store handles runtime events, D-2A policy, actor lock, killswitch conflict and degrades without localStorage",
+    process.execPath,
+    ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/computer-use-store.test.ts")],
+    root,
+  ],
+  [
+    "Computer Use error translator maps all known codes and raw exit status 75 to friendly i18n copy",
+    process.execPath,
+    ["--test", "--experimental-strip-types", join(root, "tests/unit/cua-error-toast.test.ts")],
     root,
   ],
   [
@@ -603,7 +621,7 @@ const steps = [
   ["Opening the web with a task open stays under its long-task and DOM budget", process.execPath, [join(root, "../../scripts/verify-front/mount-budget.mjs")], root],
   // Espera más de un minuto sin CPU: antes del build retenía a Vite; aquí corre junto a los demás.
   ["La cola remota corre uno a la vez, limpia entre corridas y devuelve el exit real", process.execPath, ["--test", join(root, "tests/unit/verify-queue.test.mjs")], root],
-  ["The phone version installs as an app and always loads the latest", process.execPath, ["--test", join(root, "tests/unit/web-phone-pwa.test.mjs")], root],
+  ["The phone version installs as an app and always loads the latest", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/web-phone-pwa.test.mjs")], root],
   ["A chunk that fails while the web boots reloads the page once and never loops", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/web-chunk-reload.test.ts")], root],
   ["A chunk gone under the running web rejects its import, reloads once keeping the draft, then says there is a new version", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/web-chunk-reload-mount.test.mjs")], root],
   ["E5: inventorySignature, conditional session reads invalidation, and workspace-assets 5 min TTL + accountOf", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/web-no-spurious-workspaces-refetch.test.ts")], root],
@@ -634,7 +652,12 @@ const steps = [
   ["The cookie session mounts the real window with identity and workspaces, and machines from /v1/machines", process.execPath, ["--test", "--test-force-exit", join(root, "tests/integration/window-page.test.mjs")], root],
   ["Web startup and sixty idle seconds stay within the HTTP and relay budget", process.execPath, ["--test", "--test-force-exit", join(root, "tests/integration/web-network-budget.test.mjs")], root],
   ["The published web preloads the window entry without executing it early", process.execPath, ["--test", join(root, "tests/integration/web-app-preload.test.mjs")], root],
+  ["The startup migration gate enters without a panel when the machine has nothing to migrate and still closes over real migration work", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/migration-gate-window.test.mjs")], root],
   ["A reply with a visual does not vanish from chat even if the turn is not saved or the visual cannot be read", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/chat-turn-unsaved.test.mjs")], root],
+  ["Viewport suspension uses scroll root hysteresis and honors canSuspend blockers", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/features/chat/test/viewport-suspend.test.ts")], root],
+  ["ChatVisual suspends offscreen iframes releasing budget and listeners while preserving height and expanded modals", process.execPath, ["--test", "--test-force-exit", join(root, "../../packages/features/chat/test/chat-visual-suspend.test.mjs")], root],
+  ["MessagingMcpCard suspends offscreen iframes, preserves height and aborts in-flight proxy calls", process.execPath, ["--test", "--test-force-exit", join(root, "../../packages/features/chat/test/messaging-mcp-card-suspend.test.mjs")], root],
+  ["Visual iframes validate exact origin, source and finite payloads across danil/legacy events (C18)", process.execPath, ["--test", "--experimental-strip-types", "--test-force-exit", join(root, "tests/unit/visual-postmessage-c18.test.mjs")], root],
   ["Web boot with a bundled locale skips list_language_packs while Desk and external locales keep it", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/web-boot-language-packs.test.mjs")], root],
   ["Definitive 403s are not polled: machines inventory holds them until Retry, inbox agents need a workspace", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/web-403-polling-guards.test.ts")], root],
   ["Web suppresses task notification toasts and General settings while keeping rail attention", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/web-task-notifications.test.mjs")], root],
@@ -655,6 +678,7 @@ const steps = [
   ["Danil Machines: session with contracts, token renewal, engine, account assets and screen access", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/relay-session.test.ts"), join(root, "../../packages/platform-client/test/workspace-assets.test.ts")], root],
   ["Danil Machines: an MCP block with written values, a URL with a password or an argument with a token does not cross the relay", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/features/machines/test/mcp-block.test.ts")], root],
   ["Danil Machines: account GitHub through the Worker, with its routes and codes", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/platform-client/test/github.test.ts")], root],
+  ["GitHub account pool and workspace account: contract routes, Idempotency-Key, fail-closed binding and Desk edge path", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/platform-client/test/github-accounts.test.ts")], root],
   ["On the web account GitHub is answered by the Worker, not a machine", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/web-github-account.test.ts")], root],
   ["GitHub account SWR cache stores only non-secret display metadata and clears with web caches", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/github-account-cache.test.ts")], root],
   ["Account credentials: the Worker client and TERMINUS-SECRET/1 sealing with the engine vectors", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/platform-client/test/credentials.test.ts"), join(root, "../../packages/platform-client/test/seal.test.ts")], root],
@@ -665,6 +689,7 @@ const steps = [
   ["The viewer waits for noVNC and frees each connection on close or retry", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/screen-connection.test.ts")], root],
   ["A remote child without its coordinator in the list appears in the rail with its mark", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/remote-orphan-ui.test.mjs")], root],
   ["Deleting tasks with unknown or missing machine features asks the engine and refuses only when unsupported", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/delete-task-dialog.test.mjs")], root],
+  ["Missing folders leave TasksAddMenu, keep history with status and offer Locate/Remove without New task", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/missing-folder-ui.test.mjs")], root],
   ["A deleted task family leaves the list with the row's own panel id, however the local machine is written", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/task-panel-id.test.ts")], root],
   ["Opening a long task stays under its ceiling", process.execPath, [join(root, "tests/perf/open-task-cost.mjs")], root],
   ["Rereading an open task does not remount its thread", process.execPath, [join(root, "tests/perf/reread-thread.mjs")], root],
@@ -785,7 +810,7 @@ function slots(total) {
 
 /** Dos cadenas juntas saturan memoria y disco; el candado de un proceso muerto se limpia. */
 async function takeLock() {
-  const dir = join(tmpdir(), "terminus-verify.lock");
+  const dir = join(tmpdir(), "danil-verify.lock");
   const owner = join(dir, "pid");
   for (let warned = false; ; await sleep(2000)) {
     try {

@@ -57,3 +57,17 @@ export function mimeOfAttachment(type: string, name: string): AttachmentMime | n
   const ext = name.split(".").pop()?.toLowerCase() ?? "";
   return EXTENSION_MIME[ext] ?? null;
 }
+
+const THUMBNAIL_IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|avif|heic|heif|svg|ico)$/i;
+
+/**
+ * Whether an attachment path can resolve to an inline image thumbnail (`data_url`).
+ * Non-image extensions (`.pdf`, `.docx`, `.zip`, `.har`, etc.) never produce a
+ * `data_url`, so callers must not trigger a full-file `preview_file` read for them.
+ * Extensionless basenames stay eligible in case a pasted image has no extension.
+ */
+export function mayHaveImageThumbnail(path: string): boolean {
+  const base = path.split(/[\\/]/).pop() ?? path;
+  if (THUMBNAIL_IMAGE_EXT.test(base)) return true;
+  return !base.includes(".");
+}

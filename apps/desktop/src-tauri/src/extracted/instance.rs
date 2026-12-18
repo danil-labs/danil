@@ -1,4 +1,4 @@
-//! Una sola ventana por carpeta de datos: abrir Terminus otra vez muestra la que
+//! Una sola ventana por carpeta de datos: abrir Danil otra vez muestra la que
 //! ya existe. El plugin de Tauri no sirve: se identifica por `identifier`, que
 //! comparten la app instalada y la del laboratorio.
 use std::{
@@ -42,7 +42,7 @@ pub fn claim(window_data: &Path) -> Claim {
     Claim::First(listener)
 }
 
-/// Un aviso pulsado lanza otro `terminus.exe`: le pasa la tarea a la ventana abierta.
+/// Un aviso pulsado lanza otro `Danil.exe`: le pasa la tarea a la ventana abierta.
 pub fn open_notice(window_data: &Path, key: &str) -> bool {
     let port = std::fs::read_to_string(window_data.join("instance.port"))
         .ok()

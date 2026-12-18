@@ -28,7 +28,7 @@ export type HandoverDeps = {
   busy: ReturnType<typeof createThreadStream>["busy"];
   claveAbierta: () => string;
   composer: ComposerPort;
-  deLaTarea: (id: string | null | undefined) => { headers: { "x-terminus-machine": string; }; } | undefined;
+  deLaTarea: (id: string | null | undefined) => { headers: { "x-danil-machine": string; }; } | undefined;
   draftMachine: () => string | null;
   drafts: DraftsPort;
   esChatDeAgente: (s: { chat_de_agente?: boolean; }) => boolean;

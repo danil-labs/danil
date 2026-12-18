@@ -7,3 +7,20 @@ export type Preview = {
   bytes: number;
   truncated: boolean;
 };
+
+/**
+ * Tope para bajar automáticamente la portada de un PDF u Office al entrar en pantalla.
+ * Por encima de este tamaño la tarjeta muestra nombre y peso y solo descarga al hacer clic,
+ * evitando transferir decenas de MB en base64 por WebSocket al abrir un chat.
+ */
+export const AUTO_PAGE_PREVIEW_MAX_BYTES = 3 * 1024 * 1024;
+
+export function shouldAutoPreviewPage(
+  bytes: number | null | undefined,
+  loading: boolean,
+  requested: boolean,
+): boolean {
+  if (requested) return true;
+  if (loading) return false;
+  return bytes == null || bytes <= AUTO_PAGE_PREVIEW_MAX_BYTES;
+}

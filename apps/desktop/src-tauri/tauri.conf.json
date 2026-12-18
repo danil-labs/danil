@@ -35,8 +35,7 @@
     "active": true,
     "targets": "all",
     "externalBin": [
-      "binaries/danil-engine",
-      "binaries/seldon-runtime"
+      "binaries/danil-engine"
     ],
     "icon": [
       "icons/32x32.png",

@@ -1125,7 +1125,7 @@ fn stored_session() -> MemoryVault {
 
 #[test]
 fn a_revoked_stored_session_announces_once_from_status() {
-    let (base, log) = serve(Arc::new(|_, _| (401, Value::Null)));
+    let (base, log) = serve(Arc::new(|_, _| (401, json!({"code":"invalid_grant"}))));
     let vault = stored_session();
     let (desk, notices) = with_notices(base, vault.clone());
 
@@ -1166,11 +1166,11 @@ fn concurrent_identity_rejections_announce_once() {
         "/v1/identity/desk/refresh" => (200, issued(2, 300)),
         "/v1/identity/me" if r.authorization.as_deref() == Some("Bearer acc_2") => {
             pause_retry();
-            (401, Value::Null)
+            (401, json!({"code":"invalid_session"}))
         }
         "/v1/identity/me" => {
             pause_initial();
-            (401, Value::Null)
+            (401, json!({"code":"invalid_session"}))
         }
         _ => (404, Value::Null),
     }));
@@ -1413,6 +1413,41 @@ fn mcp_n1_connections_routes_are_allowed_and_patch_sends_patch_method() {
 }
 
 #[test]
+fn credentials_github_pool_routes_allowlist() {
+    let id = "crd_aaaaaaaaaaaaaaaaaaaaaaaaaa";
+    for (m, p) in [
+        ("GET", "/v1/credentials/github/accounts".to_string()),
+        (
+            "PUT",
+            format!("/v1/credentials/github/accounts/{id}/default"),
+        ),
+        ("DELETE", format!("/v1/credentials/github/accounts/{id}")),
+        ("GET", "/v1/credentials/workspaces/123/github".to_string()),
+        ("PUT", "/v1/credentials/workspaces/123/github".to_string()),
+    ] {
+        assert!(allowed(m, &p), "{m} {p}");
+        assert_eq!(session::capability_of(&p), "credentials", "{p}");
+    }
+    for (m, p) in [
+        ("POST", "/v1/credentials/github/accounts".to_string()),
+        ("GET", format!("/v1/credentials/github/accounts/{id}")),
+        (
+            "POST",
+            format!("/v1/credentials/github/accounts/{id}/default"),
+        ),
+        (
+            "DELETE",
+            "/v1/credentials/workspaces/123/github".to_string(),
+        ),
+        ("PUT", "/v1/credentials/workspaces/../github".to_string()),
+        ("POST", "/v1/credentials/machine/github/token".to_string()),
+        ("GET", format!("/v1/credentials/github/accounts/{id}/token")),
+    ] {
+        assert!(!allowed(m, &p), "{m} {p}");
+    }
+}
+
+#[test]
 fn credentials_provider_routes_capability_and_allowlist() {
     for path in [
         "/v1/credentials/providers",
@@ -1527,6 +1562,10 @@ fn plugin_proxy_allowlist_capabilities_and_traversal_guards() {
         capability_of_plugin_proxy("/v1/connectors/catalog"),
         Some("connectors")
     );
+    assert_eq!(
+        capability_of_plugin_proxy("/v1/extensions/resolved"),
+        Some("connectors")
+    );
     assert_eq!(capability_of_plugin_proxy("/v1/messaging2"), None);
     assert_eq!(capability_of_plugin_proxy("/v1/connections"), None);
     assert_eq!(
@@ -1552,6 +1591,9 @@ fn plugin_proxy_allowlist_capabilities_and_traversal_guards() {
             "/v1/connectors/catalog",
             "/v1/connectors/custom/550e8400-e29b-41d4-a716-446655440000/operations/consultar",
             "/v1/connectors/installations/550e8400-e29b-41d4-a716-446655440000/grants",
+            "/v1/extensions/resolved?surface=session",
+            "/v1/extensions/ai.danil.inventory/token",
+            "/v1/extensions/ai.danil.inventory/tools/inventory_items_search:invoke",
         ] {
             assert!(allowed(method, path), "should allow {method} {path}");
             assert!(allowed_plugin_proxy(method, path), "proxy {method} {path}");
@@ -1572,6 +1614,8 @@ fn plugin_proxy_allowlist_capabilities_and_traversal_guards() {
         "/v1/messaging/widget",
         "/v1/messaging/Widget/config",
         "/v1/messaging/internal/health",
+        "/v1/extensions/internal/installed",
+        "/v1/extensions/admin/settings",
         "/v1/messaging/admin/channels",
         "/v1/messaging/operator/queues",
         "/v1/messaging/%61dmin/channels",

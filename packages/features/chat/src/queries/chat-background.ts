@@ -5,7 +5,7 @@ import type { Preview } from "../../../../ui/src/lib/preview.ts";
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
-export type ChatBackgroundDeps = { machineOf: (id: string | null | undefined) => { headers: { "x-terminus-machine": string; }; } | undefined; };
+export type ChatBackgroundDeps = { machineOf: (id: string | null | undefined) => { headers: { "x-danil-machine": string; }; } | undefined; };
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 6630–6637, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createChatBackground(deps: ChatBackgroundDeps) {

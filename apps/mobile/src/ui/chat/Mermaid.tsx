@@ -46,6 +46,7 @@ class DiagramBoundary extends Component<{ definition: string; children: ReactNod
   }
 }
 
+/** @layer molecule — Diagrama Mermaid dibujado a partir de su texto. */
 export function MermaidDiagram({ definition }: { definition: string }) {
   return (
     <DiagramBoundary key={definition} definition={definition}>

@@ -234,7 +234,7 @@ export async function handleEdgeRoute(route) {
         default_context: ACTIVE.context,
       }) });
     }
-    // Borde real (~/work/terminus-workspace/repos/edge/src/web-session.ts 259-343): devuelve el cuerpo de identity
+    // Borde real (danil-labs/edge src/web-session.ts 259-343): devuelve el cuerpo de identity
     // sin `carrier`. La forma pública es la de identity `docs/contracts/session-set.v1.json` (`catalog.example`):
     // `version: 1`, y cada workspace con su `account_id` (el id numérico de la cuenta) y `engine_workspace_id`.
     if (pathname === "/v1/identity/sessions/catalog") {
@@ -428,7 +428,7 @@ export async function handleEdgeRoute(route) {
       });
     }
 
-    // Borde real (~/work/terminus-workspace/repos/edge/src/routing.ts:70 y docs/contracts/mvp-v1/machines.openapi.yaml):
+    // Borde real (danil-labs/edge src/routing.ts:70 y danil-contracts machines.openapi.yaml):
     // POST /v1/machines/{machine_id}/tickets emite un ticket de relay; si la máquina está apagada y no lleva wake, responde 409 machine_stopped.
     const ticketMatch = pathname.match(/^\/v1\/machines\/([^/]+)\/tickets$/);
     if (ticketMatch) {

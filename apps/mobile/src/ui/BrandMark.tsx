@@ -9,6 +9,7 @@ import Svg, { Defs, FeGaussianBlur, Filter, G, Mask, Path, Rect, Text as SvgText
  * trazos, los colores y qué marca le toca a cada uno salen de `@danil/design`
  * (`AGENT_MARKS`, `agentMarkId`). Un relleno sin color de marca lleva `color`
  * (el del texto). Un proveedor desconocido no pinta nada.
+ * @layer atom — Marca de un proveedor por su id.
  */
 export function BrandMark({ id, size = 14, color }: { id: string | null | undefined; size?: number; color: string }) {
   const dark = useTheme().dark;
@@ -54,6 +55,7 @@ export function BrandMark({ id, size = 14, color }: { id: string | null | undefi
  * La marca del servicio que prestó una herramienta, como `MarcaHerramienta`
  * del escritorio. Sin marca conocida pinta una baldosa con la inicial: no
  * afirma un dueño que no sabemos, y el renglón escribe el nombre igual.
+ * @layer atom — Marca del servicio de una herramienta, o baldosa con su inicial.
  */
 export function ToolBrandMark({ server, size = 14, color }: { server: string; size?: number; color: string }) {
   const dark = useTheme().dark;

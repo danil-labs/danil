@@ -10,7 +10,10 @@ export function ringToneClass(remaining: number): string {
   return "text-success-strong";
 }
 
-/** Mini circular progress ring badge tucked tightly over the top-right corner of a provider icon, or inline in StatusNote. */
+/**
+ * Mini circular progress ring badge tucked tightly over the top-right corner of a provider icon, or inline in StatusNote.
+ * @layer atom — Anillo pequeño de cuota usada sobre el icono de un proveedor.
+ */
 export function QuotaRing(props: { remaining: number; stale?: boolean; inline?: boolean; toneClass?: string }) {
   const offset = () => RING_C * (1 - Math.max(0, Math.min(100, props.remaining)) / 100);
   const strokeTone = () => props.toneClass ?? ringToneClass(props.remaining);

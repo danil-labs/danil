@@ -2,7 +2,7 @@
 /**
  * Generates the third-party notices of what ships inside the window:
  * `third-party/npm.md` (production npm tree) and `third-party/rust.md`
- * (normal Rust dependencies of `terminus`, every target platform).
+ * (normal Rust dependencies of `danil-desktop`, every target platform).
  *
  *   node scripts/notices.mjs
  *
@@ -73,7 +73,7 @@ function rustPackages() {
   );
   const byId = new Map(meta.packages.map((p) => [p.id, p]));
   const nodes = new Map(meta.resolve.nodes.map((n) => [n.id, n]));
-  const root = meta.packages.find((p) => p.name === "terminus").id;
+  const root = meta.packages.find((p) => p.name === "danil-desktop").id;
   const seen = new Set();
   const queue = [root];
   while (queue.length) {
@@ -95,5 +95,5 @@ mkdirSync(OUT, { recursive: true });
 const npm = npmPackages();
 writeFileSync(join(OUT, "npm.md"), render("npm dependencies", "Production npm packages bundled into the window's front.", npm));
 const rust = rustPackages();
-writeFileSync(join(OUT, "rust.md"), render("Rust dependencies", "Crates compiled into the `terminus` executable on any supported platform.", rust));
+writeFileSync(join(OUT, "rust.md"), render("Rust dependencies", "Crates compiled into the `danil-desktop` executable on any supported platform.", rust));
 console.log(`third-party/npm.md: ${npm.length} packages · third-party/rust.md: ${rust.length} crates`);

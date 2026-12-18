@@ -41,9 +41,9 @@ export function createAnadirCarpeta(props: AnadirCarpetaProps) {
     props.machines();
     return capabilities().remoteCreate?.(props.workspace) ?? null;
   });
-  const enRemota = () => (remota() ? { headers: { "x-terminus-machine": remota()?.machine as string } } : undefined);
+  const enRemota = () => (remota() ? { headers: { "x-danil-machine": remota()?.machine as string } } : undefined);
   /** La máquina elegida en «Creado en», también esta: sin la cabecera la orden iría a la del workspace. */
-  const enElegida = () => enRemota() ?? (aqui() ? { headers: { "x-terminus-machine": aqui() as string } } : undefined);
+  const enElegida = () => enRemota() ?? (aqui() ? { headers: { "x-danil-machine": aqui() as string } } : undefined);
   const aqui = () => props.machines().find((m) => m.local)?.id ?? null;
   // Un fallo del formulario —la dirección vacía— no es un clon fallido. Sin
   // esto el riel pintaría una fila por cada intento que no llegó a git.

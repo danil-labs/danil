@@ -1,4 +1,5 @@
 import type { VisualTheme } from "@danil/chat";
+import { TEXT } from "@danil/design";
 import type { Theme } from "../theme";
 
 /** Los tokens que reciben las visualizaciones, desde el tema del teléfono (el mismo del escritorio). */
@@ -22,7 +23,7 @@ export function visualThemeOf(theme: Theme, dark: boolean): VisualTheme {
       "--color-link": theme.primary,
     },
     fontFamily: "-apple-system, system-ui, Roboto, sans-serif",
-    fontSize: "15px",
+    fontSize: `${TEXT.lead}px`,
     lineHeight: "1.45",
   };
 }

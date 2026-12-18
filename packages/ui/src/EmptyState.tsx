@@ -15,6 +15,7 @@ export type EmptyStateProps = Omit<
   description?: JSX.Element;
 };
 
+/** @layer molecule — Lista o panel vacío: icono, título, texto y acción opcional. */
 export function EmptyState(props: EmptyStateProps) {
   const [propios, resto] = splitProps(props, [
     "title",

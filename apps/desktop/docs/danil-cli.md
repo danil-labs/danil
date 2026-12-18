@@ -6,8 +6,7 @@ carpetas y tus computadoras.
 ## Qué es
 
 `danil` y `dn` son el mismo comando. `dn` es la forma corta. No hay otros nombres
-operativos: `terminus`, `radiant` y `seldon-runtime` no son comandos de esta CLI y
-no tienen alias.
+operativos ni alias heredados.
 
 ```sh
 dn --help
@@ -45,7 +44,7 @@ Tus máquinas: conectar una a tu cuenta y encender tus VMs de EC2.
 
 ### Conectar tu máquina, VPS o servidor
 
-1. Instala Seldon Host en esa máquina con el comando que muestra **Conectar otra
+1. Instala el motor de Danil en esa máquina con el comando que muestra **Conectar otra
    máquina** en la app. Deja `danil` y `dn` en `~/.local/bin`.
 2. El instalador muestra una liga y un código.
 3. Abre la liga y aprueba con tu cuenta de Danil antes de 10 minutos.
@@ -143,33 +142,17 @@ campos `authority` y `audience`.
 Dentro de una tarea la CLI usa las variables `DANIL_CONNECTION`,
 `DANIL_WORKSPACE`, `DANIL_FOLDER` y `DANIL_TASK`. Danil las pone por ti.
 
-## Migración
+## Variables de entorno
 
-| Antes | Ahora |
-|---|---|
-| `terminus <comando>` | `danil <comando>` o `dn <comando>` |
-| `seldon-runtime danil connect` | `dn machines connect` |
-| `seldon-runtime danil status` | `dn machines status` |
-| `terminus vm <orden>` | `dn machines vm <orden>` |
-| `terminus machine <orden>` | `dn machines machine <orden>` |
-| `TERMINUS_CONNECTION`, `_WORKSPACE`, `_FOLDER`, `_TASK` | `DANIL_CONNECTION`, `_WORKSPACE`, `_FOLDER`, `_TASK` |
-| `TERMINUS_CLI`, `TERMINUS_PROFILE`, `TERMINUS_CREDENTIAL` | `DANIL_CLI`, `DANIL_PROFILE`, `DANIL_CREDENTIAL` |
-| `radiant graph`, `diff`, `assess`, `validate`, `bundle`, `run`, `connect`, `connections` | `dn harness eval …` (en desarrollo) |
-| `radiant members`, `radiant usage` | `dn harness members`, `dn harness usage` (pendientes) |
+Las variables de contexto autorizadas son `DANIL_CONNECTION`,
+`DANIL_WORKSPACE`, `DANIL_FOLDER`, `DANIL_TASK`, `DANIL_CLI`, `DANIL_PROFILE` y
+`DANIL_CREDENTIAL`.
 
-Las órdenes `radiant` no listadas aún no tienen lugar en Danil. Sigue usando la CLI
-de Radiant para ellas.
-
-El contexto `TERMINUS_*` no se ignora. Si alguna de esas variables sigue en tu
-entorno, la CLI se detiene:
-
-```text
-conflicting_selection: El entorno CLI TERMINUS_* ya no se admite. Usa DANIL_*.
-```
-
-La salida es 2. Así una tarea nunca termina actuando con tu autoridad de persona.
-Quita la variable o cámbiala por su `DANIL_*`. Revisa también la configuración MCP
-de tus orquestadores externos.
+Las variables de entorno heredadas del nombre anterior no se ignoran: si alguna
+sigue presente en el entorno, la CLI falla con código `2` (`conflicting_selection`)
+para evitar que una tarea pierda su autoridad y actúe como persona. Quita esas
+variables o sustitúyelas por su equivalente `DANIL_*`, y revisa también la
+configuración MCP de tus orquestadores externos.
 
 ## Ejemplos probados
 
@@ -183,7 +166,7 @@ Se ejecutaron con Linux x86_64. Lo no listado aquí no se ejecutó para esta gu�
 | `dn --root <carpeta> status --json` | Probado, salida 0 |
 | `dn --root <carpeta> workspace list --json` | Probado, salida 0 |
 | `dn agent-context --json`, `dn guide` | Probado, salida 0 |
-| `TERMINUS_TASK=x danil status` | Probado, salida 2 con el mensaje de arriba |
+| Variable de contexto heredada con `danil status` | Probado, salida 2 (`conflicting_selection`) |
 | `dn machines vm status --name demo --json` sin configuración | Probado: error `vm_config` |
 | `dn machines vm setup`, `login`, `start`, `stop` con AWS real | **No probado** |
 | Windows y macOS | **No probado** para esta guía |
@@ -198,15 +181,15 @@ node apps/desktop/scripts/cli-path.mjs --help
 
 Para instalar, usa `install --target <ejecutable-absoluto> --bin-dir
 <directorio-absoluto-canónico>`. Agrega `--dry-run` para comprobar sin escribir.
-El destino puede ser el ejecutable físico `terminus` junto a su motor, un CLI
-independiente compatible o un AppImage ejecutable. No selecciones otro launcher.
-Los launchers siguen la ruta elegida: si mueves la app, vuelve a ejecutar la
-instalación con su nueva ruta.
+El destino puede ser el ejecutable de la ventana (`danil-desktop`) junto a su
+motor, un CLI independiente compatible o un AppImage ejecutable. No selecciones
+otro launcher. Los launchers siguen la ruta elegida: si mueves la app, vuelve a
+ejecutar la instalación con su nueva ruta.
 
-En macOS el ejecutable instalado conserva la ruta
-`/Applications/Terminus.app/Contents/MacOS/terminus`. En Windows conserva
-`terminus.exe` dentro de la instalación. En Linux selecciona el AppImage o
-el ejecutable del laboratorio, nunca una ruta temporal de montaje del AppImage.
+En macOS el ejecutable vive en `/Applications/Danil.app/Contents/MacOS/danil-desktop`.
+En Windows es `danil-desktop.exe` dentro de la instalación. En Linux selecciona
+el AppImage o el ejecutable del laboratorio, nunca una ruta temporal de montaje
+del AppImage.
 
 El comando comprueba `danil` y `dn` en el directorio elegido y en todo el PATH.
 Rechaza archivos ajenos, enlaces (también rotos) y colisiones con extensiones
@@ -222,10 +205,5 @@ shell no aparecen en el PATH: revísalos también en la terminal que usarás.
 Para retirar únicamente los launchers propios, usa `uninstall --bin-dir
 <directorio-absoluto-canónico>`, con `--dry-run` si quieres inspeccionar primero.
 No retira el ejecutable ni modifica datos o credenciales.
-
-`npx @danil-labs/terminus` resuelve el único bin del paquete,
-`danil-terminus`, que instala la app. El paquete no expone un bin `terminus`
-ni instala el CLI operativo. Las versiones ya publicadas no cambian con esta
-implementación local.
 
 Notas para quien mantiene la CLI: [danil-cli-internal.md](danil-cli-internal.md).

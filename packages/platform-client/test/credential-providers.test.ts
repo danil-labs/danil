@@ -129,13 +129,13 @@ test("deskProvidersTransport pasa idempotencyKey distinto en POST y DELETE, y un
   });
 
   await listCredentialProviders(desk);
-  await connectCredentialProvider(desk, "cloudflare", "terminus://integrations/connected");
+  await connectCredentialProvider(desk, "cloudflare", "danil://integrations/connected");
   await disconnectCredentialProvider(desk, "cloudflare");
 
   assert.equal(seen.length, 3);
   assert.equal(seen[0]?.idempotencyKey, undefined);
   assert.match(seen[1]?.idempotencyKey ?? "", /^[0-9a-f-]{36}$/);
-  assert.deepEqual(seen[1]?.body, { return_to: "terminus://integrations/connected" });
+  assert.deepEqual(seen[1]?.body, { return_to: "danil://integrations/connected" });
   assert.match(seen[2]?.idempotencyKey ?? "", /^[0-9a-f-]{36}$/);
   assert.notEqual(seen[1]?.idempotencyKey, seen[2]?.idempotencyKey);
 });

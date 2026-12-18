@@ -88,6 +88,20 @@ test("foldersForNewTask prioriza las carpetas de la máquina activa e incluye gi
   );
 });
 
+test("foldersForNewTask oculta carpetas faltantes en disco (git y sin git) pero mantiene existentes y clonables", () => {
+  const all: Folder[] = [
+    { id: "clients", name: "Clients", kind: "folder", key: "vm1/clients", host: "vm1", path_exists: true },
+    { id: "finance", name: "Finance", kind: "folder", key: "vm1/finance", host: "vm1" },
+    { id: "gone-git", name: "Repo borrado", kind: "git", key: "vm1/gone-git", host: "vm1", path_exists: false },
+    { id: "gone-dir", name: "Carpeta borrada", kind: "folder", key: "vm1/gone-dir", host: "vm1", path_exists: false },
+    { id: "cloneable", name: "Clonable", kind: "git", key: "vm1/cloneable", host: "vm1", materialized: false, path_exists: false, remote_url: "https://example.com/repo.git" },
+  ];
+  assert.deepEqual(
+    foldersForNewTask(all, "vm1").map((f) => f.id),
+    ["clients", "finance", "cloneable"],
+  );
+});
+
 test("wakeableStoppedHosts elige solo VMs administradas apagadas o arrancando que aún no se intentaron encender", () => {
   const mk = (id: string, managed: boolean, power: "on" | "off" | "starting" | "outdated", canAct: "now" | "wakes" | "asleep" | "outdated") => ({
     id,
@@ -123,6 +137,15 @@ test("workspaceProjects conserva todas las carpetas únicas del workspace priori
     workspaceProjects(all, undefined).map((f) => f.key),
     ["vm1/f1", "vm1/f2", "mac1/f3", "mac1/f4"],
     "sin máquina elegida (drawer) conserva todas las carpetas únicas",
+  );
+  const mixed: Folder[] = [
+    { id: "shared", name: "Repo", kind: "git", key: "vm1/shared", host: "vm1", path_exists: false },
+    { id: "shared", name: "Repo", kind: "git", key: "mac1/shared", host: "mac1", path_exists: true },
+  ];
+  assert.deepEqual(
+    workspaceProjects(mixed, "vm1").map((f) => [f.key, f.path_exists]),
+    [["mac1/shared", true]],
+    "prioriza la copia existente sobre una copia faltante en disco",
   );
 });
 

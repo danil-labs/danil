@@ -21,7 +21,7 @@ export function createEngineQueue(env: {
   const rpc = env.invoke;
   // The machine of the task, as `documentosEn`: this window's machine has no id in its row.
   const rowOf = (session: string) => {
-    const machine = env.machineOf(session)?.headers["x-terminus-machine"];
+    const machine = env.machineOf(session)?.headers["x-danil-machine"];
     return env.machines().find((m) => (machine ? m.id === machine : m.local));
   };
   // Remote machines advertise capabilities over their authenticated relay session.

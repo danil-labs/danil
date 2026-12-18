@@ -32,6 +32,36 @@ export const listen: typeof tauriListen = async (event, handler, options) => {
   }
 };
 
+/**
+ * Suscribe a un evento del motor y devuelve una función de cancelación segura
+ * ante desmontaje temprano (si `listen` resuelve tras `dispose()`, limpia al instante).
+ */
+export function subscribeServiceEvent<T>(
+  event: string,
+  onPayload: (payload: T) => void,
+  onError?: (error: unknown) => void,
+): () => void {
+  let disposed = false;
+  let unlisten: (() => void) | undefined;
+  void listen<T>(event, (ev) => {
+    if (!disposed) onPayload(ev.payload);
+  })
+    .then((stop) => {
+      if (disposed) {
+        stop();
+      } else {
+        unlisten = stop;
+      }
+    })
+    .catch((err) => {
+      if (!disposed) onError?.(err);
+    });
+  return () => {
+    disposed = true;
+    unlisten?.();
+  };
+}
+
 /** Un manejador que lanza no corta a los demás, como con los eventos de Tauri. */
 export function deliver(events: readonly JournalEvent[]): void {
   for (const { name, payload } of events) {

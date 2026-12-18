@@ -13,6 +13,7 @@ import type { EdgeTransport } from "../../../platform-client/src/edge";
 import type { Machine } from "../../../platform-client/src/machines.ts";
 import { machineToComputer } from "../../../platform-client/src/machines.ts";
 import { composeControlPlane, webEdgeGithubAccount } from "../../../session/src/github-account";
+import { deleteGithubAccountCache } from "../../../features/settings/src/model/github-account-cache";
 import { installIpc } from "../../../session/src/ipc";
 import { openWorkspaceUrl } from "../../../session/src/open-workspace-url";
 import { leerPref } from "../../../session/src/prefs";
@@ -32,7 +33,7 @@ import { pageUnavailable } from "./page-unavailable";
 import { watchRelayReturn } from "./relay-return";
 import { webMachineCall } from "./workspace-runtime";
 
-declare const __TERMINUS_VERSION__: string;
+declare const __DANIL_VERSION__: string;
 type Base = { billing: ReturnType<typeof import("../../../session/src/window-billing").windowBilling>; contextMachines: (context: string) => MachinesQuery; sessions: import("../../../session/src/web-session-contexts").WebSessionCommands; active: ReturnType<typeof import("../../../session/src/window-active-context").windowActiveContext>; rail?: Capabilities["webRailCatalog"]; relayOrigin: string; origin?: string; transport?: EdgeTransport; assets?: Capabilities["accountAssets"]; projects?: Capabilities["accountProjects"]; credentials?: Capabilities["accountCredentials"]; permits: (name: string) => boolean; organizations?: Capabilities["organizations"]; promo?: Capabilities["webPromo"]; groupAccount?: Capabilities["groupAccount"]; reauth?: Capabilities["webReauth"]; preparing?: () => boolean; profile: AccountProfileSource; services: Pick<Capabilities, "webWorkspacePicker" | "danilCredits">; onAppMounted?: () => void; onUnavailable: () => void; };
 const Picker = lazy(() => import("../../../features/machines/src/screens/MachinePicker").then(m => ({ default: m.MachinePicker })));
 const AccountMachines = lazy(() => import("../../../features/machines/src/screens/AccountMachines"));
@@ -113,11 +114,11 @@ export function mountWindow(base: Base, mounted: Mounted) {
       const hostLink = info.context ? pool.link(info.id, create, { onSuspend: () => active.attentionSuspended(info.id, info.context), onResume: (value) => active.attentionResumed(info.id, info.context, value) }, info.context) : create();
       return remoteGuests.attachHost(info, hostLink);
     },
-    wake: async (id, context) => {
+    wake: async (id, context, options) => {
       if (isRemoteGuestMachine(id)) return remoteGuests.wake(id, context);
       return resolveWebWake({
         permitted: base.permits("machines.start"),
-        wake: () => claims.wake(id, context, () => scope.client(context).wake(id)),
+        wake: () => claims.wake(id, context, () => scope.client(context).wake(id, options)),
         onRefresh: () => void refresh(),
         onUnauthorized: () => void ticketUnauthorized(context),
         onUnstartable: () => autoWaker.markUnstartable(id, context),
@@ -300,7 +301,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
   // A file dropped outside the chat would replace the page with it.
   for (const type of ["dragover", "drop"]) window.addEventListener(type, (e) => e.preventDefault());
   setCapabilities({
-    nativeWindow: false, updater: false, localSetup: false, computerStatus: true, browserFiles: true, appDownloads: true,
+    nativeWindow: false, computerUseNative: false, updater: false, localSetup: false, computerStatus: true, browserFiles: true, appDownloads: true,
     accountProfile: base.profile, personalAccount: base.billing.account,
     ...base.services,
     organizations: base.organizations,
@@ -350,7 +351,13 @@ export function mountWindow(base: Base, mounted: Mounted) {
     wakeMachines: () => autoWaker.wakeNow(confirmedActiveContext() ?? scope.current()?.context, active.activeWorkspace()),
   });
   const github = base.origin && base.transport
-    ? webEdgeGithubAccount(base.origin, base.transport, () => window.location.href)
+    ? webEdgeGithubAccount(base.origin, base.transport, () => window.location.href, undefined, {
+        scope: () => {
+          const cur = base.active.current();
+          return cur ? { personId: cur.sub, organizationId: cur.org } : null;
+        },
+        onInvalidate: (entry) => deleteGithubAccountCache(entry),
+      })
     : undefined;
   const engine = scope.engine(active);
   const ipcEngine = {
@@ -368,7 +375,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
       return result;
     },
   };
-  installIpc(window, createWebTransport(ipcEngine, __TERMINUS_VERSION__, browser, composeControlPlane(base.sessions, github)));
+  installIpc(window, createWebTransport(ipcEngine, __DANIL_VERSION__, browser, composeControlPlane(base.sessions, github)));
   let disposeApp: (() => void) | undefined;
   let disposeNotice: (() => void) | undefined;
   let noticeLayer: HTMLElement | undefined;

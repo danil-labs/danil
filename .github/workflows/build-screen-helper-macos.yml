@@ -1,0 +1,233 @@
+name: build-screen-helper-macos
+
+on:
+  workflow_dispatch:
+    inputs:
+      cua_version:
+        description: "Pinned cua-driver version to package (e.g. 0.32.0)"
+        required: true
+        default: "0.32.0"
+        type: string
+      publish:
+        description: "Publish signed tarball to dedicated prerelease tag computer-use-v<version>"
+        required: true
+        default: false
+        type: boolean
+
+concurrency:
+  group: build-screen-helper-macos-${{ inputs.cua_version }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build, sign and notarize Danil Computer Use (macOS arm64)
+    if: github.repository == 'danil-labs/danil'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    outputs:
+      cua_version: ${{ steps.validate.outputs.cua_version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+
+      - name: Validate cua_version input
+        id: validate
+        env:
+          CUA_VERSION: ${{ inputs.cua_version }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$CUA_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error title=Invalid cua_version::Expected semantic version X.Y.Z."
+            exit 1
+          fi
+          echo "cua_version=$CUA_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Run screen-helper release unit tests
+        run: |
+          set -euo pipefail
+          python3 apps/desktop/tests/release/screen-helper-macos.test.py
+
+      - name: Prepare Apple signing and notarization credentials
+        id: apple-creds
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          set -euo pipefail
+
+          for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_TEAM_ID APPLE_API_ISSUER APPLE_API_KEY APPLE_API_KEY_P8; do
+            [ -n "${!v}" ] || { echo "::error title=Missing secret $v::Required Apple signing/notarization secret is not configured."; exit 1; }
+          done
+
+          if [[ ! "$APPLE_TEAM_ID" =~ ^[A-Z0-9]{10}$ ]]; then
+            echo "::error title=Invalid APPLE_TEAM_ID::Expected 10 uppercase ASCII alphanumeric characters."
+            exit 1
+          fi
+
+          if [[ ! "$APPLE_API_KEY" =~ ^[A-Z0-9]{8,20}$ ]]; then
+            echo "::error title=Invalid APPLE_API_KEY::Expected 8 to 20 uppercase ASCII alphanumeric characters."
+            exit 1
+          fi
+
+          umask 077
+          mkdir -p "$RUNNER_TEMP/private_keys"
+          P8="$RUNNER_TEMP/private_keys/notary_api_key.p8"
+          printf '%s' "$APPLE_API_KEY_P8" | tr -d '\r' > "$P8"
+          [ -s "$P8" ] || { echo "::error::APPLE_API_KEY_P8 is empty after writing."; exit 1; }
+          grep -q "BEGIN PRIVATE KEY" "$P8" \
+            || { echo "::error::APPLE_API_KEY_P8 does not look like a PEM private key."; exit 1; }
+          [ "$(tail -c1 "$P8" | wc -l)" -eq 1 ] || echo >> "$P8"
+          echo "APPLE_API_KEY_PATH=$P8" >> "$GITHUB_ENV"
+
+      - name: Build, thin, sign, notarize and package Danil Computer Use
+        env:
+          CUA_VERSION: ${{ steps.validate.outputs.cua_version }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+        run: |
+          set -euo pipefail
+          OUT_DIR="$RUNNER_TEMP/danil-computer-use-out"
+          rm -rf "$OUT_DIR"
+          mkdir -p "$OUT_DIR"
+          python3 apps/desktop/scripts/build-screen-helper-macos.py \
+            --version "$CUA_VERSION" \
+            --output-dir "$OUT_DIR"
+          ls -la "$OUT_DIR"
+
+      - name: Clean up temporary Apple API key
+        if: always()
+        run: |
+          set -euo pipefail
+          rm -rf "$RUNNER_TEMP/private_keys"
+
+      - name: Upload signed macOS Danil Computer Use artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: danil-computer-use-${{ steps.validate.outputs.cua_version }}-darwin-arm64
+          path: |
+            ${{ runner.temp }}/danil-computer-use-out/danil-computer-use-${{ steps.validate.outputs.cua_version }}-darwin-arm64.tar.gz
+            ${{ runner.temp }}/danil-computer-use-out/SHA256SUMS.txt
+            ${{ runner.temp }}/danil-computer-use-out/build-receipt.json
+          retention-days: 14
+          if-no-files-found: error
+
+  publish:
+    name: Publish dedicated prerelease tag computer-use-v<version>
+    needs: build
+    if: inputs.publish == true && github.repository == 'danil-labs/danil' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download built Danil Computer Use artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: danil-computer-use-${{ needs.build.outputs.cua_version }}-darwin-arm64
+          path: ${{ runner.temp }}/danil-computer-use-publish
+
+      - name: Verify checksums, receipt and publish immutable prerelease tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CUA_VERSION: ${{ needs.build.outputs.cua_version }}
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          if [[ ! "$CUA_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid cua_version from build job."
+            exit 1
+          fi
+
+          cd "$RUNNER_TEMP/danil-computer-use-publish"
+          ARCHIVE="danil-computer-use-${CUA_VERSION}-darwin-arm64.tar.gz"
+          for required in "$ARCHIVE" "SHA256SUMS.txt" "build-receipt.json"; do
+            [ -f "$required" ] || { echo "::error::Missing required artifact file: $required"; exit 1; }
+          done
+
+          sha256sum -c SHA256SUMS.txt
+
+          python3 - "$CUA_VERSION" "$ARCHIVE" <<'PY'
+          import hashlib
+          import hmac
+          import json
+          import re
+          import sys
+          from pathlib import Path
+
+          expected_version, expected_archive = sys.argv[1], sys.argv[2]
+          sums_lines = [
+              line for line in Path("SHA256SUMS.txt").read_text(encoding="utf-8").splitlines()
+              if line.strip()
+          ]
+          assert len(sums_lines) == 1, f"Expected exactly 1 entry in SHA256SUMS.txt, got {len(sums_lines)}"
+          match = re.fullmatch(r"([0-9a-f]{64})  (.+)", sums_lines[0])
+          assert match is not None, f"Malformed SHA256SUMS.txt line: {sums_lines[0]!r}"
+          sums_hash, sums_archive = match.group(1), match.group(2)
+          assert sums_archive == expected_archive, f"SHA256SUMS.txt archive mismatch: {sums_archive!r}"
+
+          actual_hash = hashlib.sha256(Path(expected_archive).read_bytes()).hexdigest()
+          assert hmac.compare_digest(actual_hash, sums_hash), "Actual archive hash differs from SHA256SUMS.txt"
+
+          receipt = json.loads(Path("build-receipt.json").read_text(encoding="utf-8"))
+          assert receipt.get("version") == expected_version, f"version mismatch: {receipt}"
+          assert receipt.get("archive") == expected_archive, f"archive mismatch: {receipt}"
+          assert isinstance(receipt.get("sha256"), str) and hmac.compare_digest(receipt["sha256"], actual_hash), (
+              "receipt sha256 does not match archive hash"
+          )
+          assert receipt.get("bundle_id") == "ai.danil.desktop.computer-use", f"bundle_id mismatch: {receipt}"
+          assert receipt.get("archs") == ["arm64"], f"archs mismatch: {receipt}"
+          assert receipt.get("signed") is True, f"artifact is not signed: {receipt}"
+          assert receipt.get("notarized") is True, f"artifact is not notarized: {receipt}"
+          PY
+
+          TAG="computer-use-v${CUA_VERSION}"
+          check_not_found() {
+            local endpoint="$1" label="$2"
+            local out status=0
+            out=$(gh api -i "$endpoint" 2>&1) || status=$?
+            if [ "$status" -eq 0 ]; then
+              echo "::error title=${label} already exists::${label} already exists; refusing to overwrite an immutable tag."
+              exit 1
+            fi
+            if ! printf '%s\n' "$out" | grep -qE '^HTTP/[0-9.]+ 404\b'; then
+              echo "::error title=Unexpected GitHub API error::Failed to confirm ${label} does not exist (expected HTTP 404)."
+              exit 1
+            fi
+          }
+          check_not_found "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" "Release $TAG"
+          check_not_found "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" "Git tag $TAG"
+
+          BODY=$(printf 'Signed and notarized macOS arm64 `Danil Computer Use.app` (`ai.danil.desktop.computer-use`) built from pinned `cua-driver-rs` v%s.\n\nBuilt from `%s` in run `%s`.\n' "$CUA_VERSION" "$TARGET_SHA" "$GITHUB_RUN_ID")
+
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$TARGET_SHA" \
+            --title "$TAG" \
+            --notes "$BODY" \
+            --prerelease \
+            --latest=false \
+            "$ARCHIVE" \
+            "SHA256SUMS.txt" \
+            "build-receipt.json"
+
+          [ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isPrerelease -q .isPrerelease)" = "true" ] \
+            || { echo "::error::$TAG was not created as a prerelease."; exit 1; }
+          [ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)" != "$TAG" ] \
+            || { echo "::error::$TAG must never become Latest release."; exit 1; }
+
+          printf '### Published `%s` (prerelease)\n\n- Archive: `%s`\n- Commit: `%s`\n' "$TAG" "$ARCHIVE" "$TARGET_SHA" >> "$GITHUB_STEP_SUMMARY"

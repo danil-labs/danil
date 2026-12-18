@@ -6,7 +6,7 @@
  * ya y lo vivo llega detrás. Cuando una rebanada cambia, la ventana vuelve a
  * leer (`harness:machine-slices`).
  *
- * La máquina de una llamada es la de la cabecera `x-terminus-machine`, o la de
+ * La máquina de una llamada es la de la cabecera `x-danil-machine`, o la de
  * la ventana. En el escritorio un id de otra máquina sin esa cabecera es un
  * error antes de mandar: el id no elige la máquina. En la web no hay máquina de
  * la ventana; si los argumentos nombran una sola (el id con su prefijo), la
@@ -44,7 +44,7 @@ const SESSION_WRITE = new Set(["task_lifecycle_apply", "send_message", "create_e
 function createRouterCore(config: RouterConfig) {
   const { self, fleet } = config;
   const rawNative: Invoke = config.native ?? (() => Promise.reject(new FleetError("unknown_machine", null)));
-  const native: Invoke = (command, args, options) => rawNative(command, args, withoutHeader(options, "x-terminus-machine"));
+  const native: Invoke = (command, args, options) => rawNative(command, args, withoutHeader(options, "x-danil-machine"));
   /** Con motor propio (el escritorio); sin él, la web. */
   const local = config.native !== null;
   const contextOwners = new Map<string, string>();
@@ -924,10 +924,10 @@ function createRouterCore(config: RouterConfig) {
       const id = args.id;
       if (typeof id === "string" && (id === self && (!scopedLocal || hasHere(active)) || fleet.has(id))) return { runtime: null };
     }
-    const machine = headerOf(options, "x-terminus-machine");
-    const workspace = LISTING.has(command) ? null : headerOf(options, "x-terminus-workspace") ?? active;
+    const machine = headerOf(options, "x-danil-machine");
+    const workspace = LISTING.has(command) ? null : headerOf(options, "x-danil-workspace") ?? active;
     if (scopedLocal && machine && machine === self && !LISTING.has(command) && !hasHere(workspace)) throw missing(machine);
-    if (command === "list_workspaces") options = withoutHeader(options, "x-terminus-workspace");
+    if (command === "list_workspaces") options = withoutHeader(options, "x-danil-workspace");
     if (command === "handler_action") {
       const input = args.input as Args | undefined;
       if (!local || !self || !input || (machine && machine !== self) || namesOther(input) || elsewhere(workspace))
@@ -944,12 +944,12 @@ function createRouterCore(config: RouterConfig) {
         if (machine && machine !== self) throw new FleetError("unknown_machine", machine);
         // Workspace que vive en otra máquina (la VM de la organización): sus cuentas, allá.
         if (!machine && elsewhere(workspace)) return await ofAMachine(command, args, workspace);
-        if (command === "list_accounts" && fleet.machines().length) return await accountsHere(args, workspace, withoutHeader(options, "x-terminus-machine"));
+        if (command === "list_accounts" && fleet.machines().length) return await accountsHere(args, workspace, withoutHeader(options, "x-danil-machine"));
       } catch (error) {
         if (error instanceof FleetError) throw named(error);
         throw error;
       }
-      return native(command, args, withoutHeader(options, "x-terminus-machine"));
+      return native(command, args, withoutHeader(options, "x-danil-machine"));
     }
     if (!local && command in NO_SETUP) return NO_SETUP[command];
     if (FILES.test(command) && ((machine && machine !== self && fleet.has(machine)) || namesOther(args)))
@@ -958,7 +958,7 @@ function createRouterCore(config: RouterConfig) {
       if (command === "list_active_turns") return await readActiveTurns(args, workspace, { fleet, self, machine, native: local ? () => native(command, args, options) : null, here: !elsewhere(workspace) });
       if (machine && machine === self && (STORAGE.has(command) || command === "list_workspaces" || command === "workspaces_startup" || command === "set_provider_consent")) {
         if (STORAGE.has(command) && !hasHere(workspace)) throw missing(machine);
-        const value = await native(command, fleet.argsFor(machine, args), withoutHeader(options, "x-terminus-machine"));
+        const value = await native(command, fleet.argsFor(machine, args), withoutHeader(options, "x-danil-machine"));
         if (scopedLocal && LISTING.has(command) && value && typeof value === "object") {
           const row = value as { workspaces?: { id?: unknown }[]; active?: unknown };
           const workspaces = Array.isArray(row.workspaces)
@@ -973,7 +973,7 @@ function createRouterCore(config: RouterConfig) {
       }
       // Elegida esta computadora para algo nuevo: se crea aquí aunque el workspace viva en otra.
       if (local && machine && machine === self && (CREATE.has(command) || command === "get_project_directory")) {
-        const opts = withoutHeader(options, "x-terminus-machine");
+        const opts = withoutHeader(options, "x-danil-machine");
         const targetWorkspace = callWorkspace(workspace, args);
         if (CREATE.has(command) && targetWorkspace && !hasHere(targetWorkspace)) {
           await native("materialize_workspace", { id: targetWorkspace }, opts);
@@ -989,7 +989,7 @@ function createRouterCore(config: RouterConfig) {
         const named = homeOf(args);
         if (named && fleet.has(named)) return await remote(named, command, args, callWorkspace(workspace, args));
       }
-      const opts = withoutHeader(options, "x-terminus-machine");
+      const opts = withoutHeader(options, "x-danil-machine");
       if (command === "set_active_workspace" && typeof args.id === "string") {
         const id = args.id;
         // En la web el activo es de la página: el relay no lo cambia en ninguna máquina.

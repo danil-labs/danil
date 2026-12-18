@@ -63,19 +63,6 @@
       "strip_components": 0,
       "unpacked_bytes": 18034688,
       "download_sha256": "be19a109a004f84c367d7913c22b8046390b3e0e5241f9f6c7e83c7bacd22aae"
-    },
-    {
-      "id": "computer-use",
-      "version": "0.32.0",
-      "archive": "payloads/cua-driver-rs-0.32.0-windows-x86_64.zip",
-      "sha256": "6d70b45c8c901db773010dd720c8bb9d58c59bb301e9891c58ca1d3860e75652",
-      "format": "zip",
-      "executable": null,
-      "url": "https://github.com/trycua/cua/releases/download/cua-driver-rs-v0.32.0/cua-driver-rs-0.32.0-windows-x86_64.zip",
-      "license": "MIT AND LicenseRef-cua-third-party",
-      "source": "https://github.com/trycua/cua/tree/cua-driver-rs-v0.32.0",
-      "strip_components": 0,
-      "unpacked_bytes": 86256914
     }
   ],
   "documents": {

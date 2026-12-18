@@ -1,6 +1,5 @@
 import { createMemo, createSignal, For, type JSX, onCleanup, onMount, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { capabilities } from "../../../../host/src/platform";
 import { lockedBy } from "../../../../session/src/governance";
 import { activeWorkspaceContext, displayWorkspaceContext } from "../../../../session/src/workspace-context";
 import { Badge } from "../../../../ui/src/Badge";
@@ -15,16 +14,13 @@ import { Pressable } from "../../../../ui/src/Pressable";
 import { Select } from "../../../../ui/src/Select";
 import { Sidebar, SidebarContent, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "../../../../ui/src/sidebar";
 import { SettingsWorkspaceSelector } from "../components/SettingsWorkspaceSelector";
+import type { ComputerUseDeAjustes } from "../model/computer-use-port";
 import type { PiezasDeAjustes } from "../model/features-port";
 import type { MaquinasDeAjustes } from "../model/machines-port";
 import type { SesionesDeAjustes } from "../model/sessions-port";
 import { type SettingsEntryId, settingsTarget } from "../model/settings-entries";
-import {
-  governedSectionFor,
-  resolveSettingsWorkspaces,
-  type SettingsWorkspaceOption,
-  settingsScopeBadge,
-} from "../model/settings-workspaces";
+import { governedSectionFor, resolveSettingsWorkspaces, type SettingsWorkspaceOption, settingsScopeBadge } from "../model/settings-workspaces";
+import { createAccountSessionContext } from "../queries/account-session";
 import { openConnectorIfValid } from "../queries/connector-intent";
 import { createWorkspaces } from "../queries/workspaces-store";
 import { createSuperficiesDeAjustes } from "./SettingsSurfaces";
@@ -49,22 +45,28 @@ export default function Settings(props: {
   maquinas: MaquinasDeAjustes;
   piezas: PiezasDeAjustes;
   sesiones: SesionesDeAjustes;
+  computerUse?: ComputerUseDeAjustes;
 }) {
   const ws = createWorkspaces();
-  const webAccounts = capabilities().webAccounts;
   const activeWorkspaceId = () => props.workspace ?? ws.activo() ?? null;
   const activeContext = () =>
     props.workspace !== undefined ? (activeWorkspaceContext() ?? displayWorkspaceContext()) : ws.activoContexto();
   const subpanelKey = createMemo(() => JSON.stringify([activeWorkspaceId(), activeContext()]));
+
+  const accountSession = createAccountSessionContext({
+    sesiones: props.sesiones,
+    workspace: activeWorkspaceId,
+    context: activeContext,
+    loadOrganizations: () => !(props.sesiones.sessionRailState()?.groups()?.some((g) => (g.available?.length ?? 0) > 0)),
+  });
 
   const workspaceSelection = createMemo(() =>
     resolveSettingsWorkspaces({
       activeId: activeWorkspaceId(),
       activeContext: activeContext(),
       engineWorkspaces: ws.lista() ?? [],
-      groups: props.sesiones.sessionRailState()?.groups(),
-      otherAccounts: webAccounts?.others(),
-      allowLocalFallback: !capabilities().nativeWindow,
+      groups: accountSession.railGroups(),
+      fallbackAccount: accountSession.fallbackAccount(),
     }),
   );
 
@@ -72,13 +74,8 @@ export default function Settings(props: {
   const [mobileSelectorOpen, setMobileSelectorOpen] = createSignal(false);
 
   function selectWorkspace(option: SettingsWorkspaceOption) {
-    if (option.otherAccount) {
-      if (option.otherAccount.signedIn) webAccounts?.open(option.id);
-      else webAccounts?.add?.(option.otherAccount.email);
-      return;
-    }
-    if (capabilities().nativeWindow && !option.context) return;
-    void ws.cambiarA(option.id, option.context ?? undefined);
+    if (option.isContextOnly || !option.context) return;
+    void ws.cambiarA(option.id, option.context);
   }
 
   const { ENTRADAS } = createSuperficiesDeAjustes(props, {
@@ -183,14 +180,8 @@ export default function Settings(props: {
     const section = governedSectionFor(entrada().id, pestana().id);
     const governed = section !== null && lockedBy(section) !== null;
     return settingsScopeBadge({
-      entryId: entrada().id,
-      workspace: workspaceSelection().active,
-      governed,
-      labels: {
-        orgPolicy: t("settings.scope.org_policy"),
-        organization: t("settings.scope.organization"),
-        workspace: t("settings.scope.workspace"),
-      },
+      entryId: entrada().id, workspace: workspaceSelection().active, governed,
+      labels: { orgPolicy: t("settings.scope.org_policy"), organization: t("settings.scope.organization"), workspace: t("settings.scope.workspace") },
     });
   });
 
@@ -224,7 +215,7 @@ export default function Settings(props: {
           // El fondo del activo vive en el átomo; la barra de acento pertenece a
           // la navegación principal y aquí duplicaba una señal sobre una lista corta.
           class={cn(
-            "pestana-fundida min-h-10 grid-cols-[18px_minmax(0,1fr)] gap-2.5 rounded-l-[10px] rounded-r-none border-0 pl-3.5 pr-3 outline-none focus:outline-none focus-visible:outline-none data-[active=true]:bg-surface data-[active=true]:font-semibold data-[active=true]:hover:bg-surface",
+            "pestana-fundida min-h-10 grid-cols-[18px_minmax(0,1fr)] gap-2.5 rounded-l-lg rounded-r-none border-0 pl-3.5 pr-3 outline-none focus:outline-none focus-visible:outline-none data-[active=true]:bg-surface data-[active=true]:font-semibold data-[active=true]:hover:bg-surface",
             p.d.subtitle ? "h-auto py-1.5" : "h-10 py-0",
           )}
           onClick={() => abrir(p.d)}

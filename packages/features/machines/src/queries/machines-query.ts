@@ -44,7 +44,7 @@ export function machinesQuery(client: Client, options: { queries?: QueryClient; 
     ...client,
     list: (signal, listOptions) => until(fetchKept(queries, { queryKey, staleTime: STALE_MS.machines, fresh: listOptions?.fresh, keep: (answer) => answer.kind === "ok", queryFn: () => client.list() }), signal),
     start: (id) => powering(() => client.start(id)),
-    wake: (id) => powering(() => client.wake(id)),
+    wake: (id, opts) => powering(() => client.wake(id, opts)),
     invalidate,
     pollable: { queryKey, queryFn: keptQueryFn(() => client.list(), (answer) => answer.kind === "ok"), staleTime: STALE_MS.machines },
   };

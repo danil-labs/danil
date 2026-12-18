@@ -16,6 +16,20 @@ const HTTP_WAIT: Duration = Duration::from_secs(30);
 pub(super) const MAX_BODY: u64 = 4 * 1024 * 1024;
 /// Cuánto vale la lista de `/v1/capabilities` antes de volver a pedirla.
 const CAPABILITIES_TTL: Duration = Duration::from_secs(60);
+/// Espera tras una renovación que no contestó `identity` (red, borde, WAF, proxy): se duplica hasta el tope.
+const REFRESH_BACKOFF_FIRST: Duration = Duration::from_secs(2);
+const REFRESH_BACKOFF_MAX: Duration = Duration::from_secs(30);
+/// Los `code` con que `identity` rechaza un refresh o una sesión. Un 4xx sin ellos viene de otro
+/// (borde, WAF, proxy) y nunca cierra una familia.
+const IDENTITY_REJECTIONS: [&str; 7] = [
+    "invalid_grant",
+    "invalid_request",
+    "invalid_session",
+    "session_expired",
+    "session_not_in_set",
+    "reauth_required",
+    "session_identity_changed",
+];
 
 /// Lo que se guarda en el llavero. El access nunca.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -282,6 +296,8 @@ pub(crate) fn allowed(method: &str, path: &str) -> bool {
             | ("GET", "/v1/connections")
             | ("GET", "/v1/credentials/providers")
             | ("POST", "/v1/credentials/oauth/complete")
+            // Pool de cuentas GitHub de la organización (credentials-v1, ola 1); nunca `/token`.
+            | ("GET", "/v1/credentials/github/accounts")
     );
     if fixed {
         return true;
@@ -301,6 +317,10 @@ pub(crate) fn allowed(method: &str, path: &str) -> bool {
         ("DELETE", ["", "v1", "credentials", "providers", provider, "connections", "me"]) => {
             opaque_id(provider)
         }
+        ("PUT", ["", "v1", "credentials", "github", "accounts", id, "default"]) => opaque_id(id),
+        ("DELETE", ["", "v1", "credentials", "github", "accounts", id]) => opaque_id(id),
+        // La cuenta GitHub de un workspace: `default`, una cuenta del pool o `none`.
+        ("GET" | "PUT", ["", "v1", "credentials", "workspaces", id, "github"]) => opaque_id(id),
         ("POST", ["", "v1", "machines", id, "start" | "tickets"]) => opaque_id(id),
         // Túneles de puertos de la máquina (`port_tunnel_v1`): registrar en el relay, cerrar y el
         // ticket de un solo uso para abrirlo en el navegador. Nada de listar ni de otros métodos.
@@ -874,12 +894,12 @@ pub(super) fn request_context_with_workspace(
             serde_json::from_slice(&bytes).unwrap_or(Value::Null)
         }
     };
-    let code = match body["code"].as_str() {
-        Some("session_expired") => Some("session_expired"),
-        Some("session_not_in_set") => Some("session_not_in_set"),
-        Some("organization_access_denied") => Some("organization_access_denied"),
-        _ => None,
-    };
+    let code = body["code"].as_str().and_then(|code| {
+        IDENTITY_REJECTIONS
+            .into_iter()
+            .chain(["organization_access_denied"])
+            .find(|known| *known == code)
+    });
     let empty_reason = response
         .headers()
         .get("X-Danil-Empty-Reason")
@@ -932,6 +952,12 @@ pub(super) fn deserialize_empty_reason<'de, D: serde::Deserializer<'de>>(
 ) -> Result<Option<String>, D::Error> {
     let value = <Value as serde::Deserialize>::deserialize(deserializer)?;
     Ok(value.as_str().and_then(empty_reason).map(str::to_owned))
+}
+
+fn identity_rejected(reply: &Reply) -> bool {
+    reply
+        .code
+        .is_some_and(|code| IDENTITY_REJECTIONS.contains(&code))
 }
 
 /// El `code` de un `problem+json` (o `{"error": "…"}`), saneado.
@@ -989,6 +1015,8 @@ struct Session {
     available_contexts: Option<u64>,
     // Una vez olvidado el refresh, no se vuelve a leer si falla el borrado.
     may_restore: bool,
+    refresh_failures: u32,
+    refresh_retry_at: Option<Instant>,
 }
 
 impl Session {
@@ -998,6 +1026,17 @@ impl Session {
         self.profile = None;
         self.available_contexts = None;
         self.may_restore = false;
+        self.refresh_failures = 0;
+        self.refresh_retry_at = None;
+    }
+
+    /// Una renovación sin respuesta de `identity`: el mismo refresh se reintenta tras una espera creciente.
+    fn back_off(&mut self, hint: Option<Duration>) -> Duration {
+        self.refresh_failures = self.refresh_failures.saturating_add(1);
+        let grown = REFRESH_BACKOFF_FIRST.saturating_mul(1 << (self.refresh_failures - 1).min(8));
+        let wait = grown.max(hint.unwrap_or_default()).min(REFRESH_BACKOFF_MAX);
+        self.refresh_retry_at = Some(Instant::now() + wait);
+        wait
     }
 }
 
@@ -1030,6 +1069,8 @@ impl<V: Vault> Desk<V> {
                 profile: None,
                 available_contexts: None,
                 may_restore: true,
+                refresh_failures: 0,
+                refresh_retry_at: None,
             }),
             on_loss: Box::new(on_loss),
             refreshing: Mutex::new(()),
@@ -1076,6 +1117,11 @@ impl<V: Vault> Desk<V> {
     }
 
     #[cfg(test)]
+    pub(super) fn skip_refresh_wait(&self) {
+        lock(&self.session).refresh_retry_at = None;
+    }
+
+    #[cfg(test)]
     pub(crate) fn has_session(&self) -> bool {
         self.refresh_token(&lock(&self.session)).is_some()
     }
@@ -1101,6 +1147,8 @@ impl<V: Vault> Desk<V> {
             persisted,
         };
         session.live = Some(live.clone());
+        session.refresh_failures = 0;
+        session.refresh_retry_at = None;
         live
     }
 
@@ -1190,30 +1238,48 @@ impl<V: Vault> Desk<V> {
             if let Some(live) = Self::usable(&session, rejected) {
                 return Ok(live.clone());
             }
-            self.refresh_token(&session).ok_or(Fail::NoSession)?
+            let token = self.refresh_token(&session).ok_or(Fail::NoSession)?;
+            if let Some(wait) = session
+                .refresh_retry_at
+                .and_then(|at| at.checked_duration_since(Instant::now()))
+            {
+                return Err(Fail::Unavailable { retry_after: wait });
+            }
+            token
         };
-        let reply = self.refresh(&refresh)?;
+        let reply = self.refresh(&refresh);
         let mut session = self.current(generation)?;
+        let reply = match reply {
+            Ok(reply) => reply,
+            // Sin respuesta: el mismo refresh vuelve a ir; `identity` reconoce la respuesta perdida.
+            Err(_) => {
+                let wait = session.back_off(None);
+                return Err(Fail::Unavailable { retry_after: wait });
+            }
+        };
         match reply.status {
             200 => {
-                let issued = tokens(&reply.body).ok_or(Fail::Unavailable {
-                    retry_after: Duration::from_secs(2),
-                })?;
+                let Some(issued) = tokens(&reply.body) else {
+                    let wait = session.back_off(None);
+                    return Err(Fail::Unavailable { retry_after: wait });
+                };
                 session.available_contexts = reply.body["available_contexts"].as_u64();
                 Ok(self.accept(&mut session, issued))
             }
-            // Refresh vencido, reutilizado o de una sesión revocada: se olvida.
-            400 | 401 | 403 => {
+            // Refresh vencido, reutilizado o de una sesión revocada, dicho por `identity`: se olvida.
+            400 | 401 | 403 if identity_rejected(&reply) => {
                 self.lose(&mut session);
                 Err(Fail::NoSession)
             }
-            // 503 identity_unavailable, red, 404/501 de un borde a medio desplegar: se conserva.
-            _ => Err(match failure(&reply, "unavailable") {
-                Fail::NoSession | Fail::Refused { .. } => Fail::Unavailable {
-                    retry_after: Duration::from_secs(2),
-                },
-                other => other,
-            }),
+            // 503, 404/501 de un borde a medio desplegar o un 4xx sin cuerpo de `identity`: se conserva.
+            status => {
+                let wait = session.back_off(reply.retry_after);
+                Err(if matches!(status, 404 | 501) {
+                    Fail::NotYet { retry_after: wait }
+                } else {
+                    Fail::Unavailable { retry_after: wait }
+                })
+            }
         }
     }
 
@@ -1443,6 +1509,7 @@ impl<V: Vault> Desk<V> {
         self.finish_authenticated(
             &live,
             reply.status == 401
+                && identity_rejected(&reply)
                 && (reply.code == Some("session_expired")
                     || path == "/v1/identity/sessions"
                     || (!expired

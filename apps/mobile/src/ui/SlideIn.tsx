@@ -10,6 +10,7 @@ import { StyleSheet, View } from "react-native";
  * reaparece. `enter={false}`: solo anima al volver (el chat). Las hojas que son
  * pantallas transparentes (`OVERLAYS`) no esconden la de abajo: volver de ellas
  * no la mueve.
+ * @layer atom — Entrada lateral de una pantalla apilada en el navegador.
  */
 export function SlideIn({ children, enter = true }: { children: ReactNode; enter?: boolean }) {
   const navigation = useNavigation();

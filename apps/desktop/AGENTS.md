@@ -19,7 +19,7 @@ pnpm verify              # guards, front build and Rust on this platform
 pnpm verify --no-cargo  # the same chain without Rust
 pnpm verify --quick     # guards, linter, tsc and the tests of this diff; not a merge gate
 pnpm window:build           # debug window with the front embedded
-pnpm engine:download        # engine pinned in seldon-runtime.lock
+pnpm engine:download        # engine pinned in danil-engine.lock
 pnpm engine:start           # engine with throwaway data + window
 ```
 
@@ -43,7 +43,7 @@ is not a pass. What each guard checks is in [docs/guards.md](docs/guards.md);
 - Saved field names, command names and event names. An internal rename does
   not change the serialized name.
 - Local development never uses the data of an installed Danil: the engine
-  lab uses the identity `ai.danil.seldon.dev` and its own folders.
+  lab uses the identity `ai.danil.desktop.dev` and its own folders.
 
 ## Working rules
 

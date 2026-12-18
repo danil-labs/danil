@@ -274,6 +274,27 @@ fn add_login_uses_mode_without_email_in_url() {
 }
 
 #[test]
+fn add_login_with_connected_families_does_not_send_have() {
+    let vault = VaultSet::default();
+    vault.save_index(&json!({"version":1,"items":[
+        {"family":"family_a","session_id":"family_a","sub":"same_person","email":"same@example.test","contexts":[{"context_id":"context_a","org":"org_a"},{"context_id":"context_x","org":"workspace_x"}]},
+        {"family":"family_b","session_id":"family_b","sub":"other","email":"other@example.test","contexts":[{"context_id":"context_b","org":"org_b"},{"context_id":"context_c","org":"org_a"}]}
+    ], "default_family":"family_a", "default_context":"context_a"}).to_string());
+    for id in ["family_a", "family_b"] {
+        vault.family(id).save(&Stored {
+            sid: id.into(),
+            refresh_token: format!("refresh_{id}"),
+        });
+    }
+    let families = Families::new("https://edge.example.test".into(), vault, || {});
+    let url = families.authorize_url("challenge", "state", "http://127.0.0.1:1234", true);
+    assert!(url.ends_with("&mode=add"));
+    assert!(!url.contains("have="));
+    let first = families.authorize_url("challenge", "state", "http://127.0.0.1:1234", false);
+    assert!(!first.contains("have="));
+}
+
+#[test]
 fn failed_migration_write_keeps_legacy_login_usable() {
     let vault = VaultSet::default();
     vault.save(&Stored {
@@ -918,6 +939,9 @@ mod family_death_tests;
 
 #[path = "promo_tests.rs"]
 mod promo_tests;
+
+#[path = "reauth_tests.rs"]
+mod reauth_tests;
 
 #[path = "free_router_tests.rs"]
 mod free_router_tests;

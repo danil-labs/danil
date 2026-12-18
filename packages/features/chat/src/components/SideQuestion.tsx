@@ -30,12 +30,12 @@ export function PanelAlMargen(props: {
     <section
       aria-label={t("chat.side.title")}
       aria-live="polite"
-      class="mx-1 mt-1 flex min-w-0 flex-col gap-2 rounded-[10px] border border-side/35 bg-side/4 px-3 pt-2 pb-3"
+      class="mx-1 mt-1 flex min-w-0 flex-col gap-2 rounded-lg border border-side/35 bg-side/4 px-3 pt-2 pb-3"
     >
       <div class="flex min-w-0 items-center gap-2">
         <MessageCircleQuestion size={14} class="shrink-0 text-side" aria-hidden="true" />
         <span class="text-ui font-semibold text-side">{t("chat.side.title")}</span>
-        <span class="rounded-[5px] bg-surface px-1.5 py-0.5 text-caption text-neutral-700">
+        <span class="rounded-sm bg-surface px-1.5 py-0.5 text-caption text-neutral-700">
           {t("chat.side.off_thread")}
         </span>
         <span class="flex-1" />

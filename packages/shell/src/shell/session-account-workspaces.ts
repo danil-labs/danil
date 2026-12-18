@@ -66,7 +66,7 @@ export function createAccountWorkspaces(rpc: Invoke, native: boolean, changed: (
   let failed = false;
   let rows: AccountWorkspace[] = [];
   let free = new Map<string, FreeWorkspace>();
-  const header = () => ({ "x-terminus-machine": local });
+  const header = () => ({ "x-danil-machine": local });
   async function hasAdoptionCandidates() {
     // Con el servidor diciendo que hoy no adopta, no se insiste: el aviso ofrece reintentar.
     if (!native || !extension || !adoption || engineAdopts || adoptionUnavailable) return false;

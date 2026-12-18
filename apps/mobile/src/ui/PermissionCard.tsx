@@ -10,7 +10,10 @@ const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
 const SHOWN_LINES = 6;
 const isLong = (text: string) => text.split("\n").length > SHOWN_LINES || text.length > 260;
 
-/** Aprobar o rechazar, en el chat y en la hoja. `busy`: la decisión ya salió y no se manda dos veces. */
+/**
+ * Aprobar o rechazar, en el chat y en la hoja. `busy`: la decisión ya salió y no se manda dos veces.
+ * @layer molecule — Aprobar o rechazar un permiso en el chat o en la hoja.
+ */
 export function PermissionCard({ permission, position, disabled, busy, onDecide }: { permission: Permission; position?: { current: number; total: number } | null; disabled: boolean; busy: boolean; onDecide: (allow: boolean) => void }) {
   const theme = useTheme();
   const [full, setFull] = useState(false);
@@ -48,11 +51,11 @@ export function PermissionCard({ permission, position, disabled, busy, onDecide 
 
 const styles = StyleSheet.create({
   // Lo que encoge es el comando: los botones siguen a la vista aunque la tarjeta no quepa en la hoja.
-  card: { flexShrink: 1, minHeight: 0, borderWidth: 1, borderRadius: 14, padding: 12, gap: 10 },
+  card: { flexShrink: 1, minHeight: 0, borderWidth: 1, borderRadius: RADIUS.lg, padding: 12, gap: 10 },
   command: { flexShrink: 1, minHeight: 0, maxHeight: 168 },
   head: { flexDirection: "row", alignItems: "center", gap: 8 },
   code: { fontFamily: MONO, fontSize: TEXT.ui, padding: 8, borderRadius: RADIUS.lg },
   more: { alignSelf: "flex-start", paddingVertical: 4 },
   actions: { flexDirection: "row", justifyContent: "flex-end", gap: 8 },
-  action: { borderRadius: 10, paddingHorizontal: 16, paddingVertical: 10 },
+  action: { borderRadius: RADIUS.lg, paddingHorizontal: 16, paddingVertical: 10 },
 });

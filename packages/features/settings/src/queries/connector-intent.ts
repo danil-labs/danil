@@ -1,19 +1,18 @@
 import { createSignal } from "solid-js";
-import { type ConnectorId, isActiveConnectorId } from "../model/connectors";
+import { isOAuthConnectorId } from "../model/connectors";
 
-/** Conector solicitado desde enlaces del chat (`danil://connect?provider=…`) o atajos externos. */
-const [connectorIntent, setConnectorIntent] = createSignal<ConnectorId | null>(null);
+/** Proveedor o extensión solicitada desde enlaces del chat (`danil://connect?provider=…`) o menú de herramientas. */
+const [connectorIntent, setConnectorIntent] = createSignal<string | null>(null);
 
 export { connectorIntent };
 
-export function requestConnectorOpen(id: ConnectorId) {
-  setConnectorIntent(id);
-}
-
+/** Solo proveedores con cara de cuenta (OAuth) o de secreto (`cloudflare`); cualquier otro panel no deja intención colgada. */
 export function openConnectorIfValid(id: unknown): void {
-  if (isActiveConnectorId(id)) requestConnectorOpen(id);
+  if (typeof id !== "string") return;
+  const normalized = id.trim().toLowerCase();
+  if (isOAuthConnectorId(normalized) || normalized === "cloudflare") setConnectorIntent(normalized);
 }
 
-export function clearConnectorIntent(id?: ConnectorId) {
+export function clearConnectorIntent(id?: string) {
   setConnectorIntent((current) => (!id || current === id ? null : current));
 }
