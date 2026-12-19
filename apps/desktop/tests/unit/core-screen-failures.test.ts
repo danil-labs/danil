@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import test from "node:test";
 // El catálogo primero: sin él `t()` devuelve la clave.
 import "../helpers/catalog.ts";
@@ -24,16 +26,13 @@ test("un fallo del motor del navegador se lee como frase y conserva el detalle p
   assert.match(f.detail, /libnspr4\.so/);
 });
 
-test("las claves del motor de navegador y terminal tienen frase propia", () => {
-  for (const clave of [
-    "browser.error.binary_missing",
-    "browser.error.spawn_failed",
-    "browser.error.cdp_failed",
-    "browser.error.workspace_missing",
-    "terminal.error.spawn_failed",
-    "terminal.error.limit_reached",
-    "terminal.error.workspace_missing",
-  ]) {
+test("cada clave del motor de navegador y terminal tiene frase propia", () => {
+  const registry = JSON.parse(
+    readFileSync(join(import.meta.dirname, "../../src-tauri/crates/engine-protocol/phrase-keys.json"), "utf8"),
+  ) as { keys: string[] };
+  const claves = registry.keys.filter((k) => k.startsWith("browser.error.") || k.startsWith("terminal.error."));
+  assert.equal(claves.length, 18);
+  for (const clave of claves) {
     const text = prosa(asFailure(motor(clave, "x")).what);
     assert.notEqual(text, clave, `${clave} sin frase`);
     assert.doesNotMatch(text, /object Object|common\.failure/);

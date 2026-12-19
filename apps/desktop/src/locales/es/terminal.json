@@ -1,0 +1,10 @@
+{
+  "terminal.error.invalid_cwd": "La carpeta de la terminal no existe en esta máquina.",
+  "terminal.error.invalid_input": "La terminal no aceptó ese texto.",
+  "terminal.error.limit_reached": "Ya hay demasiadas terminales abiertas. Cierra una para abrir otra.",
+  "terminal.error.payload_too_large": "Ese texto es demasiado largo para la terminal.",
+  "terminal.error.resize_failed": "No se pudo ajustar el tamaño de la terminal.",
+  "terminal.error.spawn_failed": "La terminal no pudo arrancar en esta máquina.",
+  "terminal.error.workspace_missing": "Abre un workspace en esta máquina para usar la terminal.",
+  "terminal.error.write_failed": "No se pudo enviar el texto a la terminal."
+}

@@ -1,0 +1,12 @@
+{
+  "browser.error.binary_missing": "This machine doesn't have a browser for the agent yet.",
+  "browser.error.spawn_failed": "The browser couldn't start on this machine.",
+  "browser.error.cdp_failed": "Couldn't connect to the browser on this machine.",
+  "browser.error.profile_failed": "Couldn't prepare the browser profile.",
+  "browser.error.workspace_missing": "Open a workspace on this machine to use the browser.",
+  "browser.error.invalid_url": "That address isn't valid.",
+  "browser.error.forbidden_scheme": "Only http or https addresses can be opened.",
+  "browser.error.forbidden_host": "That address can't be opened from the agent's browser.",
+  "browser.error.not_running": "The browser isn't open.",
+  "browser.error.invalid_action": "That action isn't available in the browser."
+}
