@@ -239,7 +239,7 @@ Un elemento con variantes, sin dominio ni red.
 | `Governed` | `Governed.tsx:25` | Envuelve una sección para dejarla de solo lectura mientras Harness la bloquee. | `section`, `children` | 2 |
 | `GovernedNotice` | `Governed.tsx:9` | Aviso de una sección que gobierna Harness. | `section` | 3 |
 | `ImageStrip` | `ImageStrip.tsx:10` | Tira horizontal de miniaturas de varias imágenes. | `srcs`, `alt`, `actual`, `abierta`, `onOpen` | 0 |
-| `InlineErrorBanner` | `InlineErrorBanner.tsx:14` | Aviso descartable para errores no fatales bajo la barra de una pantalla (navegador, terminal, marcos de plugin). | `message`, `onDismiss` | 3 |
+| `InlineErrorBanner` | `InlineErrorBanner.tsx:15` | Aviso descartable para errores no fatales bajo la barra de una pantalla (navegador, terminal, marcos de plugin). | `failure`, `onDismiss` | 3 |
 | `LazyPart` | `LazyPart.tsx:25` | Trozo de UI cargado bajo demanda con su espera y su aviso de fallo. | `children`, `fallback?` | 12 |
 | `LazyWidgetBoundary` | `LazyPart.tsx:56` | Frontera que aísla un widget perezoso para que su fallo no tire el mensaje. | `children`, `fallback`, `loading?` | 5 |
 | `LoginUrlActions` | `LoginCodeForm.tsx:15` | Abrir o copiar el enlace de inicio de sesión de un proveedor. | `url`, `openLabel` | 0 |
