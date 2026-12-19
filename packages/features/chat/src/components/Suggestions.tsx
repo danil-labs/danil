@@ -63,7 +63,7 @@ export default function Suggestions(props: {
   );
 
   return (
-    <div class="absolute bottom-full left-0 z-50 mb-2.5 w-full origin-bottom overflow-hidden rounded-2xl border border-border-strong bg-surface-raised shadow-lg motion-safe:animate-pop-in">
+    <div class="suggestions-panel absolute bottom-full left-0 z-50 mb-2.5 w-full origin-bottom overflow-hidden rounded-[20px] border border-border bg-surface-muted">
       <Show
         when={props.items.length > 0}
         fallback={
@@ -105,13 +105,13 @@ export default function Suggestions(props: {
                     "flex min-h-[34px] w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left outline-none transition-colors duration-100",
                     s.disabled && "cursor-default opacity-50",
                     i() === props.index
-                      ? "bg-neutral-200/80 text-neutral-950"
-                      : "hover:bg-neutral-100",
+                      ? "bg-surface-raised text-neutral-950"
+                      : "hover:bg-surface-raised/60",
                   )}
                 >
                   <Show when={s.mark}>
                     {(m) => (
-                      <span class="flex size-6 shrink-0 items-center justify-center rounded-lg bg-surface-muted text-neutral-950">
+                      <span class="flex size-6 shrink-0 items-center justify-center rounded-lg bg-surface-raised text-neutral-950">
                         <Show when={m() !== "skill"} fallback={<Sparkles size={13} class="text-neutral-500" />}>
                           <MarcaAgente id={(m() as { agent: string }).agent} size={14} />
                         </Show>
@@ -143,7 +143,7 @@ export default function Suggestions(props: {
                   </Show>
                   <Show when={s.label}>
                     {(e) => (
-                      <span class="ml-auto shrink-0 rounded-full border border-border bg-surface-muted px-2 py-0.5 text-caption font-medium text-neutral-500">
+                      <span class="ml-auto shrink-0 rounded-full border border-border/70 bg-surface-raised/70 px-2 py-0.5 text-caption font-medium text-neutral-500">
                         {e()}
                       </span>
                     )}
@@ -155,7 +155,7 @@ export default function Suggestions(props: {
         </ul>
       </Show>
       <Show when={props.truncated}>
-        <p class="m-0 border-t border-border px-3.5 py-2 text-caption text-neutral-500">
+        <p class="m-0 border-t border-border/70 px-3.5 py-2 text-caption text-neutral-500">
           {t("chat.suggestions.truncated")}
         </p>
       </Show>
