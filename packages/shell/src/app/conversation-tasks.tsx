@@ -19,6 +19,7 @@ export type CeldasDeTareasDeps = {
   activeView: ActiveViewStore;
   agent: Accessor<string>;
   anchoDeArchivos: Accessor<number>;
+  anchoDeSubtarea: Accessor<number>;
   anchoDelArbol: Accessor<number>;
   archivoBorrado: (session: string, arbol: string, ruta: string) => void;
   archivoMovido: (session: string, arbol: string, desde: string, hasta: string) => void;
@@ -39,7 +40,7 @@ export type CeldasDeTareasDeps = {
 };
 
 export function createCeldasDeTareas(deps: CeldasDeTareasDeps) {
-  const { PanelDeChat, activeView, agent, anchoDeArchivos, anchoDelArbol, archivoBorrado, archivoMovido, archivosDeTarea, arrastrando, compacta, consumo, cursor, delegatedPanels, editorDeletionLocked, exportarChat, filaDe, searchSurfaces, setSettings, tituloArrastrado, vivas, workspaceActivo } = deps;
+  const { PanelDeChat, activeView, agent, anchoDeArchivos, anchoDeSubtarea, anchoDelArbol, archivoBorrado, archivoMovido, archivosDeTarea, arrastrando, compacta, consumo, cursor, delegatedPanels, editorDeletionLocked, exportarChat, filaDe, searchSurfaces, setSettings, tituloArrastrado, vivas, workspaceActivo } = deps;
 
   const activeTaskId = createMemo(() => {
     const current = activeView.view();
@@ -90,7 +91,8 @@ export function createCeldasDeTareas(deps: CeldasDeTareasDeps) {
           const ancho = () => {
             if (!visible()) return "0px";
             if (isFullWidth()) return "100%";
-            return taskSideWidth(layout(), taskSideUsesSplitWidth(panel()), anchoDeArchivos(), anchoDelArbol());
+            const fraction = isSubtask() ? anchoDeSubtarea() : anchoDeArchivos();
+            return taskSideWidth(layout(), taskSideUsesSplitWidth(panel()), fraction, anchoDelArbol());
           };
           const delegatedModel = () => delegatedPanels().get(`${workspaceActivo()}/${entry.id}`)?.();
           const projectOf = () => activeView.taskProject(entry.id) ?? "";
