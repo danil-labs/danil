@@ -1269,7 +1269,8 @@
   contain-intrinsic-size: auto 120px;
 }
 
-/* Sombra ambiental tipo Gemini al enfocar el composer: solo difuminado suave, sin borde. */
+/* Sombra ambiental tipo Gemini al enfocar el composer: solo difuminado suave, sin borde.
+   Casi centrada (6 px hacia abajo) para que quepa en el `pb-8` de la capa inferior, que recorta. */
 .composer-shell {
   box-shadow: 0 2px 10px rgb(10 13 35 / 0.05);
   transition: box-shadow 260ms var(--ease-spring), border-color 220ms ease;
@@ -1277,8 +1278,8 @@
 .composer-shell:focus-within {
   border-color: var(--color-border);
   box-shadow:
-    0 14px 38px -8px rgb(10 13 35 / 0.16),
-    0 4px 16px -2px rgb(10 13 35 / 0.08);
+    0 6px 26px -6px rgb(10 13 35 / 0.16),
+    0 2px 10px -2px rgb(10 13 35 / 0.08);
 }
 [data-theme="dark"] .composer-shell {
   box-shadow: 0 4px 14px rgb(0 0 0 / 0.34);
@@ -1286,8 +1287,8 @@
 [data-theme="dark"] .composer-shell:focus-within {
   border-color: transparent;
   box-shadow:
-    0 18px 46px -8px rgb(0 0 0 / 0.78),
-    0 0 38px -4px color-mix(in srgb, var(--color-primary) 18%, transparent);
+    0 6px 30px -6px rgb(0 0 0 / 0.78),
+    0 0 30px -4px color-mix(in srgb, var(--color-primary) 18%, transparent);
 }
 @media (prefers-reduced-motion: reduce) {
   .composer-shell { transition: none; }
