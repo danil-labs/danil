@@ -75,7 +75,7 @@ export default function Suggestions(props: {
         <ul ref={list} class="scroll-visible m-0 flex max-h-72 list-none flex-col gap-0.5 overflow-y-auto p-1.5">
           <For each={props.items}>
             {(s, i) => (
-              <li class="[content-visibility:auto] [contain-intrinsic-size:auto_34px]">
+              <li>
                 <Show when={s.group && s.group !== props.items[i() - 1]?.group}>
                   <p
                     class={cn(
@@ -154,12 +154,14 @@ export default function Suggestions(props: {
               </li>
             )}
           </For>
+          <Show when={props.truncated}>
+            <li aria-hidden="true">
+              <p class="m-0 mt-1 border-t border-border/70 px-2.5 pt-2 pb-1 text-caption text-neutral-500">
+                {t("chat.suggestions.truncated")}
+              </p>
+            </li>
+          </Show>
         </ul>
-      </Show>
-      <Show when={props.truncated}>
-        <p class="m-0 border-t border-border/70 px-3.5 py-2 text-caption text-neutral-500">
-          {t("chat.suggestions.truncated")}
-        </p>
       </Show>
     </div>
   );

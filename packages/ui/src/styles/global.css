@@ -1293,14 +1293,14 @@
   .composer-shell { transition: none; }
 }
 
-/* Panel de sugerencias (@ y /): misma familia profunda que la carcasa del composer y fade-in fluido en GPU. */
+/* Panel de sugerencias (@ y /): misma familia profunda que la carcasa del composer y fade-in fluido en GPU.
+   Sin `contain: paint`: los avatares de agentes usan `<use href="#agente-...-mosaico">` externo en `document.body`. */
 .suggestions-panel {
-  contain: layout style paint;
   will-change: opacity, transform;
   box-shadow:
     0 12px 32px -6px rgb(10 13 35 / 0.16),
     0 4px 12px -2px rgb(10 13 35 / 0.08);
-  animation: suggestions-fade-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: suggestions-fade-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 [data-theme="dark"] .suggestions-panel {
   box-shadow:
@@ -1310,7 +1310,7 @@
 @keyframes suggestions-fade-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(5px);
   }
   to {
     opacity: 1;
