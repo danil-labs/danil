@@ -6,6 +6,7 @@ import { Button } from "../../../../ui/src/Button";
 import { sharedLazy } from "../../../../ui/src/lib/sharedLazy";
 import { MarcaFuente } from "../../../../ui/src/sources";
 import BloqueDeInterrupcion from "../components/InterruptionBlock";
+import Suggestions from "../components/Suggestions";
 import type { createChatComposerInput } from "./chat-composer-input";
 import type { createChatComposerState } from "./chat-composer-state";
 import type { ChatProps } from "./chat-props";
@@ -15,7 +16,6 @@ import { Show } from "solid-js";
 import { Portal } from "solid-js/web";
 
 const Preguntas = sharedLazy(() => import("../components/Questions"));
-const Suggestions = sharedLazy(() => import("../components/Suggestions"));
 
 /** Lo que el bloque usa del cuerpo de Chat. */
 export type ChatComposerPromptsDeps = { cancelarPregunta: ReturnType<typeof createChatTurnState>["cancelarPregunta"]; insertSuggestion: ReturnType<typeof createChatComposerInput>["insertSuggestion"]; menuAnchor: ReturnType<typeof createChatTurnState>["menuAnchor"]; menuOpen: ReturnType<typeof createChatComposerInput>["menuOpen"]; picked: ReturnType<typeof createChatComposerInput>["picked"]; preguntaPendiente: ReturnType<typeof createChatTurnState>["preguntaPendiente"]; preguntaPlegada: ReturnType<typeof createChatComposerState>["preguntaPlegada"]; setPlegadaEn: ReturnType<typeof createChatComposerState>["setPlegadaEn"]; suggestions: ReturnType<typeof createChatComposerInput>["suggestions"]; trigger: ReturnType<typeof createChatComposerState>["trigger"] };
@@ -24,30 +24,32 @@ export type ChatComposerPromptsDeps = { cancelarPregunta: ReturnType<typeof crea
 export function createChatComposerPrompts(props: ChatProps, deps: ChatComposerPromptsDeps) {
   const { cancelarPregunta, insertSuggestion, menuAnchor, menuOpen, picked, preguntaPendiente, preguntaPlegada, setPlegadaEn, suggestions, trigger } = deps;
   const MenuDeSugerencias = () => (
-      <Show when={menuOpen() && menuAnchor()}>
-        {(punto) => (
-          <Portal>
-            <div
-              class="fixed z-50"
-              style={{ top: `${punto().top}px`, left: `${punto().left}px`, width: `${punto().width}px` }}
-            >
-              <Suggestions
-                items={suggestions()}
-                index={picked()}
-                renderAvatar={props.renderAvatar}
-                truncated={trigger()?.kind === "@" && (props.mentionSources?.truncado || searchTasks(props.taskCandidates ?? [], trigger()?.query ?? "", props.mentionProject ?? "", props.mentionSession).length > 40)}
-                empty={
-                  trigger()?.kind === "@"
-                    ? t("chat.mentions.no_match")
-                    : t("chat.commands.no_match")
-                }
-                onPick={(s) => {
-                  if (!s.disabled) insertSuggestion(s.value);
-                }}
-              />
-            </div>
-          </Portal>
-        )}
+      <Show when={menuOpen() && Boolean(menuAnchor())}>
+        <Portal>
+          <div
+            class="fixed z-50"
+            style={{
+              top: `${menuAnchor()?.top ?? 0}px`,
+              left: `${menuAnchor()?.left ?? 0}px`,
+              width: `${menuAnchor()?.width ?? 0}px`,
+            }}
+          >
+            <Suggestions
+              items={suggestions()}
+              index={picked()}
+              renderAvatar={props.renderAvatar}
+              truncated={trigger()?.kind === "@" && (props.mentionSources?.truncado || searchTasks(props.taskCandidates ?? [], trigger()?.query ?? "", props.mentionProject ?? "", props.mentionSession).length > 40)}
+              empty={
+                trigger()?.kind === "@"
+                  ? t("chat.mentions.no_match")
+                  : t("chat.commands.no_match")
+              }
+              onPick={(s) => {
+                if (!s.disabled) insertSuggestion(s.value);
+              }}
+            />
+          </div>
+        </Portal>
       </Show>
   );
 

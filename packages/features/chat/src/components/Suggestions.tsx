@@ -55,10 +55,12 @@ export default function Suggestions(props: {
 
   // Con el teclado, la fila elegida tiene que estar a la vista: sin esto la
   // selección se va por debajo del borde y el menú parece no responder.
+  // `defer: true` evita forzar un layout síncrono en el frame 0 del fade-in.
   createEffect(
     on(
       () => props.index,
       (i) => list?.children[i]?.scrollIntoView({ block: "nearest" }),
+      { defer: true },
     ),
   );
 
