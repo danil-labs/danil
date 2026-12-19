@@ -19,7 +19,7 @@ import { createBrowserInput } from "./browser-input";
 import { subscribeServiceEvent } from "../../../../host/src/serviceEvents.ts";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
-import { asFailure, statusFromFailure } from "../../../../ui/src/Failure";
+import { asFailure, statusFromFailure, type Failure } from "../../../../ui/src/Failure";
 import { IconButton } from "../../../../ui/src/IconButton";
 import { InlineErrorBanner } from "../../../../ui/src/InlineErrorBanner";
 import { Input } from "../../../../ui/src/Input";
@@ -45,8 +45,8 @@ export default function BrowserScreen(props: { workspace: string | null }) {
     height: 800,
   });
   const [status, setStatus] = createSignal<"loading" | "ready" | "closed" | "unsupported" | "error">("loading");
-  const [errorMsg, setErrorMsg] = createSignal<string | null>(null);
-  const [bannerError, setBannerError] = createSignal<string | null>(null);
+  const [failure, setFailure] = createSignal<Failure | null>(null);
+  const [bannerError, setBannerError] = createSignal<Failure | null>(null);
 
   let stageEl: HTMLDivElement | undefined;
   let imgEl: HTMLImageElement | undefined;
@@ -66,7 +66,7 @@ export default function BrowserScreen(props: { workspace: string | null }) {
   const attachOrOpen = async () => {
     const gen = ++bootGeneration;
     setStatus("loading");
-    setErrorMsg(null);
+    setFailure(null);
     setBannerError(null);
     try {
       const existing = await browserStatus();
@@ -81,7 +81,7 @@ export default function BrowserScreen(props: { workspace: string | null }) {
       if (existing) {
         void browserResize({ sessionId: existing.session_id, ...stageSize }).catch((err) => {
           if (!disposed && session()?.session_id === existing.session_id) {
-            setBannerError(err instanceof Error ? err.message : String(err));
+            setBannerError(asFailure(err));
           }
         });
       }
@@ -92,7 +92,7 @@ export default function BrowserScreen(props: { workspace: string | null }) {
         return;
       }
       setStatus("error");
-      setErrorMsg(err instanceof Error ? err.message : String(err));
+      setFailure(asFailure(err));
     }
   };
 
@@ -108,7 +108,7 @@ export default function BrowserScreen(props: { workspace: string | null }) {
       })
       .catch((err) => {
         if (disposed || session()?.session_id !== sid) return;
-        setBannerError(err instanceof Error ? err.message : String(err));
+        setBannerError(asFailure(err));
       });
   };
 
@@ -127,7 +127,7 @@ export default function BrowserScreen(props: { workspace: string | null }) {
       })
       .catch((err) => {
         if (disposed || session()?.session_id !== sid) return;
-        setBannerError(err instanceof Error ? err.message : String(err));
+        setBannerError(asFailure(err));
       });
   };
 
@@ -145,7 +145,7 @@ export default function BrowserScreen(props: { workspace: string | null }) {
       })
       .catch((err) => {
         if (disposed || session()?.session_id !== sid) return;
-        setBannerError(err instanceof Error ? err.message : String(err));
+        setBannerError(asFailure(err));
       });
   };
 
@@ -155,7 +155,7 @@ export default function BrowserScreen(props: { workspace: string | null }) {
     disabled: controlsDisabled,
     stage: () => stageEl,
     image: () => imgEl,
-    onError: (err) => setBannerError(err instanceof Error ? err.message : String(err)),
+    onError: (err) => setBannerError(asFailure(err)),
   });
 
   onMount(() => {
@@ -192,7 +192,7 @@ export default function BrowserScreen(props: { workspace: string | null }) {
         }
       },
       (err) => {
-        setBannerError(err instanceof Error ? err.message : String(err));
+        setBannerError(asFailure(err));
       },
     );
 
@@ -206,7 +206,7 @@ export default function BrowserScreen(props: { workspace: string | null }) {
         const next = measureStage();
         setViewport(next);
         void browserResize({ sessionId: latest.session_id, ...next }).catch((err) => {
-          setBannerError(err instanceof Error ? err.message : String(err));
+          setBannerError(asFailure(err));
         });
       }, 220);
     });
@@ -234,8 +234,6 @@ export default function BrowserScreen(props: { workspace: string | null }) {
       },
     ),
   );
-
-  const failure = () => asFailure(errorMsg() ? new Error(errorMsg()!) : null);
 
   return (
     <div class="flex h-full min-h-0 w-full min-w-0 flex-col bg-surface" data-core-screen="browser">
@@ -269,7 +267,7 @@ export default function BrowserScreen(props: { workspace: string | null }) {
         </IconButton>
       </ScreenBar>
 
-      <InlineErrorBanner message={bannerError()} onDismiss={() => setBannerError(null)} />
+      <InlineErrorBanner failure={bannerError()} onDismiss={() => setBannerError(null)} />
 
       <Show when={status() === "unsupported"}>
         <ScreenState>{t("shell.browser.unsupported")}</ScreenState>
@@ -295,7 +293,7 @@ export default function BrowserScreen(props: { workspace: string | null }) {
             </Button>
           }
         >
-          <StatusNote status={statusFromFailure(failure())} />
+          <StatusNote status={statusFromFailure(failure() ?? asFailure(null))} />
         </ScreenState>
       </Show>
 

@@ -145,6 +145,7 @@ const steps = [
   ["Plugin proxy allows only messaging, agents and inventory and forwards their calls safely", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/messaging-proxy-and-mcp-app.test.ts")], root],
   ["Locale phrases use single-brace variables and the same variables as Spanish", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/locale-placeholders.test.ts")], root],
   ["Plugin UI places enforce closed places, organization no-iframe invariant, product chat card and XLSX parser", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/plugin-ui-places.test.ts")], root],
+  ["Terminal and browser show engine failures as phrases, never as [object Object]", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/core-screen-failures.test.ts")], root],
   ["Core terminal and browser views switch cleanly, register engine commands and scale viewport points", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/core-terminal-browser.test.ts")], root],
   ["Messaging connect card opens normal flow without querying billing and renders Pro+ notice only on creation error", process.execPath, ["--test", join(root, "tests/unit/messaging-connect-authority.test.mjs")], root],
   ["Web uses platform without direct database dependencies", process.execPath, [join(root, "scripts/guards/web-platform.mjs")], root],
