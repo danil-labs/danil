@@ -8,7 +8,6 @@ import { cn } from "../../../../ui/src/lib/utils";
 import { extensionDe, nombreDe } from "../../../../ui/src/lib/steps";
 import type { Preview } from "../../../../ui/src/lib/preview.ts";
 import { Pressable } from "../../../../ui/src/Pressable";
-import { ProgressBar } from "../../../../ui/src/ProgressBar";
 import { pareceImagen, type ProgresoDeCaja } from "../model/attachmentSlots";
 export { pareceImagen };
 import { mayHaveImageThumbnail } from "../../../../ui/src/lib/attachment-mime";
@@ -52,32 +51,14 @@ export function esperaCuadrada(rel: string) {
   return mayHaveImageThumbnail(rel);
 }
 
-/** La caja vacía mientras sube o llega la miniatura: siempre cuadrada (`size-14`) con loader visible. */
+/** La caja vacía mientras se recupera la miniatura: skeleton limpio cuadrado (`size-14`), sin spinners. */
 export function EsqueletoDeAdjunto(_props?: { forma?: "imagen" | "archivo" }) {
   return (
     <div
-      class="relative flex size-14 items-center justify-center overflow-hidden rounded-xl border border-border bg-neutral-100 motion-safe:animate-tile-in"
+      class="relative size-14 shrink-0 overflow-hidden rounded-xl border border-border bg-surface-muted motion-safe:animate-skeleton"
       aria-busy="true"
       data-attachment-skeleton=""
-    >
-      <svg
-        viewBox="0 0 22 22"
-        class="size-5 text-neutral-700 motion-safe:animate-spin"
-        aria-hidden="true"
-      >
-        <circle cx="11" cy="11" r="8" fill="none" stroke="currentColor" stroke-opacity="0.2" stroke-width="2.2" />
-        <path
-          d="M11 3a8 8 0 0 1 8 8"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2.2"
-          stroke-linecap="round"
-        />
-      </svg>
-      <div class="absolute inset-x-0 bottom-0 h-0.5 overflow-hidden bg-border" aria-hidden="true">
-        <div class="h-full w-1/3 rounded-full bg-neutral-700 motion-safe:animate-barrido" />
-      </div>
-    </div>
+    />
   );
 }
 
@@ -281,49 +262,42 @@ export function FilaDeAdjuntos(props: {
 }
 
 /**
- * Un archivo grande en camino: mismo cuadro de `size-14` que los demás adjuntos,
- * con el porcentaje debajo del ícono y una barra fina al pie. Primero sube y
- * después la máquina de la tarea lo trae («Llevando a la máquina…»).
+ * Un archivo en subida: mismo cuadro de `size-14` que los demás adjuntos,
+ * con un solo anillo circular de progreso que se llena y muestra el porcentaje en el centro.
  */
 function TarjetaEnCamino(props: { progreso: ProgresoDeCaja }) {
   const pct = () => (props.progreso.total > 0 ? Math.min(100, Math.floor((props.progreso.hecho / props.progreso.total) * 100)) : 0);
   const fase = () => (props.progreso.fase === "llevando" ? t("chat.attachments.fetching", { pct: pct() }) : t("chat.attachments.uploading", { pct: pct() }));
-  const radio = 8;
+  const radio = 16;
   const circunferencia = 2 * Math.PI * radio;
   const offset = () => circunferencia - (pct() / 100) * circunferencia;
   return (
     <div
-      class="relative flex size-14 flex-col items-center justify-center gap-1 overflow-hidden rounded-xl border border-border bg-neutral-100 px-1.5 text-center motion-safe:animate-tile-in"
+      class="relative flex size-14 items-center justify-center overflow-hidden rounded-xl border border-border bg-surface-muted motion-safe:animate-tile-in"
       title={`${props.progreso.nombre} — ${fase()}`}
       aria-label={`${props.progreso.nombre}: ${fase()}`}
       aria-busy="true"
       data-attachment-uploading=""
     >
-      <svg viewBox="0 0 22 22" class="size-5 shrink-0 text-neutral-950" aria-hidden="true">
-        <circle cx="11" cy="11" r={radio} fill="none" stroke="currentColor" stroke-opacity="0.18" stroke-width="2.2" />
+      <svg viewBox="0 0 40 40" class="size-10 shrink-0 text-primary" aria-hidden="true">
+        <circle cx="20" cy="20" r={radio} fill="none" stroke="currentColor" stroke-opacity="0.16" stroke-width="2.5" />
         <circle
-          cx="11"
-          cy="11"
+          cx="20"
+          cy="20"
           r={radio}
           fill="none"
           stroke="currentColor"
-          stroke-width="2.2"
+          stroke-width="2.5"
           stroke-linecap="round"
           stroke-dasharray={circunferencia.toFixed(1)}
           stroke-dashoffset={offset().toFixed(1)}
-          transform="rotate(-90 11 11)"
+          transform="rotate(-90 20 20)"
           class="transition-[stroke-dashoffset] duration-200 ease-out"
         />
       </svg>
-      <span class="max-w-full truncate text-2xs leading-none font-medium tabular-nums text-neutral-700">
+      <span class="pointer-events-none absolute text-2xs leading-none font-semibold tabular-nums text-neutral-950">
         {`${pct()}%`}
       </span>
-      <ProgressBar
-        class="absolute inset-x-0 bottom-0 h-0.5 rounded-none"
-        value={props.progreso.hecho}
-        max={props.progreso.total}
-        label={fase()}
-      />
     </div>
   );
 }

@@ -72,7 +72,7 @@ export default function Suggestions(props: {
           <p class="m-0 px-3.5 py-3 text-xs text-neutral-500">{props.empty}</p>
         }
       >
-        <ul ref={list} class="scroll-visible m-0 flex max-h-72 list-none flex-col gap-0.5 overflow-y-auto p-1.5">
+        <ul ref={list} class="scroll-visible m-0 flex max-h-72 list-none flex-col gap-0.5 overflow-y-auto p-1.5 [scrollbar-gutter:stable]">
           <For each={props.items}>
             {(s, i) => (
               <li>

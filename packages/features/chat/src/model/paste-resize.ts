@@ -67,11 +67,14 @@ export function crearObservador({ cajaActual, sigue, escapado, ponScrollTop, fon
           // rígido movía 458 px de más y uno blando se quedaba 32 px corto.
           // Pegar de un corte con holgura mueve exactamente lo que el
           // contenido creció.
-          const distanciaAntes = f - diferencia - st;
+          // Si la persona se soltó a leer arriba (`escapado() === true`) y al cerrar el turno
+          // el hilo se encoge, no la re-enganchamos al fondo automáticamente: `restaurarAncla()`
+          // conserva exactamente la zona que estaba leyendo (salvo que literalmente ya no haya
+          // contenido debajo, `st >= f`).
           const fondoAlcanzoLaVista =
             cerca &&
             !ruedaArribaActiva() &&
-            (st >= f || !escapado() || distanciaAntes > MARGEN_DE_FONDO);
+            (st >= f || !escapado());
           if (diferencia >= 0 || cubierto) {
             // Cubierto, el acotado del navegador ya bajó `scrollTop`: el ancla
             // lo devuelve antes de pintar.
