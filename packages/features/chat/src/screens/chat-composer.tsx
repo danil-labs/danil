@@ -44,11 +44,16 @@ export type ChatComposerDeps = { CampoDeLaCaja: ReturnType<typeof createChatComp
 export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
   const { CampoDeLaCaja, MenuDeSugerencias, PermisoDeLaCaja, PreguntaDeLaCaja, actual, attachmentFailure, bloqueoDeSuperficie, cambiarModo, carpetaDeTerminal, composerBuffer, efforts, elegido, elegirArchivos, entradaActiva, faltaUnanime, listo, mandar, modoAlMargen, modoTerminal, mostrarProyecto, opciones, preguntaPendiente, preguntaPlegada, presentation, setSoltadoDe, cajasVisibles, cancelarCaja, ordenesOcultas } = deps;
   const hasMessage = createMemo(() => composerBuffer.hasText() || props.adjuntos.length > 0);
+  const cargandoModelo = createMemo(
+    () =>
+      props.superficies == null ||
+      (!props.model && !props.nativeSubagent && props.superficies.some((s) => s.usable)),
+  );
   const sinCuentasUsables = createMemo(
     () => !isNoMachines() && props.surfacesConfirmed !== false && props.superficies != null && !props.superficies.some((s) => s.usable),
   );
   const cuentaBloqueada = createMemo(() => {
-    if (isNoMachines() || props.surfacesConfirmed === false) return null;
+    if (isNoMachines() || props.cargando || props.surfacesConfirmed === false || cargandoModelo()) return null;
     const motivo = bloqueoDeSuperficie();
     if (!motivo && !sinCuentasUsables()) return null;
     const falta = faltaUnanime();
@@ -61,11 +66,6 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
     if (!bloqueada || !props.onConectar) return null;
     return { label: bloqueada.label, tooltip: bloqueada.tooltip, onConnect: props.onConectar };
   });
-  const cargandoModelo = createMemo(
-    () =>
-      props.superficies == null ||
-      (!props.model && !props.nativeSubagent && props.superficies.some((s) => s.usable)),
-  );
   const BarraDeLaCaja = () => (
         <div class="flex min-h-[34px] min-w-0 items-center gap-1.5 px-1">
           {/* Botón `+` unificado: mismo alto (`34px`) y tono de superficie que la píldora de modelo y enviar. */}
