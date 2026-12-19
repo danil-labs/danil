@@ -2,6 +2,7 @@
  * Modelo puro de Configuración › Plugins: partición del catálogo,
  * localización ES/EN, reglas de plan mínimo y validación del manifiesto privado.
  */
+import { resolveLocalizedRailLabel } from "../../../../platform-client/src/extensions.ts";
 import type {
   ConnectorSecretAuthConfig,
   ExtensionCatalogItem,
@@ -141,15 +142,9 @@ export function extensionSecretAuthConfig(item: ExtensionCatalogItem): Connector
   return { type: "bearer", slot };
 }
 
-export function localizedExtensionText(
-  text: ExtensionLocalizedText | null | undefined,
-  lang: string,
-): string {
-  if (!text) return "";
-  if (lang.toLowerCase().startsWith("en") && typeof text.en === "string" && text.en.trim()) {
-    return text.en.trim();
-  }
-  return text.es?.trim() || text.en?.trim() || "";
+/** El texto de un manifiesto en el idioma activo (misma regla que el riel, `platform-client`). */
+export function localizedExtensionText(text: ExtensionLocalizedText | null | undefined, lang: string): string {
+  return resolveLocalizedRailLabel(text, lang);
 }
 
 export function isExtensionInInstalledSection(item: ExtensionCatalogItem): boolean {

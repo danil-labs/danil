@@ -788,10 +788,11 @@ export function matchPluginChatItemForTool(
   );
 }
 
-export function resolveLocalizedRailLabel(label: ExtensionLocalizedText, locale: string): string {
-  const lower = locale.toLowerCase();
-  if (lower.startsWith("en") && label.en?.trim()) return label.en.trim();
-  return label.es;
+/** El texto de un manifiesto en el idioma activo: inglés si se pide y existe; si no, español (o inglés si falta). */
+export function resolveLocalizedRailLabel(label: ExtensionLocalizedText | null | undefined, locale: string): string {
+  if (!label) return "";
+  if (locale.toLowerCase().startsWith("en") && label.en?.trim()) return label.en.trim();
+  return label.es?.trim() || label.en?.trim() || "";
 }
 
 export function isExtensionInstalledInResolved(

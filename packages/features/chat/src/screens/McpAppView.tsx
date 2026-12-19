@@ -20,9 +20,11 @@ import {
 import { asFailure, type Failure, statusFromFailure } from "../../../../ui/src/Failure";
 import { StatusNote } from "../../../../ui/src/StatusNote";
 import MessagingConnectCard from "./MessagingConnectCard";
+import PluginProposalCard from "./PluginProposalCard";
 import MessagingMcpCard from "./MessagingMcpCard";
 import { isMessagingConnectCall, parseMessagingCardTarget } from "../model/messagingMcpApp";
 import { resolvePluginChatCard } from "../model/pluginChatCards";
+import { isPluginProposalCall } from "../model/pluginProposal";
 import { PROXY } from "../model/mcpAppProxy";
 import type { McpAppCall } from "../model/transcript";
 import { Pressable } from "../../../../ui/src/Pressable";
@@ -32,6 +34,19 @@ export default function McpAppView(props: {
   workspaceId?: string | null;
   contextId?: string | null;
 }) {
+  if (isPluginProposalCall(props.call)) {
+    const snap = getActiveExtensionUiSnapshot();
+    return (
+      <PluginProposalCard
+        call={props.call}
+        options={{
+          context: props.contextId ?? snap.contextId,
+          workspaceId: props.workspaceId ?? snap.workspaceId,
+          orgId: snap.orgId,
+        }}
+      />
+    );
+  }
   if (isMessagingConnectCall(props.call)) {
     return (
       <MessagingConnectCard
