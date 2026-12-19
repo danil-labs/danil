@@ -1,6 +1,6 @@
-Danil 0.3.6 makes automatic permissions the default for new tasks, allows tasks to register workspace projects, and speeds up startup.
+Danil 0.3.8 updates the local engine to keep memory usage steady and preserve background work, moves Windows installs to a clean `Danil` folder with automatic migration, and improves plugin setup in Settings.
 
-- **Automatic permissions by default.** New tasks start in automatic mode without extra confirmation steps. Split panes and mobile views now stay aligned with each task's effective permission mode.
-- **Register projects from tasks.** Tasks running in automatic mode can register projects in your workspace with `danil project add`, with strict workspace and path boundaries.
-- **Faster startup, fewer requests.** Danil loads only the active organization, keeps credits and workspace reads in cache, and renders your agent catalog immediately.
-- **Updated bundled engine.** Bundles the latest local engine (`seldon-runtime`, `danil`, and `kn`) with improved temp-directory handling on macOS and `KN_HOME` propagation for isolated task processes.
+- **Leaner, steadier local engine (`0.3.1`).** Caps memory growth during long sessions and delivers new messages without interrupting active background tasks.
+- **Clean Windows installation under `Danil`.** Fresh installs use `%LOCALAPPDATA%\Danil`, and existing users migrate sessions, keychain entries, and autostart automatically with rollback safety.
+- **Plugins in Settings.** Connects integrations using their manifest OAuth flow in Settings › Plugins without unnecessary manual API key prompts.
+- **Cleaner installers.** Ships clean `Danil`-named installers for Windows and Linux.

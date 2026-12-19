@@ -1,6 +1,6 @@
-Danil 0.3.6 activa permisos automáticos por defecto en tareas nuevas, permite registrar proyectos desde tareas y acelera el arranque.
+Danil 0.3.8 actualiza el motor local para reducir el consumo de memoria y proteger las tareas en segundo plano, mejora la instalación limpia en Windows y corrige la conexión de plugins en Configuración.
 
-- **Permisos automáticos por defecto.** Las tareas nuevas arrancan en modo automático sin pasos extra de confirmación. Los paneles divididos y la vista móvil respetan el modo efectivo de cada tarea.
-- **Registro de proyectos desde tareas.** Las tareas en modo automático pueden registrar proyectos en tu workspace con `danil project add`, respetando límites estrictos de workspace y rutas.
-- **Arranque más rápido y menos peticiones.** Danil carga solo la organización activa, conserva lecturas de créditos y workspaces en caché y pinta el catálogo de agentes al instante.
-- **Motor empaquetado actualizado.** Incluye la última versión del motor local (`seldon-runtime`, `danil` y `kn`) con mejor manejo de carpetas temporales en macOS y propagación de `KN_HOME` en procesos de tareas aisladas.
+- **Motor local más ligero y estable (`0.3.1`).** Reduce el crecimiento sostenido de memoria en sesiones largas y entrega nuevos mensajes sin interrumpir procesos activos en segundo plano.
+- **Instalación limpia bajo `Danil` en Windows.** Las instalaciones nuevas usan `%LOCALAPPDATA%\Danil` y quienes actualizan desde versiones anteriores migran automáticamente sus sesiones, llavero y arranque sin perder datos (con respaldo automático si algo falla).
+- **Plugins en Configuración.** Conecta integraciones desde su flujo de autorización (OAuth) directamente en Configuración › Plugins, sin pedir llaves manuales innecesarias.
+- **Actualizaciones y descargas simplificadas.** Publica instaladores con nombres limpios de `Danil` en Windows y Linux.
