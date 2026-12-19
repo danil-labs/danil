@@ -1,6 +1,5 @@
 import { enfocar } from "../../../../ui/src/lib/focus";
 import { t } from "../../../../ui/src/lib/i18n";
-import { searchTasks } from "../../../../ui/src/lib/taskMentions";
 import { cn } from "../../../../ui/src/lib/utils";
 import { Button } from "../../../../ui/src/Button";
 import { sharedLazy } from "../../../../ui/src/lib/sharedLazy";
@@ -18,11 +17,11 @@ import { Portal } from "solid-js/web";
 const Preguntas = sharedLazy(() => import("../components/Questions"));
 
 /** Lo que el bloque usa del cuerpo de Chat. */
-export type ChatComposerPromptsDeps = { cancelarPregunta: ReturnType<typeof createChatTurnState>["cancelarPregunta"]; insertSuggestion: ReturnType<typeof createChatComposerInput>["insertSuggestion"]; menuAnchor: ReturnType<typeof createChatTurnState>["menuAnchor"]; menuOpen: ReturnType<typeof createChatComposerInput>["menuOpen"]; picked: ReturnType<typeof createChatComposerInput>["picked"]; preguntaPendiente: ReturnType<typeof createChatTurnState>["preguntaPendiente"]; preguntaPlegada: ReturnType<typeof createChatComposerState>["preguntaPlegada"]; setPlegadaEn: ReturnType<typeof createChatComposerState>["setPlegadaEn"]; suggestions: ReturnType<typeof createChatComposerInput>["suggestions"]; trigger: ReturnType<typeof createChatComposerState>["trigger"] };
+export type ChatComposerPromptsDeps = { cancelarPregunta: ReturnType<typeof createChatTurnState>["cancelarPregunta"]; insertSuggestion: ReturnType<typeof createChatComposerInput>["insertSuggestion"]; menuAnchor: ReturnType<typeof createChatTurnState>["menuAnchor"]; menuOpen: ReturnType<typeof createChatComposerInput>["menuOpen"]; picked: ReturnType<typeof createChatComposerInput>["picked"]; preguntaPendiente: ReturnType<typeof createChatTurnState>["preguntaPendiente"]; preguntaPlegada: ReturnType<typeof createChatComposerState>["preguntaPlegada"]; setPlegadaEn: ReturnType<typeof createChatComposerState>["setPlegadaEn"]; suggestions: ReturnType<typeof createChatComposerInput>["suggestions"]; suggestionsTruncated: ReturnType<typeof createChatComposerInput>["suggestionsTruncated"]; trigger: ReturnType<typeof createChatComposerState>["trigger"] };
 
 /** Movido tal cual de Chat.tsx (el componente `Chat`, tarea 2.6). Lo que usa del cuerpo de Chat llega por `deps`. */
 export function createChatComposerPrompts(props: ChatProps, deps: ChatComposerPromptsDeps) {
-  const { cancelarPregunta, insertSuggestion, menuAnchor, menuOpen, picked, preguntaPendiente, preguntaPlegada, setPlegadaEn, suggestions, trigger } = deps;
+  const { cancelarPregunta, insertSuggestion, menuAnchor, menuOpen, picked, preguntaPendiente, preguntaPlegada, setPlegadaEn, suggestions, suggestionsTruncated, trigger } = deps;
   const MenuDeSugerencias = () => (
       <Show when={menuOpen() && Boolean(menuAnchor())}>
         <Portal>
@@ -38,7 +37,7 @@ export function createChatComposerPrompts(props: ChatProps, deps: ChatComposerPr
               items={suggestions()}
               index={picked()}
               renderAvatar={props.renderAvatar}
-              truncated={trigger()?.kind === "@" && (props.mentionSources?.truncado || searchTasks(props.taskCandidates ?? [], trigger()?.query ?? "", props.mentionProject ?? "", props.mentionSession).length > 40)}
+              truncated={suggestionsTruncated()}
               empty={
                 trigger()?.kind === "@"
                   ? t("chat.mentions.no_match")

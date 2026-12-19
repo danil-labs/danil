@@ -75,7 +75,7 @@ export default function Suggestions(props: {
         <ul ref={list} class="scroll-visible m-0 flex max-h-72 list-none flex-col gap-0.5 overflow-y-auto p-1.5">
           <For each={props.items}>
             {(s, i) => (
-              <li>
+              <li class="[content-visibility:auto] [contain-intrinsic-size:auto_34px]">
                 <Show when={s.group && s.group !== props.items[i() - 1]?.group}>
                   <p
                     class={cn(
@@ -122,7 +122,7 @@ export default function Suggestions(props: {
                   </Show>
                   <Show when={s.avatar}>
                     {(a) => (
-                      <span class="shrink-0">
+                      <span class="flex size-5 shrink-0 items-center justify-center">
                         {props.renderAvatar({ name: a().name, status: a().status, icon: a().icon, size: 20 })}
                       </span>
                     )}
