@@ -92,7 +92,7 @@ export default function AIProviders(props: { superficies: Superficie[]; estado?:
             <Match when={vista() === "loading" && !isCalmMachinePhase(machinePhase())}>
               <div class="grid gap-3" data-ai-providers="loading">
                 <p role="status" class="m-0 text-ui text-neutral-500">{t("settings.ai_providers.loading")}</p>
-                <Skeleton filas={3} class="h-12" />
+                <Skeleton filas={3} live class="h-12" />
               </div>
             </Match>
             <Match when={vista() === "failed" && props.estado?.k === "failed" && !calmFailed() ? props.estado.f : null}>
@@ -113,7 +113,7 @@ export default function AIProviders(props: { superficies: Superficie[]; estado?:
             <p class="m-0 text-ui text-neutral-500" data-no-accounts="">{t("settings.ai_providers.no_accounts")}</p>
           </Show>
           <Show when={!sinLista() && vista() !== "supported" && !isCalmMachinePhase(machinePhase()) && ids().length > 0 && aLaVista().vacio === "cargando" && pedidos().size === 0}>
-            <Skeleton filas={2} class="h-12" />
+            <Skeleton filas={2} live class="h-12" />
           </Show>
           <For each={ids()}>
             {(id) => (

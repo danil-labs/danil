@@ -167,7 +167,7 @@ export default function Accounts(props: {
 
       <Show when={cargando() && lista() === null}>
         <SettingsBlock>
-          <Skeleton filas={2} />
+          <Skeleton filas={2} live />
         </SettingsBlock>
       </Show>
 
