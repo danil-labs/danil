@@ -92,7 +92,7 @@ export default function AIProviders(props: { superficies: Superficie[]; estado?:
             <Match when={vista() === "loading" && !isCalmMachinePhase(machinePhase())}>
               <div class="grid gap-3" data-ai-providers="loading">
                 <p role="status" class="m-0 text-ui text-neutral-500">{t("settings.ai_providers.loading")}</p>
-                <Skeleton filas={3} live class="h-12" />
+                <Skeleton filas={3} class="h-12" />
               </div>
             </Match>
             <Match when={vista() === "failed" && props.estado?.k === "failed" && !calmFailed() ? props.estado.f : null}>

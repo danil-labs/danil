@@ -167,7 +167,8 @@ export default function Accounts(props: {
 
       <Show when={cargando() && lista() === null}>
         <SettingsBlock>
-          <Skeleton filas={2} live />
+          {/* Con «Preparando…» visible, el anuncio ya es ese `role="status"`. */}
+          <Skeleton filas={2} live={!agregando()} />
         </SettingsBlock>
       </Show>
 

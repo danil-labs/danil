@@ -23,8 +23,8 @@ export function Skeleton(props: {
   /** Cuántos bloques. Que sean varios es la única pista de cuánto viene. */
   filas?: number;
   /**
-   * Anuncia la carga (`aria-busy` + `aria-live`). Solo uno por esqueleto: el que lo es entero o el
-   * primero de uno compuesto. Si el contenedor ya es la región (`role="status"`), ninguno.
+   * Anuncia la carga con `aria-busy` y `aria-live`. Lo lleva un solo bloque de cada carga (el
+   * único o el primero de un grupo), y ninguno si el contenedor ya anuncia con `role="status"`.
    */
   live?: boolean;
 }) {
