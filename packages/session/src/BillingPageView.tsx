@@ -1,6 +1,7 @@
 import { For, Show, type JSX } from "solid-js";
 import { t } from "../../ui/src/lib/i18n";
 import { Button } from "../../ui/src/Button";
+import { Callout } from "../../ui/src/Callout";
 import { Skeleton } from "../../ui/src/Skeleton";
 import { cn } from "../../ui/src/lib/utils";
 import type { PlanFacts } from "./billing-v2-plans";
@@ -51,14 +52,11 @@ export function BillingCard(props: { title: JSX.Element; aside?: JSX.Element; cl
  * página entera o una acción que la persona acaba de pedir; una sección que se reintenta sola es `status`.
  */
 export function BillingNotice(props: { title?: string; message: string; onRetry?: () => void; urgent?: boolean; class?: string }) {
-  return <div role={props.urgent ? "alert" : "status"} class={cn("grid gap-3 rounded-lg border border-dashed border-border-strong bg-surface-muted/60 p-4 sm:flex sm:items-center sm:justify-between", props.class)}>
-    <div class="grid min-w-0 gap-1">
-      <Show when={props.title}><p class="m-0 text-body font-semibold text-neutral-950">{props.title}</p></Show>
-      <p class="m-0 text-body text-neutral-700">{props.message}</p>
-      <Show when={props.onRetry}><p class="m-0 text-ui text-neutral-500">{t("web.billing_v2.retrying_alone")}</p></Show>
-    </div>
-    <Show when={props.onRetry}>{retry => <Button variant="secondary" onClick={() => retry()()}>{t("web.computers.retry")}</Button>}</Show>
-  </div>;
+  return <Callout role={props.urgent ? "alert" : "status"} class={props.class} title={props.title}
+    actions={<Show when={props.onRetry}>{retry => <Button variant="secondary" size="sm" onClick={() => retry()()}>{t("web.computers.retry")}</Button>}</Show>}>
+    <p class="m-0">{props.message}</p>
+    <Show when={props.onRetry}><p class="m-0">{t("web.billing_v2.retrying_alone")}</p></Show>
+  </Callout>;
 }
 
 export function BillingLoading() {

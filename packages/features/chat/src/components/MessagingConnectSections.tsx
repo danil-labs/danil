@@ -2,6 +2,7 @@ import Check from "lucide-solid/icons/check";
 import Copy from "lucide-solid/icons/copy";
 import { Show } from "solid-js";
 import { Button } from "../../../../ui/src/Button";
+import { Callout } from "../../../../ui/src/Callout";
 import { Input } from "../../../../ui/src/Input";
 import { Spinner } from "../../../../ui/src/Spinner";
 import { t } from "../../../../ui/src/lib/i18n";
@@ -48,15 +49,18 @@ export function MessagingConnectedBanner(props: {
   onCopyKey: () => void;
 }) {
   return (
-    <div class="flex flex-col gap-2 rounded-lg border border-border bg-surface px-3 py-2.5 text-xs text-neutral-700">
-      <p class="m-0 font-medium text-neutral-950">
-        {props.channelName
+    <Callout
+      tone="raised"
+      layout="stacked"
+      title={
+        props.channelName
           ? t("chat.messaging_connect.connected_named", { name: props.channelName })
-          : t("chat.messaging_connect.connected_generic", { channel: props.channelLabel })}
-      </p>
+          : t("chat.messaging_connect.connected_generic", { channel: props.channelLabel })
+      }
+    >
       <Show when={props.publishableKey}>
         {(key) => (
-          <div class="flex items-center gap-2">
+          <div class="mt-1.5 flex items-center gap-2">
             <code class="min-w-0 flex-1 truncate rounded-sm bg-surface-muted px-2 py-1 font-mono text-2xs text-neutral-950">
               {key()}
             </code>
@@ -69,6 +73,6 @@ export function MessagingConnectedBanner(props: {
           </div>
         )}
       </Show>
-    </div>
+    </Callout>
   );
 }
