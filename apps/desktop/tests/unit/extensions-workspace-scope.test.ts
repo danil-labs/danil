@@ -133,3 +133,12 @@ test("workspace options come from /v1/workspaces, paginated, same org, active an
     { id: "404", name: "404" },
   ]);
 });
+
+test("workspace options fail loudly only when no page could be read", async () => {
+  resetExtensionsReadCache();
+  const fetcher: typeof fetch = async () => jsonResponse({ code: "unavailable" }, 503);
+  await assert.rejects(
+    () => listExtensionWorkspaceOptions({ orgId: "org_1" }, { origin: "https://edge.danil.ai", fetcher, storage: makeStorage() }),
+    (error: unknown) => (error as { code?: string }).code === "workspaces_unavailable",
+  );
+});
