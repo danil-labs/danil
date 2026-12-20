@@ -223,7 +223,8 @@ function WorkspaceProviders(props: ProvidersProps) {
                           </Button>
                         }
                       >
-                        {<><span class="block">{prosa(f().what)}</span><span class="block">{t("providers.github.cli.failed_desc")}</span></>}
+                        <span class="block">{prosa(f().what)}</span>
+                        <span class="block">{t("providers.github.cli.failed_desc")}</span>
                       </Callout>
                     )}
                   </Show>

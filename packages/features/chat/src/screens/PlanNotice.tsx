@@ -1,5 +1,5 @@
 import TriangleAlert from "lucide-solid/icons/triangle-alert";
-import { createEffect, createMemo, createResource, on, onCleanup, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createResource, createUniqueId, on, onCleanup, Show, untrack } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { formatCreditsCount } from "../../../../ui/src/lib/tasks/danil-services.ts";
 import { Button } from "../../../../ui/src/Button";
@@ -14,6 +14,7 @@ const credits = (amount: number) => t("chat.credits.amount", { count: formatCred
  * responde, no sale.
  */
 export function PlanNotice(props: { workspace?: string | null; reader?: PlanNoticeReader }) {
+  const titleId = createUniqueId();
   const reader = untrack(() => props.reader) ?? planNoticeReader;
   // La clave es texto: `props.workspace` sale de los grupos del riel, que se emiten de nuevo con cada cambio
   // ajeno. Un objeto nuevo en cada emisión relanzaba la lectura y abortaba la que iba en vuelo.
@@ -56,6 +57,8 @@ export function PlanNotice(props: { workspace?: string | null; reader?: PlanNoti
             data-plan-notice={notice().kind}
             class="mb-1.5 w-full"
             icon={<TriangleAlert size={16} />}
+            titleId={titleId}
+            titleAs="h2"
             title={pro() ? t("chat.plan_notice.pro.title") : t("chat.plan_notice.team.title", { plan: notice().plan })}
             actions={
               <>

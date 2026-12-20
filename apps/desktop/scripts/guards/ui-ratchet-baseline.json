@@ -7,8 +7,8 @@
     "raw-font-size": 92,
     "arbitrary-spacing": 66,
     "raw-button": 59,
-    "button-restyle": 67,
-    "feature-component-name": 63
+    "button-restyle": 66,
+    "feature-component-name": 61
   },
   "files": {
     "apps/mobile/src/app/accounts.tsx": {
@@ -359,14 +359,10 @@
     "packages/features/settings/src/components/ExtensionSecretDialog.tsx": {
       "feature-component-name": 1
     },
-    "packages/features/settings/src/components/GithubAccountParts.tsx": {
-      "feature-component-name": 1
-    },
     "packages/features/settings/src/components/GithubStateBadge.tsx": {
       "feature-component-name": 1
     },
     "packages/features/settings/src/components/MachineOfflineBanner.tsx": {
-      "button-restyle": 1,
       "feature-component-name": 1
     },
     "packages/features/settings/src/components/MachineRequiredNotice.tsx": {
