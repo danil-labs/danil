@@ -11,10 +11,10 @@ import { t } from "../../../../ui/src/lib/i18n";
 import { prosa } from "../../../../ui/src/lib/prose";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
+import { Callout } from "../../../../ui/src/Callout";
 import { SettingsBlock, SettingsPanel, SettingsRow, SettingsSection } from "../../../../ui/src/SettingsLayout";
 import { ExternalLink } from "../../../../ui/src/ExternalLink";
 import { createProveedores } from "./ProvidersState";
-import { GitCallout } from "./GithubAccountParts";
 import { GithubStateBadge } from "./GithubStateBadge";
 import { createAccionesDeProveedores } from "./ProvidersActions";
 import { createFilaDeProveedor } from "./ProvidersRow";
@@ -211,18 +211,21 @@ function WorkspaceProviders(props: ProvidersProps) {
                   {/* GitHub CLI se instala solo (motor y esta vista); aquí solo aparece si no se pudo. */}
                   <Show when={p.id === "github" && !isNoMachines() ? cliFailure() : null}>
                     {(f) => (
-                      <GitCallout
+                      <Callout
+                        class="my-2"
                         tone="error"
                         role="alert"
-                        icon={<CircleAlert size={18} aria-hidden />}
+                        icon={<CircleAlert size={16} />}
                         title={t("providers.github.cli.failed_title")}
-                        description={<><span class="block">{prosa(f().what)}</span><span class="block">{t("providers.github.cli.failed_desc")}</span></>}
-                        action={
+                        actions={
                           <Button variant="secondary" size="sm" disabled={installingCli()} onClick={() => void installCli()}>
                             {installingCli() ? t("providers.github.cli.installing") : t("providers.github.cli.retry")}
                           </Button>
                         }
-                      />
+                      >
+                        <span class="block">{prosa(f().what)}</span>
+                        <span class="block">{t("providers.github.cli.failed_desc")}</span>
+                      </Callout>
                     )}
                   </Show>
                 </SettingsSection>

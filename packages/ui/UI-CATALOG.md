@@ -215,7 +215,7 @@ Un elemento con variantes, sin dominio ni red.
 | `WorkdirIcon` | `WorkdirIcon.tsx:17` | Icono del tipo de carpeta de trabajo. | `kind`, `cloud?`, `size?`, `class?` | 0 |
 | `ZoteroMark` | `toolMarks.tsx:22` | Marca de Zotero. | `size?` | 1 |
 
-## Moléculas (35)
+## Moléculas (36)
 
 Átomos combinados con un propósito.
 
@@ -223,6 +223,7 @@ Un elemento con variantes, sin dominio ni red.
 |---|---|---|---|---:|
 | `BloqueDeCodigo` | `markdown-widgets.tsx:84` | Bloque de código del Markdown con copiar y resaltado. | `texto`, `children` | 2 |
 | `BotonConAtajo` | `Shortcut.tsx:41` | Botón con su atajo de teclado a la derecha. | `Omit` | 4 |
+| `Callout` | `Callout.tsx:55` | Aviso en recuadro de una sección o encima del composer: tono, icono, título, texto y acciones. | `tone`: **neutral**, raised, warning, error; `layout`: **inline**, stacked | 15 |
 | `Carousel` | `Carousel.tsx:53` | Carrusel horizontal con flechas; envuelve `CarouselContent` e `CarouselItem`. | `options?`, `plugins?`, `orientation?`, `setApi?` | 2 |
 | `ContextMenu` | `ContextMenu.tsx:11` | Menú de clic derecho; compón con `ContextMenuTrigger`, `ContextMenuContent` y `ContextMenuItem`. | = `Kobalte` | 1 |
 | `DeclaredActions` | `DeclaredViewParts.tsx:31` | Botones de acción declarados por un plugin. | `actions`, `locale`, `busyId`, `onRun` | 2 |

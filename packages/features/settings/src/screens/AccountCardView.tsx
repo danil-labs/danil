@@ -156,7 +156,7 @@ export default function AccountCard(props: {
               )}
             </Show>
             <Show when={props.active && !fila()}>
-              <Badge class="shrink-0" tone="active">{t("settings.account_card.active")}</Badge>
+              <Badge class="shrink-0" tone="success">{t("settings.account_card.active")}</Badge>
             </Show>
             <Show when={!fila()}>{conexion()}</Show>
           </div>
