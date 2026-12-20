@@ -23,7 +23,7 @@ export const PLATFORMS = {
     manifestFile: 'latest-windows.json',
     updaterKey: 'windows-x86_64',
     updaterAsset: (v) => `Danil_${v}_x64-setup.exe`,
-    stableFiles: ['Danil-Windows-Setup.exe', 'Terminus-Windows-Setup.exe'],
+    stableFiles: ['Danil-Windows-Setup.exe'],
   },
   macos: {
     name: 'macos',
@@ -32,7 +32,7 @@ export const PLATFORMS = {
     manifestFile: 'latest-darwin.json',
     updaterKey: 'darwin-aarch64',
     updaterAsset: () => 'Danil.app.tar.gz',
-    stableFiles: ['Danil-macOS.dmg', 'Terminus-macOS.dmg'],
+    stableFiles: ['Danil-macOS.dmg'],
   },
   linux: {
     name: 'linux',
@@ -41,7 +41,7 @@ export const PLATFORMS = {
     manifestFile: 'latest-linux.json',
     updaterKey: 'linux-x86_64',
     updaterAsset: (v) => `Danil_${v}_amd64.AppImage`,
-    stableFiles: ['Danil-Linux-x86_64.AppImage', 'Terminus-Linux-x86_64.AppImage'],
+    stableFiles: ['Danil-Linux-x86_64.AppImage'],
   },
 };
 

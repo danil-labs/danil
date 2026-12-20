@@ -13,6 +13,7 @@ import { capabilities } from "../../../../host/src/platform";
 import { prosa } from "../../../../ui/src/lib/prose";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
+import { Callout } from "../../../../ui/src/Callout";
 import { type Failure, statusFromFailure } from "../../../../ui/src/Failure";
 import { StatusNote } from "../../../../ui/src/StatusNote";
 import { Input } from "../../../../ui/src/Input";
@@ -293,18 +294,32 @@ export function LocalKeysBanner(props: { kinds: CredentialKind[]; maquinas: Maqu
   }
   return (
     <Show when={local().length > 0}>
-      <div class="grid gap-2 rounded-md border border-border bg-surface-raised px-3 py-2.5" data-local-keys-banner="">
-        <p class="m-0 text-ui font-semibold">
-          {whereName(props.maquinas)
+      <Callout
+        tone="raised"
+        layout="stacked"
+        data-local-keys-banner=""
+        title={
+          whereName(props.maquinas)
             ? t("danil.credentials.local.title_on", { count: local().length, machine: whereName(props.maquinas)! })
-            : t("danil.credentials.local.title", { count: local().length })}
-        </p>
-        <p class="m-0 text-xs text-neutral-500">{t("danil.credentials.local.help")}</p>
-        <ul class="m-0 grid list-none gap-1 p-0">
+            : t("danil.credentials.local.title", { count: local().length })
+        }
+        actions={
+          <>
+            <Button variant="ghost" size="sm" onClick={() => setDismissed(new Set([...dismissed(), ...local().map((l) => l.slot)]))}>
+              {t("danil.credentials.local.later")}
+            </Button>
+            <Button variant="secondary" size="sm" disabled={busy() || picked().size === 0} onClick={() => void upload()}>
+              {t("danil.credentials.local.upload", { count: local().filter((l) => picked().has(l.slot)).length })}
+            </Button>
+          </>
+        }
+      >
+        {t("danil.credentials.local.help")}
+        <ul class="m-0 mt-1.5 grid list-none gap-1 p-0">
           <For each={local()}>
             {(l) => (
               <li>
-                <label class="flex items-center gap-2 text-ui">
+                <label class="flex items-center gap-2 text-ui text-neutral-950">
                   <input type="checkbox" checked={picked().has(l.slot)} onChange={(e) => toggle(l.slot, e.currentTarget.checked)} data-local-key={l.slot} />
                   <span class="min-w-0 truncate">{l.label ?? l.slot}</span>
                   <Show when={l.hint}>{(hint) => <Badge forma="dato">{`••••${hint()}`}</Badge>}</Show>
@@ -320,16 +335,8 @@ export function LocalKeysBanner(props: { kinds: CredentialKind[]; maquinas: Maqu
             )}
           </For>
         </ul>
-        <div class="flex justify-end gap-2">
-          <Button variant="ghost" size="sm" onClick={() => setDismissed(new Set([...dismissed(), ...local().map((l) => l.slot)]))}>
-            {t("danil.credentials.local.later")}
-          </Button>
-          <Button variant="secondary" size="sm" disabled={busy() || picked().size === 0} onClick={() => void upload()}>
-            {t("danil.credentials.local.upload", { count: local().filter((l) => picked().has(l.slot)).length })}
-          </Button>
-        </div>
-        <Show when={failure()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
-      </div>
+      </Callout>
+      <Show when={failure()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
     </Show>
   );
 }

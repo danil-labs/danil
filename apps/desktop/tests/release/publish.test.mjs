@@ -120,8 +120,8 @@ try {
     run(code, cwd, env);
     const files = readdirSync(join(cwd, 'release-assets'));
     if (row.name === 'macos') {
-      assert.deepEqual(files.sort(), ['Danil.app.tar.gz', 'Danil.app.tar.gz.sig', 'Danil-macOS.dmg', 'Terminus-macOS.dmg', 'Danil_9.9.9_aarch64.dmg'].sort());
-      assert.deepEqual(readFileSync(join(cwd, 'release-assets/Danil-macOS.dmg')), readFileSync(join(cwd, 'release-assets/Terminus-macOS.dmg')));
+      assert.deepEqual(files.sort(), ['Danil.app.tar.gz', 'Danil.app.tar.gz.sig', 'Danil-macOS.dmg', 'Danil_9.9.9_aarch64.dmg'].sort());
+      assert.deepEqual(readFileSync(join(cwd, 'release-assets/Danil-macOS.dmg')), readFileSync(join(cwd, 'release-assets/Danil_9.9.9_aarch64.dmg')));
       for (const f of files) cpSync(join(cwd, 'release-assets', f), join(macOnlyDir, 'release-assets', f));
       await assert.rejects(
         verifyFile({ filePath: join(bundle, archive), sigFileB64: readFileSync(join(bundle, `${archive}.sig`), 'utf8'), publicKeyB64, expectedFileName: 'Danil-Other.app.tar.gz' }),
@@ -131,10 +131,8 @@ try {
       run(code, cwd, env, 1);
     }
     if (row.name === 'linux') {
-      assert.deepEqual(files.sort(), ['Danil-Linux-x86_64.AppImage', 'Terminus-Linux-x86_64.AppImage', 'Danil_9.9.9_amd64.AppImage', 'Danil_9.9.9_amd64.AppImage.sig'].sort());
-      for (const name of ['Danil-Linux-x86_64.AppImage', 'Terminus-Linux-x86_64.AppImage']) {
-        assert.deepEqual(readFileSync(join(cwd, 'release-assets', name)), readFileSync(join(cwd, 'release-assets/Danil_9.9.9_amd64.AppImage')));
-      }
+      assert.deepEqual(files.sort(), ['Danil-Linux-x86_64.AppImage', 'Danil_9.9.9_amd64.AppImage', 'Danil_9.9.9_amd64.AppImage.sig'].sort());
+      assert.deepEqual(readFileSync(join(cwd, 'release-assets/Danil-Linux-x86_64.AppImage')), readFileSync(join(cwd, 'release-assets/Danil_9.9.9_amd64.AppImage')));
       rmSync(join(bundle, `${archive}.sig`));
       run(code, cwd, env, 1);
     }

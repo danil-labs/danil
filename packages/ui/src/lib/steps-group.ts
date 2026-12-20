@@ -41,7 +41,7 @@ export function cuentaDelTramo(pasos: Paso[], vivo = false): string | null {
  * «Editó N archivos» un botón que abre los cambios en el panel de la tarea.
  * Ya va con mayúscula inicial; se une con `common.steps.summary.separator`.
  */
-export function partesDelTramo(pasos: Paso[], vivo = false): { clase: Clase; texto: string }[] {
+function partesDelTramo(pasos: Paso[], vivo = false): { clase: Clase; texto: string }[] {
   const cuentas = stepCounts(
     pasos.flatMap((p) => {
       const kind = NEUTRA[p.clase];

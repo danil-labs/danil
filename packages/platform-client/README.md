@@ -41,7 +41,7 @@ Exporta desde `src/client.ts` y los módulos de dominio en `src/`:
 ## Qué consume
 - Fetch HTTP nativo hacia el borde `/v1`.
 - `@danil/engine-client` (para ejecutar peticiones vía comando RPC1 `danil_edge_fetch` en Desk).
-- `zod` (validación en tiempo de ejecución de `treasury.ts`, comprobada contra el contrato generado con `fits<C>()`).
+- `schema.ts` (validación en tiempo de ejecución de `treasury.ts`, comprobada contra el contrato generado con `fits<C>()`).
 
 ## Qué contratos toca
 - Rutas del borde `/v1`:

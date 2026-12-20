@@ -9,7 +9,7 @@ function sideResizeBorderClass(cue: SideResizeCue): string | undefined {
 }
 
 /** Duration in ms matching the CSS push-drawer transition so closing panels fade/slide before unmounting. */
-export const PANEL_SLIDE_MS = 240;
+const PANEL_SLIDE_MS = 240;
 
 /**
  * Keeps the last non-"none" dock rendered while the panel slides closed (`PANEL_SLIDE_MS`),
@@ -46,7 +46,7 @@ export const isCompactDock = (dock: TaskDockMode): dock is "search" | "subtasks"
   dock === "search" || dock === "subtasks" || dock === "usage";
 
 /** Dedicated full-height files panel frame (kept mounted while hidden so open tabs survive panel switches). */
-export function TaskFilesFrame(props: { active: boolean; layout: TaskSideLayout; children: JSX.Element }) {
+function TaskFilesFrame(props: { active: boolean; layout: TaskSideLayout; children: JSX.Element }) {
   const expanded = () => props.layout === "files-expanded";
   const cue = (): SideResizeCue => (props.active && props.layout === "files-split" ? sideResizeCue() : "idle");
   return (
@@ -70,7 +70,7 @@ export function TaskFilesFrame(props: { active: boolean; layout: TaskSideLayout;
 }
 
 /** Full-height card for the artifact drawer (an artifact or a loose external file), same geometry as files. */
-export function TaskArtifactFrame(props: { layout: TaskSideLayout; children: JSX.Element }) {
+function TaskArtifactFrame(props: { layout: TaskSideLayout; children: JSX.Element }) {
   const expanded = () => props.layout === "files-expanded";
   const cue = (): SideResizeCue => (props.layout === "files-split" ? sideResizeCue() : "idle");
   return (
@@ -92,7 +92,7 @@ export function TaskArtifactFrame(props: { layout: TaskSideLayout; children: JSX
 }
 
 /** Dedicated full-height vertical split frame for a live subtask thread beside the main chat. */
-export function TaskSubtaskFrame(props: { layout: TaskSideLayout; children: JSX.Element }) {
+function TaskSubtaskFrame(props: { layout: TaskSideLayout; children: JSX.Element }) {
   const cue = (): SideResizeCue => (props.layout === "subtask-split" ? sideResizeCue() : "idle");
   return (
     <section
@@ -116,7 +116,7 @@ export function TaskSubtaskFrame(props: { layout: TaskSideLayout; children: JSX.
  * Never stretches to full viewport height: grows only as tall as its own content up to a scrollable cap,
  * while living inside the animated push-drawer beside the chat (never overlaying messages).
  */
-export function TaskCompactPanel(props: {
+function TaskCompactPanel(props: {
   dock: "search" | "subtasks" | "usage";
   layout: TaskSideLayout;
   onDismiss?: () => void;

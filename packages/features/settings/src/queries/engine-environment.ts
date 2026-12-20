@@ -32,6 +32,3 @@ export function updatePending<res = unknown>(args?: InvokeArgs, options?: Invoke
   return callEngine<res>("update_pending", args, options);
 }
 
-export function updateSource<res = unknown>(args?: InvokeArgs, options?: InvokeOptions): Promise<res> {
-  return callEngine<res>("update_source", args, options);
-}

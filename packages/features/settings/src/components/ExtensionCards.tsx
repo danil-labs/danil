@@ -21,6 +21,8 @@ import {
   extensionHasMessagingChannels,
   extensionIsLocalStdio,
   extensionRequiresSecretConnection,
+  extensionHasWorkspaceScope,
+  extensionWorkspaceScopeSummary,
   type ExtensionFace,
 } from "../model/extensions";
 import type { ExtensionCatalogItem, ExtensionProposal } from "../queries/extensions";
@@ -28,8 +30,11 @@ import type { ExtensionCatalogItem, ExtensionProposal } from "../queries/extensi
 function ExtensionIcon(props: { item: ExtensionCatalogItem; name: string }) {
   if (!props.item.removable) return <Shield size={20} aria-hidden="true" />;
   const icon = props.item.display.icon ?? props.item.slug;
-  // Una marca del catálogo de marcas (GitHub, Cloudflare…) la pinta `MarcaConector`; el resto, un icono de Lucide.
-  if (toolMarkId(icon)) return <MarcaConector name={props.name} mark={icon} size={20} />;
+  // Una marca del catálogo de marcas (por `display.icon` o por el `slug` del plugin) la pinta `MarcaConector`;
+  // el resto, un icono de Lucide.
+  // Por `slug` solo en plugins revisados: uno privado de la organización no toma la marca de otro.
+  const mark = toolMarkId(icon) ?? (props.item.publisher.tier === "organization" ? null : toolMarkId(props.item.slug));
+  if (mark) return <MarcaConector name={props.name} mark={mark} size={20} />;
   switch (icon) {
     case "package":
       return <Package size={20} aria-hidden="true" />;
@@ -57,6 +62,38 @@ function faceLabel(face: ExtensionFace): string {
     case "connections":
       return t("settings.extensions.face.connections");
   }
+}
+
+function workspaceScopeLabel(item: ExtensionCatalogItem, activeWorkspaceId: string | null): string {
+  const summary = extensionWorkspaceScopeSummary(item.workspace_ids, activeWorkspaceId);
+  if (summary.kind === "all") return t("settings.extensions.workspaces.summary_all");
+  if (summary.kind === "this") return t("settings.extensions.workspaces.summary_this");
+  return summary.count === 1
+    ? t("settings.extensions.workspaces.summary_one")
+    : t("settings.extensions.workspaces.summary_many", { count: summary.count });
+}
+
+/** «Disponible en …» de un plugin instalado; quien administra lo cambia desde aquí. */
+function WorkspaceScopeRow(props: {
+  item: ExtensionCatalogItem;
+  activeWorkspaceId: string | null;
+  isAdmin: boolean;
+  busy: boolean;
+  onEdit?: () => void;
+}) {
+  return (
+    <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-500" data-extension-workspace-scope="">
+      <span class="min-w-0 truncate">
+        {t("settings.extensions.workspaces.label")}{" "}
+        <span class="font-medium text-neutral-700">{workspaceScopeLabel(props.item, props.activeWorkspaceId)}</span>
+      </span>
+      <Show when={props.isAdmin && props.item.removable && props.item.status === "active" && props.onEdit}>
+        <Button type="button" variant="ghost" size="sm" disabled={props.busy} onClick={() => props.onEdit?.()}>
+          {t("settings.extensions.workspaces.change")}
+        </Button>
+      </Show>
+    </div>
+  );
 }
 
 function actorLabel(actor: ExtensionProposal["requested_by_actor"]): string {
@@ -113,6 +150,8 @@ export function InstalledExtensionCard(props: {
   confirming: boolean;
   oauthStatus?: OAuthProviderStatus | null;
   oauthAccount?: string | null;
+  activeWorkspaceId?: string | null;
+  onEditWorkspaces?: () => void;
   onReviewReactivate: () => void;
   onConnectSecret?: () => void;
   onConnectOAuth?: () => void;
@@ -181,6 +220,9 @@ export function InstalledExtensionCard(props: {
               {t("settings.extensions.badge.paused")}
             </Badge>
           </Show>
+          <Show when={props.item.available_in_workspace === false}>
+            <Badge tone="neutral">{t("settings.extensions.workspaces.badge_unavailable")}</Badge>
+          </Show>
           <Show when={oauthConnected()}>
             <Badge tone="success">{t("settings.connectors.state.connected")}</Badge>
           </Show>
@@ -203,6 +245,16 @@ export function InstalledExtensionCard(props: {
           {(face) => <Badge forma="dato" tone="neutral">{faceLabel(face)}</Badge>}
         </For>
       </div>
+
+      <Show when={extensionHasWorkspaceScope(props.item)}>
+        <WorkspaceScopeRow
+          item={props.item}
+          activeWorkspaceId={props.activeWorkspaceId ?? null}
+          isAdmin={props.isAdmin}
+          busy={props.busy}
+          onEdit={props.onEditWorkspaces}
+        />
+      </Show>
 
       <Show when={showFooter()}>
         <div class="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
@@ -235,12 +287,16 @@ export function InstalledExtensionCard(props: {
             <Show when={props.isAdmin && hasSecretAuth()}>
               <Button
                 type="button"
-                variant={secretNeedsConnect() ? "primary" : "secondary"}
+                variant={secretNeedsConnect() && !props.onConnectOAuth ? "primary" : "secondary"}
                 size="sm"
                 disabled={props.busy}
                 onClick={() => props.onConnectSecret?.()}
               >
-                {secretNeedsConnect() ? t("settings.extensions.action.connect") : t("settings.connectors.manage")}
+                {props.onConnectOAuth
+                  ? t("settings.extensions.action.api_token")
+                  : secretNeedsConnect()
+                    ? t("settings.extensions.action.connect")
+                    : t("settings.connectors.manage")}
               </Button>
             </Show>
             <Show when={props.isAdmin && props.item.removable}>

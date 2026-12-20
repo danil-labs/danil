@@ -1,9 +1,8 @@
 /**
- * Diálogo reutilizable de conexión OAuth personal (WorkOS Pipes) para los
- * conectores del catálogo (GitHub, Linear, Jira, Confluence, Notion).
+ * Diálogo de conexión OAuth personal (WorkOS Pipes) de un plugin. El proveedor y el resumen salen
+ * del manifiesto del plugin; aquí no hay nada fijo por proveedor.
  */
-import Check from "lucide-solid/icons/check";
-import { createSignal, For, onCleanup, Show } from "solid-js";
+import { createSignal, onCleanup, Show } from "solid-js";
 import { openExternalTarget } from "../../../../host/src/file-preview.ts";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
@@ -13,22 +12,17 @@ import { type Failure, statusFromFailure } from "../../../../ui/src/Failure";
 import { StatusNote } from "../../../../ui/src/StatusNote";
 import { t } from "../../../../ui/src/lib/i18n";
 import { MarcaConector } from "../../../../ui/src/toolMarks";
-import { OAUTH_POLL_MS, OAUTH_WAIT_MS, type OAuthConnectorId, type OAuthProviderStatus } from "../model/connectors";
+import { OAUTH_POLL_MS, OAUTH_WAIT_MS, type OAuthProviderStatus } from "../model/connectors";
 import { disconnectProviderConnection, startProviderConnection } from "../queries/provider-connections";
-
-const CAPABILITIES: Record<OAuthConnectorId, readonly string[]> = {
-  github: ["repos", "issues", "prs"],
-  linear: ["teams", "issues"],
-  jira: ["search", "issues"],
-  confluence: ["search", "pages"],
-  notion: ["search", "pages"],
-};
 
 const openBrowser = (url: string) => void openExternalTarget(url).catch(() => {});
 
 export function ProviderConnectorDialog(props: {
-  provider: OAuthConnectorId;
+  /** El proveedor OAuth del manifiesto (`auth[].provider`). */
+  provider: string;
   name: string;
+  /** Qué hace el plugin, ya localizado desde su manifiesto. */
+  summary: string;
   open: boolean;
   status: OAuthProviderStatus;
   onOpenChange: (open: boolean) => void;
@@ -122,7 +116,7 @@ export function ProviderConnectorDialog(props: {
   const accountSummary = () => {
     const s = props.status;
     if (s.kind !== "connected" && s.kind !== "needs_reconnect") return null;
-    return [s.account, s.email, t("settings.connectors.cloudflare.only_you")].filter(Boolean).join(" · ");
+    return [s.account, s.email, t("settings.connectors.provider.only_you")].filter(Boolean).join(" · ");
   };
 
   return (
@@ -142,9 +136,9 @@ export function ProviderConnectorDialog(props: {
                 <Badge tone="warning">{t("settings.connectors.state.needs_reconnect")}</Badge>
               </Show>
             </DialogTitle>
-            <Dialog.Description class="m-0 truncate text-xs text-neutral-500">
-              {accountSummary() ?? t(`settings.connectors.${props.provider}.summary_long`)}
-            </Dialog.Description>
+            <Show when={accountSummary() ?? props.summary}>
+              {(text) => <Dialog.Description class="m-0 truncate text-xs text-neutral-500">{text()}</Dialog.Description>}
+            </Show>
           </div>
         </div>
         <div class="min-h-0 overflow-auto py-3">
@@ -177,7 +171,7 @@ export function ProviderConnectorDialog(props: {
                           <a class={ENLACE} href={url()} onClick={(ev) => { ev.preventDefault(); openBrowser(url()); }}>
                             {t("settings.connectors.provider.open", { name: props.name })}
                           </a>{" "}
-                          {t("settings.connectors.cloudflare.waiting_hint")}
+                          {t("settings.connectors.provider.waiting_hint")}
                         </span>
                       </div>
                       <Button variant="outline" size="compact" onClick={stopWaiting}>{t("settings.connectors.cancel")}</Button>
@@ -185,7 +179,7 @@ export function ProviderConnectorDialog(props: {
                   )}
                 </Show>
                 <Show when={timedOut()}>
-                  <p class="m-0 text-ui text-warning-strong" role="status">{t("settings.connectors.cloudflare.timed_out")}</p>
+                  <p class="m-0 text-ui text-warning-strong" role="status">{t("settings.connectors.provider.timed_out")}</p>
                 </Show>
               </div>
             }
@@ -196,17 +190,9 @@ export function ProviderConnectorDialog(props: {
                   {t("settings.connectors.provider.needs_reconnect_body", { name: props.name })}
                 </p>
               </Show>
-              <p class="m-0 text-caption font-medium uppercase tracking-wide text-neutral-500">{t("settings.connectors.cloudflare.can_use")}</p>
-              <ul class="m-0 grid list-none p-0">
-                <For each={CAPABILITIES[props.provider]}>
-                  {(cap) => (
-                    <li class="flex min-w-0 items-start gap-2.5 border-b border-border py-2.5 last:border-b-0">
-                      <Check size={14} aria-hidden class="mt-0.5 shrink-0 text-success-strong" />
-                      <span class="text-sm text-neutral-900">{t(`settings.connectors.${props.provider}.cap.${cap}`)}</span>
-                    </li>
-                  )}
-                </For>
-              </ul>
+              <Show when={props.summary}>
+                <p class="m-0 text-ui text-neutral-700">{props.summary}</p>
+              </Show>
               <Show when={confirming()}>
                 <div class="grid gap-2 rounded-md border border-border bg-surface-muted px-3 py-2" data-connector-disconnect={props.provider}>
                   <p class="m-0 text-xs text-neutral-950">{t("settings.connectors.provider.disconnect_body", { name: props.name })}</p>

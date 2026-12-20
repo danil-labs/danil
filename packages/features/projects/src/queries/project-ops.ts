@@ -8,18 +8,6 @@ import {
 } from "../../../../engine-client/src/queries.ts";
 import type { HandlerList } from "../../../../ui/src/lib/model";
 
-export const listSourceBranches = (payload: {
-  source: string;
-}): Promise<string[]> =>
-  callEngine<string[]>("list_source_branches", payload);
-
-export const setSourceBranch = (payload: {
-  project: string;
-  source: string;
-  branch: string;
-}): Promise<void> =>
-  callEngine("set_source_branch", payload);
-
 export const getProjectSetupCommand = (
   project: string,
 ): Promise<string | null> =>

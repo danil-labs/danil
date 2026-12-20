@@ -143,7 +143,9 @@ const steps = [
   ["Messaging stays isolated from Desk and web", process.execPath, [join(root, "scripts/guards/messaging-isolation.mjs")], root],
   ["Messaging isolation guard rejects reintroduced transports", process.execPath, ["--test", join(root, "tests/unit/messaging-isolation.test.mjs")], root],
   ["Plugin proxy allows only messaging, agents and inventory and forwards their calls safely", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/messaging-proxy-and-mcp-app.test.ts")], root],
+  ["Locale phrases use single-brace variables and the same variables as Spanish", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/locale-placeholders.test.ts")], root],
   ["Plugin UI places enforce closed places, organization no-iframe invariant, product chat card and XLSX parser", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/plugin-ui-places.test.ts")], root],
+  ["Terminal and browser show engine failures as phrases, never as [object Object]", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/core-screen-failures.test.ts")], root],
   ["Core terminal and browser views switch cleanly, register engine commands and scale viewport points", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/core-terminal-browser.test.ts")], root],
   ["Messaging connect card opens normal flow without querying billing and renders Pro+ notice only on creation error", process.execPath, ["--test", join(root, "tests/unit/messaging-connect-authority.test.mjs")], root],
   ["Web uses platform without direct database dependencies", process.execPath, [join(root, "scripts/guards/web-platform.mjs")], root],
@@ -507,6 +509,12 @@ const steps = [
     "Extensions client caches 24h, degrades safely and gates Inventory on the rail (P10/I6)",
     process.execPath,
     ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/extensions-client-and-gate.test.ts")],
+    root,
+  ],
+  [
+    "Plugins «Disponible en»: workspace scope model, PUT installation/workspaces and workspace options",
+    process.execPath,
+    ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/extensions-workspace-scope.test.ts")],
     root,
   ],
   [

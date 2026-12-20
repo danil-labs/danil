@@ -1,10 +1,7 @@
 import type { Machine, MachineAvailability } from "../../../../ui/src/lib/machine.ts";
 import {
-  classifyMachineFailure,
   isCalmStatus,
   isMachineReachable,
-  type MachineFailureContext,
-  type MachineFailureView,
 } from "../../../../ui/src/lib/machine-status.ts";
 
 /**
@@ -73,39 +70,9 @@ export function settingsMachineBadgeKey(phase: Pick<SettingsMachinePhase, "kind"
   return "settings.machine.unreachable_badge";
 }
 
-/** Convierte una `SettingsMachinePhase` en el contexto que consume `classifyMachineFailure` / `machineFailureView`. */
-export function machineContextFromPhase(
-  phase: SettingsMachinePhase,
-  lang?: "es" | "en",
-): MachineFailureContext {
-  switch (phase.kind) {
-    case "stopped":
-      return { machineName: phase.machineName, wakes: phase.wakes, state: "stopped", power: "off", lang };
-    case "starting":
-      return { machineName: phase.machineName, wakes: true, state: "starting", power: "starting", lang };
-    case "suspended":
-      return { machineName: phase.machineName, wakes: false, state: "suspended", power: "off", lang };
-    case "unreachable":
-      return { machineName: phase.machineName, wakes: phase.wakes, state: "offline", power: "off", lang };
-    case "ready":
-      return { machineName: phase.machineName, power: "on", lang };
-    case "no_machines":
-      return { wakes: false, power: "off", lang };
-  }
-}
-
 /** True cuando la máquina está en un estado normal no-listo que se muestra con aviso sereno, no en rojo. */
 export function isCalmMachinePhase(phase: SettingsMachinePhase): boolean {
   return phase.kind === "stopped" || phase.kind === "starting" || phase.kind === "suspended" || phase.kind === "unreachable";
-}
-
-/** Clasifica un error ocurrido en Configuración usando el estado actual de la máquina. */
-export function classifySettingsFailure(
-  error: unknown,
-  phase: SettingsMachinePhase,
-  lang?: "es" | "en",
-): MachineFailureView | null {
-  return classifyMachineFailure(error, machineContextFromPhase(phase, lang));
 }
 
 /**

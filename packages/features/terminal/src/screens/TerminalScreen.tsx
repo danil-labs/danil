@@ -22,7 +22,7 @@ import {
 import { subscribeServiceEvent } from "../../../../host/src/serviceEvents.ts";
 import { BarButton } from "../../../../ui/src/BarButton";
 import { Button } from "../../../../ui/src/Button";
-import { asFailure, statusFromFailure } from "../../../../ui/src/Failure";
+import { asFailure, statusFromFailure, type Failure } from "../../../../ui/src/Failure";
 import { IconButton } from "../../../../ui/src/IconButton";
 import { InlineErrorBanner } from "../../../../ui/src/InlineErrorBanner";
 import { t } from "../../../../ui/src/lib/i18n";
@@ -63,8 +63,8 @@ export default function TerminalScreen(props: { workspace: string | null }) {
   const [sessions, setSessions] = createSignal<TerminalSessionInfo[]>([]);
   const [activeId, setActiveId] = createSignal<string | null>(null);
   const [status, setStatus] = createSignal<"loading" | "ready" | "unsupported" | "error">("loading");
-  const [errorMsg, setErrorMsg] = createSignal<string | null>(null);
-  const [bannerError, setBannerError] = createSignal<string | null>(null);
+  const [failure, setFailure] = createSignal<Failure | null>(null);
+  const [bannerError, setBannerError] = createSignal<Failure | null>(null);
 
   let hostEl: HTMLDivElement | undefined;
   let term: Terminal | undefined;
@@ -100,7 +100,7 @@ export default function TerminalScreen(props: { workspace: string | null }) {
       if (sid && term.cols > 0 && term.rows > 0) {
         void terminalResize({ sessionId: sid, cols: term.cols, rows: term.rows }).catch((err) => {
           if (!isUnknownCommand(err)) {
-            setBannerError(err instanceof Error ? err.message : String(err));
+            setBannerError(asFailure(err));
           }
         });
       }
@@ -122,7 +122,7 @@ export default function TerminalScreen(props: { workspace: string | null }) {
   };
 
   const openNewSession = async (gen = bootGeneration) => {
-    setErrorMsg(null);
+    setFailure(null);
     setBannerError(null);
     try {
       const cols = term?.cols && term.cols > 0 ? term.cols : 100;
@@ -146,10 +146,10 @@ export default function TerminalScreen(props: { workspace: string | null }) {
         return;
       }
       if (sessions().length > 0) {
-        setBannerError(err instanceof Error ? err.message : String(err));
+        setBannerError(asFailure(err));
       } else {
         setStatus("error");
-        setErrorMsg(err instanceof Error ? err.message : String(err));
+        setFailure(asFailure(err));
       }
     }
   };
@@ -161,7 +161,7 @@ export default function TerminalScreen(props: { workspace: string | null }) {
       await terminalClose(id);
     } catch (err) {
       if (disposed || gen !== bootGeneration) return;
-      setBannerError(err instanceof Error ? err.message : String(err));
+      setBannerError(asFailure(err));
       return;
     }
     if (disposed || gen !== bootGeneration) return;
@@ -183,7 +183,7 @@ export default function TerminalScreen(props: { workspace: string | null }) {
   const bootstrap = async () => {
     const gen = ++bootGeneration;
     setStatus("loading");
-    setErrorMsg(null);
+    setFailure(null);
     setBannerError(null);
     localBuffers.clear();
     try {
@@ -214,7 +214,7 @@ export default function TerminalScreen(props: { workspace: string | null }) {
         return;
       }
       setStatus("error");
-      setErrorMsg(err instanceof Error ? err.message : String(err));
+      setFailure(asFailure(err));
     }
   };
 
@@ -238,7 +238,7 @@ export default function TerminalScreen(props: { workspace: string | null }) {
       const sid = activeId();
       if (!sid) return;
       void terminalWrite({ sessionId: sid, dataB64: encodeUtf8Base64(chunk) }).catch((err) => {
-        setBannerError(err instanceof Error ? err.message : String(err));
+        setBannerError(asFailure(err));
       });
     });
 
@@ -281,7 +281,7 @@ export default function TerminalScreen(props: { workspace: string | null }) {
         }
       },
       (err) => {
-        setBannerError(err instanceof Error ? err.message : String(err));
+        setBannerError(asFailure(err));
       },
     );
 
@@ -309,8 +309,6 @@ export default function TerminalScreen(props: { workspace: string | null }) {
       },
     ),
   );
-
-  const failure = () => asFailure(errorMsg() ? new Error(errorMsg()!) : null);
 
   return (
     <div class="flex h-full min-h-0 w-full min-w-0 flex-col bg-surface" data-core-screen="terminal">
@@ -345,7 +343,7 @@ export default function TerminalScreen(props: { workspace: string | null }) {
         </Button>
       </ScreenBar>
 
-      <InlineErrorBanner message={bannerError()} onDismiss={() => setBannerError(null)} />
+      <InlineErrorBanner failure={bannerError()} onDismiss={() => setBannerError(null)} />
 
       <Show when={status() === "unsupported"}>
         <ScreenState>{t("shell.terminal.unsupported")}</ScreenState>
@@ -359,7 +357,7 @@ export default function TerminalScreen(props: { workspace: string | null }) {
             </Button>
           }
         >
-          <StatusNote status={statusFromFailure(failure())} />
+          <StatusNote status={statusFromFailure(failure() ?? asFailure(null))} />
         </ScreenState>
       </Show>
 

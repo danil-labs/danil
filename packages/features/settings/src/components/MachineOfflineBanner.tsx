@@ -1,6 +1,7 @@
 import { Show } from "solid-js";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
+import { Callout } from "../../../../ui/src/Callout";
 import { t } from "../../../../ui/src/lib/i18n";
 import { Spinner } from "../../../../ui/src/Spinner";
 import type { MaquinasDeAjustes } from "../model/machines-port";
@@ -72,27 +73,23 @@ export function MachineOfflineBanner(props: MachineOfflineBannerProps) {
           </p>
         }
       >
-        <div
+        <Callout
           role="status"
           data-settings-machine-state="suspended"
-          class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning-strong/30 bg-warning/10 px-3.5 py-2.5"
+          tone="warning"
+          actions={
+            <Show when={!props.compact}>
+              <Button type="button" size="sm" variant="secondary" onClick={() => openSettings("cuenta-danil")}>
+                {t("settings.no_machines.manage_plan")}
+              </Button>
+            </Show>
+          }
         >
-          <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+          <span class="flex flex-wrap items-center gap-2">
             <Badge tone="warning">{t(settingsMachineBadgeKey(phase()))}</Badge>
-            <span class="min-w-0 text-xs text-neutral-500">{t("web.machines.plan_blocked", { name: machineName() })}</span>
-          </div>
-          <Show when={!props.compact}>
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              class="shrink-0 outline-none focus:outline-none focus-visible:outline-none focus-visible:bg-surface-muted"
-              onClick={() => openSettings("cuenta-danil")}
-            >
-              {t("settings.no_machines.manage_plan")}
-            </Button>
-          </Show>
-        </div>
+            <span class="min-w-0">{t("web.machines.plan_blocked", { name: machineName() })}</span>
+          </span>
+        </Callout>
       </Show>
     </Show>
   );

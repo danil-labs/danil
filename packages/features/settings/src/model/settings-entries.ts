@@ -4,6 +4,8 @@
  * `setSettings("plugins")` y los enlaces guardados abren la entrada que ahora
  * los contiene (`extensions`).
  */
+import { connectIntentOf } from "../../../../ui/src/lib/chat/links.ts";
+
 export const SETTINGS_ENTRIES = [
   { id: "general", tabs: ["general"] },
   { id: "appearance", tabs: ["appearance"] },
@@ -54,6 +56,7 @@ export type SettingsEntryId = (typeof SETTINGS_ENTRIES)[number]["id"];
 /** La entrada y la pestaña que abre un id de entrada o de destino viejo; `null` si no es ninguno. */
 export function settingsTarget(id: string | undefined): { entry: SettingsEntryId; tab: string | null } | null {
   if (!id) return null;
+  if (connectIntentOf(id)) return { entry: "extensions", tab: null };
   const tab = Object.hasOwn(MOVED, id) ? MOVED[id] : id;
   for (const e of SETTINGS_ENTRIES) {
     if (e.id === tab) return { entry: e.id, tab: null };

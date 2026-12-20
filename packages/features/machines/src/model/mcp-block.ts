@@ -7,7 +7,7 @@
 import { SENSITIVE_NAME, urlWithCredentials } from "../../../../ui/src/lib/secret-url.ts";
 
 /** Las órdenes que llevan un bloque, y su argumento. */
-export const MCP_BLOCK_ARGS: Record<string, string> = { add_mcp_servers: "bloque", set_memory_provider: "block" };
+const MCP_BLOCK_ARGS: Record<string, string> = { add_mcp_servers: "bloque", set_memory_provider: "block" };
 
 const MARKER = /\$\{secret:[^}\s]+\}/g;
 /** Lo que puede acompañar a un marcador en una cabecera: el esquema de autorización. */

@@ -31,6 +31,7 @@ import {
 import { newIdempotencyKey } from "./idempotency.ts";
 import { sharedReads } from "./shared-read.ts";
 
+import { readCatalogPages } from "./workspaces.ts";
 export * from "./extensions-cache.ts";
 export * from "./plugin-rail.ts";
 
@@ -296,6 +297,51 @@ export async function removeExtension(
   const result = await sendExtensionsRequest<ExtensionInstallationResult>("DELETE", path, undefined, options, deps);
   notifyExtensionsChanged(result.organization_id || options.orgId, deps);
   return result;
+}
+
+/**
+ * `PUT /v1/extensions/{id}/installation/workspaces`: reemplaza en qué workspaces de la organización está
+ * disponible la instalación (`null` = todos). Solo owner/admin; el Hub exige `Idempotency-Key`.
+ */
+export async function setExtensionInstallationWorkspaces(
+  extensionId: string,
+  workspaceIds: readonly string[] | null,
+  options: ExtensionsCallOptions = {},
+  deps: ExtensionsTransportDeps = {},
+): Promise<ExtensionInstallationResult> {
+  const path = `/v1/extensions/${encodeURIComponent(extensionId)}/installation/workspaces`;
+  const body = { workspace_ids: workspaceIds === null ? null : [...workspaceIds] };
+  const result = await sendExtensionsRequest<ExtensionInstallationResult>("PUT", path, body, options, deps);
+  notifyExtensionsChanged(result.organization_id || options.orgId, deps);
+  return result;
+}
+
+/** Un workspace de la organización que se puede elegir en «Disponible en». */
+export type ExtensionWorkspaceOption = { id: string; name: string };
+
+/**
+ * Los workspaces de la organización que ve quien administra (`GET /v1/workspaces`, paginado por
+ * `readCatalogPages`), para «Disponible en». Solo filas activas de la misma organización, con ID numérico.
+ */
+export async function listExtensionWorkspaceOptions(
+  options: ExtensionsCallOptions = {},
+  deps: ExtensionsTransportDeps = {},
+): Promise<ExtensionWorkspaceOption[]> {
+  const { items, complete } = await readCatalogPages((path) =>
+    sendExtensionsRequest<unknown>("GET", path, undefined, options, deps).then((body) => ({ status: 200, body })),
+  );
+  if (!complete && items.length === 0) throw new ExtensionsApiError(502, "workspaces_unavailable");
+  const out: ExtensionWorkspaceOption[] = [];
+  const seen = new Set<string>();
+  for (const row of items as Record<string, unknown>[]) {
+    const id = typeof row.id === "string" ? row.id : "";
+    if (!NUMERIC_WORKSPACE_RE.test(id) || seen.has(id)) continue;
+    if (options.orgId && typeof row.org === "string" && row.org !== options.orgId) continue;
+    if (row.archived === true || row.state === "archived") continue;
+    seen.add(id);
+    out.push({ id, name: typeof row.name === "string" && row.name.trim() ? row.name : id });
+  }
+  return out;
 }
 
 export async function listExtensionProposals(

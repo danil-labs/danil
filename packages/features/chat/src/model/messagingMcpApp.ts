@@ -136,7 +136,7 @@ export function isSafeConnectUrl(raw: string | null | undefined): raw is string 
   }
 }
 
-export function normalizeChannelType(raw: unknown): MessagingChannelType {
+function normalizeChannelType(raw: unknown): MessagingChannelType {
   const value = typeof raw === "string" ? raw.trim().toLowerCase() : "";
   if (value === "instagram" || value === "messenger" || value === "web") return value;
   return "whatsapp";

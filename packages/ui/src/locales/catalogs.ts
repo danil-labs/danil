@@ -132,7 +132,7 @@ function cargar(indice: number, codigo: string): Promise<void> | null {
  * Las frases que faltan para pintar `codigo`, de todas las fuentes registradas. `null` si ya están
  * todas: quien cambia de lengua lo hace en el mismo turno y no repinta dos veces.
  */
-export function asegurarLengua(codigo: string): Promise<void> | null {
+function asegurarLengua(codigo: string): Promise<void> | null {
   const pendientes = necesarias(codigo).flatMap((c) => fuentes.map((_, i) => cargar(i, c))).filter((p): p is Promise<void> => p !== null);
   return pendientes.length ? Promise.all(pendientes).then(() => undefined) : null;
 }

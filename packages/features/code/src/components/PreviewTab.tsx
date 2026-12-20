@@ -1,10 +1,10 @@
 import { createEffect, createSignal, For, on, onCleanup, onMount, Show } from "solid-js";
 import ExternalLink from "lucide-solid/icons/external-link";
-import LoaderCircle from "lucide-solid/icons/loader-circle";
 import RefreshCw from "lucide-solid/icons/refresh-cw";
 import { capabilities } from "../../../../host/src/platform";
 import { Button } from "../../../../ui/src/Button";
 import { IconButton } from "../../../../ui/src/IconButton";
+import { Spinner } from "../../../../ui/src/Spinner";
 import { t } from "../../../../ui/src/lib/i18n";
 import { cn } from "../../../../ui/src/lib/utils";
 import type { TaskPreviewTab } from "../../../../ui/src/lib/taskFiles";
@@ -94,7 +94,7 @@ export default function PreviewTab(props: {
       role="status"
       class="flex h-full w-full flex-col items-center justify-center gap-2.5 bg-bg px-4 text-center"
     >
-      <LoaderCircle size={20} class="animate-spin text-primary" aria-hidden />
+      <Spinner size={20} class="text-primary" />
       <div class="grid gap-0.5">
         <span class="text-ui font-medium text-neutral-950">{t("code.preview.loading")}</span>
         <span class="font-mono text-caption text-neutral-500">
