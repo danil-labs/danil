@@ -16,8 +16,8 @@ import { t } from "../../../../ui/src/lib/i18n";
 import { toolMarkId } from "../../../../ui/src/toolMarkNames";
 import { MarcaConector } from "../../../../ui/src/toolMarks";
 import type { ExtensionConnection } from "../../../../platform-client/src/extension-connections.ts";
+import { ExtensionAgentConnection, type ExtensionAgentConnectionProps } from "./ExtensionAgentConnection";
 import {
-  type AgentConnectionView,
   extensionFaces,
   extensionInstallable,
   extensionHasMessagingChannels,
@@ -142,47 +142,6 @@ export function ExtensionProposalRow(props: {
   );
 }
 
-/** «Usar mi cuenta para los canales»: quién está designado y, si se puede, designarse o dejar de estarlo. */
-function AgentConnectionRow(props: {
-  view: AgentConnectionView;
-  /** Designarse: persona admin con su cuenta ya conectada. */
-  canDesignate: boolean;
-  /** Dejar de usar la cuenta: quien está designado o cualquier admin. */
-  canClear: boolean;
-  busy: boolean;
-  onDesignate: () => void;
-  onClear: () => void;
-}) {
-  const label = () =>
-    props.view.kind === "me"
-      ? t("settings.extensions.agent_connection.me")
-      : props.view.kind === "other"
-        ? t("settings.extensions.agent_connection.other")
-        : t("settings.extensions.agent_connection.none");
-  return (
-    <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-500" data-extension-agent-connection={props.view.kind}>
-      <span class="grid min-w-0 gap-0.5">
-        <span class="font-medium text-neutral-700">{t("settings.extensions.agent_connection.title")}</span>
-        <span class="min-w-0">{label()}</span>
-      </span>
-      <Show
-        when={props.view.kind !== "me" && props.canDesignate}
-        fallback={
-          <Show when={props.view.kind !== "none" && props.canClear}>
-            <Button type="button" variant="ghost" size="sm" disabled={props.busy} onClick={() => props.onClear()}>
-              {t("settings.extensions.agent_connection.clear")}
-            </Button>
-          </Show>
-        }
-      >
-        <Button type="button" variant="secondary" size="sm" disabled={props.busy} onClick={() => props.onDesignate()}>
-          {t("settings.extensions.agent_connection.use_mine")}
-        </Button>
-      </Show>
-    </div>
-  );
-}
-
 export function InstalledExtensionCard(props: {
   item: ExtensionCatalogItem;
   name: string;
@@ -193,13 +152,8 @@ export function InstalledExtensionCard(props: {
   confirming: boolean;
   /** La conexión de cuenta del plugin resuelta por el servidor (`null` sin cargar o sin cuenta OAuth). */
   oauthConnection?: ExtensionConnection | null;
-  agentConnection?: {
-    view: AgentConnectionView;
-    canDesignate: boolean;
-    canClear: boolean;
-    onDesignate: () => void;
-    onClear: () => void;
-  } | null;
+  /** «Cuenta para los canales»; `null` si el plugin no tiene cara Canal con `oauth2`. */
+  agentConnection?: Omit<ExtensionAgentConnectionProps, "busy"> | null;
   activeWorkspaceId?: string | null;
   onEditWorkspaces?: () => void;
   onReviewReactivate: () => void;
@@ -308,18 +262,7 @@ export function InstalledExtensionCard(props: {
         />
       </Show>
 
-      <Show when={props.agentConnection}>
-        {(agent) => (
-          <AgentConnectionRow
-            view={agent().view}
-            canDesignate={agent().canDesignate}
-            canClear={agent().canClear}
-            busy={props.busy}
-            onDesignate={agent().onDesignate}
-            onClear={agent().onClear}
-          />
-        )}
-      </Show>
+      <Show when={props.agentConnection}>{(agent) => <ExtensionAgentConnection {...agent()} busy={props.busy} />}</Show>
 
       <Show when={showFooter()}>
         <div class="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">

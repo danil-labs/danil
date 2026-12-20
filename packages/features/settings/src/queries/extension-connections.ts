@@ -13,6 +13,7 @@ import {
   type ExtensionConnection,
   type ExtensionsCallOptions,
 } from "../../../../platform-client/src/extensions.ts";
+import { isNotAvailableStatus } from "../../../../platform-client/src/index.ts";
 import { currentReturnTo, rememberPendingOAuthContext } from "./provider-connections";
 
 /** Lo que se sabe de las conexiones de un plugin. */
@@ -27,8 +28,9 @@ const codeOf = (error: unknown): string | null => (error instanceof ExtensionsAp
 function stateOfError(error: unknown): ExtensionConnectionsState {
   if (error instanceof ExtensionsApiError) {
     // Un borde o un Hub que todavía no sirve la ruta: se dice, no se rompe la pantalla.
-    const routeMissing = error.status === 404 && (!error.code || error.code === "not_found" || error.code === "route_not_found");
-    if (error.status === 0 || error.status === 501 || routeMissing || error.code === "route_unavailable") {
+    // Un 404 con código propio (`extension_not_found`) es un fallo real, no una ruta que falta.
+    const routeMissing = isNotAvailableStatus(error.status) && (!error.code || error.code === "not_found" || error.code === "route_not_found");
+    if (error.status === 0 || routeMissing || error.code === "route_unavailable") {
       return { kind: "unavailable", code: error.code ?? `http_${error.status}` };
     }
     return { kind: "failed", code: error.code };
