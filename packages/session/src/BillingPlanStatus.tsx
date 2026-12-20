@@ -6,7 +6,7 @@ import { Callout } from "../../ui/src/Callout";
 import type { PlanStatus } from "./billing-v2-status";
 
 /** «11 ene 2027» en español, «Jan 11, 2027» en inglés: la lengua de la interfaz, en la zona de quien mira. */
-export const planDate = (value: string) => df({ day: "numeric", month: "short", year: "numeric" }).format(new Date(value));
+const planDate = (value: string) => df({ day: "numeric", month: "short", year: "numeric" }).format(new Date(value));
 
 /** Lo que pide actuar: la situación, el paso siguiente y, si quien mira puede, el botón que lo resuelve. */
 function PlanCallout(props: { message: string; next: string; action?: string; busy: boolean; onAction: () => void }) {

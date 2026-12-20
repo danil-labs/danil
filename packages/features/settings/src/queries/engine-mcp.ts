@@ -2,7 +2,7 @@ import { callEngine, type InvokeArgs, type InvokeOptions } from "../../../../eng
 
 export type AddMcpServersArgs = { bloque: string };
 export type RemoveMcpServerArgs = { name: string };
-export type McpHealthEntry = [string, string];
+type McpHealthEntry = [string, string];
 
 export function addMcpServers(args: AddMcpServersArgs, options?: InvokeOptions): Promise<number> {
   return callEngine<number>("add_mcp_servers", args, options);

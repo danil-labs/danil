@@ -38,7 +38,7 @@ export type BuildMcpBlockResult =
   | { ok: true; name: string; block: string }
   | { ok: false; error: BuildMcpBlockError };
 
-export type ParsedMcpServerPreview = {
+type ParsedMcpServerPreview = {
   name: string;
   urlOrCommand: string;
   hasAuth: boolean;
@@ -63,7 +63,7 @@ export type McpServerEntry = {
   managed?: boolean;
 };
 
-export type ClassifiedMcpServer = {
+type ClassifiedMcpServer = {
   name: string;
   source: string;
   managed: boolean;

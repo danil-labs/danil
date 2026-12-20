@@ -18,9 +18,9 @@ import { createWakeScopedReadErrors } from "../model/scoped-read-error.ts";
 import { stillBorn } from "../model/task-panel-id.ts";
 import type { SessionRow } from "./Sessions.tsx";
 
-export type AttentionState = "unseen" | "asked" | "approving" | "failed";
+type AttentionState = "unseen" | "asked" | "approving" | "failed";
 
-export type TaskAttention = { session: string; project: string; state: AttentionState; };
+type TaskAttention = { session: string; project: string; state: AttentionState; };
 
 type WorkspaceAttention = { workspace: string; tasks: TaskAttention[]; };
 

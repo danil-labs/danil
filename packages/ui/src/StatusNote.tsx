@@ -14,7 +14,7 @@ import { Pressable } from "./Pressable";
 import { QuotaRing } from "./QuotaRing";
 import { Spinner } from "./Spinner";
 
-export type StatusNoteVariant = "row" | "block" | "toast";
+type StatusNoteVariant = "row" | "block" | "toast";
 export type StatusActionHandlers = Partial<Record<StatusAction, () => void>>;
 
 export type StatusNoteProps = {

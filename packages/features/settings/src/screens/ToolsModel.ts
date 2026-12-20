@@ -65,20 +65,6 @@ export type Puesto = { name: string; detalle: string; managed?: boolean };
 /** Solo no pintarlo: el motor ya mandó la URL o el comando enteros, y el arreglo es que mande `origen()`. */
 export const sinSecretos = (lista: Puesto[]): Puesto[] => lista.map((p) => ({ ...p, detalle: maskServerSource(p.detalle ?? "") }));
 
-/** Un agente y si de verdad recibe lo que se conecta aquí. */
-export type AgenteMcp = {
-  id: string;
-  label: string;
-  recibe: boolean;
-  /** Si su CLI está en esta computadora. Distinto de `recibe`. */
-  instalado: boolean;
-  falta?: string;
-  /** Si este CLI necesita un inicio de sesión aparte por servidor. */
-  login?: boolean;
-  /** Cuando no lo tiene, qué clase de «no». Ver `agents::SesionMcp`. */
-  sin_login?: Frase;
-};
-
 /**
  * Los remotos con cuenta los autoriza el motor, una vez para todos los agentes
  * (`mcp_oauth`): una sola sesión, sin filas por agente. Solo los locales traen
