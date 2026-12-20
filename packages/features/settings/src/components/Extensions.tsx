@@ -25,7 +25,7 @@ import { type ConnectionsScope, NO_SCOPE, sameScope } from "../queries/connectio
 import { createExtensionOAuth } from "../queries/extension-oauth";
 import {
   approveOrgExtensionProposal,
-  installOrgExtension,
+  installOrgExtensionFor,
   loadExtensionsSnapshot,
   rejectOrgExtensionProposal,
   removeOrgExtension,
@@ -39,6 +39,7 @@ import { createExtensionConnect } from "./extension-connect";
 import { actionFailure, isExtensionNotice } from "./extension-failures";
 import { AvailableExtensionCard, ExtensionProposalRow, InstalledExtensionCard } from "./ExtensionCards";
 import { ExtensionSecretDialog } from "./ExtensionSecretDialog";
+import { ExtensionWorkspaceScope } from "./ExtensionWorkspaceScope";
 import { ExtensionSection, PrivateExtensionsSection } from "./ExtensionSection";
 import { McpServersSection } from "./McpServersSection";
 import { PrivateExtensionDialog } from "./PrivateExtensionDialog";
@@ -77,6 +78,7 @@ export default function Extensions(props: {
   const [busyId, setBusyId] = createSignal<string | null>(null);
   const [confirmRemoveId, setConfirmRemoveId] = createSignal<string | null>(null);
   const [privateDialogOpen, setPrivateDialogOpen] = createSignal(false);
+  const [workspacesTarget, setWorkspacesTarget] = createSignal<ExtensionCatalogItem | null>(null);
 
   const oauth = createExtensionOAuth(connectionsScope);
 
@@ -164,7 +166,7 @@ export default function Extensions(props: {
     setBusyId(item.id);
     setMutationFailure(null);
     try {
-      await installOrgExtension(item.id, {}, callOptions());
+      await installOrgExtensionFor(item, {}, callOptions());
       if (extensionIsLocalStdio(item)) await syncLocalEngineExtensions();
       await reload(false);
       // Recién instalado con cuenta OAuth: se ofrece conectarla de inmediato.
@@ -291,6 +293,8 @@ export default function Extensions(props: {
                     confirming={confirmRemoveId() === item.id}
                     oauthStatus={oauth.statusOf(item)}
                     oauthAccount={oauth.accountOf(item)}
+                    activeWorkspaceId={scope().workspaceId}
+                    onEditWorkspaces={() => setWorkspacesTarget(item)}
                     onReviewReactivate={() => void handleInstall(item)}
                     onConnectSecret={
                       mode() === "secret" || extensionRequiresSecretConnection(item) ? () => setSecretTarget(item) : undefined
@@ -346,6 +350,15 @@ export default function Extensions(props: {
         onOpenChange={setPrivateDialogOpen}
         callOptions={callOptions}
         onRegistered={() => reload(false)}
+      />
+
+      <ExtensionWorkspaceScope
+        item={workspacesTarget()}
+        name={workspacesTarget() ? itemName(workspacesTarget()!) : ""}
+        activeWorkspaceId={scope().workspaceId}
+        callOptions={callOptions}
+        onClose={() => setWorkspacesTarget(null)}
+        onSaved={() => reload(false)}
       />
 
       <ExtensionSecretDialog
