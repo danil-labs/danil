@@ -2,9 +2,10 @@
 ; the uninstaller asks it for `service stop`, which it refuses with live turns;
 ; then the uninstaller stops instead of cutting them. Only a silent engine is killed.
 ; NSIS is 32-bit: its PowerShell cannot read Process.Path of the 64-bit engine, WMI can.
-; The engine ships as danil-engine.exe. Macros also handle legacy seldon-runtime.exe
+; The engine ships as danil-engine.exe. Macros also handle the legacy engine binary
 ; left by installations <= 0.3.6. `scripts/guards/engine-names.mjs` checks them against ENGINE_NAMES in engine.rs.
 !define DANIL_LEGACY_WINDOW "terminus.exe"
+!define DANIL_LEGACY_ENGINE "seldon-runtime.exe"
 
 !macro DANIL_KILL_ENGINE
   nsExec::Exec `powershell -NoProfile -NonInteractive -Command "Get-CimInstance Win32_Process | Where-Object { ($$_.Name -eq 'danil-engine.exe' -or $$_.Name -eq 'seldon-runtime.exe') -and $$_.ExecutablePath -like '$INSTDIR\*' } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force }"`
@@ -100,16 +101,16 @@
   !endif
 !macroend
 
-; Hasta la 0.2.x la app se instalaba como «Terminus»: `…\Uninstall\Terminus`,
-; `Software\<fabricante>\Terminus` y `%LOCALAPPDATA%\Terminus`. Desde la 0.3.0 el
-; productName es Danil y el template usaría otra clave y otra carpeta: dos apps y
-; dos entradas en Agregar o quitar programas. Si esa copia existe, se instala en
-; su carpeta (su ventana y su motor pueden seguir corriendo desde ahí, apartados
-; como old_*), y al terminar se retira su entrada y sus accesos pasan a llamarse Danil.
-; Las actualizaciones siguientes la encuentran por la clave Danil, con la misma carpeta.
-; Se queda en TODAS las releases: latest.json lleva una 0.2.x directo a la última.
+; Hasta la 0.2.x la app se instalaba como la marca previa (`…\Uninstall\<anterior>`,
+; `Software\<fabricante>\<anterior>` y `%LOCALAPPDATA%\<anterior>`), y entre 0.3.0 y 0.3.7
+; las actualizaciones desde 0.2.x se quedaron dentro de esa carpeta heredada. Ahora, al
+; detectar esa carpeta heredada (ya sea bajo la clave anterior o bajo Danil), se instala en
+; `%LOCALAPPDATA%\Danil` sin tocar la carpeta vieja hasta confirmar el post-install (rollback
+; seguro si falla), se actualizan accesos directos y registro, y se retira la carpeta vieja
+; (o se deja relevo firmado si 0.3.7 sigue abierto en `/S /UPDATE`).
 ; `scripts/guards/product-name.mjs` falla si se pierde mientras productName no sea este.
 !define DANIL_LEGACY_PRODUCTNAME "Terminus"
+Var DANIL_OLD_INSTALL_DIR
 
 ; La carpeta se decide en .onInit, antes de la página de carpeta y de que
 ; `Section Install` haga SetOutPath: el template llama a SetContext justo antes de
@@ -139,74 +140,247 @@
   !endif
 !macroend
 
-; Sin `/D=` (el marcador sigue), sin copia Danil y con la vieja en disco.
-; Se lee la clave del fabricante: guarda la carpeta sin comillas, al contrario
-; que `InstallLocation`.
+; Sin `/D=` (el marcador sigue): si la clave Danil o la clave heredada apunta a una
+; carpeta terminada en `\${DANIL_LEGACY_PRODUCTNAME}` que aún contiene la app, la
+; anotamos en `$DANIL_OLD_INSTALL_DIR` y redirigimos `$INSTDIR` a la carpeta limpia
+; de `${PRODUCTNAME}` sin tocar la vieja hasta confirmar el post-install.
 !macro DANIL_ADOPT_LEGACY
+  StrCpy $DANIL_OLD_INSTALL_DIR ""
   ${If} $INSTDIR == "${PLACEHOLDER_INSTALL_DIR}"
     ReadRegStr $R7 SHCTX "${MANUPRODUCTKEY}" ""
     ${If} $R7 == ""
       ReadRegStr $R7 SHCTX "${MANUKEY}\${DANIL_LEGACY_PRODUCTNAME}" ""
-      ${If} $R7 != ""
+    ${EndIf}
+    ${If} $R7 != ""
+      StrCpy $R5 $R7 1 -1
+      ${If} $R5 == "\"
+        StrCpy $R7 $R7 -1
+      ${EndIf}
+      StrCpy $R6 $R7 "" -9
+      ${If} $R6 == "\${DANIL_LEGACY_PRODUCTNAME}"
         ${If} ${FileExists} "$R7\${MAINBINARYNAME}.exe"
         ${OrIf} ${FileExists} "$R7\${DANIL_LEGACY_WINDOW}"
-          StrCpy $INSTDIR $R7
+          StrCpy $DANIL_OLD_INSTALL_DIR $R7
+          !if "${INSTALLMODE}" == "perMachine"
+            !if "${ARCH}" == "x64"
+              StrCpy $INSTDIR "$PROGRAMFILES64\${PRODUCTNAME}"
+            !else if "${ARCH}" == "arm64"
+              StrCpy $INSTDIR "$PROGRAMFILES64\${PRODUCTNAME}"
+            !else
+              StrCpy $INSTDIR "$PROGRAMFILES\${PRODUCTNAME}"
+            !endif
+          !else
+            StrCpy $INSTDIR "$LOCALAPPDATA\${PRODUCTNAME}"
+          !endif
         ${EndIf}
       ${EndIf}
     ${EndIf}
   ${EndIf}
 !macroend
 
-; Un acceso viejo que abre esta instalación pasa a llamarse Danil y apunta a
-; ${MAINBINARYNAME}.exe. Si ${DANIL_LEGACY_PRODUCTNAME}.lnk apuntaba a ${DANIL_LEGACY_WINDOW},
-; se elimina y se recrea Danil.lnk apuntando al binario nuevo para no dejar accesos rotos
-; en actualizaciones `/S /UPDATE`.
+; Un acceso viejo que apunta a esta instalación (o a la carpeta heredada que acabamos
+; de migrar) pasa a llamarse Danil y apunta a `$INSTDIR\${MAINBINARYNAME}.exe`.
 !macro DANIL_RENAME_LEGACY_SHORTCUT DIR
   ${If} ${FileExists} "${DIR}\${DANIL_LEGACY_PRODUCTNAME}.lnk"
+    StrCpy $R4 0
     !insertmacro IsShortcutTarget "${DIR}\${DANIL_LEGACY_PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
     Pop $0
     ${If} $0 = 1
-      ${If} ${FileExists} "${DIR}\${PRODUCTNAME}.lnk"
-        Delete "${DIR}\${DANIL_LEGACY_PRODUCTNAME}.lnk"
-      ${Else}
-        Rename "${DIR}\${DANIL_LEGACY_PRODUCTNAME}.lnk" "${DIR}\${PRODUCTNAME}.lnk"
-      ${EndIf}
-    ${Else}
+      StrCpy $R4 1
+    ${EndIf}
+    ${If} $R4 = 0
       !insertmacro IsShortcutTarget "${DIR}\${DANIL_LEGACY_PRODUCTNAME}.lnk" "$INSTDIR\${DANIL_LEGACY_WINDOW}"
       Pop $0
       ${If} $0 = 1
-        Delete "${DIR}\${DANIL_LEGACY_PRODUCTNAME}.lnk"
-        Delete "${DIR}\${PRODUCTNAME}.lnk"
-        CreateShortCut "${DIR}\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
+        StrCpy $R4 1
       ${EndIf}
     ${EndIf}
-  ${EndIf}
-!macroend
-
-; En actualizaciones silenciosas `/S /UPDATE` desde 0.3.x, Danil.lnk ya existe pero
-; apunta a ${DANIL_LEGACY_WINDOW}: se reescribe para apuntar a ${MAINBINARYNAME}.exe.
-!macro DANIL_FIX_LEGACY_SHORTCUT DIR
-  ${If} ${FileExists} "${DIR}\${PRODUCTNAME}.lnk"
-    !insertmacro IsShortcutTarget "${DIR}\${PRODUCTNAME}.lnk" "$INSTDIR\${DANIL_LEGACY_WINDOW}"
-    Pop $0
-    ${If} $0 = 1
+    ${If} $R4 = 0
+    ${AndIf} $DANIL_OLD_INSTALL_DIR != ""
+      !insertmacro IsShortcutTarget "${DIR}\${DANIL_LEGACY_PRODUCTNAME}.lnk" "$DANIL_OLD_INSTALL_DIR\${MAINBINARYNAME}.exe"
+      Pop $0
+      ${If} $0 = 1
+        StrCpy $R4 1
+      ${EndIf}
+      ${If} $R4 = 0
+        !insertmacro IsShortcutTarget "${DIR}\${DANIL_LEGACY_PRODUCTNAME}.lnk" "$DANIL_OLD_INSTALL_DIR\${DANIL_LEGACY_WINDOW}"
+        Pop $0
+        ${If} $0 = 1
+          StrCpy $R4 1
+        ${EndIf}
+      ${EndIf}
+    ${EndIf}
+    ${If} $R4 = 1
+      Delete "${DIR}\${DANIL_LEGACY_PRODUCTNAME}.lnk"
       Delete "${DIR}\${PRODUCTNAME}.lnk"
       CreateShortCut "${DIR}\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
     ${EndIf}
   ${EndIf}
 !macroend
 
-; Después de escribir la clave Danil, y antes del aviso que termina en Quit: la
-; entrada «Terminus» se retira solo si es esta carpeta. El uninstall.exe nuevo
-; solo conoce las claves Danil.
+; En actualizaciones silenciosas `/S /UPDATE` desde 0.3.x, Danil.lnk ya existe pero
+; puede apuntar a `${DANIL_LEGACY_WINDOW}` o a la carpeta heredada `$DANIL_OLD_INSTALL_DIR`:
+; se reescribe para apuntar a `$INSTDIR\${MAINBINARYNAME}.exe`.
+!macro DANIL_FIX_LEGACY_SHORTCUT DIR
+  ${If} ${FileExists} "${DIR}\${PRODUCTNAME}.lnk"
+    StrCpy $R4 0
+    !insertmacro IsShortcutTarget "${DIR}\${PRODUCTNAME}.lnk" "$INSTDIR\${DANIL_LEGACY_WINDOW}"
+    Pop $0
+    ${If} $0 = 1
+      StrCpy $R4 1
+    ${EndIf}
+    ${If} $R4 = 0
+    ${AndIf} $DANIL_OLD_INSTALL_DIR != ""
+      !insertmacro IsShortcutTarget "${DIR}\${PRODUCTNAME}.lnk" "$DANIL_OLD_INSTALL_DIR\${MAINBINARYNAME}.exe"
+      Pop $0
+      ${If} $0 = 1
+        StrCpy $R4 1
+      ${EndIf}
+      ${If} $R4 = 0
+        !insertmacro IsShortcutTarget "${DIR}\${PRODUCTNAME}.lnk" "$DANIL_OLD_INSTALL_DIR\${DANIL_LEGACY_WINDOW}"
+        Pop $0
+        ${If} $0 = 1
+          StrCpy $R4 1
+        ${EndIf}
+      ${EndIf}
+    ${EndIf}
+    ${If} $R4 = 1
+      Delete "${DIR}\${PRODUCTNAME}.lnk"
+      CreateShortCut "${DIR}\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+; Retira la carpeta heredada `$DANIL_OLD_INSTALL_DIR` solo tras confirmar que la copia
+; nueva existe en `$INSTDIR`. Respeta el invariante de motores primero (`old_*engine.exe`):
+; nunca borra `work-tools` ni ventanas apartadas mientras un motor 0.3.7 siga vivo.
+; Si un proceso anterior sigue abierto (p. ej. `/S /UPDATE`), deja copia firmada de
+; `${MAINBINARYNAME}.exe` como relevo para que al reiniciar abra `$INSTDIR` y barra la vieja.
+!macro DANIL_RETIRE_OLD_DIR
+  ${If} $DANIL_OLD_INSTALL_DIR != ""
+  ${AndIf} $DANIL_OLD_INSTALL_DIR != $INSTDIR
+    StrCpy $R8 "$DANIL_OLD_INSTALL_DIR\old_"
+    ${If} ${FileExists} "$DANIL_OLD_INSTALL_DIR\old_${MAINBINARYNAME}.exe"
+    ${OrIf} ${FileExists} "$DANIL_OLD_INSTALL_DIR\old_${DANIL_LEGACY_WINDOW}"
+    ${OrIf} ${FileExists} "$DANIL_OLD_INSTALL_DIR\old_danil-engine.exe"
+    ${OrIf} ${FileExists} "$DANIL_OLD_INSTALL_DIR\old_${DANIL_LEGACY_ENGINE}"
+    ${OrIf} ${FileExists} "$DANIL_OLD_INSTALL_DIR\old_danil.exe"
+    ${OrIf} ${FileExists} "$DANIL_OLD_INSTALL_DIR\old_kn.exe"
+    ${OrIf} ${FileExists} "$DANIL_OLD_INSTALL_DIR\old_danil-auth.exe"
+      System::Call 'kernel32::GetTickCount()i.R9'
+      StrCpy $R8 "$DANIL_OLD_INSTALL_DIR\old_$R9_"
+    ${EndIf}
+    ${If} ${FileExists} "$DANIL_OLD_INSTALL_DIR\${MAINBINARYNAME}.exe"
+      Rename "$DANIL_OLD_INSTALL_DIR\${MAINBINARYNAME}.exe" "$R8${MAINBINARYNAME}.exe"
+    ${EndIf}
+    ${If} ${FileExists} "$DANIL_OLD_INSTALL_DIR\${DANIL_LEGACY_WINDOW}"
+      Rename "$DANIL_OLD_INSTALL_DIR\${DANIL_LEGACY_WINDOW}" "$R8${DANIL_LEGACY_WINDOW}"
+    ${EndIf}
+    ${If} ${FileExists} "$DANIL_OLD_INSTALL_DIR\danil-engine.exe"
+      Rename "$DANIL_OLD_INSTALL_DIR\danil-engine.exe" "$R8danil-engine.exe"
+    ${EndIf}
+    ${If} ${FileExists} "$DANIL_OLD_INSTALL_DIR\${DANIL_LEGACY_ENGINE}"
+      Rename "$DANIL_OLD_INSTALL_DIR\${DANIL_LEGACY_ENGINE}" "$R8${DANIL_LEGACY_ENGINE}"
+    ${EndIf}
+    ${If} ${FileExists} "$DANIL_OLD_INSTALL_DIR\danil.exe"
+      Rename "$DANIL_OLD_INSTALL_DIR\danil.exe" "$R8danil.exe"
+    ${EndIf}
+    ${If} ${FileExists} "$DANIL_OLD_INSTALL_DIR\kn.exe"
+      Rename "$DANIL_OLD_INSTALL_DIR\kn.exe" "$R8kn.exe"
+    ${EndIf}
+    ${If} ${FileExists} "$DANIL_OLD_INSTALL_DIR\danil-auth.exe"
+      Rename "$DANIL_OLD_INSTALL_DIR\danil-auth.exe" "$R8danil-auth.exe"
+    ${EndIf}
+    Delete "$DANIL_OLD_INSTALL_DIR\uninstall.exe"
+    ; Motores primero: si algún motor apartado sigue en uso, conservar su ventana apartada y `work-tools`.
+    Delete "$DANIL_OLD_INSTALL_DIR\old_*danil-engine.exe"
+    Delete "$DANIL_OLD_INSTALL_DIR\old_*${DANIL_LEGACY_ENGINE}"
+    ${IfNot} ${FileExists} "$DANIL_OLD_INSTALL_DIR\old_*danil-engine.exe"
+    ${AndIfNot} ${FileExists} "$DANIL_OLD_INSTALL_DIR\old_*${DANIL_LEGACY_ENGINE}"
+      Delete "$DANIL_OLD_INSTALL_DIR\old_*.exe"
+      RMDir /r "$DANIL_OLD_INSTALL_DIR\work-tools"
+    ${EndIf}
+    ${If} ${FileExists} "$DANIL_OLD_INSTALL_DIR\old_*.exe"
+      ; Hay un proceso previo abierto desde la carpeta heredada: colocamos el relevo
+      ; firmado para que `0.3.7` (o `0.2.x`) detecte `update_pending()` y relance en `$INSTDIR`.
+      CopyFiles /SILENT "$INSTDIR\${MAINBINARYNAME}.exe" "$DANIL_OLD_INSTALL_DIR\${MAINBINARYNAME}.exe"
+      ${If} ${FileExists} "$DANIL_OLD_INSTALL_DIR\old_*${DANIL_LEGACY_WINDOW}"
+        CopyFiles /SILENT "$INSTDIR\${MAINBINARYNAME}.exe" "$DANIL_OLD_INSTALL_DIR\${DANIL_LEGACY_WINDOW}"
+      ${EndIf}
+    ${Else}
+      RMDir "$DANIL_OLD_INSTALL_DIR"
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+; Después de confirmar que la instalación nueva existe en `$INSTDIR`: retira las claves
+; heredadas, actualiza accesos directos y autoarranque (`Run`), y retira la carpeta vieja.
+; Si `$INSTDIR\${MAINBINARYNAME}.exe` no existiera, no toca nada (rollback limpio).
 !macro DANIL_RETIRE_LEGACY
-  ReadRegStr $R7 SHCTX "${MANUKEY}\${DANIL_LEGACY_PRODUCTNAME}" ""
-  ${If} $R7 != ""
-  ${AndIf} $R7 == $INSTDIR
-    DeleteRegKey SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\${DANIL_LEGACY_PRODUCTNAME}"
-    DeleteRegKey SHCTX "${MANUKEY}\${DANIL_LEGACY_PRODUCTNAME}"
+  ${If} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+    ReadRegStr $R7 SHCTX "${MANUKEY}\${DANIL_LEGACY_PRODUCTNAME}" ""
+    ${If} $R7 != ""
+      StrCpy $R5 $R7 1 -1
+      ${If} $R5 == "\"
+        StrCpy $R7 $R7 -1
+      ${EndIf}
+      ${If} $R7 == $INSTDIR
+      ${OrIf} $R7 == $DANIL_OLD_INSTALL_DIR
+        DeleteRegKey SHCTX "Software\Microsoft\Windows\CurrentVersion\Uninstall\${DANIL_LEGACY_PRODUCTNAME}"
+        DeleteRegKey SHCTX "${MANUKEY}\${DANIL_LEGACY_PRODUCTNAME}"
+      ${EndIf}
+    ${EndIf}
+    ; Autoarranque heredado en `Run`: borrar solo si apunta a nuestra instalación,
+    ; migrando a `Run\${PRODUCTNAME}` si aún no existía.
+    ReadRegStr $R5 SHCTX "Software\Microsoft\Windows\CurrentVersion\Run" "${DANIL_LEGACY_PRODUCTNAME}"
+    ${If} $R5 != ""
+      StrCpy $R4 0
+      ${If} $R5 == '"$INSTDIR\${MAINBINARYNAME}.exe"'
+      ${OrIf} $R5 == "$INSTDIR\${MAINBINARYNAME}.exe"
+      ${OrIf} $R5 == '"$INSTDIR\${DANIL_LEGACY_WINDOW}"'
+      ${OrIf} $R5 == "$INSTDIR\${DANIL_LEGACY_WINDOW}"
+        StrCpy $R4 1
+      ${EndIf}
+      ${If} $R4 = 0
+      ${AndIf} $DANIL_OLD_INSTALL_DIR != ""
+        ${If} $R5 == '"$DANIL_OLD_INSTALL_DIR\${MAINBINARYNAME}.exe"'
+        ${OrIf} $R5 == "$DANIL_OLD_INSTALL_DIR\${MAINBINARYNAME}.exe"
+        ${OrIf} $R5 == '"$DANIL_OLD_INSTALL_DIR\${DANIL_LEGACY_WINDOW}"'
+        ${OrIf} $R5 == "$DANIL_OLD_INSTALL_DIR\${DANIL_LEGACY_WINDOW}"
+          StrCpy $R4 1
+        ${EndIf}
+      ${EndIf}
+      ${If} $R4 = 1
+        DeleteRegValue SHCTX "Software\Microsoft\Windows\CurrentVersion\Run" "${DANIL_LEGACY_PRODUCTNAME}"
+        ReadRegStr $R6 SHCTX "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}"
+        ${If} $R6 == ""
+          WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}" '"$INSTDIR\${MAINBINARYNAME}.exe"'
+        ${EndIf}
+      ${EndIf}
+    ${EndIf}
+    ReadRegStr $R5 SHCTX "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}"
+    ${If} $R5 != ""
+      StrCpy $R4 0
+      ${If} $R5 == '"$INSTDIR\${DANIL_LEGACY_WINDOW}"'
+      ${OrIf} $R5 == "$INSTDIR\${DANIL_LEGACY_WINDOW}"
+        StrCpy $R4 1
+      ${EndIf}
+      ${If} $R4 = 0
+      ${AndIf} $DANIL_OLD_INSTALL_DIR != ""
+        ${If} $R5 == '"$DANIL_OLD_INSTALL_DIR\${MAINBINARYNAME}.exe"'
+        ${OrIf} $R5 == "$DANIL_OLD_INSTALL_DIR\${MAINBINARYNAME}.exe"
+        ${OrIf} $R5 == '"$DANIL_OLD_INSTALL_DIR\${DANIL_LEGACY_WINDOW}"'
+        ${OrIf} $R5 == "$DANIL_OLD_INSTALL_DIR\${DANIL_LEGACY_WINDOW}"
+          StrCpy $R4 1
+        ${EndIf}
+      ${EndIf}
+      ${If} $R4 = 1
+        WriteRegStr SHCTX "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCTNAME}" '"$INSTDIR\${MAINBINARYNAME}.exe"'
+      ${EndIf}
+    ${EndIf}
     !insertmacro DANIL_RENAME_LEGACY_SHORTCUT "$SMPROGRAMS"
     !insertmacro DANIL_RENAME_LEGACY_SHORTCUT "$DESKTOP"
+    !insertmacro DANIL_RETIRE_OLD_DIR
   ${EndIf}
 !macroend
 
@@ -220,7 +394,15 @@
   !insertmacro DANIL_FIX_LEGACY_SHORTCUT "$SMPROGRAMS"
   !insertmacro DANIL_FIX_LEGACY_SHORTCUT "$DESKTOP"
   !insertmacro DANIL_SWEEP
+  StrCpy $R3 0
   ${If} ${FileExists} "$INSTDIR\old_*.exe"
+    StrCpy $R3 1
+  ${EndIf}
+  ${If} $DANIL_OLD_INSTALL_DIR != ""
+  ${AndIf} ${FileExists} "$DANIL_OLD_INSTALL_DIR\old_*.exe"
+    StrCpy $R3 1
+  ${EndIf}
+  ${If} $R3 = 1
   ${AndIfNot} ${Silent}
   ${AndIf} $PassiveMode <> 1
     MessageBox MB_OK|MB_ICONINFORMATION "Danil ${VERSION} is installed. Restart Danil to use it. If tasks are working, Danil will offer to restart when they finish.$\r$\n$\r$\nDanil ${VERSION} quedó instalado. Reinicia Danil para usarlo. Si hay tareas trabajando, Danil te avisará para reiniciar cuando terminen."

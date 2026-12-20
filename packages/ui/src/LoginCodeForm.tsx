@@ -1,51 +1,10 @@
-import Check from "lucide-solid/icons/check";
-import Copy from "lucide-solid/icons/copy";
-import ExternalLink from "lucide-solid/icons/external-link";
-import { createSignal, Show } from "solid-js";
-import { createCopied } from "../../host/src/clipboard";
+import { Show } from "solid-js";
 import { enfocar } from "./lib/focus";
 import { t } from "./lib/i18n";
 import { Button } from "./Button";
-import { prosaDe } from "./Failure";
 import { Input } from "./Input";
 import type { ManualLoginMode } from "./lib/account-auth.ts";
 import "./locales/settingsPhrases";
-
-/** @layer molecule — Abrir o copiar el enlace de inicio de sesión de un proveedor. */
-export function LoginUrlActions(props: { url: string; openLabel: string }) {
-  const [copyError, setCopyError] = createSignal<string | null>(null);
-  const { copied, copy } = createCopied(1400, (e) => setCopyError(prosaDe(e)));
-  return (
-    <div class="grid gap-1.5">
-      <div class="flex flex-wrap items-center gap-2">
-        <a
-          class="inline-flex h-7 items-center gap-1.5 rounded-md bg-surface-muted px-2.5 text-xs font-medium text-neutral-950 no-underline hover:bg-neutral-200/70"
-          href={props.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          data-login-url=""
-        >
-          <ExternalLink size={13} />
-          {props.openLabel}
-        </a>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => {
-            setCopyError(null);
-            void copy(props.url);
-          }}
-        >
-          <Show when={copied()} fallback={<Copy size={13} />}>
-            <Check size={13} />
-          </Show>
-          {copied() ? t("settings.accounts.link_copied") : t("settings.accounts.copy_link")}
-        </Button>
-      </div>
-      <Show when={copyError()}>{(err) => <p class="m-0 text-xs text-error-strong">{err()}</p>}</Show>
-    </div>
-  );
-}
 
 /** @layer organism — Formulario para pegar el código de inicio de sesión de un proveedor. */
 export function LoginCodeForm(props: {

@@ -46,7 +46,7 @@ export const taskSideWidth = (layout: TaskSideLayout, splitWidth: boolean, fract
 };
 
 /** Shared fluid push-drawer easing curve so the chat spacer and side panel always move in lockstep. */
-export const PANEL_SLIDE_TRANSITION = "transition-[width] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none";
+const PANEL_SLIDE_TRANSITION = "transition-[width] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none";
 
 /**
  * The task body layout below the fixed top bar:

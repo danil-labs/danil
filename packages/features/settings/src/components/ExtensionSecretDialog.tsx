@@ -17,7 +17,7 @@ import {
   extensionSecretSlot,
 } from "../model/extensions";
 import {
-  installOrgExtension,
+  installOrgExtensionFor,
   saveExtensionSecretConnection,
   type ExtensionCatalogItem,
   type ExtensionsCallOptions,
@@ -65,7 +65,7 @@ export function ExtensionSecretDialog(props: {
         opts,
       );
       setToken("");
-      await installOrgExtension(item.id, { connection_id: saved.connection_id }, opts);
+      await installOrgExtensionFor(item, { connection_id: saved.connection_id }, opts);
       await props.onConnected();
       resetAndClose();
     } catch (error) {

@@ -49,10 +49,6 @@ export function computeComposerLayout(input: ComposerLayoutInput): ComposerLayou
   return { empty, centered, showProjectPicker: centered };
 }
 
-export function supportsNativeFieldSizing(): boolean {
-  return typeof CSS !== "undefined" && typeof CSS.supports === "function" && CSS.supports("field-sizing", "content");
-}
-
 export type ComposerHeightElement = {
   value: string;
   style: { height: string };

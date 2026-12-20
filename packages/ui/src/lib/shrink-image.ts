@@ -26,14 +26,14 @@ export async function blobToDataUrl(blob: Blob, type = blob.type): Promise<strin
 }
 
 /** Base64 de unos bytes: trozos de 8 KiB por `apply` y un solo `join`, sin propagar ni concatenar. */
-export function bytesToBase64(bytes: Uint8Array): string {
+function bytesToBase64(bytes: Uint8Array): string {
   const trozos: string[] = [];
   for (let i = 0; i < bytes.length; i += 0x2000) trozos.push(String.fromCharCode.apply(null, bytes.subarray(i, i + 0x2000) as unknown as number[]));
   return btoa(trozos.join(""));
 }
 
 /** Lo que se busca que pese el fondo. */
-export const SHRINK_TARGET = 1_500_000;
+const SHRINK_TARGET = 1_500_000;
 /** El tope duro del fondo en el motor y en la cuenta. */
 export const BACKGROUND_MAX = 6 * 1024 * 1024;
 

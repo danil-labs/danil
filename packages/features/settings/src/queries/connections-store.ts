@@ -53,7 +53,7 @@ export type ConnectionsValues = {
   servers: Puesto[];
 };
 export type ConnectionsPart = keyof ConnectionsValues;
-export const CONNECTIONS_PARTS: readonly ConnectionsPart[] = ["providers", "messaging", "known", "servers"];
+const CONNECTIONS_PARTS: readonly ConnectionsPart[] = ["providers", "messaging", "known", "servers"];
 
 /**
  * - `idle`: nunca se leyó.

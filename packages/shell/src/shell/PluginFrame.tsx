@@ -292,7 +292,10 @@ export default function PluginFrame(props: {
       class="relative flex h-full w-full flex-col overflow-hidden bg-surface"
       data-plugin-frame={props.pluginId}
     >
-      <InlineErrorBanner message={pluginError()?.message ?? null} onDismiss={() => setPluginError(null)} />
+      <InlineErrorBanner
+        failure={pluginError() ? { what: pluginError()!.message, detail: "" } : null}
+        onDismiss={() => setPluginError(null)}
+      />
       <Show when={!loaded()}>
         <div
           class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 bg-surface text-ui text-neutral-500"

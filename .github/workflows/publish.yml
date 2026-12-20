@@ -30,7 +30,7 @@
 #         gh workflow run promote-update.yml -R danil-labs/danil -f version=0.3.5 -f platforms=macos
 #
 #     Eso verifica la firma minisign de `v0.3.5` y actualiza solo
-#     `latest-darwin.json`, `Danil-macOS.dmg` y `Terminus-macOS.dmg` en
+#     `latest-darwin.json` y `Danil-macOS.dmg` en
 #     `updater-stable`, sin tocar Windows ni Linux.
 #
 #   • **Compatibilidad con copias anteriores (`v0.3.2`).** Cuando se construyen
@@ -43,8 +43,7 @@
 #     y `Danil-Linux-x86_64.AppImage` (ver `apps/desktop/docs/download-urls.md`).
 #     Son **nombres estables sin versión dentro**: este workflow sube una copia
 #     con ese nombre además del archivo versionado, y `promote-update.yml` copia
-#     el de cada SO promovido a `updater-stable`. Las copias `Terminus-*` se
-#     mantienen durante la transición para enlaces viejos.
+#     el de cada SO promovido a `updater-stable`.
 #
 #   • **Las notas por idioma.** Cada `latest-<target>.json` lleva `notes` (la
 #     nota en inglés, o en español si la versión no trae inglés: es el campo
@@ -1041,21 +1040,17 @@ jobs:
             require_file '*_x64-setup.exe'     "Danil_${V}_x64-setup.exe"
             require_file '*_x64-setup.exe.sig' "Danil_${V}_x64-setup.exe.sig"
             cp "release-assets/Danil_${V}_x64-setup.exe" release-assets/Danil-Windows-Setup.exe
-            cp "release-assets/Danil_${V}_x64-setup.exe" release-assets/Terminus-Windows-Setup.exe
           elif [ "${{ matrix.name }}" = "macos" ]; then
             require_file '*.app.tar.gz'     "Danil.app.tar.gz"
             require_file '*.app.tar.gz.sig' "Danil.app.tar.gz.sig"
             require_file '*_aarch64.dmg'    "Danil_${V}_aarch64.dmg"
-            for name in Danil-macOS Terminus-macOS; do
-              cp "release-assets/Danil_${V}_aarch64.dmg" "release-assets/$name.dmg"
-            done
+            cp "release-assets/Danil_${V}_aarch64.dmg" release-assets/Danil-macOS.dmg
           else
             # El AppImage es lo que el updater baja y lo que la página enlaza:
             # una sola copia versionada, más el nombre estable.
             require_file '*.AppImage'     "Danil_${V}_amd64.AppImage"
             require_file '*.AppImage.sig' "Danil_${V}_amd64.AppImage.sig"
             cp "release-assets/Danil_${V}_amd64.AppImage" release-assets/Danil-Linux-x86_64.AppImage
-            cp "release-assets/Danil_${V}_amd64.AppImage" release-assets/Terminus-Linux-x86_64.AppImage
           fi
 
           {

@@ -144,7 +144,7 @@ export function recipientCandidatesOf(
  * contiene—: tres criterios distintos en tres grupos del mismo menú se leen
  * como que el menú no tiene ninguno.
  */
-export function searchRecipients(candidates: readonly RecipientCandidate[], query: string): RecipientCandidate[] {
+function searchRecipients(candidates: readonly RecipientCandidate[], query: string): RecipientCandidate[] {
   const rank = (c: RecipientCandidate) => {
     const name = c.name.toLowerCase();
     return name === query ? 0 : name.startsWith(query) ? 1 : 2;

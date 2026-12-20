@@ -15,11 +15,11 @@ import {
 } from "../../../../ui/src/projectIcons.ts";
 
 export const PROJECTS_RETURN_COOLDOWN_MS = 30_000;
-export const PUSH_RETRY_BASE_MS = 5_000;
+const PUSH_RETRY_BASE_MS = 5_000;
 export const PUSH_RETRY_CEILING_MS = 60_000;
 export const PUSH_RETRY_MAX_ATTEMPTS = 6;
 
-export function newProjectId(): string {
+function newProjectId(): string {
   const raw =
     typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
       ? crypto.randomUUID().replace(/-/g, "").slice(0, 12)
@@ -154,7 +154,7 @@ export type PushRetryState = {
   terminal: boolean;
 };
 
-export function extractHttpStatus(error: unknown): number | null {
+function extractHttpStatus(error: unknown): number | null {
   let current: unknown = error;
   for (let depth = 0; depth < 3 && current !== null && current !== undefined; depth++) {
     if (typeof current === "string") {
@@ -179,7 +179,7 @@ export function isTerminalClientStatus(status: number | null): boolean {
   return status !== null && status >= 400 && status < 500 && status !== 401 && status !== 408 && status !== 429;
 }
 
-export function extractRetryAfterMs(error: unknown): number | undefined {
+function extractRetryAfterMs(error: unknown): number | undefined {
   let current: unknown = error;
   for (let depth = 0; depth < 3 && current !== null && current !== undefined; depth++) {
     if (typeof current !== "object") return undefined;

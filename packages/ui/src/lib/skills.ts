@@ -13,7 +13,7 @@ export type Skill = {
  * `mcp-builder` describe «Model Context Protocol»: buscando en la descripción,
  * `/model` y `/context` la proponen y se llevan el resaltado del menú.
  */
-export function matchingSkills(skills: Skill[], query: string): Skill[] {
+function matchingSkills(skills: Skill[], query: string): Skill[] {
   return skills.filter((s) => s.name.toLowerCase().includes(query));
 }
 

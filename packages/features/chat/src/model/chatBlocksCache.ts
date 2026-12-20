@@ -38,7 +38,7 @@ function sameSteps(a: readonly unknown[], b: readonly unknown[]): boolean {
   return a === b || (a.length === b.length && a.every((x, idx) => x === b[idx]));
 }
 
-export function sameBlockRow(a: BlockRow, b: BlockRow): boolean {
+function sameBlockRow(a: BlockRow, b: BlockRow): boolean {
   if (a === b) return true;
   if (
     a.tipo !== b.tipo
@@ -59,7 +59,7 @@ export function sameBlockRow(a: BlockRow, b: BlockRow): boolean {
   return false;
 }
 
-export function reuseUnchangedBlocks(
+function reuseUnchangedBlocks(
   prev: readonly BlockRow[] | undefined,
   next: BlockRow[],
   startAt = 0,

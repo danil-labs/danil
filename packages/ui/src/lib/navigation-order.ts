@@ -1,8 +1,5 @@
 import { type Accessor, createMemo, createSignal, onCleanup } from "solid-js";
 import { escribirPref, leerPref } from "../../../session/src/prefs.ts";
-import { createPointerDrag } from "./pointer-drag.ts";
-
-type Destination = { id: string; before: boolean };
 
 export function createNavigationOrder(key: Accessor<string>) {
   const [revision, setRevision] = createSignal(0);
@@ -38,43 +35,5 @@ export function createNavigationOrder(key: Accessor<string>) {
       escribirPref(key(), ids);
       window.dispatchEvent(new CustomEvent("harness:navigation-order", { detail: key() }));
     },
-  };
-}
-
-export function createNavigationReorder(options: {
-  scope: Accessor<string>;
-  list: () => HTMLElement | undefined;
-  attribute: string;
-  axis: "x" | "y";
-  ids: Accessor<string[]>;
-  save: (ids: string[]) => void;
-}) {
-  const drag = createPointerDrag<Destination>({
-    scope: options.scope,
-    canStart: id => options.ids().length > 1 && options.ids().includes(id) && !!options.list(),
-    locate(point, id) {
-      const item = document.elementFromPoint(point.x, point.y)?.closest<HTMLElement>(`[${options.attribute}]`);
-      const nextId = item?.getAttribute(options.attribute);
-      if (!item || !nextId || !options.list()?.contains(item) || nextId === id) return null;
-      const rect = item.getBoundingClientRect();
-      return { id: nextId, before: options.axis === "x" ? point.x < rect.left + rect.width / 2 : point.y < rect.top + rect.height / 2 };
-    },
-    scroll() {
-      const element = options.list();
-      return element ? { element, axis: options.axis } : null;
-    },
-    drop(id, drop) {
-      const ids = options.ids();
-      const remaining = ids.filter(value => value !== id);
-      const index = remaining.indexOf(drop.id);
-      if (!ids.includes(id) || index < 0) return;
-      remaining.splice(index + (drop.before ? 0 : 1), 0, id);
-      if (remaining.some((value, i) => value !== ids[i])) options.save(remaining);
-    },
-  });
-  return {
-    source: drag.source,
-    edge: (id: string) => drag.destination()?.id === id ? (drag.destination()!.before ? "before" : "after") : null,
-    start: drag.start,
   };
 }

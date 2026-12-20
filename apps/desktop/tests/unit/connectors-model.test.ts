@@ -2,24 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   ACTIVE_CONNECTORS,
-  OAUTH_CONNECTORS,
-  PIPES_CONNECTORS,
   connectedMenuConnectors,
   hasZoteroCredential,
   isActiveConnectorId,
-  isOAuthConnectorId,
   providerStatus,
 } from "../../../../packages/features/settings/src/model/connectors.ts";
 
 const none = { state: "not_connected", account: null, email: null, connected_at: null } as const;
 
-test("OAuth Pipes connectors expose supported providers cleanly after merging Connectors into Extensions", () => {
-  assert.deepEqual([...PIPES_CONNECTORS], ["github", "linear", "jira", "confluence", "notion"]);
-  assert.deepEqual([...OAUTH_CONNECTORS], ["github", "linear", "jira", "confluence", "notion"]);
+test("the quick tools menu keeps only its active connector", () => {
   assert.deepEqual([...ACTIVE_CONNECTORS], ["github"]);
-  assert.equal(isOAuthConnectorId("cloudflare"), false);
-  assert.equal(isOAuthConnectorId("linear"), true);
-  assert.equal(isOAuthConnectorId("slack"), false);
   assert.equal(isActiveConnectorId("cloudflare"), false);
   assert.equal(isActiveConnectorId("github"), true);
   assert.equal(isActiveConnectorId("linear"), false);

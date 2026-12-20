@@ -7,6 +7,8 @@ import { For, Show } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { cn } from "../../../../ui/src/lib/utils";
 import { Button } from "../../../../ui/src/Button";
+import { Callout } from "../../../../ui/src/Callout";
+import { Spinner } from "../../../../ui/src/Spinner";
 import { statusFromFailure } from "../../../../ui/src/Failure";
 import { StatusNote } from "../../../../ui/src/StatusNote";
 import { MarcaGitHost } from "../../../../ui/src/icons";
@@ -16,7 +18,7 @@ import { githubHasInstallations } from "../../../../platform-client/src/github.t
 import { createConexionDeGithub } from "./GithubAccountConnection";
 import { GithubAccountsList } from "./GithubAccountsList";
 import { createCuentasDeGithub } from "./GithubAccountsPool";
-import { GitAvatar, GitCallout, createPartesDeGithub } from "./GithubAccountParts";
+import { GitAvatar, createPartesDeGithub } from "./GithubAccountParts";
 import { PLANS_URL, type GithubAccountState } from "./GithubAccountTypes";
 
 export default function GithubAccount(props: {
@@ -70,7 +72,7 @@ export default function GithubAccount(props: {
       <Show when={waiting()}>
         {(url) => (
           <SettingsRow
-            lead={<span class="grid size-9 shrink-0 place-items-center rounded-full bg-surface-muted"><span class="size-4 animate-spin rounded-full border-2 border-neutral-300 border-t-neutral-700" /></span>}
+            lead={<span class="grid size-9 shrink-0 place-items-center rounded-full bg-surface-muted"><Spinner size={16} class="text-neutral-700" /></span>}
             label={<span class="font-semibold">{t("providers.github.account.waiting")}</span>}
             description={t("providers.github.account.waiting_desc")}
           >
@@ -116,35 +118,41 @@ export default function GithubAccount(props: {
       </Show>
 
       <Show when={license() && mode() === "account"}>
-        <GitCallout
-          icon={<Lock size={18} aria-hidden />}
+        <Callout
+          class="my-2"
+          icon={<Lock size={16} />}
           title={t("providers.github.account.license")}
-          description={t("providers.github.account.license_desc")}
-          action={<Button size="sm" onClick={() => void openUrl(PLANS_URL)}>{t("providers.github.account.plans")}</Button>}
-        />
+          actions={<Button size="sm" onClick={() => void openUrl(PLANS_URL)}>{t("providers.github.account.plans")}</Button>}
+        >
+          {t("providers.github.account.license_desc")}
+        </Callout>
       </Show>
 
       <Show when={quotaReached() && mode() === "account"}>
         <div class="contents" data-github-quota-reached="">
-          <GitCallout
+          <Callout
+            class="my-2"
             tone="warning"
             role="alert"
-            icon={<TriangleAlert size={18} aria-hidden />}
+            icon={<TriangleAlert size={16} />}
             title={t("providers.github.account.quota_reached_title")}
-            description={t("providers.github.account.error.github_token_quota_reached")}
-          />
+          >
+            {t("providers.github.account.error.github_token_quota_reached")}
+          </Callout>
         </div>
       </Show>
 
       <Show when={!license() && unavailable() && mode() === "account"}>
-        <GitCallout
+        <Callout
+          class="my-2"
           tone="warning"
           role="alert"
-          icon={<CloudOff size={18} aria-hidden />}
+          icon={<CloudOff size={16} />}
           title={t("providers.github.account.unavailable")}
-          description={unavailableDesc() ?? t("providers.github.account.unavailable_desc")}
-          action={<Button variant="secondary" size="sm" disabled={busy() !== null} onClick={() => void check()}>{t("providers.github.account.retry")}</Button>}
-        />
+          actions={<Button variant="secondary" size="sm" disabled={busy() !== null} onClick={() => void check()}>{t("providers.github.account.retry")}</Button>}
+        >
+          {unavailableDesc() ?? t("providers.github.account.unavailable_desc")}
+        </Callout>
       </Show>
 
       <Show when={mode() === "account" && pool.ready() && !blocked()}>
@@ -155,30 +163,34 @@ export default function GithubAccount(props: {
         {(c) => (
           <>
             <Show when={reauthorize() && !waiting() && !pool.ready()}>
-              <GitCallout
+              <Callout
+                class="my-2"
                 tone="warning"
-                icon={<TriangleAlert size={18} aria-hidden />}
+                icon={<TriangleAlert size={16} />}
                 title={t("providers.github.account.reauthorize")}
-                description={t("providers.github.account.reauthorize_desc")}
-                action={
+                actions={
                   <Button size="sm" disabled={busy() !== null} onClick={() => void connect()}>
                     <MarcaGitHost id="github" size={14} />
                     {t("providers.github.account.reconnect")}
                   </Button>
                 }
-              />
+              >
+                {t("providers.github.account.reauthorize_desc")}
+              </Callout>
             </Show>
 
             <Show when={!reauthorize() && !quotaReached() ? quota() : null}>
               {(q) => (
                 <div class="contents" data-github-quota-warning="">
-                  <GitCallout
+                  <Callout
+                    class="my-2"
                     tone="warning"
                     role="status"
-                    icon={<TriangleAlert size={18} aria-hidden />}
+                    icon={<TriangleAlert size={16} />}
                     title={t("providers.github.account.quota_warning_title")}
-                    description={t("providers.github.account.quota_warning_desc", { active: q().active, limit: q().limit })}
-                  />
+                  >
+                    {t("providers.github.account.quota_warning_desc", { active: q().active, limit: q().limit })}
+                  </Callout>
                 </div>
               )}
             </Show>
