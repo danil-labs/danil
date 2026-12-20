@@ -7,6 +7,8 @@ export type OAuthReturnParams = {
   connectCode: string | null;
   error: string | null;
   errorDescription: string | null;
+  /** El servidor ya completó la conexión (flujo `navigate`): no hay `connect_code` que canjear. */
+  completed: boolean;
 };
 
 type StorageLike = Pick<Storage, "getItem" | "removeItem">;
@@ -28,6 +30,7 @@ export function parseOAuthReturn(pathname: string, search: string): OAuthReturnP
     connectCode: str("connect_code"),
     error: str("error"),
     errorDescription: str("error_description"),
+    completed: query.get("completed") === "1",
   };
 }
 

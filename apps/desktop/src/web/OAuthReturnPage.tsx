@@ -59,6 +59,17 @@ function OAuthReturnPage(props: { options: WebSessionDeployment }) {
   const [errorCode, setErrorCode] = createSignal<string | null>(null);
   const [errorDetail, setErrorDetail] = createSignal<string | null>(null);
 
+  function showConnected() {
+    setState("connected");
+    closeTimer = setTimeout(() => {
+      try {
+        window.close();
+      } catch {
+        // El navegador puede bloquear cerrar la pestaña si no se abrió por script.
+      }
+    }, 1200);
+  }
+
   async function completeFlow() {
     try {
       window.history.replaceState(null, "", window.location.pathname);
@@ -71,6 +82,11 @@ function OAuthReturnPage(props: { options: WebSessionDeployment }) {
       setErrorCode(params.error);
       setErrorDetail(params.errorDescription);
       setState("failed");
+      return;
+    }
+    if (params?.completed && !params.state && !params.connectCode) {
+      clearPendingOAuthContext();
+      showConnected();
       return;
     }
     if (!params?.state || !params.connectCode) {
@@ -112,14 +128,7 @@ function OAuthReturnPage(props: { options: WebSessionDeployment }) {
 
     clearPendingOAuthContext();
     if (answer.kind === "ok" && answer.value.outcome === "connected") {
-      setState("connected");
-      closeTimer = setTimeout(() => {
-        try {
-          window.close();
-        } catch {
-          // El navegador puede bloquear cerrar la pestaña si no se abrió por script.
-        }
-      }, 1200);
+      showConnected();
       return;
     }
 

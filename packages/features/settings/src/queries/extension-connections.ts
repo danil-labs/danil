@@ -81,7 +81,8 @@ export function createExtensionConnections(callOptions: Accessor<ExtensionsCallO
     if (!connection.connect) return { ok: false, code: "not_offered" };
     rememberPendingOAuthContext();
     try {
-      return { ok: true, url: await startExtensionConnection(connection.connect, currentReturnTo(), callOptions()) };
+      const returnTo = currentReturnTo(connection.connect.kind === "navigate");
+      return { ok: true, url: await startExtensionConnection(connection.connect, returnTo, callOptions()) };
     } catch (error) {
       return { ok: false, code: codeOf(error) };
     }
