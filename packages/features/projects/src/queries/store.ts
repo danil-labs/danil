@@ -15,7 +15,7 @@ import {
 export { callEngine as invoke };
 
 /** Por encima del presupuesto real de transporte (espera de contexto 10 s + lectura y reintento de flota 30 s). */
-export const PROJECTS_READ_TIMEOUT = 45_000;
+const PROJECTS_READ_TIMEOUT = 45_000;
 
 export type ProjectsScope = { workspace: string | null; machine: string | null };
 type ReadyScope = ProjectsScope & { revision: number };

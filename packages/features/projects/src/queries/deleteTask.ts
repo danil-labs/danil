@@ -34,7 +34,7 @@ export function failureText(failure: unknown): string {
   return detail && detail !== message ? `${message}\n${detail}` : message;
 }
 
-export const previewTaskLifecycle = (
+const previewTaskLifecycle = (
   args: Record<string, unknown>,
   options?: InvokeOptions,
 ): Promise<(DeletePreview)> =>

@@ -34,8 +34,7 @@
     "mdast-util-from-markdown": "2.0.3",
     "remark-gfm": "^4.0.1",
     "solid-js": "^1.9.17",
-    "solid-markdown": "^2.1.1",
-    "zod": "^4.6.5"
+    "solid-markdown": "^2.1.1"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.5.11",

@@ -106,11 +106,6 @@ export function remoteMachineOf(session: string | null | undefined): RemoteMachi
   return remote(machineOf(session)?.headers["x-danil-machine"]);
 }
 
-/** En la web, la máquina de la ventana: lo que no es de una tarea (los puertos externos) vive ahí. */
-export function windowRemoteMachine(): RemoteMachine | null {
-  return capabilities().nativeWindow ? null : remote(capabilities().windowMachine?.()?.id);
-}
-
 /** Enciende una máquina dormida desde «Despertar». */
 export async function wakeMachine(id: string): Promise<boolean> {
   return wokeOf(await edge().wake(id)) === true;

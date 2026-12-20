@@ -8,10 +8,6 @@ export function getProjectDirectory<res = unknown>(args?: InvokeArgs, options?: 
   return callEngine<res>("get_project_directory", args, options);
 }
 
-export function listSources<res = unknown>(args?: InvokeArgs, options?: InvokeOptions): Promise<res> {
-  return callEngine<res>("list_sources", args, options);
-}
-
 export function listSurfaces<res = unknown>(args?: InvokeArgs, options?: InvokeOptions): Promise<res> {
   return callEngine<res>("list_surfaces", args, options);
 }
@@ -40,10 +36,3 @@ export function setWorkspacePermissionMode<res = unknown>(args?: InvokeArgs, opt
   return callEngine<res>("set_workspace_permission_mode", args, options);
 }
 
-export function sourceDetail<res = unknown>(args?: InvokeArgs, options?: InvokeOptions): Promise<res> {
-  return callEngine<res>("source_detail", args, options);
-}
-
-export function sourceFreshness<res = unknown>(args?: InvokeArgs, options?: InvokeOptions): Promise<res> {
-  return callEngine<res>("source_freshness", args, options);
-}

@@ -152,7 +152,7 @@ export function localizedExtensionText(
   return text.es?.trim() || text.en?.trim() || "";
 }
 
-export function isExtensionInInstalledSection(item: ExtensionCatalogItem): boolean {
+function isExtensionInInstalledSection(item: ExtensionCatalogItem): boolean {
   return item.installed || (item.status !== null && INSTALLED_ATTENTION_STATUSES.has(item.status));
 }
 

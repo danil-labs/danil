@@ -8,7 +8,7 @@
     "arbitrary-spacing": 66,
     "raw-button": 59,
     "button-restyle": 67,
-    "feature-component-name": 64
+    "feature-component-name": 63
   },
   "files": {
     "apps/mobile/src/app/accounts.tsx": {
@@ -216,9 +216,6 @@
     },
     "packages/features/code/src/screens/TaskFilesRow.tsx": {
       "arbitrary-spacing": 1
-    },
-    "packages/features/code/src/screens/TaskSide.tsx": {
-      "feature-component-name": 1
     },
     "packages/features/code/src/screens/file-viewer-parts.tsx": {
       "arbitrary-spacing": 1

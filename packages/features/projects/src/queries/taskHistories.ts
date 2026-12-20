@@ -16,7 +16,7 @@ const [retry, setRetry] = createSignal(0);
  * Una mudanza de workspace tira todo lo leído. Un rebote del mismo workspace (alta, nombre, máquina que
  * enciende) conserva lo bueno y solo vuelve a pedir lo que falló: la máquina pudo estar apagada.
  */
-export function onWorkspaceEvent(moved: boolean) {
+function onWorkspaceEvent(moved: boolean) {
   if (moved) {
     shared.clear();
     failed.clear();
