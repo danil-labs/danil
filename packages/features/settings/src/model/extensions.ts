@@ -258,3 +258,64 @@ export function parsePrivateExtensionManifestInput(raw: string): PrivateManifest
   if (!hasSupportedRuntime) return { ok: false, error: "unsupported_runtime" };
   return { ok: true, manifest, id, version };
 }
+
+/** Resumen de «Disponible en» de una instalación. */
+export type ExtensionWorkspaceScopeSummary =
+  | { kind: "all" }
+  | { kind: "this" }
+  | { kind: "some"; count: number; includesActive: boolean };
+
+/**
+ * Cómo leer el alcance por workspace (`workspace_ids`, `null` o ausente = todos) desde el workspace
+ * activo: todos, solo este o N workspaces (incluya o no el activo).
+ */
+export function extensionWorkspaceScopeSummary(
+  workspaceIds: readonly string[] | null | undefined,
+  activeWorkspaceId: string | null,
+): ExtensionWorkspaceScopeSummary {
+  if (!workspaceIds || workspaceIds.length === 0) return { kind: "all" };
+  const includesActive = activeWorkspaceId !== null && workspaceIds.includes(activeWorkspaceId);
+  if (workspaceIds.length === 1 && includesActive) return { kind: "this" };
+  return { kind: "some", count: workspaceIds.length, includesActive };
+}
+
+/**
+ * La selección que se guarda: «todos» es `null`; si no, los IDs marcados, ordenados y sin repetir,
+ * conservando los que quien administra no ve en su lista (no se pierden al guardar). Una selección
+ * vacía no es válida (`null` en `ok`): para quitarlo de todos, se quita el plugin.
+ */
+export function nextExtensionWorkspaceScope(
+  all: boolean,
+  checked: readonly string[],
+  hiddenKept: readonly string[],
+): { ok: true; value: string[] | null } | { ok: false } {
+  if (all) return { ok: true, value: null };
+  const ids = [...new Set([...checked, ...hiddenKept])].sort();
+  return ids.length > 0 ? { ok: true, value: ids } : { ok: false };
+}
+
+/**
+ * El cuerpo de `install`: una instalación nueva (sin estado o quitada) nace disponible solo en el
+ * workspace activo; reactivar o reconectar no manda `workspace_ids` y conserva el alcance que tenía.
+ */
+export function extensionInstallPayload<P extends { workspace_ids?: string[] | null }>(
+  item: Pick<ExtensionCatalogItem, "installed" | "status">,
+  payload: P,
+  activeWorkspaceId: string | null,
+): P {
+  const isNew = !item.installed && (item.status === null || item.status === "removed");
+  return isNew ? { ...payload, workspace_ids: initialExtensionWorkspaceScope(activeWorkspaceId) } : payload;
+}
+
+/** El alcance con que nace una instalación nueva: el workspace activo, o todos si no hay uno. */
+export function initialExtensionWorkspaceScope(activeWorkspaceId: string | null): string[] | null {
+  return activeWorkspaceId && /^[1-9][0-9]{0,18}$/.test(activeWorkspaceId) ? [activeWorkspaceId] : null;
+}
+
+/**
+ * Si el plugin tiene alcance por workspace: los de la organización que se pueden quitar. El núcleo
+ * no se limita y uno que corre en la máquina de la persona no pasa por el Hub.
+ */
+export function extensionHasWorkspaceScope(item: ExtensionCatalogItem): boolean {
+  return item.removable && item.install_scope !== "personal" && !extensionIsLocalStdio(item);
+}

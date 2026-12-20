@@ -109,6 +109,10 @@ export type ExtensionCatalogItem = {
   has_ui_face: boolean;
   has_connections_face: boolean;
   manifest?: ExtensionManifestSummary;
+  /** Workspaces donde está disponible (`connectors-v1` `workspaceScope`); `null` o ausente = todos. */
+  workspace_ids?: string[] | null;
+  /** Si está disponible en el workspace firmado de quien consulta; ausente = `true`. */
+  available_in_workspace?: boolean;
 };
 
 export type ExtensionsCatalogResponse = {
@@ -300,6 +304,7 @@ export type ExtensionInstallationResult = {
   status: ExtensionInstallationStatus;
   connection_id: string | null;
   tools_sha256: string | null;
+  workspace_ids?: string[] | null;
   installed_at: string;
   updated_at: string;
 };
@@ -308,6 +313,8 @@ export type InstallExtensionPayload = {
   version?: string;
   connection_id?: string | null;
   config?: Record<string, unknown>;
+  /** Ausente conserva el alcance; `null` = todos los workspaces; un arreglo limita a esos workspaces. */
+  workspace_ids?: string[] | null;
 };
 
 export type RegisterPrivateExtensionPayload = {

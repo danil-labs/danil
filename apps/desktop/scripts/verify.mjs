@@ -512,6 +512,12 @@ const steps = [
     root,
   ],
   [
+    "Plugins «Disponible en»: workspace scope model, PUT installation/workspaces and workspace options",
+    process.execPath,
+    ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/extensions-workspace-scope.test.ts")],
+    root,
+  ],
+  [
     "Settings resolves workspaces across Desk and Web with metadata and scope badges",
     process.execPath,
     ["--test", "--experimental-strip-types", join(root, "tests/unit/settings-workspaces.test.ts")],
