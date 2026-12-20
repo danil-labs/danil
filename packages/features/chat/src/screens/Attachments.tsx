@@ -48,7 +48,7 @@ export default function Adjuntos(props: {
  * Mientras la miniatura viaja, la caja muestra el esqueleto cuadrado si el
  * archivo puede resolver a imagen; un documento conocido muestra directo su tarjeta.
  */
-export function esperaCuadrada(rel: string) {
+function esperaCuadrada(rel: string) {
   return mayHaveImageThumbnail(rel);
 }
 

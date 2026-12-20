@@ -42,9 +42,6 @@ importers:
       solid-markdown:
         specifier: ^2.1.1
         version: 2.1.1(solid-js@1.9.17)
-      zod:
-        specifier: ^4.6.5
-        version: 4.6.5
     devDependencies:
       '@biomejs/biome':
         specifier: ^2.5.11
@@ -481,9 +478,6 @@ importers:
       '@tanstack/solid-query':
         specifier: ^5.108.5
         version: 5.108.5(solid-js@1.9.17)
-      zod:
-        specifier: ^4.6.5
-        version: 4.6.5
     devDependencies:
       '@types/node':
         specifier: ^26.4.0
@@ -500,9 +494,6 @@ importers:
       solid-js:
         specifier: ^1.9.17
         version: 1.9.17
-      zod:
-        specifier: ^4.6.5
-        version: 4.6.5
     devDependencies:
       '@types/node':
         specifier: ^26.4.0

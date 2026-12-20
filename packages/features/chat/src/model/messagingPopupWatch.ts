@@ -1,7 +1,7 @@
 export type ClosablePopup = { readonly closed?: boolean };
 
-export const POPUP_CLOSE_POLL_MS = 400;
-export const POPUP_CLOSE_SETTLE_MS = 600;
+const POPUP_CLOSE_POLL_MS = 400;
+const POPUP_CLOSE_SETTLE_MS = 600;
 
 function isPopupClosed(popup: ClosablePopup): boolean {
   try {

@@ -155,7 +155,7 @@ export function setAgentHidden(args: {
  * `agent_icon_v1`. Un motor que no lo anuncia deja el selector apagado; cuando se actualiza,
  * funciona sin otra versión (regla 10).
  */
-export const AGENT_ICON_FEATURE = "agent_icon_v1";
+const AGENT_ICON_FEATURE = "agent_icon_v1";
 
 /**
  * La máquina del agente: la que se nombra (la de su tarea o la del borrador) o, sin ella, la

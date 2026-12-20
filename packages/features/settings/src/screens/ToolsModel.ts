@@ -84,10 +84,7 @@ export type AgenteMcp = {
  * (`mcp_oauth`): una sola sesión, sin filas por agente. Solo los locales traen
  * `escuchando`.
  */
-export const autorizaElMotor = (c: Conocido) => c.pide_sesion && c.escuchando === undefined;
-
-/** La clave de `enCurso` del inicio de sesión del motor, que no es de ningún agente. */
-export const MOTOR = "motor";
+const autorizaElMotor = (c: Conocido) => c.pide_sesion && c.escuchando === undefined;
 
 /**
  * El estado de un servidor en una palabra y un color, para ver de un vistazo.

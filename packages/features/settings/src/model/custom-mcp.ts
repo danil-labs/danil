@@ -6,7 +6,7 @@
 import { maskServerSource } from "./secretScan.ts";
 
 /** Espeja `nombre_valido` en `danil-engine/crates/existing-runtime/src/runtime/mcp.rs`. */
-export const MCP_SERVER_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+const MCP_SERVER_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const RESERVED_MCP_NAMES = new Set(["memory"]);
 
 export type CustomMcpAuthKind = "none" | "bearer" | "headers";

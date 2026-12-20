@@ -11,7 +11,7 @@ type Invoke = <T>(command: string, args?: Record<string, unknown>, options?: { h
 /** Dónde sobrevive la salida a cerrar la ventana. En la web es de la persona (`PER_PERSON`). */
 export type OutboxStorage = { read(): unknown; write(entries: OutboxEntry[]): void };
 const KEY = "chat.outbox";
-export const prefsOutboxStorage: OutboxStorage = { read: () => leerPref<unknown>(KEY, []), write: (entries) => escribirPref(KEY, entries) };
+const prefsOutboxStorage: OutboxStorage = { read: () => leerPref<unknown>(KEY, []), write: (entries) => escribirPref(KEY, entries) };
 
 export type NewOutboxEntry = Pick<OutboxEntry, "id" | "context" | "workspace" | "machine" | "project" | "task" | "text" | "args" | "afterTurn"> & {
   /** El primer intento pudo llegar: antes de repetirlo se lee la tarea. */
