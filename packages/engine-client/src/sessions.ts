@@ -33,7 +33,6 @@ export type BrowserSessionInfo = {
   title: string;
   width: number;
   height: number;
-  profile_dir: string;
 };
 
 export type BrowserEventPayload =
