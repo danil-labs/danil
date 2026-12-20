@@ -44,7 +44,8 @@ export async function sessionWorkspaceCatalog(send: CatalogSend, context: string
 const isWorkspaceRow = (item: unknown): item is Workspace =>
   !!item && typeof item === "object" && typeof (item as { id?: unknown }).id === "string";
 
-async function readCatalogPages(read: (path: string) => ReturnType<CatalogSend>) {
+/** Lee `GET /v1/workspaces` página a página con el transporte de quien llama; `complete: false` si una página falla. */
+export async function readCatalogPages(read: (path: string) => ReturnType<CatalogSend>) {
   const items: unknown[] = [];
   const seen = new Set<string>();
   let cursor: string | null = null;

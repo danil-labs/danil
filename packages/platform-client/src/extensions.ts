@@ -31,7 +31,7 @@ import {
 import { newIdempotencyKey } from "./idempotency.ts";
 import { sharedReads } from "./shared-read.ts";
 
-import { workspacesPagePath } from "./workspaces.ts";
+import { readCatalogPages } from "./workspaces.ts";
 export * from "./extensions-cache.ts";
 export * from "./plugin-rail.ts";
 
@@ -319,38 +319,27 @@ export async function setExtensionInstallationWorkspaces(
 /** Un workspace de la organización que se puede elegir en «Disponible en». */
 export type ExtensionWorkspaceOption = { id: string; name: string };
 
-const WORKSPACE_PAGES_MAX = 20;
-
 /**
- * Los workspaces de la organización que ve quien administra (`GET /v1/workspaces`, página a página),
- * para «Disponible en». Solo filas activas de la misma organización (`org`), con su ID numérico.
+ * Los workspaces de la organización que ve quien administra (`GET /v1/workspaces`, paginado por
+ * `readCatalogPages`), para «Disponible en». Solo filas activas de la misma organización, con ID numérico.
  */
 export async function listExtensionWorkspaceOptions(
   options: ExtensionsCallOptions = {},
   deps: ExtensionsTransportDeps = {},
 ): Promise<ExtensionWorkspaceOption[]> {
+  const { items, complete } = await readCatalogPages((path) =>
+    sendExtensionsRequest<unknown>("GET", path, undefined, options, deps).then((body) => ({ status: 200, body })),
+  );
+  if (!complete && items.length === 0) throw new ExtensionsApiError(502, "workspaces_unavailable");
   const out: ExtensionWorkspaceOption[] = [];
   const seen = new Set<string>();
-  let cursor: string | null = null;
-  for (let page = 0; page < WORKSPACE_PAGES_MAX; page += 1) {
-    const body: { items?: unknown; next_cursor?: unknown } = await sendExtensionsRequest<{ items?: unknown; next_cursor?: unknown }>(
-      "GET",
-      workspacesPagePath(cursor),
-      undefined,
-      options,
-      deps,
-    );
-    const items = Array.isArray(body.items) ? (body.items as Record<string, unknown>[]) : [];
-    for (const row of items) {
-      const id = typeof row.id === "string" ? row.id : "";
-      if (!NUMERIC_WORKSPACE_RE.test(id) || seen.has(id)) continue;
-      if (options.orgId && typeof row.org === "string" && row.org !== options.orgId) continue;
-      if (row.archived === true || row.state === "archived") continue;
-      seen.add(id);
-      out.push({ id, name: typeof row.name === "string" && row.name.trim() ? row.name : id });
-    }
-    cursor = typeof body.next_cursor === "string" && body.next_cursor ? body.next_cursor : null;
-    if (!cursor) break;
+  for (const row of items as Record<string, unknown>[]) {
+    const id = typeof row.id === "string" ? row.id : "";
+    if (!NUMERIC_WORKSPACE_RE.test(id) || seen.has(id)) continue;
+    if (options.orgId && typeof row.org === "string" && row.org !== options.orgId) continue;
+    if (row.archived === true || row.state === "archived") continue;
+    seen.add(id);
+    out.push({ id, name: typeof row.name === "string" && row.name.trim() ? row.name : id });
   }
   return out;
 }
