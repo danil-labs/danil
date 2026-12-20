@@ -1,12 +1,13 @@
 import { For } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
+import { Skeleton } from "../../../../ui/src/Skeleton";
 import { Spinner } from "../../../../ui/src/Spinner";
 
 /**
  * Las delegadas que todavía no llegaron, con la forma de la tarjeta del riel.
  *
  * Sustituye al «Leyendo tareas…». Tres tarjetas de su misma medida (52px,
- * esquinas de 10px) con dos barras donde irán el título y la línea de abajo, y
+ * esquinas de 10px) con dos `Skeleton` del riel donde irán el título y la línea de abajo, y
  * el giro lento en la ranura del estado. Con `prefers-reduced-motion` se quedan
  * quietas: las barras siguen diciendo que viene algo.
  */
@@ -21,10 +22,10 @@ export function DelegatedSkeleton(props: { rows?: number }) {
             <div class="task-card-lines">
               <div class="task-card-main">
                 <div class="flex h-[22px] min-w-0 items-center gap-1.5">
-                  <Bar class="h-[9px] w-[150px]" />
+                  <Skeleton tone="rail" class="h-[9px] w-[150px]" />
                 </div>
                 <div class="flex h-4 min-w-0 items-center gap-1.5">
-                  <Bar class="h-2 w-[90px]" />
+                  <Skeleton tone="rail" class="h-2 w-[90px]" />
                 </div>
               </div>
               <div class="task-card-end">
@@ -38,15 +39,6 @@ export function DelegatedSkeleton(props: { rows?: number }) {
           </div>
         )}
       </For>
-    </div>
-  );
-}
-
-/** Una barra tenue con un brillo que la cruza; quieta si se pide menos movimiento. */
-function Bar(props: { class: string }) {
-  return (
-    <div class={`relative shrink-0 overflow-hidden rounded-sm bg-neutral-950/7 ${props.class}`}>
-      <div class="absolute inset-y-0 left-0 w-1/3 bg-linear-to-r from-transparent via-neutral-950/8 to-transparent motion-safe:animate-barrido motion-reduce:hidden" />
     </div>
   );
 }

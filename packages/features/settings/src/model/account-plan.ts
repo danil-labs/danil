@@ -28,7 +28,7 @@ export type AccountOrganization = {
   status?: string | null;
 };
 
-export type AccountCatalogOrganization = {
+type AccountCatalogOrganization = {
   context_id: string | null;
   org: string | null;
   org_name?: string | null;
@@ -38,7 +38,7 @@ export type AccountCatalogOrganization = {
   status?: string | null;
 };
 
-export type AccountWebGroup = {
+type AccountWebGroup = {
   context?: string;
   org: string;
   name?: string | null;

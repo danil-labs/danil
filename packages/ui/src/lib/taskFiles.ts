@@ -1,7 +1,7 @@
 import { createStore, produce } from "solid-js/store";
 
 /** A file open in a task's own files panel; `changes` opens it in the diff view. */
-export type TaskCodeTab = { id: string; kind?: "file"; tree: string; path: string; changes: boolean; changed: boolean; pinned: boolean };
+type TaskCodeTab = { id: string; kind?: "file"; tree: string; path: string; changes: boolean; changed: boolean; pinned: boolean };
 
 export type TaskPreviewTab = {
   id: string;
@@ -47,7 +47,7 @@ export type TaskSideMode = "files" | "search" | "usage" | "delegated" | "artifac
 export type TaskDockMode = "none" | "files" | "search" | "subtasks" | "subtask" | "usage" | "artifact";
 
 /** Legacy popover type retained as `"none"` now that all task panels dock beside the main chat. */
-export type TaskPopoverMode = "none" | "search" | "subtasks" | "usage";
+type TaskPopoverMode = "none" | "search" | "subtasks" | "usage";
 
 /** Logical ownership group of a right-hand panel. */
 export type TaskSidePanelKind = "files-search" | "subtasks" | "usage";

@@ -18,6 +18,8 @@ import { cn } from "./lib/utils";
  */
 export function Skeleton(props: {
   class?: string;
+  /** `rail`: sobre el riel y las tarjetas de tarea, donde `surface-muted` no se distingue del fondo. */
+  tone?: "surface" | "rail";
   /** Cuántos bloques. Que sean varios es la única pista de cuánto viene. */
   filas?: number;
 }) {
@@ -29,7 +31,8 @@ export function Skeleton(props: {
         {(i) => (
           <div
             class={cn(
-              "h-8 rounded-md bg-surface-muted",
+              "h-8 rounded-md",
+              props.tone === "rail" ? "bg-neutral-200/70" : "bg-surface-muted",
               "motion-safe:animate-skeleton",
               props.class,
             )}

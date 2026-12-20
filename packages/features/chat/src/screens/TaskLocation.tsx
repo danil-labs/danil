@@ -11,7 +11,7 @@ import { capabilities, machineScreen } from "../../../../host/src/platform";
 import { cn } from "../../../../ui/src/lib/utils";
 import { RETARDO_TOOLTIP, TooltipContent, TooltipRoot, TooltipTrigger } from "../../../../ui/src/Tooltip";
 
-export type TaskLocationWorkspaceProject = {
+type TaskLocationWorkspaceProject = {
   id: string;
   name: string;
   icon?: string | null;

@@ -16,7 +16,7 @@ import type { EdgeMethod, EdgeReply } from "./client.ts";
 import { EdgeError, type EdgeTransport } from "./edge.ts";
 import { newIdempotencyKey, withIdempotencyKey } from "./idempotency.ts";
 
-export type ProviderConnectionState = "connected" | "needs_reconnect" | "not_connected";
+type ProviderConnectionState = "connected" | "needs_reconnect" | "not_connected";
 
 export type ProviderConnection = {
   state: ProviderConnectionState;
@@ -26,7 +26,7 @@ export type ProviderConnection = {
   connected_at: string | null;
 };
 
-export type ProviderOAuthCompletion = { outcome: string; redirect: string | null };
+type ProviderOAuthCompletion = { outcome: string; redirect: string | null };
 
 export type CredentialProvider = {
   provider: string;
@@ -181,7 +181,7 @@ export function disconnectCredentialProvider(transport: ProvidersTransport, prov
   return call(transport, "DELETE", `${providerPath(provider)}/me`, () => null);
 }
 
-export function providerOAuthCompletionOf(raw: unknown): ProviderOAuthCompletion {
+function providerOAuthCompletionOf(raw: unknown): ProviderOAuthCompletion {
   if (!isObj(raw)) throw new Error("bad_complete");
   const outcome = str(raw.outcome);
   if (!outcome) throw new Error("bad_complete");

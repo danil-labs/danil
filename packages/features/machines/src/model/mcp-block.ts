@@ -56,7 +56,7 @@ function hasValues(node: unknown): boolean {
   return false;
 }
 
-export type McpBlockCheck = { kind: "clean"; block: string } | { kind: "plain" } | { kind: "invalid" };
+type McpBlockCheck = { kind: "clean"; block: string } | { kind: "plain" } | { kind: "invalid" };
 
 /**
  * Qué lleva un bloque. `clean` trae el bloque que se revisó, vuelto a escribir:

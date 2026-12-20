@@ -37,7 +37,6 @@ export {
   readDataPath,
   type DeclaredActionSpec,
   type DeclaredFieldSpec,
-  type DeclaredLocalizedText,
   type DeclaredViewSpec,
 } from "./lib/declared-view";
 export { ToolResultBlock } from "./DeclaredViewParts";

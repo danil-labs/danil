@@ -3,7 +3,7 @@ import { createPref } from "../../../../session/src/prefs";
 import type { LeerParte } from "../../../../host/src/tree-download";
 
 /** Opción de visor de archivo declarada por un plugin (`ui.viewers[]`). */
-export type PluginFileViewerOption = {
+type PluginFileViewerOption = {
   key: string;
   label: string;
   icon: string;

@@ -62,7 +62,7 @@ const CONNECTIONS_PARTS: readonly ConnectionsPart[] = ["providers", "messaging",
  * - `stale`: hay valor, pero venció o alguien lo invalidó; puede estar revalidando.
  * - `error`: la última lectura falló; `value` conserva lo último bueno, si hubo.
  */
-export type ConnectionsStatus = "idle" | "loading" | "ready" | "stale" | "error";
+type ConnectionsStatus = "idle" | "loading" | "ready" | "stale" | "error";
 
 export type ConnectionsEntry<T> = {
   status: ConnectionsStatus;

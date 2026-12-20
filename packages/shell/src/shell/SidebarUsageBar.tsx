@@ -7,7 +7,7 @@ import { type Agent } from "../../../ui/src/lib/model.ts";
 import { formatCreditsCount, formatCreditsInteger, isRetiredAgent, providerDisplayLabel } from "../../../ui/src/lib/tasks/index.ts";
 import { cn } from "../../../ui/src/lib/utils";
 import { MarcaAgente } from "../../../ui/src/icons";
-import { QuotaRing, ringToneClass } from "../../../ui/src/QuotaRing";
+import { QuotaRing } from "../../../ui/src/QuotaRing";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../ui/src/Popover";
 import { Pressable } from "../../../ui/src/Pressable";
 import { capabilities, isNoMachines } from "../../../host/src/platform";
@@ -25,7 +25,6 @@ import { UsagePanel } from "../app/lazy-screens";
 import { hasDanilCreditsCapability, useDanilCreditsStatus } from "./UsageTool";
 import { type ActiveCard, type Usage, usageKey } from "./usage";
 
-export { ringToneClass };
 
 type SidebarProviderItem = {
   id: string;
