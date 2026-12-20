@@ -22,11 +22,16 @@ export function Skeleton(props: {
   tone?: "surface" | "rail";
   /** Cuántos bloques. Que sean varios es la única pista de cuánto viene. */
   filas?: number;
+  /**
+   * Anuncia la carga con `aria-busy` y `aria-live`. Lo lleva un solo bloque de cada carga (el
+   * único o el primero de un grupo), y ninguno si el contenedor ya anuncia con `role="status"`.
+   */
+  live?: boolean;
 }) {
   const filas = () => Array.from({ length: props.filas ?? 1 }, (_, i) => i);
 
   return (
-    <div class="flex flex-col gap-2" aria-busy="true" aria-live="polite">
+    <div class="flex flex-col gap-2" aria-busy={props.live ? "true" : undefined} aria-live={props.live ? "polite" : undefined}>
       <For each={filas()}>
         {(i) => (
           <div

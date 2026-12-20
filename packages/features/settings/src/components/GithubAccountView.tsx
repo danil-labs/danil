@@ -225,7 +225,7 @@ export default function GithubAccount(props: {
                     <AddOrganization />
                   </Show>
                 </div>
-                <Show when={installs() || reauthorize()} fallback={<SettingsBlock><Skeleton filas={2} class="h-6" /></SettingsBlock>}>
+                <Show when={installs() || reauthorize()} fallback={<SettingsBlock><Skeleton filas={2} live class="h-6" /></SettingsBlock>}>
                   <Show
                     when={orgs().length > 0 || reauthorize()}
                     fallback={

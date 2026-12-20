@@ -133,7 +133,7 @@ export default function Codigo(props: {
   return (
     <div class="flex h-full min-h-0 flex-col overflow-hidden">
       <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        <Show when={!cargando()} fallback={<Skeleton filas={2} class="m-3 h-9" />}>
+        <Show when={!cargando()} fallback={<Skeleton filas={2} live class="m-3 h-9" />}>
           <Show
             when={arboles().length > 0}
             fallback={<p class="m-0 px-3 py-3 text-xs text-neutral-500">{t("code.empty")}</p>}

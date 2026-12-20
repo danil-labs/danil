@@ -121,7 +121,7 @@ export default function MaterialPicker(props: {
                 when={ramas()}
                 fallback={
                   <>
-                    <Skeleton class="h-8 w-full" />
+                    <Skeleton live class="h-8 w-full" />
                     <Skeleton class="h-8 w-full" />
                   </>
                 }
@@ -186,7 +186,7 @@ export default function MaterialPicker(props: {
 
         {/* 2 · Todavía no se sabe qué cuentas hay. */}
         <Match when={proveedores() === null}>
-          <Skeleton class="h-8 w-full" />
+          <Skeleton live class="h-8 w-full" />
         </Match>
 
         {/* 3 · Ninguna conectada. Las marcas en gris dicen qué HAY sin ocupar
