@@ -3,10 +3,8 @@ import { test } from "node:test";
 import {
   authorizeUrlOf,
   completeCredentialProviderOAuth,
-  connectCredentialProvider,
   credentialProvidersOf,
   deskProvidersTransport,
-  disconnectCredentialProvider,
   listCredentialProviders,
   providerConnectionOf,
   type ProvidersTransport,
@@ -70,15 +68,6 @@ test("una ruta que la ventana o el borde aún no sirven es `unavailable`, no un 
   assert.equal((await listCredentialProviders(fixed(501, null))).kind, "unavailable");
   assert.equal((await listCredentialProviders(fixed(404, null))).kind, "unavailable");
   assert.deepEqual(await listCredentialProviders(fixed(403, { code: "forbidden" })), { kind: "failed", status: 403, code: "forbidden" });
-  assert.deepEqual(await connectCredentialProvider(fixed(200, {}), "cloudflare"), { kind: "failed", status: 200, code: "bad_response" });
-});
-
-test("connectCredentialProvider envía {} sin returnTo y { return_to } cuando se especifica", async () => {
-  const seen: { method: string; path: string; body?: unknown }[] = [];
-  await connectCredentialProvider(fixed(201, { authorize_url: "https://a.example" }, seen), "cloudflare");
-  await connectCredentialProvider(fixed(201, { authorize_url: "https://a.example" }, seen), "cloudflare", "https://alfa.danil.ai/");
-  assert.deepEqual(seen[0]?.body, {});
-  assert.deepEqual(seen[1]?.body, { return_to: "https://alfa.danil.ai/" });
 });
 
 test("webProvidersTransport envía CSRF e Idempotency-Key distintos en POST y DELETE, y no en GET", async () => {
@@ -102,8 +91,8 @@ test("webProvidersTransport envía CSRF e Idempotency-Key distintos en POST y DE
 
   const transport = webProvidersTransport(edgeTransport({ origin: "https://edge.test", timeoutMs: 5_000 }, mockFetch));
   assert.deepEqual(await listCredentialProviders(transport), { kind: "ok", value: [] });
-  assert.deepEqual(await connectCredentialProvider(transport, "cloudflare", "https://alfa.danil.ai/"), { kind: "ok", value: "https://a.example" });
-  assert.deepEqual(await disconnectCredentialProvider(transport, "cloudflare"), { kind: "ok", value: null });
+  assert.deepEqual(await transport.send("POST", "/v1/credentials/oauth/complete", { return_to: "https://alfa.danil.ai/" }), { status: 201, body: { authorize_url: "https://a.example" } });
+  assert.deepEqual(await transport.send("DELETE", "/v1/credentials/providers/cloudflare/connections/me"), { status: 204, body: null });
 
   assert.equal(calls.length, 3);
   assert.equal(calls[0]?.method, "GET");
@@ -129,8 +118,8 @@ test("deskProvidersTransport pasa idempotencyKey distinto en POST y DELETE, y un
   });
 
   await listCredentialProviders(desk);
-  await connectCredentialProvider(desk, "cloudflare", "danil://integrations/connected");
-  await disconnectCredentialProvider(desk, "cloudflare");
+  await desk.send("POST", "/v1/credentials/oauth/complete", { return_to: "danil://integrations/connected" });
+  await desk.send("DELETE", "/v1/credentials/providers/cloudflare/connections/me");
 
   assert.equal(seen.length, 3);
   assert.equal(seen[0]?.idempotencyKey, undefined);

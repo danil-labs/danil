@@ -78,14 +78,18 @@ export type ExtensionManifestAuthSlot = {
 export type ExtensionManifestSummary = {
   install_scope?: ExtensionInstallScope;
   permissions?: { hosts?: string[] };
-  auth?: Array<{ id: string; kind: string; provider?: string; slots?: ExtensionManifestAuthSlot[] }>;
+  auth?: Array<{ id: string; kind: string; provider?: string; scopes?: string[]; slots?: ExtensionManifestAuthSlot[] }>;
   servers?: Array<{ id: string; runtime: string }>;
   connections?: Array<{
     id: string;
     kind: string;
     title?: ExtensionLocalizedText;
+    /** El `auth[].id` con el que se conecta. */
+    auth?: string;
     providers?: string[];
   }>;
+  /** Cara Canal: herramientas que puede usar un agente de atención. */
+  agent_connector?: { tools?: unknown[] };
 };
 
 export type ExtensionCatalogItem = {
@@ -102,8 +106,12 @@ export type ExtensionCatalogItem = {
   install_scope?: ExtensionInstallScope;
   display: { name: ExtensionLocalizedText; summary: ExtensionLocalizedText; icon?: string };
   installed: boolean;
+  /** `false` si el servidor dice que todavía no se puede instalar (p. ej. su proveedor OAuth no está disponible); ausente = `true`. */
+  installable?: boolean;
   status: ExtensionInstallationStatus | null;
   installation_id: string | null;
+  /** `sub` de la persona cuya cuenta OAuth usa la cara Canal; `null` si nadie está designado. */
+  agent_oauth_subject?: string | null;
   tools_count: number;
   has_channel_face: boolean;
   has_ui_face: boolean;
@@ -305,6 +313,7 @@ export type ExtensionInstallationResult = {
   connection_id: string | null;
   tools_sha256: string | null;
   workspace_ids?: string[] | null;
+  agent_oauth_subject?: string | null;
   installed_at: string;
   updated_at: string;
 };

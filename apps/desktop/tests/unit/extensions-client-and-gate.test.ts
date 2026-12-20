@@ -46,7 +46,11 @@ import {
   extensionFaces,
   extensionHasMessagingChannels,
   extensionIsLocalStdio,
-  extensionOAuthProvider,
+  extensionOAuthConnections,
+  extensionInstallable,
+  extensionUsesAgentConnection,
+  agentConnectionView,
+  scopeWords,
   extensionRequiresSecretConnection,
   extensionSecretAuthConfig,
   extensionSecretSlot,
@@ -364,7 +368,7 @@ test("settings extensions model partitions installed/needs_review/available, pla
     has_connections_face: true,
     manifest: {
       auth: [{ id: "github_oauth", kind: "oauth2", provider: "github" }],
-      connections: [{ id: "github_account", kind: "oauth_account", providers: ["github"] }],
+      connections: [{ id: "github_account", kind: "oauth_account", auth: "github_oauth", providers: ["github"] }],
     },
   });
   const messaging = sampleCatalogItem({
@@ -387,27 +391,30 @@ test("settings extensions model partitions installed/needs_review/available, pla
     publisher: { id: "org_acme", name: "Acme", tier: "organization" },
   });
   assert.equal(requiresPlanUpgrade(privateFree, "free"), false);
-  assert.equal(extensionOAuthProvider(github), "github");
-  assert.equal(extensionOAuthProvider(inv), null);
+  assert.deepEqual(extensionOAuthConnections(github), [{ id: "github_account", title: null, providers: ["github"], scopes: [] }]);
+  assert.deepEqual(extensionOAuthConnections(inv), []);
 
-  // Cloudflare declara OAuth (Pipes) y token: la cuenta se conecta por OAuth mientras `credentials` lo ofrezca;
-  // el token sellado solo cuando OAuth no está disponible. Nada fijo por proveedor.
+  // Cloudflare declara una cuenta OAuth y token: la cuenta se conecta por OAuth mientras el servidor la ofrezca
+  // (`GET /v1/extensions/{id}/connections`); el token sellado solo cuando dice `not_offered`. Nada fijo por proveedor.
   const cloudflare = sampleCatalogItem({
     id: "ai.danil.cloudflare",
     slug: "cloudflare",
     has_connections_face: true,
     manifest: {
       auth: [
-        { id: "cloudflare_oauth", kind: "oauth2", provider: "cloudflare" },
+        { id: "cloudflare_oauth", kind: "oauth2", provider: "cloudflare", scopes: ["user:read", "account:read"] },
         { id: "cloudflare_token", kind: "secret" },
+      ],
+      connections: [
+        { id: "cloudflare_account", kind: "oauth_account", auth: "cloudflare_oauth", providers: ["cloudflare"] },
+        { id: "cloudflare_api_token", kind: "api_token", auth: "cloudflare_token", providers: ["cloudflare"] },
       ],
     },
   });
-  assert.equal(extensionOAuthProvider(cloudflare), "cloudflare");
+  assert.deepEqual(extensionOAuthConnections(cloudflare).map((c) => [c.id, c.scopes]), [["cloudflare_account", ["user:read", "account:read"]]]);
   assert.equal(extensionConnectMode(cloudflare, null), "oauth");
-  assert.equal(extensionConnectMode(cloudflare, { kind: "not_connected" }), "oauth");
-  assert.equal(extensionConnectMode(cloudflare, { kind: "not_offered" }), "secret");
-  assert.equal(extensionConnectMode(cloudflare, { kind: "unavailable", code: "route_unavailable" }), "secret");
+  assert.equal(extensionConnectMode(cloudflare, [{ status: "not_connected" }]), "oauth");
+  assert.equal(extensionConnectMode(cloudflare, [{ status: "not_offered" }]), "secret");
   const tokenOnly = sampleCatalogItem({
     id: "org.acme.crm",
     slug: "crm",
@@ -419,11 +426,32 @@ test("settings extensions model partitions installed/needs_review/available, pla
     id: "ai.danil.notes",
     slug: "notes",
     has_connections_face: true,
-    manifest: { auth: [{ id: "notes_oauth", kind: "oauth2", provider: "notes" }] },
+    manifest: {
+      auth: [{ id: "notes_oauth", kind: "oauth2", provider: "notes" }],
+      connections: [{ id: "notes_account", kind: "oauth_account", auth: "notes_oauth", providers: ["notes"] }],
+      agent_connector: { tools: [{ name: "create_note" }] },
+    },
   });
-  // Solo OAuth: aunque `credentials` no lo ofrezca, se abre su diálogo (que explica por qué), nunca un callejón sin salida.
-  assert.equal(extensionConnectMode(oauthOnly, { kind: "not_offered" }), "oauth");
-  assert.equal(extensionConnectMode(oauthOnly, { kind: "unavailable", code: "route_unavailable" }), "oauth");
+  // Solo OAuth: aunque el servidor no la ofrezca, se abre su diálogo (que explica por qué), nunca un callejón sin salida.
+  assert.equal(extensionConnectMode(oauthOnly, [{ status: "not_offered" }]), "oauth");
+
+  // «Usar mi cuenta para los canales»: solo con herramientas de Canal y `oauth2`; quién está designado sale de la instalación.
+  assert.equal(extensionUsesAgentConnection(oauthOnly), true);
+  assert.equal(extensionUsesAgentConnection(cloudflare), false);
+  assert.equal(extensionUsesAgentConnection(inv), false);
+  assert.deepEqual(agentConnectionView(oauthOnly, "user_1"), { kind: "none" });
+  assert.deepEqual(agentConnectionView({ ...oauthOnly, agent_oauth_subject: "user_1" }, "user_1"), { kind: "me" });
+  assert.deepEqual(agentConnectionView({ ...oauthOnly, agent_oauth_subject: "user_2" }, "user_1"), { kind: "other" });
+  assert.deepEqual(agentConnectionView({ ...oauthOnly, agent_oauth_subject: "user_2" }, null), { kind: "other" });
+
+  // `installable: false` = «Próximamente»; ausente = se puede instalar.
+  assert.equal(extensionInstallable(oauthOnly), true);
+  assert.equal(extensionInstallable({ ...oauthOnly, installable: false }), false);
+
+  // Scopes en palabras, sin tabla por proveedor.
+  assert.deepEqual(scopeWords("openid"), { key: "settings.extensions.scope.openid" });
+  assert.deepEqual(scopeWords("https://www.googleapis.com/auth/calendar.events"), { text: "calendar events" });
+  assert.deepEqual(scopeWords("account:read"), { text: "account read" });
   assert.equal(extensionConnectMode(inv, null), null);
   assert.equal(extensionHasMessagingChannels(messaging), true);
   assert.equal(extensionHasMessagingChannels(github), false);

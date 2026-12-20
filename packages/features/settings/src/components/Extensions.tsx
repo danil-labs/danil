@@ -1,6 +1,7 @@
 /**
  * Configuración › Plugins: superficie única de plugins (Instaladas y Catálogo),
- * propuestas pendientes, cara Auth («Conectar» OAuth personal, secreto sellado o canales),
+ * propuestas pendientes, cara Auth («Conectar» la cuenta OAuth del manifiesto, secreto sellado o canales;
+ * «Volver a conectar» ante un `409` y «Usar mi cuenta para los canales»),
  * instalación/baja (solo admin), plugins privados de la org y servidores MCP locales.
  */
 import "../../../../ui/src/locales/danilPhrases";
@@ -10,9 +11,13 @@ import { Button } from "../../../../ui/src/Button";
 import { asFailure, type Failure, statusFromFailure } from "../../../../ui/src/Failure";
 import { lengua, t } from "../../../../ui/src/lib/i18n";
 import { StatusNote } from "../../../../ui/src/StatusNote";
-import { providerStatus } from "../model/connectors";
+import { ExtensionsApiError, reconnectRequestOf } from "../../../../platform-client/src/extensions.ts";
 import {
+  agentConnectionView,
   extensionActionErrorKind,
+  extensionInstallable,
+  extensionOAuthConnections,
+  extensionUsesAgentConnection,
   extensionIsLocalStdio,
   localizedExtensionText,
   partitionExtensions,
@@ -22,7 +27,7 @@ import {
   type PlatformScopeResolver,
 } from "../model/extensions";
 import { type ConnectionsScope, NO_SCOPE, sameScope } from "../queries/connections-store";
-import { createExtensionOAuth } from "../queries/extension-oauth";
+import { createExtensionConnections } from "../queries/extension-connections";
 import {
   approveOrgExtensionProposal,
   installOrgExtensionFor,
@@ -49,6 +54,8 @@ export default function Extensions(props: {
   workspace?: string | null;
   context?: string | null;
   resolvePlatformContext?: PlatformScopeResolver;
+  /** `sub` de quien consulta: decide si la cuenta designada para los canales es la suya. */
+  personId?: string | null;
   onOpenChannels?: () => void;
   onOpenConnectors?: () => void;
 }) {
@@ -80,8 +87,6 @@ export default function Extensions(props: {
   const [privateDialogOpen, setPrivateDialogOpen] = createSignal(false);
   const [workspacesTarget, setWorkspacesTarget] = createSignal<ExtensionCatalogItem | null>(null);
 
-  const oauth = createExtensionOAuth(connectionsScope);
-
   let loadGen = 0;
   let loadController: AbortController | null = null;
   let alive = true;
@@ -95,6 +100,7 @@ export default function Extensions(props: {
     workspaceId: scope().workspaceId,
     orgId: scope().orgId,
   });
+  const connections = createExtensionConnections(callOptions);
 
   async function reload(showSpinner = false) {
     const gen = ++loadGen;
@@ -107,6 +113,10 @@ export default function Extensions(props: {
       const snap = await loadExtensionsSnapshot({ ...callOptions(), signal: controller.signal });
       if (!alive || gen !== loadGen) return;
       setItems(snap.catalog.items);
+      // Las conexiones de cuenta solo de los plugins instalados que declaran una (`oauth_account`).
+      for (const item of snap.catalog.items) {
+        if (item.installed && extensionOAuthConnections(item).length > 0) void connections.load(item.id);
+      }
       setProposals(snap.proposals);
       setIsAdmin(snap.catalog.is_admin);
       setPlan(snap.catalog.plan ?? null);
@@ -128,6 +138,7 @@ export default function Extensions(props: {
       setConfirmRemoveId(null);
       setMutationFailure(null);
       setPlanLockedIds({});
+      connections.reset();
       void reload(true);
     }),
   );
@@ -143,20 +154,54 @@ export default function Extensions(props: {
   const isPlanLocked = (item: ExtensionCatalogItem) =>
     Boolean(planLockedIds()[item.id]) || requiresPlanUpgrade(item, plan());
 
-  const connect = createExtensionConnect({
-    items,
-    loading,
-    isAdmin,
-    isPlanLocked,
-    oauth,
-    name: itemName,
-    summary: itemSummary,
-  });
-  const { oauthTarget, setOauthTarget, secretTarget, setSecretTarget, openConnect } = connect;
+  const connect = createExtensionConnect({ items, loading, isAdmin, isPlanLocked, connections });
+  const { oauthTarget, setOauthTarget, secretTarget, setSecretTarget, openConnect, openReconnect } = connect;
   const connectModeOf = connect.modeOf;
 
-  async function handleInstall(item: ExtensionCatalogItem) {
+  /** La primera conexión de cuenta del plugin, ya resuelta por el servidor. */
+  const oauthConnectionOf = (item: ExtensionCatalogItem) => connections.itemsOf(item.id)?.[0] ?? null;
+
+  /**
+   * Un fallo de una acción de plugin: un `409` que pide volver a conectar (`integration_needs_reconnect`,
+   * `google_scopes_missing`) abre «Volver a conectar»; lo demás se dice arriba.
+   */
+  function handleActionError(error: unknown, item?: ExtensionCatalogItem) {
+    const reconnect = error instanceof ExtensionsApiError && error.status === 409 ? reconnectRequestOf(error.body) : null;
+    if (reconnect && openReconnect(reconnect, item)) return;
+    setMutationFailure(actionFailure(error));
+  }
+
+  const agentConnectionOf = (item: ExtensionCatalogItem) => {
+    if (!item.installed || item.status !== "active" || !extensionUsesAgentConnection(item)) return null;
+    const view = agentConnectionView(item, props.personId ?? null);
+    return {
+      view,
+      canDesignate: isAdmin() && oauthConnectionOf(item)?.status === "connected",
+      canClear: isAdmin() || view.kind === "me",
+      onDesignate: () => void handleAgentConnection(item, true),
+      onClear: () => void handleAgentConnection(item, false),
+    };
+  };
+
+  async function handleAgentConnection(item: ExtensionCatalogItem, designate: boolean) {
     if (busyId()) return;
+    setBusyId(item.id);
+    setMutationFailure(null);
+    try {
+      const installation = await connections.designate(item.id, designate);
+      if (!alive) return;
+      const subject = installation?.agent_oauth_subject ?? (designate ? props.personId ?? null : null);
+      setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, agent_oauth_subject: subject } : i)));
+    } catch (error) {
+      if (!alive) return;
+      handleActionError(error, item);
+    } finally {
+      if (alive) setBusyId(null);
+    }
+  }
+
+  async function handleInstall(item: ExtensionCatalogItem) {
+    if (busyId() || !extensionInstallable(item)) return;
     // Un plugin que solo se conecta con token se instala al sellar el token (un paso).
     if (connectModeOf(item) === "secret" && !item.installed) {
       setSecretTarget(item);
@@ -169,6 +214,7 @@ export default function Extensions(props: {
       await installOrgExtensionFor(item, {}, callOptions());
       if (extensionIsLocalStdio(item)) await syncLocalEngineExtensions();
       await reload(false);
+      if (extensionOAuthConnections(item).length > 0) await connections.load(item.id, true);
       // Recién instalado con cuenta OAuth: se ofrece conectarla de inmediato.
       if (alive && !wasInstalled && connectModeOf(item) === "oauth") openConnect(item);
     } catch (error) {
@@ -176,7 +222,7 @@ export default function Extensions(props: {
       if (extensionActionErrorKind(error) === "plan_upgrade_required") {
         setPlanLockedIds((prev) => ({ ...prev, [item.id]: true }));
       }
-      setMutationFailure(actionFailure(error));
+      handleActionError(error, item);
     } finally {
       if (alive) setBusyId(null);
     }
@@ -291,8 +337,8 @@ export default function Extensions(props: {
                     busy={Boolean(busyId())}
                     working={busyId() === item.id}
                     confirming={confirmRemoveId() === item.id}
-                    oauthStatus={oauth.statusOf(item)}
-                    oauthAccount={oauth.accountOf(item)}
+                    oauthConnection={oauthConnectionOf(item)}
+                    agentConnection={agentConnectionOf(item)}
                     activeWorkspaceId={scope().workspaceId}
                     onEditWorkspaces={() => setWorkspacesTarget(item)}
                     onReviewReactivate={() => void handleInstall(item)}
@@ -370,19 +416,34 @@ export default function Extensions(props: {
       />
 
       <Show when={oauthTarget()}>
-        {(target) => (
-          <ProviderConnectorDialog
-            provider={target().provider}
-            name={target().name}
-            summary={target().summary}
-            open={true}
-            status={providerStatus(oauth.providers(), target().provider)}
-            refresh={oauth.refresh}
-            onOpenChange={(o) => {
-              if (!o) setOauthTarget(null);
-            }}
-          />
-        )}
+        {(target) => {
+          const item = () => byId().get(target().extensionId);
+          const manifestConnection = () => (item() ? extensionOAuthConnections(item()!)[0] : undefined);
+          const connection = () => connections.itemsOf(target().extensionId)?.[0] ?? null;
+          return (
+            <Show when={item()}>
+              {(it) => (
+                <ProviderConnectorDialog
+                  extensionId={it().id}
+                  name={itemName(it())}
+                  summary={itemSummary(it())}
+                  mark={connection()?.provider ?? manifestConnection()?.providers[0] ?? null}
+                  scopes={manifestConnection()?.scopes ?? []}
+                  state={connections.stateOf(it().id)}
+                  connection={connection()}
+                  reconnect={target().reconnect}
+                  open={true}
+                  refresh={() => connections.load(it().id, true)}
+                  start={connections.start}
+                  disconnect={(c) => connections.disconnect(it().id, c)}
+                  onOpenChange={(o) => {
+                    if (!o) setOauthTarget(null);
+                  }}
+                />
+              )}
+            </Show>
+          );
+        }}
       </Show>
     </div>
   );

@@ -15,9 +15,11 @@ import { Button } from "../../../../ui/src/Button";
 import { t } from "../../../../ui/src/lib/i18n";
 import { toolMarkId } from "../../../../ui/src/toolMarkNames";
 import { MarcaConector } from "../../../../ui/src/toolMarks";
-import type { OAuthProviderStatus } from "../model/connectors";
+import type { ExtensionConnection } from "../../../../platform-client/src/extension-connections.ts";
 import {
+  type AgentConnectionView,
   extensionFaces,
+  extensionInstallable,
   extensionHasMessagingChannels,
   extensionIsLocalStdio,
   extensionRequiresSecretConnection,
@@ -140,6 +142,47 @@ export function ExtensionProposalRow(props: {
   );
 }
 
+/** «Usar mi cuenta para los canales»: quién está designado y, si se puede, designarse o dejar de estarlo. */
+function AgentConnectionRow(props: {
+  view: AgentConnectionView;
+  /** Designarse: persona admin con su cuenta ya conectada. */
+  canDesignate: boolean;
+  /** Dejar de usar la cuenta: quien está designado o cualquier admin. */
+  canClear: boolean;
+  busy: boolean;
+  onDesignate: () => void;
+  onClear: () => void;
+}) {
+  const label = () =>
+    props.view.kind === "me"
+      ? t("settings.extensions.agent_connection.me")
+      : props.view.kind === "other"
+        ? t("settings.extensions.agent_connection.other")
+        : t("settings.extensions.agent_connection.none");
+  return (
+    <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-500" data-extension-agent-connection={props.view.kind}>
+      <span class="grid min-w-0 gap-0.5">
+        <span class="font-medium text-neutral-700">{t("settings.extensions.agent_connection.title")}</span>
+        <span class="min-w-0">{label()}</span>
+      </span>
+      <Show
+        when={props.view.kind !== "me" && props.canDesignate}
+        fallback={
+          <Show when={props.view.kind !== "none" && props.canClear}>
+            <Button type="button" variant="ghost" size="sm" disabled={props.busy} onClick={() => props.onClear()}>
+              {t("settings.extensions.agent_connection.clear")}
+            </Button>
+          </Show>
+        }
+      >
+        <Button type="button" variant="secondary" size="sm" disabled={props.busy} onClick={() => props.onDesignate()}>
+          {t("settings.extensions.agent_connection.use_mine")}
+        </Button>
+      </Show>
+    </div>
+  );
+}
+
 export function InstalledExtensionCard(props: {
   item: ExtensionCatalogItem;
   name: string;
@@ -148,8 +191,15 @@ export function InstalledExtensionCard(props: {
   busy: boolean;
   working: boolean;
   confirming: boolean;
-  oauthStatus?: OAuthProviderStatus | null;
-  oauthAccount?: string | null;
+  /** La conexión de cuenta del plugin resuelta por el servidor (`null` sin cargar o sin cuenta OAuth). */
+  oauthConnection?: ExtensionConnection | null;
+  agentConnection?: {
+    view: AgentConnectionView;
+    canDesignate: boolean;
+    canClear: boolean;
+    onDesignate: () => void;
+    onClear: () => void;
+  } | null;
   activeWorkspaceId?: string | null;
   onEditWorkspaces?: () => void;
   onReviewReactivate: () => void;
@@ -169,8 +219,10 @@ export function InstalledExtensionCard(props: {
   const hasSecretAuth = () => Boolean(props.onConnectSecret) && extensionRequiresSecretConnection(props.item);
   const secretNeedsConnect = () => hasSecretAuth() && (pendingConsent() || needsReconnect());
   const hasChannels = () => Boolean(props.onOpenChannels) && extensionHasMessagingChannels(props.item);
-  const oauthConnected = () => props.oauthStatus?.kind === "connected";
-  const oauthNeedsReconnect = () => props.oauthStatus?.kind === "needs_reconnect";
+  const oauthConnected = () => props.oauthConnection?.status === "connected";
+  const oauthNeedsReconnect = () => props.oauthConnection?.status === "needs_reconnect";
+  const oauthAccount = () =>
+    oauthConnected() || oauthNeedsReconnect() ? props.oauthConnection?.account_label ?? null : null;
   const oauthActionLabel = () =>
     oauthNeedsReconnect()
       ? t("settings.connectors.reconnect")
@@ -256,10 +308,23 @@ export function InstalledExtensionCard(props: {
         />
       </Show>
 
+      <Show when={props.agentConnection}>
+        {(agent) => (
+          <AgentConnectionRow
+            view={agent().view}
+            canDesignate={agent().canDesignate}
+            canClear={agent().canClear}
+            busy={props.busy}
+            onDesignate={agent().onDesignate}
+            onClear={agent().onClear}
+          />
+        )}
+      </Show>
+
       <Show when={showFooter()}>
         <div class="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
           <span class="min-w-0 flex-1 truncate font-mono text-caption text-neutral-500">
-            {props.oauthAccount || props.item.publisher.name || props.item.publisher.id}
+            {oauthAccount() || props.item.publisher.name || props.item.publisher.id}
           </span>
           <div class="flex flex-wrap items-center gap-2">
             <Show when={props.onConnectOAuth}>
@@ -372,6 +437,7 @@ export function AvailableExtensionCard(props: {
         <span class="truncate font-mono text-caption text-neutral-500">
           {props.item.publisher.name ?? props.item.publisher.id}
         </span>
+        <Show when={extensionInstallable(props.item)} fallback={<Badge tone="neutral">{t("settings.extensions.badge.coming_soon")}</Badge>}>
         <Show
           when={props.isAdmin}
           fallback={<Badge tone="neutral">{t("settings.extensions.badge.admin_only")}</Badge>}
@@ -379,6 +445,7 @@ export function AvailableExtensionCard(props: {
           <Button type="button" variant="secondary" size="sm" disabled={props.busy || props.planLocked} onClick={() => props.onInstall()}>
             {props.working ? t("settings.extensions.action.working") : t("settings.extensions.action.install")}
           </Button>
+        </Show>
         </Show>
       </div>
     </li>

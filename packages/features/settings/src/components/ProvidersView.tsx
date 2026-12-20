@@ -1,6 +1,6 @@
 import CircleAlert from "lucide-solid/icons/circle-alert";
 import type { MaquinasDeAjustes } from "../model/machines-port";
-import type { SesionesDeAjustes } from "../model/sessions-port";
+import { activeRailGroup, railPersonId, type SesionesDeAjustes } from "../model/sessions-port";
 import { For, Match, Show, Suspense, Switch, createMemo, createSignal, onCleanup, onMount, type JSX } from "solid-js";
 import { capabilities, isNoMachines } from "../../../../host/src/platform.ts";
 import { statusFromFailure } from "../../../../ui/src/Failure";
@@ -78,20 +78,12 @@ function WorkspaceProviders(props: ProvidersProps) {
     const ws = scopeId() ?? props.workspace ?? null;
     const ctx = props.context ?? null;
     const resolved = props.sesiones?.resolvePlatformContext?.(ws, ctx);
-    const activeGroup =
-      (ctx ? groups.find((g) => g.context_id === ctx) : undefined) ??
-      (resolved?.contextId ? groups.find((g) => g.context_id === resolved.contextId) : undefined) ??
-      (ws ? groups.find((g) => g.available?.some((w) => w.id === ws)) : undefined) ??
-      (groups.length === 1 ? groups[0] : undefined);
+    const activeGroup = activeRailGroup(groups, ws, ctx, resolved?.contextId ?? null);
     const organizationId = activeGroup?.org ?? resolved?.orgId ?? null;
     const catalogOrgs = capabilities().webRailCatalog?.organizations?.() ?? [];
     const catalogOrg = organizationId ? catalogOrgs.find((o) => o.org === organizationId) : undefined;
     const organizationName = activeGroup?.org_name?.trim() || catalogOrg?.org_name?.trim() || null;
-    const personId =
-      activeGroup?.person?.trim() ||
-      activeGroup?.sub?.trim() ||
-      (!capabilities().nativeWindow ? capabilities().webAccounts?.current?.user_id?.trim() : null) ||
-      null;
+    const personId = railPersonId(activeGroup, !capabilities().nativeWindow ? capabilities().webAccounts?.current?.user_id : null);
     return { personId, organizationId, organizationName, workspaceId: resolved?.workspaceId ?? null, contextId: activeGroup?.context_id ?? resolved?.contextId ?? ctx };
   });
   onMount(() => void reloadCredentials(false));

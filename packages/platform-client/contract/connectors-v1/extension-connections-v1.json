@@ -1,0 +1,613 @@
+{
+  "version": 1,
+  "description": "Vectores normativos genéricos para GET /v1/extensions/{extension_id}/connections (conexiones OAuth resueltas por el servidor para quien llama, sin que el front elija rutas de credentials por proveedor).",
+  "manifests": {
+    "google_calendar_like": {
+      "id": "ai.danil.google-calendar",
+      "auth": [
+        {
+          "id": "google",
+          "kind": "oauth2",
+          "provider": "google",
+          "scopes": [
+            "openid",
+            "email",
+            "https://www.googleapis.com/auth/calendar.events",
+            "https://www.googleapis.com/auth/calendar.freebusy"
+          ]
+        }
+      ],
+      "connections": [
+        {
+          "id": "google_account",
+          "kind": "oauth_account",
+          "title": { "es": "Cuenta de Google", "en": "Google account" },
+          "auth": "google",
+          "providers": ["google"]
+        }
+      ]
+    },
+    "pipes_tracker_like": {
+      "id": "com.acme.tracker",
+      "auth": [
+        {
+          "id": "acme_oauth",
+          "kind": "oauth2",
+          "provider": "acme",
+          "scopes": ["read", "write"]
+        },
+        {
+          "id": "acme_api_key",
+          "kind": "secret"
+        }
+      ],
+      "connections": [
+        {
+          "id": "acme_oauth_account",
+          "kind": "oauth_account",
+          "title": { "es": "Cuenta de Acme", "en": "Acme account" },
+          "auth": "acme_oauth",
+          "providers": ["acme"]
+        },
+        {
+          "id": "acme_token_entry",
+          "kind": "api_token",
+          "title": { "es": "Token de API de Acme", "en": "Acme API token" },
+          "auth": "acme_api_key",
+          "providers": ["acme"]
+        }
+      ]
+    },
+    "no_oauth_connections": {
+      "id": "com.acme.local",
+      "auth": [],
+      "connections": [
+        {
+          "id": "local_token",
+          "kind": "api_token",
+          "title": { "es": "Token local", "en": "Local token" }
+        }
+      ]
+    }
+  },
+  "examples": {
+    "google_navigate": {
+      "extension_id": "ai.danil.google-calendar",
+      "response": {
+        "connections": [
+          {
+            "id": "google_account",
+            "title": { "es": "Cuenta de Google", "en": "Google account" },
+            "provider": "google",
+            "status": "needs_reconnect",
+            "account_label": "persona@acme.example",
+            "granted_scopes": [
+              "openid",
+              "email",
+              "https://www.googleapis.com/auth/calendar.freebusy"
+            ],
+            "missing_scopes": [
+              "https://www.googleapis.com/auth/calendar.events"
+            ],
+            "connect": {
+              "kind": "navigate",
+              "url": "/v1/credentials/google/authorize?extension_id=ai.danil.google-calendar"
+            },
+            "disconnect": {
+              "method": "DELETE",
+              "url": "/v1/credentials/google"
+            }
+          }
+        ]
+      }
+    },
+    "pipes_post_then_navigate": {
+      "extension_id": "com.acme.tracker",
+      "response": {
+        "connections": [
+          {
+            "id": "acme_oauth_account",
+            "title": { "es": "Cuenta de Acme", "en": "Acme account" },
+            "provider": "acme",
+            "status": "connected",
+            "account_label": "equipo@acme.example",
+            "granted_scopes": ["read", "write"],
+            "missing_scopes": [],
+            "connect": {
+              "kind": "post_then_navigate",
+              "url": "/v1/credentials/providers/acme/connections?extension_id=com.acme.tracker"
+            },
+            "disconnect": {
+              "method": "DELETE",
+              "url": "/v1/credentials/providers/acme/connections/me"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "operation_cases": [
+    {
+      "name": "google_connected_web_cookie",
+      "input": {
+        "carrier": "web_cookie",
+        "extensionId": "ai.danil.google-calendar",
+        "manifest": "google_calendar_like",
+        "credentials": {
+          "google": {
+            "offered": true,
+            "connected": true,
+            "needs_reconnect": false,
+            "account_label": "persona@acme.example",
+            "granted_scopes": [
+              "openid",
+              "email",
+              "https://www.googleapis.com/auth/calendar.events",
+              "https://www.googleapis.com/auth/calendar.freebusy"
+            ],
+            "connect_kind": "navigate",
+            "connect_url": "/v1/credentials/google/authorize?extension_id=ai.danil.google-calendar",
+            "disconnect_url": "/v1/credentials/google"
+          }
+        }
+      },
+      "expect": {
+        "ok": true,
+        "status": 200,
+        "connections_length": 1,
+        "first_status": "connected",
+        "first_account_label": "persona@acme.example",
+        "first_missing_scopes": [],
+        "first_connect_kind": "navigate",
+        "first_disconnect_method": "DELETE"
+      }
+    },
+    {
+      "name": "google_missing_scopes_marks_needs_reconnect",
+      "input": {
+        "carrier": "desk_bearer",
+        "extensionId": "ai.danil.google-calendar",
+        "manifest": "google_calendar_like",
+        "credentials": {
+          "google": {
+            "offered": true,
+            "connected": true,
+            "needs_reconnect": false,
+            "account_label": "persona@acme.example",
+            "granted_scopes": [
+              "openid",
+              "email",
+              "https://www.googleapis.com/auth/calendar.freebusy"
+            ],
+            "connect_kind": "navigate",
+            "connect_url": "/v1/credentials/google/authorize?extension_id=ai.danil.google-calendar",
+            "disconnect_url": "/v1/credentials/google"
+          }
+        }
+      },
+      "expect": {
+        "ok": true,
+        "status": 200,
+        "connections_length": 1,
+        "first_status": "needs_reconnect",
+        "first_account_label": "persona@acme.example",
+        "first_missing_scopes": ["https://www.googleapis.com/auth/calendar.events"],
+        "first_connect_kind": "navigate",
+        "first_disconnect_method": "DELETE"
+      }
+    },
+    {
+      "name": "google_revoked_marks_needs_reconnect",
+      "input": {
+        "carrier": "web_cookie",
+        "extensionId": "ai.danil.google-calendar",
+        "manifest": "google_calendar_like",
+        "credentials": {
+          "google": {
+            "offered": true,
+            "connected": true,
+            "needs_reconnect": true,
+            "account_label": "persona@acme.example",
+            "granted_scopes": [
+              "openid",
+              "email",
+              "https://www.googleapis.com/auth/calendar.events",
+              "https://www.googleapis.com/auth/calendar.freebusy"
+            ],
+            "connect_kind": "navigate",
+            "connect_url": "/v1/credentials/google/authorize?extension_id=ai.danil.google-calendar",
+            "disconnect_url": "/v1/credentials/google"
+          }
+        }
+      },
+      "expect": {
+        "ok": true,
+        "status": 200,
+        "connections_length": 1,
+        "first_status": "needs_reconnect",
+        "first_account_label": "persona@acme.example",
+        "first_missing_scopes": [],
+        "first_connect_kind": "navigate",
+        "first_disconnect_method": "DELETE"
+      }
+    },
+    {
+      "name": "google_not_connected_returns_null_disconnect_and_account_label",
+      "input": {
+        "carrier": "machine_person",
+        "extensionId": "ai.danil.google-calendar",
+        "manifest": "google_calendar_like",
+        "credentials": {
+          "google": {
+            "offered": true,
+            "connected": false,
+            "connect_kind": "navigate",
+            "connect_url": "/v1/credentials/google/authorize?extension_id=ai.danil.google-calendar",
+            "disconnect_url": "/v1/credentials/google"
+          }
+        }
+      },
+      "expect": {
+        "ok": true,
+        "status": 200,
+        "connections_length": 1,
+        "first_status": "not_connected",
+        "first_account_label": null,
+        "first_missing_scopes": [
+          "openid",
+          "email",
+          "https://www.googleapis.com/auth/calendar.events",
+          "https://www.googleapis.com/auth/calendar.freebusy"
+        ],
+        "first_connect_kind": "navigate",
+        "first_disconnect_method": null
+      }
+    },
+    {
+      "name": "pipes_connected_excludes_non_oauth_account_entries",
+      "input": {
+        "carrier": "web_cookie",
+        "extensionId": "com.acme.tracker",
+        "manifest": "pipes_tracker_like",
+        "credentials": {
+          "acme": {
+            "offered": true,
+            "connected": true,
+            "needs_reconnect": false,
+            "account_label": "equipo@acme.example",
+            "granted_scopes": ["read", "write"],
+            "connect_kind": "post_then_navigate",
+            "connect_url": "/v1/credentials/providers/acme/connections?extension_id=com.acme.tracker",
+            "disconnect_url": "/v1/credentials/providers/acme/connections/me"
+          }
+        }
+      },
+      "expect": {
+        "ok": true,
+        "status": 200,
+        "connections_length": 1,
+        "first_status": "connected",
+        "first_account_label": "equipo@acme.example",
+        "first_missing_scopes": [],
+        "first_connect_kind": "post_then_navigate",
+        "first_disconnect_method": "DELETE"
+      }
+    },
+    {
+      "name": "provider_not_offered_returns_null_connect_and_disconnect",
+      "input": {
+        "carrier": "web_cookie",
+        "extensionId": "com.acme.tracker",
+        "manifest": "pipes_tracker_like",
+        "credentials": {
+          "acme": {
+            "offered": false
+          }
+        }
+      },
+      "expect": {
+        "ok": true,
+        "status": 200,
+        "connections_length": 1,
+        "first_status": "not_offered",
+        "first_account_label": null,
+        "first_missing_scopes": ["read", "write"],
+        "first_connect_kind": null,
+        "first_disconnect_method": null
+      }
+    },
+    {
+      "name": "plugin_without_oauth_account_returns_empty_list_without_calling_credentials",
+      "input": {
+        "carrier": "web_cookie",
+        "extensionId": "com.acme.local",
+        "manifest": "no_oauth_connections",
+        "credentials": null
+      },
+      "expect": {
+        "ok": true,
+        "status": 200,
+        "connections_length": 0
+      }
+    },
+    {
+      "name": "unknown_carrier_rejected_403",
+      "input": {
+        "carrier": "harness_bff",
+        "extensionId": "ai.danil.google-calendar",
+        "manifest": "google_calendar_like",
+        "credentials": {}
+      },
+      "expect": {
+        "ok": false,
+        "status": 403,
+        "code": "carrier_not_allowed"
+      }
+    },
+    {
+      "name": "unknown_extension_returns_404",
+      "input": {
+        "carrier": "web_cookie",
+        "extensionId": "com.acme.missing",
+        "manifest": null,
+        "credentials": {}
+      },
+      "expect": {
+        "ok": false,
+        "status": 404,
+        "code": "extension_not_found"
+      }
+    },
+    {
+      "name": "credentials_unavailable_returns_503_integrations_unavailable",
+      "input": {
+        "carrier": "web_cookie",
+        "extensionId": "ai.danil.google-calendar",
+        "manifest": "google_calendar_like",
+        "credentials": {
+          "google": { "unavailable": true }
+        }
+      },
+      "expect": {
+        "ok": false,
+        "status": 503,
+        "code": "integrations_unavailable"
+      }
+    }
+  ],
+  "invalid_responses": [
+    {
+      "name": "absolute_url_in_connect_rejected",
+      "extensionId": "ai.danil.google-calendar",
+      "response": {
+        "connections": [
+          {
+            "id": "google_account",
+            "title": { "es": "Cuenta de Google", "en": "Google account" },
+            "provider": "google",
+            "status": "not_connected",
+            "account_label": null,
+            "granted_scopes": [],
+            "missing_scopes": ["openid"],
+            "connect": {
+              "kind": "navigate",
+              "url": "https://api.danil.ai/v1/credentials/google/authorize?extension_id=ai.danil.google-calendar"
+            },
+            "disconnect": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "protocol_relative_url_in_connect_rejected",
+      "extensionId": "ai.danil.google-calendar",
+      "response": {
+        "connections": [
+          {
+            "id": "google_account",
+            "title": { "es": "Cuenta de Google", "en": "Google account" },
+            "provider": "google",
+            "status": "not_connected",
+            "account_label": null,
+            "granted_scopes": [],
+            "missing_scopes": ["openid"],
+            "connect": {
+              "kind": "navigate",
+              "url": "//evil.example/v1/credentials/google/authorize?extension_id=ai.danil.google-calendar"
+            },
+            "disconnect": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "traversal_url_in_disconnect_rejected",
+      "extensionId": "com.acme.tracker",
+      "response": {
+        "connections": [
+          {
+            "id": "acme_oauth_account",
+            "title": { "es": "Cuenta de Acme", "en": "Acme account" },
+            "provider": "acme",
+            "status": "connected",
+            "account_label": "equipo@acme.example",
+            "granted_scopes": ["read"],
+            "missing_scopes": [],
+            "connect": {
+              "kind": "post_then_navigate",
+              "url": "/v1/credentials/providers/acme/connections?extension_id=com.acme.tracker"
+            },
+            "disconnect": {
+              "method": "DELETE",
+              "url": "/v1/credentials/../admin/acme"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "not_offered_with_non_null_connect_rejected",
+      "extensionId": "com.acme.tracker",
+      "response": {
+        "connections": [
+          {
+            "id": "acme_oauth_account",
+            "title": { "es": "Cuenta de Acme", "en": "Acme account" },
+            "provider": "acme",
+            "status": "not_offered",
+            "account_label": null,
+            "granted_scopes": [],
+            "missing_scopes": ["read"],
+            "connect": {
+              "kind": "post_then_navigate",
+              "url": "/v1/credentials/providers/acme/connections?extension_id=com.acme.tracker"
+            },
+            "disconnect": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "not_connected_with_null_connect_rejected",
+      "extensionId": "com.acme.tracker",
+      "response": {
+        "connections": [
+          {
+            "id": "acme_oauth_account",
+            "title": { "es": "Cuenta de Acme", "en": "Acme account" },
+            "provider": "acme",
+            "status": "not_connected",
+            "account_label": null,
+            "granted_scopes": [],
+            "missing_scopes": ["read"],
+            "connect": null,
+            "disconnect": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "connected_with_missing_scopes_rejected",
+      "extensionId": "com.acme.tracker",
+      "response": {
+        "connections": [
+          {
+            "id": "acme_oauth_account",
+            "title": { "es": "Cuenta de Acme", "en": "Acme account" },
+            "provider": "acme",
+            "status": "connected",
+            "account_label": "equipo@acme.example",
+            "granted_scopes": ["read"],
+            "missing_scopes": ["write"],
+            "connect": {
+              "kind": "post_then_navigate",
+              "url": "/v1/credentials/providers/acme/connections?extension_id=com.acme.tracker"
+            },
+            "disconnect": {
+              "method": "DELETE",
+              "url": "/v1/credentials/providers/acme/connections/me"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "disconnect_with_non_delete_method_rejected",
+      "extensionId": "com.acme.tracker",
+      "response": {
+        "connections": [
+          {
+            "id": "acme_oauth_account",
+            "title": { "es": "Cuenta de Acme", "en": "Acme account" },
+            "provider": "acme",
+            "status": "connected",
+            "account_label": "equipo@acme.example",
+            "granted_scopes": ["read"],
+            "missing_scopes": [],
+            "connect": {
+              "kind": "post_then_navigate",
+              "url": "/v1/credentials/providers/acme/connections?extension_id=com.acme.tracker"
+            },
+            "disconnect": {
+              "method": "POST",
+              "url": "/v1/credentials/providers/acme/connections/me"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "extra_token_field_rejected",
+      "extensionId": "com.acme.tracker",
+      "response": {
+        "connections": [
+          {
+            "id": "acme_oauth_account",
+            "title": { "es": "Cuenta de Acme", "en": "Acme account" },
+            "provider": "acme",
+            "status": "connected",
+            "account_label": "equipo@acme.example",
+            "access_token": "secret_leak",
+            "granted_scopes": ["read"],
+            "missing_scopes": [],
+            "connect": {
+              "kind": "post_then_navigate",
+              "url": "/v1/credentials/providers/acme/connections?extension_id=com.acme.tracker"
+            },
+            "disconnect": {
+              "method": "DELETE",
+              "url": "/v1/credentials/providers/acme/connections/me"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "missing_extension_id_in_connect_url_rejected",
+      "extensionId": "ai.danil.google-calendar",
+      "response": {
+        "connections": [
+          {
+            "id": "google_account",
+            "title": { "es": "Cuenta de Google", "en": "Google account" },
+            "provider": "google",
+            "status": "not_connected",
+            "account_label": null,
+            "granted_scopes": [],
+            "missing_scopes": ["openid"],
+            "connect": {
+              "kind": "navigate",
+              "url": "/v1/credentials/google/authorize"
+            },
+            "disconnect": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "token_in_account_label_rejected",
+      "extensionId": "ai.danil.google-calendar",
+      "response": {
+        "connections": [
+          {
+            "id": "google_account",
+            "title": { "es": "Cuenta de Google", "en": "Google account" },
+            "provider": "google",
+            "status": "connected",
+            "account_label": "Bearer ya29.simulated_token_value",
+            "granted_scopes": ["openid"],
+            "missing_scopes": [],
+            "connect": {
+              "kind": "navigate",
+              "url": "/v1/credentials/google/authorize?extension_id=ai.danil.google-calendar"
+            },
+            "disconnect": {
+              "method": "DELETE",
+              "url": "/v1/credentials/google"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

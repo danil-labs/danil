@@ -28,11 +28,21 @@ import {
   type ResolvedExtensionsResponse,
   type ResolvedOrgExtensionsResult,
 } from "./extensions-cache.ts";
+import { authorizeUrlOf } from "./credential-providers.ts";
+import {
+  edgePathOf,
+  extensionConnectionsOf,
+  withReturnTo,
+  type ExtensionConnectAction,
+  type ExtensionConnection,
+  type ExtensionDisconnectAction,
+} from "./extension-connections.ts";
 import { newIdempotencyKey } from "./idempotency.ts";
 import { sharedReads } from "./shared-read.ts";
 
 import { readCatalogPages } from "./workspaces.ts";
 export * from "./extensions-cache.ts";
+export * from "./extension-connections.ts";
 export * from "./plugin-rail.ts";
 
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -313,6 +323,74 @@ export async function setExtensionInstallationWorkspaces(
   const body = { workspace_ids: workspaceIds === null ? null : [...workspaceIds] };
   const result = await sendExtensionsRequest<ExtensionInstallationResult>("PUT", path, body, options, deps);
   notifyExtensionsChanged(result.organization_id || options.orgId, deps);
+  return result;
+}
+
+/** `GET /v1/extensions/{id}/connections`: las conexiones de cuenta del plugin, resueltas por el servidor. */
+export async function listExtensionConnections(
+  extensionId: string,
+  options: ExtensionsCallOptions = {},
+  deps: ExtensionsTransportDeps = {},
+): Promise<ExtensionConnection[]> {
+  const path = `/v1/extensions/${encodeURIComponent(extensionId)}/connections`;
+  const data = await sendExtensionsRequest<unknown>("GET", path, undefined, options, deps);
+  try {
+    return extensionConnectionsOf(data, extensionId);
+  } catch {
+    throw new ExtensionsApiError(502, "invalid_response", data);
+  }
+}
+
+/**
+ * Inicia una conexión con la acción que dio el servidor y devuelve la página que hay que abrir:
+ * `navigate` es la propia URL con `return_to`; `post_then_navigate` hace `POST { return_to }` y abre
+ * su `authorize_url`. Nada aquí depende del proveedor.
+ */
+export async function startExtensionConnection(
+  connect: ExtensionConnectAction,
+  returnTo: string | undefined,
+  options: ExtensionsCallOptions = {},
+  deps: ExtensionsTransportDeps = {},
+): Promise<string> {
+  const path = edgePathOf(connect.url);
+  if (!path) throw new ExtensionsApiError(502, "invalid_response");
+  if (connect.kind === "navigate") {
+    // Se abre en el navegador: necesita el origen del borde y la sesión del navegador (Web).
+    const origin = deps.origin !== undefined ? deps.origin : currentEdgeOrigin();
+    if (!origin) throw new ExtensionsApiError(0, "route_unavailable");
+    return `${origin}${withReturnTo(path, returnTo)}`;
+  }
+  const body = await sendExtensionsRequest<unknown>("POST", path, returnTo ? { return_to: returnTo } : {}, options, deps);
+  const url = authorizeUrlOf(body);
+  if (!url) throw new ExtensionsApiError(502, "invalid_response", body);
+  return url;
+}
+
+/** Desconecta la cuenta con la acción `disconnect` que dio el servidor. */
+export async function disconnectExtensionConnection(
+  disconnect: ExtensionDisconnectAction,
+  options: ExtensionsCallOptions = {},
+  deps: ExtensionsTransportDeps = {},
+): Promise<void> {
+  const path = edgePathOf(disconnect.url);
+  if (!path) throw new ExtensionsApiError(502, "invalid_response");
+  await sendExtensionsRequest<unknown>("DELETE", path, undefined, options, deps);
+}
+
+/**
+ * `PUT` / `DELETE /v1/extensions/{id}/installation/agent-connection` (sin cuerpo, `Idempotency-Key`):
+ * `PUT` designa la cuenta de quien llama para la cara Canal; `DELETE` la limpia. Devuelve la
+ * instalación con `agent_oauth_subject`.
+ */
+export async function setExtensionAgentConnection(
+  extensionId: string,
+  designate: boolean,
+  options: ExtensionsCallOptions = {},
+  deps: ExtensionsTransportDeps = {},
+): Promise<ExtensionInstallationResult> {
+  const path = `/v1/extensions/${encodeURIComponent(extensionId)}/installation/agent-connection`;
+  const result = await sendExtensionsRequest<ExtensionInstallationResult>(designate ? "PUT" : "DELETE", path, undefined, options, deps);
+  notifyExtensionsChanged(result?.organization_id || options.orgId, deps);
   return result;
 }
 
