@@ -10,7 +10,7 @@ import { asFailure, type Failure, statusFromFailure } from "../../../../ui/src/F
 import { t } from "../../../../ui/src/lib/i18n";
 import { StatusNote } from "../../../../ui/src/StatusNote";
 import { Toggle } from "../../../../ui/src/Toggle";
-import { nextExtensionWorkspaceScope } from "../model/extensions";
+import { initialExtensionWorkspaceScope, nextExtensionWorkspaceScope } from "../model/extensions";
 import {
   loadExtensionWorkspaceOptions,
   saveExtensionWorkspaces,
@@ -48,7 +48,7 @@ export function ExtensionWorkspaceScope(props: {
         if (!id) return;
         const current = props.item?.workspace_ids ?? null;
         setAll(current === null);
-        setChecked(current ?? (props.activeWorkspaceId ? [props.activeWorkspaceId] : []));
+        setChecked(current ?? initialExtensionWorkspaceScope(props.activeWorkspaceId) ?? []);
         loadExtensionWorkspaceOptions(props.callOptions())
           .then((rows) => {
             if (props.item?.id === id) setOptions(rows);
@@ -159,7 +159,13 @@ export function ExtensionWorkspaceScope(props: {
           <Button type="button" variant="outline" size="sm" disabled={busy()} onClick={close}>
             {t("settings.extensions.action.cancel")}
           </Button>
-          <Button type="button" variant="primary" size="sm" disabled={busy()} onClick={() => void save()}>
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            disabled={busy() || (!all() && options() === null)}
+            onClick={() => void save()}
+          >
             {busy() ? t("settings.extensions.action.working") : t("settings.extensions.workspaces.save")}
           </Button>
         </div>

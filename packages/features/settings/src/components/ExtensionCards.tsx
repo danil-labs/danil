@@ -87,7 +87,7 @@ function WorkspaceScopeRow(props: {
         {t("settings.extensions.workspaces.label")}{" "}
         <span class="font-medium text-neutral-700">{workspaceScopeLabel(props.item, props.activeWorkspaceId)}</span>
       </span>
-      <Show when={props.isAdmin && props.item.removable && props.onEdit}>
+      <Show when={props.isAdmin && props.item.removable && props.item.status === "active" && props.onEdit}>
         <Button type="button" variant="ghost" size="sm" disabled={props.busy} onClick={() => props.onEdit?.()}>
           {t("settings.extensions.workspaces.change")}
         </Button>
