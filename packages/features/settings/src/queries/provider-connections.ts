@@ -27,17 +27,13 @@ const NO_TRANSPORT = { kind: "unavailable", code: "no_edge" } as const;
 const PENDING_RETURN_CONTEXT_KEY = "danil.oauth.pending_context";
 const RETURN_CONTEXT_TTL_MS = 10 * 60_000;
 
-/**
- * A dónde vuelve el navegador al terminar un flujo OAuth: el esquema de Desk o `/oauth/return` en la web.
- * `serverCompletes`: el servidor ya cerró la conexión antes de volver (acción `navigate`), así que la
- * página de vuelta solo confirma (`?completed=1`) en vez de canjear un `connect_code`.
- */
-export function currentReturnTo(serverCompletes = false): string | undefined {
+/** A dónde vuelve el navegador al terminar un flujo OAuth: el esquema de Desk o `/oauth/return` en la web. */
+export function currentReturnTo(): string | undefined {
   if (capabilities().nativeWindow) return `${LEGACY_TASK_LINK_SCHEME}://integrations/connected`;
   if (typeof window !== "undefined" && window.location?.href) {
     try {
       const url = new URL(window.location.href);
-      if (url.protocol === "https:" || url.protocol === "http:") return `${url.origin}/oauth/return${serverCompletes ? "?completed=1" : ""}`;
+      if (url.protocol === "https:" || url.protocol === "http:") return `${url.origin}/oauth/return`;
     } catch {
       return undefined;
     }

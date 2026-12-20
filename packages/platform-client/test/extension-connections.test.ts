@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
-  edgePathOf,
+  extensionConnectionReturnOf,
   extensionConnectionsOf,
+  extensionConnectStartOf,
   reconnectRequestOf,
-  withReturnTo,
 } from "../src/extension-connections.ts";
 import {
   disconnectExtensionConnection,
@@ -19,9 +19,11 @@ import {
 const vectors = JSON.parse(
   readFileSync(new URL("../contract/connectors-v1/extension-connections-v1.json", import.meta.url), "utf8"),
 ) as {
-  examples: Record<string, { extension_id: string; response: unknown }>;
-  invalid_responses: { name: string; extensionId: string; response: unknown }[];
+  examples: Record<string, { response: { connections: Record<string, unknown>[] } }>;
+  invalid_responses: { name: string; response: unknown }[];
 };
+const GOOGLE = vectors.examples.google_needs_reconnect!.response;
+const ACME = vectors.examples.acme_connected!.response;
 
 type Call = { method: string; url: string; csrf: string | null; key: string | null; body: string | null };
 
@@ -44,44 +46,48 @@ function webDeps(reply: (call: Call) => Response) {
   return { calls, deps: { origin: "https://edge.test", fetcher } };
 }
 
-test("los ejemplos del contrato se leen tal cual: Google con navigate y Pipes con post_then_navigate", () => {
-  const google = vectors.examples.google_navigate!;
-  const [g] = extensionConnectionsOf(google.response, google.extension_id);
+test("la lista se lee del servidor: estado, cuenta, scopes y si se puede conectar o desconectar", () => {
+  const [g] = extensionConnectionsOf(GOOGLE);
   assert.equal(g?.id, "google_account");
   assert.equal(g?.status, "needs_reconnect");
   assert.equal(g?.account_label, "persona@acme.example");
   assert.deepEqual(g?.missing_scopes, ["https://www.googleapis.com/auth/calendar.events"]);
-  assert.deepEqual(g?.connect, { kind: "navigate", url: "/v1/credentials/google/authorize?extension_id=ai.danil.google-calendar" });
-  assert.deepEqual(g?.disconnect, { method: "DELETE", url: "/v1/credentials/google" });
+  assert.equal(g?.can_connect, true);
+  assert.equal(g?.can_disconnect, true);
+  assert.deepEqual(g?.title, { es: "Cuenta de Google", en: "Google account" });
 
-  const pipes = vectors.examples.pipes_post_then_navigate!;
-  const [p] = extensionConnectionsOf(pipes.response, pipes.extension_id);
-  assert.equal(p?.status, "connected");
-  assert.equal(p?.connect?.kind, "post_then_navigate");
-  assert.deepEqual(p?.title, { es: "Cuenta de Acme", en: "Acme account" });
-});
+  const [acme] = extensionConnectionsOf(ACME);
+  assert.equal(acme?.status, "connected");
+  assert.equal(acme?.account_label, "equipo@acme.example");
 
-test("las respuestas inválidas del contrato nunca dan una acción insegura ni pintan una credencial", () => {
-  const byName = new Map(vectors.invalid_responses.map((v) => [v.name, extensionConnectionsOf(v.response, v.extensionId)[0]]));
-  assert.equal(byName.get("absolute_url_in_connect_rejected")?.connect, null);
-  assert.equal(byName.get("protocol_relative_url_in_connect_rejected")?.connect, null);
-  assert.equal(byName.get("traversal_url_in_disconnect_rejected")?.disconnect, null);
-  assert.equal(byName.get("not_offered_with_non_null_connect_rejected")?.connect, null);
-  assert.equal(byName.get("disconnect_with_non_delete_method_rejected")?.disconnect, null);
-  assert.equal(byName.get("missing_extension_id_in_connect_url_rejected")?.connect, null);
-  assert.equal(byName.get("token_in_account_label_rejected")?.account_label, null);
-  // Un campo extra (p. ej. un token) no se copia a la entrada.
-  assert.equal("access_token" in (byName.get("extra_token_field_rejected") ?? {}), false);
+  // Respuestas que el contrato declara inválidas: nunca dan un botón que no toca ni pintan una credencial.
+  const invalid = new Map(vectors.invalid_responses.map((v) => [v.name, extensionConnectionsOf(v.response)[0]]));
+  assert.equal(invalid.get("not_offered_with_can_connect_true_rejected")?.can_connect, false);
+  assert.equal(invalid.get("token_in_account_label_rejected")?.account_label, null);
+  assert.equal("access_token" in (invalid.get("extra_token_field_rejected") ?? {}), false);
+  assert.equal("connect" in (invalid.get("legacy_connect_object_rejected") ?? {}), false);
+
+  const base = GOOGLE.connections[0]!;
+  const [offered] = extensionConnectionsOf({ connections: [{ ...base, status: "not_offered", can_connect: true }] });
+  assert.equal(offered?.can_connect, false, "not_offered nunca ofrece conectar");
+  assert.equal(offered?.account_label, null);
+  const [token] = extensionConnectionsOf({ connections: [{ ...base, account_label: "Bearer abc", access_token: "x" }] });
+  assert.equal(token?.account_label, null, "algo con forma de credencial no se pinta");
+  assert.equal("access_token" in (token ?? {}), false);
+  assert.deepEqual(extensionConnectionsOf({ connections: [{ ...base, id: "../x" }] }), []);
   assert.throws(() => extensionConnectionsOf({ items: [] }), /bad_connections/);
 });
 
-test("edgePathOf solo acepta rutas relativas del borde, sin traversal ni dobles barras", () => {
-  assert.equal(edgePathOf("/v1/credentials/google"), "/v1/credentials/google");
-  assert.equal(edgePathOf("/v1/a/%2e%2e/b"), null);
-  assert.equal(edgePathOf("/v1//evil"), null);
-  assert.equal(edgePathOf("https://edge.test/v1/x"), null);
-  assert.equal(edgePathOf("/v2/x"), null);
-  assert.equal(withReturnTo("/v1/x?extension_id=a", "https://app.test/oauth/return"), "/v1/x?extension_id=a&return_to=https%3A%2F%2Fapp.test%2Foauth%2Freturn");
+test("conectar solo acepta una página https; la vuelta lee connection_status y un código seguro", () => {
+  assert.deepEqual(extensionConnectStartOf({ authorize_url: "https://idp.example/a", expires_at: "2026-12-20T00:10:00Z" }), {
+    authorize_url: "https://idp.example/a",
+    expires_at: "2026-12-20T00:10:00Z",
+  });
+  assert.throws(() => extensionConnectStartOf({ authorize_url: "javascript:alert(1)" }), /bad_connect/);
+  assert.throws(() => extensionConnectStartOf({ authorize_url: "http://idp.example/a" }), /bad_connect/);
+  assert.deepEqual(extensionConnectionReturnOf("?connection_status=connected"), { status: "connected", error: null });
+  assert.deepEqual(extensionConnectionReturnOf("?connection_status=error&connection_error=invalid_grant"), { status: "error", error: "invalid_grant" });
+  assert.equal(extensionConnectionReturnOf("?state=s&connect_code=c"), null);
 });
 
 test("reconnectRequestOf lee los dos 409 de reconexión, con y sin sobre `error`", () => {
@@ -93,44 +99,66 @@ test("reconnectRequestOf lee los dos 409 de reconexión, con y sin sobre `error`
   assert.equal(reconnectRequestOf({ code: "extension_not_installed" }), null);
 });
 
-test("listar, conectar (navigate y post_then_navigate), desconectar y designar la cuenta para los canales", async () => {
-  const pipes = vectors.examples.pipes_post_then_navigate!;
+test("Web: listar, conectar (POST), desconectar (DELETE) y designar, todo bajo /v1/extensions con CSRF e Idempotency-Key", async () => {
   const { calls, deps } = webDeps((call) => {
-    if (call.method === "GET") return Response.json(pipes.response);
-    if (call.method === "POST") return Response.json({ authorize_url: "https://idp.example/authorize?x=1" }, { status: 201 });
-    if (call.method === "PUT") return Response.json({ installation_id: "i1", organization_id: "org_1", extension_id: pipes.extension_id, agent_oauth_subject: "user_1" });
+    if (call.method === "GET") return Response.json(GOOGLE);
+    if (call.method === "POST") return Response.json({ authorize_url: "https://idp.example/authorize?x=1", expires_at: null }, { status: 201 });
+    if (call.method === "PUT") return Response.json({ installation_id: "i1", organization_id: "org_1", extension_id: "ai.danil.google-calendar", agent_oauth_subject: "user_1" });
     return new Response(null, { status: 204 });
   });
 
-  const [conn] = await listExtensionConnections(pipes.extension_id, {}, deps);
-  assert.equal(calls[0]?.url, "https://edge.test/v1/extensions/com.acme.tracker/connections");
+  const [conn] = await listExtensionConnections("ai.danil.google-calendar", {}, deps);
+  assert.equal(calls[0]?.url, "https://edge.test/v1/extensions/ai.danil.google-calendar/connections");
 
-  const page = await startExtensionConnection(conn!.connect!, "https://app.test/oauth/return", {}, deps);
-  assert.equal(page, "https://idp.example/authorize?x=1");
+  const start = await startExtensionConnection("ai.danil.google-calendar", conn!.id, "https://app.test/oauth/return", {}, deps);
+  assert.equal(start.authorize_url, "https://idp.example/authorize?x=1");
   assert.equal(calls[1]?.method, "POST");
-  assert.equal(calls[1]?.url, "https://edge.test/v1/credentials/providers/acme/connections?extension_id=com.acme.tracker");
+  assert.equal(calls[1]?.url, "https://edge.test/v1/extensions/ai.danil.google-calendar/connections/google_account");
   assert.equal(calls[1]?.body, JSON.stringify({ return_to: "https://app.test/oauth/return" }));
   assert.equal(calls[1]?.csrf, "csrf");
+  assert.match(calls[1]?.key ?? "", /^[0-9a-f-]{36}$/);
 
-  const google = extensionConnectionsOf(vectors.examples.google_navigate!.response, "ai.danil.google-calendar")[0]!;
-  const nav = await startExtensionConnection(google.connect!, "https://app.test/oauth/return", {}, deps);
-  assert.equal(nav, "https://edge.test/v1/credentials/google/authorize?extension_id=ai.danil.google-calendar&return_to=https%3A%2F%2Fapp.test%2Foauth%2Freturn");
-  assert.equal(calls.length, 2, "navigate no hace peticiones: lo abre el navegador");
-  await assert.rejects(startExtensionConnection(google.connect!, undefined, {}, { origin: null, deskFetch: async () => ({ status: 200, body: null }) }), (e: unknown) => e instanceof ExtensionsApiError && e.code === "route_unavailable");
-
-  await disconnectExtensionConnection(conn!.disconnect!, {}, deps);
+  await disconnectExtensionConnection("ai.danil.google-calendar", conn!.id, {}, deps);
   assert.equal(calls[2]?.method, "DELETE");
-  assert.equal(calls[2]?.url, "https://edge.test/v1/credentials/providers/acme/connections/me");
+  assert.equal(calls[2]?.url, "https://edge.test/v1/extensions/ai.danil.google-calendar/connections/google_account");
+  assert.equal(calls[2]?.body, null);
 
-  const installation = await setExtensionAgentConnection(pipes.extension_id, true, {}, deps);
+  const installation = await setExtensionAgentConnection("ai.danil.google-calendar", true, {}, deps);
   assert.equal(installation.agent_oauth_subject, "user_1");
-  await setExtensionAgentConnection(pipes.extension_id, false, {}, deps);
+  await setExtensionAgentConnection("ai.danil.google-calendar", false, {}, deps);
   const [put, del] = calls.slice(3);
   assert.equal(put?.method, "PUT");
-  assert.equal(put?.url, "https://edge.test/v1/extensions/com.acme.tracker/installation/agent-connection");
+  assert.equal(put?.url, "https://edge.test/v1/extensions/ai.danil.google-calendar/installation/agent-connection");
   assert.equal(put?.body, null, "sin cuerpo");
-  assert.match(put?.key ?? "", /^[0-9a-f-]{36}$/);
   assert.equal(del?.method, "DELETE");
-  assert.equal(del?.body, null);
   assert.notEqual(put?.key, del?.key);
+});
+
+test("Desk: conectar y desconectar van por la ventana (`danil_edge_fetch`) a /v1/extensions con su Idempotency-Key", async () => {
+  const seen: { method: string; path: string; body: unknown; key?: string }[] = [];
+  const deps = {
+    origin: null,
+    deskFetch: (async (method: string, path: string, body?: unknown, key?: string) => {
+      seen.push({ method, path, body, key });
+      if (method === "POST") return { status: 201, body: { authorize_url: "https://idp.example/a", expires_at: null } };
+      return { status: 204, body: null };
+    }) as never,
+  };
+  const start = await startExtensionConnection("com.acme.tracker", "acme_oauth_account", "danil://integrations/connected", {}, deps);
+  assert.equal(start.authorize_url, "https://idp.example/a");
+  await disconnectExtensionConnection("com.acme.tracker", "acme_oauth_account", {}, deps);
+  assert.deepEqual(seen.map((s) => [s.method, s.path]), [
+    ["POST", "/v1/extensions/com.acme.tracker/connections/acme_oauth_account"],
+    ["DELETE", "/v1/extensions/com.acme.tracker/connections/acme_oauth_account"],
+  ]);
+  assert.deepEqual(seen[0]?.body, { return_to: "danil://integrations/connected" });
+  assert.match(seen[0]?.key ?? "", /^[0-9a-f-]{36}$/);
+  assert.match(seen[1]?.key ?? "", /^[0-9a-f-]{36}$/);
+  await assert.rejects(
+    startExtensionConnection("com.acme.tracker", "acme_oauth_account", undefined, {}, {
+      origin: null,
+      deskFetch: (async () => ({ status: 201, body: { authorize_url: "javascript:x" } })) as never,
+    }),
+    (e: unknown) => e instanceof ExtensionsApiError && e.code === "invalid_response",
+  );
 });

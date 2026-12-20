@@ -1,4 +1,4 @@
 repo: danil-labs/danil-contracts
-commit: 29338f62a11a49cf046e8263f71b548f85db60bb
+commit: 15d5e3911e9294ddcfaa90b8bade1e33fa7b2974
 path: platform/connectors-v1/vectors/extension-connections-v1.json
 uso: fixtures de GET /v1/extensions/{extension_id}/connections en test/extension-connections.test.ts

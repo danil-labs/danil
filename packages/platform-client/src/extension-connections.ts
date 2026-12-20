@@ -1,18 +1,16 @@
 /**
- * Las conexiones de cuenta de un plugin (`GET /v1/extensions/{extension_id}/connections`, `connectors-v1`):
- * una entrada por conexión `oauth_account` del manifiesto, ya resuelta por el servidor con su estado,
- * la cuenta y cómo se conecta o desconecta (`connect` / `disconnect`). El front no sabe qué ruta de
- * `credentials` corresponde a cada proveedor: usa la ruta que trae cada entrada.
+ * Las conexiones de cuenta de un plugin (`connectors-v1`): `GET /v1/extensions/{extension_id}/connections`
+ * da una entrada por conexión `oauth_account` del manifiesto, resuelta por el servidor (estado, cuenta,
+ * scopes, `can_connect` y `can_disconnect`). Conectar es `POST` y desconectar `DELETE` sobre
+ * `/v1/extensions/{extension_id}/connections/{connection_id}`: el Hub sabe a qué ruta de `credentials`
+ * va cada proveedor; el front no. Al volver del proveedor, `return_to` trae el resultado
+ * (`connection_status`, `connection_error`).
  *
  * También lee los `409` que piden volver a conectar (`integration_needs_reconnect` y
  * `google_scopes_missing`), que llegan de cualquier llamada de un plugin.
  */
 
 export type ExtensionConnectionStatus = "connected" | "needs_reconnect" | "not_connected" | "not_offered";
-
-/** `navigate`: abrir la URL (con `return_to`). `post_then_navigate`: `POST` a la URL y abrir su `authorize_url`. */
-export type ExtensionConnectAction = { kind: "navigate" | "post_then_navigate"; url: string };
-export type ExtensionDisconnectAction = { method: "DELETE"; url: string };
 
 export type ExtensionConnection = {
   id: string;
@@ -23,9 +21,17 @@ export type ExtensionConnection = {
   account_label: string | null;
   granted_scopes: string[];
   missing_scopes: string[];
-  connect: ExtensionConnectAction | null;
-  disconnect: ExtensionDisconnectAction | null;
+  /** Se puede iniciar (o rehacer) la conexión con `POST …/connections/{id}`. */
+  can_connect: boolean;
+  /** Hay una conexión de quien consulta que se puede quitar con `DELETE …/connections/{id}`. */
+  can_disconnect: boolean;
 };
+
+/** La respuesta de `POST /v1/extensions/{id}/connections/{connection_id}`: la página del proveedor. */
+export type ExtensionConnectStart = { authorize_url: string; expires_at: string | null };
+
+/** El resultado que trae `return_to` al volver del proveedor. */
+export type ExtensionConnectionReturn = { status: "connected" | "cancelled" | "error"; error: string | null };
 
 /** Un `409` que pide volver a conectar la cuenta de un plugin. */
 export type ExtensionReconnectRequest = {
@@ -44,26 +50,6 @@ const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? 
 const strings = (v: unknown): string[] =>
   Array.isArray(v) ? [...new Set(v.filter((s): s is string => typeof s === "string" && s.trim().length > 0))] : [];
 
-/**
- * Una ruta del borde tal como la da el contrato: relativa, bajo `/v1/`, sin `//`, sin segmentos `.`/`..`
- * (tampoco codificados) y sin caracteres de control. Una URL absoluta no se acepta.
- */
-export function edgePathOf(raw: unknown): string | null {
-  const url = str(raw);
-  if (!url || !url.startsWith("/v1/") || url.length > 2048) return null;
-  if (/[\u0000-\u0020\u007f\\#]/.test(url)) return null;
-  const [path] = url.split("?", 1);
-  if (path.includes("//")) return null;
-  const segments = path.split("/").map((seg) => {
-    try {
-      return decodeURIComponent(seg);
-    } catch {
-      return "..";
-    }
-  });
-  return segments.some((seg) => seg === "." || seg === ".." || seg.includes("/")) ? null : url;
-}
-
 /** La etiqueta de la cuenta; algo con forma de credencial (`Bearer …`) nunca se pinta. */
 function labelOf(v: unknown): string | null {
   const label = str(v);
@@ -76,26 +62,11 @@ function titleOf(v: unknown): ExtensionConnection["title"] {
   return null;
 }
 
-/** `connect` solo vale si su ruta nombra a este plugin (`extension_id`), como exige el contrato. */
-function connectOf(v: unknown, extensionId: string | null): ExtensionConnectAction | null {
-  if (!isObj(v)) return null;
-  const url = edgePathOf(v.url);
-  if (!url || (v.kind !== "navigate" && v.kind !== "post_then_navigate")) return null;
-  if (extensionId && new URLSearchParams(url.split("?")[1] ?? "").get("extension_id") !== extensionId) return null;
-  return { kind: v.kind, url };
-}
-
-function disconnectOf(v: unknown): ExtensionDisconnectAction | null {
-  if (!isObj(v)) return null;
-  const url = edgePathOf(v.url);
-  return url && v.method === "DELETE" ? { method: "DELETE", url } : null;
-}
-
 /**
  * El cuerpo de `GET /v1/extensions/{id}/connections` (`{ connections: [...] }`). Una entrada sin `id`
- * válido se descarta; una acción con una ruta que no cumple el contrato queda en `null` (sin botón).
+ * válido se descarta (su `id` va en la ruta de conectar y desconectar).
  */
-export function extensionConnectionsOf(raw: unknown, extensionId: string | null = null): ExtensionConnection[] {
+export function extensionConnectionsOf(raw: unknown): ExtensionConnection[] {
   const items = isObj(raw) && Array.isArray(raw.connections) ? raw.connections : null;
   if (!items) throw new Error("bad_connections");
   return items.flatMap((item): ExtensionConnection[] => {
@@ -112,19 +83,30 @@ export function extensionConnectionsOf(raw: unknown, extensionId: string | null 
         account_label: status === "connected" || status === "needs_reconnect" ? labelOf(item.account_label) : null,
         granted_scopes: strings(item.granted_scopes),
         missing_scopes: strings(item.missing_scopes),
-        connect: status === "not_offered" ? null : connectOf(item.connect, extensionId),
-        disconnect: disconnectOf(item.disconnect),
+        can_connect: status !== "not_offered" && item.can_connect === true,
+        can_disconnect: item.can_disconnect === true,
       },
     ];
   });
 }
 
-/** La ruta con `return_to` en la query (reemplaza uno previo). */
-export function withReturnTo(path: string, returnTo: string | undefined): string {
-  if (!returnTo) return path;
-  const parsed = new URL(path, "https://edge.invalid");
-  parsed.searchParams.set("return_to", returnTo);
-  return `${parsed.pathname}${parsed.search}`;
+/** La respuesta de conectar; solo una página `https`. */
+export function extensionConnectStartOf(raw: unknown): ExtensionConnectStart {
+  const url = isObj(raw) ? str(raw.authorize_url) : null;
+  if (!url || !/^https:\/\//i.test(url)) throw new Error("bad_connect");
+  return { authorize_url: url, expires_at: isObj(raw) ? str(raw.expires_at) : null };
+}
+
+const RETURN_STATUSES = new Set(["connected", "cancelled", "error"]);
+const CODE_RE = /^[a-z0-9_.-]{1,64}$/;
+
+/** El resultado de la conexión en la query de `return_to`, o `null` si no viene de una conexión de plugin. */
+export function extensionConnectionReturnOf(search: string): ExtensionConnectionReturn | null {
+  const query = new URLSearchParams(search);
+  const status = query.get("connection_status");
+  if (!status || !RETURN_STATUSES.has(status)) return null;
+  const error = query.get("connection_error");
+  return { status: status as ExtensionConnectionReturn["status"], error: error && CODE_RE.test(error) ? error : null };
 }
 
 /** El `409` de reconexión de un plugin en el cuerpo de un error (`problem`), o `null`. */

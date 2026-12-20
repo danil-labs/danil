@@ -386,7 +386,7 @@ export default function Extensions(props: {
               reconnect={oauthTarget()?.reconnect ?? null}
               open={true}
               refresh={() => connections.load(it().id, true)}
-              start={connections.start}
+              start={(c) => connections.start(it().id, c)}
               disconnect={(c) => connections.disconnect(it().id, c)}
               onOpenChange={(o) => !o && setOauthTarget(null)}
             />

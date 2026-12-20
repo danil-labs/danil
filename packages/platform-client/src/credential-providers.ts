@@ -139,16 +139,6 @@ export function credentialProvidersOf(raw: unknown): CredentialProvider[] {
   });
 }
 
-/** La página de autorización de la respuesta de conectar; solo `https`. */
-export function authorizeUrlOf(raw: unknown): string | null {
-  if (!isObj(raw)) return null;
-  for (const key of ["authorize_url", "authorization_url", "redirect_url", "url"]) {
-    const value = str(raw[key]);
-    if (value && /^https:\/\//i.test(value)) return value;
-  }
-  return null;
-}
-
 async function call<T>(transport: ProvidersTransport, method: "GET" | "POST" | "DELETE", path: string, read: (body: unknown) => T, body?: unknown): Promise<ProviderAnswer<T>> {
   const reply = await transport.send(method, path, body);
   const code = codeOf(reply.body);

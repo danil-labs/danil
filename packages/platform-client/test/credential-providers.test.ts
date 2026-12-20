@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  authorizeUrlOf,
   completeCredentialProviderOAuth,
   credentialProvidersOf,
   deskProvidersTransport,
@@ -51,13 +50,6 @@ test("la lista de proveedores tolera campos que faltan y descarta lo que no tien
     connection: { state: "not_connected", account: null, email: null, connected_at: null },
   });
   assert.deepEqual(credentialProvidersOf(null), []);
-});
-
-test("solo una página https sirve para autorizar", () => {
-  assert.equal(authorizeUrlOf({ authorize_url: "https://dash.cloudflare.com/oauth2/auth?x=1" }), "https://dash.cloudflare.com/oauth2/auth?x=1");
-  assert.equal(authorizeUrlOf({ url: "javascript:alert(1)" }), null);
-  assert.equal(authorizeUrlOf({ url: "http://insecure.example" }), null);
-  assert.equal(authorizeUrlOf(null), null);
 });
 
 test("una ruta que la ventana o el borde aún no sirven es `unavailable`, no un fallo", async () => {

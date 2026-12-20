@@ -26,7 +26,7 @@ test("parseOAuthReturn extrae state, connect_code, error y error_description sol
     connectCode: "cc_1",
     error: null,
     errorDescription: null,
-    completed: false,
+    connection: null,
   });
   assert.deepEqual(
     parseOAuthReturn("/oauth/return", "?error=invalid_scope&error_description=The+requested+scope+is+invalid"),
@@ -35,12 +35,14 @@ test("parseOAuthReturn extrae state, connect_code, error y error_description sol
       connectCode: null,
       error: "invalid_scope",
       errorDescription: "The requested scope is invalid",
-      completed: false,
+      connection: null,
     },
   );
-  // Flujo `navigate` (p. ej. una conexión que el servidor cierra antes de volver): solo confirma.
-  assert.equal(parseOAuthReturn("/oauth/return", "?completed=1")?.completed, true);
-  assert.equal(parseOAuthReturn("/oauth/return", "?completed=1&error=access_denied")?.error, "access_denied");
+  // La vuelta de la conexión de un plugin (`POST /v1/extensions/{id}/connections/{connection_id}`).
+  assert.deepEqual(parseOAuthReturn("/oauth/return", "?connection_status=connected")?.connection, { status: "connected", error: null });
+  assert.deepEqual(parseOAuthReturn("/oauth/return", "?connection_status=error&connection_error=invalid_grant")?.connection, { status: "error", error: "invalid_grant" });
+  assert.deepEqual(parseOAuthReturn("/oauth/return", "?connection_status=cancelled&connection_error=<b>")?.connection, { status: "cancelled", error: null });
+  assert.equal(parseOAuthReturn("/oauth/return", "?connection_status=otro")?.connection, null);
   assert.equal(parseOAuthReturn("/billing", "?state=abc&connect_code=123"), null);
 });
 

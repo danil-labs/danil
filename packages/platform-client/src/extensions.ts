@@ -28,14 +28,11 @@ import {
   type ResolvedExtensionsResponse,
   type ResolvedOrgExtensionsResult,
 } from "./extensions-cache.ts";
-import { authorizeUrlOf } from "./credential-providers.ts";
 import {
-  edgePathOf,
   extensionConnectionsOf,
-  withReturnTo,
-  type ExtensionConnectAction,
+  extensionConnectStartOf,
   type ExtensionConnection,
-  type ExtensionDisconnectAction,
+  type ExtensionConnectStart,
 } from "./extension-connections.ts";
 import { newIdempotencyKey } from "./idempotency.ts";
 import { sharedReads } from "./shared-read.ts";
@@ -335,46 +332,42 @@ export async function listExtensionConnections(
   const path = `/v1/extensions/${encodeURIComponent(extensionId)}/connections`;
   const data = await sendExtensionsRequest<unknown>("GET", path, undefined, options, deps);
   try {
-    return extensionConnectionsOf(data, extensionId);
+    return extensionConnectionsOf(data);
   } catch {
     throw new ExtensionsApiError(502, "invalid_response", data);
   }
 }
 
+const connectionPath = (extensionId: string, connectionId: string) =>
+  `/v1/extensions/${encodeURIComponent(extensionId)}/connections/${encodeURIComponent(connectionId)}`;
+
 /**
- * Inicia una conexión con la acción que dio el servidor y devuelve la página que hay que abrir:
- * `navigate` es la propia URL con `return_to`; `post_then_navigate` hace `POST { return_to }` y abre
- * su `authorize_url`. Nada aquí depende del proveedor.
+ * `POST /v1/extensions/{id}/connections/{connection_id}` con `{ return_to }`: inicia (o rehace) la
+ * conexión y devuelve la página del proveedor que hay que abrir. El Hub elige la ruta de `credentials`.
  */
 export async function startExtensionConnection(
-  connect: ExtensionConnectAction,
+  extensionId: string,
+  connectionId: string,
   returnTo: string | undefined,
   options: ExtensionsCallOptions = {},
   deps: ExtensionsTransportDeps = {},
-): Promise<string> {
-  const path = edgePathOf(connect.url);
-  if (!path) throw new ExtensionsApiError(502, "invalid_response");
-  if (connect.kind === "navigate") {
-    // Se abre en el navegador: necesita el origen del borde y la sesión del navegador (Web).
-    const origin = deps.origin !== undefined ? deps.origin : currentEdgeOrigin();
-    if (!origin) throw new ExtensionsApiError(0, "route_unavailable");
-    return `${origin}${withReturnTo(path, returnTo)}`;
+): Promise<ExtensionConnectStart> {
+  const body = await sendExtensionsRequest<unknown>("POST", connectionPath(extensionId, connectionId), returnTo ? { return_to: returnTo } : {}, options, deps);
+  try {
+    return extensionConnectStartOf(body);
+  } catch {
+    throw new ExtensionsApiError(502, "invalid_response", body);
   }
-  const body = await sendExtensionsRequest<unknown>("POST", path, returnTo ? { return_to: returnTo } : {}, options, deps);
-  const url = authorizeUrlOf(body);
-  if (!url) throw new ExtensionsApiError(502, "invalid_response", body);
-  return url;
 }
 
-/** Desconecta la cuenta con la acción `disconnect` que dio el servidor. */
+/** `DELETE /v1/extensions/{id}/connections/{connection_id}`: quita la conexión de quien llama. */
 export async function disconnectExtensionConnection(
-  disconnect: ExtensionDisconnectAction,
+  extensionId: string,
+  connectionId: string,
   options: ExtensionsCallOptions = {},
   deps: ExtensionsTransportDeps = {},
 ): Promise<void> {
-  const path = edgePathOf(disconnect.url);
-  if (!path) throw new ExtensionsApiError(502, "invalid_response");
-  await sendExtensionsRequest<unknown>("DELETE", path, undefined, options, deps);
+  await sendExtensionsRequest<unknown>("DELETE", connectionPath(extensionId, connectionId), undefined, options, deps);
 }
 
 /**

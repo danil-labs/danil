@@ -84,9 +84,15 @@ function OAuthReturnPage(props: { options: WebSessionDeployment }) {
       setState("failed");
       return;
     }
-    if (params?.completed && !params.state && !params.connectCode) {
+    // La conexión de un plugin vuelve ya cerrada por el servidor: solo se dice cómo terminó.
+    if (params?.connection) {
       clearPendingOAuthContext();
-      showConnected();
+      if (params.connection.status === "connected") {
+        showConnected();
+        return;
+      }
+      setErrorCode(params.connection.error ?? params.connection.status);
+      setState("failed");
       return;
     }
     if (!params?.state || !params.connectCode) {

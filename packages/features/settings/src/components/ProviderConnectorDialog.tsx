@@ -1,7 +1,7 @@
 /**
  * Diálogo de la cuenta OAuth de un plugin. Todo sale del manifiesto (nombre, resumen, scopes que pide)
- * y de `GET /v1/extensions/{id}/connections` (estado, cuenta, cómo conectar y desconectar); aquí no hay
- * nada fijo por proveedor ni rutas de `credentials`.
+ * y de `GET /v1/extensions/{id}/connections` (estado, cuenta, `can_connect`, `can_disconnect`); conectar
+ * y desconectar van por `/v1/extensions/{id}/connections/{connection_id}`. Nada fijo por proveedor.
  */
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { openExternalTarget } from "../../../../host/src/file-preview.ts";
@@ -109,7 +109,7 @@ export function ProviderConnectorDialog(props: {
 
   const view = createMemo(() => connectionView(props.state, props.connection, props.reconnect));
   const isConnected = () => view() === "connected" || view() === "needs_reconnect" || view() === "missing_scopes";
-  const canStart = () => !busy() && Boolean(props.connection?.connect);
+  const canStart = () => !busy() && Boolean(props.connection?.can_connect);
   // «Falta» solo tiene sentido sobre una cuenta ya conectada; sin conectar, todo lo pedido está por conceder.
   const missing = createMemo(() =>
     isConnected() ? new Set([...(props.connection?.missing_scopes ?? []), ...(props.reconnect?.missing_scopes ?? [])]) : new Set<string>(),
@@ -276,7 +276,7 @@ export function ProviderConnectorDialog(props: {
           <Show when={failure()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
         </div>
         <div class="flex items-center gap-2 border-t border-border pt-3">
-          <Show when={isConnected() && props.connection?.disconnect}>
+          <Show when={isConnected() && props.connection?.can_disconnect}>
             <Button variant="ghost" size="sm" disabled={busy() || confirming()} onClick={() => setConfirming(true)}>
               {t("settings.connectors.disconnect")}
             </Button>

@@ -1,6 +1,7 @@
 /**
  * Las conexiones de cuenta de los plugins en Configuración › Plugins: estado por plugin desde
- * `GET /v1/extensions/{id}/connections`, conectar y desconectar con las acciones que da el servidor,
+ * `GET /v1/extensions/{id}/connections`, conectar (`POST`) y desconectar (`DELETE`) sobre
+ * `/v1/extensions/{id}/connections/{connection_id}`,
  * y la cuenta designada para la cara Canal. Nada aquí depende del proveedor.
  */
 import { createSignal, type Accessor } from "solid-js";
@@ -76,22 +77,27 @@ export function createExtensionConnections(callOptions: Accessor<ExtensionsCallO
     return s.kind === "ok" ? s.items : null;
   };
 
-  /** Inicia la conexión y devuelve la página que hay que abrir, o el código del fallo. */
-  async function start(connection: ExtensionConnection): Promise<{ ok: true; url: string } | { ok: false; code: string | null }> {
-    if (!connection.connect) return { ok: false, code: "not_offered" };
+  /** Inicia la conexión (`POST …/connections/{id}`) y devuelve la página del proveedor, o el código del fallo. */
+  async function start(
+    extensionId: string,
+    connection: ExtensionConnection,
+  ): Promise<{ ok: true; url: string } | { ok: false; code: string | null }> {
+    if (!connection.can_connect) return { ok: false, code: "not_offered" };
     rememberPendingOAuthContext();
     try {
-      const returnTo = currentReturnTo(connection.connect.kind === "navigate");
-      return { ok: true, url: await startExtensionConnection(connection.connect, returnTo, callOptions()) };
+      const { authorize_url } = await startExtensionConnection(extensionId, connection.id, currentReturnTo(), callOptions());
+      return { ok: true, url: authorize_url };
     } catch (error) {
+      // `409 connection_not_offered`: el estado que se pintaba ya no vale; se relee.
+      if (codeOf(error) === "connection_not_offered") void load(extensionId, true);
       return { ok: false, code: codeOf(error) };
     }
   }
 
   async function disconnect(extensionId: string, connection: ExtensionConnection): Promise<{ ok: boolean; code: string | null }> {
-    if (!connection.disconnect) return { ok: false, code: "not_offered" };
+    if (!connection.can_disconnect) return { ok: false, code: "not_offered" };
     try {
-      await disconnectExtensionConnection(connection.disconnect, callOptions());
+      await disconnectExtensionConnection(extensionId, connection.id, callOptions());
       await load(extensionId, true);
       return { ok: true, code: null };
     } catch (error) {

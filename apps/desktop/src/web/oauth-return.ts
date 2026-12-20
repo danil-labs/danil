@@ -1,3 +1,8 @@
+import {
+  extensionConnectionReturnOf,
+  type ExtensionConnectionReturn,
+} from "../../../../packages/platform-client/src/extension-connections.ts";
+
 export const OAUTH_PENDING_CONTEXT_KEY = "danil.oauth.pending_context";
 
 const CONTEXT_RE = /^[A-Za-z0-9_-]{1,128}$/;
@@ -7,8 +12,8 @@ export type OAuthReturnParams = {
   connectCode: string | null;
   error: string | null;
   errorDescription: string | null;
-  /** El servidor ya completó la conexión (flujo `navigate`): no hay `connect_code` que canjear. */
-  completed: boolean;
+  /** La vuelta de la conexión de un plugin, que el servidor ya cerró (`connection_status`); `null` si no lo es. */
+  connection: ExtensionConnectionReturn | null;
 };
 
 type StorageLike = Pick<Storage, "getItem" | "removeItem">;
@@ -30,7 +35,7 @@ export function parseOAuthReturn(pathname: string, search: string): OAuthReturnP
     connectCode: str("connect_code"),
     error: str("error"),
     errorDescription: str("error_description"),
-    completed: query.get("completed") === "1",
+    connection: extensionConnectionReturnOf(search),
   };
 }
 
