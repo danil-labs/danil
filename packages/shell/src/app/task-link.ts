@@ -1,6 +1,6 @@
 import type { OpenTaskLinkDetail } from "../../../ui/src/lib/chat/links.ts";
 
-export type TaskLinkRow = {
+type TaskLinkRow = {
   readonly id: string;
   readonly folder?: string;
   readonly machine?: string;

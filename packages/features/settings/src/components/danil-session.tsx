@@ -91,4 +91,3 @@ export function createDanilSession() {
   };
 }
 
-export type DanilSession = ReturnType<typeof createDanilSession>;

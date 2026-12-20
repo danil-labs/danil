@@ -88,7 +88,7 @@ function WorkspaceProviders(props: ProvidersProps) {
   });
   onMount(() => void reloadCredentials(false));
   return (
-    <Show when={!cargando()} fallback={<Skeleton filas={3} />}>
+    <Show when={!cargando()} fallback={<Skeleton filas={3} live />}>
       <Show when={!fallo()} fallback={<StatusNote status={statusFromFailure(fallo()!)} />}>
         <SettingsPanel>
           <MachineOfflineBanner maquinas={props.maquinas} hasCachedData={(lista()?.length ?? 0) > 1} />
@@ -194,7 +194,7 @@ function WorkspaceProviders(props: ProvidersProps) {
 
                     <Show when={estado() === "listando" && mostrarAreas()}>
                       <SettingsBlock>
-                        <Skeleton filas={2} class="h-6" />
+                        <Skeleton filas={2} live class="h-6" />
                       </SettingsBlock>
                     </Show>
 

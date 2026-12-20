@@ -7,7 +7,7 @@ export type { ContextGroup, ContextInvoke, ContextReply, SessionStatus } from ".
 import type { ContextGroup, ContextInvoke, ContextReply, SessionFamily, SessionStatus } from "./session-context-types.ts";
 import { WORKSPACES_ADOPT_PATH } from "../../../platform-client/src/workspaces.ts";
 
-export function contextGroups(status: SessionStatus | null): ContextGroup[] | null {
+function contextGroups(status: SessionStatus | null): ContextGroup[] | null {
   if (!status || !Array.isArray(status.sessions)) return null;
   const seen = new Set<string>();
   return status.sessions.flatMap((s) => s.contexts.flatMap((c) => {

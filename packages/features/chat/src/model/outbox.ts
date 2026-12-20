@@ -11,7 +11,7 @@ import type { Turn } from "./transcript-types.ts";
  * - `unconfirmed`: pudo llegar. Antes de repetir se lee la tarea.
  * - `failed`: la máquina contestó que no; espera a que la persona reintente o cancele.
  */
-export type OutboxState = "queued" | "sending" | "unconfirmed" | "failed";
+type OutboxState = "queued" | "sending" | "unconfirmed" | "failed";
 
 export type OutboxEntry = {
   id: string;

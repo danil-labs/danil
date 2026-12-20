@@ -5,7 +5,7 @@
 import { currentEdgeOrigin, type edgeFetch } from "./client.ts";
 import { executePluginProxyHttp } from "./messaging-proxy.ts";
 
-export type MessagingChannelKind = "whatsapp" | "instagram" | "messenger" | "web" | "telegram" | "sms";
+type MessagingChannelKind = "whatsapp" | "instagram" | "messenger" | "web" | "telegram" | "sms";
 
 export type ConnectedMessagingChannel = {
   id: string;

@@ -195,7 +195,7 @@ Un elemento con variantes, sin dominio ni red.
 | `SidebarMenuButton` | `sidebar.tsx:95` | Botón de una entrada del riel con su globo cuando está plegado. | `type?`, `as?`, `isActive?`, `selectionMark?`, `tooltip?` | 8 |
 | `SidebarMenuItem` | `sidebar.tsx:68` | Una entrada de `SidebarMenu`. | `JSX.HTMLAttributes` | 6 |
 | `SignalDot` | `SignalDot.tsx:12` | Punto de señal de estado con su tono. | `tone`, `pulse?`, `class?`, `title?` | 27 |
-| `Skeleton` | `Skeleton.tsx:19` | Bloque que late mientras llega un contenido de forma conocida. | `class?`, `filas?` | 21 |
+| `Skeleton` | `Skeleton.tsx:19` | Bloque que late mientras llega un contenido de forma conocida. | `class?`, `tone?`, `filas?`, `live?` | 24 |
 | `Spinner` | `Spinner.tsx:14` | El loader de toda la app. | `size?`, `class?`, `label?`, `speed?` | 50 |
 | `TabsContent` | `Tabs.tsx:11` | Contenido de una pestaña de `Tabs`. | = `Kobalte.Content` | 5 |
 | `TabsList` | `Tabs.tsx:14` | Fila de pestañas de `Tabs`. | — | 2 |
@@ -270,7 +270,7 @@ Sección con layout propio que recibe datos por props.
 | `DeclaredCards` | `DeclaredViewParts.tsx:116` | Tarjetas de registros de una vista declarada. | `view`, `records`, `locale`, `compact?`, `busyId`, `onRun` | 1 |
 | `DeclaredForm` | `DeclaredViewParts.tsx:197` | Formulario declarado por un plugin. | `fields`, `locale`, `busy`, `values`, `onChange`, `onSubmit` | 1 |
 | `DeclaredList` | `DeclaredViewParts.tsx:181` | Lista de registros de una vista declarada. | `view`, `records` | 1 |
-| `DeclaredPluginView` | `DeclaredPluginView.tsx:49` | Pantalla de un plugin declarado a partir de su manifiesto de UI. | `view`, `title?`, `locale?`, `data?`, `sheetRows?`, `truncated?`, `compact?`, `onInvokeTool?` | 4 |
+| `DeclaredPluginView` | `DeclaredPluginView.tsx:48` | Pantalla de un plugin declarado a partir de su manifiesto de UI. | `view`, `title?`, `locale?`, `data?`, `sheetRows?`, `truncated?`, `compact?`, `onInvokeTool?` | 4 |
 | `DeclaredTable` | `DeclaredViewParts.tsx:69` | Tabla de registros de una vista declarada. | `columns`, `records`, `locale`, `truncated?` | 1 |
 | `Dialog` | `Dialog.tsx:35` | Ventana modal con foco atrapado y cierre con Escape; compón con `DialogContent` y `DialogTitle`. | = `Kobalte` | 46 |
 | `Documento` | `Document.tsx:21` | Visor de un documento con su hoja y su escala. | `html`, `nombre`, `onFilas`, `web`, `aSangre?` | 0 |

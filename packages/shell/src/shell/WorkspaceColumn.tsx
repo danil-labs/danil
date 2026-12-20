@@ -23,7 +23,6 @@ const AccountHeader = lazy(() => import("./AccountHeader").then((m) => ({ defaul
 const KeepAwake = lazy(() => import("./KeepAwake"));
 const RemoveWorkspaceDialog = retryableLazy(async () => ({ default: (await import("./RemoveWorkspaceDialog")).RemoveWorkspaceDialog }));
 
-export { AttentionBadge } from "./WorkspaceMarks";
 
 import { organizationStartTarget, resolveStartupWorkspace } from "./organization-start-target";
 import { readLastWorkspace, writeLastLoginOrg, writeLastWorkspace } from "../../../session/src/last-workspace";

@@ -1,4 +1,5 @@
 import { For } from "solid-js";
+import { Skeleton } from "../../../ui/src/Skeleton";
 
 export function WorkspaceRailSkeleton(props: { groups: readonly number[] }) {
   return (
@@ -9,7 +10,7 @@ export function WorkspaceRailSkeleton(props: { groups: readonly number[] }) {
             <For each={Array.from({ length: count })}>
               {() => (
                 <div class="grid h-[calc(2rem+8px)] min-h-10 w-full shrink-0 place-items-center" data-workspace-tile-skeleton="">
-                  <span class="size-8 rounded-md bg-neutral-200/70 motion-safe:animate-skeleton" />
+                  <Skeleton tone="rail" class="size-8" />
                 </div>
               )}
             </For>

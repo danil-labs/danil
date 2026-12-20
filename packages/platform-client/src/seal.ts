@@ -13,7 +13,7 @@ const INFO = new TextEncoder().encode("terminus credential v1");
 /** El encabezado PKCS#8 de una llave privada X25519 cruda (RFC 8410). */
 const PKCS8_X25519 = new Uint8Array([0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x6e, 0x04, 0x22, 0x04, 0x20]);
 /** El valor más largo que se sella (16 KiB de texto en UTF-8). */
-export const SEAL_MAX_BYTES = 16 * 1024;
+const SEAL_MAX_BYTES = 16 * 1024;
 
 export type SealOptions = {
   /** Solo para las pruebas con vectores: la llave efímera y el nonce fijos. */

@@ -66,7 +66,7 @@ export function createVistasDeMaterial(selector: ReturnType<typeof createSelecto
       </div>
       <Switch>
         <Match when={visibles() === null}>
-          <Skeleton class="h-8 w-full" />
+          <Skeleton live class="h-8 w-full" />
           <Skeleton class="h-8 w-full" />
         </Match>
         <Match when={visibles()?.length === 0}>
@@ -172,7 +172,7 @@ export function createVistasDeMaterial(selector: ReturnType<typeof createSelecto
           </div>
         )}
       </Show>
-      <Show when={areas()} fallback={<Skeleton class="h-8 w-full" />}>
+      <Show when={areas()} fallback={<Skeleton live class="h-8 w-full" />}>
         {(as) => (
           <div class="grid gap-1">
             <For each={as()}>

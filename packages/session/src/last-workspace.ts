@@ -8,7 +8,7 @@ import { capabilities } from "../../host/src/platform.ts";
 export type LastWorkspace = { workspace: string; org: string; account: string };
 
 export const WEB_LAST_WORKSPACE_KEY = "danil.web.last-workspace";
-export const DESK_LAST_WORKSPACE_KEY = "harness.layout.workspaces.last_active";
+const DESK_LAST_WORKSPACE_KEY = "harness.layout.workspaces.last_active";
 /**
  * Última organización de WorkOS usada en este navegador para saltar el selector de AuthKit al volver
  * a iniciar sesión. Vive fuera de `danil.web.` para sobrevivir a `clearWebCaches`, guarda solo el id
@@ -24,7 +24,7 @@ export function isWorkosOrganizationId(value: unknown): value is string {
   return typeof value === "string" && value.startsWith("org_") && value.length > 4 && !/\s/.test(value);
 }
 
-export function parseLastWorkspace(raw: unknown): LastWorkspace | null {
+function parseLastWorkspace(raw: unknown): LastWorkspace | null {
   if (!raw || typeof raw !== "object") return null;
   const item = raw as Record<string, unknown>;
   const workspace = text(item.workspace);

@@ -34,7 +34,7 @@ export { isChunkLoadError };
 /** Marca por pestaña para limitar la recarga automática de chunks tras un despliegue (lectura dual 90 d). */
 export const CHUNK_RELOAD_KEY = "danil.web.reloaded-at";
 /** A failure this soon after the automatic reload is the same outage: the page shows its error. */
-export const CHUNK_RELOAD_WINDOW_MS = 60_000;
+const CHUNK_RELOAD_WINDOW_MS = 60_000;
 /** After the boot, how long whoever asked for the chunk has to put its work back before the page reloads. */
 export const CHUNK_SETTLE_MS = 150;
 /** Ends the marker of a reload after the boot: the boot of the same deploy keeps it. */
