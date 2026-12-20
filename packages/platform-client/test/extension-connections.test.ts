@@ -90,12 +90,17 @@ test("conectar solo acepta una página https; la vuelta lee connection_status y 
   assert.equal(extensionConnectionReturnOf("?state=s&connect_code=c"), null);
 });
 
-test("reconnectRequestOf lee los dos 409 de reconexión, con y sin sobre `error`", () => {
+test("reconnectRequestOf solo conoce el 409 genérico y su `reason` cerrado", () => {
   assert.deepEqual(
     reconnectRequestOf({ code: "integration_needs_reconnect", reason: "agent_connection_missing", provider: "google", extension_id: "ai.danil.google-calendar" }),
     { code: "integration_needs_reconnect", reason: "agent_connection_missing", provider: "google", extension_id: "ai.danil.google-calendar", missing_scopes: [] },
   );
-  assert.deepEqual(reconnectRequestOf({ error: { code: "google_scopes_missing", missing_scopes: ["s1", "s1", "s2"] } })?.missing_scopes, ["s1", "s2"]);
+  const scopes = reconnectRequestOf({ error: { code: "integration_needs_reconnect", reason: "scopes_missing", missing_scopes: ["s1", "s1", "s2"] } });
+  assert.equal(scopes?.reason, "scopes_missing");
+  assert.deepEqual(scopes?.missing_scopes, ["s1", "s2"]);
+  assert.equal(reconnectRequestOf({ code: "integration_needs_reconnect", reason: "otra_cosa" })?.reason, null);
+  // Un código con nombre de proveedor no es del contrato de /v1/extensions/*: no abre nada.
+  assert.equal(reconnectRequestOf({ code: "acme_scopes_missing", missing_scopes: ["s1"] }), null);
   assert.equal(reconnectRequestOf({ code: "extension_not_installed" }), null);
 });
 

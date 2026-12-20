@@ -6,8 +6,8 @@
  * va cada proveedor; el front no. Al volver del proveedor, `return_to` trae el resultado
  * (`connection_status`, `connection_error`).
  *
- * También lee los `409` que piden volver a conectar (`integration_needs_reconnect` y
- * `google_scopes_missing`), que llegan de cualquier llamada de un plugin.
+ * También lee el `409 integration_needs_reconnect` (con su `reason` cerrado), que puede llegar de
+ * cualquier llamada de un plugin.
  */
 
 export type ExtensionConnectionStatus = "connected" | "needs_reconnect" | "not_connected" | "not_offered";
@@ -33,10 +33,15 @@ export type ExtensionConnectStart = { authorize_url: string; expires_at: string 
 /** El resultado que trae `return_to` al volver del proveedor. */
 export type ExtensionConnectionReturn = { status: "connected" | "cancelled" | "error"; error: string | null };
 
-/** Un `409` que pide volver a conectar la cuenta de un plugin. */
+/** Motivos de `409 integration_needs_reconnect` (`connectors-v1`); con `scopes_missing` llega `missing_scopes`. */
+export type ExtensionReconnectReason = "agent_connection_missing" | "not_connected" | "needs_reauth" | "scopes_missing";
+const RECONNECT_REASONS = new Set<string>(["agent_connection_missing", "not_connected", "needs_reauth", "scopes_missing"]);
+
+/** Un `409 integration_needs_reconnect`: hay que volver a conectar la cuenta de un plugin. */
 export type ExtensionReconnectRequest = {
-  code: "integration_needs_reconnect" | "google_scopes_missing";
-  reason: string | null;
+  code: "integration_needs_reconnect";
+  /** Motivo cerrado del contrato; `null` si no viene o no se reconoce. */
+  reason: ExtensionReconnectReason | null;
   provider: string | null;
   extension_id: string | null;
   missing_scopes: string[];
@@ -114,11 +119,11 @@ export function reconnectRequestOf(body: unknown): ExtensionReconnectRequest | n
   if (!isObj(body)) return null;
   const nested = isObj(body.error) ? body.error : null;
   const code = str(body.code) ?? (nested ? str(nested.code) : null) ?? str(body.error);
-  if (code !== "integration_needs_reconnect" && code !== "google_scopes_missing") return null;
+  if (code !== "integration_needs_reconnect") return null;
   const src = nested && !str(body.code) ? { ...nested, ...body } : body;
   return {
     code,
-    reason: str(src.reason),
+    reason: RECONNECT_REASONS.has(str(src.reason) ?? "") ? (str(src.reason) as ExtensionReconnectReason) : null,
     provider: str(src.provider),
     extension_id: str(src.extension_id),
     missing_scopes: strings(src.missing_scopes),

@@ -59,3 +59,12 @@ test("readPendingOAuthContext valida contexto y vigencia, y clearPendingOAuthCon
   clearPendingOAuthContext(store);
   assert.equal(readPendingOAuthContext(store, () => 5_000), null);
 });
+
+test("openExternalTarget solo abre https://; el abridor nativo no filtra", async () => {
+  const { isHttpsUrl, openExternalTarget } = await import("../../../../packages/host/src/file-preview.ts");
+  assert.equal(isHttpsUrl("https://accounts.example/authorize?x=1"), true);
+  for (const bad of ["http://idp.example/a", "javascript:alert(1)", "file:///etc/passwd", "/v1/extensions/x", "danil://x", ""]) {
+    assert.equal(isHttpsUrl(bad), false, bad);
+    await assert.rejects(openExternalTarget(bad), /unsafe_external_url/);
+  }
+});

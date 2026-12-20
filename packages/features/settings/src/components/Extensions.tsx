@@ -156,7 +156,7 @@ export default function Extensions(props: {
 
   /**
    * Una acción sobre un plugin (`busyKey` = el plugin o la propuesta): un solo «ocupado» a la vez. Si
-   * falla, un `409` que pide volver a conectar (`integration_needs_reconnect`, `google_scopes_missing`)
+   * falla, un `409 integration_needs_reconnect`
    * abre «Volver a conectar»; el plan bloquea el plugin; lo demás se dice arriba.
    */
   async function runAction(busyKey: string, extensionId: string, task: () => Promise<void>) {

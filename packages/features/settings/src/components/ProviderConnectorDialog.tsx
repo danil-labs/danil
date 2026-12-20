@@ -43,7 +43,7 @@ export function connectionView(
   if (!connection || connection.status === "not_offered") return "not_offered";
   if (connection.status === "not_connected") return "not_connected";
   // El servidor marca `needs_reconnect` también cuando faltan scopes: eso se dice como «faltan permisos».
-  if (connection.missing_scopes.length > 0 || (reconnect?.missing_scopes.length ?? 0) > 0) return "missing_scopes";
+  if (connection.missing_scopes.length > 0 || reconnect?.reason === "scopes_missing") return "missing_scopes";
   if (connection.status === "needs_reconnect" || reconnect) return "needs_reconnect";
   return "connected";
 }
@@ -79,7 +79,7 @@ export function ProviderConnectorDialog(props: {
   scopes: string[];
   state: ExtensionConnectionsState;
   connection: ExtensionConnection | null;
-  /** Un `409` que trajo aquí a la persona (`integration_needs_reconnect` o `google_scopes_missing`). */
+  /** El `409 integration_needs_reconnect` que trajo aquí a la persona (con su `reason`). */
   reconnect: ExtensionReconnectRequest | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
