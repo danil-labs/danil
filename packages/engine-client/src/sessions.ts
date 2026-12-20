@@ -33,7 +33,6 @@ export type BrowserSessionInfo = {
   title: string;
   width: number;
   height: number;
-  cdp_url: string;
   profile_dir: string;
 };
 
