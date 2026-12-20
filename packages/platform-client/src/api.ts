@@ -161,7 +161,7 @@ export type AccountProject = {
  * en todas las máquinas. `name: null` es el nombre por omisión; `changed_at`, los
  * milisegundos del motor que lo cambió por última vez.
  */
-export type AccountSpace = { id: string; name: string | null; folders: string[]; position: number; changed_at: number };
+type AccountSpace = { id: string; name: string | null; folders: string[]; position: number; changed_at: number };
 
 /**
  * Un workspace del registro de la cuenta de Danil (`GET /v1/workspaces`): existe

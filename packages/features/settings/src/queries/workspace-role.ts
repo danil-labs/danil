@@ -5,7 +5,7 @@ import type { GrupoDelRiel } from "../model/sessions-port.ts";
 type Send = (context: string, method: string, path: string) => Promise<{ status: number; body?: unknown }>;
 
 /** El rol que trae la fila del riel para ese workspace; `undefined` si el catálogo del riel no lo dice. */
-export function railWorkspaceRole(group: GrupoDelRiel, workspace: string): string | undefined {
+function railWorkspaceRole(group: GrupoDelRiel, workspace: string): string | undefined {
   const role = group.available?.find((row) => row.id === workspace)?.role;
   return typeof role === "string" && role ? role : undefined;
 }

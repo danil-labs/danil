@@ -60,7 +60,7 @@ export async function nameOrganization(api: PlanWelcomeApi, organizationId: stri
 }
 
 /** Los workspaces de la organización seleccionada; `null` si todavía no se pueden leer. */
-export async function organizationWorkspaces(api: PlanWelcomeApi): Promise<PlanWorkspace[] | null> {
+async function organizationWorkspaces(api: PlanWelcomeApi): Promise<PlanWorkspace[] | null> {
   return api.workspaces();
 }
 

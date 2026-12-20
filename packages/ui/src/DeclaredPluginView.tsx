@@ -33,8 +33,6 @@ import { cn } from "./lib/utils";
 import { StatusNote } from "./StatusNote";
 
 export {
-  pickDeclaredText,
-  readDataPath,
   type DeclaredActionSpec,
   type DeclaredFieldSpec,
   type DeclaredViewSpec,
@@ -189,4 +187,3 @@ export function DeclaredPluginView(props: {
   );
 }
 
-export default DeclaredPluginView;

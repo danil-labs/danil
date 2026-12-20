@@ -20,10 +20,6 @@ export function previewFile<res = unknown>(args?: InvokeArgs, options?: InvokeOp
   return callEngine<res>("preview_file", args, options);
 }
 
-export function removeSource<res = unknown>(args?: InvokeArgs, options?: InvokeOptions): Promise<res> {
-  return callEngine<res>("remove_source", args, options);
-}
-
 export function setProfile<res = unknown>(args?: InvokeArgs, options?: InvokeOptions): Promise<res> {
   return callEngine<res>("set_profile", args, options);
 }

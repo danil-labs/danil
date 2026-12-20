@@ -116,7 +116,7 @@ Clase: `text-<token>`.
 | `body` | `0.875rem` |
 | `lead` | `0.9375rem` |
 
-## Átomos (92)
+## Átomos (91)
 
 Un elemento con variantes, sin dominio ni red.
 
@@ -124,7 +124,6 @@ Un elemento con variantes, sin dominio ni red.
 |---|---|---|---|---:|
 | `AnsiText` | `AnsiText.tsx:13` | Salida de terminal con colores ANSI y enlaces opcionales. | `text`, `enlaces?` | 2 |
 | `AstroShape` | `AstroShape.tsx:8` | Dibujo de un astro o una cara de agente a partir de su árbol de formas. | `node` | 3 |
-| `Atajo` | `Shortcut.tsx:18` | Combinación de teclas de un atajo. | `accion`, `etiqueta` | 1 |
 | `Back` | `icons.tsx:54` | Icono de atrás. | `size?` | 1 |
 | `Badge` | `Badge.tsx:42` | Etiqueta corta de estado o categoría; elige `tone` y `forma`. | `forma`: **etiqueta**, dato; `tone`: **neutral**, active, info, success, warning, danger, terminal | 93 |
 | `BarButton` | `BarButton.tsx:11` | El conmutador de una barra con texto (visor, sesiones de terminal): | `pressed`, `title?`, `onClick`, `disabled?`, `class?`, `role?`, `children` | 5 |
@@ -237,8 +236,8 @@ Un elemento con variantes, sin dominio ni red.
 | `GovernedNotice` | `Governed.tsx:9` | Aviso de una sección que gobierna Harness. | `section` | 3 |
 | `ImageStrip` | `ImageStrip.tsx:10` | Tira horizontal de miniaturas de varias imágenes. | `srcs`, `alt`, `actual`, `abierta`, `onOpen` | 0 |
 | `InlineErrorBanner` | `InlineErrorBanner.tsx:15` | Aviso descartable para errores no fatales bajo la barra de una pantalla (navegador, terminal, marcos de plugin). | `failure`, `onDismiss` | 3 |
-| `LazyPart` | `LazyPart.tsx:25` | Trozo de UI cargado bajo demanda con su espera y su aviso de fallo. | `children`, `fallback?` | 12 |
-| `LazyWidgetBoundary` | `LazyPart.tsx:56` | Frontera que aísla un widget perezoso para que su fallo no tire el mensaje. | `children`, `fallback`, `loading?` | 5 |
+| `LazyPart` | `LazyPart.tsx:24` | Trozo de UI cargado bajo demanda con su espera y su aviso de fallo. | `children`, `fallback?` | 12 |
+| `LazyWidgetBoundary` | `LazyPart.tsx:55` | Frontera que aísla un widget perezoso para que su fallo no tire el mensaje. | `children`, `fallback`, `loading?` | 5 |
 | `MarkdownTable` | `MarkdownTable.tsx:16` | Tabla del Markdown con columnas que la persona puede ensanchar. | `children` | 1 |
 | `MenuDeEnlaceRemoto` | `markdown-tunnel.tsx:27` | Menú de un `localhost` de una tarea que corre en otra máquina. | `remoto`, `path?`, `onClose?` | 2 |
 | `MermaidDiagram` | `Mermaid.tsx:48` | Diagrama Mermaid dibujado a partir de su texto. | `definition` | 1 |
@@ -270,7 +269,7 @@ Sección con layout propio que recibe datos por props.
 | `DeclaredCards` | `DeclaredViewParts.tsx:116` | Tarjetas de registros de una vista declarada. | `view`, `records`, `locale`, `compact?`, `busyId`, `onRun` | 1 |
 | `DeclaredForm` | `DeclaredViewParts.tsx:197` | Formulario declarado por un plugin. | `fields`, `locale`, `busy`, `values`, `onChange`, `onSubmit` | 1 |
 | `DeclaredList` | `DeclaredViewParts.tsx:181` | Lista de registros de una vista declarada. | `view`, `records` | 1 |
-| `DeclaredPluginView` | `DeclaredPluginView.tsx:48` | Pantalla de un plugin declarado a partir de su manifiesto de UI. | `view`, `title?`, `locale?`, `data?`, `sheetRows?`, `truncated?`, `compact?`, `onInvokeTool?` | 4 |
+| `DeclaredPluginView` | `DeclaredPluginView.tsx:46` | Pantalla de un plugin declarado a partir de su manifiesto de UI. | `view`, `title?`, `locale?`, `data?`, `sheetRows?`, `truncated?`, `compact?`, `onInvokeTool?` | 4 |
 | `DeclaredTable` | `DeclaredViewParts.tsx:69` | Tabla de registros de una vista declarada. | `columns`, `records`, `locale`, `truncated?` | 1 |
 | `Dialog` | `Dialog.tsx:35` | Ventana modal con foco atrapado y cierre con Escape; compón con `DialogContent` y `DialogTitle`. | = `Kobalte` | 46 |
 | `Documento` | `Document.tsx:21` | Visor de un documento con su hoja y su escala. | `html`, `nombre`, `onFilas`, `web`, `aSangre?` | 0 |

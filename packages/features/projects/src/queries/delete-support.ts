@@ -1,6 +1,6 @@
 import { isUnknownCommand } from "../../../../engine-client/src/support.ts";
 
-export const TASK_LIFECYCLE_FEATURE = "task_lifecycle_v1";
+const TASK_LIFECYCLE_FEATURE = "task_lifecycle_v1";
 
 /**
  * What the machine's feature list says about deletion with review. An empty or missing list means the window does

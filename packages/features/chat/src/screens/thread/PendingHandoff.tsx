@@ -5,7 +5,6 @@ import { ActivityCaption, ActivityIndicator } from "../../components/activity/Ac
 import { handoffStatus } from "../../model/handoffStatus";
 import Adjuntos from "../Attachments";
 
-export { handoffStatus };
 
 /** Queue owns pending text; once dispatch begins the transcript owns its optimistic message. */
 export function PendingHandoff(props: {

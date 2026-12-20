@@ -36,7 +36,7 @@ export type SlashMenu = { commands: CliCommand[]; skills: Skill[]; side_question
  * Los comandos sin los que ya son skill. Rust ya los separa; una fila repetida
  * enseñaría la misma skill en los dos grupos del menú.
  */
-export function cliCommands(skills: Skill[], commands: CliCommand[]): CliCommand[] {
+function cliCommands(skills: Skill[], commands: CliCommand[]): CliCommand[] {
   const skillNames = new Set(skills.map((s) => s.name.toLowerCase()));
   return commands.filter((c) => !skillNames.has(c.name.toLowerCase()));
 }

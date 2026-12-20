@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { callWorkspace, hasLinkedWorkspaces, linkedAttention, linkedEvent, linkedEvents, linkedListing, linkedWorkspaces, onlyLinked, organizationOf, unlinkedWorkspaces } from "../src/model/links.ts";
+import { callWorkspace, linkedAttention, linkedEvent, linkedEvents, linkedListing, linkedWorkspaces, onlyLinked, organizationOf, unlinkedWorkspaces } from "../src/model/links.ts";
 
 test("los workspaces de organización salen de `workspaces`, el principal primero; sin el campo, de `workspace`", () => {
   const primary = { id: "fqgx1w8m", name: "Danil Workspace" };
@@ -11,13 +11,6 @@ test("los workspaces de organización salen de `workspaces`, el principal primer
   assert.deepEqual(organizationOf({ organization: { organization_id: "org_01", workspace: primary, workspaces: [foundation, { id: "", name: "x" } as never, { id: "w3", name: " " }] } }), { id: "org_01", workspaces: [primary, foundation, { id: "w3", name: "w3" }] });
   assert.equal(organizationOf({ organization: null }), null);
   assert.equal(organizationOf({}), null);
-});
-
-test("la cuenta sin ningún workspace vinculado se distingue de un plano de control anterior", () => {
-  assert.equal(hasLinkedWorkspaces([{ workspaces: [] }, { workspaces: [] }]), false);
-  assert.equal(hasLinkedWorkspaces([{ workspaces: [] }, { workspaces: ["w1"] }]), true);
-  assert.equal(hasLinkedWorkspaces([{ workspaces: [] }, {}]), true);
-  assert.equal(hasLinkedWorkspaces([]), false);
 });
 
 test("las filas y el activo que no están vinculados se quitan", () => {

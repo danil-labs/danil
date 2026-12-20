@@ -4,8 +4,6 @@
  * Solid y la ventana). Nada de aquí importa un framework ni el DOM.
  */
 export {
-  agentConfigIcon,
-  agentConfigPath,
   agentEntryKey,
   agentLabelKey,
   packageAgentLabelKey,
@@ -16,7 +14,6 @@ export {
   describeAlsoIn,
   packageMarkKey,
   agentsOf,
-  BUSINESS_AGENT_PACKAGE,
   installedSkills,
   installGate,
   packageTextKey,
@@ -24,13 +21,9 @@ export {
   winnersIn,
   sharedSkills,
   versionOf,
-  type AgentContext,
   type AgentOrigin,
   type LeveledAgent,
-  type MergedAgent,
   type AgentPackage,
-  type PackageRow,
-  type PackageState,
   type RepoAgent,
 } from "./model/agent-packages.ts";
 export type { PackagesScope, PackagesView } from "./queries/agent-packages.ts";

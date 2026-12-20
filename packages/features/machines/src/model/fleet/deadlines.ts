@@ -52,7 +52,7 @@ export const PASSIVE: ReadonlySet<string> = new Set([
  * `tree_upload_part`): de 16 MiB a más de 128 MiB, segundos en la VM pero minutos con
  * poco ancho de banda. Llevan el plazo largo, no el de una acción.
  */
-export const SLOW_ACTIONS: ReadonlySet<string> = new Set(["attachment_upload_part", "artifact_upload_part", "tree_upload_part"]);
+const SLOW_ACTIONS: ReadonlySet<string> = new Set(["attachment_upload_part", "artifact_upload_part", "tree_upload_part"]);
 
 /** El plazo de una orden: `list_storage` es lectura que se espera como acción; los tramos a S3, el largo. */
 export function deadlineOf(command: string, kind: CommandClass, deadlines: Deadlines): number {

@@ -51,7 +51,6 @@ export const LOCATION_BAR = "h-[38px]";
 // El panel lateral (archivos, consumo, agentes) deja 10 px más bajo la fila: si
 // empieza justo en 38 px, su borde toca los botones y el contador de agentes.
 export const BELOW_LOCATION = "pt-[48px]";
-export const BELOW_LOCATION_MARGIN = "mt-[48px]";
 
 export const needsTrafficLightPadding = (
   ownsCorner: () => boolean,

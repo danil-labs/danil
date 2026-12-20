@@ -28,7 +28,7 @@ export function OrganizationSection(props: { load: () => Promise<OrganizationSel
  * La sección «Organización» del menú de la cuenta, encima de los workspaces. Con una sola,
  * su nombre; con varias, la lista con la activa marcada. Oculta si el servidor aún no la tiene.
  */
-export default function OrganizationMenu(props: { selection: OrganizationSelection; onClose: () => void }) {
+function OrganizationMenu(props: { selection: OrganizationSelection; onClose: () => void }) {
   const { state } = useOrganizations(props.selection);
   const ready = () => organizationMenuReady(state(), hasSessionGroups());
   const labelOf = (org: { name: string; plan?: string; type?: string }) =>

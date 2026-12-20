@@ -9,8 +9,7 @@ import { extensionDe, nombreDe } from "../../../../ui/src/lib/steps";
 import type { Preview } from "../../../../ui/src/lib/preview.ts";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { ProgressBar } from "../../../../ui/src/ProgressBar";
-import { pareceImagen, type ProgresoDeCaja } from "../model/attachmentSlots";
-export { pareceImagen };
+import { type ProgresoDeCaja } from "../model/attachmentSlots";
 import { mayHaveImageThumbnail } from "../../../../ui/src/lib/attachment-mime";
 import { DownloadButton } from "../../../../ui/src/DownloadButton";
 import { FileBytesSource, useFileMachine } from "../../../../ui/src/fileMachine";
@@ -64,13 +63,13 @@ export function EsqueletoDeAdjunto(_props?: { forma?: "imagen" | "archivo" }) {
 }
 
 /** Una fila de miniaturas que desborda: la rueda vertical la recorre de lado. */
-export function rodarEnHorizontal(e: WheelEvent & { currentTarget: HTMLElement }) {
+function rodarEnHorizontal(e: WheelEvent & { currentTarget: HTMLElement }) {
   const fila = e.currentTarget;
   if (e.deltaX !== 0 || fila.scrollWidth <= fila.clientWidth) return;
   fila.scrollLeft += e.deltaY;
   e.preventDefault();
 }
-export function Adjunto(props: {
+function Adjunto(props: {
   rel: string;
   miniatura: (rel: string) => Promise<string | null>;
   preview?: (rel: string) => Promise<Preview | null>;
