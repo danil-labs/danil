@@ -1,5 +1,4 @@
 import FolderPlus from "lucide-solid/icons/folder-plus";
-import LoaderCircle from "lucide-solid/icons/loader-circle";
 import LogIn from "lucide-solid/icons/log-in";
 import { Pressable } from "../../../ui/src/Pressable";
 import type { WorkspaceAddLink } from "../../../session/src/workspace-add-link";
@@ -7,6 +6,7 @@ import { createEffect, createMemo, createResource, createSignal, For, Show } fro
 import { t } from "../../../ui/src/lib/i18n";
 import { cn } from "../../../ui/src/lib/utils";
 import { Input } from "../../../ui/src/Input";
+import { Spinner } from "../../../ui/src/Spinner";
 import { classifyPlanState } from "../../../host/src/platform";
 import { workspaceCreationNotYet } from "../../../platform-client/src/plan-onboarding.ts";
 import { openCreateWorkspace, RAIL_MENU_ITEM } from "./rail-menu";
@@ -189,7 +189,7 @@ export function WebWorkspacePicker(props: { picker: WorkspacePicker; fromHarness
                 </span>
                 <span class={cn(pillClass, "bg-neutral-950 text-neutral-50")}>
                   <Show when={admittingOrg() === org.org} fallback={t("shell.workspaces.admit")}>
-                    <LoaderCircle size={14} class="animate-spin" aria-hidden="true" />
+                    <Spinner size={14} />
                   </Show>
                 </span>
               </Pressable>
@@ -209,7 +209,7 @@ export function WebWorkspacePicker(props: { picker: WorkspacePicker; fromHarness
             <form class="flex items-center gap-1.5" onSubmit={event => { event.preventDefault(); void createFirst(org); }}>
               <Input value={firstName()} maxLength={80} aria-label={t("shell.workspaces.create_first_name")} disabled={busy()} onInput={event => editName(event.currentTarget.value)} data-picker-create-first-name="" />
               <Pressable type="submit" role="menuitem" disabled={busy() || !firstName().trim()} class={cn(pillClass, "bg-neutral-950 text-neutral-50 disabled:opacity-50")}>
-                <Show when={busy()} fallback={t("shell.workspaces.create_first_submit")}><LoaderCircle size={14} class="animate-spin" aria-hidden="true" /></Show>
+                <Show when={busy()} fallback={t("shell.workspaces.create_first_submit")}><Spinner size={14} /></Show>
               </Pressable>
             </form>
           </Show>

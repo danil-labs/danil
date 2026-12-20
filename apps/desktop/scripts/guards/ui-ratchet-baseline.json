@@ -4,7 +4,7 @@
     "non-token-color-class": 10,
     "off-scale-radius": 21,
     "raw-shadow": 13,
-    "raw-font-size": 93,
+    "raw-font-size": 92,
     "arbitrary-spacing": 66,
     "raw-button": 59,
     "button-restyle": 67,
@@ -389,10 +389,6 @@
     },
     "packages/features/settings/src/components/SourceSkills.tsx": {
       "arbitrary-spacing": 1
-    },
-    "packages/features/settings/src/screens/AccountCardStatus.tsx": {
-      "raw-font-size": 1,
-      "feature-component-name": 1
     },
     "packages/features/settings/src/screens/AccountCardView.tsx": {
       "raw-font-size": 6,

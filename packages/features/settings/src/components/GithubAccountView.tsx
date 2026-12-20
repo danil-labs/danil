@@ -7,6 +7,7 @@ import { For, Show } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { cn } from "../../../../ui/src/lib/utils";
 import { Button } from "../../../../ui/src/Button";
+import { Spinner } from "../../../../ui/src/Spinner";
 import { statusFromFailure } from "../../../../ui/src/Failure";
 import { StatusNote } from "../../../../ui/src/StatusNote";
 import { MarcaGitHost } from "../../../../ui/src/icons";
@@ -70,7 +71,7 @@ export default function GithubAccount(props: {
       <Show when={waiting()}>
         {(url) => (
           <SettingsRow
-            lead={<span class="grid size-9 shrink-0 place-items-center rounded-full bg-surface-muted"><span class="size-4 animate-spin rounded-full border-2 border-neutral-300 border-t-neutral-700" /></span>}
+            lead={<span class="grid size-9 shrink-0 place-items-center rounded-full bg-surface-muted"><Spinner size={16} class="text-neutral-700" /></span>}
             label={<span class="font-semibold">{t("providers.github.account.waiting")}</span>}
             description={t("providers.github.account.waiting_desc")}
           >

@@ -78,8 +78,8 @@ export function CuerpoDeArchivo(props: {
               /* Sin ajuste cada fila mide un renglón: cada panel lleva su scroll
                  horizontal y las filas siguen casando. */
               <div class={cn("grid grid-cols-2", props.llena && "h-full")}>
-                <Panel archivo={props.archivo} lado="antes" saltos={saltosAntes} onDesplegar={props.onDesplegar} llena={props.llena} ref={(el) => paneles.push(el)} onScroll={acompasar} onTomar={tomar} />
-                <Panel archivo={props.archivo} lado="despues" saltos={saltosAntes} onDesplegar={props.onDesplegar} llena={props.llena} ref={(el) => paneles.push(el)} onScroll={acompasar} onTomar={tomar} />
+                <DiffSide archivo={props.archivo} lado="antes" saltos={saltosAntes} onDesplegar={props.onDesplegar} llena={props.llena} ref={(el) => paneles.push(el)} onScroll={acompasar} onTomar={tomar} />
+                <DiffSide archivo={props.archivo} lado="despues" saltos={saltosAntes} onDesplegar={props.onDesplegar} llena={props.llena} ref={(el) => paneles.push(el)} onScroll={acompasar} onTomar={tomar} />
               </div>
             }
           >
@@ -110,7 +110,7 @@ export function CuerpoDeArchivo(props: {
 }
 
 /** Un lado de los dos paneles sin ajuste: todos los trozos, con su scroll horizontal propio. */
-function Panel(props: {
+function DiffSide(props: {
   archivo: ArchivoDiff;
   lado: "antes" | "despues";
   saltos: (i: number) => number;
