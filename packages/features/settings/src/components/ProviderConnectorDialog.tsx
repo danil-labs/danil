@@ -4,7 +4,7 @@
  * y desconectar van por `/v1/extensions/{id}/connections/{connection_id}`. Nada fijo por proveedor.
  */
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
-import { openExternalTarget } from "../../../../host/src/file-preview.ts";
+import { openExternalHttpsUrl } from "../../../../host/src/file-preview.ts";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
 import { Dialog, DialogContent, DialogTitle } from "../../../../ui/src/Dialog";
@@ -21,7 +21,7 @@ import { OAUTH_POLL_MS, OAUTH_WAIT_MS } from "../model/connectors";
 import { scopeWords } from "../model/extensions";
 import type { ExtensionConnectionsState } from "../queries/extension-connections";
 
-const openBrowser = (url: string) => void openExternalTarget(url).catch(() => {});
+const openBrowser = (url: string) => void openExternalHttpsUrl(url).catch(() => {});
 
 type View =
   | "loading"

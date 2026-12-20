@@ -5,8 +5,12 @@ export function convertLocalFileSrc(path: string, protocol = "danil-image"): str
   return convertFileSrc(path, protocol);
 }
 
-/** Solo una URL `https://` absoluta sale al navegador: el abridor nativo (`open_external`) no filtra. */
-export function isHttpsUrl(target: unknown): target is string {
+export function openExternalTarget(target: string): Promise<unknown> {
+  return invoke("open_external", { target });
+}
+
+/** `true` solo para una URL `https://` absoluta. */
+function isHttpsUrl(target: unknown): target is string {
   if (typeof target !== "string") return false;
   try {
     return new URL(target).protocol === "https:";
@@ -15,10 +19,13 @@ export function isHttpsUrl(target: unknown): target is string {
   }
 }
 
-/** Abre una URL `https://` en el navegador (Desk: el del sistema; Web: otra pestaña). Cualquier otra se rechaza. */
-export function openExternalTarget(target: string): Promise<unknown> {
+/**
+ * Abre una página de autorización (p. ej. `authorize_url`) solo si es `https://`; cualquier otra se
+ * rechaza. El abridor nativo (`open_external`) no filtra, y `openExternalTarget` admite otros esquemas.
+ */
+export function openExternalHttpsUrl(target: string): Promise<unknown> {
   if (!isHttpsUrl(target)) return Promise.reject(new Error("unsafe_external_url"));
-  return invoke("open_external", { target });
+  return openExternalTarget(target);
 }
 
 export function openFileExternalTarget(target: string): Promise<unknown> {
