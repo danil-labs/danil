@@ -46,7 +46,19 @@ export type BrowserEventPayload =
       url?: string;
       title?: string;
     }
-  | { kind: "state"; session_id: string; workspace?: string; url: string; title?: string; loading?: boolean }
+  | {
+      kind: "state";
+      session_id: string;
+      workspace?: string;
+      url: string;
+      title?: string;
+      loading?: boolean;
+      /** Quién maneja la pestaña visible. Ausente en motores sin control por agentes. */
+      controller?: "agent" | "person";
+      agent_connected?: boolean;
+    }
+  /** El agente quiere actuar en un dominio sensible y espera la decisión de la persona. */
+  | { kind: "approval_needed"; session_id: string; workspace?: string; domain: string }
   | { kind: "closed"; session_id: string; workspace?: string; reason?: string };
 
 export type BrowserInputArgs =
@@ -156,6 +168,30 @@ export function browserNavigate(
     },
     options,
   );
+}
+
+/** Pausa al agente: la persona maneja la pestaña hasta `browserReleaseControl`. */
+export function browserTakeControl(sessionId: string, options?: InvokeOptions): Promise<boolean> {
+  return callEngine<boolean>("browser_take_control", { sessionId }, options);
+}
+
+export function browserReleaseControl(sessionId: string, options?: InvokeOptions): Promise<boolean> {
+  return callEngine<boolean>("browser_release_control", { sessionId }, options);
+}
+
+/** Corta las conexiones del agente con el navegador; la sesión de la persona sigue abierta. */
+export function browserStopAgent(sessionId: string, options?: InvokeOptions): Promise<boolean> {
+  return callEngine<boolean>("browser_stop_agent", { sessionId }, options);
+}
+
+export function browserDecideDomain(
+  args: { sessionId: string; domain: string; allow: boolean },
+  options?: InvokeOptions,
+): Promise<boolean> {
+  const payload = { sessionId: args.sessionId, domain: args.domain };
+  return args.allow
+    ? callEngine<boolean>("browser_approve_domain", payload, options)
+    : callEngine<boolean>("browser_deny_domain", payload, options);
 }
 
 export function browserInput(

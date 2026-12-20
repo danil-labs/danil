@@ -53,11 +53,16 @@ test("terminal and browser RPC commands are allowlisted in APP_READS, APP_ACTION
     "browser_input",
     "browser_resize",
     "browser_close",
+    "browser_take_control",
+    "browser_release_control",
+    "browser_stop_agent",
+    "browser_approve_domain",
+    "browser_deny_domain",
   ] as const) {
     assert.ok(APP_ACTIONS.includes(action), `missing action ${action}`);
   }
   assert.equal(APP_FEATURES.terminal.length, 5);
-  assert.equal(APP_FEATURES.browser.length, 6);
+  assert.equal(APP_FEATURES.browser.length, 11);
 });
 
 test("sessions.ts wrappers serialize exact camelCase RPC1 payloads matching terminal_v1 and browser_v1", async () => {
