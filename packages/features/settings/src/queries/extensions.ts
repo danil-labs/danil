@@ -63,14 +63,6 @@ export async function loadExtensionsSnapshot(
   return { catalog, proposals };
 }
 
-export function installOrgExtension(
-  extensionId: string,
-  payload: InstallExtensionPayload = {},
-  options: ExtensionsCallOptions = {},
-) {
-  return installExtension(extensionId, payload, options);
-}
-
 /**
  * Instala o reactiva un plugin. Una instalación nueva nace disponible solo en el workspace activo
  * (decisión de alcance por workspace); reactivar o reconectar conserva el alcance que ya tenía.
