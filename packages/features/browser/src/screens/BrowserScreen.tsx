@@ -3,14 +3,18 @@
  * Muestra el screencast CDP del Chromium de la VM/máquina (con perfil
  * persistente en disco) y reenvía clics, rueda y teclado a la misma sesión.
  */
-import { ArrowLeft, ArrowRight, Globe, Power, RotateCw } from "lucide-solid";
+import { ArrowLeft, ArrowRight, Bot, Globe, Power, RotateCw, ShieldAlert } from "lucide-solid";
 import { Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
 import {
   browserClose,
+  browserDecideDomain,
   browserNavigate,
   browserOpen,
+  browserReleaseControl,
   browserResize,
   browserStatus,
+  browserStopAgent,
+  browserTakeControl,
   isUnknownCommand,
   type BrowserEventPayload,
   type BrowserSessionInfo,
@@ -19,6 +23,7 @@ import { createBrowserInput } from "./browser-input";
 import { subscribeServiceEvent } from "../../../../host/src/serviceEvents.ts";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
+import { Callout } from "../../../../ui/src/Callout";
 import { asFailure, statusFromFailure, type Failure } from "../../../../ui/src/Failure";
 import { IconButton } from "../../../../ui/src/IconButton";
 import { InlineErrorBanner } from "../../../../ui/src/InlineErrorBanner";
@@ -47,6 +52,12 @@ export default function BrowserScreen(props: { workspace: string | null }) {
   const [status, setStatus] = createSignal<"loading" | "ready" | "closed" | "unsupported" | "error">("loading");
   const [failure, setFailure] = createSignal<Failure | null>(null);
   const [bannerError, setBannerError] = createSignal<Failure | null>(null);
+  // Lo dice el motor en cada `state`; sin esos campos (motor anterior) no se pinta nada.
+  const [agent, setAgent] = createSignal<{ connected: boolean; controller: "agent" | "person" }>({
+    connected: false,
+    controller: "person",
+  });
+  const [approvalDomain, setApprovalDomain] = createSignal<string | null>(null);
 
   let stageEl: HTMLDivElement | undefined;
   let imgEl: HTMLImageElement | undefined;
@@ -75,6 +86,7 @@ export default function BrowserScreen(props: { workspace: string | null }) {
       const info = existing ?? (await browserOpen({ ...stageSize, url: urlInput() }));
       if (disposed || gen !== bootGeneration) return;
       setSession(info);
+      syncAgent(info);
       setUrlInput(info.url || "https://danil.ai");
       setViewport({ width: info.width || stageSize.width, height: info.height || stageSize.height });
       setStatus("ready");
@@ -131,6 +143,42 @@ export default function BrowserScreen(props: { workspace: string | null }) {
       });
   };
 
+  /** Una orden de control sobre la sesión viva; el estado nuevo llega por el evento `state`. */
+  const control = (run: (sessionId: string) => Promise<unknown>, onFailure?: () => void) => {
+    const cur = session();
+    if (!cur) return;
+    const sid = cur.session_id;
+    setBannerError(null);
+    void run(sid).catch((err) => {
+      if (disposed || session()?.session_id !== sid) return;
+      onFailure?.();
+      setBannerError(asFailure(err));
+    });
+  };
+
+  const decideDomain = (allow: boolean) => {
+    const domain = approvalDomain();
+    if (!domain) return;
+    setApprovalDomain(null);
+    // Si la decisión no llegó al motor, el agente sigue esperando: la pregunta vuelve.
+    control(
+      (sessionId) => browserDecideDomain({ sessionId, domain, allow }),
+      () => setApprovalDomain(domain),
+    );
+  };
+
+  const resetAgent = () => {
+    setAgent({ connected: false, controller: "person" });
+    setApprovalDomain(null);
+  };
+
+  /** Lo que el motor dice del agente, venga en la sesión o en un evento. */
+  const syncAgent = (from: { controller?: "agent" | "person"; agent_connected?: boolean }) => {
+    if (from.agent_connected === undefined) return;
+    setAgent({ connected: from.agent_connected, controller: from.controller ?? "person" });
+    if (!from.agent_connected) setApprovalDomain(null);
+  };
+
   const closeCurrent = () => {
     const cur = session();
     if (!cur) return;
@@ -141,6 +189,7 @@ export default function BrowserScreen(props: { workspace: string | null }) {
         if (disposed || session()?.session_id !== sid) return;
         setSession(null);
         setFrameSrc(null);
+        resetAgent();
         setStatus("closed");
       })
       .catch((err) => {
@@ -168,6 +217,7 @@ export default function BrowserScreen(props: { workspace: string | null }) {
         if (!cur || p.session_id !== cur.session_id) return;
 
         if (p.kind === "frame" && typeof p.data_b64 === "string") {
+          syncAgent(p);
           setFrameSrc(`data:image/jpeg;base64,${p.data_b64}`);
           if (p.width > 0 && p.height > 0) setViewport({ width: p.width, height: p.height });
           if (p.url && document.activeElement?.tagName !== "INPUT") setUrlInput(p.url);
@@ -179,15 +229,19 @@ export default function BrowserScreen(props: { workspace: string | null }) {
             );
           }
         } else if (p.kind === "state") {
+          syncAgent(p);
           if (p.url && document.activeElement?.tagName !== "INPUT") setUrlInput(p.url);
           setSession((prev) =>
             prev && prev.session_id === p.session_id
               ? { ...prev, url: p.url || prev.url, title: p.title ?? prev.title }
               : prev,
           );
+        } else if (p.kind === "approval_needed") {
+          setApprovalDomain(p.domain);
         } else if (p.kind === "closed") {
           setSession(null);
           setFrameSrc(null);
+          resetAgent();
           setStatus("closed");
         }
       },
@@ -229,6 +283,7 @@ export default function BrowserScreen(props: { workspace: string | null }) {
         if (prev !== undefined && ws !== prev) {
           setFrameSrc(null);
           setSession(null);
+          resetAgent();
           void attachOrOpen();
         }
       },
@@ -268,6 +323,61 @@ export default function BrowserScreen(props: { workspace: string | null }) {
       </ScreenBar>
 
       <InlineErrorBanner failure={bannerError()} onDismiss={() => setBannerError(null)} />
+
+      <Show when={status() === "ready" && agent().connected}>
+        <Callout
+          class="mx-2 mt-2"
+          role="status"
+          tone={agent().controller === "agent" ? "raised" : "neutral"}
+          icon={<Bot size={14} aria-hidden="true" />}
+          title={agent().controller === "agent" ? t("shell.browser.agent.active") : t("shell.browser.agent.paused")}
+          actions={
+            <>
+              <Show
+                when={agent().controller === "agent"}
+                fallback={
+                  <Button variant="secondary" size="sm" onClick={() => control(browserReleaseControl)}>
+                    {t("shell.browser.agent.release")}
+                  </Button>
+                }
+              >
+                <Button variant="secondary" size="sm" onClick={() => control(browserTakeControl)}>
+                  {t("shell.browser.agent.take_control")}
+                </Button>
+              </Show>
+              <Button variant="danger" size="sm" onClick={() => control(browserStopAgent)}>
+                {t("shell.browser.agent.stop")}
+              </Button>
+            </>
+          }
+        >
+          <Show when={agent().controller === "agent"}>{t("shell.browser.agent.active_hint")}</Show>
+        </Callout>
+      </Show>
+
+      <Show when={status() === "ready" && approvalDomain()}>
+        {(domain) => (
+          <Callout
+            class="mx-2 mt-2"
+            role="alert"
+            tone="warning"
+            icon={<ShieldAlert size={14} aria-hidden="true" />}
+            title={t("shell.browser.agent.approval_title", { domain: domain() })}
+            actions={
+              <>
+                <Button variant="secondary" size="sm" onClick={() => decideDomain(false)}>
+                  {t("shell.browser.agent.deny")}
+                </Button>
+                <Button variant="primary" size="sm" onClick={() => decideDomain(true)}>
+                  {t("shell.browser.agent.allow")}
+                </Button>
+              </>
+            }
+          >
+            {t("shell.browser.agent.approval_hint")}
+          </Callout>
+        )}
+      </Show>
 
       <Show when={status() === "unsupported"}>
         <ScreenState>{t("shell.browser.unsupported")}</ScreenState>
