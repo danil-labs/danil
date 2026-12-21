@@ -1443,27 +1443,12 @@
   transform: translateY(2px);
   transition: opacity 120ms ease, transform 120ms ease;
 }
-.effort-tip {
-  opacity: 0;
-  transform: translateY(4px);
-  pointer-events: none;
-  transition: opacity 160ms ease, transform 220ms var(--ease-spring);
-}
-.effort-row:hover .effort-tip,
-.effort-chip:hover .effort-tip,
-.effort-chip:focus-visible .effort-tip,
-.composer-action-wrap:hover .effort-tip,
-.composer-action-wrap:focus-within .effort-tip {
-  opacity: 1;
-  transform: none;
-}
 @media (prefers-reduced-motion: reduce) {
   .effort-capsule-fill,
   .effort-capsule-dots,
   .effort-capsule-thumb,
   .effort-fade,
-  .effort-fade.effort-fade-out,
-  .effort-tip {
+  .effort-fade.effort-fade-out {
     transition: none;
     animation: none;
     transform: none;

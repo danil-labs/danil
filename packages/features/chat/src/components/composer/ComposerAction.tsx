@@ -5,6 +5,7 @@ import { Show } from "solid-js";
 import { t } from "../../../../../ui/src/lib/i18n";
 import { cn } from "../../../../../ui/src/lib/utils";
 import { Pressable } from "../../../../../ui/src/Pressable";
+import { RETARDO_TOOLTIP, TooltipContent, TooltipRoot, TooltipTrigger } from "../../../../../ui/src/Tooltip";
 
 export type ComposerConnectAction = {
   label: string;
@@ -25,7 +26,8 @@ export function ComposerAction(props: {
   const connect = () => (!stop() ? props.connectAccount ?? null : null);
   const disabled = () => (stop() ? props.stopping : connect() ? false : !props.canSend || !props.hasMessage);
   return (
-    <span class="composer-action-wrap relative inline-flex shrink-0">
+    <TooltipRoot openDelay={RETARDO_TOOLTIP} placement="top-end" gutter={10}>
+    <TooltipTrigger as="span" class="relative inline-flex shrink-0">
       <Pressable
         type={stop() || connect() ? "button" : "submit"}
         class={cn(
@@ -87,16 +89,10 @@ export function ComposerAction(props: {
           <Square size={10} fill="currentColor" stroke-width={2} />
         </Show>
       </Pressable>
-      <Show when={connect()?.tooltip}>
-        {(tip) => (
-          <span
-            role="tooltip"
-            class="effort-tip absolute right-0 bottom-[calc(100%+8px)] z-30 w-64 rounded-xl border border-border-strong bg-surface-raised px-2.5 py-2 text-left text-[11.5px] leading-snug font-medium whitespace-normal text-neutral-950 shadow-lg"
-          >
-            {tip()}
-          </span>
-        )}
-      </Show>
-    </span>
+    </TooltipTrigger>
+    <Show when={connect()?.tooltip}>
+      {(tip) => <TooltipContent class="font-medium">{tip()}</TooltipContent>}
+    </Show>
+    </TooltipRoot>
   );
 }

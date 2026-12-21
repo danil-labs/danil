@@ -1,5 +1,6 @@
 import Star from "lucide-solid/icons/star";
 import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
+import { RETARDO_TOOLTIP, TooltipContent, TooltipRoot, TooltipTrigger } from "../../../../ui/src/Tooltip";
 import { t } from "../../../../ui/src/lib/i18n";
 import { cn } from "../../../../ui/src/lib/utils";
 import {
@@ -38,7 +39,10 @@ export function EffortCapsule(props: {
   let thumbEl: HTMLSpanElement | undefined;
 
   const [capWidth, setCapWidth] = createSignal(0);
+  const [tooltipWanted, setTooltipOpen] = createSignal(false);
   const [dragging, setDragging] = createSignal(false);
+  // Al arrastrar, el globo sigue abierto y cambia con el nivel: es justo cuando se decide.
+  const tooltipOpen = () => tooltipWanted() || dragging();
   const [lean, setLean] = createSignal(0);
   const [kbdFocus, setKbdFocus] = createSignal(false);
 
@@ -255,7 +259,8 @@ export function EffortCapsule(props: {
   });
 
   return (
-    <div class="effort-row flex min-w-0 items-center gap-2.5">
+    <TooltipRoot openDelay={RETARDO_TOOLTIP} placement="top-end" gutter={10} open={tooltipOpen()} onOpenChange={setTooltipOpen}>
+    <TooltipTrigger as="div" class="flex min-w-0 items-center gap-2.5">
       <div
         ref={(el) => (capsuleEl = el)}
         role="slider"
@@ -339,7 +344,6 @@ export function EffortCapsule(props: {
       </div>
 
       <span
-        tabindex={tipText() ? 0 : undefined}
         class={cn(
           "effort-chip relative inline-grid shrink-0 items-center text-right text-xs font-semibold transition-colors duration-200",
           shownChip().warn ? "cursor-help text-warning-strong" : "text-neutral-950",
@@ -355,17 +359,11 @@ export function EffortCapsule(props: {
         <span class={cn("effort-fade col-start-1 row-start-1 whitespace-nowrap", chipOut() && "effort-fade-out")}>
           {shownChip().label || nombreDeNivel(props.levels[idx()]?.label)}
         </span>
-        <Show when={tipText()}>
-          {(tip) => (
-            <span
-              role="tooltip"
-              class="effort-tip absolute right-0 bottom-[calc(100%+8px)] z-30 w-60 rounded-xl border border-border-strong bg-surface-raised px-2.5 py-2 text-left text-[11.5px] leading-snug font-medium whitespace-normal text-neutral-950 shadow-lg"
-            >
-              {tip()}
-            </span>
-          )}
-        </Show>
       </span>
-    </div>
+    </TooltipTrigger>
+    <Show when={tipText()}>
+      {(tip) => <TooltipContent class="font-medium">{tip()}</TooltipContent>}
+    </Show>
+    </TooltipRoot>
   );
 }
