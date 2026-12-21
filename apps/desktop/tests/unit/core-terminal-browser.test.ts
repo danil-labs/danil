@@ -5,6 +5,10 @@ import {
   APP_FEATURES,
   APP_READS,
   browserClose,
+  browserDecideDomain,
+  browserReleaseControl,
+  browserStopAgent,
+  browserTakeControl,
   browserInput,
   browserNavigate,
   browserOpen,
@@ -101,6 +105,11 @@ test("sessions.ts wrappers serialize exact camelCase RPC1 payloads matching term
     await browserInput({ sessionId: "brw_1", input: { kind: "text", text: "a" } });
     await browserResize({ sessionId: "brw_1", width: 1024, height: 768 });
     await browserClose("brw_1");
+    await browserTakeControl("brw_1");
+    await browserReleaseControl("brw_1");
+    await browserStopAgent("brw_1");
+    await browserDecideDomain({ sessionId: "brw_1", domain: "banco.example", allow: true });
+    await browserDecideDomain({ sessionId: "brw_1", domain: "banco.example", allow: false });
 
     assert.deepEqual(calls, [
       { command: "terminal_list", args: {} },
@@ -138,6 +147,11 @@ test("sessions.ts wrappers serialize exact camelCase RPC1 payloads matching term
       { command: "browser_input", args: { sessionId: "brw_1", input: { kind: "text", text: "a" } } },
       { command: "browser_resize", args: { sessionId: "brw_1", width: 1024, height: 768 } },
       { command: "browser_close", args: { sessionId: "brw_1" } },
+      { command: "browser_take_control", args: { sessionId: "brw_1" } },
+      { command: "browser_release_control", args: { sessionId: "brw_1" } },
+      { command: "browser_stop_agent", args: { sessionId: "brw_1" } },
+      { command: "browser_approve_domain", args: { sessionId: "brw_1", domain: "banco.example" } },
+      { command: "browser_deny_domain", args: { sessionId: "brw_1", domain: "banco.example" } },
     ]);
   } finally {
     setMachineRoute(null);

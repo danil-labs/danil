@@ -144,13 +144,14 @@ export default function BrowserScreen(props: { workspace: string | null }) {
   };
 
   /** Una orden de control sobre la sesión viva; el estado nuevo llega por el evento `state`. */
-  const control = (run: (sessionId: string) => Promise<unknown>) => {
+  const control = (run: (sessionId: string) => Promise<unknown>, onFailure?: () => void) => {
     const cur = session();
     if (!cur) return;
     const sid = cur.session_id;
     setBannerError(null);
     void run(sid).catch((err) => {
       if (disposed || session()?.session_id !== sid) return;
+      onFailure?.();
       setBannerError(asFailure(err));
     });
   };
@@ -159,7 +160,11 @@ export default function BrowserScreen(props: { workspace: string | null }) {
     const domain = approvalDomain();
     if (!domain) return;
     setApprovalDomain(null);
-    control((sessionId) => browserDecideDomain({ sessionId, domain, allow }));
+    // Si la decisión no llegó al motor, el agente sigue esperando: la pregunta vuelve.
+    control(
+      (sessionId) => browserDecideDomain({ sessionId, domain, allow }),
+      () => setApprovalDomain(domain),
+    );
   };
 
   const resetAgent = () => {
