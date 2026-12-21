@@ -278,6 +278,32 @@
       "authority": "admin",
       "durable": false,
       "enforcement": "server"
+    },
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "browser_viewer",
+      "output": "-> Result < bool , Failure >",
+      "parameters": [
+        {
+          "key": "sessionId",
+          "name": "session_id",
+          "type": "String"
+        },
+        {
+          "key": "active",
+          "name": "active",
+          "type": "bool"
+        }
+      ],
+      "path": "browser_session::browser_viewer",
+      "scope": "workspace",
+      "relay": true,
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
     }
   ]
 }

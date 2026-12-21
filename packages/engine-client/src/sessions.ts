@@ -177,6 +177,14 @@ export function browserNavigate(
   );
 }
 
+/**
+ * Prende o apaga la vista en vivo de la ventana: apagada, el motor deja de mandar fotogramas al
+ * instante (sin esperar sus 120 s). Un motor sin `browser_viewer` lo ignora.
+ */
+export function browserViewer(args: { sessionId: string; active: boolean }, options?: InvokeOptions): Promise<boolean> {
+  return callEngine<boolean>("browser_viewer", args, options);
+}
+
 /** Pausa al agente: la persona maneja la pestaña hasta `browserReleaseControl`. */
 export function browserTakeControl(sessionId: string, options?: InvokeOptions): Promise<BrowserSessionInfo> {
   return callEngine<BrowserSessionInfo>("browser_take_control", { sessionId }, options);
