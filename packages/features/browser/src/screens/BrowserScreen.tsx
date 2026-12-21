@@ -86,6 +86,7 @@ export default function BrowserScreen(props: { workspace: string | null }) {
       const info = existing ?? (await browserOpen({ ...stageSize, url: urlInput() }));
       if (disposed || gen !== bootGeneration) return;
       setSession(info);
+      syncAgent(info);
       setUrlInput(info.url || "https://danil.ai");
       setViewport({ width: info.width || stageSize.width, height: info.height || stageSize.height });
       setStatus("ready");
@@ -166,6 +167,13 @@ export default function BrowserScreen(props: { workspace: string | null }) {
     setApprovalDomain(null);
   };
 
+  /** Lo que el motor dice del agente, venga en la sesión o en un evento. */
+  const syncAgent = (from: { controller?: "agent" | "person"; agent_connected?: boolean }) => {
+    if (from.agent_connected === undefined) return;
+    setAgent({ connected: from.agent_connected, controller: from.controller ?? "person" });
+    if (!from.agent_connected) setApprovalDomain(null);
+  };
+
   const closeCurrent = () => {
     const cur = session();
     if (!cur) return;
@@ -204,6 +212,7 @@ export default function BrowserScreen(props: { workspace: string | null }) {
         if (!cur || p.session_id !== cur.session_id) return;
 
         if (p.kind === "frame" && typeof p.data_b64 === "string") {
+          syncAgent(p);
           setFrameSrc(`data:image/jpeg;base64,${p.data_b64}`);
           if (p.width > 0 && p.height > 0) setViewport({ width: p.width, height: p.height });
           if (p.url && document.activeElement?.tagName !== "INPUT") setUrlInput(p.url);
@@ -215,10 +224,7 @@ export default function BrowserScreen(props: { workspace: string | null }) {
             );
           }
         } else if (p.kind === "state") {
-          if (p.agent_connected !== undefined) {
-            setAgent({ connected: p.agent_connected, controller: p.controller ?? "person" });
-            if (!p.agent_connected) setApprovalDomain(null);
-          }
+          syncAgent(p);
           if (p.url && document.activeElement?.tagName !== "INPUT") setUrlInput(p.url);
           setSession((prev) =>
             prev && prev.session_id === p.session_id

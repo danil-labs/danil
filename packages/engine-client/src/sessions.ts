@@ -33,6 +33,9 @@ export type BrowserSessionInfo = {
   title: string;
   width: number;
   height: number;
+  /** Quién maneja la pestaña visible. Ausentes en motores sin control por agentes. */
+  controller?: "agent" | "person";
+  agent_connected?: boolean;
 };
 
 export type BrowserEventPayload =
@@ -45,6 +48,8 @@ export type BrowserEventPayload =
       height: number;
       url?: string;
       title?: string;
+      controller?: "agent" | "person";
+      agent_connected?: boolean;
     }
   | {
       kind: "state";
@@ -53,7 +58,6 @@ export type BrowserEventPayload =
       url: string;
       title?: string;
       loading?: boolean;
-      /** Quién maneja la pestaña visible. Ausente en motores sin control por agentes. */
       controller?: "agent" | "person";
       agent_connected?: boolean;
     }
@@ -171,17 +175,17 @@ export function browserNavigate(
 }
 
 /** Pausa al agente: la persona maneja la pestaña hasta `browserReleaseControl`. */
-export function browserTakeControl(sessionId: string, options?: InvokeOptions): Promise<boolean> {
-  return callEngine<boolean>("browser_take_control", { sessionId }, options);
+export function browserTakeControl(sessionId: string, options?: InvokeOptions): Promise<BrowserSessionInfo> {
+  return callEngine<BrowserSessionInfo>("browser_take_control", { sessionId }, options);
 }
 
-export function browserReleaseControl(sessionId: string, options?: InvokeOptions): Promise<boolean> {
-  return callEngine<boolean>("browser_release_control", { sessionId }, options);
+export function browserReleaseControl(sessionId: string, options?: InvokeOptions): Promise<BrowserSessionInfo> {
+  return callEngine<BrowserSessionInfo>("browser_release_control", { sessionId }, options);
 }
 
 /** Corta las conexiones del agente con el navegador; la sesión de la persona sigue abierta. */
-export function browserStopAgent(sessionId: string, options?: InvokeOptions): Promise<boolean> {
-  return callEngine<boolean>("browser_stop_agent", { sessionId }, options);
+export function browserStopAgent(sessionId: string, options?: InvokeOptions): Promise<BrowserSessionInfo> {
+  return callEngine<BrowserSessionInfo>("browser_stop_agent", { sessionId }, options);
 }
 
 export function browserDecideDomain(
