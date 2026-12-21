@@ -3,33 +3,11 @@ import FileIcon from "lucide-solid/icons/file";
 import Globe from "lucide-solid/icons/globe";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { TeclaDeAtajo } from "../../../../ui/src/Shortcut";
-import { loopbackPreview, previewLink } from "../../../../ui/src/lib/chat/links";
+import { linkText, taskLinks, type LinkTarget } from "../../../../ui/src/lib/taskLinks";
 import { t } from "../../../../ui/src/lib/i18n";
 import { TASK_TOOLS, type TaskFiles, type TaskRecent, type TaskTool } from "../../../../ui/src/lib/taskFiles";
 import { createTaskChanges } from "../queries/taskChanges";
 import { TOOL_ICON, TOOL_SHORTCUT, toolName } from "./task-tool-meta";
-
-type LinkTarget =
-  | { kind: "preview"; port: number; path: string; label: string | null; tunnelId: string | null }
-  | { kind: "web"; url: string };
-
-/** A link of the chat the panel can open: a preview of a port of the task, or a web page. */
-function linkTarget(raw: string): LinkTarget | null {
-  const preview = previewLink(raw) ?? loopbackPreview(raw);
-  if (preview) return { kind: "preview", ...preview };
-  return /^https?:\/\//i.test(raw) ? { kind: "web", url: raw } : null;
-}
-
-const previewText = (port: number, path: string, label: string | null) => label ?? `:${port}${path === "/" ? "" : path}`;
-
-function webText(url: string) {
-  try {
-    const parsed = new URL(url);
-    return `${parsed.host}${parsed.pathname === "/" ? "" : parsed.pathname}`;
-  } catch {
-    return url;
-  }
-}
 
 /** The same events the chat's links send: a preview opens as a tab of Files, a page opens outside. */
 function openTarget(target: LinkTarget) {
@@ -68,17 +46,7 @@ export function TaskToolLauncher(props: {
     }
     return "";
   };
-  const links = createMemo(() => {
-    const seen = new Set<string>();
-    const out: { raw: string; target: LinkTarget }[] = [];
-    for (const raw of props.links()) {
-      const target = linkTarget(raw);
-      if (!target || seen.has(raw)) continue;
-      seen.add(raw);
-      out.push({ raw, target });
-    }
-    return out.slice(-LINK_LIMIT).reverse();
-  });
+  const links = createMemo(() => taskLinks(props.links(), LINK_LIMIT));
   const recent = () => props.files.panel(props.panelKey).recent;
   const openRecent = (item: TaskRecent) => {
     if (item.kind === "file") props.files.open(props.panelKey, { tree: item.tree, path: item.path, changes: false, pinned: true });
@@ -102,7 +70,7 @@ export function TaskToolLauncher(props: {
           <Pressable class={ROW} title={link.target.kind === "web" ? link.target.url : undefined} onClick={() => openTarget(link.target)}>
             <Globe size={14} class="shrink-0 text-neutral-500" />
             <span class="min-w-0 truncate">
-              {link.target.kind === "preview" ? previewText(link.target.port, link.target.path, link.target.label) : webText(link.target.url)}
+              {linkText(link.target)}
             </span>
           </Pressable>
         )}</For>

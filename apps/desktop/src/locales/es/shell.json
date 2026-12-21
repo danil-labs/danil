@@ -626,5 +626,11 @@
   "shell.channels_upgrade.upgrade_plan": "Mejorar plan",
   "shell.organization.personal": "Tu cuenta personal",
   "shell.organization.personal_with_plan": "Tu cuenta personal ({plan})",
-  "shell.organization.with_plan": "{name} ({plan})"
+  "shell.organization.with_plan": "{name} ({plan})",
+  "shell.browser.placeholder": "Busca en Google o escribe una dirección",
+  "shell.browser.suggest.label": "Sugerencias",
+  "shell.browser.suggest.task": "De esta tarea",
+  "shell.browser.suggest.recent": "Recientes",
+  "shell.browser.suggest.tabs": "Pestañas abiertas",
+  "shell.browser.suggest.ask": "Pregúntale al agente"
 }

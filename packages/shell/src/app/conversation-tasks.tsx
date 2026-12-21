@@ -1,5 +1,6 @@
 import { For, Show, Suspense, createEffect, createMemo, createSignal, type Accessor, type JSX, type Setter } from "solid-js";
 import { type ActiveViewStore } from "../../../ui/src/lib/activeView.ts";
+import { panelAddressSuggestions } from "../../../ui/src/lib/taskLinks.ts";
 import { type DragPoint } from "../../../ui/src/lib/pointer-drag.ts";
 import { filesTabActive, taskSideLayout, taskSideUsesSplitWidth, type TaskFiles } from "../../../ui/src/lib/taskFiles.ts";
 import { type DelegatedPanelModel, workingSubtasks } from "../../../features/projects/src/screens/DelegatedToolbar";
@@ -14,6 +15,8 @@ import { ArtifactDrawer, BrowserScreen, DelegatedPanel, SearchPanel, SubtaskSide
 export type CeldasDeTareasDeps = {
   PanelDeChat: (pp: { sesion: string | null; proyecto?: string | null; soloLectura?: boolean; inline?: boolean }) => JSX.Element;
   activeView: ActiveViewStore;
+  /** «Pregúntale al agente» from the Browser: the text goes to the task's composer, unsent. */
+  askAgent: (text: string) => void;
   agent: Accessor<string>;
   anchoDeArchivos: Accessor<number>;
   anchoDelArbol: Accessor<number>;
@@ -38,7 +41,7 @@ export type CeldasDeTareasDeps = {
 };
 
 export function createCeldasDeTareas(deps: CeldasDeTareasDeps) {
-  const { PanelDeChat, activeView, agent, anchoDeArchivos, anchoDelArbol, archivoBorrado, archivoMovido, archivosDeTarea, arrastrando, compacta, consumo, cursor, delegatedPanels, editorDeletionLocked, exportarChat, filaDe, linksOf, searchSurfaces, setSettings, tituloArrastrado, vivas, workspaceActivo } = deps;
+  const { PanelDeChat, activeView, askAgent, agent, anchoDeArchivos, anchoDelArbol, archivoBorrado, archivoMovido, archivosDeTarea, arrastrando, compacta, consumo, cursor, delegatedPanels, editorDeletionLocked, exportarChat, filaDe, linksOf, searchSurfaces, setSettings, tituloArrastrado, vivas, workspaceActivo } = deps;
 
   const activeTaskId = createMemo(() => {
     const current = activeView.view();
@@ -172,7 +175,13 @@ export function createCeldasDeTareas(deps: CeldasDeTareasDeps) {
                         </Show>
                       }
                       terminal={() => <TerminalScreen workspace={workspaceActivo()} />}
-                      browser={() => <BrowserScreen workspace={workspaceActivo()} />}
+                      browser={() => (
+                      <BrowserScreen
+                        workspace={workspaceActivo()}
+                        suggestions={(typed) => panelAddressSuggestions(typed, panel(), linksOf(entry.id))}
+                        onAskAgent={askAgent}
+                      />
+                    )}
                     />
                   </Suspense>
                 </TaskSideShell>

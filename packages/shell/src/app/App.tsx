@@ -187,9 +187,15 @@ export default function App() {
 
   // Una sola instancia por ventana: cabecera y puente comparten la lectura de plan para visualización.
   const channelsPlan = createChannelsPlanState(workspaceActivo);
-  const { CeldasDeContenido } = createCeldasDeContenido({ PanelDeChat, abrirSesion, activeView, adjuntarAlProyecto, agent, agents, anchoDeArchivos, anchoDelArbol, archivosDeTarea, carpetaDelProyecto, carpetaEditable, channelsPlan, claveAbierta, compacta, consumo, deleteTask, draftBases, etaparSesion, fijarSesion, hablarConEncargado, inventoryInstalled, llaveDeBorrador, materialPedido, modelosParaAgentes, moverSesion, nuevaSesion, onPluginBadge, permissions, project, projectList, proyectoDeLaVista, quitarDelProyecto, renombrarSesion, sesionesConEstado, sessionId, setMaterialPedido, setSettings, sources, vivas, workspaceActivo });
+  // «Pregúntale al agente» desde el Navegador: lo escrito va a la caja de la tarea abierta, sin enviarse.
+  const askAgent = (text: string) => {
+    const current = input();
+    setInput(current.trim() ? `${current.trimEnd()}\n${text}` : text);
+    pedirElCampo();
+  };
+  const { CeldasDeContenido } = createCeldasDeContenido({ PanelDeChat, abrirSesion, activeView, askAgent, adjuntarAlProyecto, agent, agents, anchoDeArchivos, anchoDelArbol, archivosDeTarea, carpetaDelProyecto, carpetaEditable, channelsPlan, claveAbierta, compacta, consumo, deleteTask, draftBases, etaparSesion, fijarSesion, hablarConEncargado, inventoryInstalled, llaveDeBorrador, materialPedido, modelosParaAgentes, moverSesion, nuevaSesion, onPluginBadge, permissions, project, projectList, proyectoDeLaVista, quitarDelProyecto, renombrarSesion, sesionesConEstado, sessionId, setMaterialPedido, setSettings, sources, vivas, workspaceActivo });
 
-  const { CeldasDeTareas } = createCeldasDeTareas({ PanelDeChat, activeView, agent, anchoDeArchivos, anchoDelArbol, archivoBorrado, archivoMovido, archivosDeTarea, arrastrando, compacta, consumo, cursor, delegatedPanels, editorDeletionLocked, exportarChat, linksOf: (id) => (threadSearchTargets().get(id)?.messages() ?? []).flatMap((message) => linksInText(message.text)), searchSurfaces, setSettings, tituloArrastrado, workspaceActivo, filaDe, vivas });
+  const { CeldasDeTareas } = createCeldasDeTareas({ PanelDeChat, activeView, askAgent, agent, anchoDeArchivos, anchoDelArbol, archivoBorrado, archivoMovido, archivosDeTarea, arrastrando, compacta, consumo, cursor, delegatedPanels, editorDeletionLocked, exportarChat, linksOf: (id) => (threadSearchTargets().get(id)?.messages() ?? []).flatMap((message) => linksInText(message.text)), searchSurfaces, setSettings, tituloArrastrado, workspaceActivo, filaDe, vivas });
 
   const { Conversacion } = createConversacion({ CeldasDeContenido, CeldasDeTareas, activeView, toolbarForDraft, toolbarForTask });
 

@@ -4,6 +4,7 @@ import { type ActiveViewStore } from "../../../ui/src/lib/activeView.ts";
 import { type Agent, type Project, type Source } from "../../../ui/src/lib/model.ts";
 import { type CatalogosDeModelos } from "../../../ui/src/lib/models.ts";
 import { type Superficie } from "../../../ui/src/lib/surfaces.ts";
+import { panelAddressSuggestions } from "../../../ui/src/lib/taskLinks.ts";
 import { filesTabActive, taskSideLayout, taskSideUsesSplitWidth, type TaskFiles } from "../../../ui/src/lib/taskFiles.ts";
 import { invokeExtensionTool, pluginFrameBaseKey } from "../../../platform-client/src/extensions.ts";
 import { DeclaredPluginView } from "../../../ui/src/DeclaredPluginView";
@@ -27,6 +28,8 @@ export type CeldasDeContenidoDeps = {
   PanelDeChat: (pp: { sesion: string | null; proyecto?: string | null; soloLectura?: boolean; inline?: boolean }) => JSX.Element;
   abrirSesion: (proyecto: string, id: string, propagateError?: boolean) => Promise<void>;
   activeView: ActiveViewStore;
+  /** «Pregúntale al agente» from the Browser: the text goes to the open composer, unsent. */
+  askAgent: (text: string) => void;
   adjuntarAlProyecto: (id: string, source: string) => Promise<void>;
   agent: Accessor<string>;
   agents: Accessor<Agent[]>;
@@ -67,7 +70,7 @@ export type CeldasDeContenidoDeps = {
 };
 
 export function createCeldasDeContenido(deps: CeldasDeContenidoDeps) {
-  const { PanelDeChat, abrirSesion, activeView, adjuntarAlProyecto, agent, agents, anchoDeArchivos, anchoDelArbol, archivosDeTarea, carpetaDelProyecto, carpetaEditable, channelsPlan, claveAbierta, compacta, consumo, deleteTask, draftBases, etaparSesion, fijarSesion, hablarConEncargado, llaveDeBorrador, materialPedido, modelosParaAgentes, moverSesion, nuevaSesion, permissions, project, projectList, proyectoDeLaVista, quitarDelProyecto, renombrarSesion, sesionesConEstado, sessionId, setMaterialPedido, setSettings, sources, vivas, workspaceActivo } = deps;
+  const { PanelDeChat, abrirSesion, activeView, askAgent, adjuntarAlProyecto, agent, agents, anchoDeArchivos, anchoDelArbol, archivosDeTarea, carpetaDelProyecto, carpetaEditable, channelsPlan, claveAbierta, compacta, consumo, deleteTask, draftBases, etaparSesion, fijarSesion, hablarConEncargado, llaveDeBorrador, materialPedido, modelosParaAgentes, moverSesion, nuevaSesion, permissions, project, projectList, proyectoDeLaVista, quitarDelProyecto, renombrarSesion, sesionesConEstado, sessionId, setMaterialPedido, setSettings, sources, vivas, workspaceActivo } = deps;
 
   const CeldasDeContenido = () => {
     const showingDraft = () => {
@@ -281,7 +284,13 @@ export function createCeldasDeContenido(deps: CeldasDeContenidoDeps) {
                     }
                     subtasks={<p class="m-0 px-4 py-4 text-xs text-neutral-500">{t("code.tools.no_subtasks")}</p>}
                     terminal={() => <TerminalScreen workspace={workspaceActivo()} />}
-                    browser={() => <BrowserScreen workspace={workspaceActivo()} />}
+                    browser={() => (
+                      <BrowserScreen
+                        workspace={workspaceActivo()}
+                        suggestions={(typed) => panelAddressSuggestions(typed, panel(), [])}
+                        onAskAgent={askAgent}
+                      />
+                    )}
                   />
                 </Suspense>
               </TaskSideShell>

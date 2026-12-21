@@ -20,6 +20,8 @@ import {
   type BrowserSessionInfo,
 } from "../../../../engine-client/src/index.ts";
 import { createBrowserInput } from "./browser-input";
+import { AddressBar } from "./AddressBar";
+import type { AddressSuggestion } from "../../../../ui/src/lib/taskLinks";
 import { subscribeServiceEvent } from "../../../../host/src/serviceEvents.ts";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
@@ -27,23 +29,22 @@ import { Callout } from "../../../../ui/src/Callout";
 import { asFailure, statusFromFailure, type Failure } from "../../../../ui/src/Failure";
 import { IconButton } from "../../../../ui/src/IconButton";
 import { InlineErrorBanner } from "../../../../ui/src/InlineErrorBanner";
-import { Input } from "../../../../ui/src/Input";
 import { t } from "../../../../ui/src/lib/i18n";
+import { DEFAULT_HOME } from "../../../../ui/src/lib/browserAddress";
 import { cn } from "../../../../ui/src/lib/utils";
 import { ScreenBar, ScreenBarTitle } from "../../../../ui/src/ScreenBar";
 import { ScreenState } from "../../../../ui/src/ScreenState";
 import { StatusNote } from "../../../../ui/src/StatusNote";
 
-function normalizeNavUrl(raw: string): string {
-  const trimmed = raw.trim();
-  if (!trimmed) return "https://danil.ai";
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
-  return `https://${trimmed}`;
-}
-
-export default function BrowserScreen(props: { workspace: string | null }) {
+export default function BrowserScreen(props: {
+  workspace: string | null;
+  /** In a task's panel: what the address bar suggests (this task's links, recent pages, open tabs). */
+  suggestions?: (typed: string) => AddressSuggestion[];
+  /** In a task's panel: puts the text in the task's composer, unsent. */
+  onAskAgent?: (text: string) => void;
+}) {
   const [session, setSession] = createSignal<BrowserSessionInfo | null>(null);
-  const [urlInput, setUrlInput] = createSignal("https://danil.ai");
+  const [urlInput, setUrlInput] = createSignal(DEFAULT_HOME);
   const [frameSrc, setFrameSrc] = createSignal<string | null>(null);
   const [viewport, setViewport] = createSignal<{ width: number; height: number }>({
     width: 1280,
@@ -124,12 +125,10 @@ export default function BrowserScreen(props: { workspace: string | null }) {
       });
   };
 
-  const submitUrl = (e: Event) => {
-    e.preventDefault();
+  const goTo = (target: string) => {
     const cur = session();
     if (!cur) return;
     const sid = cur.session_id;
-    const target = normalizeNavUrl(urlInput());
     setUrlInput(target);
     setBannerError(null);
     void browserNavigate({ sessionId: sid, action: "goto", url: target })
@@ -303,17 +302,14 @@ export default function BrowserScreen(props: { workspace: string | null }) {
         <IconButton label={t("shell.browser.reload")} disabled={controlsDisabled()} onClick={() => runNavAction("reload")}>
           <RotateCw size={13} aria-hidden="true" />
         </IconButton>
-        <form class="flex min-w-0 flex-1 items-center" onSubmit={submitUrl}>
-          <Input
-            density="sm"
-            disabled={controlsDisabled()}
-            value={urlInput()}
-            onInput={(e) => setUrlInput(e.currentTarget.value)}
-            aria-label={t("shell.browser.url")}
-            spellcheck={false}
-            autocomplete="off"
-          />
-        </form>
+        <AddressBar
+          value={urlInput()}
+          disabled={controlsDisabled()}
+          onInput={setUrlInput}
+          onGo={goTo}
+          suggestions={props.suggestions}
+          onAskAgent={props.onAskAgent}
+        />
         <Show when={session()}>
           <Badge class="hidden sm:inline-flex">{t("shell.browser.shared_session")}</Badge>
         </Show>

@@ -26,5 +26,11 @@
   "settings.general.notify.hint": "When Danil tells you about a task you are not looking at: with the window in the background it shows a system notification.",
   "settings.general.notify.all": "When it finishes or needs me",
   "settings.general.notify.needs_you": "Only when it needs me",
-  "settings.general.notify.off": "Never"
+  "settings.general.notify.off": "Never",
+  "settings.general.section.browser": "Browser",
+  "settings.general.search_engine.title": "Search engine",
+  "settings.general.search_engine.hint": "What you type in the Browser's address bar that isn't an address is searched here.",
+  "settings.general.search_engine.google": "Google",
+  "settings.general.search_engine.duckduckgo": "DuckDuckGo",
+  "settings.general.search_engine.bing": "Bing"
 }
