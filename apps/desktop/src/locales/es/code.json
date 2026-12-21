@@ -157,7 +157,6 @@
   "code.typst.error.export": "No se pudo exportar el documento con Typst.",
   "code.typst.error.live": "No se pudo abrir la vista en vivo de Typst.",
   "code.typst.error.no_main": "Esta tarea no tiene el documento principal que elegiste. Elige otro con el ojo del árbol de archivos.",
-  "code.panel.toggle": "Archivos de la tarea",
   "code.panel.export_chat": "Exportar chat",
   "code.panel.export_chat.busy": "Exportando…",
   "code.panel.resize": "Ancho del panel de archivos",

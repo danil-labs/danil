@@ -157,7 +157,6 @@
   "code.typst.error.export": "Typst could not export the document.",
   "code.typst.error.live": "The Typst live view could not open.",
   "code.typst.error.no_main": "This task does not have the main document you chose. Pick another one with the eye in the file tree.",
-  "code.panel.toggle": "Task files",
   "code.panel.export_chat": "Export chat",
   "code.panel.export_chat.busy": "Exporting…",
   "code.panel.resize": "Files panel width",
