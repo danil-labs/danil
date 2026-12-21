@@ -5,7 +5,6 @@ import { t } from "../../../../ui/src/lib/i18n";
 import { modelBrand } from "../../../../ui/src/lib/models";
 import { prosa } from "../../../../ui/src/lib/prose";
 import { cn } from "../../../../ui/src/lib/utils";
-import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
 import { statusFromFailure } from "../../../../ui/src/Failure";
 import { StatusNote } from "../../../../ui/src/StatusNote";
@@ -156,7 +155,7 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
                 type="submit"
                 variant="terminal"
                 size="sm"
-                class="h-[34px] shrink-0 gap-1.5 rounded-full bg-neutral-50 px-3 font-mono text-xs font-semibold text-neutral-950 hover:bg-neutral-50/90"
+                class="h-[34px] shrink-0 gap-1.5 rounded-full px-3 font-mono text-xs font-semibold"
                 disabled={!listo() || !props.input.slice(1).trim()}
               >
                 <CornerDownLeft size={14} aria-hidden="true" />
@@ -209,11 +208,32 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
       <div
         class={cn(
           "composer-shell flex min-w-0 flex-col rounded-[24px] border border-border bg-surface-muted p-[5px]",
-          // Terminal: todo el composer cambia, no solo el campo (negro en tema claro, blanco en oscuro).
-          modoTerminal() && "border-neutral-950/30",
+          // Terminal: el marco entero se vuelve una ventana de terminal; los fondos no cambian (`global.css`).
+          modoTerminal() && "composer-terminal",
           !props.permission && preguntaPendiente() && !preguntaPlegada() && "h-full",
         )}
       >
+      <Show when={modoTerminal()}>
+        <div class="composer-terminal-bar flex min-w-0 items-center justify-between gap-2 px-2 pt-0.5 pb-1.5 font-mono text-caption text-neutral-500">
+          <span class="flex min-w-0 items-center gap-1.5">
+            <SquareTerminal size={12} aria-hidden="true" class="shrink-0" />
+            <span class="truncate font-semibold text-neutral-950">
+              {entradaActiva() ? t("chat.composer.stdin") : t("chat.composer.terminal")}
+            </span>
+          </span>
+          <Show
+            when={entradaActiva()}
+            fallback={
+              <span class="flex shrink-0 items-center gap-1" aria-hidden="true">
+                <kbd class="rounded-sm border border-border bg-surface-muted px-1 font-mono text-caption text-neutral-950">esc</kbd>
+                {t("chat.composer.terminal.exit_hint")}
+              </span>
+            }
+          >
+            <span class="min-w-0 truncate">{t("chat.composer.stdin.hint")}</span>
+          </Show>
+        </div>
+      </Show>
       <form
         class={cn(
           !props.permission && preguntaPendiente()
@@ -224,9 +244,7 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
             : cn(
                 "grid min-w-0 gap-1.5 rounded-[19px] border border-border bg-surface-raised px-2.5 pt-1.5 pb-2 shadow-sm",
                 presentation().composer,
-                // Se ve antes de mandar que esto no va al modelo.
-                // Terminal: borde fino del color del texto (negro en claro, blanco en oscuro).
-                modoTerminal() && "border-neutral-950 bg-neutral-950 text-neutral-50 shadow-md",
+                // Se ve antes de mandar que esto no va al modelo: la ventana de terminal lo dice.
               ),
         )}
         onSubmit={(e) => {
@@ -308,35 +326,18 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
           )}
         </Show>
 
-        <Show when={modoTerminal() || (props.terminal?.id && props.onEntradaDeComando)}>
+        <Show when={!modoTerminal() && props.terminal?.id && props.onEntradaDeComando}>
           <div class="flex min-w-0 items-center gap-2 px-2 pt-1.5">
-            <Show
-              when={modoTerminal()}
-              fallback={
-                <Pressable
-                  class="flex h-5 items-center gap-1 rounded-sm px-[7px] text-caption font-medium text-neutral-700 outline-none hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-primary"
-                  onClick={() => {
-                    setSoltadoDe(null);
-                    if (deps.campo) enfocar(deps.campo);
-                  }}
-                >
-                  <SquareTerminal size={12} aria-hidden="true" />
-                  {t("chat.composer.stdin.attach")}
-                </Pressable>
-              }
+            <Pressable
+              class="flex h-5 items-center gap-1 rounded-sm px-[7px] text-caption font-medium text-neutral-700 outline-none hover:bg-surface-muted focus-visible:ring-2 focus-visible:ring-primary"
+              onClick={() => {
+                setSoltadoDe(null);
+                if (deps.campo) enfocar(deps.campo);
+              }}
             >
-              <Badge forma="dato" tone="terminal" class="h-5 rounded-full bg-neutral-50 px-2 py-0 font-mono font-semibold text-neutral-950">
-                {entradaActiva() ? t("chat.composer.stdin") : t("chat.composer.terminal")}
-              </Badge>
-            </Show>
-            <Show when={entradaActiva()}>
-              <span class="min-w-0 truncate text-caption text-neutral-50/60">{t("chat.composer.stdin.hint")}</span>
-            </Show>
-            <Show when={modoTerminal() && !entradaActiva()}>
-              <span class="ml-auto flex shrink-0 items-center gap-1 font-mono text-caption text-neutral-50/60" aria-hidden="true">
-                <kbd class="rounded-sm border border-neutral-50/25 bg-neutral-50/10 px-1 font-mono text-caption text-neutral-50">esc</kbd>{t("chat.composer.terminal.exit_hint")}
-              </span>
-            </Show>
+              <SquareTerminal size={12} aria-hidden="true" />
+              {t("chat.composer.stdin.attach")}
+            </Pressable>
           </div>
         </Show>
 
@@ -350,11 +351,11 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
         when={mostrarProyecto()}
         fallback={
           <Show when={props.ubicacion}>
-            <div class="min-h-[34px] px-1 pt-1 pb-0.5">{props.ubicacion}</div>
+            <div class={cn("min-h-[34px] px-1 pt-1 pb-0.5", modoTerminal() && "composer-terminal-tray")}>{props.ubicacion}</div>
           </Show>
         }
       >
-        <div class="min-h-[34px] px-1 pt-1 pb-0.5">{props.proyecto}</div>
+        <div class={cn("min-h-[34px] px-1 pt-1 pb-0.5", modoTerminal() && "composer-terminal-tray")}>{props.proyecto}</div>
       </Show>
       </div>
     </div>

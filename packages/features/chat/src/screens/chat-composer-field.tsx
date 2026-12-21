@@ -33,7 +33,7 @@ export function createChatComposerField(props: ChatProps, deps: ChatComposerFiel
             class={cn(
               "pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words",
               METRICA_DEL_CAMPO,
-              modoTerminal() ? cn(FUENTE_DE_TERMINAL, "text-neutral-50") : "text-neutral-950",
+              modoTerminal() ? cn(FUENTE_DE_TERMINAL, "text-neutral-950") : "text-neutral-950",
             )}
           >
             <Show when={modoTerminal()} fallback={
@@ -66,9 +66,7 @@ export function createChatComposerField(props: ChatProps, deps: ChatComposerFiel
             "relative block max-h-[11.25rem] min-h-10 overflow-y-auto",
             METRICA_DEL_CAMPO,
             modoTerminal() && FUENTE_DE_TERMINAL,
-            hasHighlight() && !modoTerminal() && !entradaActiva() && "text-transparent caret-neutral-950",
-            modoTerminal() && !entradaActiva() && "text-transparent caret-neutral-50",
-            modoTerminal() && entradaActiva() && "text-neutral-50 caret-neutral-50 placeholder:text-neutral-50/40",
+            (hasHighlight() || modoTerminal()) && !entradaActiva() && "text-transparent caret-neutral-950",
             modoTerminal() && "[caret-shape:block]",
             entradaOculta() && "[-webkit-text-security:disc]",
           )}

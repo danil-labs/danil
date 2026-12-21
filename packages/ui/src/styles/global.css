@@ -1273,7 +1273,28 @@
    Casi centrada (6 px hacia abajo) para que quepa en el `pb-8` de la capa inferior, que recorta. */
 .composer-shell {
   box-shadow: 0 2px 10px rgb(10 13 35 / 0.05);
-  transition: box-shadow 260ms var(--ease-spring), border-color 220ms ease;
+  transition: box-shadow 260ms var(--ease-spring), border-color 420ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.composer-shell > form { transition: border-radius 420ms cubic-bezier(0.22, 1, 0.36, 1); }
+/* Modo terminal (A · Ventana): el marco se vuelve ventana de terminal. Los fondos son los del chat;
+   cambian el borde (color del texto: negro en claro, blanco en oscuro), las esquinas y la letra. */
+.composer-shell.composer-terminal,
+.composer-shell.composer-terminal:focus-within {
+  border-radius: 16px;
+  border-color: color-mix(in srgb, var(--color-neutral-950) 50%, transparent);
+  box-shadow: 0 8px 28px -12px rgb(10 13 35 / 0.28);
+}
+[data-theme="dark"] .composer-shell.composer-terminal,
+[data-theme="dark"] .composer-shell.composer-terminal:focus-within {
+  box-shadow: 0 8px 28px -12px rgb(0 0 0 / 0.6);
+}
+.composer-shell.composer-terminal > form { border-radius: 11px; }
+.composer-terminal-bar { animation: composer-terminal-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes composer-terminal-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+.composer-terminal-tray { font-family: var(--font-mono); }
+@media (prefers-reduced-motion: reduce) {
+  .composer-shell, .composer-shell > form { transition: none; }
+  .composer-terminal-bar { animation: none; }
 }
 .composer-shell:focus-within {
   border-color: var(--color-border);
