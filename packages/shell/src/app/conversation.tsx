@@ -8,19 +8,19 @@ export type ConversacionDeps = {
   CeldasDeContenido: () => JSX.Element;
   CeldasDeTareas: () => JSX.Element;
   activeView: ActiveViewStore;
-  paginaDeAgente: () => boolean;
   toolbarForDraft: (visible: () => boolean) => JSX.Element;
   toolbarForTask: (session: () => string, visible: () => boolean) => JSX.Element;
 };
 
 export function createConversacion(deps: ConversacionDeps) {
-  const { CeldasDeContenido, CeldasDeTareas, activeView, paginaDeAgente, toolbarForDraft, toolbarForTask } = deps;
+  const { CeldasDeContenido, CeldasDeTareas, activeView, toolbarForDraft, toolbarForTask } = deps;
 
   const Conversacion = () => {
     const taskId = () => activeView.sessionId() ?? "";
     const showToolbar = () => {
       const current = activeView.view();
-      return current.kind === "task" || (current.kind === "draft" && !paginaDeAgente());
+      // El chat con un agente es un borrador como cualquier otro: lleva su barra (subtareas, archivos, búsqueda).
+      return current.kind === "task" || current.kind === "draft";
     };
 
     return (

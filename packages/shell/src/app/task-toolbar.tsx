@@ -33,7 +33,6 @@ export type TaskToolbarDeps = {
   llaveDeBorrador: (proyecto: string | undefined) => string;
   model: Accessor<string | null>;
   muestra: (id: string, mode: TaskSideMode) => boolean;
-  paginaDeAgente: () => boolean;
   project: Accessor<string>;
   setSearchSurfaces: Setter<Map<string, SearchSurface>>;
   settings: Accessor<string | null>;
@@ -48,7 +47,7 @@ export type TaskToolbarDeps = {
 export function createTaskToolbar(deps: TaskToolbarDeps) {
   const {
     alta, archivosDeTarea, botonDeArchivos, botonDelArbol,
-    delegatedPanels, muestra, paginaDeAgente,
+    delegatedPanels, muestra,
     setSearchSurfaces, settings, threadSearchTargets, workspaceActivo,
   } = deps;
 
@@ -114,7 +113,7 @@ export function createTaskToolbar(deps: TaskToolbarDeps) {
         tools={
           <>
             <DelegatedNone />
-            <Show when={!paginaDeAgente()}>{botonDelArbol()}</Show>
+            {botonDelArbol()}
           </>
         }
       />
