@@ -31,17 +31,17 @@ function hasStorage(): boolean {
   }
 }
 
-export function loadPluginRailPrefs(key: string = PLUGIN_RAIL_PREFS_KEY): PluginRailPrefs {
+function loadPluginRailPrefs(key: string = PLUGIN_RAIL_PREFS_KEY): PluginRailPrefs {
   if (!hasStorage()) return memoryFallback.get(key) ?? DEFAULT_PLUGIN_RAIL_PREFS;
   return sanitizePluginRailPrefs(leerPref<unknown>(key, null));
 }
 
-export function pluginRailPrefs(key: string = PLUGIN_RAIL_PREFS_KEY): PluginRailPrefs {
+function pluginRailPrefs(key: string = PLUGIN_RAIL_PREFS_KEY): PluginRailPrefs {
   revision();
   return loadPluginRailPrefs(key);
 }
 
-export function setPluginRailPrefs(next: PluginRailPrefs, key: string = PLUGIN_RAIL_PREFS_KEY): void {
+function setPluginRailPrefs(next: PluginRailPrefs, key: string = PLUGIN_RAIL_PREFS_KEY): void {
   const clean = sanitizePluginRailPrefs(next);
   if (hasStorage()) escribirPref(key, clean);
   else memoryFallback.set(key, clean);

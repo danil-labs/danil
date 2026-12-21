@@ -10,7 +10,7 @@ import { createSignal } from "solid-js";
  */
 
 /** Lo que el menú del enlace pinta bajo la línea de contexto. */
-export type RemoteLinkState =
+type RemoteLinkState =
   | { kind: "connecting" }
   | { kind: "active" }
   | { kind: "source_closed" }

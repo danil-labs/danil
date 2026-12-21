@@ -66,7 +66,7 @@ export type PluginSseEvent = {
   raw: string;
 };
 
-export type ConnectSessionAsset = {
+type ConnectSessionAsset = {
   id: string;
   name: string;
   category?: string | null;
@@ -209,7 +209,7 @@ export function isInventoryProxyPath(raw: string): boolean {
   return pathname === "/v1/inventory" || pathname.startsWith("/v1/inventory/");
 }
 
-export function normalizeProxyMethod(raw: string | undefined): EdgeMethod | null {
+function normalizeProxyMethod(raw: string | undefined): EdgeMethod | null {
   const upper = (raw ?? "GET").trim().toUpperCase() as EdgeMethod;
   return ALLOWED_METHODS.has(upper) ? upper : null;
 }

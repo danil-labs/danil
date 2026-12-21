@@ -4,7 +4,7 @@ const RING_R = 4.4;
 const RING_C = 2 * Math.PI * RING_R;
 
 /** Maps remaining quota percentage to a semantic tone utility class. */
-export function ringToneClass(remaining: number): string {
+function ringToneClass(remaining: number): string {
   if (remaining <= 20) return "text-error-strong";
   if (remaining <= 50) return "text-warning-strong";
   return "text-success-strong";

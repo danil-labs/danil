@@ -8,7 +8,6 @@ import {
   RAIL_LAYOUT_KEY,
   moveRailSectionInLayout,
   moveRailSectionToInLayout,
-  reorderRailLayout,
   resolveRailSections,
   sanitizeRailLayout,
   setRailSectionCollapsedInLayout,
@@ -87,7 +86,7 @@ export function resolvedRailSections(key: string = RAIL_LAYOUT_KEY): ResolvedRai
   return resolveRailSections(railLayout(key), registeredRailSections());
 }
 
-export function setRailSectionVisible(
+function setRailSectionVisible(
   id: RailSectionId,
   visible: boolean,
   key: string = RAIL_LAYOUT_KEY,
@@ -135,14 +134,6 @@ export function moveRailSectionTo(
   const current = railLayout(key);
   const next = moveRailSectionToInLayout(current, registeredRailSections(), id, targetId, position);
   if (next !== current) setRailLayout(next, key);
-}
-
-export function reorderRailSections(
-  orderedIds: readonly RailSectionId[],
-  key: string = RAIL_LAYOUT_KEY,
-): void {
-  const next = reorderRailLayout(railLayout(key), registeredRailSections(), orderedIds);
-  setRailLayout(next, key);
 }
 
 export function resetRailLayout(key: string = RAIL_LAYOUT_KEY): void {

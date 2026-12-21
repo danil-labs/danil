@@ -8,7 +8,7 @@ import { cn } from "../../../ui/src/lib/utils";
 
 let onboardingWired: Promise<void> | undefined;
 /** Enchufa los puertos del alta solo cuando entra alguna pantalla de onboarding. */
-export const ensureOnboardingPorts = () =>
+const ensureOnboardingPorts = () =>
   (onboardingWired ??= import("./onboardingPorts")
     .then((m) => m.enchufarAlta())
     .catch((e) => {

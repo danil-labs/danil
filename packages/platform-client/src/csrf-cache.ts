@@ -13,7 +13,7 @@ export const CSRF_TTL_MS = 300_000;
 type Entry = { token?: string; expiresAt: number; inflight?: Promise<string> };
 const entries = new Map<string, Entry>();
 
-export function csrfOrigin(origin: string): string {
+function csrfOrigin(origin: string): string {
   try {
     return new URL(origin).origin;
   } catch {
@@ -71,8 +71,8 @@ export function csrfToken(origin: string, options: CsrfOptions): Promise<string>
   return abortable(entry.inflight, options.signal);
 }
 
-export type CsrfOutcome<T> = { ok: true; value: T } | { ok: false; error: unknown };
-export type CsrfFailure = { status: number; code: string | null } | null;
+type CsrfOutcome<T> = { ok: true; value: T } | { ok: false; error: unknown };
+type CsrfFailure = { status: number; code: string | null } | null;
 
 export type CsrfRequest<T> = CsrfOptions & {
   origin: string;

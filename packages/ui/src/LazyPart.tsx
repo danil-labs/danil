@@ -4,7 +4,6 @@ import { notifyChunkFailure, reloadForNewVersion } from "./lib/new-version";
 import { classifyLazyError } from "./lib/status/index";
 import { StatusNote } from "./StatusNote";
 
-export { classifyLazyError };
 
 /**
  * Como `lazy`, pero un fallo de carga no queda guardado: al remontarse vuelve a importar.

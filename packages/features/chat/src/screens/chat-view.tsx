@@ -99,7 +99,7 @@ export default function Chat(props: ChatProps) {
             )}
           >
             <Show when={esperaVisible()}>
-              <Skeleton class="ml-auto h-9 w-[40%] rounded-lg" />
+              <Skeleton live class="ml-auto h-9 w-[40%] rounded-lg" />
               <Skeleton filas={4} class="h-4 rounded-sm" />
               <Skeleton class="ml-auto h-9 w-[28%] rounded-lg" />
               <Skeleton filas={2} class="h-4 rounded-sm" />

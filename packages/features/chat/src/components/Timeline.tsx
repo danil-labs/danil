@@ -19,7 +19,6 @@ import { Glifo, HUECO_DE_GLIFO } from "./StepGlyph";
 import { carpetaDe, desplegable, salidaDe, tituloDeFila, verboVisible } from "../../../../ui/src/lib/stepRow";
 import { narrateStep } from "../model/activityNarration";
 import { Pressable } from "../../../../ui/src/Pressable";
-export { SUPERFICIE_DE_EJECUCION } from "./executionSurface";
 
 
 /** Con qué recuerda su pliegue una fila. Sin id del agente vale su sitio. */

@@ -52,8 +52,5 @@ export const machineSystem = (id: string) => puertos.machineSystem(id);
 export const bringHereLabel = () => puertos.bringHereLabel();
 export const canBringHere = () => puertos.canBringHere();
 export const MachineChip: PuertosDeProyectos["MachineChip"] = (props) => puertos.MachineChip(props);
-export const localDe: PuertosDeProyectos["localDe"] = (project, session, arbol, ruta) => puertos.localDe(project, session, arbol, ruta);
-export const colorDeMarca = (marca: MarcaLocal) => puertos.colorDeMarca(marca);
-export const describirEstado = (estado: EstadoLocal) => puertos.describirEstado(estado);
 export const iconoDeAgente: PuertosDeProyectos["iconoDeAgente"] = (name, engineIcon, project, definition) => puertos.iconoDeAgente(name, engineIcon, project, definition);
 export const SelectorDeModelo: PuertosDeProyectos["SelectorDeModelo"] = (props) => puertos.SelectorDeModelo(props);

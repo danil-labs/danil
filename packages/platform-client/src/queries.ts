@@ -68,7 +68,7 @@ export const queryKeys = {
 export const FRESH_MS = 0;
 
 /** Una respuesta que no es 2xx: sale de la consulta como error para no guardarse y vuelve a quien llamó tal cual. */
-export class Miss<R> {
+class Miss<R> {
   readonly reply: R;
   constructor(reply: R) { this.reply = reply; }
 }
@@ -135,7 +135,7 @@ export function peekFresh<T>(client: QueryClient, queryKey: QueryKey, staleTime:
  * Los dominios que cambia una escritura (`path` con o sin `/v1`, con o sin query). Un ticket del relé no cambia la
  * lista de máquinas (quien enciende relee la suya, `fresh`).
  */
-export function domainsOfWrite(path: string): QueryKey[] {
+function domainsOfWrite(path: string): QueryKey[] {
   const route = path.replace(/^\/?(?:v1\/)?/, "").split("?")[0];
   const [domain] = route.split("/");
   if (domain === "identity") return [["identity"]];

@@ -34,33 +34,11 @@ export function escribirPref(clave: string, valor: unknown) {
   }
 }
 
-export function hayPref(clave: string): boolean {
-  try {
-    return localStorage.getItem(storageKey(clave)) !== null;
-  } catch {
-    return false;
-  }
-}
-
 export function borrarPref(clave: string) {
   try {
     localStorage.removeItem(storageKey(clave));
   } catch {
     // Sin almacenamiento no hay nada que borrar.
-  }
-}
-
-/** Las claves guardadas que empiezan por `prefijo`, sin el espacio de nombres. */
-export function prefsQueEmpiezan(prefijo: string): string[] {
-  try {
-    const claves: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const clave = localStorage.key(i);
-      if (clave?.startsWith(NS + prefijo)) claves.push(clave.slice(NS.length));
-    }
-    return claves;
-  } catch {
-    return [];
   }
 }
 

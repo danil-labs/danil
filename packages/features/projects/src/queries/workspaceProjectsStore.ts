@@ -41,7 +41,6 @@ export {
   resolveOnlineWorkspaceProjectsMachine,
   syncWorkspaceProjectDeleteOnMachine,
   syncWorkspaceProjectUpdateOnMachine,
-  type EngineCall,
   type WorkspaceProjectMachineOptions,
 };
 

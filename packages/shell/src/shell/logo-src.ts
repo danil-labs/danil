@@ -127,10 +127,6 @@ export function readLogoUrl(path: string | null, workspace: string | null = null
   return path ? delMotor(path) : Promise.resolve({ ok: true, url: null });
 }
 
-export function urlDeLogo(path: string | null, workspace: string | null = null): Promise<string | null> {
-  return readLogoUrl(path, workspace).then((r) => (r.ok ? r.url : null));
-}
-
 function delMotor(path: string): Promise<LogoRead> {
   let pendiente = urls.get(path);
   if (!pendiente) {

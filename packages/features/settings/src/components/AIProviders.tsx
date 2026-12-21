@@ -113,7 +113,7 @@ export default function AIProviders(props: { superficies: Superficie[]; estado?:
             <p class="m-0 text-ui text-neutral-500" data-no-accounts="">{t("settings.ai_providers.no_accounts")}</p>
           </Show>
           <Show when={!sinLista() && vista() !== "supported" && !isCalmMachinePhase(machinePhase()) && ids().length > 0 && aLaVista().vacio === "cargando" && pedidos().size === 0}>
-            <Skeleton filas={2} class="h-12" />
+            <Skeleton filas={2} live class="h-12" />
           </Show>
           <For each={ids()}>
             {(id) => (

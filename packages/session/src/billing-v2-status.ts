@@ -14,7 +14,7 @@ export type PlanStatusInput = {
   payment_method_required?: boolean | null;
 };
 
-export type SuspensionCause = "nonpayment" | "dispute_lost" | "cancellation";
+type SuspensionCause = "nonpayment" | "dispute_lost" | "cancellation";
 
 export type PlanStatus =
   /** Activo por una promoción sin método de pago: termina en `date` salvo que se agregue uno. */
