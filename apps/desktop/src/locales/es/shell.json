@@ -576,8 +576,6 @@
   "shell.browser.forward": "Adelante",
   "shell.browser.reload": "Recargar",
   "shell.browser.url": "Dirección del navegador",
-  "shell.browser.shared_session": "Sesión compartida con el agente",
-  "shell.browser.close": "Cerrar navegador",
   "shell.browser.closed": "Sesión del navegador cerrada. Tus cookies siguen guardadas.",
   "shell.browser.reopen": "Abrir navegador",
   "shell.browser.canvas_label": "Vista en vivo del navegador",

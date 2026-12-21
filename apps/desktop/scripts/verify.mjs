@@ -620,6 +620,7 @@ const steps = [
   ["Settings mounts", process.execPath, [join(root, "scripts/guards/mount-settings.mjs")], root],
   ["Workspaces, title bar and first run mount", process.execPath, [join(root, "scripts/guards/mount-workspaces.mjs")], root],
   ["Live questions and permissions mount", process.execPath, [join(root, "scripts/guards/mount-permissions.mjs")], root],
+  ["The task panel browser rests, reopens and keeps the agent bar", process.execPath, [join(root, "scripts/guards/mount-browser.mjs")], root],
   ["Prose, diagrams and updates mount", process.execPath, [join(root, "scripts/guards/mount-content.mjs")], root],
   ["Bundles the browser entry", process.execPath, [join(root, "node_modules/vite/bin/vite.js"), "build", "--mode", "web"], root],
   ["Initial load of the web stays under its ceiling and no import() is voided by a static one", process.execPath, [join(root, "tests/perf/web-bundle-size.mjs")], root],

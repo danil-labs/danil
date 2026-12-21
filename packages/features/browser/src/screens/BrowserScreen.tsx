@@ -3,10 +3,9 @@
  * Muestra el screencast CDP del Chromium de la VM/máquina (con perfil
  * persistente en disco) y reenvía clics, rueda y teclado a la misma sesión.
  */
-import { ArrowLeft, ArrowRight, Bot, Globe, Power, RotateCw, ShieldAlert } from "lucide-solid";
+import { ArrowLeft, ArrowRight, Bot, Globe, RotateCw, ShieldAlert } from "lucide-solid";
 import { Show, createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
 import {
-  browserClose,
   browserDecideDomain,
   browserNavigate,
   browserOpen,
@@ -20,10 +19,10 @@ import {
   type BrowserSessionInfo,
 } from "../../../../engine-client/src/index.ts";
 import { createBrowserInput } from "./browser-input";
+import { closedByIdle, reopenUrl, watchReturn } from "./browser-lifecycle";
 import { AddressBar } from "./AddressBar";
 import type { AddressSuggestion } from "../../../../ui/src/lib/taskLinks";
 import { subscribeServiceEvent } from "../../../../host/src/serviceEvents.ts";
-import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
 import { Callout } from "../../../../ui/src/Callout";
 import { asFailure, statusFromFailure, type Failure } from "../../../../ui/src/Failure";
@@ -52,7 +51,7 @@ export default function BrowserScreen(props: {
     width: 1280,
     height: 800,
   });
-  const [status, setStatus] = createSignal<"loading" | "ready" | "closed" | "unsupported" | "error">("loading");
+  const [status, setStatus] = createSignal<"loading" | "ready" | "asleep" | "closed" | "unsupported" | "error">("loading");
   const [failure, setFailure] = createSignal<Failure | null>(null);
   const [bannerError, setBannerError] = createSignal<Failure | null>(null);
   // Lo dice el motor en cada `state`; sin esos campos (motor anterior) no se pinta nada.
@@ -62,12 +61,17 @@ export default function BrowserScreen(props: {
   });
   const [approvalDomain, setApprovalDomain] = createSignal<string | null>(null);
 
+  let rootEl: HTMLDivElement | undefined;
   let stageEl: HTMLDivElement | undefined;
   let imgEl: HTMLImageElement | undefined;
   let resizeTimer: ReturnType<typeof setTimeout> | undefined;
   let unlisten: (() => void) | undefined;
   let disposed = false;
   let bootGeneration = 0;
+  /** La última vez que se le pidió algo al motor y la página en la que iba: para saber si cerró por inactividad y volver ahí. */
+  let lastUsedAt = Date.now();
+  let lastUrl: string | undefined;
+  const markUsed = () => { lastUsedAt = Date.now(); };
 
   const controlsDisabled = () => status() !== "ready" || !session();
 
@@ -82,11 +86,12 @@ export default function BrowserScreen(props: {
     setStatus("loading");
     setFailure(null);
     setBannerError(null);
+    markUsed();
     try {
       const existing = await browserStatus();
       if (disposed || gen !== bootGeneration) return;
       const stageSize = measureStage();
-      const info = existing ?? (await browserOpen({ ...stageSize, url: urlInput() }));
+      const info = existing ?? (await browserOpen({ ...stageSize, url: reopenUrl(lastUrl, DEFAULT_HOME) }));
       if (disposed || gen !== bootGeneration) return;
       setSession(info);
       syncAgent(info);
@@ -111,11 +116,30 @@ export default function BrowserScreen(props: {
     }
   };
 
+  /** Al volver a la vista: si el motor cerró el navegador por inactividad se reabre; si sigue vivo, retoma la imagen. */
+  const resume = async () => {
+    if (status() === "asleep") return attachOrOpen();
+    const cur = session();
+    if (status() !== "ready" || !cur) return;
+    const gen = bootGeneration;
+    markUsed();
+    try {
+      const info = await browserStatus();
+      if (disposed || gen !== bootGeneration || status() !== "ready") return;
+      if (info?.session_id !== cur.session_id) return attachOrOpen();
+      syncAgent(info);
+    } catch (err) {
+      if (!disposed && gen === bootGeneration) setBannerError(asFailure(err));
+    }
+  };
+  const wake = () => { if (status() === "asleep") void attachOrOpen(); };
+
   const runNavAction = (action: "back" | "forward" | "reload") => {
     const cur = session();
     if (!cur) return;
     const sid = cur.session_id;
     setBannerError(null);
+    markUsed();
     void browserNavigate({ sessionId: sid, action })
       .then((info) => {
         if (disposed || session()?.session_id !== sid) return;
@@ -133,6 +157,7 @@ export default function BrowserScreen(props: {
     const sid = cur.session_id;
     setUrlInput(target);
     setBannerError(null);
+    markUsed();
     props.onVisit?.(target);
     void browserNavigate({ sessionId: sid, action: "goto", url: target })
       .then((info) => {
@@ -177,27 +202,19 @@ export default function BrowserScreen(props: {
   /** Lo que el motor dice del agente, venga en la sesión o en un evento. */
   const syncAgent = (from: { controller?: "agent" | "person"; agent_connected?: boolean }) => {
     if (from.agent_connected === undefined) return;
+    if (from.agent_connected || agent().connected) markUsed();
     setAgent({ connected: from.agent_connected, controller: from.controller ?? "person" });
     if (!from.agent_connected) setApprovalDomain(null);
   };
 
-  const closeCurrent = () => {
-    const cur = session();
-    if (!cur) return;
-    const sid = cur.session_id;
-    setBannerError(null);
-    void browserClose(sid)
-      .then(() => {
-        if (disposed || session()?.session_id !== sid) return;
-        setSession(null);
-        setFrameSrc(null);
-        resetAgent();
-        setStatus("closed");
-      })
-      .catch((err) => {
-        if (disposed || session()?.session_id !== sid) return;
-        setBannerError(asFailure(err));
-      });
+  /** El motor cerró Chromium: por inactividad descansa (y se reabre solo); por otra causa, se avisa. */
+  const onClosed = () => {
+    const idle = closedByIdle(lastUsedAt, Date.now(), agent().connected);
+    lastUrl = session()?.url;
+    setSession(null);
+    if (!idle) setFrameSrc(null);
+    resetAgent();
+    setStatus(idle ? "asleep" : "closed");
   };
 
   const input = createBrowserInput({
@@ -206,6 +223,7 @@ export default function BrowserScreen(props: {
     disabled: controlsDisabled,
     stage: () => stageEl,
     image: () => imgEl,
+    onSend: markUsed,
     onError: (err) => setBannerError(asFailure(err)),
   });
 
@@ -241,10 +259,7 @@ export default function BrowserScreen(props: {
         } else if (p.kind === "approval_needed") {
           setApprovalDomain(p.domain);
         } else if (p.kind === "closed") {
-          setSession(null);
-          setFrameSrc(null);
-          resetAgent();
-          setStatus("closed");
+          onClosed();
         }
       },
       (err) => {
@@ -261,12 +276,15 @@ export default function BrowserScreen(props: {
         if (!latest || status() !== "ready") return;
         const next = measureStage();
         setViewport(next);
+        markUsed();
         void browserResize({ sessionId: latest.session_id, ...next }).catch((err) => {
           setBannerError(asFailure(err));
         });
       }, 220);
     });
     if (stageEl) ro.observe(stageEl);
+
+    if (rootEl) watchReturn(rootEl, () => void resume());
 
     void attachOrOpen();
 
@@ -285,6 +303,7 @@ export default function BrowserScreen(props: {
         if (prev !== undefined && ws !== prev) {
           setFrameSrc(null);
           setSession(null);
+          lastUrl = undefined;
           resetAgent();
           void attachOrOpen();
         }
@@ -293,7 +312,15 @@ export default function BrowserScreen(props: {
   );
 
   return (
-    <div class="flex h-full min-h-0 w-full min-w-0 flex-col bg-surface" data-core-screen="browser">
+    <div
+      ref={rootEl}
+      class="flex h-full min-h-0 w-full min-w-0 flex-col bg-surface"
+      data-core-screen="browser"
+      // Cerrado por inactividad con la pestaña a la vista: se reabre en cuanto la persona vuelve a él.
+      onPointerMove={wake}
+      onPointerDown={wake}
+      onKeyDown={wake}
+    >
       <ScreenBar>
         <ScreenBarTitle icon={<Globe size={14} aria-hidden="true" />}>{t("shell.browser.title")}</ScreenBarTitle>
         <IconButton label={t("shell.browser.back")} disabled={controlsDisabled()} onClick={() => runNavAction("back")}>
@@ -313,12 +340,6 @@ export default function BrowserScreen(props: {
           suggestions={props.suggestions}
           onAskAgent={props.onAskAgent}
         />
-        <Show when={session()}>
-          <Badge class="hidden sm:inline-flex">{t("shell.browser.shared_session")}</Badge>
-        </Show>
-        <IconButton label={t("shell.browser.close")} disabled={controlsDisabled()} onClick={closeCurrent}>
-          <Power size={13} aria-hidden="true" />
-        </IconButton>
       </ScreenBar>
 
       <InlineErrorBanner failure={bannerError()} onDismiss={() => setBannerError(null)} />
@@ -413,7 +434,7 @@ export default function BrowserScreen(props: {
         aria-label={t("shell.browser.canvas_label")}
         class={cn(
           "relative min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden bg-surface-muted outline-none select-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
-          status() === "loading" || status() === "ready" ? "flex" : "hidden",
+          ["loading", "ready", "asleep"].includes(status()) ? "flex" : "hidden",
         )}
         onMouseDown={input.onMouseDown}
         onMouseUp={input.onMouseUp}
