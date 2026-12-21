@@ -51,9 +51,9 @@ test("cada nivel tiene su propio mensaje y nunca se repite", async () => {
   // El recomendado conserva su mensaje y suma la estrella.
   const rec = effortSlotSpec(cinco, 1, 1, true);
   assert.equal(rec?.fit[0].star, true);
-  assert.equal(rec?.fit[0].key, "chat.effort.level_text.balanced");
+  assert.equal(rec?.fit[0].key, "chat.effort.level.text.balanced");
   assert.equal(effortSlotSpec(cinco, 4, 1, true)?.kind, "warn");
-  assert.equal(effortSlotSpec(cinco, 4, 1, true)?.tipKeys[0], "chat.effort.level_tip.credits_max");
+  assert.equal(effortSlotSpec(cinco, 4, 1, true)?.tipKeys[0], "chat.effort.level.tip.credits_max");
 });
 
 test("el círculo se queda exacto en su punto: zona muerta antes de la resistencia", async () => {

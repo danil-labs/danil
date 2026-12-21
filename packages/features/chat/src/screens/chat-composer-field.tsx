@@ -24,7 +24,9 @@ export function createChatComposerField(props: ChatProps, deps: ChatComposerFiel
         <div class="relative min-w-0 [contain:layout_style]">
         {/* La capa y el campo salen de `METRICA_DEL_CAMPO`, y de ahí los dos:
             escribirla dos veces es lo que las dejó con tamaños distintos. */}
-        <Show when={hasHighlight() && !entradaActiva()}>
+        {/* En terminal la capa siempre se pinta: el «!» que abre el modo se muestra como el prompt «>»
+            (mismo ancho en letra mono, así el cursor no se mueve). */}
+        <Show when={(hasHighlight() || modoTerminal()) && !entradaActiva()}>
           <div
             ref={deps.mirror}
             aria-hidden="true"
@@ -34,6 +36,7 @@ export function createChatComposerField(props: ChatProps, deps: ChatComposerFiel
               modoTerminal() && FUENTE_DE_TERMINAL,
             )}
           >
+            <Show when={modoTerminal()} fallback={
             <For each={fieldSpans()}>
               {(tramo) => (
                 <Show when={tramo.kind} fallback={tramo.text}>
@@ -49,6 +52,9 @@ export function createChatComposerField(props: ChatProps, deps: ChatComposerFiel
                 </Show>
               )}
             </For>
+            }>
+              <span class="font-bold">&gt;</span>{props.input.slice(1)}
+            </Show>
             {" "}
           </div>
         </Show>
@@ -60,7 +66,8 @@ export function createChatComposerField(props: ChatProps, deps: ChatComposerFiel
             "relative block max-h-[11.25rem] min-h-10 overflow-y-auto",
             METRICA_DEL_CAMPO,
             modoTerminal() && FUENTE_DE_TERMINAL,
-            hasHighlight() && !entradaActiva() && "text-transparent caret-neutral-950",
+            (hasHighlight() || modoTerminal()) && !entradaActiva() && "text-transparent caret-neutral-950",
+            modoTerminal() && "[caret-shape:block]",
             entradaOculta() && "[-webkit-text-security:disc]",
           )}
           autocomplete="off"

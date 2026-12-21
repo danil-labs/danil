@@ -42,7 +42,7 @@ export type ChatComposerDeps = { CampoDeLaCaja: ReturnType<typeof createChatComp
 
 /** Movido tal cual de Chat.tsx (el componente `Chat`, tarea 2.6). Lo que usa del cuerpo de Chat llega por `deps`. */
 export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
-  const { CampoDeLaCaja, MenuDeSugerencias, PermisoDeLaCaja, PreguntaDeLaCaja, actual, attachmentFailure, bloqueoDeSuperficie, cambiarModo, carpetaDeTerminal, composerBuffer, efforts, elegido, elegirArchivos, entradaActiva, faltaUnanime, listo, mandar, modoAlMargen, modoTerminal, mostrarProyecto, opciones, preguntaPendiente, preguntaPlegada, presentation, setSoltadoDe, cajasVisibles, cancelarCaja, ordenesOcultas } = deps;
+  const { CampoDeLaCaja, MenuDeSugerencias, PermisoDeLaCaja, PreguntaDeLaCaja, actual, attachmentFailure, bloqueoDeSuperficie, cambiarModo, composerBuffer, efforts, elegido, elegirArchivos, entradaActiva, faltaUnanime, listo, mandar, modoAlMargen, modoTerminal, mostrarProyecto, opciones, preguntaPendiente, preguntaPlegada, presentation, setSoltadoDe, cajasVisibles, cancelarCaja, ordenesOcultas } = deps;
   const hasMessage = createMemo(() => composerBuffer.hasText() || props.adjuntos.length > 0);
   const cargandoModelo = createMemo(
     () =>
@@ -156,7 +156,7 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
                 type="submit"
                 variant="terminal"
                 size="sm"
-                class="h-[34px] shrink-0 gap-1.5 rounded-full px-3 text-xs font-semibold"
+                class="h-[34px] shrink-0 gap-1.5 rounded-full px-3 font-mono text-xs font-semibold"
                 disabled={!listo() || !props.input.slice(1).trim()}
               >
                 <CornerDownLeft size={14} aria-hidden="true" />
@@ -223,7 +223,8 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
                 "grid min-w-0 gap-1.5 rounded-[19px] border border-border bg-surface-raised px-2.5 pt-1.5 pb-2 shadow-sm",
                 presentation().composer,
                 // Se ve antes de mandar que esto no va al modelo.
-                modoTerminal() && "border-neutral-950",
+                // Terminal: borde fino del color del texto (negro en claro, blanco en oscuro).
+                modoTerminal() && "border-neutral-950/25",
               ),
         )}
         onSubmit={(e) => {
@@ -322,20 +323,18 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
                 </Pressable>
               }
             >
-              <Badge forma="dato" tone="terminal" class="h-5 gap-1 rounded-sm px-[7px] py-0 font-sans font-medium">
-                <SquareTerminal size={12} aria-hidden="true" />
+              <Badge forma="dato" tone="terminal" class="h-5 rounded-full px-2 py-0 font-mono font-semibold">
                 {entradaActiva() ? t("chat.composer.stdin") : t("chat.composer.terminal")}
               </Badge>
             </Show>
             <Show when={entradaActiva()}>
               <span class="min-w-0 truncate text-caption text-neutral-500">{t("chat.composer.stdin.hint")}</span>
             </Show>
-            <Show when={!entradaActiva() && carpetaDeTerminal()}>
-              {(carpeta) => (
-                <span class="min-w-0 truncate font-mono text-caption text-neutral-500" title={carpeta()}>
-                  {carpeta()}
-                </span>
-              )}
+            <Show when={modoTerminal() && !entradaActiva()}>
+              <span class="ml-auto flex shrink-0 items-center gap-2.5 font-mono text-caption text-neutral-500" aria-hidden="true">
+                <span class="flex items-center gap-1"><kbd class="rounded-sm border border-border bg-surface-muted px-1 font-mono text-caption text-neutral-950">enter</kbd>{t("chat.composer.terminal.run_hint")}</span>
+                <span class="flex items-center gap-1"><kbd class="rounded-sm border border-border bg-surface-muted px-1 font-mono text-caption text-neutral-950">esc</kbd>{t("chat.composer.terminal.exit_hint")}</span>
+              </span>
             </Show>
           </div>
         </Show>

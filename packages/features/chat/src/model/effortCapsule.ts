@@ -110,11 +110,11 @@ export function effortSlotSpec(
       : null;
   }
   const warn = tier === "more" || tier === "high" || tier === "max";
-  const tipKey = warn ? `chat.effort.level_tip.${isCredits ? "credits" : "plan"}_${tier}` : `chat.effort.level_tip.${tier}`;
+  const tipKey = warn ? `chat.effort.level.tip.${isCredits ? "credits" : "plan"}_${tier}` : `chat.effort.level.tip.${tier}`;
   return {
     kind: warn ? "warn" : "info",
     fit: [
-      { star: recommended, key: `chat.effort.level_text.${tier}` },
+      { star: recommended, key: `chat.effort.level.text.${tier}` },
       ...(recommended ? [{ star: true, key: null }] : []),
     ],
     tipKeys: recommended ? ["chat.effort.recommended_tip", tipKey] : [tipKey],
