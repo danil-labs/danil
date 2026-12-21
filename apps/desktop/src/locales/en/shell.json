@@ -590,7 +590,7 @@
   "shell.browser.agent.take_control": "Take control",
   "shell.browser.agent.release": "Hand back to the agent",
   "shell.browser.agent.stop": "Stop the agent",
-  "shell.browser.agent.approval_title": "The agent wants to act on {domain}",
+  "shell.browser.agent.approval_title": "Allow the agent to act on {domain}?",
   "shell.browser.agent.approval_hint": "This is a sensitive site. Until you decide, the page stays where it is and the agent can only read.",
   "shell.browser.agent.allow": "Allow on this site",
   "shell.browser.agent.deny": "Don't allow",
