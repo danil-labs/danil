@@ -375,6 +375,12 @@ export function createThreadsCore(deps: {
       if (startConfirmed && thread) activity.observe(workspace, id, [], thread.vivo);
       activityChanged();
     },
+    /** `inputTurnId` is the injected message, or null with an engine that does not return it. */
+    continueActivity: (id: string, startedAt: number, inputTurnId: string | null) => {
+      if (disposed) return;
+      const thread = untrack(hilos)[id];
+      if (activity.continueWith(deps.scope.workspace(), id, startedAt, thread ? mensajesDelHilo(thread) : null, inputTurnId)) activityChanged();
+    },
     finishActivity: (id: string, workspace = deps.scope.workspace(), outcome: Exclude<TurnOutcome, "running"> = "done", binding?: ActivityTurnBinding) => {
       if (!disposed && activity.finish(workspace, id, outcome, binding)) { if (workspace === deps.scope.workspace()) assistantHistory.finish(id); activityChanged(); }
       if (!disposed) cache.prune();
