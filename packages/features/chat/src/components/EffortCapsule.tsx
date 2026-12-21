@@ -76,7 +76,8 @@ export function EffortCapsule(props: {
   });
 
   const centers = () => {
-    const W = capsuleEl?.getBoundingClientRect().width ?? capWidth();
+    // Ancho de layout (sin borde ni transformaciones): el panel entra escalado y `getBoundingClientRect` lo mediría corto.
+    const W = capsuleEl?.clientWidth || capWidth();
     return { W, xs: props.levels.map((_, i) => (W * stepPct(i)) / 100 - 13) };
   };
 
@@ -107,7 +108,7 @@ export function EffortCapsule(props: {
   const measureCandidate = (cand: SlotCandidate): number => {
     if (!measureEl) return Number.POSITIVE_INFINITY;
     measureEl.textContent = cand.text;
-    const textW = cand.text ? measureEl.getBoundingClientRect().width : 0;
+    const textW = cand.text ? measureEl.offsetWidth : 0;
     const iconW = cand.star ? (cand.text ? 14 : 10) : 0;
     return textW + iconW;
   };
@@ -115,7 +116,7 @@ export function EffortCapsule(props: {
   createEffect(() => {
     const i = idx();
     const spec = slotSpec();
-    const W = capWidth() || capsuleEl?.getBoundingClientRect().width || 0;
+    const W = capWidth() || capsuleEl?.clientWidth || 0;
     const room = Math.max(44, (W * stepPct(i)) / 100) - 11 - 30 - 12;
 
     let chosen: SlotCandidate | null = null;
@@ -184,10 +185,10 @@ export function EffortCapsule(props: {
 
     let ro: ResizeObserver | undefined;
     if (capsuleEl) {
-      setCapWidth(capsuleEl.getBoundingClientRect().width);
+      setCapWidth(capsuleEl.clientWidth);
       if (typeof ResizeObserver !== "undefined") {
         ro = new ResizeObserver(() => {
-          if (capsuleEl) setCapWidth(capsuleEl.getBoundingClientRect().width);
+          if (capsuleEl) setCapWidth(capsuleEl.clientWidth);
         });
         ro.observe(capsuleEl);
       }
@@ -201,10 +202,18 @@ export function EffortCapsule(props: {
     });
   });
 
+  /** El punto del puntero en coordenadas de layout de la cápsula (dentro del borde, sin escala). */
+  const localX = (e: PointerEvent) => {
+    if (!capsuleEl) return 0;
+    const r = capsuleEl.getBoundingClientRect();
+    const escala = r.width > 0 ? capsuleEl.offsetWidth / r.width : 1;
+    return (e.clientX - r.left) * escala - capsuleEl.clientLeft;
+  };
+
   const handlePointerDown = (e: PointerEvent) => {
     if (e.button !== 0 || !capsuleEl) return;
     const { xs } = centers();
-    const px = e.clientX - capsuleEl.getBoundingClientRect().left;
+    const px = localX(e);
     setKbdFocus(false);
     capsuleEl.focus({ preventScroll: true });
     if (Math.abs(px - xs[idx()]) > 16) selectIndex(effortNearestIndex(px, xs), true);
@@ -217,7 +226,7 @@ export function EffortCapsule(props: {
   const handlePointerMove = (e: PointerEvent) => {
     if (dragPointerId === null || e.pointerId !== dragPointerId || !capsuleEl) return;
     const { xs } = centers();
-    const px = e.clientX - capsuleEl.getBoundingClientRect().left;
+    const px = localX(e);
     selectIndex(effortIndexAfterDrag(idx(), px, xs), true);
     setLean(effortLeanPx(idx(), px, xs));
   };
