@@ -1,10 +1,10 @@
 import Search from "lucide-solid/icons/search";
-import { Show, type Accessor, type JSX, type Setter } from "solid-js";
+import { type Accessor, type JSX, type Setter } from "solid-js";
 import { type TaskFiles, type TaskSideMode } from "../../../ui/src/lib/taskFiles.ts";
 import { sharedLazy } from "../../../ui/src/lib/sharedLazy";
 import { Button } from "../../../ui/src/Button";
 import { type SessionRow } from "../../../features/projects/src/screens/Sessions.tsx";
-import { DelegatedNone, type DelegatedPanelModel, DelegatedToolbar } from "../../../features/projects/src/screens/DelegatedToolbar";
+import { type DelegatedPanelModel, SubtasksButton, workingSubtasks } from "../../../features/projects/src/screens/DelegatedToolbar";
 import type { SearchSurface, ThreadSearchTarget } from "../../../features/chat/src/screens/ThreadSearch";
 import type { createUsage } from "../shell/usage";
 
@@ -41,13 +41,14 @@ export type TaskToolbarDeps = {
 };
 
 /**
- * Renders the fixed top-right task toolbar buttons (Search, Subtasks, Files).
+ * Renders the fixed top-right task toolbar buttons: Search, Subtasks (with how many are working)
+ * and the panel button that opens or closes the tabbed task panel.
  * Provider usage lives in the left sidebar (`SidebarUsageBar`), never inside the task bar.
  */
 export function createTaskToolbar(deps: TaskToolbarDeps) {
   const {
-    alta, archivosDeTarea, botonDeArchivos, botonDelArbol,
-    delegatedPanels, muestra,
+    alta, archivosDeTarea, botonDeArchivos, botonDelArbol, carpetaDelProyecto,
+    delegatedPanels, llaveDeBorrador, muestra, project,
     setSearchSurfaces, settings, threadSearchTargets, workspaceActivo,
   } = deps;
 
@@ -79,15 +80,11 @@ export function createTaskToolbar(deps: TaskToolbarDeps) {
         onSurface={setSurface}
         tools={
           <>
-            <Show when={delegatedPanels().get(`${workspaceActivo()}/${session()}`)} fallback={<DelegatedNone />}>
-              {(read) => (
-                <DelegatedToolbar
-                  model={read()()}
-                  pressed={muestra(session(), "delegated")}
-                  onClick={() => { const id = session(); if (id) archivosDeTarea.present(id, "delegated"); }}
-                />
-              )}
-            </Show>
+            <SubtasksButton
+              working={workingSubtasks(delegatedPanels().get(`${workspaceActivo()}/${session()}`)?.())}
+              pressed={muestra(session(), "delegated")}
+              onClick={() => { const id = session(); if (id) archivosDeTarea.present(id, "delegated"); }}
+            />
             {botonDeArchivos(session)}
           </>
         }
@@ -95,6 +92,8 @@ export function createTaskToolbar(deps: TaskToolbarDeps) {
     );
   };
 
+  // Un borrador con carpeta guarda su panel con la llave del borrador, igual que el botón del panel.
+  const llaveDelBorrador = () => (carpetaDelProyecto() ? llaveDeBorrador(project()) : "");
   const toolbarForDraft = (visible: () => boolean) => {
     return (
       <ThreadSearch
@@ -112,7 +111,12 @@ export function createTaskToolbar(deps: TaskToolbarDeps) {
         onSurface={setSurface}
         tools={
           <>
-            <DelegatedNone />
+            <SubtasksButton
+              working={0}
+              disabled={!llaveDelBorrador()}
+              pressed={muestra(llaveDelBorrador(), "delegated")}
+              onClick={() => { const id = llaveDelBorrador(); if (id) archivosDeTarea.present(id, "delegated"); }}
+            />
             {botonDelArbol()}
           </>
         }

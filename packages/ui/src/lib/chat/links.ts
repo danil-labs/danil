@@ -283,3 +283,10 @@ export function loopbackPort(v: unknown): number | null {
   const port = url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80;
   return Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : null;
 }
+
+const LINK_IN_TEXT_RE = /\b(?:danil:\/\/preview|https?:\/\/)[^\s<>"'`)\]]+/gi;
+
+/** The links a message's text mentions, in order (`danil://preview…` and `http(s)://…`), trailing punctuation off. */
+export function linksInText(text: string): string[] {
+  return [...text.matchAll(LINK_IN_TEXT_RE)].map((match) => match[0].replace(/[.,;:!?]+$/, ""));
+}

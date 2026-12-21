@@ -60,10 +60,12 @@ export function DelegatedLaunch(props: {
   </div>;
 }
 
-/** La lista de delegadas, en el panel dedicado de subtareas: cabecera de 38 px alineada con la barra superior. */
+/** La lista de delegadas, en la pestaña Subtareas del panel de la tarea: cabecera de 38 px con el total y el filtro. */
 export function DelegatedPanel(props: {
   model: () => DelegatedPanelModel | undefined;
   onOpenSubtask?: (folder: string, id: string) => void;
+  /** Inside a tab of the task panel: the tab closes it, so no close button of its own. */
+  embedded?: boolean;
 }) {
   const [all, setAll] = createSignal(false);
   const data = () => props.model();
@@ -81,7 +83,7 @@ export function DelegatedPanel(props: {
       <div class="flex shrink-0 items-center gap-1" role="group" aria-label={t("chat.delegation.filter")}>
         <Button size="sm" variant="ghost" class="h-6 px-2 text-xs aria-pressed:bg-surface-muted aria-pressed:text-neutral-950" aria-pressed={!all()} onClick={() => setAll(false)}>{t("chat.delegation.activity")}</Button>
         <Button size="sm" variant="ghost" class="h-6 px-2 text-xs aria-pressed:bg-surface-muted aria-pressed:text-neutral-950" aria-pressed={all()} onClick={() => setAll(true)}>{t("chat.delegation.all")}</Button>
-        <Show when={data()?.onDismiss}>
+        <Show when={!props.embedded && data()?.onDismiss}>
           <Button size="iconCompact" variant="ghost" class="size-6 text-neutral-500" title={t("chat.delegation.close_panel")} aria-label={t("chat.delegation.close_panel")} onClick={() => data()?.onDismiss()}>
             <X size={14} />
           </Button>

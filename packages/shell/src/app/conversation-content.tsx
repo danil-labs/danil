@@ -3,19 +3,16 @@ import { t } from "../../../ui/src/lib/i18n";
 import { type ActiveViewStore } from "../../../ui/src/lib/activeView.ts";
 import { type Agent, type Project, type Source } from "../../../ui/src/lib/model.ts";
 import { type CatalogosDeModelos } from "../../../ui/src/lib/models.ts";
-import { moviendoHueco } from "../../../ui/src/lib/sites";
 import { type Superficie } from "../../../ui/src/lib/surfaces.ts";
-import { taskSideLayout, taskSideUsesSplitWidth, type TaskFiles } from "../../../ui/src/lib/taskFiles.ts";
-import { cn } from "../../../ui/src/lib/utils";
+import { filesTabActive, taskSideLayout, taskSideUsesSplitWidth, type TaskFiles } from "../../../ui/src/lib/taskFiles.ts";
 import { invokeExtensionTool, pluginFrameBaseKey } from "../../../platform-client/src/extensions.ts";
 import { DeclaredPluginView } from "../../../ui/src/DeclaredPluginView";
 import { manifiesto } from "../../../ui/src/lib/i18n";
 import { type PermissionRequest } from "../../../features/chat/src/screens/Chat.tsx";
 import { taskSideWidth } from "../../../features/code/src/screens/TaskFilesRow";
-import { createDockMotion, isCompactDock, TaskSideShell } from "../../../features/code/src/screens/TaskSide";
+import { createDockMotion, isCompactDock, TaskSideDrawer, TaskSideShell } from "../../../features/code/src/screens/TaskSide";
 import { type createSessionMutations as T_createSessionMutations } from "../../../features/projects/src";
 import { type SessionRow } from "../../../features/projects/src/screens/Sessions.tsx";
-import { BELOW_LOCATION } from "../../../host/src/window";
 import { activeWorkspaceContext, displayWorkspaceContext } from "../../../session/src/workspace-context";
 import { materialDeProyecto, visoresDeCodigo } from "../featureSlots";
 import type { ChannelsPlanState } from "../shell/business-channels";
@@ -23,7 +20,7 @@ import { resolveActiveBridgeOrgContext } from "../shell/organization-label";
 import { resolveActivePlatformContext } from "../shell/session-groups";
 import type { createUsage } from "../shell/usage";
 import { createFreeRouterConsent } from "./chatSlots";
-import { BrowserScreen, PluginFrame, TaskFilesCard, TerminalScreen, UsagePanel, VistaDeProyecto } from "./lazy-screens";
+import { BrowserScreen, PluginFrame, TaskFilesCard, TaskToolPanel, TerminalScreen, UsagePanel, VistaDeProyecto } from "./lazy-screens";
 
 
 export type CeldasDeContenidoDeps = {
@@ -239,28 +236,13 @@ export function createCeldasDeContenido(deps: CeldasDeContenidoDeps) {
         </Show>
 
         {/* Los archivos base de la carpeta, antes de que exista la tarea: el mismo panel acoplado con animación fluida. */}
-        <div
-          data-task-side-drawer=""
-          data-open={visible() ? "true" : "false"}
-          aria-hidden={!visible() ? "true" : undefined}
-          class={cn(
-            "col-start-1 row-start-1 pointer-events-none z-10 flex min-h-0 min-w-0 justify-self-end overflow-hidden",
-            BELOW_LOCATION,
-            isCompact() && "items-start",
-            visible() ? "translate-x-0 opacity-100 *:pointer-events-auto" : "translate-x-3 opacity-0",
-            !tabVisible() && "hidden",
-            !moviendoHueco() && "transition-[width,opacity,transform] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
-          )}
-          style={{ width: ancho() }}
-        >
+        <TaskSideDrawer visible={visible()} tabVisible={tabVisible()} compact={isCompact()} width={ancho()}>
           <Show when={usado() && project()}>
             {(proyecto) => (
               <TaskSideShell
                 dock={renderedDock()}
                 layout={layout()}
                 onDismiss={() => { if (llave()) archivosDeTarea.closeDock(llave()); }}
-                subtaskSlot={null}
-                delegatedSlot={<p class="m-0 px-3 py-3 text-xs text-neutral-500">{t("chat.delegation.none")}</p>}
                 usageSlot={
                   <UsagePanel
                     usage={consumo}
@@ -271,25 +253,41 @@ export function createCeldasDeContenido(deps: CeldasDeContenidoDeps) {
                 }
               >
                 <Suspense fallback={null}>
-                  <TaskFilesCard
-                    visores={visoresDeCodigo}
+                  <TaskToolPanel
+                    files={archivosDeTarea}
+                    panelKey={llave()}
                     project={proyecto()}
                     session=""
-                    panelKey={llave()}
-                    preview={{ baseRef: draftBases()[claveAbierta()] }}
-                    files={archivosDeTarea}
                     visible={visible() && panel().dock === "files"}
-                    expandedOnly={narrow()}
-                    onSaved={() => {}}
-                    onExportChat={async () => {}}
-                    onMoved={() => {}}
-                    onRemoved={() => {}}
+                    narrow={narrow()}
+                    working={0}
+                    links={() => []}
+                    filesCard={
+                      <Suspense fallback={null}>
+                        <TaskFilesCard
+                          visores={visoresDeCodigo}
+                          project={proyecto()}
+                          session=""
+                          panelKey={llave()}
+                          preview={{ baseRef: draftBases()[claveAbierta()] }}
+                          files={archivosDeTarea}
+                          visible={visible() && panel().dock === "files" && filesTabActive(panel())}
+                          onSaved={() => {}}
+                          onExportChat={async () => {}}
+                          onMoved={() => {}}
+                          onRemoved={() => {}}
+                        />
+                      </Suspense>
+                    }
+                    subtasks={<p class="m-0 px-4 py-4 text-xs text-neutral-500">{t("code.tools.no_subtasks")}</p>}
+                    terminal={() => <TerminalScreen workspace={workspaceActivo()} />}
+                    browser={() => <BrowserScreen workspace={workspaceActivo()} />}
                   />
                 </Suspense>
               </TaskSideShell>
             )}
           </Show>
-        </div>
+        </TaskSideDrawer>
       </>
     );
   };

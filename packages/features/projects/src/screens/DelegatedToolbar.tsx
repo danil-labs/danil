@@ -1,7 +1,7 @@
 import { type ComponentProps, Show } from "solid-js";
 import GitBranch from "lucide-solid/icons/git-branch";
 import { t } from "../../../../ui/src/lib/i18n";
-import { Button } from "../../../../ui/src/Button";
+import { BotonConAtajo } from "../../../../ui/src/Shortcut";
 import { type TaskTreeRow, taskDescendants } from "../../../../ui/src/lib/tasks/index.ts";
 import { delegatedRailRows } from "../model/delegatedRail";
 import type Sessions from "./Sessions";
@@ -25,28 +25,32 @@ export type DelegatedPanelModel = {
   onDismiss: () => void;
 };
 
-/** El sitio del botón de delegadas cuando no hay ninguna: apagado, para que la barra no cambie de forma. */
-export function DelegatedNone() {
-  return <Button type="button" variant="chrome" size="iconCompact"
-    class="relative size-[30px] cursor-default text-neutral-500 opacity-60 hover:bg-transparent"
-    data-delegated-trigger="toolbar" aria-disabled="true"
-    aria-label={t("chat.delegation.none")} title={t("chat.delegation.none")}>
-    <GitBranch size={14} aria-hidden="true" />
-  </Button>;
+/** Cuántas subtareas pendientes están trabajando ahora (el número del botón de Subtareas). */
+export function workingSubtasks(model: DelegatedPanelModel | undefined): number {
+  if (!model) return 0;
+  return delegatedRailRows(model.rows, true, model.live, model.approvals).filter((row) => model.live.includes(row.id)).length;
 }
 
-export function DelegatedToolbar(props: { model: DelegatedPanelModel; pressed: boolean; onClick: () => void }) {
-  const rows = () => delegatedRailRows(props.model.rows, true, props.model.live, props.model.approvals);
-  return <Show when={rows().length || props.model.error} fallback={<DelegatedNone />}>
-    <Button type="button" variant={props.pressed ? "secondary" : "chrome"} size="iconCompact"
-      class="relative size-[30px] text-neutral-500"
-      data-delegated-trigger="toolbar"
-      aria-pressed={props.pressed}
-      aria-label={t("chat.delegation.open", { count: rows().length })}
-      title={t("chat.delegation.open", { count: rows().length })}
-      onClick={props.onClick}>
-      <GitBranch size={14} aria-hidden="true" />
-      <span class="absolute -top-0.5 -right-0.5 min-w-3 rounded-sm bg-surface-raised px-0.5 text-[9px] leading-3 tabular-nums">{rows().length}</span>
-    </Button>
-  </Show>;
+/**
+ * El botón de Subtareas de la barra de la tarea, siempre visible junto al del panel: el número dice
+ * cuántas subtareas trabajan ahora (sin número si ninguna) y abre la pestaña Subtareas del panel.
+ */
+export function SubtasksButton(props: { working: number; pressed: boolean; disabled?: boolean; onClick: () => void }) {
+  const label = () => (props.working > 0 ? t("code.tools.subtasks_working", { count: props.working }) : t("code.tools.subtasks_button"));
+  return <BotonConAtajo type="button" variant={props.pressed ? "secondary" : "chrome"} size="compact"
+    class="relative h-[30px] min-w-[30px] gap-1 px-[7px] text-neutral-500"
+    data-delegated-trigger="toolbar"
+    disabled={props.disabled}
+    aria-pressed={props.pressed}
+    aria-label={label()}
+    accion="panelSubtasks"
+    etiqueta={label()}
+    onClick={props.onClick}>
+    <GitBranch size={14} aria-hidden="true" />
+    <Show when={props.working > 0}>
+      <span data-subtasks-working="" class="grid h-4 min-w-4 place-items-center rounded-full bg-neutral-950 px-1 font-mono text-[10px] leading-none font-semibold text-surface tabular-nums">
+        {props.working}
+      </span>
+    </Show>
+  </BotonConAtajo>;
 }

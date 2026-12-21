@@ -51,9 +51,10 @@ const PANEL_SLIDE_TRANSITION = "transition-[width] duration-[240ms] ease-[cubic-
 /**
  * The task body layout below the fixed top bar:
  * - "closed": spacer collapses smoothly to `0px`, returning main chat to 100% width.
- * - "files-split" / "subtask-split" / "panel-split": animated spacer smoothly pushes the main chat
- *   aside while a vertical resize handle separates the chat from the docked right-hand panel.
- * - "files-expanded" / "subtask-full" / "panel-full": hides main chat while keeping the fixed top bar visible.
+ * - "files-split" / "panel-split": animated spacer smoothly pushes the main chat aside while a vertical
+ *   resize handle separates the chat from the docked right-hand panel; beside the tool panel
+ *   ("files-split") the chat becomes a card of its own.
+ * - "files-expanded" / "panel-full": hides main chat while keeping the fixed top bar visible.
  */
 export default function TaskFilesRow(props: {
   layout: TaskSideLayout;
@@ -73,9 +74,11 @@ export default function TaskFilesRow(props: {
   const [dragging, setDragging] = createSignal(false);
   const [hovered, setHovered] = createSignal(false);
   const [focused, setFocused] = createSignal(false);
-  const splitting = () => props.layout === "files-split" || props.layout === "subtask-split" || props.layout === "panel-split";
-  const floatingCard = () => props.layout === "files-split" || props.layout === "panel-split";
-  const replacing = () => props.layout === "files-expanded" || props.layout === "subtask-full" || props.layout === "panel-full";
+  const splitting = () => props.layout === "files-split" || props.layout === "panel-split";
+  const floatingCard = splitting;
+  const replacing = () => props.layout === "files-expanded" || props.layout === "panel-full";
+  // Beside the tool panel the chat is a card too: two cards side by side with a gap.
+  const chatCard = () => props.layout === "files-split";
   createEffect(() => {
     if (!splitting()) {
       setHovered(false);
@@ -107,7 +110,13 @@ export default function TaskFilesRow(props: {
     <div ref={row} class="flex h-full min-h-0 min-w-0 flex-col">
       {props.location?.()}
       <div class="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
-        <div class="flex min-h-0 min-w-0 flex-1 flex-col" classList={{ hidden: replacing() }}>
+        <div
+          data-chat-card={chatCard() ? "" : undefined}
+          class={cn(
+            "flex min-h-0 min-w-0 flex-1 flex-col transition-[margin,border-radius] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+            chatCard() && "mt-[10px] mb-3 ml-2 overflow-hidden rounded-lg border border-border bg-surface shadow-md",
+          )}
+          classList={{ hidden: replacing() }}>
           {props.chat}
         </div>
         <Show when={splitting()}>

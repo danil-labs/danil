@@ -1,5 +1,5 @@
 import { Show, type JSX } from "solid-js";
-import X from "lucide-solid/icons/x";
+import ChevronLeft from "lucide-solid/icons/chevron-left";
 import { t } from "../../../ui/src/lib/i18n";
 import { cn } from "../../../ui/src/lib/utils";
 import { HEADER_HEIGHT } from "../../../host/src/window";
@@ -11,15 +11,15 @@ import { type DelegatedPanelModel } from "../../../features/projects/src/screens
 import { readableSessionTitle } from "../../../features/projects/src/screens/Sessions";
 
 /**
- * Docked Subtask thread beside the main chat (below the fixed top bar):
- * shows only the subtask title (+ live indicator) and a close button, with its own independent composer.
+ * A subtask's conversation inside the Subtasks tab of the task panel: «‹ Subtareas» goes back to the
+ * list, then its title (+ live indicator), with its own independent composer.
  */
 export default function SubtaskSidePanel(props: {
   model: () => DelegatedPanelModel | undefined;
   subtask: SubtaskTarget | null;
   live: readonly string[];
   filaDe: (id: string) => SessionRow | undefined;
-  onClose: () => void;
+  onBack: () => void;
   renderThread: (target: SubtaskTarget) => JSX.Element;
 }) {
   const activeRow = () => {
@@ -39,8 +39,20 @@ export default function SubtaskSidePanel(props: {
         <div data-subtask-thread={target().session} class="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-surface">
           <div
             data-subtask-bar=""
-            class={cn("flex shrink-0 items-center gap-1.5 px-3 text-neutral-500", HEADER_HEIGHT)}
+            class={cn("flex shrink-0 items-center gap-1.5 border-b border-border px-3 text-neutral-500", HEADER_HEIGHT)}
           >
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              data-subtask-back=""
+              class="-ml-1.5 h-6 shrink-0 gap-0.5 px-1.5 text-xs text-neutral-500"
+              onClick={props.onBack}
+            >
+              <ChevronLeft size={14} aria-hidden="true" />
+              {t("code.tools.back")}
+            </Button>
+            <span aria-hidden="true" class="shrink-0 text-neutral-500">·</span>
             <span
               data-subtask-title=""
               class="min-w-0 truncate text-xs font-medium text-neutral-950"
@@ -51,18 +63,6 @@ export default function SubtaskSidePanel(props: {
             <Show when={isLive()}>
               <SignalDot tone="success" />
             </Show>
-            <Button
-              type="button"
-              variant="ghost"
-              size="iconCompact"
-              data-subtask-close=""
-              class="ml-auto size-6 shrink-0 text-neutral-500"
-              title={t("chat.delegation.close_panel")}
-              aria-label={t("chat.delegation.close_panel")}
-              onClick={props.onClose}
-            >
-              <X size={14} />
-            </Button>
           </div>
           <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             {props.renderThread(target())}
