@@ -98,6 +98,7 @@ export {
   browserStatus,
   browserStopAgent,
   browserTakeControl,
+  browserViewer,
   decodeBase64Bytes,
   encodeUtf8Base64,
   scaleViewportPoint,

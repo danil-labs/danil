@@ -192,6 +192,7 @@ export const APP_ACTIONS = [
   "browser_stop_agent",
   "browser_approve_domain",
   "browser_deny_domain",
+  "browser_viewer",
 ] as const;
 
 export const APP_COMMANDS: readonly AppCommand[] = [...APP_READS, ...APP_ACTIONS];
@@ -228,6 +229,7 @@ export const APP_FEATURES = {
     "browser_stop_agent",
     "browser_approve_domain",
     "browser_deny_domain",
+    "browser_viewer",
   ],
   archived: ["archived_tasks"],
 } as const satisfies Record<string, readonly AppCommand[]>;
