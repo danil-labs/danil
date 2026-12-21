@@ -569,6 +569,5 @@
   "chat.effort.level.tip.plan_more": "Piensa más cada respuesta. Tu límite de uso dura menos.",
   "chat.effort.level.tip.plan_high": "Respuestas más profundas. Tu límite de uso se acaba antes. Úsalo en tareas complejas.",
   "chat.effort.level.tip.plan_max": "El razonamiento más profundo y el que más rápido acaba tu límite de uso. Úsalo solo cuando de verdad lo necesites.",
-  "chat.composer.terminal.run_hint": "ejecutar",
   "chat.composer.terminal.exit_hint": "salir"
 }
