@@ -12,7 +12,7 @@ function monogram(name: string) {
 }
 
 /** El logo del workspace, o sus iniciales si no hay imagen o todavía no carga. */
-/** `id`: en la web, el logo de un workspace de la cuenta sale de la cuenta (`urlDeLogo`). */
+/** `id`: en la web, el logo de un workspace de la cuenta sale de la cuenta. */
 export function MarcaDeWorkspace(props: { id?: string; context?: string | null; name: string; logo?: string | null; load?: () => Promise<string | null> }) {
   const cachedCurrent = () => {
     if (props.load) return null;
