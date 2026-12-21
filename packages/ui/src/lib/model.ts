@@ -328,7 +328,7 @@ export type HandlerStatusRow = {
 
 type BloqueoDeCarpeta = { folder: string; origin: string; repository: boolean };
 
-export type AgenteDeMaquina = {
+type AgenteDeMaquina = {
   agent: HandlerDefinition;
   profile: AgentProfile;
   folders: string[];

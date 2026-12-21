@@ -11,13 +11,13 @@ export type PreviewAuthParams = {
   next: string;
 };
 
-export function sanitizePreviewNext(raw: string | null | undefined): string {
+function sanitizePreviewNext(raw: string | null | undefined): string {
   if (typeof raw !== "string" || !raw) return "/";
   if (!raw.startsWith("/") || raw.startsWith("//") || CONTROL_OR_SLASH_RE.test(raw)) return "/";
   return raw.slice(0, 2048);
 }
 
-export function isPreviewAuthPath(pathname: string): boolean {
+function isPreviewAuthPath(pathname: string): boolean {
   const clean = pathname.replace(/\/+$/, "");
   return clean === "/preview-auth" || clean.endsWith("/preview-auth");
 }

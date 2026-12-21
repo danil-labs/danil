@@ -13,7 +13,7 @@ export type Admission = MachineTicket & Required<Pick<MachineTicket, "url" | "ti
  * Los `403` que dicen «no hay workspace tuyo aquí» (sin elegir, ajeno, u organización sin acceso): no cambian
  * solos, así que no se sondean. Un solo dueño para la ventana web (`/v1/machines`) y el riel (`preferences`).
  */
-export const DEFINITIVE_WORKSPACE_403_CODES = ["workspace_selection_required", "workspace_forbidden", "organization_access_denied"] as const;
+const DEFINITIVE_WORKSPACE_403_CODES = ["workspace_selection_required", "workspace_forbidden", "organization_access_denied"] as const;
 export function isDefinitiveWorkspace403(code: string | null | undefined): boolean {
   return (DEFINITIVE_WORKSPACE_403_CODES as readonly string[]).includes(code ?? "");
 }

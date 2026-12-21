@@ -3,8 +3,8 @@ import { apiUrl } from "./api.ts";
 export type WorkspaceAssetKind = "logo" | "background";
 export type AccountAssetKind = WorkspaceAssetKind;
 
-export const ACCOUNT_ASSET_TYPES: readonly string[] = ["image/png", "image/jpeg", "image/webp"];
-export const ACCOUNT_ASSET_MAX_BYTES: Record<AccountAssetKind, number> = { logo: 1024 * 1024, background: 6 * 1024 * 1024 };
+const ACCOUNT_ASSET_TYPES: readonly string[] = ["image/png", "image/jpeg", "image/webp"];
+const ACCOUNT_ASSET_MAX_BYTES: Record<AccountAssetKind, number> = { logo: 1024 * 1024, background: 6 * 1024 * 1024 };
 
 /** Lo que hace falta de `fetch` para traer una imagen. */
 export type BlobFetch = (input: string, init?: { headers?: Record<string, string> }) => Promise<{ ok: boolean; status: number; blob(): Promise<Blob> }>;

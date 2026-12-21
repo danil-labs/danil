@@ -57,7 +57,7 @@ export function accountAgentPackage(view: PackagesView | null | undefined, name:
 }
 
 /** Las filas del catálogo y los agentes de un árbol ya leído, con el texto de su manifiesto (`null`: no hay). */
-export function packagesView(paths: readonly string[], manifestText: string | null, catalog: readonly AgentPackage[] = AGENT_PACKAGES): ReadyView {
+function packagesView(paths: readonly string[], manifestText: string | null, catalog: readonly AgentPackage[] = AGENT_PACKAGES): ReadyView {
   const manifest = readPackagesManifest(manifestText);
   const rows = catalog.map((pkg) => ({ pkg, state: detectPackage(pkg, paths, manifest), paths }));
   return { kind: "ready", rows, agents: repoAgents(paths, rows, manifest), files: paths };

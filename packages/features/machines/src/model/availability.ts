@@ -3,7 +3,7 @@ import type { MachineAvailability } from "../../../../ui/src/lib/machine.ts";
 
 export type { MachineAvailability };
 
-export type AvailabilityMachine = {
+type AvailabilityMachine = {
   power: "on" | "off" | "starting" | "outdated";
   wakes?: boolean;
   child?: boolean;
@@ -40,5 +40,3 @@ export function deriveMachineAvailability(input: AvailabilityInput): MachineAvai
 
 export const isNoMachineError = (error: unknown): boolean => errorCode(error) === "no_machine";
 
-export const hasNoMachines = (availability: MachineAvailability): boolean =>
-  availability.kind === "no_machines";

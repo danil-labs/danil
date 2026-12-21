@@ -29,7 +29,7 @@ export class UploadsUnavailable extends Error {
 }
 
 /** `complete` vio partes que faltan en S3 (`409 upload_incomplete`). */
-export class UploadIncomplete extends Error {
+class UploadIncomplete extends Error {
   readonly detail = "upload_incomplete";
   readonly missing: number[];
   constructor(missing: number[]) { super("upload_incomplete"); this.missing = missing; }
@@ -169,8 +169,6 @@ export function uploadsClient(send: UploadSend, workspace: string, options: { cr
     },
   };
 }
-
-export type UploadsClient = ReturnType<typeof uploadsClient>;
 
 function readUpload(value: unknown): Upload | null {
   const u = value as Partial<Upload> | null | undefined;

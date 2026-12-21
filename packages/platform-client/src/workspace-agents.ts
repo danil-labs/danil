@@ -27,7 +27,7 @@ export type WorkspaceAgentsSend = (
 
 export type WorkspaceAgentsFile = { path: string; oid: string; mode?: string };
 export type WorkspaceAgentsTree = { commit: string | null; files: WorkspaceAgentsFile[] };
-export type WorkspaceAgentsSeed = {
+type WorkspaceAgentsSeed = {
   /** `seeded`, `already_populated`, `template_empty` (enumeración abierta). */
   status: string;
   commit: string | null;
@@ -57,7 +57,7 @@ const codeOf = (body: unknown): string | null => {
   return typeof code === "string" && code ? code : null;
 };
 
-export const workspaceAgentsPath = (workspace: string, action: "files" | "file" | "seed") =>
+const workspaceAgentsPath = (workspace: string, action: "files" | "file" | "seed") =>
   `/v1/workspaces/${encodeURIComponent(workspace)}/agents/${action}`;
 
 async function call<T>(

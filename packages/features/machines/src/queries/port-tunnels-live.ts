@@ -21,7 +21,7 @@ import { createPortTunnels, PORT_TUNNEL_FEATURE, type TunnelState, withTunnelEdg
 import { EDGE_ENDPOINT, edgeFetch } from "./cloud-machines.ts";
 import { machineName, machines } from "./store.ts";
 
-export { PORT_TUNNEL_FEATURE, type TunnelState };
+export { type TunnelState };
 
 /** Un borde sin la ruta no deja la fila «conectando» medio minuto: ocho segundos y se dice. */
 const EDGE_PATIENCE_MS = 8_000;

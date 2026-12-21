@@ -137,9 +137,6 @@ export const CONNECT_DEADLINE = 10_000;
 /** Una lectura o una acción con la máquina encendida. */
 export const CALL_TIMEOUT = 180_000;
 
-/** Una acción que enciende la VM: el relay espera el `hello` hasta 5 min (`start_timeout`). */
-export const WAKE_TIMEOUT = 330_000;
-
 export const REPLACED = 4001;
 
 export const REVOKED = 4003;
@@ -151,9 +148,6 @@ export const ADMISSION_RENEW_BEFORE = 10_000;
 export const ADMISSION_RENEW_WAIT = 4_000;
 
 export const TICKET_CONTEXT_REVOKED = 4008;
-
-/** El token con que se abrió la sesión venció sin renovarse: se reabre con uno nuevo. */
-export const TOKEN_EXPIRED = 4005;
 
 /** Cuánto antes de vencer se manda el token nuevo (`auth`), y cada cuánto se reintenta si aún no hay otro. */
 export const RENEW_BEFORE = 45_000;

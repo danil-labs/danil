@@ -12,7 +12,7 @@ import { isCalmMachineFailure } from "../model/settings-machine-state";
 import { ensureMachineReady, onMachineReady, useSettingsMachinePhase } from "../queries/machine-ready";
 
 import { DEFAULT_PERMISSION_MODE_EVENT, type DefaultPermissionModeChange } from "../../../../ui/src/lib/default-permission-mode.ts";
-export { DEFAULT_PERMISSION_MODE_EVENT, type DefaultPermissionModeChange };
+export { type DefaultPermissionModeChange };
 
 const DEFAULT_PERMISSION_MODE = "auto";
 

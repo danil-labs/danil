@@ -57,7 +57,7 @@ function isMissingProjectError(error: unknown): boolean {
   });
 }
 
-export function workspaceProjectEnginePayload(wp: WorkspaceProjectEngineTarget) {
+function workspaceProjectEnginePayload(wp: WorkspaceProjectEngineTarget) {
   return {
     id: wp.id,
     name: wp.name,

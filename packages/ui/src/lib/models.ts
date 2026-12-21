@@ -43,7 +43,7 @@ export function favoritosDeModelos(
 }
 
 /** El proveedor que sirve el modelo puede ser distinto de quien lo fabricó. */
-export function proveedorDe(
+function proveedorDe(
   superficie: Superficie,
   model: ModelOption,
 ) {

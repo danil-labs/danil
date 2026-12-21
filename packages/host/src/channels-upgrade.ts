@@ -4,7 +4,7 @@ import { openNativeExternal } from "./native-workspace-add-link.ts";
 import { billingHref, WEB_APP_ORIGIN } from "../../platform-client/src/billing-route.ts";
 
 /** Evento DOM interno del shell para abrir el selector de organizaciones desde cualquier aviso de mejora de plan. */
-export const OPEN_ORGANIZATION_SELECTOR_EVENT = "danil:open-organization-selector";
+const OPEN_ORGANIZATION_SELECTOR_EVENT = "danil:open-organization-selector";
 
 const [selectorMounts, setSelectorMounts] = createRoot(() => createSignal(0));
 

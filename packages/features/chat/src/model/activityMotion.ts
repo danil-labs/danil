@@ -1,7 +1,6 @@
 import { createEffect, createSignal, onCleanup, type Accessor } from "solid-js";
 export {
   ACTIVITY_MOTIONS,
-  THINKING_VERBS,
   createActivityMotionCycle,
 } from "../../../../ui/src/lib/chat/activityMotion.ts";
 

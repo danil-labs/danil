@@ -39,12 +39,7 @@ export function parsePlanAccess(body: unknown): PlanAccess | null {
 }
 
 export {
-  buildBridgeOrgContext,
-  formatOrganizationLabel,
   hasBusinessChannels,
-  ORG_SWITCHER_CAPABILITY,
-  type BridgeOrgContext,
-  type OrganizationLabelInput,
 } from "./plan-rules.ts";
 
 function mxn(value: unknown): number | null {

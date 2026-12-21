@@ -40,7 +40,7 @@ const previewTaskLifecycle = (
 ): Promise<(DeletePreview)> =>
   callEngine<(DeletePreview)>("task_lifecycle_preview", args, options);
 
-export { lifecycleSupport, TASK_LIFECYCLE_FEATURE } from "./delete-support.ts";
+export { lifecycleSupport } from "./delete-support.ts";
 
 /** The engine's preview, or `"unsupported"` (`delete-support.ts`). */
 export const previewDeletion = (target: Pick<DeleteTarget, "support" | "options">, args: Record<string, unknown>) =>
