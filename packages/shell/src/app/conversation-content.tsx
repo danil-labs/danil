@@ -83,7 +83,8 @@ export function createCeldasDeContenido(deps: CeldasDeContenidoDeps) {
     createEffect(() => { if (llave() && panel().dock !== "none") setUsado(true); });
     const narrow = () => compacta();
     const layout = () => (llave() ? taskSideLayout(panel(), narrow()) : "closed");
-    const tabVisible = () => activeView.view().kind === "draft" && !activeView.isAgentPage();
+    // El chat con un agente es un borrador más: su barra abre el mismo panel de archivos.
+    const tabVisible = () => activeView.view().kind === "draft";
     const visible = () => layout() !== "closed" && tabVisible();
     const renderedDock = createDockMotion(() => panel().dock, visible);
     const isCompact = () => isCompactDock(renderedDock());
