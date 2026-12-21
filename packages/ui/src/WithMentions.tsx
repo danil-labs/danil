@@ -10,6 +10,7 @@ import { Pressable } from "./Pressable";
  * empiezan por arroba. Van en mono y sobre superficie, no en morado: el sistema
  * visual reserva el morado para acciones del agente, y una ruta es dato de
  * máquina.
+ * @layer atom — Texto con sus menciones pintadas como entidades.
  */
 export function WithMentions(props: {
   children: string;

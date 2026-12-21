@@ -1,28 +1,31 @@
 /**
- * Configuración › Extensiones: propuestas pendientes de tareas, plugins
- * instalados (con núcleo no removible y revisión), catálogo disponible
- * y registro de plugins privados de organización.
+ * Configuración › Plugins: superficie única de plugins (Instaladas y Catálogo),
+ * propuestas pendientes, cara Auth («Conectar» OAuth personal, secreto sellado o canales),
+ * instalación/baja (solo admin), plugins privados de la org y servidores MCP locales.
  */
+import "../../../../ui/src/locales/danilPhrases";
 import "../../../../ui/src/locales/settingsPhrases";
-import Plus from "lucide-solid/icons/plus";
-import Puzzle from "lucide-solid/icons/puzzle";
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from "solid-js";
 import { Button } from "../../../../ui/src/Button";
 import { asFailure, type Failure, statusFromFailure } from "../../../../ui/src/Failure";
 import { lengua, t } from "../../../../ui/src/lib/i18n";
 import { StatusNote } from "../../../../ui/src/StatusNote";
+import { providerStatus } from "../model/connectors";
 import {
   extensionActionErrorKind,
   extensionIsLocalStdio,
-  extensionRequiresSecretConnection,
   localizedExtensionText,
   partitionExtensions,
   pendingExtensionProposals,
+  extensionRequiresSecretConnection,
   requiresPlanUpgrade,
+  type PlatformScopeResolver,
 } from "../model/extensions";
+import { type ConnectionsScope, NO_SCOPE, sameScope } from "../queries/connections-store";
+import { createExtensionOAuth } from "../queries/extension-oauth";
 import {
   approveOrgExtensionProposal,
-  installOrgExtension,
+  installOrgExtensionFor,
   loadExtensionsSnapshot,
   rejectOrgExtensionProposal,
   removeOrgExtension,
@@ -32,32 +35,21 @@ import {
   type ExtensionProposal,
   type ExtensionsCallOptions,
 } from "../queries/extensions";
-import type { PlatformScopeResolver } from "./Connectors";
+import { createExtensionConnect } from "./extension-connect";
+import { actionFailure, isExtensionNotice } from "./extension-failures";
 import { AvailableExtensionCard, ExtensionProposalRow, InstalledExtensionCard } from "./ExtensionCards";
 import { ExtensionSecretDialog } from "./ExtensionSecretDialog";
+import { ExtensionWorkspaceScope } from "./ExtensionWorkspaceScope";
+import { ExtensionSection, PrivateExtensionsSection } from "./ExtensionSection";
+import { McpServersSection } from "./McpServersSection";
 import { PrivateExtensionDialog } from "./PrivateExtensionDialog";
-
-function actionFailure(error: unknown): Failure {
-  const kind = extensionActionErrorKind(error);
-  if (kind === "plan_upgrade_required") {
-    return { what: t("settings.extensions.plan_required_pro"), detail: "plan_upgrade_required" };
-  }
-  if (kind === "organization_admin_required") {
-    return { what: t("settings.extensions.error.admin_required"), detail: kind };
-  }
-  if (kind === "carrier_not_allowed") {
-    return { what: t("settings.extensions.error.carrier_not_allowed"), detail: kind };
-  }
-  if (kind === "extension_not_removable") {
-    return { what: t("settings.extensions.error.not_removable"), detail: kind };
-  }
-  return asFailure(error);
-}
+import { ProviderConnectorDialog } from "./ProviderConnectorDialog";
 
 export default function Extensions(props: {
   workspace?: string | null;
   context?: string | null;
   resolvePlatformContext?: PlatformScopeResolver;
+  onOpenChannels?: () => void;
   onOpenConnectors?: () => void;
 }) {
   const scope = createMemo(() => {
@@ -68,6 +60,11 @@ export default function Extensions(props: {
       workspaceId: resolved?.workspaceId ?? null,
     };
   });
+  const connectionsScope = createMemo<ConnectionsScope>(
+    () => ({ contextId: scope().context, workspaceId: scope().workspaceId }),
+    NO_SCOPE,
+    { equals: sameScope },
+  );
   const scopeKey = createMemo(() => `${scope().context ?? ""}|${scope().orgId ?? ""}|${scope().workspaceId ?? ""}`);
 
   const [items, setItems] = createSignal<ExtensionCatalogItem[]>([]);
@@ -81,7 +78,9 @@ export default function Extensions(props: {
   const [busyId, setBusyId] = createSignal<string | null>(null);
   const [confirmRemoveId, setConfirmRemoveId] = createSignal<string | null>(null);
   const [privateDialogOpen, setPrivateDialogOpen] = createSignal(false);
-  const [secretTarget, setSecretTarget] = createSignal<ExtensionCatalogItem | null>(null);
+  const [workspacesTarget, setWorkspacesTarget] = createSignal<ExtensionCatalogItem | null>(null);
+
+  const oauth = createExtensionOAuth(connectionsScope);
 
   let loadGen = 0;
   let loadController: AbortController | null = null;
@@ -141,18 +140,37 @@ export default function Extensions(props: {
   const itemName = (item: ExtensionCatalogItem) => localizedExtensionText(item.display.name, currentLang()) || item.id;
   const itemSummary = (item: ExtensionCatalogItem) => localizedExtensionText(item.display.summary, currentLang());
 
+  const isPlanLocked = (item: ExtensionCatalogItem) =>
+    Boolean(planLockedIds()[item.id]) || requiresPlanUpgrade(item, plan());
+
+  const connect = createExtensionConnect({
+    items,
+    loading,
+    isAdmin,
+    isPlanLocked,
+    oauth,
+    name: itemName,
+    summary: itemSummary,
+  });
+  const { oauthTarget, setOauthTarget, secretTarget, setSecretTarget, openConnect } = connect;
+  const connectModeOf = connect.modeOf;
+
   async function handleInstall(item: ExtensionCatalogItem) {
     if (busyId()) return;
-    if (extensionRequiresSecretConnection(item) && !item.installed) {
+    // Un plugin que solo se conecta con token se instala al sellar el token (un paso).
+    if (connectModeOf(item) === "secret" && !item.installed) {
       setSecretTarget(item);
       return;
     }
+    const wasInstalled = item.installed;
     setBusyId(item.id);
     setMutationFailure(null);
     try {
-      await installOrgExtension(item.id, {}, callOptions());
+      await installOrgExtensionFor(item, {}, callOptions());
       if (extensionIsLocalStdio(item)) await syncLocalEngineExtensions();
       await reload(false);
+      // Recién instalado con cuenta OAuth: se ofrece conectarla de inmediato.
+      if (alive && !wasInstalled && connectModeOf(item) === "oauth") openConnect(item);
     } catch (error) {
       if (!alive) return;
       if (extensionActionErrorKind(error) === "plan_upgrade_required") {
@@ -200,12 +218,11 @@ export default function Extensions(props: {
     }
   }
 
-  const isPlanLocked = (item: ExtensionCatalogItem) =>
-    Boolean(planLockedIds()[item.id]) || requiresPlanUpgrade(item, plan());
-
   return (
     <div class="grid min-w-0 gap-8" data-extensions-panel="">
-      <Show when={mutationFailure()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
+      <Show when={mutationFailure()}>
+        {(f) => <StatusNote status={statusFromFailure(f(), isExtensionNotice(f()) ? "notice" : undefined)} />}
+      </Show>
 
       <Show
         when={!loading()}
@@ -235,132 +252,113 @@ export default function Extensions(props: {
           </Show>
 
           <Show when={pendingProposals().length > 0}>
-            <section class="grid min-w-0 gap-3" data-extensions-proposals="">
-              <h3 class="m-0 text-base font-semibold text-neutral-950">
-                {t("settings.extensions.section.proposals")}
-              </h3>
-              <ul class="m-0 grid list-none divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface-raised p-0">
-                <For each={pendingProposals()}>
-                  {(proposal) => {
-                    const catalogItem = () => byId().get(proposal.extension_id);
-                    const title = () => (catalogItem() ? itemName(catalogItem()!) : proposal.extension_id);
-                    return (
-                      <ExtensionProposalRow
-                        proposal={proposal}
-                        title={title()}
-                        isAdmin={isAdmin()}
-                        busy={Boolean(busyId())}
-                        working={busyId() === proposal.proposal_id}
-                        onApprove={() => void handleProposal(proposal, "approve")}
-                        onReject={() => void handleProposal(proposal, "reject")}
-                      />
-                    );
-                  }}
-                </For>
-              </ul>
-            </section>
+            <ExtensionSection marker="proposals" layout="rows" title={t("settings.extensions.section.proposals")} count={pendingProposals().length}>
+              <For each={pendingProposals()}>
+                {(proposal) => {
+                  const catalogItem = () => byId().get(proposal.extension_id);
+                  return (
+                    <ExtensionProposalRow
+                      proposal={proposal}
+                      title={catalogItem() ? itemName(catalogItem()!) : proposal.extension_id}
+                      isAdmin={isAdmin()}
+                      busy={Boolean(busyId())}
+                      working={busyId() === proposal.proposal_id}
+                      onApprove={() => void handleProposal(proposal, "approve")}
+                      onReject={() => void handleProposal(proposal, "reject")}
+                    />
+                  );
+                }}
+              </For>
+            </ExtensionSection>
           </Show>
 
-          <section class="grid min-w-0 gap-3" data-extensions-installed="">
-            <h3 class="m-0 text-base font-semibold text-neutral-950">
-              {t("settings.extensions.section.installed")}
-            </h3>
-            <Show
-              when={partitioned().installed.length > 0}
-              fallback={
-                <div class="rounded-lg border border-border bg-surface-raised px-4 py-5 text-ui text-neutral-500">
-                  {t("settings.extensions.empty.installed")}
-                </div>
-              }
-            >
-              <ul class="m-0 grid list-none grid-cols-[minmax(0,1fr)] gap-4 p-0 sm:grid-cols-2">
-                <For each={partitioned().installed}>
-                  {(item) => (
-                    <InstalledExtensionCard
-                      item={item}
-                      name={itemName(item)}
-                      summary={itemSummary(item)}
-                      isAdmin={isAdmin()}
-                      busy={Boolean(busyId())}
-                      working={busyId() === item.id}
-                      confirming={confirmRemoveId() === item.id}
-                      onReviewReactivate={() => void handleInstall(item)}
-                      onConnectSecret={() => setSecretTarget(item)}
-                      onStartRemove={() => setConfirmRemoveId(item.id)}
-                      onCancelRemove={() => setConfirmRemoveId(null)}
-                      onConfirmRemove={() => void handleRemove(item)}
-                    />
-                  )}
-                </For>
-              </ul>
-            </Show>
-          </section>
+          <ExtensionSection
+            marker="installed"
+            layout="grid"
+            title={t("settings.extensions.section.installed")}
+            empty={t("settings.extensions.empty.installed")}
+            count={partitioned().installed.length}
+          >
+            <For each={partitioned().installed}>
+              {(item) => {
+                const mode = () => connectModeOf(item);
+                return (
+                  <InstalledExtensionCard
+                    item={item}
+                    name={itemName(item)}
+                    summary={itemSummary(item)}
+                    isAdmin={isAdmin()}
+                    busy={Boolean(busyId())}
+                    working={busyId() === item.id}
+                    confirming={confirmRemoveId() === item.id}
+                    oauthStatus={oauth.statusOf(item)}
+                    oauthAccount={oauth.accountOf(item)}
+                    activeWorkspaceId={scope().workspaceId}
+                    onEditWorkspaces={() => setWorkspacesTarget(item)}
+                    onReviewReactivate={() => void handleInstall(item)}
+                    onConnectSecret={
+                      mode() === "secret" || extensionRequiresSecretConnection(item) ? () => setSecretTarget(item) : undefined
+                    }
+                    onConnectOAuth={mode() === "oauth" ? () => openConnect(item) : undefined}
+                    onOpenChannels={props.onOpenChannels}
+                    onStartRemove={() => setConfirmRemoveId(item.id)}
+                    onCancelRemove={() => setConfirmRemoveId(null)}
+                    onConfirmRemove={() => void handleRemove(item)}
+                  />
+                );
+              }}
+            </For>
+          </ExtensionSection>
 
-          <section class="grid min-w-0 gap-3 border-t border-border pt-6" data-extensions-catalog="">
-            <h3 class="m-0 text-base font-semibold text-neutral-950">
-              {t("settings.extensions.section.available")}
-            </h3>
-            <Show
-              when={partitioned().available.length > 0}
-              fallback={
-                <div class="rounded-lg border border-border bg-surface-raised px-4 py-5 text-ui text-neutral-500">
-                  {t("settings.extensions.empty.available")}
-                </div>
-              }
-            >
-              <ul class="m-0 grid list-none grid-cols-[minmax(0,1fr)] gap-4 p-0 sm:grid-cols-2">
-                <For each={partitioned().available}>
-                  {(item) => (
-                    <AvailableExtensionCard
-                      item={item}
-                      name={itemName(item)}
-                      summary={itemSummary(item)}
-                      isAdmin={isAdmin()}
-                      planLocked={isPlanLocked(item)}
-                      busy={Boolean(busyId())}
-                      working={busyId() === item.id}
-                      onInstall={() => void handleInstall(item)}
-                    />
-                  )}
-                </For>
-              </ul>
-            </Show>
-          </section>
+          <ExtensionSection
+            marker="catalog"
+            layout="grid"
+            divided
+            title={t("settings.extensions.section.available")}
+            empty={t("settings.extensions.empty.available")}
+            count={partitioned().available.length}
+          >
+            <For each={partitioned().available}>
+              {(item) => (
+                <AvailableExtensionCard
+                  item={item}
+                  name={itemName(item)}
+                  summary={itemSummary(item)}
+                  isAdmin={isAdmin()}
+                  planLocked={isPlanLocked(item)}
+                  busy={Boolean(busyId())}
+                  working={busyId() === item.id}
+                  onInstall={() => void handleInstall(item)}
+                />
+              )}
+            </For>
+          </ExtensionSection>
 
-          <section class="grid min-w-0 gap-3 border-t border-border pt-6" data-extensions-private="">
-            <header class="flex min-w-0 flex-wrap items-start justify-between gap-3">
-              <div class="grid min-w-0 flex-1 gap-0.5">
-                <h3 class="m-0 text-base font-semibold text-neutral-950">
-                  {t("settings.extensions.section.private")}
-                </h3>
-                <p class="m-0 text-ui text-neutral-500">
-                  {t("settings.extensions.private.summary")}
-                </p>
-              </div>
-              <div class="flex shrink-0 flex-wrap items-center gap-2">
-                <Show when={props.onOpenConnectors}>
-                  <Button type="button" variant="outline" size="sm" onClick={() => props.onOpenConnectors?.()}>
-                    <Puzzle size={14} aria-hidden="true" />
-                    {t("settings.extensions.private.manage_connectors")}
-                  </Button>
-                </Show>
-                <Show when={isAdmin()}>
-                  <Button type="button" variant="secondary" size="sm" onClick={() => setPrivateDialogOpen(true)}>
-                    <Plus size={14} aria-hidden="true" />
-                    {t("settings.extensions.private.register")}
-                  </Button>
-                </Show>
-              </div>
-            </header>
-          </section>
+          <PrivateExtensionsSection
+            isAdmin={isAdmin()}
+            onOpenConnectors={props.onOpenConnectors}
+            onRegister={() => setPrivateDialogOpen(true)}
+          />
         </Show>
       </Show>
+
+      {/* Fuera de la carga del catálogo: los servidores MCP locales del workspace no dependen de `/v1/extensions`. */}
+      <McpServersSection scope={connectionsScope} />
 
       <PrivateExtensionDialog
         open={privateDialogOpen()}
         onOpenChange={setPrivateDialogOpen}
         callOptions={callOptions}
         onRegistered={() => reload(false)}
+      />
+
+      <ExtensionWorkspaceScope
+        item={workspacesTarget()}
+        name={workspacesTarget() ? itemName(workspacesTarget()!) : ""}
+        activeWorkspaceId={scope().workspaceId}
+        callOptions={callOptions}
+        onClose={() => setWorkspacesTarget(null)}
+        onSaved={() => reload(false)}
       />
 
       <ExtensionSecretDialog
@@ -370,6 +368,22 @@ export default function Extensions(props: {
         callOptions={callOptions}
         onConnected={() => reload(false)}
       />
+
+      <Show when={oauthTarget()}>
+        {(target) => (
+          <ProviderConnectorDialog
+            provider={target().provider}
+            name={target().name}
+            summary={target().summary}
+            open={true}
+            status={providerStatus(oauth.providers(), target().provider)}
+            refresh={oauth.refresh}
+            onOpenChange={(o) => {
+              if (!o) setOauthTarget(null);
+            }}
+          />
+        )}
+      </Show>
     </div>
   );
 }

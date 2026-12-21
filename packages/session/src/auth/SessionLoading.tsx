@@ -175,7 +175,7 @@ export function SessionLoading(props: { onSignOut?: () => void; minimal?: boolea
       </div>
 
       {/* Rounded main container: static sidebar + composer surface */}
-      <div class="relative flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-[10px] bg-surface">
+      <div class="relative flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-lg bg-surface">
         <Show when={!saved.collapsed}>
           <div
             class="sidebar-tone glass-panel hidden min-h-0 shrink-[1000] flex-col overflow-hidden sm:flex"

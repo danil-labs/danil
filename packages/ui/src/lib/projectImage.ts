@@ -7,9 +7,9 @@ import {
 
 const ALLOWED_MIME = new Set(["image/png", "image/jpeg", "image/webp"]);
 
-export type ProjectImageErrorCode = "unsupported_type" | "decode_failed" | "too_large";
+type ProjectImageErrorCode = "unsupported_type" | "decode_failed" | "too_large";
 
-export class ProjectImageError extends Error {
+class ProjectImageError extends Error {
   readonly code: ProjectImageErrorCode;
   constructor(code: ProjectImageErrorCode) {
     super(code);

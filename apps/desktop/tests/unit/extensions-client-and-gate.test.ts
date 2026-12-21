@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createRoot, createSignal } from "solid-js";
 import {
@@ -43,15 +44,19 @@ import {
   extensionAllowedHosts,
   extensionConnectionProvider,
   extensionFaces,
+  extensionHasMessagingChannels,
   extensionIsLocalStdio,
+  extensionOAuthProvider,
   extensionRequiresSecretConnection,
   extensionSecretAuthConfig,
   extensionSecretSlot,
+  findExtensionByIntent,
   localizedExtensionText,
   parsePrivateExtensionManifestInput,
   partitionExtensions,
   pendingExtensionProposals,
   requiresPlanUpgrade,
+  extensionConnectMode,
 } from "../../../../packages/features/settings/src/model/extensions.ts";
 import {
   resolveExtensionScope,
@@ -349,6 +354,81 @@ test("settings extensions model partitions installed/needs_review/available, pla
   assert.equal(requiresPlanUpgrade(inv, "free"), true);
   assert.equal(requiresPlanUpgrade(inv, "pro"), false);
   assert.equal(requiresPlanUpgrade(core, "free"), false);
+
+  const github = sampleCatalogItem({
+    id: "ai.danil.github",
+    slug: "github",
+    plan_minimum: "free",
+    installed: true,
+    status: "active",
+    has_connections_face: true,
+    manifest: {
+      auth: [{ id: "github_oauth", kind: "oauth2", provider: "github" }],
+      connections: [{ id: "github_account", kind: "oauth_account", providers: ["github"] }],
+    },
+  });
+  const messaging = sampleCatalogItem({
+    id: MESSAGING_EXTENSION_ID,
+    slug: "messaging",
+    installed: true,
+    status: "active",
+    has_connections_face: true,
+    manifest: {
+      connections: [{ id: "channels", kind: "messaging_channel", providers: ["whatsapp", "web"] }],
+    },
+  });
+  // En Free ningún plugin de Danil se instala, aunque declare `plan_minimum: "free"`.
+  assert.equal(requiresPlanUpgrade(github, "free"), true);
+  assert.equal(requiresPlanUpgrade(github, "pro"), false);
+  const privateFree = sampleCatalogItem({
+    id: "org.acme.crm",
+    slug: "crm",
+    plan_minimum: "free",
+    publisher: { id: "org_acme", name: "Acme", tier: "organization" },
+  });
+  assert.equal(requiresPlanUpgrade(privateFree, "free"), false);
+  assert.equal(extensionOAuthProvider(github), "github");
+  assert.equal(extensionOAuthProvider(inv), null);
+
+  // Cloudflare declara OAuth (Pipes) y token: la cuenta se conecta por OAuth mientras `credentials` lo ofrezca;
+  // el token sellado solo cuando OAuth no está disponible. Nada fijo por proveedor.
+  const cloudflare = sampleCatalogItem({
+    id: "ai.danil.cloudflare",
+    slug: "cloudflare",
+    has_connections_face: true,
+    manifest: {
+      auth: [
+        { id: "cloudflare_oauth", kind: "oauth2", provider: "cloudflare" },
+        { id: "cloudflare_token", kind: "secret" },
+      ],
+    },
+  });
+  assert.equal(extensionOAuthProvider(cloudflare), "cloudflare");
+  assert.equal(extensionConnectMode(cloudflare, null), "oauth");
+  assert.equal(extensionConnectMode(cloudflare, { kind: "not_connected" }), "oauth");
+  assert.equal(extensionConnectMode(cloudflare, { kind: "not_offered" }), "secret");
+  assert.equal(extensionConnectMode(cloudflare, { kind: "unavailable", code: "route_unavailable" }), "secret");
+  const tokenOnly = sampleCatalogItem({
+    id: "org.acme.crm",
+    slug: "crm",
+    has_connections_face: true,
+    manifest: { auth: [{ id: "crm_token", kind: "secret" }] },
+  });
+  assert.equal(extensionConnectMode(tokenOnly, null), "secret");
+  const oauthOnly = sampleCatalogItem({
+    id: "ai.danil.notes",
+    slug: "notes",
+    has_connections_face: true,
+    manifest: { auth: [{ id: "notes_oauth", kind: "oauth2", provider: "notes" }] },
+  });
+  // Solo OAuth: aunque `credentials` no lo ofrezca, se abre su diálogo (que explica por qué), nunca un callejón sin salida.
+  assert.equal(extensionConnectMode(oauthOnly, { kind: "not_offered" }), "oauth");
+  assert.equal(extensionConnectMode(oauthOnly, { kind: "unavailable", code: "route_unavailable" }), "oauth");
+  assert.equal(extensionConnectMode(inv, null), null);
+  assert.equal(extensionHasMessagingChannels(messaging), true);
+  assert.equal(extensionHasMessagingChannels(github), false);
+  assert.equal(findExtensionByIntent([inv, github, messaging], "github")?.id, "ai.danil.github");
+  assert.equal(findExtensionByIntent([inv, github, messaging], "ai.danil.messaging")?.id, MESSAGING_EXTENSION_ID);
 
   assert.deepEqual(extensionFaces(inv), ["mcp", "channel", "ui"]);
   assert.equal(localizedExtensionText(inv.display.name, "en-US"), "Inventory");
@@ -1088,4 +1168,49 @@ test("generic extension helpers detect secret-auth, local_stdio, pending_consent
     "mcp.cloudflare.com",
     "api.cloudflare.com",
   ]);
+});
+
+test("libreoffice manifest is opt-in recommended for business and listExtensions preserves recommendation fields", async () => {
+  const manifestUrl = new URL("../../../../plugins/ai.danil.libreoffice/extension.json", import.meta.url);
+  const manifest = JSON.parse(readFileSync(manifestUrl, "utf8")) as Record<string, unknown>;
+  assert.equal(manifest.id, "ai.danil.libreoffice");
+  assert.equal(manifest.default_installed, false);
+  assert.equal(manifest.removable, true);
+  assert.equal("default_installed_editions" in manifest, false);
+  assert.deepEqual(manifest.recommended_editions, ["business"]);
+  assert.deepEqual(manifest.agent_connector, { tools: [] });
+
+  const libreofficeItem = sampleCatalogItem({
+    id: "ai.danil.libreoffice",
+    slug: "libreoffice",
+    default_installed: false,
+    recommended_editions: ["business"],
+    recommended: true,
+    installed: false,
+    status: null,
+  });
+  const legacyItem = sampleCatalogItem({
+    id: "ai.danil.legacy",
+    slug: "legacy",
+    default_installed: false,
+    default_installed_editions: ["business"],
+  });
+
+  const fetcher: typeof fetch = async () =>
+    jsonResponse({
+      organization_id: "org_biz",
+      is_admin: true,
+      plan: "team",
+      edition: "business",
+      items: [libreofficeItem, legacyItem],
+    });
+
+  const catalog = await listExtensions(
+    { context: "ctx_biz", orgId: "org_biz" },
+    { origin: "https://edge.danil.ai", fetcher },
+  );
+  assert.equal(catalog.edition, "business");
+  assert.deepEqual(catalog.items[0]?.recommended_editions, ["business"]);
+  assert.equal(catalog.items[0]?.recommended, true);
+  assert.deepEqual(catalog.items[1]?.default_installed_editions, ["business"]);
 });

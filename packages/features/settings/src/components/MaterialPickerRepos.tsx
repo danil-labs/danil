@@ -10,7 +10,6 @@ import { MarcaGitHost } from "../../../../ui/src/icons";
 import { enfocar } from "../../../../ui/src/lib/focus";
 import { t } from "../../../../ui/src/lib/i18n";
 import { Badge } from "../../../../ui/src/Badge";
-import { Pressable } from "../../../../ui/src/Pressable";
 import type { createSelectorDeMaterial } from "./MaterialPickerState";
 
 export function createVistasDeMaterial(selector: ReturnType<typeof createSelectorDeMaterial>) {
@@ -25,8 +24,11 @@ export function createVistasDeMaterial(selector: ReturnType<typeof createSelecto
                   más de una organización, vuelve a esa lista; si se
                   saltó por tener una sola, vuelve directo a las
                   cuentas. */}
-              <Pressable
-                class="grid size-6 shrink-0 place-items-center rounded-sm text-neutral-500 outline-none hover:bg-surface-muted hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              <Button
+                type="button"
+                variant="ghost"
+                size="iconBar"
+                muted
                 aria-label={
                   (areas()?.length ?? 0) > 1
                     ? t("settings.material.back_to_areas")
@@ -40,7 +42,7 @@ export function createVistasDeMaterial(selector: ReturnType<typeof createSelecto
                 onClick={() => volverDesdeRepos()}
               >
                 <ChevronLeft size={14} />
-              </Pressable>
+              </Button>
             </Show>
             <MarcaGitHost id={p().id} size={14} />
             <span class="text-ui font-medium text-neutral-950">
@@ -64,7 +66,7 @@ export function createVistasDeMaterial(selector: ReturnType<typeof createSelecto
       </div>
       <Switch>
         <Match when={visibles() === null}>
-          <Skeleton class="h-8 w-full" />
+          <Skeleton live class="h-8 w-full" />
           <Skeleton class="h-8 w-full" />
         </Match>
         <Match when={visibles()?.length === 0}>
@@ -151,14 +153,17 @@ export function createVistasDeMaterial(selector: ReturnType<typeof createSelecto
         {(p) => (
           <div class="flex items-center gap-1.5">
             <Show when={puedeVolverDesdeAreas()}>
-              <Pressable
-                class="grid size-6 shrink-0 place-items-center rounded-sm text-neutral-500 outline-none hover:bg-surface-muted hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              <Button
+                type="button"
+                variant="ghost"
+                size="iconBar"
+                muted
                 aria-label={t("settings.material.back_to_accounts")}
                 title={t("settings.material.back_to_accounts")}
                 onClick={() => volverAProveedores()}
               >
                 <ChevronLeft size={14} />
-              </Pressable>
+              </Button>
             </Show>
             <MarcaGitHost id={p().id} size={14} />
             <span class="text-ui font-medium text-neutral-950">
@@ -167,7 +172,7 @@ export function createVistasDeMaterial(selector: ReturnType<typeof createSelecto
           </div>
         )}
       </Show>
-      <Show when={areas()} fallback={<Skeleton class="h-8 w-full" />}>
+      <Show when={areas()} fallback={<Skeleton live class="h-8 w-full" />}>
         {(as) => (
           <div class="grid gap-1">
             <For each={as()}>

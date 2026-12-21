@@ -1,0 +1,12 @@
+{
+  "browser.error.binary_missing": "Esta máquina todavía no tiene un navegador para el agente.",
+  "browser.error.spawn_failed": "El navegador no pudo arrancar en esta máquina.",
+  "browser.error.cdp_failed": "No se pudo conectar con el navegador de esta máquina.",
+  "browser.error.profile_failed": "No se pudo preparar el perfil del navegador.",
+  "browser.error.workspace_missing": "Abre un workspace en esta máquina para usar el navegador.",
+  "browser.error.invalid_url": "Esa dirección no es válida.",
+  "browser.error.forbidden_scheme": "Solo se pueden abrir direcciones http o https.",
+  "browser.error.forbidden_host": "Esa dirección no se puede abrir desde el navegador del agente.",
+  "browser.error.not_running": "El navegador no está abierto.",
+  "browser.error.invalid_action": "Esa acción no está disponible en el navegador."
+}

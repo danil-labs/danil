@@ -1,9 +1,9 @@
 // GENERADO por packages/platform-client/scripts/generate.mjs desde contract/openapi.json. No editar a mano.
-// repo: danil-labs/danil-contracts; commit: 4f39c636c374ea01350c629e4539ca9c00c6bcd5; path: platform/openapi.json; billing-v2: platform/billing-v2/openapi/public.openapi.json platform/billing-v2/schemas/common.v1.schema.json (mismo commit; copiados en contract/billing-v2/)
+// repo: danil-labs/danil-contracts; commit: 1c7d16850dc084dd5afab6bc0ca1e4d2b888150b; path: platform/openapi.json; billing-v2: platform/billing-v2/openapi/public.openapi.json platform/billing-v2/schemas/common.v1.schema.json (mismo commit; copiados en contract/billing-v2/)
 // source: ../../contract/openapi.json
 
 /** sha256 del openapi.json vendorizado (R7): si no coincide, se regenera. */
-export const CONTRACT_HASH = "68f15a6454f017f5dbfc9cd3dfd6394b05d9d74a5dc01b2e331880ef7c7cf1e8";
+export const CONTRACT_HASH = "c36f5be535e4039c944596a11ea5c96b5c2f9e32054f1d08c86319fd9606bf00";
 export const CONTRACT_VERSION = "0.1.0-draft";
 
 /** Método y ruta de cada operación generada. */
@@ -30,6 +30,11 @@ export const OPERATIONS = {
   getGithubConnection: { method: "GET", path: "/v1/credentials/github" },
   disconnectGithub: { method: "DELETE", path: "/v1/credentials/github" },
   authorizeGithub: { method: "POST", path: "/v1/credentials/github/authorize" },
+  listGithubAccounts: { method: "GET", path: "/v1/credentials/github/accounts" },
+  deleteGithubAccount: { method: "DELETE", path: "/v1/credentials/github/accounts/{credential_id}" },
+  setDefaultGithubAccount: { method: "PUT", path: "/v1/credentials/github/accounts/{credential_id}/default" },
+  getWorkspaceGithub: { method: "GET", path: "/v1/credentials/workspaces/{workspace_id}/github" },
+  putWorkspaceGithub: { method: "PUT", path: "/v1/credentials/workspaces/{workspace_id}/github" },
 } as const;
 
 /** sha256 de billing-v2 (public.openapi.json y luego common.v1.schema.json); si no coincide, se regenera. */

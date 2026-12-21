@@ -7,13 +7,12 @@
 import { SENSITIVE_NAME, urlWithCredentials } from "../../../../ui/src/lib/secret-url.ts";
 
 /** Las órdenes que llevan un bloque, y su argumento. */
-export const MCP_BLOCK_ARGS: Record<string, string> = { add_mcp_servers: "bloque", set_memory_provider: "block" };
+const MCP_BLOCK_ARGS: Record<string, string> = { add_mcp_servers: "bloque", set_memory_provider: "block" };
 
 const MARKER = /\$\{secret:[^}\s]+\}/g;
 /** Lo que puede acompañar a un marcador en una cabecera: el esquema de autorización. */
 const SCHEME = /^(?:bearer|basic|token)?$/i;
 
-export { urlWithCredentials };
 
 /** Un valor de `env`/`headers` que no sea solo marcadores `${secret:…}`; números y booleanos cuentan. */
 function literal(value: unknown): boolean {
@@ -56,7 +55,7 @@ function hasValues(node: unknown): boolean {
   return false;
 }
 
-export type McpBlockCheck = { kind: "clean"; block: string } | { kind: "plain" } | { kind: "invalid" };
+type McpBlockCheck = { kind: "clean"; block: string } | { kind: "plain" } | { kind: "invalid" };
 
 /**
  * Qué lleva un bloque. `clean` trae el bloque que se revisó, vuelto a escribir:

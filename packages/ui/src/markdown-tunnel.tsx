@@ -3,7 +3,6 @@ import Check from "lucide-solid/icons/check";
 import Cloud from "lucide-solid/icons/cloud";
 import Copy from "lucide-solid/icons/copy";
 import ExternalLink from "lucide-solid/icons/external-link";
-import LoaderCircle from "lucide-solid/icons/loader-circle";
 import PanelRight from "lucide-solid/icons/panel-right";
 import RotateCcw from "lucide-solid/icons/rotate-ccw";
 import Square from "lucide-solid/icons/square";
@@ -12,6 +11,7 @@ import type { RemoteLoopback } from "./lib/chat/remoteLoopback";
 import { copyText } from "../../host/src/clipboard";
 import { prosaDe } from "./Failure";
 import { SignalDot } from "./SignalDot";
+import { Spinner } from "./Spinner";
 
 const ACTION_ROW =
   "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-ui text-neutral-950 outline-none transition-colors hover:bg-surface-muted focus-visible:bg-surface-muted focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:pointer-events-none disabled:opacity-50";
@@ -22,6 +22,7 @@ const ACTION_ROW =
  * navegador, Copiar enlace); lo que cambia es la línea de arriba —dónde corre— y que
  * los tres van por el túnel privado de esa máquina. Abierto tal cual, `localhost`
  * sería esta computadora, donde no escucha nada.
+ * @layer molecule — Menú de un `localhost` de una tarea que corre en otra máquina.
  */
 export function MenuDeEnlaceRemoto(props: { remoto: RemoteLoopback; path?: string; onClose?: () => void }) {
   const r = () => props.remoto;
@@ -108,7 +109,7 @@ export function MenuDeEnlaceRemoto(props: { remoto: RemoteLoopback; path?: strin
                 when={despertando()}
                 fallback={<RotateCcw size={13} class="shrink-0 text-neutral-500" aria-hidden />}
               >
-                <LoaderCircle size={13} class="shrink-0 animate-spin text-primary" aria-hidden />
+                <Spinner size={13} class="text-primary" />
               </Show>
               {r().status === "asleep" ? t("markdown.link.wake", vars()) : t("markdown.link.retry")}
             </button>
@@ -119,7 +120,7 @@ export function MenuDeEnlaceRemoto(props: { remoto: RemoteLoopback; path?: strin
           when={!conectando() && !copiando()}
           fallback={
             <div role="status" class="flex items-center gap-2.5 px-2.5 py-3 text-ui text-neutral-500">
-              <LoaderCircle size={15} class="shrink-0 animate-spin text-primary" aria-hidden />
+              <Spinner size={15} class="text-primary" />
               <span>{t("markdown.link.connecting")}</span>
             </div>
           }
@@ -160,7 +161,7 @@ export function MenuDeEnlaceRemoto(props: { remoto: RemoteLoopback; path?: strin
             {/* Cierra el túnel, no el servidor: el agente lo sigue teniendo. */}
             <button
               type="button"
-              class="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-ui text-neutral-600 outline-none transition-colors hover:bg-error/10 hover:text-error-strong focus-visible:bg-error/10 focus-visible:text-error-strong focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              class="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-ui text-neutral-500 outline-none transition-colors hover:bg-error/10 hover:text-error-strong focus-visible:bg-error/10 focus-visible:text-error-strong focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               onClick={() => {
                 props.onClose?.();
                 void r().stop();

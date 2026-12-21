@@ -1,12 +1,13 @@
 import { RADIUS, TEXT } from "@danil/design";
 import type { ReactNode } from "react";
-import { Pressable, StyleSheet, Text, View, type GestureResponderEvent } from "react-native";
-import { useTheme } from "./theme";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { cardFill, useTheme } from "./theme";
 
 /**
  * Shared card primitive for the mobile navigation drawer (Projects, Agents,
  * Tasks). Gives every section the same visible subtle card background, hairline
  * border, and slot geometry (`leading`, `title`, `subtitle`, `trailing`).
+ * @layer molecule
  */
 export function SidebarCard({
   leading,
@@ -30,9 +31,6 @@ export function SidebarCard({
   testID?: string;
 }) {
   const theme = useTheme();
-  const baseBg = theme.dark ? "rgba(255,255,255,0.055)" : "rgba(15,23,42,0.038)";
-  const activeBg = theme.dark ? "rgba(255,255,255,0.11)" : "rgba(15,23,42,0.075)";
-  const pressedBg = theme.dark ? "rgba(255,255,255,0.09)" : "rgba(15,23,42,0.065)";
 
   return (
     <Pressable
@@ -45,7 +43,7 @@ export function SidebarCard({
       style={({ pressed }) => [
         styles.card,
         {
-          backgroundColor: active ? activeBg : pressed ? pressedBg : baseBg,
+          backgroundColor: cardFill(theme, active ? "active" : pressed ? "pressed" : "base"),
           borderColor: active ? theme.borderStrong : theme.border,
         },
       ]}
@@ -66,52 +64,12 @@ export function SidebarCard({
   );
 }
 
-/**
- * Compact trailing icon button inside a `SidebarCard` (for example `+` on a
- * Project card to immediately start a new task inside that project).
- */
-export function SidebarCardAction({
-  accessibilityLabel,
-  onPress,
-  children,
-  testID,
-}: {
-  accessibilityLabel: string;
-  onPress: () => void;
-  children: ReactNode;
-  testID?: string;
-}) {
-  const theme = useTheme();
-  const handlePress = (event: GestureResponderEvent) => {
-    event.stopPropagation?.();
-    onPress();
-  };
-  return (
-    <Pressable
-      testID={testID}
-      hitSlop={6}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      onPress={handlePress}
-      style={({ pressed }) => [
-        styles.action,
-        {
-          backgroundColor: pressed ? theme.text : theme.surface,
-          borderColor: theme.border,
-        },
-      ]}
-    >
-      {children}
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   card: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    borderRadius: 12,
+    borderRadius: RADIUS.lg,
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 11,
     paddingVertical: 10,
@@ -141,13 +99,5 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-  },
-  action: {
-    width: 28,
-    height: 28,
-    borderRadius: RADIUS.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    alignItems: "center",
-    justifyContent: "center",
   },
 });

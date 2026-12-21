@@ -1,4 +1,4 @@
-import { TEXT } from "@danil/design";
+import { RADIUS, TEXT } from "@danil/design";
 import type { TaskTree, TreeFiles } from "@danil/protocol";
 import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -142,6 +142,6 @@ function Entry({ icon, label, chevron, selected, onPress }: { icon: IconName; la
 const styles = StyleSheet.create({
   center: { alignItems: "center", gap: 12, paddingVertical: 32 },
   note: { fontSize: TEXT.body, paddingHorizontal: 20, paddingVertical: 12, textAlign: "center" },
-  retry: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10 },
+  retry: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: RADIUS.lg },
   entry: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, minHeight: 46 },
 });

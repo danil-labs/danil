@@ -2,8 +2,8 @@ import type { JSX } from "solid-js";
 import { t } from "../../../ui/src/lib/i18n.ts";
 
 export type RailSectionId = string;
-export type RailSectionSource = "core" | "plugin";
-export type RailSectionKind = "section" | "button";
+type RailSectionSource = "core" | "plugin";
+type RailSectionKind = "section" | "button";
 export type RailDropPosition = "before" | "after";
 
 /**

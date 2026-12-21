@@ -9,6 +9,7 @@ import { t } from "../lib/i18n";
 import { NoticeCard } from "./NoticeStack";
 import { useTheme } from "./theme";
 
+/** @layer molecule — Aviso de la pila de arriba con la actividad en curso. */
 export function ActivityNotice() {
   const { subscribe, hostOf } = useMachines();
   const { current } = useWorkspaces();

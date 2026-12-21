@@ -2,6 +2,7 @@ import Laptop from "lucide-solid/icons/laptop";
 import { Show } from "solid-js";
 import { activePlanState } from "../../../../host/src/platform";
 import { Button } from "../../../../ui/src/Button";
+import { Callout } from "../../../../ui/src/Callout";
 import { t } from "../../../../ui/src/lib/i18n";
 
 function openSettings(panel: string) {
@@ -41,18 +42,13 @@ function MachineActions() {
 /** Aviso compacto para subsecciones que dependen de una máquina conectada. */
 export function MachineRequiredNotice(props: { message?: string; compact?: boolean }) {
   return (
-    <div
+    <Callout
       data-machine-required=""
-      class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface-muted/40 px-3.5 py-2.5"
+      icon={<Laptop size={14} />}
+      actions={<Show when={!props.compact}><MachineActions /></Show>}
     >
-      <span class="flex min-w-0 items-center gap-2 text-xs text-neutral-500">
-        <Laptop size={14} class="shrink-0" aria-hidden="true" />
-        <span class="min-w-0">{props.message ?? t("settings.no_machines.inline")}</span>
-      </span>
-      <Show when={!props.compact}>
-        <MachineActions />
-      </Show>
-    </div>
+      {props.message ?? t("settings.no_machines.inline")}
+    </Callout>
   );
 }
 

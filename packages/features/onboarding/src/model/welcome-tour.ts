@@ -12,12 +12,12 @@
  * #1395, barra de consumo y composer) con un foco gris; los pasos y sus textos
  * cambian con el plan y el rol (decisiones de Mauricio, 2026-12-01).
  */
-export const WELCOME_SEEN_KEY = "danil.onboarding.welcome_seen";
+const WELCOME_SEEN_KEY = "danil.onboarding.welcome_seen";
 
 export const welcomeSeenKey = (person: string) => `${WELCOME_SEEN_KEY}:${person}`;
 
 /** Los pasos del recorrido, en orden. `channels` solo sale en Business y Enterprise. */
-export const WELCOME_STEPS = ["projects", "inbox", "agents", "channels", "credits", "composer"] as const;
+const WELCOME_STEPS = ["projects", "inbox", "agents", "channels", "credits", "composer"] as const;
 export type WelcomeStep = (typeof WELCOME_STEPS)[number];
 
 /** Dónde apunta cada paso: atributos de la UI vigente, no maquetas. */
@@ -120,7 +120,7 @@ export type Placement = { top: number; left: number; side: "right" | "top" | "bo
 const GAP = 12;
 const EDGE = 12;
 /** Por debajo de este ancho la tarjeta va abajo, a lo ancho, sin flecha. */
-export const NARROW_PX = 640;
+const NARROW_PX = 640;
 
 /**
  * Dónde va la tarjeta: a la derecha del riel si cabe, si no encima (composer y barra de consumo) o debajo;

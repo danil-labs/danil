@@ -4,12 +4,11 @@ import {
   readConnectSession,
   type ConnectSessionState,
   type PluginProxyHttpRequest,
-  type PluginProxyHttpResponse,
 } from "../../../../platform-client/src/messaging-proxy";
 import { peekPlanAccess } from "../../../../platform-client/src/organization-access";
 import { activeWorkspaceContext, displayWorkspaceContext } from "../../../../session/src/workspace-context";
 
-export type { ConnectSessionState, PluginProxyHttpRequest, PluginProxyHttpResponse };
+export type { ConnectSessionState, PluginProxyHttpRequest };
 
 function resolveContext(explicit?: string | null): string | null {
   return explicit ?? activeWorkspaceContext() ?? displayWorkspaceContext();

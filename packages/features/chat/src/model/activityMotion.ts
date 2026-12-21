@@ -1,10 +1,7 @@
 import { createEffect, createSignal, onCleanup, type Accessor } from "solid-js";
 export {
   ACTIVITY_MOTIONS,
-  THINKING_VERBS,
   createActivityMotionCycle,
-  type ActivityMotion,
-  type ThinkingVerb,
 } from "../../../../ui/src/lib/chat/activityMotion.ts";
 
 /** Only mounted, active presentation subscribes; completed history has no listeners or timers. */

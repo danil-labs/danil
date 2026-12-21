@@ -19,7 +19,8 @@ import { cargarEditor } from "../model/editorLoad";
 import { alternarAjuste, esAtajoDeAjuste } from "../../../../ui/src/lib/wrap";
 import PaginaEnVivo from "../components/PagePreview";
 import { type VisorProps, reparto, extension } from "./file-viewer-model";
-import { Divisor, Migas, BotonDeBarra, Previa, BarraDeEstado } from "./file-viewer-parts";
+import { Divisor, Migas, Previa, BarraDeEstado } from "./file-viewer-parts";
+import { BarButton } from "../../../../ui/src/BarButton";
 import { CON_SU_APP, Cuerpo } from "./file-viewer-body";
 import { etiquetaDeDescarga } from "./file-viewer-download";
 import { type EstadoDelVisor } from "./file-viewer-state";
@@ -126,14 +127,14 @@ export function vistaDelVisor(props: VisorProps, deps: EstadoDelVisor & Disposic
       </Show>
 
       <Show when={hayCambios() && !previa()}>
-        <BotonDeBarra
-          pulsado={verCambios()}
-          titulo={t("code.file.changes.title")}
+        <BarButton
+          pressed={verCambios()}
+          title={t("code.file.changes.title")}
           onClick={alternarCambios}
         >
           <IconoCambios size={13} aria-hidden="true" />
           <span class="sr-only">{t("code.file.view.changes")}</span>
-        </BotonDeBarra>
+        </BarButton>
       </Show>
       <Show when={mostrarCambios()}>
         <div class="flex @max-[560px]:hidden"><SelectorDeDisposicion /></div>
@@ -141,18 +142,18 @@ export function vistaDelVisor(props: VisorProps, deps: EstadoDelVisor & Disposic
 
       <Show when={conPrevia()}>
         <div role="group" aria-label={t("code.file.layout.label")} class="flex shrink-0 gap-0.5">
-          <BotonDeBarra pulsado={disposicion() === "codigo"} onClick={() => elegir("codigo")} titulo={t("code.file.layout.code")}>
+          <BarButton pressed={disposicion() === "codigo"} onClick={() => elegir("codigo")} title={t("code.file.layout.code")}>
             <IconoCodigo size={13} aria-hidden="true" />
             <span class="sr-only">{t("code.file.layout.code")}</span>
-          </BotonDeBarra>
-          <BotonDeBarra pulsado={disposicion() === "lado"} onClick={() => elegir("lado")} titulo={t("code.file.layout.split.title")} class="@max-[560px]:hidden">
+          </BarButton>
+          <BarButton pressed={disposicion() === "lado"} onClick={() => elegir("lado")} title={t("code.file.layout.split.title")} class="@max-[560px]:hidden">
             <IconoLado size={13} aria-hidden="true" />
             <span class="sr-only">{t("code.file.layout.split")}</span>
-          </BotonDeBarra>
-          <BotonDeBarra pulsado={disposicion() === "previa"} onClick={() => elegir("previa")} titulo={t("code.file.view.preview")}>
+          </BarButton>
+          <BarButton pressed={disposicion() === "previa"} onClick={() => elegir("previa")} title={t("code.file.view.preview")}>
             <IconoPrevia size={13} aria-hidden="true" />
             <span class="sr-only">{t("code.file.view.preview")}</span>
-          </BotonDeBarra>
+          </BarButton>
         </div>
       </Show>
 

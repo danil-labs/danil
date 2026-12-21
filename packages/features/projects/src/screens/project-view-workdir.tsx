@@ -3,6 +3,7 @@ import Copy from "lucide-solid/icons/copy";
 import FolderOpen from "lucide-solid/icons/folder-open";
 import { Show, Suspense, lazy } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
+import { carpetaFaltanteEnDisco } from "../../../../ui/src/lib/model";
 import { openExternal } from "../queries";
 import { Button } from "../../../../ui/src/Button";
 import { Input } from "../../../../ui/src/Input";
@@ -67,11 +68,16 @@ export function createPanelDeCarpeta(props: VistaDeProyectoProps, vista: VistaDe
                     )}
                   </Show>
                   <span class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-                    <span class="text-xs text-neutral-500">
-                      <Show when={carpeta()}>
-                        {props.proyecto.kind === "git"
-                          ? t("projects.view.work_git")
-                          : t("projects.view.work_folder")}
+                    <span class={carpetaFaltanteEnDisco(props.proyecto) ? "text-xs text-warning-strong" : "text-xs text-neutral-500"}>
+                      <Show
+                        when={!carpetaFaltanteEnDisco(props.proyecto)}
+                        fallback={t("shell.sidebar.folder_missing")}
+                      >
+                        <Show when={carpeta()}>
+                          {props.proyecto.kind === "git"
+                            ? t("projects.view.work_git")
+                            : t("projects.view.work_folder")}
+                        </Show>
                       </Show>
                     </span>
                     {/* Cambiarla mueve el `cwd` de toda tarea nueva: acción secundaria, sin icono ni peso de «Añadir». */}
@@ -81,7 +87,9 @@ export function createPanelDeCarpeta(props: VistaDeProyectoProps, vista: VistaDe
                       class="font-normal text-neutral-500"
                       onClick={() => void elegirCarpeta()}
                     >
-                      {t("projects.view.work_pick")}
+                      {carpetaFaltanteEnDisco(props.proyecto)
+                        ? t("shell.sidebar.locate_folder")
+                        : t("projects.view.work_pick")}
                     </Button>
                   </span>
                 </dd>

@@ -1,30 +1,29 @@
+import X from "lucide-solid/icons/x";
 import { Show } from "solid-js";
+import { statusFromFailure, type Failure } from "./Failure";
+import { IconButton } from "./IconButton";
 import { t } from "./lib/i18n";
+import { StatusNote } from "./StatusNote";
 
 /**
- * Banner compacto y descartable para errores no fatales en pantallas de núcleo
- * (navegador, terminal y visores).
+ * @layer molecule
+ * Aviso descartable para errores no fatales bajo la barra de una pantalla
+ * (navegador, terminal, marcos de plugin). El texto lo pinta `StatusNote`, el
+ * componente único de estados; aquí solo la franja y el botón de cerrar. Recibe el
+ * `Failure` de `asFailure(err)`, nunca un texto armado con `String(err)`.
  */
 export function InlineErrorBanner(props: {
-  message: string | null;
+  failure: Failure | null;
   onDismiss: () => void;
 }) {
   return (
-    <Show when={props.message}>
-      {(msg) => (
-        <div
-          role="alert"
-          class="flex shrink-0 items-center justify-between gap-2 border-b border-danger/30 bg-danger/10 px-3 py-1 text-xs text-danger"
-        >
-          <span>{msg()}</span>
-          <button
-            type="button"
-            aria-label={t("shell.window.close")}
-            class="border-0 bg-transparent text-xs underline"
-            onClick={props.onDismiss}
-          >
-            ×
-          </button>
+    <Show when={props.failure}>
+      {(failure) => (
+        <div class="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-surface-muted px-3 py-1">
+          <StatusNote class="py-0 pr-0" status={statusFromFailure(failure())} />
+          <IconButton label={t("shell.window.close")} onClick={props.onDismiss}>
+            <X size={12} aria-hidden="true" />
+          </IconButton>
         </div>
       )}
     </Show>

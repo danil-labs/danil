@@ -67,6 +67,10 @@ where
 
 fn open() -> Result<()> {
     let mut args: Vec<_> = std::env::args_os().collect();
+    #[cfg(windows)]
+    if update::handoff_legacy_install_dir(&args) {
+        return Ok(());
+    }
     if consume_notice_arg(&mut args, |key| {
         Ok(instance::open_notice(&engine::paths()?.window, key))
     })? {
@@ -79,6 +83,7 @@ fn open() -> Result<()> {
             if relocate::offer() {
                 return Ok(());
             }
+            update::sweep();
             let found = engine::paths()?;
             engine::prepare(&found)?;
             let launcher = launcher::Launcher::connecting(found);

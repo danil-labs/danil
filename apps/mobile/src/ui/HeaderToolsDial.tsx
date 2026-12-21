@@ -13,7 +13,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { t } from "../lib/i18n";
 import { Icon, type IconName } from "./Icon";
-import { useTheme } from "./theme";
+import { RADIUS_FULL, useTheme } from "./theme";
 
 const SPRING = { damping: 18, stiffness: 280, mass: 0.75 } as const;
 const ITEM_STEP = 48;
@@ -35,6 +35,7 @@ export type HeaderDialAction = {
  * Right-hand header speed-dial:
  *   - Bare icon trigger (`[⊞]` ↔ `[✕]`) inside a full 44×44 transparent hit area.
  *   - A local decorative veil keeps the icons legible without blocking chat scrolling.
+ * @layer molecule — Botón de herramientas de la cabecera que despliega sus acciones.
  */
 export function HeaderToolsDial({
   actions,
@@ -207,7 +208,7 @@ const styles = StyleSheet.create({
     right: -VEIL_MARGIN,
     width: BUTTON_SIZE + VEIL_MARGIN * 2,
     backgroundColor: "transparent",
-    borderRadius: (BUTTON_SIZE + VEIL_MARGIN * 2) / 2,
+    borderRadius: RADIUS_FULL,
     zIndex: 40,
   },
   triggerBtn: {
@@ -242,7 +243,7 @@ const styles = StyleSheet.create({
     right: 2,
     minWidth: 16,
     height: 16,
-    borderRadius: 8,
+    borderRadius: RADIUS_FULL,
     borderWidth: 1.5,
     paddingHorizontal: 3,
     alignItems: "center",

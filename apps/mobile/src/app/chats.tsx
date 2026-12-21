@@ -1,3 +1,4 @@
+import { RADIUS, TEXT } from "@danil/design";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Linking, Platform, StyleSheet, Text, View } from "react-native";
@@ -318,10 +319,10 @@ export default function MessagingScreen() {
     if (loaded) setTimedOut(false);
   }, [loaded]);
 
-  const muted = { color: theme.textMuted, textAlign: "center" as const, fontSize: 15, lineHeight: 21 };
+  const muted = { color: theme.textMuted, textAlign: "center" as const, fontSize: TEXT.lead, lineHeight: 21 };
   const action = (label: string, onPress: () => void, testID: string) => (
     <Tap testID={testID} accessibilityRole="button" onPress={onPress} style={[styles.action, { borderColor: theme.border, backgroundColor: theme.surface }]}>
-      <Text style={{ color: theme.primary, fontSize: 15, fontWeight: "600" }}>{label}</Text>
+      <Text style={{ color: theme.primary, fontSize: TEXT.lead, fontWeight: "600" }}>{label}</Text>
     </Tap>
   );
 
@@ -387,5 +388,5 @@ const styles = StyleSheet.create({
   root: { flex: 1, minHeight: 0 },
   frameWrap: { flex: 1, minHeight: 0, overflow: "hidden" },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24, gap: 14 },
-  action: { paddingHorizontal: 18, paddingVertical: 12, borderRadius: 12, borderWidth: 1 },
+  action: { paddingHorizontal: 18, paddingVertical: 12, borderRadius: RADIUS.lg, borderWidth: 1 },
 });

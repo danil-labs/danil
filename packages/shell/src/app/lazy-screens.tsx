@@ -9,7 +9,7 @@ import { cn } from "../../../ui/src/lib/utils";
 
 let onboardingWired: Promise<void> | undefined;
 /** Enchufa los puertos del alta solo cuando entra alguna pantalla de onboarding. */
-export const ensureOnboardingPorts = () =>
+const ensureOnboardingPorts = () =>
   (onboardingWired ??= import("./onboardingPorts")
     .then((m) => m.enchufarAlta())
     .catch((e) => {
@@ -31,12 +31,8 @@ export const Onboarding = lazy(() => withOnboardingPorts(() => import("../../../
 // Eager: vive siempre en la bandeja inferior del composer y evita un segundo skeleton al montar el chat.
 export { TaskLocation };
 export const Screen = lazy(() => import("../../../features/screen/src/screens/Screen"));
-export const TerminalScreen = lazy(() =>
-  import("../../../features/terminal/src/index").then((m) => ({ default: m.TerminalScreen })),
-);
-export const BrowserScreen = lazy(() =>
-  import("../../../features/browser/src/index").then((m) => ({ default: m.BrowserScreen })),
-);
+export const TerminalScreen = retryableLazy(() => import("../../../features/terminal/src/screens/TerminalScreen"));
+export const BrowserScreen = retryableLazy(() => import("../../../features/browser/src/screens/BrowserScreen"));
 // El aviso de licencia solo se baja si la flota lo pide (trae los textos de Danil).
 export const MachinesLicense = lazy(() =>
   import("../../../features/settings/src/screens/DanilLicense").then((m) => ({

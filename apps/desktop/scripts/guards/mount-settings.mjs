@@ -136,13 +136,60 @@ assert.deepEqual(selectedKeys("ws-a"), ["other"]);
 assert.equal(authentications, 0);
 assert.ok(providerCalls.includes("ws-a") && providerCalls.includes("ws-b"));
 assert.deepEqual(providers.failures, []);
-/** Configuración › Conectores: tarjetas activas (Cloudflare y GitHub), «Próximamente» en el resto y sección Servidores MCP. */
+/**
+ * Configuración › Plugins (la página única de plugins; `extensions` en código): si `/v1/extensions` falla, los servidores MCP locales
+ * siguen montados; al reintentar, GitHub instalado muestra su cuenta y «Administrar» abre su diálogo de cuenta.
+ */
 let mcpServers = [
   { name: "danil", detalle: "https://mcp.danil.ai/mcp (Danil session)", managed: true },
   { name: "crm-inicial", detalle: "https://crm.danil.ai/mcp?token=secret", managed: false },
 ];
 const addedMcpBlocks = [];
 const removedMcpNames = [];
+let extensionsReads = 0;
+const GITHUB_EXTENSION = {
+  id: "ai.danil.github",
+  slug: "github",
+  version: "1.0.0",
+  publisher: { id: "danil", name: "Danil", tier: "first_party" },
+  removable: true,
+  default_installed: false,
+  plan_minimum: "free",
+  display: { name: { es: "GitHub", en: "GitHub" }, summary: { es: "Repositorios y PRs.", en: "Repos and PRs." }, icon: "github" },
+  installed: true,
+  status: "active",
+  installation_id: "inst_github",
+  tools_count: 4,
+  has_channel_face: false,
+  has_ui_face: false,
+  has_connections_face: true,
+  manifest: { auth: [{ id: "github_oauth", kind: "oauth2", provider: "github" }] },
+};
+// Cloudflare declara OAuth (Pipes) y token: «Conectar» abre la cuenta por OAuth, nunca pide pegar un token.
+const CLOUDFLARE_EXTENSION = {
+  ...GITHUB_EXTENSION,
+  id: "ai.danil.cloudflare",
+  slug: "cloudflare",
+  display: { name: { es: "Cloudflare", en: "Cloudflare" }, summary: { es: "Sitios, datos y dominios.", en: "Sites, data and domains." }, icon: "cloud" },
+  installation_id: "inst_cloudflare",
+  manifest: {
+    auth: [
+      { id: "cloudflare_oauth", kind: "oauth2", provider: "cloudflare" },
+      { id: "cloudflare_token", kind: "secret" },
+    ],
+  },
+};
+// Un plugin solo OAuth que `credentials` no ofrece: instalar abre su diálogo (que explica por qué), nunca el token.
+const NOTES_EXTENSION = {
+  ...GITHUB_EXTENSION,
+  id: "ai.danil.notes",
+  slug: "notes",
+  display: { name: { es: "Notas", en: "Notes" }, summary: { es: "Notas del equipo.", en: "Team notes." }, icon: "file-text" },
+  installed: false,
+  status: null,
+  installation_id: null,
+  manifest: { auth: [{ id: "notes_oauth", kind: "oauth2", provider: "notes" }] },
+};
 const connectorsApp = await boot("listo", "settings-connectors", {
   ...RESPONSES,
   list_language_packs: [],
@@ -165,6 +212,15 @@ const connectorsApp = await boot("listo", "settings-connectors", {
   },
   account_credentials_list: () => ({ workspace: "w", recipients: [], credentials: [], local_only: [] }),
   danil_edge_fetch: (args) => {
+    if (args.method === "GET" && args.path === "/v1/extensions") {
+      extensionsReads += 1;
+      if (extensionsReads === 1) return { status: 503, body: { code: "hub_unavailable" } };
+      return { status: 200, body: { is_admin: true, plan: "pro", items: [GITHUB_EXTENSION, CLOUDFLARE_EXTENSION, NOTES_EXTENSION] } };
+    }
+    if (args.method === "POST" && args.path === "/v1/extensions/ai.danil.notes/install") {
+      Object.assign(NOTES_EXTENSION, { installed: true, status: "active", installation_id: "inst_notes" });
+      return { status: 200, body: { installation_id: "inst_notes", status: "active" } };
+    }
     if (args.method === "GET" && args.path === "/v1/credentials/providers") {
       return {
         status: 200,
@@ -183,39 +239,50 @@ const cDoc = connectorsApp.w.document;
 const cPanel = () => cDoc.querySelector("#cfg-panel");
 cDoc.querySelector('button[aria-label="Configuración"]')?.click();
 await sleep(100);
-cDoc.querySelector("#cfg-tab-connections")?.click();
-await sleep(120);
-assert.equal(cDoc.querySelector("#cfg-sub-operation"), null, "MCP sub-tab removed");
-assert.equal(cDoc.querySelector("#cfg-sub-plugins"), null, "Plugins sub-tab removed");
-assert.equal(cDoc.querySelector('#cfg-panel [role="tablist"]'), null, "single-tab entry omits tablist");
-const cCatalog = cPanel()?.querySelector("[data-connectors-catalog]");
-assert.ok(cCatalog, "Conectores mounts catalog");
-const cfCard = cCatalog.querySelector('[data-connector="cloudflare"]');
-const ghCard = cCatalog.querySelector('[data-connector="github"]');
-assert.ok(cfCard && ghCard, "Cloudflare and GitHub cards render");
-assert.equal(ghCard.getAttribute("data-state"), "connected");
-assert.ok(ghCard.textContent.includes("octocat"), "connected card shows account summary");
-cfCard.querySelector("button")?.click();
-await sleep(60);
-const cfDialog = cDoc.querySelector('[data-connector-dialog="cloudflare"]');
-assert.ok(cfDialog, "Cloudflare card opens dialog");
-[...cfDialog.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Cancelar")?.click();
-await sleep(60);
-ghCard.querySelector("button")?.click();
+cDoc.querySelector("#cfg-tab-extensions")?.click();
+await sleep(150);
+assert.equal(cDoc.querySelector("#cfg-tab-connections"), null, "la entrada Conectores ya no existe");
+const extPanel = () => cPanel()?.querySelector("[data-extensions-panel]");
+assert.ok(extPanel(), "Plugins monta su panel");
+const mcpSection = extPanel().querySelector("[data-mcp-servers-section]");
+assert.ok(mcpSection, "Servidores MCP se monta aunque /v1/extensions falle");
+[...extPanel().querySelectorAll("button")].find((b) => b.textContent?.trim() === "Reintentar")?.click();
+await sleep(150);
+const ghCard = [...extPanel().querySelectorAll("[data-extensions-installed] li")].find((li) => li.textContent.includes("GitHub"));
+assert.ok(ghCard, "GitHub instalado aparece en Instalados");
+assert.ok(ghCard.textContent.includes("octocat"), "la tarjeta dice la cuenta conectada");
+[...ghCard.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Administrar")?.click();
 await sleep(60);
 const ghDialog = cDoc.querySelector('[data-connector-dialog="github"]');
-assert.ok(ghDialog, "GitHub card opens dialog");
+assert.ok(ghDialog, "Administrar abre el diálogo de cuenta de GitHub");
 [...ghDialog.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Listo")?.click();
 await sleep(60);
-for (const soonId of ["linear", "jira", "confluence", "notion", "drive"]) {
-  const card = cCatalog.querySelector(`[data-connector="${soonId}"]`);
-  assert.ok(card, `${soonId} card renders`);
-  assert.equal(card.getAttribute("data-state"), "coming_soon");
-  assert.ok(card.textContent.includes("Próximamente"));
-  assert.equal(card.querySelector("button"), null);
-}
-const mcpSection = cCatalog.querySelector("[data-mcp-servers-section]");
-assert.ok(mcpSection, "Servidores MCP section mounts below connectors grid");
+const cfCard = [...extPanel().querySelectorAll("[data-extensions-installed] li")].find((li) => li.textContent.includes("Cloudflare"));
+assert.ok(cfCard, "Cloudflare instalado aparece en Instalados");
+[...cfCard.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Conectar")?.click();
+await sleep(80);
+const cfDialog = cDoc.querySelector('[data-connector-dialog="cloudflare"]');
+assert.ok(cfDialog, "Conectar abre la cuenta de Cloudflare por OAuth (Pipes)");
+assert.equal(cDoc.querySelector("[data-extension-secret-dialog]"), null, "no pide pegar un token");
+assert.ok(!/[{}]/.test(cfDialog.textContent), "ninguna llave sin reemplazar en el diálogo");
+[...cfDialog.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Cancelar")?.click();
+await sleep(60);
+// Enlace del chat `danil://connect?provider=cloudflare` → `connect:cloudflare`: abre la conexión OAuth.
+connectorsApp.w.dispatchEvent(new connectorsApp.w.CustomEvent("harness:open-settings", { detail: "connect:cloudflare" }));
+await sleep(120);
+const cfFromLink = cDoc.querySelector('[data-connector-dialog="cloudflare"]');
+assert.ok(cfFromLink, "connect:cloudflare abre la conexión OAuth de Cloudflare");
+[...cfFromLink.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Cancelar")?.click();
+await sleep(60);
+const notesCard = [...extPanel().querySelectorAll("[data-extensions-catalog] li")].find((li) => li.textContent.includes("Notas"));
+assert.ok(notesCard, "el plugin solo OAuth aparece en el catálogo");
+[...notesCard.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Instalar")?.click();
+for (let i = 0; i < 40 && !cDoc.querySelector('[data-connector-dialog="notes"]'); i++) await sleep(50);
+assert.ok(cDoc.querySelector('[data-connector-dialog="notes"]'), "instalar un plugin OAuth ofrece conectarlo");
+assert.equal(cDoc.querySelector("[data-extension-secret-dialog]"), null, "instalar un plugin OAuth no pide token");
+[...cDoc.querySelector('[data-connector-dialog="notes"]').querySelectorAll("button")].find((b) => b.textContent?.trim() === "Cancelar")?.click();
+await sleep(60);
+assert.ok(extPanel().querySelector("[data-mcp-servers-section]") === mcpSection, "la sección MCP no se vuelve a montar al recargar el catálogo");
 const managedRow = mcpSection.querySelector('[data-mcp-server="danil"]');
 const customRow = mcpSection.querySelector('[data-mcp-server="crm-inicial"]');
 assert.ok(managedRow && customRow, "both managed and custom MCP rows render");

@@ -10,7 +10,7 @@ import {
 import type { McpAppCall } from "./transcript.ts";
 
 /** Extrae el payload JSON estructurado desde un `CallToolResult` de MCP o un objeto plano. */
-export function extractToolResultData(result: unknown): unknown {
+function extractToolResultData(result: unknown): unknown {
   if (result === null || result === undefined) return undefined;
   if (typeof result === "string") {
     try {

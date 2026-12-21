@@ -14,21 +14,30 @@ import { cn } from "./lib/utils";
  *
  * Se para con `prefers-reduced-motion`. Quien lo pide no quiere nada latiendo en
  * la pantalla, y el bloque sigue diciendo lo mismo quieto.
+ * @layer atom — Bloque que late mientras llega un contenido de forma conocida.
  */
 export function Skeleton(props: {
   class?: string;
+  /** `rail`: sobre el riel y las tarjetas de tarea, donde `surface-muted` no se distingue del fondo. */
+  tone?: "surface" | "rail";
   /** Cuántos bloques. Que sean varios es la única pista de cuánto viene. */
   filas?: number;
+  /**
+   * Anuncia la carga con `aria-busy` y `aria-live`. Lo lleva un solo bloque de cada carga (el
+   * único o el primero de un grupo), y ninguno si el contenedor ya anuncia con `role="status"`.
+   */
+  live?: boolean;
 }) {
   const filas = () => Array.from({ length: props.filas ?? 1 }, (_, i) => i);
 
   return (
-    <div class="flex flex-col gap-2" aria-busy="true" aria-live="polite">
+    <div class="flex flex-col gap-2" aria-busy={props.live ? "true" : undefined} aria-live={props.live ? "polite" : undefined}>
       <For each={filas()}>
         {(i) => (
           <div
             class={cn(
-              "h-8 rounded-md bg-surface-muted",
+              "h-8 rounded-md",
+              props.tone === "rail" ? "bg-neutral-200/70" : "bg-surface-muted",
               "motion-safe:animate-skeleton",
               props.class,
             )}

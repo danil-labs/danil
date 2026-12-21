@@ -9,7 +9,8 @@ import { t } from "../../../../ui/src/lib/i18n";
 import { Spinner, RefreshSpinner } from "../../../../ui/src/Spinner";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { createNow } from "../../../../ui/src/lib/sharedClock";
-import { accountPresentation, inferAuthenticated, StatusTag } from "./AccountCardStatus";
+import { accountPresentation, inferAuthenticated } from "./AccountCardStatus";
+import { Badge } from "../../../../ui/src/Badge";
 import { AccountNameField } from "./AccountNameField";
 
 /**
@@ -86,14 +87,14 @@ export default function AccountCard(props: {
   const conexion = () => (
     <Show
       when={!props.checkingStatus}
-      fallback={<StatusTag row={fila()}>{t("settings.account_card.checking")}</StatusTag>}
+      fallback={<Badge class="shrink-0">{t("settings.account_card.checking")}</Badge>}
     >
       <Show
         when={!props.statusUnknown}
         fallback={
-          <StatusTag row={fila()} tone="disconnected">
+          <Badge class="shrink-0" tone="warning">
             {t("settings.account_card.unverified")}
-          </StatusTag>
+          </Badge>
         }
       >
       <Show
@@ -104,11 +105,11 @@ export default function AccountCard(props: {
           !(fila() && autenticada())
         }
       >
-        <StatusTag row={fila()} tone={autenticada() ? "connected" : "disconnected"}>
+        <Badge class="shrink-0" tone={autenticada() ? "success" : "warning"}>
           {autenticada()
             ? t("settings.account_card.connected")
             : t("settings.account_card.disconnected")}
-        </StatusTag>
+        </Badge>
       </Show>
       </Show>
     </Show>
@@ -155,7 +156,7 @@ export default function AccountCard(props: {
               )}
             </Show>
             <Show when={props.active && !fila()}>
-              <StatusTag tone="active">{t("settings.account_card.active")}</StatusTag>
+              <Badge class="shrink-0" tone="success">{t("settings.account_card.active")}</Badge>
             </Show>
             <Show when={!fila()}>{conexion()}</Show>
           </div>
@@ -197,7 +198,7 @@ export default function AccountCard(props: {
           </Show>
         </div>
         <Show when={fila() && props.active}>
-          <StatusTag row tone="connected">{t("settings.account_card.active")}</StatusTag>
+          <Badge class="shrink-0" tone="success">{t("settings.account_card.active")}</Badge>
         </Show>
         <Show when={fila()}>{conexion()}</Show>
         <Show when={props.actions}>

@@ -2,7 +2,10 @@ import type { JSX } from "solid-js";
 import { Pressable } from "./Pressable";
 import { RETARDO_TOOLTIP, TooltipContent, TooltipRoot, TooltipTrigger } from "./Tooltip";
 
-/** Un botón de icono con su globo; cada sitio pone sus clases. */
+/**
+ * Un botón de icono con su globo; cada sitio pone sus clases.
+ * @layer molecule — Botón de icono con su globo de ayuda.
+ */
 export function TooltipAction(props2: {
   class: string;
   etiqueta: string;

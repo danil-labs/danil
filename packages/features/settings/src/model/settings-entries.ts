@@ -1,8 +1,11 @@
 /**
  * Las diez entradas de Configuración y sus pestañas. Los ids de destinos que
- * ya no son pestaña siguen en `MOVED`: `setSettings("plugins")` y los enlaces
- * guardados abren la entrada o pestaña que ahora los contiene.
+ * ya no son pestaña siguen en `MOVED`: `setSettings("connectors")`,
+ * `setSettings("plugins")` y los enlaces guardados abren la entrada que ahora
+ * los contiene (`extensions`).
  */
+import { connectIntentOf } from "../../../../ui/src/lib/chat/links.ts";
+
 export const SETTINGS_ENTRIES = [
   { id: "general", tabs: ["general"] },
   { id: "appearance", tabs: ["appearance"] },
@@ -11,7 +14,6 @@ export const SETTINGS_ENTRIES = [
   { id: "ai-accounts", tabs: ["proveedores-ia"] },
   { id: "source-control", tabs: ["fuentes"] },
   { id: "agents-skills", tabs: ["agentes", "skills"] },
-  { id: "connections", tabs: ["connectors"] },
   { id: "extensions", tabs: ["extensions"] },
   { id: "personal-ai-agent", tabs: ["external"] },
   { id: "maintenance", footer: true, tabs: ["maintenance"] },
@@ -19,19 +21,24 @@ export const SETTINGS_ENTRIES = [
 
 const MOVED: Record<string, string> = {
   "computer-use": "general",
-  operation: "connectors",
+  connections: "extensions",
+  connectors: "extensions",
+  operation: "extensions",
   plugins: "extensions",
-  mcp: "connectors",
-  memory: "connectors",
+  mcp: "extensions",
+  memory: "extensions",
   conexiones: "external",
-  radiant: "connectors",
-  drive: "connectors",
+  radiant: "extensions",
+  drive: "extensions",
   cloudflare: "extensions",
-  github: "connectors",
-  linear: "connectors",
-  jira: "connectors",
-  confluence: "connectors",
-  notion: "connectors",
+  libreoffice: "extensions",
+  inventory: "extensions",
+  messaging: "extensions",
+  github: "extensions",
+  linear: "extensions",
+  jira: "extensions",
+  confluence: "extensions",
+  notion: "extensions",
   download: "maintenance",
   notify: "general",
   notifications: "general",
@@ -49,6 +56,7 @@ export type SettingsEntryId = (typeof SETTINGS_ENTRIES)[number]["id"];
 /** La entrada y la pestaña que abre un id de entrada o de destino viejo; `null` si no es ninguno. */
 export function settingsTarget(id: string | undefined): { entry: SettingsEntryId; tab: string | null } | null {
   if (!id) return null;
+  if (connectIntentOf(id)) return { entry: "extensions", tab: null };
   const tab = Object.hasOwn(MOVED, id) ? MOVED[id] : id;
   for (const e of SETTINGS_ENTRIES) {
     if (e.id === tab) return { entry: e.id, tab: null };

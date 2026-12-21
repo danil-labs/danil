@@ -20,14 +20,14 @@ export const PLUGIN_IFRAME_SANDBOX =
 export const PLUGIN_CARD_SANDBOX =
   "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox";
 
-export type PluginBridgeTokenResult = {
+type PluginBridgeTokenResult = {
   token: string;
   audience: string;
   installation_id: string;
   expires_at: number;
 };
 
-export type PluginBridgeHttpParams = {
+type PluginBridgeHttpParams = {
   method: string;
   path: string;
   headers?: Record<string, string>;
@@ -35,7 +35,7 @@ export type PluginBridgeHttpParams = {
   signal: AbortSignal;
 };
 
-export type PluginBridgeToolInvokeParams = {
+type PluginBridgeToolInvokeParams = {
   tool: string;
   arguments: Record<string, unknown>;
   signal: AbortSignal;

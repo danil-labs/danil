@@ -13,7 +13,7 @@ export type Skill = {
  * `mcp-builder` describe «Model Context Protocol»: buscando en la descripción,
  * `/model` y `/context` la proponen y se llevan el resaltado del menú.
  */
-export function matchingSkills(skills: Skill[], query: string): Skill[] {
+function matchingSkills(skills: Skill[], query: string): Skill[] {
   return skills.filter((s) => s.name.toLowerCase().includes(query));
 }
 
@@ -36,7 +36,7 @@ export type SlashMenu = { commands: CliCommand[]; skills: Skill[]; side_question
  * Los comandos sin los que ya son skill. Rust ya los separa; una fila repetida
  * enseñaría la misma skill en los dos grupos del menú.
  */
-export function cliCommands(skills: Skill[], commands: CliCommand[]): CliCommand[] {
+function cliCommands(skills: Skill[], commands: CliCommand[]): CliCommand[] {
   const skillNames = new Set(skills.map((s) => s.name.toLowerCase()));
   return commands.filter((c) => !skillNames.has(c.name.toLowerCase()));
 }

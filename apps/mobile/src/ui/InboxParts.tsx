@@ -2,22 +2,23 @@ import { CHANNEL_COLORS as BRAND_CHANNELS, RADIUS, TEXT } from "@danil/design";
 import { StyleSheet, Text, View } from "react-native";
 import { type Conversation, type ConversationLabel, contactDisplayName, normalizeProvider } from "../../../../packages/attention/src/inbox.ts";
 import { w } from "../lib/i18n";
-import { type Theme, useTheme } from "./theme";
+import { ICON_TILE, RADIUS_FULL, useTheme, type Theme } from "./theme";
+import { Tag } from "./list";
 
 /** El color de cada canal en el punto del avatar. */
-export const CHANNEL_COLORS: Record<string, string> = { ...BRAND_CHANNELS, web: "#64748b" };
+export const CHANNEL_COLORS: Record<string, string> = { ...BRAND_CHANNELS, web: ICON_TILE.steel };
 
+/** @layer atom — Etiqueta de una conversación del Inbox. */
 export function LabelTag({ label, theme }: { label: ConversationLabel; theme: Theme }) {
   const tone = label === "human_required" ? theme.approving : label === "ai_paused_loop" ? theme.info : theme.textMuted;
   const text = label === "human_required" ? w("web.alpha.filter_assistance") : label === "ai_paused_loop" ? w("web.alpha.label_ai_paused_loop") : w("web.alpha.ai_off");
-  return (
-    <View style={[styles.tag, { backgroundColor: `${tone}26` }]}>
-      <Text style={{ color: label === "human_required" && !theme.dark ? "#92400e" : tone, fontSize: TEXT.caption, fontWeight: "700", letterSpacing: 0.4 }}>{text.toLocaleUpperCase()}</Text>
-    </View>
-  );
+  return <Tag variant="tint" tone={tone} color={label === "human_required" && !theme.dark ? theme.warningStrong : tone} caps>{text}</Tag>;
 }
 
-/** El avatar de un contacto: sus iniciales y el punto de su canal. */
+/**
+ * El avatar de un contacto: sus iniciales y el punto de su canal.
+ * @layer atom — Avatar de un contacto con sus iniciales y el punto de su canal.
+ */
 export function ContactAvatar({ row, size = 40 }: { row: Conversation; size?: number }) {
   const theme = useTheme();
   const name = contactDisplayName(row, "?");
@@ -25,7 +26,7 @@ export function ContactAvatar({ row, size = 40 }: { row: Conversation; size?: nu
   const channel = CHANNEL_COLORS[normalizeProvider(row.active_provider)];
   return (
     <View style={{ width: size, height: size }}>
-      <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: theme.muted }]}>
+      <View style={[styles.avatar, { width: size, height: size, borderRadius: RADIUS_FULL, backgroundColor: theme.muted }]}>
         <Text style={{ color: theme.text, fontWeight: "700", fontSize: size * 0.34 }}>{initials || "?"}</Text>
       </View>
       {channel ? <View style={[styles.channelDot, { backgroundColor: channel, borderColor: theme.surface }]} /> : null}
@@ -35,6 +36,5 @@ export function ContactAvatar({ row, size = 40 }: { row: Conversation; size?: nu
 
 const styles = StyleSheet.create({
   avatar: { alignItems: "center", justifyContent: "center" },
-  channelDot: { position: "absolute", right: -1, bottom: -1, width: 13, height: 13, borderRadius: 7, borderWidth: 2 },
-  tag: { borderRadius: RADIUS.sm, paddingHorizontal: 5, paddingVertical: 2 },
+  channelDot: { position: "absolute", right: -1, bottom: -1, width: 13, height: 13, borderRadius: RADIUS_FULL, borderWidth: 2 },
 });

@@ -8,8 +8,7 @@ import { cn } from "../../../../ui/src/lib/utils";
 import { extensionDe, nombreDe } from "../../../../ui/src/lib/steps";
 import type { Preview } from "../../../../ui/src/lib/preview.ts";
 import { Pressable } from "../../../../ui/src/Pressable";
-import { pareceImagen, type ProgresoDeCaja } from "../model/attachmentSlots";
-export { pareceImagen };
+import { type ProgresoDeCaja } from "../model/attachmentSlots";
 import { mayHaveImageThumbnail } from "../../../../ui/src/lib/attachment-mime";
 import { DownloadButton } from "../../../../ui/src/DownloadButton";
 import { FileBytesSource, useFileMachine } from "../../../../ui/src/fileMachine";
@@ -47,7 +46,7 @@ export default function Adjuntos(props: {
  * Mientras la miniatura viaja, la caja muestra el esqueleto cuadrado si el
  * archivo puede resolver a imagen; un documento conocido muestra directo su tarjeta.
  */
-export function esperaCuadrada(rel: string) {
+function esperaCuadrada(rel: string) {
   return mayHaveImageThumbnail(rel);
 }
 
@@ -63,13 +62,13 @@ export function EsqueletoDeAdjunto(_props?: { forma?: "imagen" | "archivo" }) {
 }
 
 /** Una fila de miniaturas que desborda: la rueda vertical la recorre de lado. */
-export function rodarEnHorizontal(e: WheelEvent & { currentTarget: HTMLElement }) {
+function rodarEnHorizontal(e: WheelEvent & { currentTarget: HTMLElement }) {
   const fila = e.currentTarget;
   if (e.deltaX !== 0 || fila.scrollWidth <= fila.clientWidth) return;
   fila.scrollLeft += e.deltaY;
   e.preventDefault();
 }
-export function Adjunto(props: {
+function Adjunto(props: {
   rel: string;
   miniatura: (rel: string) => Promise<string | null>;
   preview?: (rel: string) => Promise<Preview | null>;
@@ -172,7 +171,7 @@ export function Adjunto(props: {
               <Show when={!fallo() || delArbol}>
                 <DownloadButton name={nombreDe(props.rel)} read={paraBajar} />
               </Show>
-              <Dialog.CloseButton class="shrink-0 rounded p-1 hover:bg-surface-muted" aria-label={t("chat.attachments.close")}>
+              <Dialog.CloseButton class="shrink-0 rounded-sm p-1 hover:bg-surface-muted" aria-label={t("chat.attachments.close")}>
                 <X size={18} />
               </Dialog.CloseButton>
             </div>

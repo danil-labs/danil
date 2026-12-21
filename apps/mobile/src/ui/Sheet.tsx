@@ -5,7 +5,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "../lib/i18n";
 import { Icon, type IconName } from "./Icon";
 import { SearchField } from "./Search";
-import { SCRIM, useTheme } from "./theme";
+import { RADIUS_FULL, SCRIM, useTheme } from "./theme";
+import { Tag } from "./list";
 
 /**
  * Una hoja desde abajo para los selectores del cuadro de escribir (modelo,
@@ -22,6 +23,7 @@ import { SCRIM, useTheme } from "./theme";
  * hoja nace abierta (las pantallas `task-work` y `preview` en web): entra
  * igual que las demás. `onHidden` avisa cuando terminó de bajar, para que esas
  * pantallas se quiten de la pila después y no a media animación.
+ * @layer organism — Hoja desde abajo para los selectores; compón con `SheetSection` y `SheetOption`.
  */
 export function Sheet({
   visible,
@@ -113,13 +115,19 @@ export function Sheet({
   );
 }
 
-/** Un encabezado de grupo dentro de una hoja. */
+/**
+ * Un encabezado de grupo dentro de una hoja.
+ * @layer atom — Encabezado de grupo dentro de una `Sheet`.
+ */
 export function SheetSection({ children }: { children: string }) {
   const theme = useTheme();
   return <Text style={[styles.section, { color: theme.textMuted }]}>{children}</Text>;
 }
 
-/** Una opción de una hoja: ícono o marca, rótulo, detalle y si está elegida. */
+/**
+ * Una opción de una hoja: ícono o marca, rótulo, detalle y si está elegida.
+ * @layer molecule — Opción de una `Sheet`: icono, rótulo, detalle y si está elegida.
+ */
 export function SheetOption({
   label,
   tag,
@@ -154,7 +162,7 @@ export function SheetOption({
     >
       {left ?? (icon ? <Icon name={icon} size={17} color={destructive ? theme.failedMark : theme.textMuted} /> : null)}
       <View style={{ flex: 1, gap: 1 }}>
-        <Text numberOfLines={1} style={{ color: destructive ? theme.failedMark : theme.text, fontSize: 16, fontWeight: selected ? "600" : "400" }}>
+        <Text numberOfLines={1} style={{ color: destructive ? theme.failedMark : theme.text, fontSize: TEXT.lead, fontWeight: selected ? "600" : "400" }}>
           {label}
         </Text>
         {detail ? (
@@ -163,7 +171,7 @@ export function SheetOption({
           </Text>
         ) : null}
       </View>
-      {tag ? <View style={{ borderWidth: 1, borderColor: theme.border, borderRadius: RADIUS.sm, paddingHorizontal: 5, paddingVertical: 1 }}><Text style={{ color: theme.textMuted, fontSize: TEXT.label }}>{tag}</Text></View> : null}
+      {tag ? <Tag variant="outline">{tag}</Tag> : null}
       {selected ? <Icon name="check" size={17} color={theme.primary} /> : null}
     </Pressable>
   );
@@ -177,7 +185,7 @@ const styles = StyleSheet.create({
   handleArea: { touchAction: "none", cursor: "grab" } as object,
   handle: { height: 24, alignItems: "center", justifyContent: "center" },
   fixed: { flex: 1, minHeight: 0 },
-  grabber: { alignSelf: "center", width: 36, height: 5, borderRadius: 3, marginBottom: 6 },
+  grabber: { alignSelf: "center", width: 36, height: 5, borderRadius: RADIUS_FULL, marginBottom: 6 },
   title: { fontSize: 18, fontWeight: "700", paddingHorizontal: 18, paddingVertical: 8 },
   section: { fontSize: TEXT.ui, fontWeight: "600", paddingHorizontal: 18, paddingTop: 12, paddingBottom: 4 },
   option: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 18, paddingVertical: 11, minHeight: 48 },

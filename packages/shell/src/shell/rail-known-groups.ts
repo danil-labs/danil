@@ -18,7 +18,7 @@ export const KNOWN_GROUPS_KEY = "rail.organizations.known";
 const OFFLINE = "offline:";
 
 type KnownRow = { id: string; name: string; logo?: string | null; account?: string | null; role?: string | null };
-export type KnownGroup = { person: string; org: string; org_name: string | null; email: string | null; plan: string | null; role: string | null; context: string; workspaces: KnownRow[] };
+type KnownGroup = { person: string; org: string; org_name: string | null; email: string | null; plan: string | null; role: string | null; context: string; workspaces: KnownRow[] };
 export type KnownGroups = Readonly<Record<string, KnownGroup>>;
 
 const keyOf = (person: string, org: string) => `${person}:${org}`;
@@ -106,7 +106,7 @@ export function offlineGroups(known: KnownGroups, rows: readonly SessionRailGrou
 }
 
 /** El grupo con sesión por el que se recupera uno sin conexión: la misma persona, y la organización que falta. */
-export function recoveryRoute(context: string, rows: readonly SessionRailGroup[]): { via: string; org: string; person: string } | null {
+function recoveryRoute(context: string, rows: readonly SessionRailGroup[]): { via: string; org: string; person: string } | null {
   const ghost = rows.find((g) => g.context_id === context && g.offline);
   const via = ghost && rows.find((g) => !g.offline && g.person === ghost.person && !g.empty_reason);
   return ghost?.person && via ? { via: via.context_id, org: ghost.org, person: ghost.person } : null;

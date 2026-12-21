@@ -28,7 +28,7 @@ export type AccountOrganization = {
   status?: string | null;
 };
 
-export type AccountCatalogOrganization = {
+type AccountCatalogOrganization = {
   context_id: string | null;
   org: string | null;
   org_name?: string | null;
@@ -38,7 +38,7 @@ export type AccountCatalogOrganization = {
   status?: string | null;
 };
 
-export type AccountWebGroup = {
+type AccountWebGroup = {
   context?: string;
   org: string;
   name?: string | null;
@@ -89,7 +89,7 @@ export type AccountPlanState =
     };
 
 /** `personal` explícito manda; si no, `type === "personal"`; sin ninguno, no se sabe. Free o Pro no lo deciden. */
-export function personalOf(
+function personalOf(
   ...marks: ({ personal?: boolean | null; type?: string | null } | null | undefined)[]
 ): boolean | null {
   for (const mark of marks) if (typeof mark?.personal === "boolean") return mark.personal;
@@ -134,7 +134,7 @@ export function isInactivePlanKey(plan: string | null | undefined): boolean {
 }
 
 /** Plan de pago confirmado y activo (excluye Free y cualquier plan o estado inactivo). */
-export function isActivePaidPlan(
+function isActivePaidPlan(
   plan: string | null | undefined,
   status?: string | null,
 ): boolean {

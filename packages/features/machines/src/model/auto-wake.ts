@@ -27,7 +27,7 @@ export async function resolveWebWake(options: {
   return answer.kind === "error" && answer.code === "not_remotely_startable" ? "not_startable" : false;
 }
 
-export const AUTO_WAKE_BACKOFF_MS = [5_000, 15_000, 30_000] as const;
+const AUTO_WAKE_BACKOFF_MS = [5_000, 15_000, 30_000] as const;
 
 const DEFINITIVE_WAKE_CODES = new Set(["machine_unreachable", "not_remotely_startable", "license_required"]);
 

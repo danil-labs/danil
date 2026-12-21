@@ -26,14 +26,14 @@ Exporta desde `src/client.ts` y los módulos de dominio en `src/`:
 - Módulos incorporados en F4.4 (retirando las dependencias hacia `@danil/computers` y `apps/desktop/src/**`):
   - `edge.ts`: transporte HTTP web por cookie HttpOnly y CSRF (`edgeTransport`, `edgeIdentity`, `EdgeTransport`, `EdgeDeployment`, `EdgeError`, `EdgePerson`, `personOf`).
   - `organizations.ts`: selector tolerante de organización sobre `/v1/identity/organizations` y `select` (`createOrganizationSelection`, `announcesOrganizations`, `isOrganizationSelectionRequired`, tipos `Organization`, `OrganizationSource`, `OrganizationState`, `OrganizationSelection`). `choose` agrega a la lista la organización que devuelve `select` (una Team recién pagada aparece al instante), `rename` actualiza un nombre ya guardado sin releer, y `capabilities` se pide solo hasta confirmar `identity.organizations` (`stop` vuelve a comprobarla).
-  - `github.ts`: GitHub de la persona en `/v1/credentials/github*` (`platform/credentials-v1`, sin workspace): `githubStatus`, `githubAuthorize`, `githubInstallations`, `disconnectGithub` y sus lectores.
+  - `github.ts`: GitHub de la persona en `/v1/credentials/github*` (`platform/credentials-v1`): `githubStatus`, `githubAuthorize`, `githubInstallations`, `disconnectGithub`; el pool de cuentas de la organización y la cuenta del workspace (`listGithubAccounts`, `setDefaultGithubAccount`, `disconnectGithubAccount`, `getWorkspaceGithubBinding`, `setWorkspaceGithubBinding`, escrituras con `Idempotency-Key`), `deskGithubSource` (Desk por `danil_edge_fetch`) y sus lectores. Los tipos del pool salen del OpenAPI generado.
   - `capabilities.ts`: lectura tolerante de `GET /v1/capabilities` (`capabilityList`, `announces`, `mayCall`, `CapabilityList`).
   - `space-order.ts`: orden compartido de spaces del workspace vía `PATCH /v1/workspaces/{id}` (`spaceOrder`, `arrangeSpaces`, `createSpaceOrderSource`, `SpaceOrderSource`).
   - `workspace-assets.ts` (assets de workspace): contrato `WorkspaceAssetsSource`, `WorkspaceAssetKind` (`logo` | `background`) y `AccountChatBackground`.
   - `workspace-spaces.ts`: catálogo versionado de spaces por workspace en `/v1/workspaces/{id}/spaces` (`workspaceSpacesClient`, `workspaceSpacesForEngine`, `readContextSpaces`).
   - `connections.ts`: cliente MCP N1 del borde en `/v1/connections*` (`listMcpConnections`, `getMcpConnection`, `patchMcpConnection`, `revokeMcpConnection`, `listMcpConnectionAudit`, `deskMcpConnectionsTransport`, `webMcpConnectionsTransport`).
   - `extensions.ts`: cliente de extensiones `/v1/extensions/*` (`listExtensions`, `getResolvedExtensions`, `installExtension`, `removeExtension`, `listExtensionProposals`, `approveExtensionProposal`, `rejectExtensionProposal`, `registerPrivateExtension`), caché local de 24 h por `organization_id`, degradación segura para plugins de primera parte ante Hub no disponible y evento reactivo `danil:extensions-changed`. (`messaging-proxy.ts` expone `isInventoryProxyPath` para que `PluginFrame` bloquee el dominio de Inventario cuando no está instalado.)
-  - `memory.ts`: memoria versionada del workspace en `/v1/workspaces/{id}/memory/*` (`memoryFiles`, `readMemoryFile`, `memoryHistory`, `memoryLog`, `writeMemoryFile`, `deleteMemoryFile`, `MemorySource`).
+  - `memory.ts`: memoria versionada del workspace en `/v1/workspaces/{id}/memory/*` (`memoryFiles`, `readMemoryFile`, `memoryHistory`, `writeMemoryFile`, `deleteMemoryFile`, `MemorySource`).
   - `seal.ts`: sellado `TERMINUS-SECRET/1` con WebCrypto X25519 + HKDF-SHA256 + AES-256-GCM (`canSeal`, `sealCredential`, `sealForRecipients`, `SEAL_MAX_BYTES`, `fromBase64`, `toBase64`).
   - `billing-route.ts`: rutas y estado de retorno en `sessionStorage` para `/billing` (`BILLING_LOGIN_KEY`, `BILLING_PAYMENT_KEY`, `billingHref`, `rememberBillingLogin`, `rememberBillingReturn`).
   - `api.ts`, `machine.ts` y `account-credentials.ts` (movidos de `packages/computers` en p4-4a): utilidades `bearerCall`/`apiUrl`/`errorCodeOf`, estados de máquina (`MachineState`) y cliente/normalización de `/v1/credentials/workspaces/{ws}/accounts` (`listCredentials`, `putCredential`, `deleteCredential`, `removeCredentialMachine`, `restoreCredentialMachine`). En `packages/computers` solo quedan shims de reexportación para `apps/mobile` y pruebas heredadas.
@@ -41,7 +41,7 @@ Exporta desde `src/client.ts` y los módulos de dominio en `src/`:
 ## Qué consume
 - Fetch HTTP nativo hacia el borde `/v1`.
 - `@danil/engine-client` (para ejecutar peticiones vía comando RPC1 `danil_edge_fetch` en Desk).
-- `zod` (validación en tiempo de ejecución de `treasury.ts`, comprobada contra el contrato generado con `fits<C>()`).
+- `schema.ts` (validación en tiempo de ejecución de `treasury.ts`, comprobada contra el contrato generado con `fits<C>()`).
 
 ## Qué contratos toca
 - Rutas del borde `/v1`:
@@ -62,7 +62,7 @@ Exporta desde `src/client.ts` y los módulos de dominio en `src/`:
 - `node packages/platform-client/scripts/generate.mjs` regenera `src/generated/types.ts` (esquemas de las operaciones de cada dominio de `DOMAINS`) y `src/generated/contract.ts` (`CONTRACT_HASH`, `OPERATIONS`). Con `--check` falla si están desactualizados.
 - Para subir el contrato: copia el archivo del nuevo commit, actualiza `PIN` y regenera. R7 (`verify-front`) falla si `CONTRACT_HASH` no es el sha256 del archivo.
 - `contract/billing-v2/`: copia literal de `platform/billing-v2/openapi/public.openapi.json` y de `platform/billing-v2/schemas/common.v1.schema.json` (sus `$defs`), del mismo commit de `PIN`. Generan `src/generated/billing.ts` aparte porque sus nombres chocan con los de platform; su hash es `BILLING_CONTRACT_HASH`.
-- Dominios generados: **machines** (`machines.ts` reexporta `Machine`; la configuración, el transporte y `MachinesAnswer` viven en `machines-config.ts`), **identity** (`Me`, `SelectOrganizationResponse`), **workspaces** (`Workspace`, `WorkspaceList`, `SelectWorkspaceResponse`), **treasury** (`Catalog`, `OrganizationBilling`, `Balance`, `Checkout`, `CheckoutStatus*`, `Purchase`, `PortalSession`, `TransactionPage` con `fits<C>()` y `treasury-config.ts`) y **credentials** (`credentials.ts` + `account-credentials.ts`).
+- Dominios generados: **machines** (`machines.ts` reexporta `Machine`; la configuración, el transporte y `MachinesAnswer` viven en `machines-config.ts`), **identity** (`Me`, `SelectOrganizationResponse`), **workspaces** (`Workspace`, `WorkspaceList`, `SelectWorkspaceResponse`), **treasury** (`Catalog`, `OrganizationBilling`, `Balance`, `Checkout`, `CheckoutStatus*`, `Purchase`, `PortalSession`, `TransactionPage` con `fits<C>()` y `treasury-config.ts`) y **credentials** (`credentials.ts` + `account-credentials.ts`; el pool de GitHub en `github.ts`).
 
 ## Estado del plan
 - Fase 2.3 (R12 = 0): cerrado; las features solo importan `platform-client` desde `queries/`.

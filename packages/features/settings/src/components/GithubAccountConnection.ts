@@ -1,6 +1,6 @@
 import { confirm } from "@tauri-apps/plugin-dialog";
 import type { GithubInstallation, GithubInstallations, GithubStatus } from "../../../../platform-client/src/github.ts";
-import { createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
+import { createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { githubAccountAuthorize, githubAccountDisconnect, githubAccountInstallations, githubAccountStatus, githubAuthorizeOf, githubInstallationsOf, githubStatusOf } from "../queries/engine-github";
 import { openExternal } from "../queries/engine-open";
@@ -13,29 +13,10 @@ import {
   readGithubAccountCache,
   writeGithubAccountCache,
 } from "../model/github-account-cache.ts";
-import { type GithubAccountMode, POLL_FOR_MS, POLL_MS } from "./GithubAccountTypes";
+import { type FetchResult, type GithubAccountMode, type GithubConnectionOptions, MISSING_SESSION_CODES, NO_INSTALLATIONS, POLL_FOR_MS, POLL_MS, resolveScope } from "./GithubAccountTypes";
 import type GithubAccount from "./GithubAccountView";
 
-type FetchResult<T> = { ok: true; value: T } | { ok: false; error: unknown };
-
-const MISSING_SESSION_CODES = new Set([
-  "not_linked",
-  "workspace_not_linked",
-  "no_session",
-  "unauthorized",
-  "session_not_in_set",
-]);
-
-function resolveScope(
-  personId: string | null | undefined,
-  organizationId: string | null | undefined,
-): GithubAccountCacheScope | null {
-  const p = personId?.trim();
-  const o = organizationId?.trim();
-  return p && o ? { personId: p, organizationId: o } : null;
-}
-
-export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0]) {
+export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0], options: GithubConnectionOptions = {}) {
   const initialScope = resolveScope(props.personId, props.organizationId);
   const cached = readGithubAccountCache(initialScope);
   const [status, setStatus] = createSignal<GithubStatus | null>(cached?.status ?? null);
@@ -80,10 +61,6 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
     const q = status()?.github_user_connections;
     return q?.warning ? q : null;
   };
-  const sharedAccountConnections = () => {
-    const q = status()?.github_user_connections;
-    return connected() && q && q.active >= 2 ? q : null;
-  };
   const unavailable = () => code() === "github_unavailable" || statusUnavailable();
   const mode = (): GithubAccountMode => (ready() ? "account" : "unknown");
   createEffect(() =>
@@ -101,9 +78,15 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
   // Si cambia `(personId, organizationId)` sin desmontar, hidrata solo la caché de la nueva org y recarga.
   let activeScopeKey = githubAccountCacheKey(initialScope);
   const scopeStale = (startKey: string | null) => disposed || activeScopeKey !== startKey;
+  // La clave en un memo con `equals`: una tupla nueva en cada lectura relanzaría el efecto con cada emisión ajena.
+  const scopeIds = createMemo(
+    () => [props.personId?.trim() ?? null, props.organizationId?.trim() ?? null] as const,
+    undefined,
+    { equals: (a, b) => a[0] === b[0] && a[1] === b[1] },
+  );
   createEffect(
     on(
-      () => [props.personId?.trim() ?? null, props.organizationId?.trim() ?? null] as const,
+      scopeIds,
       ([personId, orgId]) => {
         const nextScope = resolveScope(personId, orgId);
         const nextKey = githubAccountCacheKey(nextScope);
@@ -174,6 +157,8 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
 
   async function fetchInstallations(): Promise<FetchResult<GithubInstallations>> {
     try {
+      // Una cuenta OAuth App no tiene instalaciones: ni se piden ni se ofrece instalar.
+      if (options.wantsInstallations && !(await options.wantsInstallations(status()?.login ?? null))) return { ok: true, value: NO_INSTALLATIONS, skipped: true };
       const listed = githubInstallationsOf(await githubAccountInstallations({ scope: props.scope }));
       return { ok: true, value: listed };
     } catch (e) {
@@ -234,7 +219,7 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
     if (scopeStale(startKey) || (seq !== undefined && seq !== refreshSeq)) return null;
     if (result.ok) {
       applyInstallations(result.value);
-      return result.value;
+      return result.skipped ? null : result.value;
     }
     fail(result.error, t("providers.github.account.error.installations"));
     return null;
@@ -299,7 +284,8 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
     poll = undefined;
   }
 
-  async function connect() {
+  /** `arrived`: cuándo termina la espera (otra cuenta del pool); sin él, cuando el estado queda conectado. */
+  async function connect(arrived?: () => Promise<boolean>) {
     const startKey = activeScopeKey;
     setBusy("authorize");
     clearFailure();
@@ -317,7 +303,8 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
         if (Date.now() > until) return finishWaiting();
         const next = await read(undefined, startKey);
         if (scopeStale(startKey)) return stopPolling();
-        if (next?.connected && !(reauthorizing && next.status === "reauthorize")) {
+        const done = arrived ? next?.connected && (await arrived()) : next?.connected && !(reauthorizing && next.status === "reauthorize");
+        if (next && done) {
           finishWaiting();
           const listed = await readInstallations(undefined, startKey);
           if (scopeStale(startKey)) return;
@@ -389,7 +376,7 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
     i.repository_selection === "all" ? t("providers.github.account.scope_all") : t("providers.github.account.scope_some");
   const changeUrl = (i: GithubInstallation) => i.html_url ?? installUrl();
   return {
-    reauthorize, license, quotaReached, quotaWarning, sharedAccountConnections, organizationId, organizationName,
+    reauthorize, license, quotaReached, quotaWarning, organizationId, organizationName,
     unavailable, unavailableDesc, session, busy, check, disconnect, connect, openUrl,
     mode, waiting, finishWaiting, connected, disconnected, account, adoptNotice, installs, scopeOf,
     changeUrl, installUrl, failure,

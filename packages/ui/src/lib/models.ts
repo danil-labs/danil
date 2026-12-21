@@ -43,7 +43,7 @@ export function favoritosDeModelos(
 }
 
 /** El proveedor que sirve el modelo puede ser distinto de quien lo fabricó. */
-export function proveedorDe(
+function proveedorDe(
   superficie: Superficie,
   model: ModelOption,
 ) {
@@ -116,7 +116,7 @@ function normalizarBusqueda(value: string) {
 }
 
 /** Busca también sin separadores: `gpt5` encuentra `GPT-5`. */
-export function coincideModelo(query: string, values: string[]) {
+function coincideModelo(query: string, values: string[]) {
   const buscado = normalizarBusqueda(query);
   if (!buscado) return true;
   const compacto = buscado.replaceAll(" ", "");

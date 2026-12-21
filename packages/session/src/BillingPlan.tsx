@@ -16,7 +16,7 @@ import type { billingV2 } from "../../platform-client/src/treasury";
 import type { PlanChoice } from "../../platform-client/src/treasury-config";
 import { hostedCheckoutUrl, PAYMENT_URL_DEADLINE_MS, paymentInProgress, waitForPaymentUrl } from "./billing-v2-return";
 import { rememberBillingReturn } from "../../platform-client/src/billing-route";
-import { BillingCard, BillingLoading, BillingNotice, CreditFigure, displayMoney, Eyebrow, INK, PlanStrip, PlanTier, PlanTypePicker, SECONDARY, TransactionRow } from "./BillingPageView";
+import { BillingCard, BillingLoading, BillingNotice, CreditFigure, displayMoney, Eyebrow, PlanStrip, PlanTier, PlanTypePicker, TransactionRow } from "./BillingPageView";
 import { transactionAmount } from "./billing-v2-transactions";
 import { planStatus } from "./billing-v2-status";
 import { BillingPlanStatus } from "./BillingPlanStatus";
@@ -72,7 +72,7 @@ function PagedRows(props: { initial: Page; load: (cursor: string) => Promise<Pag
       </Show>
     </Show>
     <Show when={error()}><p role="status" class={props.page ? "m-0 text-ui text-neutral-500" : undefined}>{t(error())}</p></Show>
-    <Show when={page().next_cursor}><div><Button variant={props.page ? "secondary" : undefined} class={props.page ? "rounded-[10px]" : undefined} disabled={busy()} onClick={() => void more()}>{t("web.billing_v2.more")}</Button></div></Show>
+    <Show when={page().next_cursor}><div><Button variant={props.page ? "secondary" : undefined} disabled={busy()} onClick={() => void more()}>{t("web.billing_v2.more")}</Button></div></Show>
   </>;
 }
 
@@ -266,7 +266,7 @@ export default function BillingPlan(props: { api: Api; role: () => string; conte
           <Show when={plan().id} fallback={<h1 class="m-0 text-[clamp(30px,4.2vw,48px)] leading-[1.05] font-semibold tracking-[-0.04em] text-neutral-950">{t("web.billing_v2.your_plan")}</h1>}>
             <h1 class="m-0 text-[clamp(30px,4.2vw,48px)] leading-[1.05] font-semibold tracking-[-0.04em] text-neutral-950">{t("web.billing_v2.current_plan", { plan: plan().label })}</h1>
           </Show>
-          <Show when={manage()}><Button variant="secondary" class={SECONDARY} disabled={busy()} onClick={() => void portal()}>{t("web.billing_v2.manage_subscription")}</Button></Show>
+          <Show when={manage()}><Button variant="secondary" size="lg" disabled={busy()} onClick={() => void portal()}>{t("web.billing_v2.manage_subscription")}</Button></Show>
         </div>
         <Show when={plan().id ? planStatus(fulfilled(value().organization)) : null}>{status => <BillingPlanStatus status={status()} plan={plan().label} canManage={!!manage()} busy={busy()} onPortal={() => void portal()} />}</Show>
         <p class="m-0 max-w-[600px] text-lead leading-[1.55] text-neutral-700">{t("web.billing_v2.lead")}</p>
@@ -284,11 +284,11 @@ export default function BillingPlan(props: { api: Api; role: () => string; conte
             /** Lo que tiene precio de lista va en tarjetas; Enterprise («Escríbenos») va en la franja de abajo. */
             const tiers = () => plans().filter(item => item.id !== "enterprise");
             const strips = () => plans().filter(item => item.id === "enterprise");
-            const action = (item: ReturnType<typeof plans>[number]) => <Show when={item.id !== plan().id} fallback={<Button variant="secondary" class={SECONDARY} disabled>{t("web.billing_v2.your_current_plan")}</Button>}><Show when={item.choice} fallback={<Show when={item.id === "enterprise"} fallback={item.pricePending ? <p role="status" class="m-0 text-ui text-neutral-500">{t("web.billing_v2.unavailable")}</p> : null}>
-                      <Button as="a" variant="secondary" class={SECONDARY} href={`mailto:${BUSINESS_SALES_EMAIL}`}>{t("web.billing_v2.contact")}</Button>
+            const action = (item: ReturnType<typeof plans>[number]) => <Show when={item.id !== plan().id} fallback={<Button variant="secondary" size="lg" disabled>{t("web.billing_v2.your_current_plan")}</Button>}><Show when={item.choice} fallback={<Show when={item.id === "enterprise"} fallback={item.pricePending ? <p role="status" class="m-0 text-ui text-neutral-500">{t("web.billing_v2.unavailable")}</p> : null}>
+                      <Button as="a" variant="secondary" size="lg" href={`mailto:${BUSINESS_SALES_EMAIL}`}>{t("web.billing_v2.contact")}</Button>
                     </Show>}>
                       <Show when={permitted("billing.manage")}>
-                        <Button class={featured(item.id) ? INK : SECONDARY} variant={featured(item.id) ? undefined : "secondary"} disabled={busy() || plan().id === item.id} onClick={() => setSelected(item.id)}>{t(plan().id === "free" ? "web.billing_v2.choose" : "web.billing_v2.upgrade")}</Button>
+                        <Button size="lg" variant={featured(item.id) ? "terminal" : "secondary"} disabled={busy() || plan().id === item.id} onClick={() => setSelected(item.id)}>{t(plan().id === "free" ? "web.billing_v2.choose" : "web.billing_v2.upgrade")}</Button>
                       </Show>
                     </Show></Show>;
             const review = () => {
@@ -321,9 +321,9 @@ export default function BillingPlan(props: { api: Api; role: () => string; conte
                       <p role="status" class="m-0 text-ui text-neutral-500">{t("web.billing_v2.new_org_note")}</p>
                     </Show>
                     <div class="flex flex-wrap gap-2">
-                      <Button class={INK} disabled={busy()}
+                      <Button variant="terminal" size="lg" disabled={busy()}
                         onClick={() => void (asksOrganization(chosen().choice) ? create(chosen().choice, catalog().catalog_version) : upgrade(chosen().choice, catalog().catalog_version))}>{t("web.billing_v2.continue")}</Button>
-                      <Button variant="ghost" class={SECONDARY} disabled={busy()} onClick={() => { setSelected(undefined); setPromotionInvalid(false); setFailure(""); }}>{t("web.billing_v2.choose_another_plan")}</Button>
+                      <Button variant="ghost" size="lg" disabled={busy()} onClick={() => { setSelected(undefined); setPromotionInvalid(false); setFailure(""); }}>{t("web.billing_v2.choose_another_plan")}</Button>
                     </div>
                   </BillingCard>
                 </div>
@@ -347,7 +347,7 @@ export default function BillingPlan(props: { api: Api; role: () => string; conte
                   return <Show when={packs().length}><div class="grid gap-2 border-t border-border pt-4">
                     <For each={packs()}>{pack => <div class="flex flex-wrap items-center justify-between gap-3">
                       <span class="text-body text-neutral-700">{t("web.billing_v2.credit_pack", { amount: displayMoney(pack.credits) })}</span>
-                      <Button variant="secondary" class="min-h-9 rounded-[10px]" disabled={busy()} onClick={() => void buy(pack.pack_id, catalog().catalog_version)}>{t("web.billing_v2.buy")}</Button>
+                      <Button variant="secondary" disabled={busy()} onClick={() => void buy(pack.pack_id, catalog().catalog_version)}>{t("web.billing_v2.buy")}</Button>
                     </div>}</For>
                   </div></Show>;
                 }}</Show>

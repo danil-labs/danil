@@ -6,6 +6,7 @@ import {
   resolveLocalizedRailLabel,
   subscribeActiveExtensionUiSnapshot,
 } from "../../platform-client/src/extensions.ts";
+import { retryableLazy } from "../../ui/src/LazyPart";
 import { manifiesto } from "../../ui/src/lib/i18n";
 
 const PdfDocument = lazy(() => import("../../features/viewers/src/screens/Pdf"));
@@ -13,7 +14,7 @@ const ZoomableImage = lazy(() => import("../../features/viewers/src/screens/Imag
 const DelimitedTable = lazy(() => import("../../features/viewers/src/screens/CsvTable"));
 const Reproductor = lazy(() => import("../../features/viewers/src/screens/Media"));
 const Sitio = lazy(() => import("../../features/sites/src/screens/Site"));
-const PluginFileViewer = lazy(() => import("./shell/PluginFileViewer"));
+const PluginFileViewer = retryableLazy(() => import("./shell/PluginFileViewer"));
 // El selector de fuente solo se abre al añadir material a un proyecto.
 const MaterialPicker = lazy(() => import("../../features/settings/src/components/MaterialPicker"));
 

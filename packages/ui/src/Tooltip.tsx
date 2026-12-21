@@ -13,9 +13,12 @@ import { cn } from "./lib/utils";
  */
 export const RETARDO_TOOLTIP = 180;
 
+/** @layer atom — Raíz de un globo de ayuda; compón con `TooltipTrigger` y `TooltipContent`. */
 export const TooltipRoot = Kobalte;
+/** @layer atom — Elemento que muestra el globo de ayuda. */
 export const TooltipTrigger = Kobalte.Trigger;
 
+/** @layer atom — Globo de ayuda. */
 export function TooltipContent(props: ComponentProps<typeof Kobalte.Content>) {
   const [propios, resto] = splitProps(props, ["class"]);
 

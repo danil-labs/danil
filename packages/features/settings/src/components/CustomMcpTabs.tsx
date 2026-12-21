@@ -1,6 +1,8 @@
 /**
  * Campos de formulario y vista previa JSON del diálogo «Agregar servidor MCP».
  */
+import { statusFromFailure } from "../../../../ui/src/Failure";
+import { StatusNote } from "../../../../ui/src/StatusNote";
 import Eye from "lucide-solid/icons/eye";
 import EyeOff from "lucide-solid/icons/eye-off";
 import Plus from "lucide-solid/icons/plus";
@@ -244,9 +246,10 @@ export function CustomMcpJsonFields(props: {
         <Show
           when={props.preview.ok}
           fallback={
-            <p class="m-0 text-xs text-error-strong" role="alert">
-              {props.preview.ok ? "" : jsonErrorMessage(props.preview.error)}
-            </p>
+            <StatusNote
+              class="py-0 pr-0"
+              status={statusFromFailure({ what: props.preview.ok ? "" : jsonErrorMessage(props.preview.error), detail: "" })}
+            />
           }
         >
           {(() => {

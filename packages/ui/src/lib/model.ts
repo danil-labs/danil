@@ -28,10 +28,24 @@ export type Project = {
   remote_url?: string | null;
   // Rama actual si el motor la incluye al listar proyectos.
   branch?: string | null;
+  // Si el directorio local existe en disco; ausente en motores anteriores (tratar como existente).
+  path_exists?: boolean;
+  // false en proyectos de la cuenta aún no clonados en esta máquina.
+  materialized?: boolean;
 };
 
 export function carpetaDeTrabajo(p: Pick<Project, "working_directory" | "work_tree">) {
   return p.working_directory ?? p.work_tree ?? null;
+}
+
+/**
+ * Verdadero solo para carpetas locales cuyo directorio ya no existe en disco.
+ * Motores viejos (`path_exists === undefined`) y proyectos de cuenta clonables (`materialized === false`) no son faltantes.
+ */
+export function carpetaFaltanteEnDisco(
+  p: Pick<Project, "path_exists" | "materialized"> | null | undefined,
+): boolean {
+  return Boolean(p && p.path_exists === false && p.materialized !== false);
 }
 
 export type Source = {
@@ -314,7 +328,7 @@ export type HandlerStatusRow = {
 
 type BloqueoDeCarpeta = { folder: string; origin: string; repository: boolean };
 
-export type AgenteDeMaquina = {
+type AgenteDeMaquina = {
   agent: HandlerDefinition;
   profile: AgentProfile;
   folders: string[];

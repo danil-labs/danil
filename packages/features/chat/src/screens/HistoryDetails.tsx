@@ -79,7 +79,7 @@ export function HistoryDetails(props: { refs: HistoryRef[]; turnId?: string; ren
     <For each={listed()}>{ref => <Pressable data-disclosure-toggle="open" class="mr-2 underline" onClick={() => void read(ref, 0)}>
       {t("chat.history.open")} ({ref.pointer === "/text" ? t("chat.history.text") : ref.pointer === "/pieces" ? t("chat.history.pieces") : t("chat.history.content")}, {Math.ceil(ref.bytes / 1024)} KiB)
     </Pressable>}</For>
-    <Show when={selected()}>{ref => <div class="mt-2 rounded border border-border p-2">
+    <Show when={selected()}>{ref => <div class="mt-2 rounded-sm border border-border p-2">
       <Pressable data-disclosure-toggle="close" onClick={close}>{t("chat.history.close")}</Pressable>
       <Show when={loading()}><p role="status">{t("chat.history.loading")}</p></Show>
       <Show when={failed()}><p role="alert">{t("chat.history.error")}</p></Show>

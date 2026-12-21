@@ -1,5 +1,5 @@
 import { envolver, parseTable, delimiterFor } from "@danil/chat";
-import { TEXT } from "@danil/design";
+import { RADIUS, TEXT } from "@danil/design";
 import { TreeFileError, type FilePreview, type TreeContent } from "@danil/protocol";
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -22,7 +22,7 @@ import { CAN_SAVE, saveFile, saveUrl } from "../ui/files/share";
 import { Icon, type IconName } from "../ui/Icon";
 import { NavBar, Tap, pageColor } from "../ui/list";
 import { SlideIn } from "../ui/SlideIn";
-import { useTheme } from "../ui/theme";
+import { MEDIA, ON_COLOR, RADIUS_FULL, useTheme } from "../ui/theme";
 
 type PreparedDownload =
   | { kind: "bytes"; name: string; bytes: Uint8Array; mime: string }
@@ -282,7 +282,7 @@ export default function FileScreen() {
     <SlideIn>
       <View style={{ flex: 1, backgroundColor: pageColor(theme) }}>
         <NavBar back={back} title={baseName(path)} subtitle={subtitle} right={right} />
-        <View style={{ flex: 1, backgroundColor: dark ? "#000" : undefined }}>
+        <View style={{ flex: 1, backgroundColor: dark ? MEDIA.black : undefined }}>
           {waitingHost ? (
             <Loading light={dark} />
           ) : !activeHost ? (
@@ -318,15 +318,15 @@ export default function FileScreen() {
                   alignItems: "center",
                   gap: 6,
                   padding: "6px 16px",
-                  borderRadius: 10,
+                  borderRadius: RADIUS.lg,
                   backgroundColor: theme.primary,
-                  color: "#ffffff",
+                  color: ON_COLOR,
                   fontSize: TEXT.label,
                   fontWeight: 600,
                   textDecoration: "none",
                 }}
               >
-                <Icon name="download" size={17} color="#ffffff" />
+                <Icon name="download" size={17} color={ON_COLOR} />
                 <span>{t("task.files.save_ready")}</span>
               </a>
             ) : prepared ? (
@@ -336,8 +336,8 @@ export default function FileScreen() {
                 onPress={() => void (prepared.kind === "bytes" ? savePreparedBytes(prepared) : savePreparedUrl(prepared))}
                 style={[styles.barButton, styles.readyButton, { backgroundColor: theme.primary }]}
               >
-                {saving ? <ActivityIndicator size="small" color="#ffffff" /> : <Icon name="download" size={17} color="#ffffff" />}
-                <Text style={{ color: "#ffffff", fontSize: TEXT.label, fontWeight: "600" }}>{t("task.files.save_ready")}</Text>
+                {saving ? <ActivityIndicator size="small" color={ON_COLOR} /> : <Icon name="download" size={17} color={ON_COLOR} />}
+                <Text style={{ color: ON_COLOR, fontSize: TEXT.label, fontWeight: "600" }}>{t("task.files.save_ready")}</Text>
               </Pressable>
             ) : (
               <Pressable accessibilityRole="button" disabled={saving} onPress={() => void share()} style={styles.barButton}>
@@ -405,7 +405,7 @@ function Loading({ light }: { light?: boolean }) {
   const theme = useTheme();
   return (
     <View style={styles.center}>
-      <ActivityIndicator color={light ? "#ddd" : theme.textMuted} />
+      <ActivityIndicator color={light ? MEDIA.spinner : theme.textMuted} />
     </View>
   );
 }
@@ -638,13 +638,13 @@ const styles = StyleSheet.create({
   note: { fontSize: TEXT.body, paddingHorizontal: 24, paddingVertical: 16, textAlign: "center" },
   page: { padding: 16, paddingBottom: 40 },
   sides: { flexDirection: "row", gap: 2 },
-  side: { width: 34, height: 30, borderRadius: 8, borderWidth: StyleSheet.hairlineWidth, borderColor: "transparent", alignItems: "center", justifyContent: "center" },
+  side: { width: 34, height: 30, borderRadius: RADIUS.lg, borderWidth: StyleSheet.hairlineWidth, borderColor: "transparent", alignItems: "center", justifyContent: "center" },
   bar: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 10 },
   barButton: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 16, paddingVertical: 6 },
-  readyButton: { borderRadius: 10 },
-  progressTrack: { width: 200, height: 4, borderRadius: 2, backgroundColor: "rgba(128,128,128,.3)", overflow: "hidden" },
+  readyButton: { borderRadius: RADIUS.lg },
+  progressTrack: { width: 200, height: 4, borderRadius: RADIUS_FULL, backgroundColor: MEDIA.track, overflow: "hidden" },
   progressFill: { height: 4 },
-  mono: { fontFamily: Platform.select({ ios: "Menlo", default: "monospace" }), fontSize: 12.5, lineHeight: 18, padding: 12 },
+  mono: { fontFamily: Platform.select({ ios: "Menlo", default: "monospace" }), fontSize: TEXT.label, lineHeight: 18, padding: 12 },
   cell: { borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 8, paddingVertical: 5, fontSize: TEXT.label },
-  big: { width: 76, height: 88, borderRadius: 12, alignItems: "center", justifyContent: "center", marginBottom: 4 },
+  big: { width: 76, height: 88, borderRadius: RADIUS.lg, alignItems: "center", justifyContent: "center", marginBottom: 4 },
 });

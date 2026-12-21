@@ -93,9 +93,9 @@ export function createRowWindow(options: {
 export const ROW_WINDOW_INITIAL = 12;
 export const ROW_WINDOW_STEP = 12;
 /** La tarjeta del riel: 52 px y 2 de hueco. Se corrige con la primera medida. */
-export const ROW_WINDOW_PITCH = 54;
+const ROW_WINDOW_PITCH = 54;
 /** Cuánto por debajo de lo visible empieza a montar el siguiente tramo, en px. */
-export const ROW_WINDOW_MARGIN = 240;
+const ROW_WINDOW_MARGIN = 240;
 /** Todo lo que queda por encima de lo visible cuenta como visto. */
 const ROW_WINDOW_ABOVE = 1_000_000;
 

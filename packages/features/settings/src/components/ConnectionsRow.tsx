@@ -108,7 +108,7 @@ export function ConnectionRow(props: {
         </div>
       </SettingsRow>
       <Show when={auditOpen()}>
-        <div class="grid gap-1 pb-3 text-xs text-neutral-600">
+        <div class="grid gap-1 pb-3 text-xs text-neutral-500">
           <Show when={auditLoading()}>
             <span>{t("settings.connections.loading")}</span>
           </Show>

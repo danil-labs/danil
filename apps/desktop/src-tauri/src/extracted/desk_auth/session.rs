@@ -296,6 +296,8 @@ pub(crate) fn allowed(method: &str, path: &str) -> bool {
             | ("GET", "/v1/connections")
             | ("GET", "/v1/credentials/providers")
             | ("POST", "/v1/credentials/oauth/complete")
+            // Pool de cuentas GitHub de la organización (credentials-v1, ola 1); nunca `/token`.
+            | ("GET", "/v1/credentials/github/accounts")
     );
     if fixed {
         return true;
@@ -315,6 +317,10 @@ pub(crate) fn allowed(method: &str, path: &str) -> bool {
         ("DELETE", ["", "v1", "credentials", "providers", provider, "connections", "me"]) => {
             opaque_id(provider)
         }
+        ("PUT", ["", "v1", "credentials", "github", "accounts", id, "default"]) => opaque_id(id),
+        ("DELETE", ["", "v1", "credentials", "github", "accounts", id]) => opaque_id(id),
+        // La cuenta GitHub de un workspace: `default`, una cuenta del pool o `none`.
+        ("GET" | "PUT", ["", "v1", "credentials", "workspaces", id, "github"]) => opaque_id(id),
         ("POST", ["", "v1", "machines", id, "start" | "tickets"]) => opaque_id(id),
         // Túneles de puertos de la máquina (`port_tunnel_v1`): registrar en el relay, cerrar y el
         // ticket de un solo uso para abrirlo en el navegador. Nada de listar ni de otros métodos.

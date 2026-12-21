@@ -3,7 +3,6 @@ import Settings from "lucide-solid/icons/settings";
 import { createSignal, For, Show } from "solid-js";
 import type {
   CreateWorkspaceProjectInput,
-  UpdateWorkspaceProjectInput,
   WorkspaceProject,
 } from "../../../platform-client/src/workspace-projects";
 import { t } from "../../../ui/src/lib/i18n";
@@ -19,7 +18,7 @@ import {
 } from "../../../ui/src/projectIcons";
 
 export type WorkspaceProjectItem = WorkspaceProject;
-export type { CreateWorkspaceProjectInput, UpdateWorkspaceProjectInput };
+export type { CreateWorkspaceProjectInput };
 
 /**
  * Collapsible Proyectos content placed below Danil Agents and above Tareas.
@@ -110,7 +109,7 @@ export function ProjectsSection(props: {
                         alt=""
                         data-project-row-icon=""
                         data-project-icon-id="image"
-                        class="size-[18px] shrink-0 rounded-[4px] object-cover"
+                        class="size-[18px] shrink-0 rounded-sm object-cover"
                         draggable={false}
                       />
                     )}

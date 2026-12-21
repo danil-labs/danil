@@ -36,7 +36,7 @@ const CHAT_ROOM = 320;
 const COMPACT_PANEL_MIN = 300;
 
 /** Width of the docked right pane (shared by the animated spacer and the right panel wrapper). */
-export const taskFilesWidth = (splitWidth: boolean, fraction: number, treePx: number) =>
+const taskFilesWidth = (splitWidth: boolean, fraction: number, treePx: number) =>
   `min(${splitWidth ? `${fraction * 100}%` : `${treePx}px`}, calc(100% - ${CHAT_ROOM}px))`;
 
 /** Width of any docked right panel, giving compact panels (search/subtasks/usage) at least 300 px. */
@@ -46,7 +46,7 @@ export const taskSideWidth = (layout: TaskSideLayout, splitWidth: boolean, fract
 };
 
 /** Shared fluid push-drawer easing curve so the chat spacer and side panel always move in lockstep. */
-export const PANEL_SLIDE_TRANSITION = "transition-[width] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none";
+const PANEL_SLIDE_TRANSITION = "transition-[width] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none";
 
 /**
  * The task body layout below the fixed top bar:

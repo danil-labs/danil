@@ -25,7 +25,25 @@ export type InternalTaskLink = { workspace: string; folder: string; task: string
 export type OpenTaskLinkDetail = InternalTaskLink & { machine?: string };
 export type ConnectorLink = { provider: string };
 
-/** Enlaces del chat hacia Configuración › Conectores (`danil://connect?provider=<slug>`). */
+/**
+ * Pedido de conexión de un plugin (`danil://connect?provider=<slug>` y el menú de herramientas):
+ * `connect:<slug>`. Abre Configuración › Plugins y la página lo resuelve contra el catálogo; un id
+ * de panel nunca se toma como plugin.
+ */
+const CONNECT_PREFIX = "connect:";
+const CONNECT_SLUG_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+
+export function connectRequest(slug: string): string {
+  return `${CONNECT_PREFIX}${slug}`;
+}
+
+export function connectIntentOf(id: string | undefined): string | null {
+  if (!id?.startsWith(CONNECT_PREFIX)) return null;
+  const slug = id.slice(CONNECT_PREFIX.length).trim().toLowerCase();
+  return CONNECT_SLUG_RE.test(slug) ? slug : null;
+}
+
+/** Enlaces del chat hacia Configuración › Plugins (`danil://connect?provider=<slug>`). */
 export function connectorLink(value: unknown): ConnectorLink | null {
   if (typeof value !== "string" || value.length > TOPE_DESTINO || !value.startsWith("danil://connect?")) return null;
   let url: URL;

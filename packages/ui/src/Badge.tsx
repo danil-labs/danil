@@ -38,6 +38,7 @@ const badgeVariants = cva("inline-flex items-center gap-1.5 whitespace-nowrap bo
 export type BadgeProps = JSX.HTMLAttributes<HTMLSpanElement> &
   VariantProps<typeof badgeVariants>;
 
+/** @layer atom — Etiqueta corta de estado o categoría; elige `tone` y `forma`. */
 export function Badge(props: BadgeProps) {
   const [propios, resto] = splitProps(props, ["class", "tone", "forma"]);
   return (

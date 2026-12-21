@@ -16,7 +16,7 @@ import { agentFolder, type DockAgent, orderDockAgents } from "./dockLayout";
 export type { DockAgent } from "./dockLayout";
 
 /** Mismas palabras que la fila del agente en `AgentRows`. */
-export function dockStatusText(agent: DockAgent): string {
+function dockStatusText(agent: DockAgent): string {
   if (!agent.status || agent.status === "asleep") return t("projects.sessions.agent_asleep");
   if (agent.status === "working") {
     return agent.liveTasks > 0
@@ -185,7 +185,7 @@ export default function AgentDock(props: AgentDockProps) {
                           <span class="flex min-w-0 items-center gap-1.5">
                             <span
                               data-inbox-agent-badge=""
-                              class="inline-flex shrink-0 items-center rounded bg-primary/12 px-1.5 py-0.5 text-[10px] leading-none font-medium text-primary"
+                              class="inline-flex shrink-0 items-center rounded-sm bg-primary/12 px-1.5 py-0.5 text-2xs leading-none font-medium text-primary"
                             >
                               {t("shell.agent_dock.inbox_badge")}
                             </span>

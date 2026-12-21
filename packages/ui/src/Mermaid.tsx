@@ -44,6 +44,7 @@ function colores() {
   };
 }
 
+/** @layer molecule — Diagrama Mermaid dibujado a partir de su texto. */
 export function MermaidDiagram(props: { definition: string }) {
   const id = `mermaid-${createUniqueId()}`;
   const [svg, setSvg] = createSignal("");

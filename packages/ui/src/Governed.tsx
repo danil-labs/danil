@@ -2,7 +2,10 @@ import { type JSX, Show } from "solid-js";
 import { type GovernedSection, lockedBy } from "../../session/src/governance.ts";
 import { t } from "./lib/i18n";
 
-/** El aviso de una sección que gobierna Harness. */
+/**
+ * El aviso de una sección que gobierna Harness.
+ * @layer molecule — Aviso de una sección que gobierna Harness.
+ */
 export function GovernedNotice(props: { section: GovernedSection }) {
   return (
     <Show when={lockedBy(props.section)}>
@@ -15,7 +18,10 @@ export function GovernedNotice(props: { section: GovernedSection }) {
   );
 }
 
-/** La sección entera de solo lectura mientras Harness la bloquee: `fieldset` desactiva cada control. */
+/**
+ * La sección entera de solo lectura mientras Harness la bloquee: `fieldset` desactiva cada control.
+ * @layer molecule — Envuelve una sección para dejarla de solo lectura mientras Harness la bloquee.
+ */
 export function Governed(props: { section: GovernedSection; children: JSX.Element }) {
   return (
     <>

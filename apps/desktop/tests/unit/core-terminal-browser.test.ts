@@ -5,6 +5,10 @@ import {
   APP_FEATURES,
   APP_READS,
   browserClose,
+  browserDecideDomain,
+  browserReleaseControl,
+  browserStopAgent,
+  browserTakeControl,
   browserInput,
   browserNavigate,
   browserOpen,
@@ -53,11 +57,16 @@ test("terminal and browser RPC commands are allowlisted in APP_READS, APP_ACTION
     "browser_input",
     "browser_resize",
     "browser_close",
+    "browser_take_control",
+    "browser_release_control",
+    "browser_stop_agent",
+    "browser_approve_domain",
+    "browser_deny_domain",
   ] as const) {
     assert.ok(APP_ACTIONS.includes(action), `missing action ${action}`);
   }
   assert.equal(APP_FEATURES.terminal.length, 5);
-  assert.equal(APP_FEATURES.browser.length, 6);
+  assert.equal(APP_FEATURES.browser.length, 11);
 });
 
 test("sessions.ts wrappers serialize exact camelCase RPC1 payloads matching terminal_v1 and browser_v1", async () => {
@@ -96,6 +105,11 @@ test("sessions.ts wrappers serialize exact camelCase RPC1 payloads matching term
     await browserInput({ sessionId: "brw_1", input: { kind: "text", text: "a" } });
     await browserResize({ sessionId: "brw_1", width: 1024, height: 768 });
     await browserClose("brw_1");
+    await browserTakeControl("brw_1");
+    await browserReleaseControl("brw_1");
+    await browserStopAgent("brw_1");
+    await browserDecideDomain({ sessionId: "brw_1", domain: "banco.example", allow: true });
+    await browserDecideDomain({ sessionId: "brw_1", domain: "banco.example", allow: false });
 
     assert.deepEqual(calls, [
       { command: "terminal_list", args: {} },
@@ -133,6 +147,11 @@ test("sessions.ts wrappers serialize exact camelCase RPC1 payloads matching term
       { command: "browser_input", args: { sessionId: "brw_1", input: { kind: "text", text: "a" } } },
       { command: "browser_resize", args: { sessionId: "brw_1", width: 1024, height: 768 } },
       { command: "browser_close", args: { sessionId: "brw_1" } },
+      { command: "browser_take_control", args: { sessionId: "brw_1" } },
+      { command: "browser_release_control", args: { sessionId: "brw_1" } },
+      { command: "browser_stop_agent", args: { sessionId: "brw_1" } },
+      { command: "browser_approve_domain", args: { sessionId: "brw_1", domain: "banco.example" } },
+      { command: "browser_deny_domain", args: { sessionId: "brw_1", domain: "banco.example" } },
     ]);
   } finally {
     setMachineRoute(null);

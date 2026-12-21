@@ -2,6 +2,7 @@ import Clock from "lucide-solid/icons/clock";
 import CloudOff from "lucide-solid/icons/cloud-off";
 import { For, Show } from "solid-js";
 import { Button } from "../../../../ui/src/Button";
+import { Callout } from "../../../../ui/src/Callout";
 import { df } from "../../../../ui/src/lib/format.ts";
 import { t } from "../../../../ui/src/lib/i18n.ts";
 import { haceCuanto } from "../../../../ui/src/lib/limits.ts";
@@ -16,13 +17,13 @@ export function OfflineCopyBanner(props: { view: { offline: boolean; savedAt: nu
     <Show when={props.view?.offline ? props.view : null}>
       {(view) => (
         <div role="status" data-offline-copy class="mx-auto w-full max-w-[860px] shrink-0 px-4 py-1">
-          <div class="flex items-start gap-2 rounded-md border border-warning/30 bg-warning/5 px-3 py-2 text-ui text-warning-strong">
-            <CloudOff size={16} class="mt-0.5 shrink-0" aria-hidden="true" />
-            <div class="flex min-w-0 flex-col gap-0.5">
-              <span>{props.name ? t("chat.offline.copy", { name: props.name }) : t("chat.offline.copy_unnamed")}</span>
-              <span class="text-caption text-neutral-600">{t("chat.offline.seen", { when: seenAt(view().savedAt) })}</span>
-            </div>
-          </div>
+          <Callout
+            tone="warning"
+            icon={<CloudOff size={16} />}
+            title={props.name ? t("chat.offline.copy", { name: props.name }) : t("chat.offline.copy_unnamed")}
+          >
+            {t("chat.offline.seen", { when: seenAt(view().savedAt) })}
+          </Callout>
         </div>
       )}
     </Show>

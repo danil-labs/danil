@@ -1,0 +1,10 @@
+{
+  "terminal.error.invalid_cwd": "The terminal's folder doesn't exist on this machine.",
+  "terminal.error.invalid_input": "The terminal didn't accept that text.",
+  "terminal.error.limit_reached": "Too many terminals are open. Close one to open another.",
+  "terminal.error.payload_too_large": "That text is too long for the terminal.",
+  "terminal.error.resize_failed": "Couldn't resize the terminal.",
+  "terminal.error.spawn_failed": "The terminal couldn't start on this machine.",
+  "terminal.error.workspace_missing": "Open a workspace on this machine to use the terminal.",
+  "terminal.error.write_failed": "Couldn't send the text to the terminal."
+}

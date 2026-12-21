@@ -1413,6 +1413,41 @@ fn mcp_n1_connections_routes_are_allowed_and_patch_sends_patch_method() {
 }
 
 #[test]
+fn credentials_github_pool_routes_allowlist() {
+    let id = "crd_aaaaaaaaaaaaaaaaaaaaaaaaaa";
+    for (m, p) in [
+        ("GET", "/v1/credentials/github/accounts".to_string()),
+        (
+            "PUT",
+            format!("/v1/credentials/github/accounts/{id}/default"),
+        ),
+        ("DELETE", format!("/v1/credentials/github/accounts/{id}")),
+        ("GET", "/v1/credentials/workspaces/123/github".to_string()),
+        ("PUT", "/v1/credentials/workspaces/123/github".to_string()),
+    ] {
+        assert!(allowed(m, &p), "{m} {p}");
+        assert_eq!(session::capability_of(&p), "credentials", "{p}");
+    }
+    for (m, p) in [
+        ("POST", "/v1/credentials/github/accounts".to_string()),
+        ("GET", format!("/v1/credentials/github/accounts/{id}")),
+        (
+            "POST",
+            format!("/v1/credentials/github/accounts/{id}/default"),
+        ),
+        (
+            "DELETE",
+            "/v1/credentials/workspaces/123/github".to_string(),
+        ),
+        ("PUT", "/v1/credentials/workspaces/../github".to_string()),
+        ("POST", "/v1/credentials/machine/github/token".to_string()),
+        ("GET", format!("/v1/credentials/github/accounts/{id}/token")),
+    ] {
+        assert!(!allowed(m, &p), "{m} {p}");
+    }
+}
+
+#[test]
 fn credentials_provider_routes_capability_and_allowlist() {
     for path in [
         "/v1/credentials/providers",

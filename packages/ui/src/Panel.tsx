@@ -8,6 +8,7 @@ import { SectionLabel } from "./SectionLabel";
  */
 export const PANEL = "rounded-md border border-border bg-surface";
 
+/** @layer molecule — Sección de página con fondo sólido sobre el área de trabajo. */
 export function Panel(
   props: Omit<JSX.HTMLAttributes<HTMLElement>, "title"> & {
     title: JSX.Element;

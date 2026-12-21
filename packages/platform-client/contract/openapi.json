@@ -1640,7 +1640,8 @@
           "default": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "description": "Con el pool de cuentas (plan 2026-12-17) devuelve la cuenta predeterminada; sin predeterminada, `connected=false`."
       },
       "delete": {
         "operationId": "disconnectGithub",
@@ -1672,7 +1673,8 @@
           "default": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "description": "Con el pool de cuentas (plan 2026-12-17) desconecta todas las cuentas de `(claims.sub, claims.org)`; sus asignaciones de workspace pasan a `mode: \"none\"` (D3)."
       }
     },
     "/v1/credentials/github/authorize": {
@@ -1728,6 +1730,229 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/GithubAuthorizeRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/credentials/github/accounts": {
+      "get": {
+        "operationId": "listGithubAccounts",
+        "summary": "Cuentas GitHub conectadas de la persona en la organización",
+        "description": "Pool de `(claims.sub, claims.org)` sin tokens; `github_user_connections` es `null` sin predeterminada. Ola 1 del plan 2026-12-17-github-oauth-clasico-pool-cuentas-workspace (propuesto; contrato normativo en platform/credentials-v1).",
+        "tags": [
+          "credentials"
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Cuentas GitHub conectadas de la persona en la organización",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GithubAccountList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/credentials/github/accounts/{credential_id}": {
+      "delete": {
+        "operationId": "deleteGithubAccount",
+        "summary": "Desconecta una cuenta GitHub del pool",
+        "description": "Revoca y borra la cuenta; sus asignaciones de workspace pasan a `mode: \"none\"` (D3). No promueve otra predeterminada. Idempotency-Key obligatoria. Ola 1 del plan 2026-12-17-github-oauth-clasico-pool-cuentas-workspace (propuesto; contrato normativo en platform/credentials-v1).",
+        "tags": [
+          "credentials"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CredentialId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Desconecta una cuenta GitHub del pool",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/credentials/github/accounts/{credential_id}/default": {
+      "put": {
+        "operationId": "setDefaultGithubAccount",
+        "summary": "Marca una cuenta GitHub como predeterminada",
+        "description": "Como mucho una predeterminada por `(claims.sub, claims.org)`. Sin cuerpo. Idempotency-Key obligatoria. Ola 1 del plan 2026-12-17-github-oauth-clasico-pool-cuentas-workspace (propuesto; contrato normativo en platform/credentials-v1).",
+        "tags": [
+          "credentials"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CredentialId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Marca una cuenta GitHub como predeterminada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GithubAccountEnvelope"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/credentials/workspaces/{workspace_id}/github": {
+      "get": {
+        "operationId": "getWorkspaceGithub",
+        "summary": "Cuenta GitHub asignada a un workspace",
+        "description": "Sin fila: `mode: \"default\"`. `effective` es la cuenta que usaría hoy el token, o `null`. Ola 1 del plan 2026-12-17-github-oauth-clasico-pool-cuentas-workspace (propuesto; contrato normativo en platform/credentials-v1).",
+        "tags": [
+          "credentials"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/WorkspaceId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cuenta GitHub asignada a un workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GithubWorkspaceBinding"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "put": {
+        "operationId": "putWorkspaceGithub",
+        "summary": "Asigna una cuenta GitHub a un workspace",
+        "description": "`default` borra la fila; `account` exige `credential_id` de una cuenta viva del pool; `none` bloquea (falla cerrado). Idempotency-Key obligatoria. Ola 1 del plan 2026-12-17-github-oauth-clasico-pool-cuentas-workspace (propuesto; contrato normativo en platform/credentials-v1).",
+        "tags": [
+          "credentials"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/WorkspaceId"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Asigna una cuenta GitHub a un workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GithubWorkspaceBinding"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "invalid_request o workspace_mismatch",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutGithubWorkspaceBinding"
               }
             }
           }
@@ -6584,6 +6809,217 @@
             ]
           }
         }
+      },
+      "GithubAccount": {
+        "type": "object",
+        "required": [
+          "credential_id",
+          "login",
+          "github_user_id",
+          "avatar",
+          "avatar_data_url",
+          "status",
+          "is_default",
+          "app_kind",
+          "version",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": true,
+        "properties": {
+          "credential_id": {
+            "type": "string",
+            "pattern": "^crd_[a-z2-7]{26}$"
+          },
+          "login": {
+            "type": "string"
+          },
+          "github_user_id": {
+            "type": "integer"
+          },
+          "avatar": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "avatar_data_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^data:image/(png|jpeg|gif|webp);base64,"
+          },
+          "status": {
+            "type": "string"
+          },
+          "is_default": {
+            "type": "boolean"
+          },
+          "app_kind": {
+            "type": "string",
+            "enum": [
+              "github_app",
+              "oauth_app"
+            ]
+          },
+          "version": {
+            "type": "integer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "GithubAccountList": {
+        "type": "object",
+        "required": [
+          "accounts",
+          "github_user_connections"
+        ],
+        "additionalProperties": true,
+        "properties": {
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GithubAccount"
+            }
+          },
+          "github_user_connections": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GithubUserConnections"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "GithubAccountEnvelope": {
+        "type": "object",
+        "required": [
+          "account"
+        ],
+        "additionalProperties": true,
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/GithubAccount"
+          }
+        }
+      },
+      "GithubWorkspaceBinding": {
+        "type": "object",
+        "required": [
+          "mode",
+          "credential_id",
+          "effective"
+        ],
+        "additionalProperties": true,
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "default",
+              "account",
+              "none"
+            ]
+          },
+          "credential_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^crd_[a-z2-7]{26}$"
+          },
+          "effective": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "credential_id",
+                  "login",
+                  "avatar_data_url",
+                  "status",
+                  "app_kind"
+                ],
+                "additionalProperties": true,
+                "properties": {
+                  "credential_id": {
+                    "type": "string",
+                    "pattern": "^crd_[a-z2-7]{26}$"
+                  },
+                  "login": {
+                    "type": "string"
+                  },
+                  "avatar_data_url": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^data:image/(png|jpeg|gif|webp);base64,"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "app_kind": {
+                    "type": "string",
+                    "enum": [
+                      "github_app",
+                      "oauth_app"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "PutGithubWorkspaceBinding": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "mode",
+              "credential_id"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "mode": {
+                "const": "account"
+              },
+              "credential_id": {
+                "type": "string",
+                "pattern": "^crd_[a-z2-7]{26}$"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "mode"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": [
+                  "default",
+                  "none"
+                ]
+              }
+            }
+          }
+        ]
       },
       "CsrfToken": {
         "type": "object",

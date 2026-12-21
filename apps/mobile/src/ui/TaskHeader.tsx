@@ -8,6 +8,7 @@ import { MobileScreenHeader } from "./MobileScreenHeader";
 /**
  * Minimal transparent mobile task header delegating directly to the shared
  * `MobileScreenHeader` (same 2-button shell as Home and Agent).
+ * @layer molecule — Cabecera de la pantalla de una tarea.
  */
 export function TaskHeader(props: {
   title: string;

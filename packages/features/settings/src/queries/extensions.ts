@@ -1,5 +1,5 @@
 /**
- * Consultas y mutaciones de Configuración › Extensiones sobre `@danil/platform-client`.
+ * Consultas y mutaciones de Configuración › Plugins sobre `@danil/platform-client`.
  */
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import {
@@ -12,15 +12,19 @@ import {
   registerPrivateExtension,
   rejectExtensionProposal,
   removeExtension,
+  listExtensionWorkspaceOptions,
+  setExtensionInstallationWorkspaces,
   type CreateConnectorSecretPayload,
   type ExtensionCatalogItem,
   type ExtensionProposal,
   type ExtensionsCallOptions,
   type ExtensionsCatalogResponse,
   type ExtensionsTransportDeps,
+  type ExtensionWorkspaceOption,
   type InstallExtensionPayload,
   type RegisterPrivateExtensionPayload,
 } from "../../../../platform-client/src/extensions.ts";
+import { extensionInstallPayload } from "../model/extensions.ts";
 import { isNotAvailableStatus } from "../../../../platform-client/src/index.ts";
 
 export type {
@@ -28,8 +32,8 @@ export type {
   ExtensionCatalogItem,
   ExtensionProposal,
   ExtensionsCallOptions,
-  ExtensionsCatalogResponse,
   ExtensionsTransportDeps,
+  ExtensionWorkspaceOption,
   InstallExtensionPayload,
   RegisterPrivateExtensionPayload,
 };
@@ -58,12 +62,28 @@ export async function loadExtensionsSnapshot(
   return { catalog, proposals };
 }
 
-export function installOrgExtension(
-  extensionId: string,
+/**
+ * Instala o reactiva un plugin. Una instalación nueva nace disponible solo en el workspace activo
+ * (decisión de alcance por workspace); reactivar o reconectar conserva el alcance que ya tenía.
+ */
+export function installOrgExtensionFor(
+  item: Pick<ExtensionCatalogItem, "id" | "installed" | "status">,
   payload: InstallExtensionPayload = {},
   options: ExtensionsCallOptions = {},
 ) {
-  return installExtension(extensionId, payload, options);
+  return installExtension(item.id, extensionInstallPayload(item, payload, options.workspaceId ?? null), options);
+}
+
+export function loadExtensionWorkspaceOptions(options: ExtensionsCallOptions = {}) {
+  return listExtensionWorkspaceOptions(options);
+}
+
+export function saveExtensionWorkspaces(
+  extensionId: string,
+  workspaceIds: readonly string[] | null,
+  options: ExtensionsCallOptions = {},
+) {
+  return setExtensionInstallationWorkspaces(extensionId, workspaceIds, options);
 }
 
 export function removeOrgExtension(extensionId: string, options: ExtensionsCallOptions = {}) {

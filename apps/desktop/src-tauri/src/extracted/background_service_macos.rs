@@ -352,6 +352,7 @@ fn launch(installation: &Installation) -> io::Result<i32> {
     }
     // El host ya acreditó su cerco y descriptor; el lock solo serializa los arranques.
     drop(lock);
+    super::update::sweep_legacy_macos_launch_agents(&installation.home);
     let status = match supervise(&mut child) {
         Ok(status) => status,
         Err(error) => {

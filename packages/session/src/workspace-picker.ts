@@ -59,7 +59,7 @@ const ADMIN = new Set(["owner", "admin"]);
  * `suspended` (subscription-lifecycle). Ausente = activa (regla 10).
  */
 const INACTIVE = new Set(["blocked", "terminated", "suspended"]);
-export const inactiveOrganization = (status: string | null | undefined) => INACTIVE.has((status ?? "").trim().toLowerCase());
+const inactiveOrganization = (status: string | null | undefined) => INACTIVE.has((status ?? "").trim().toLowerCase());
 
 /**
  * - Bloqueada (suspendida o terminada) → no aparece.

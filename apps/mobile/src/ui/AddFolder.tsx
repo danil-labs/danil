@@ -1,4 +1,4 @@
-import { TEXT } from "@danil/design";
+import { RADIUS, TEXT } from "@danil/design";
 import type { Project, ProjectCloneEvent } from "@danil/protocol";
 import * as Crypto from "expo-crypto";
 import { useEffect, useRef, useState } from "react";
@@ -37,6 +37,7 @@ function failureText(error: unknown, host: Host): string | null {
  * «Nueva carpeta» y «Clonar repo» de la tarea nueva, en la máquina elegida: la
  * carpeta queda en su carpeta de proyectos. El clon sigue en la máquina si se
  * cierra la hoja; cancelar lo detiene.
+ * @layer organism — Hojas «Nueva carpeta» y «Clonar repo» de una tarea nueva.
  */
 export function AddFolderSheets({
   mode,
@@ -198,8 +199,8 @@ export function AddFolderSheets({
 
 const styles = StyleSheet.create({
   body: { paddingHorizontal: 18, paddingVertical: 6, gap: 10 },
-  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: TEXT.lead },
+  input: { borderWidth: 1, borderRadius: RADIUS.lg, paddingHorizontal: 12, paddingVertical: 10, fontSize: TEXT.lead },
   hint: { fontSize: TEXT.ui, lineHeight: 18 },
-  button: { borderRadius: 10, paddingVertical: 12, alignItems: "center" },
-  buttonText: { fontSize: 16, fontWeight: "600" },
+  button: { borderRadius: RADIUS.lg, paddingVertical: 12, alignItems: "center" },
+  buttonText: { fontSize: TEXT.lead, fontWeight: "600" },
 });

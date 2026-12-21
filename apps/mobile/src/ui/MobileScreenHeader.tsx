@@ -9,6 +9,7 @@ import { useTheme } from "./theme";
  * and Agent screens:
  * - Left: bare `=` drawer icon (or back arrow)
  * - Right: custom bare slot (typically `HeaderToolsDial`)
+ * @layer molecule — Cabecera mínima de dos botones de Inicio, tarea y agente.
  */
 export function MobileScreenHeader({
   testID,

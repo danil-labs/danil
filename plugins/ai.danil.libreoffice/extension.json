@@ -8,7 +8,7 @@
   "install_scope": "personal",
   "removable": true,
   "default_installed": false,
-  "default_installed_editions": ["business"],
+  "recommended_editions": ["business"],
   "plan_minimum": "pro",
   "display": {
     "name": { "es": "LibreOffice", "en": "LibreOffice" },

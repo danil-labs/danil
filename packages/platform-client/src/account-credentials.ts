@@ -10,9 +10,9 @@ import { bearerCall, errorCodeOf } from "./api.ts";
 
 /** Un cliente viejo recibe kinds que no conoce tal cual: cada consumidor filtra por `kinds`/`match`. */
 export type CredentialKind = "api_key" | "mcp_secret" | "zotero" | "github" | "subscription" | "mcp_oauth" | "env_secret";
-export type CredentialDelivery = "sealed" | "issued" | "login";
+type CredentialDelivery = "sealed" | "issued" | "login";
 /** `unsupported`: el motor de esa máquina no admite este tipo de credencial. */
-export type CredentialMachineState = "active" | "pending" | "removed" | "signed_in" | "unsupported";
+type CredentialMachineState = "active" | "pending" | "removed" | "signed_in" | "unsupported";
 
 /** Una máquina de una credencial (`credential_machines`). */
 export type CredentialMachine = {
@@ -53,7 +53,7 @@ export type CredentialRecipient = {
 };
 
 /** Una clave de la bóveda de esta máquina que no está en la cuenta (solo el motor la da). */
-export type LocalOnlyCredential = {
+type LocalOnlyCredential = {
   slot: string;
   kind: CredentialKind;
   provider: string;
@@ -137,7 +137,7 @@ function machineOf(raw: unknown): CredentialMachine | null {
 }
 
 /** Lee una credencial del Worker o del motor; null si no trae lo mínimo. */
-export function credentialOf(raw: unknown): Credential | null {
+function credentialOf(raw: unknown): Credential | null {
   const id = str(isObj(raw) ? (raw.credential_id ?? raw.id) : null);
   if (!isObj(raw) || !id || !str(raw.kind) || !str(raw.slot)) return null;
   return {

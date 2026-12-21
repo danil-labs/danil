@@ -1,6 +1,10 @@
+import FolderSearch from "lucide-solid/icons/folder-search";
 import SquarePen from "lucide-solid/icons/square-pen";
+import TriangleAlert from "lucide-solid/icons/triangle-alert";
 import { lazy, Show, Suspense } from "solid-js";
+import { capabilities } from "../../../../host/src/platform";
 import { t } from "../../../../ui/src/lib/i18n";
+import { carpetaFaltanteEnDisco } from "../../../../ui/src/lib/model";
 import { cn } from "../../../../ui/src/lib/utils";
 import { Button } from "../../../../ui/src/Button";
 import { EmptyState } from "../../../../ui/src/EmptyState";
@@ -31,7 +35,8 @@ const Memoria = lazy(() => import("./Memoria"));
  */
 export default function VistaDeProyecto(props: VistaDeProyectoProps) {
   const vista = createVistaDeProyecto(props);
-  const { pestana, setPestana, encargados } = vista;
+  const { pestana, setPestana, encargados, elegirCarpeta } = vista;
+  const faltante = () => carpetaFaltanteEnDisco(props.proyecto);
   const { PanelDeAgentes } = createPanelDeAgentes(props, vista);
   const { PanelDeCarpeta } = createPanelDeCarpeta(props, vista);
 
@@ -44,13 +49,33 @@ export default function VistaDeProyecto(props: VistaDeProyectoProps) {
       >
         <div class={cn(PANEL, "grid gap-3 px-4 pt-3")}>
           <header class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-            <h1 class="m-0 min-w-0 truncate text-xl font-display font-bold tracking-[-0.02em] text-neutral-950">
-              {props.proyecto.name}
-            </h1>
-            <Button size="sm" onClick={props.onNueva}>
-              <SquarePen size={14} />
-              {t("projects.view.new_task")}
-            </Button>
+            <div class="grid min-w-0 gap-0.5">
+              <h1 class="m-0 min-w-0 truncate text-xl font-display font-bold tracking-[-0.02em] text-neutral-950">
+                {props.proyecto.name}
+              </h1>
+              <Show when={faltante()}>
+                <span class="inline-flex items-center gap-1 text-caption text-warning-strong">
+                  <TriangleAlert size={13} class="shrink-0" aria-hidden="true" />
+                  <span>{t("shell.sidebar.folder_missing")}</span>
+                </span>
+              </Show>
+            </div>
+            <Show
+              when={!faltante()}
+              fallback={
+                <Show when={capabilities().nativeWindow}>
+                  <Button size="sm" variant="secondary" onClick={() => void elegirCarpeta()}>
+                    <FolderSearch size={14} />
+                    {t("shell.sidebar.locate_folder")}
+                  </Button>
+                </Show>
+              }
+            >
+              <Button size="sm" onClick={props.onNueva}>
+                <SquarePen size={14} />
+                {t("projects.view.new_task")}
+              </Button>
+            </Show>
           </header>
           <TabsList>
             <TabsTrigger value="tasks">{t("projects.view.tasks_title")}</TabsTrigger>

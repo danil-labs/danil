@@ -13,12 +13,12 @@
  */
 import { bearerCall, errorCodeOf } from "./api.ts";
 
-export type MemoryAuthor = { name: string; email: string };
+type MemoryAuthor = { name: string; email: string };
 export type MemoryCommit = { commit: string; message: string; author: MemoryAuthor; at: string };
 /** Una versión de una entrada: `oid` null donde se borró. */
 export type MemoryVersion = MemoryCommit & { oid: string | null };
 export type MemoryFileRef = { path: string; oid: string };
-export type MemoryFile = { path: string; ref: string; oid: string; content: string };
+type MemoryFile = { path: string; ref: string; oid: string; content: string };
 export type MemoryWrite = {
   status: "written" | "deleted";
   commit: string | null;
@@ -123,13 +123,6 @@ export function memoryHistory(source: MemorySource, workspace: string, path: str
   return call(source, "GET", `${routeOf(workspace)}/history${q({ path, limit })}`, (body) => {
     if (!isObj(body) || !Array.isArray(body.versions)) throw new Error("bad_history");
     return body.versions.map((v) => ({ ...commitOf(v), oid: isObj(v) && typeof v.oid === "string" ? v.oid : null }) satisfies MemoryVersion);
-  });
-}
-
-export function memoryLog(source: MemorySource, workspace: string, limit?: number) {
-  return call(source, "GET", `${routeOf(workspace)}/log${q({ limit })}`, (body) => {
-    if (!isObj(body) || !Array.isArray(body.commits)) throw new Error("bad_log");
-    return body.commits.map(commitOf);
   });
 }
 

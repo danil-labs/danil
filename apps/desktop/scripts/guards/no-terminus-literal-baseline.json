@@ -118,7 +118,7 @@
     "packages/platform-client/README.md": 1,
     "packages/platform-client/contract/billing-v2/openapi/public.openapi.json": 3,
     "packages/platform-client/contract/openapi.json": 1,
-    "packages/platform-client/src/generated/types.ts": 1,
+    "packages/platform-client/src/generated/types-2.ts": 1,
     "packages/platform-client/src/partsDownload.ts": 1,
     "packages/platform-client/src/seal.ts": 3,
     "packages/platform-client/src/uploads.ts": 1,

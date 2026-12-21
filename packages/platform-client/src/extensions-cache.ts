@@ -12,22 +12,22 @@ export const EXTENSIONS_CHANGED_EVENT = "danil:extensions-changed";
 
 const RESOLVED_CACHE_PREFIX = "danil.extensions.resolved.v1.";
 
-export type ExtensionPublisherTier = "first_party" | "verified" | "organization";
-export type ExtensionInstallationStatus =
+type ExtensionPublisherTier = "first_party" | "verified" | "organization";
+type ExtensionInstallationStatus =
   | "pending_consent"
   | "active"
   | "paused"
   | "needs_reconnect"
   | "needs_review"
   | "removed";
-export type ExtensionPlanMinimum = "free" | "pro" | "team" | "enterprise";
+type ExtensionPlanMinimum = "free" | "pro" | "team" | "enterprise";
 export type ExtensionSurface = "session" | "engine" | "agent_run";
 
 export type ExtensionLocalizedText = { es: string; en?: string };
-export type ExtensionPublisher = { id: string; name?: string; tier: ExtensionPublisherTier };
-export type ExtensionRenderMode = "declared" | "iframe";
+type ExtensionPublisher = { id: string; name?: string; tier: ExtensionPublisherTier };
+type ExtensionRenderMode = "declared" | "iframe";
 
-export type DeclaredFieldKind =
+type DeclaredFieldKind =
   | "text"
   | "number"
   | "currency"
@@ -37,7 +37,7 @@ export type DeclaredFieldKind =
   | "badge"
   | "select";
 
-export type DeclaredField = {
+type DeclaredField = {
   key: string;
   label: ExtensionLocalizedText;
   kind?: DeclaredFieldKind;
@@ -46,7 +46,7 @@ export type DeclaredField = {
   options?: string[];
 };
 
-export type DeclaredAction = {
+type DeclaredAction = {
   id: string;
   label: ExtensionLocalizedText;
   tool: string;
@@ -54,7 +54,7 @@ export type DeclaredAction = {
   style?: "primary" | "secondary" | "danger";
 };
 
-export type DeclaredView = {
+type DeclaredView = {
   component: "table" | "form" | "card" | "list";
   tool?: string;
   data_path?: string;
@@ -68,17 +68,17 @@ export type DeclaredView = {
   actions?: DeclaredAction[];
 };
 
-export type ExtensionInstallScope = "organization" | "personal";
+type ExtensionInstallScope = "organization" | "personal";
 
-export type ExtensionManifestAuthSlot = {
+type ExtensionManifestAuthSlot = {
   name: string;
   inject?: { as?: "bearer" | "header" | "query"; name?: string };
 };
 
-export type ExtensionManifestSummary = {
+type ExtensionManifestSummary = {
   install_scope?: ExtensionInstallScope;
   permissions?: { hosts?: string[] };
-  auth?: Array<{ id: string; kind: string; slots?: ExtensionManifestAuthSlot[] }>;
+  auth?: Array<{ id: string; kind: string; provider?: string; slots?: ExtensionManifestAuthSlot[] }>;
   servers?: Array<{ id: string; runtime: string }>;
   connections?: Array<{
     id: string;
@@ -96,6 +96,8 @@ export type ExtensionCatalogItem = {
   removable: boolean;
   default_installed: boolean;
   default_installed_editions?: string[];
+  recommended_editions?: string[];
+  recommended?: boolean;
   plan_minimum: ExtensionPlanMinimum;
   install_scope?: ExtensionInstallScope;
   display: { name: ExtensionLocalizedText; summary: ExtensionLocalizedText; icon?: string };
@@ -107,6 +109,10 @@ export type ExtensionCatalogItem = {
   has_ui_face: boolean;
   has_connections_face: boolean;
   manifest?: ExtensionManifestSummary;
+  /** Workspaces donde está disponible (`connectors-v1` `workspaceScope`); `null` o ausente = todos. */
+  workspace_ids?: string[] | null;
+  /** Si está disponible en el workspace firmado de quien consulta; ausente = `true`. */
+  available_in_workspace?: boolean;
 };
 
 export type ExtensionsCatalogResponse = {
@@ -117,11 +123,11 @@ export type ExtensionsCatalogResponse = {
   items: ExtensionCatalogItem[];
 };
 
-export type ResolvedExtensionRailBadge = {
+type ResolvedExtensionRailBadge = {
   source: "bridge" | "messaging_unread";
 };
 
-export type ResolvedExtensionRailEntry = {
+type ResolvedExtensionRailEntry = {
   id: string;
   label: ExtensionLocalizedText;
   icon: string;
@@ -133,7 +139,7 @@ export type ResolvedExtensionRailEntry = {
   badge?: ResolvedExtensionRailBadge;
 };
 
-export type ResolvedExtensionViewerEntry = {
+type ResolvedExtensionViewerEntry = {
   id: string;
   title: ExtensionLocalizedText;
   icon: string;
@@ -146,7 +152,7 @@ export type ResolvedExtensionViewerEntry = {
   read_only?: boolean;
 };
 
-export type ResolvedExtensionChatEntry = {
+type ResolvedExtensionChatEntry = {
   id: string;
   render: ExtensionRenderMode;
   for_tools: string[];
@@ -156,7 +162,7 @@ export type ResolvedExtensionChatEntry = {
   view?: DeclaredView;
 };
 
-export type ResolvedExtensionMenuEntry = {
+type ResolvedExtensionMenuEntry = {
   id: string;
   tool: string;
   label: ExtensionLocalizedText;
@@ -227,13 +233,13 @@ export type PluginMenuItem = {
   inputSchema?: Record<string, unknown>;
 };
 
-export type ResolvedLocalArtifact = {
+type ResolvedLocalArtifact = {
   id: string;
   version: string;
   targets: Record<string, { url: string; sha256: string }>;
 };
 
-export type ResolvedLocalServerEntry = {
+type ResolvedLocalServerEntry = {
   id: string;
   artifact: string;
   command: string[];
@@ -242,7 +248,7 @@ export type ResolvedLocalServerEntry = {
   tools?: string[];
 };
 
-export type ResolvedExtensionEntry = {
+type ResolvedExtensionEntry = {
   extension: string;
   slug: string;
   version?: string;
@@ -298,6 +304,7 @@ export type ExtensionInstallationResult = {
   status: ExtensionInstallationStatus;
   connection_id: string | null;
   tools_sha256: string | null;
+  workspace_ids?: string[] | null;
   installed_at: string;
   updated_at: string;
 };
@@ -306,6 +313,8 @@ export type InstallExtensionPayload = {
   version?: string;
   connection_id?: string | null;
   config?: Record<string, unknown>;
+  /** Ausente conserva el alcance; `null` = todos los workspaces; un arreglo limita a esos workspaces. */
+  workspace_ids?: string[] | null;
 };
 
 export type RegisterPrivateExtensionPayload = {
@@ -484,7 +493,7 @@ function sanitizeDeclaredActions(raw: unknown): DeclaredAction[] | undefined {
   return out.length > 0 ? out : undefined;
 }
 
-export function sanitizeDeclaredView(raw: unknown): DeclaredView | null {
+function sanitizeDeclaredView(raw: unknown): DeclaredView | null {
   if (!isObject(raw)) return null;
   if (typeof raw.component !== "string" || !DECLARED_COMPONENTS.has(raw.component)) return null;
   const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 96) : undefined);

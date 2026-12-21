@@ -149,6 +149,17 @@ export function createContextSource(deps: Deps) {
     }
   }
 
+  /** Reubica la carpeta de trabajo de un proyecto existente con el selector nativo (`set_project_work_tree`). */
+  async function ubicarProyecto(id: string, defaultPath?: string | null) {
+    const dir = await open({
+      directory: true,
+      multiple: false,
+      defaultPath: defaultPath ?? undefined,
+      title: t("projects.view.work_pick_title"),
+    });
+    if (typeof dir === "string") await carpetaEditable(id, dir);
+  }
+
   async function borrarProyecto(id: string) {
     try {
       await projectCatalog.remove(id);
@@ -327,5 +338,5 @@ export function createContextSource(deps: Deps) {
     }
   }
 
-  return { elegirCarpetaDelWorkspace, releerProyectos, renombrarProyecto, abrirProyecto, adjuntarAlProyecto, quitarDelProyecto, carpetaEditable, borrarProyecto, elegirProyecto, soltarCola, abrirSesion, loadThread, hablarConEncargado };
+  return { elegirCarpetaDelWorkspace, releerProyectos, renombrarProyecto, abrirProyecto, adjuntarAlProyecto, quitarDelProyecto, carpetaEditable, ubicarProyecto, borrarProyecto, elegirProyecto, soltarCola, abrirSesion, loadThread, hablarConEncargado };
 }

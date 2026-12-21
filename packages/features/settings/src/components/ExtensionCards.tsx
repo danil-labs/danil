@@ -1,5 +1,5 @@
 /**
- * Tarjetas de extensión (instalada y catálogo) y filas de propuestas para Configuración › Extensiones.
+ * Tarjetas de extensión (instalada y catálogo) y filas de propuestas para Configuración › Plugins.
  */
 import AlertTriangle from "lucide-solid/icons/alert-triangle";
 import Blocks from "lucide-solid/icons/blocks";
@@ -13,17 +13,29 @@ import { For, Show } from "solid-js";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
 import { t } from "../../../../ui/src/lib/i18n";
+import { toolMarkId } from "../../../../ui/src/toolMarkNames";
+import { MarcaConector } from "../../../../ui/src/toolMarks";
+import type { OAuthProviderStatus } from "../model/connectors";
 import {
   extensionFaces,
+  extensionHasMessagingChannels,
   extensionIsLocalStdio,
   extensionRequiresSecretConnection,
+  extensionHasWorkspaceScope,
+  extensionWorkspaceScopeSummary,
   type ExtensionFace,
 } from "../model/extensions";
 import type { ExtensionCatalogItem, ExtensionProposal } from "../queries/extensions";
 
-function ExtensionIcon(props: { item: ExtensionCatalogItem }) {
+function ExtensionIcon(props: { item: ExtensionCatalogItem; name: string }) {
   if (!props.item.removable) return <Shield size={20} aria-hidden="true" />;
-  switch (props.item.display.icon) {
+  const icon = props.item.display.icon ?? props.item.slug;
+  // Una marca del catálogo de marcas (por `display.icon` o por el `slug` del plugin) la pinta `MarcaConector`;
+  // el resto, un icono de Lucide.
+  // Por `slug` solo en plugins revisados: uno privado de la organización no toma la marca de otro.
+  const mark = toolMarkId(icon) ?? (props.item.publisher.tier === "organization" ? null : toolMarkId(props.item.slug));
+  if (mark) return <MarcaConector name={props.name} mark={mark} size={20} />;
+  switch (icon) {
     case "package":
       return <Package size={20} aria-hidden="true" />;
     case "message-square":
@@ -50,6 +62,38 @@ function faceLabel(face: ExtensionFace): string {
     case "connections":
       return t("settings.extensions.face.connections");
   }
+}
+
+function workspaceScopeLabel(item: ExtensionCatalogItem, activeWorkspaceId: string | null): string {
+  const summary = extensionWorkspaceScopeSummary(item.workspace_ids, activeWorkspaceId);
+  if (summary.kind === "all") return t("settings.extensions.workspaces.summary_all");
+  if (summary.kind === "this") return t("settings.extensions.workspaces.summary_this");
+  return summary.count === 1
+    ? t("settings.extensions.workspaces.summary_one")
+    : t("settings.extensions.workspaces.summary_many", { count: summary.count });
+}
+
+/** «Disponible en …» de un plugin instalado; quien administra lo cambia desde aquí. */
+function WorkspaceScopeRow(props: {
+  item: ExtensionCatalogItem;
+  activeWorkspaceId: string | null;
+  isAdmin: boolean;
+  busy: boolean;
+  onEdit?: () => void;
+}) {
+  return (
+    <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-500" data-extension-workspace-scope="">
+      <span class="min-w-0 truncate">
+        {t("settings.extensions.workspaces.label")}{" "}
+        <span class="font-medium text-neutral-700">{workspaceScopeLabel(props.item, props.activeWorkspaceId)}</span>
+      </span>
+      <Show when={props.isAdmin && props.item.removable && props.item.status === "active" && props.onEdit}>
+        <Button type="button" variant="ghost" size="sm" disabled={props.busy} onClick={() => props.onEdit?.()}>
+          {t("settings.extensions.workspaces.change")}
+        </Button>
+      </Show>
+    </div>
+  );
 }
 
 function actorLabel(actor: ExtensionProposal["requested_by_actor"]): string {
@@ -104,8 +148,14 @@ export function InstalledExtensionCard(props: {
   busy: boolean;
   working: boolean;
   confirming: boolean;
+  oauthStatus?: OAuthProviderStatus | null;
+  oauthAccount?: string | null;
+  activeWorkspaceId?: string | null;
+  onEditWorkspaces?: () => void;
   onReviewReactivate: () => void;
   onConnectSecret?: () => void;
+  onConnectOAuth?: () => void;
+  onOpenChannels?: () => void;
   onStartRemove: () => void;
   onCancelRemove: () => void;
   onConfirmRemove: () => void;
@@ -116,10 +166,20 @@ export function InstalledExtensionCard(props: {
   const paused = () => props.item.status === "paused";
   const active = () => props.item.status === "active";
   const isLocal = () => props.item.install_scope === "personal" || extensionIsLocalStdio(props.item);
-  const canConnectSecret = () =>
-    Boolean(props.onConnectSecret) &&
-    extensionRequiresSecretConnection(props.item) &&
-    (pendingConsent() || needsReconnect());
+  const hasSecretAuth = () => Boolean(props.onConnectSecret) && extensionRequiresSecretConnection(props.item);
+  const secretNeedsConnect = () => hasSecretAuth() && (pendingConsent() || needsReconnect());
+  const hasChannels = () => Boolean(props.onOpenChannels) && extensionHasMessagingChannels(props.item);
+  const oauthConnected = () => props.oauthStatus?.kind === "connected";
+  const oauthNeedsReconnect = () => props.oauthStatus?.kind === "needs_reconnect";
+  const oauthActionLabel = () =>
+    oauthNeedsReconnect()
+      ? t("settings.connectors.reconnect")
+      : oauthConnected()
+        ? t("settings.connectors.manage")
+        : t("settings.extensions.action.connect");
+  const showFooter = () =>
+    props.item.removable || Boolean(props.onConnectOAuth) || hasChannels() || (props.isAdmin && hasSecretAuth());
+
   return (
     <li
       class="flex min-w-0 flex-col gap-3.5 rounded-lg border border-border bg-surface-raised p-5 shadow-sm"
@@ -128,7 +188,7 @@ export function InstalledExtensionCard(props: {
     >
       <div class="flex items-start justify-between gap-3">
         <span class="grid size-10 shrink-0 place-items-center rounded-lg border border-border bg-surface-muted text-neutral-950">
-          <ExtensionIcon item={props.item} />
+          <ExtensionIcon item={props.item} name={props.name} />
         </span>
         <div class="flex flex-wrap items-center justify-end gap-1.5">
           <Show when={!props.item.removable}>
@@ -149,7 +209,7 @@ export function InstalledExtensionCard(props: {
               {t("settings.extensions.badge.needs_review")}
             </Badge>
           </Show>
-          <Show when={needsReconnect()}>
+          <Show when={needsReconnect() || oauthNeedsReconnect()}>
             <Badge tone="warning">
               <AlertTriangle size={12} aria-hidden="true" />
               {t("settings.extensions.badge.needs_reconnect")}
@@ -160,7 +220,13 @@ export function InstalledExtensionCard(props: {
               {t("settings.extensions.badge.paused")}
             </Badge>
           </Show>
-          <Show when={props.item.removable && active()}>
+          <Show when={props.item.available_in_workspace === false}>
+            <Badge tone="neutral">{t("settings.extensions.workspaces.badge_unavailable")}</Badge>
+          </Show>
+          <Show when={oauthConnected()}>
+            <Badge tone="success">{t("settings.connectors.state.connected")}</Badge>
+          </Show>
+          <Show when={props.item.removable && active() && !oauthConnected() && !oauthNeedsReconnect()}>
             <Badge tone="success">{t("settings.extensions.badge.installed")}</Badge>
           </Show>
         </div>
@@ -180,18 +246,60 @@ export function InstalledExtensionCard(props: {
         </For>
       </div>
 
-      <Show when={props.item.removable}>
+      <Show when={extensionHasWorkspaceScope(props.item)}>
+        <WorkspaceScopeRow
+          item={props.item}
+          activeWorkspaceId={props.activeWorkspaceId ?? null}
+          isAdmin={props.isAdmin}
+          busy={props.busy}
+          onEdit={props.onEditWorkspaces}
+        />
+      </Show>
+
+      <Show when={showFooter()}>
         <div class="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
-          <span class="truncate font-mono text-caption text-neutral-500">
-            {props.item.publisher.name ?? props.item.publisher.id}
+          <span class="min-w-0 flex-1 truncate font-mono text-caption text-neutral-500">
+            {props.oauthAccount || props.item.publisher.name || props.item.publisher.id}
           </span>
-          <Show when={props.isAdmin}>
-            <div class="flex items-center gap-2">
-              <Show when={canConnectSecret()}>
-                <Button type="button" variant="primary" size="sm" disabled={props.busy} onClick={() => props.onConnectSecret?.()}>
-                  {t("settings.extensions.action.connect")}
-                </Button>
-              </Show>
+          <div class="flex flex-wrap items-center gap-2">
+            <Show when={props.onConnectOAuth}>
+              <Button
+                type="button"
+                variant={oauthConnected() ? "secondary" : "primary"}
+                size="sm"
+                disabled={props.busy}
+                onClick={() => props.onConnectOAuth?.()}
+              >
+                {oauthActionLabel()}
+              </Button>
+            </Show>
+            <Show when={hasChannels()}>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={props.busy}
+                onClick={() => props.onOpenChannels?.()}
+              >
+                {t("settings.extensions.action.connect")}
+              </Button>
+            </Show>
+            <Show when={props.isAdmin && hasSecretAuth()}>
+              <Button
+                type="button"
+                variant={secretNeedsConnect() && !props.onConnectOAuth ? "primary" : "secondary"}
+                size="sm"
+                disabled={props.busy}
+                onClick={() => props.onConnectSecret?.()}
+              >
+                {props.onConnectOAuth
+                  ? t("settings.extensions.action.api_token")
+                  : secretNeedsConnect()
+                    ? t("settings.extensions.action.connect")
+                    : t("settings.connectors.manage")}
+              </Button>
+            </Show>
+            <Show when={props.isAdmin && props.item.removable}>
               <Show when={needsReview()}>
                 <Button type="button" variant="primary" size="sm" disabled={props.busy} onClick={() => props.onReviewReactivate()}>
                   {props.working ? t("settings.extensions.action.working") : t("settings.extensions.action.review_reactivate")}
@@ -212,8 +320,8 @@ export function InstalledExtensionCard(props: {
                   {props.working ? t("settings.extensions.action.working") : t("settings.extensions.action.confirm_remove")}
                 </Button>
               </Show>
-            </div>
-          </Show>
+            </Show>
+          </div>
         </div>
       </Show>
     </li>
@@ -238,7 +346,7 @@ export function AvailableExtensionCard(props: {
     >
       <div class="flex items-start justify-between gap-3">
         <span class="grid size-10 shrink-0 place-items-center rounded-lg border border-border bg-surface-muted text-neutral-950">
-          <ExtensionIcon item={props.item} />
+          <ExtensionIcon item={props.item} name={props.name} />
         </span>
         <Badge forma="dato" tone="neutral">v{props.item.version}</Badge>
       </div>

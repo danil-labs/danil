@@ -1,3 +1,4 @@
+import { RADIUS } from "@danil/design";
 import { SANDBOX_ARTEFACTO } from "@danil/chat";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -10,6 +11,7 @@ import { useTheme } from "../theme";
  * `onReady` avisa la primera vez que ya midió (o, si nunca mide, poco después
  * de cargar), para que quien lo muestra no lo destape a medio pintar.
  * `inset` separa del borde el fondo que el agente le haya puesto a su página.
+ * @layer atom — `iframe` aislado de una visualización en el navegador.
  */
 export function WebFrame({ html, minHeight = 48, maxHeight = 4096, inset = 0, onError, onReady }: { html: string; minHeight?: number; maxHeight?: number; inset?: number; onError?: () => void; onReady?: () => void }) {
   const theme = useTheme();
@@ -49,5 +51,5 @@ export function WebFrame({ html, minHeight = 48, maxHeight = 4096, inset = 0, on
 }
 
 const styles = StyleSheet.create({
-  frame: { alignSelf: "stretch", borderRadius: 10, overflow: "hidden", borderWidth: StyleSheet.hairlineWidth },
+  frame: { alignSelf: "stretch", borderRadius: RADIUS.lg, overflow: "hidden", borderWidth: StyleSheet.hairlineWidth },
 });

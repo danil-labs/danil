@@ -96,10 +96,10 @@ function PreviewAuthPage(props: { options: WebSessionDeployment }) {
     >
       <Show when={state() !== "loading"} fallback={<SessionLoading minimal />}>
         <main class="flex h-full items-center justify-center bg-bg px-6 py-10 text-neutral-950">
-          <div class="grid w-full max-w-md gap-4 rounded-xl border border-border bg-surface p-6 text-center shadow-sm">
+          <div class="grid w-full max-w-md gap-4 rounded-lg border border-border bg-surface p-6 text-center shadow-sm">
             <Show when={state() === "denied"}>
               <h1 class="m-0 text-lg font-semibold">{t("web.preview_auth.denied_title")}</h1>
-              <p class="m-0 text-sm text-neutral-600">{t("web.preview_auth.denied_body")}</p>
+              <p class="m-0 text-sm text-neutral-500">{t("web.preview_auth.denied_body")}</p>
             </Show>
             <Show when={state() === "ended"}>
               <h1 class="m-0 text-lg font-semibold">{t("web.preview_auth.ended_title")}</h1>

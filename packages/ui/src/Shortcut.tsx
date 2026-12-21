@@ -5,15 +5,17 @@ import { cn } from "./lib/utils";
 import { Button, type ButtonProps } from "./Button";
 import { RETARDO_TOOLTIP, TooltipContent, TooltipRoot, TooltipTrigger } from "./Tooltip";
 
+/** @layer atom — Una tecla de un atajo de teclado. */
 export function TeclaDeAtajo(props: { accion: AccionDeAtajo; class?: string }) {
   return (
-    <kbd class={cn("shrink-0 rounded border border-current/20 px-1 font-mono text-xs font-normal", props.class)}>
+    <kbd class={cn("shrink-0 rounded-sm border border-current/20 px-1 font-mono text-xs font-normal", props.class)}>
       {textoDeAtajo(props.accion)}
     </kbd>
   );
 }
 
-export function Atajo(props: { accion: AccionDeAtajo; etiqueta: string }) {
+/** @layer atom — Combinación de teclas de un atajo. */
+function Atajo(props: { accion: AccionDeAtajo; etiqueta: string }) {
   return (
     <span class="inline-flex items-center gap-2">
       <span>{props.etiqueta}</span>
@@ -35,6 +37,7 @@ const alReposar = () => {
   void afterIdle().then(() => setHayReposo(true));
 };
 
+/** @layer molecule — Botón con su atajo de teclado a la derecha. */
 export function BotonConAtajo(props: Omit<ButtonProps, "as"> & {
   accion: AccionDeAtajo;
   etiqueta: string;

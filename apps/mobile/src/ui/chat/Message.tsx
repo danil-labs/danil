@@ -1,4 +1,4 @@
-import { TEXT } from "@danil/design";
+import { RADIUS, TEXT } from "@danil/design";
 import { imagenInerte, splitNextSteps } from "@danil/chat";
 import type { TurnTool } from "@danil/protocol";
 import { memo, useState } from "react";
@@ -11,6 +11,7 @@ import { Markdown } from "./Markdown";
  * El cuerpo de un mensaje como en la ventana (`TextoConSiguientes`): su markdown
  * y, si el agente las dejó, las respuestas rápidas de `<NEXT_STEPS>` como
  * botones que mandan ese mensaje. Debajo, las imágenes que produjeron sus pasos.
+ * @layer molecule — Cuerpo de un mensaje con su Markdown y respuestas rápidas.
  */
 export const MessageBody = memo(function MessageBody({
   text,
@@ -69,7 +70,10 @@ export function toolImages(tools: TurnTool[] | undefined): string[] {
   return [...new Set((tools ?? []).flatMap((tool) => tool.images ?? []))].flatMap((uri) => imagenInerte(uri) ?? []);
 }
 
-/** Lo que la persona adjuntó, leído de la máquina como en la ventana. */
+/**
+ * Lo que la persona adjuntó, leído de la máquina como en la ventana.
+ * @layer molecule — Adjuntos de un mensaje leídos de la máquina.
+ */
 export function Attachments({ paths }: { paths: string[] }) {
   return (
     <View style={styles.attachments}>
@@ -85,7 +89,7 @@ export function Attachments({ paths }: { paths: string[] }) {
 const styles = StyleSheet.create({
   body: { gap: 8 },
   steps: { gap: 6 },
-  reply: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9 },
+  reply: { borderWidth: StyleSheet.hairlineWidth, borderRadius: RADIUS.lg, paddingHorizontal: 12, paddingVertical: 9 },
   attachments: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   attachment: { width: 140 },
 });

@@ -1,4 +1,4 @@
-import { TEXT, type Status } from "@danil/design";
+import { RADIUS, TEXT, type Status } from "@danil/design";
 import { delegatedOf } from "@danil/tasks";
 import * as Crypto from "expo-crypto";
 import { router, Stack, useLocalSearchParams } from "expo-router";
@@ -37,7 +37,7 @@ import { matches, NoMatch } from "../../../ui/Search";
 import { Sheet, SheetOption } from "../../../ui/Sheet";
 import { TaskCard } from "../../../ui/TaskCard";
 import { TaskSubtasksSheet } from "../../../ui/TaskSubtasksSheet";
-import { useTheme } from "../../../ui/theme";
+import { RADIUS_FULL, useTheme } from "../../../ui/theme";
 
 /**
  * Project chat view (`/project/[workspace]/[id]`):
@@ -469,7 +469,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 10,
     paddingVertical: 7,
-    borderRadius: 9,
+    borderRadius: RADIUS.lg,
     borderWidth: StyleSheet.hairlineWidth,
   },
   editBtnText: {
@@ -487,7 +487,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    borderRadius: 999,
+    borderRadius: RADIUS_FULL,
     borderWidth: StyleSheet.hairlineWidth,
   },
   chipText: {
@@ -532,6 +532,6 @@ const styles = StyleSheet.create({
   homeBtn: {
     paddingHorizontal: 16,
     paddingVertical: 10,
-    borderRadius: 10,
+    borderRadius: RADIUS.lg,
   },
 });

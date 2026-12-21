@@ -34,13 +34,13 @@ export function failureText(failure: unknown): string {
   return detail && detail !== message ? `${message}\n${detail}` : message;
 }
 
-export const previewTaskLifecycle = (
+const previewTaskLifecycle = (
   args: Record<string, unknown>,
   options?: InvokeOptions,
 ): Promise<(DeletePreview)> =>
   callEngine<(DeletePreview)>("task_lifecycle_preview", args, options);
 
-export { lifecycleSupport, type LifecycleSupport, TASK_LIFECYCLE_FEATURE } from "./delete-support.ts";
+export { lifecycleSupport } from "./delete-support.ts";
 
 /** The engine's preview, or `"unsupported"` (`delete-support.ts`). */
 export const previewDeletion = (target: Pick<DeleteTarget, "support" | "options">, args: Record<string, unknown>) =>

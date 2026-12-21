@@ -23,6 +23,8 @@
     "prepare": "node apps/desktop/scripts/install-hooks.mjs",
     "front:build": "pnpm front:verify && pnpm build",
     "front:verify": "node scripts/verify-front.mjs",
-    "front:typecheck": "pnpm -C apps/desktop exec tsc -b"
+    "front:typecheck": "pnpm -C apps/desktop exec tsc -b",
+    "ui:catalog": "node --experimental-strip-types packages/ui/scripts/ui-catalog.mjs",
+    "ui:ratchet": "node --experimental-strip-types apps/desktop/scripts/guards/ui-ratchet.mjs"
   }
 }

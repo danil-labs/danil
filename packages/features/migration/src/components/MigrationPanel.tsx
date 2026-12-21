@@ -33,7 +33,7 @@ const TITLE =
   "m-0 font-display text-2xl leading-[1.15] font-bold tracking-[-0.03em] text-neutral-950 sm:text-[1.75rem]";
 const BODY = "m-0 mt-2 text-body leading-relaxed text-neutral-500";
 const CARD =
-  "flex max-h-full w-full max-w-[30rem] flex-col rounded-2xl border border-border bg-surface p-6 shadow-sm sm:p-8 motion-safe:animate-entrar";
+  "flex max-h-full w-full max-w-[30rem] flex-col rounded-lg border border-border bg-surface p-6 shadow-sm sm:p-8 motion-safe:animate-entrar";
 
 function reconnectTitle(item: GroupedReconnectItem): string {
   if (item.kind === "danil") return t("launcher.migration.reauth.item.danil");
@@ -90,7 +90,7 @@ function ReconnectIcon(props: { item: GroupedReconnectItem }) {
 function BrandBadge() {
   return (
     <span
-      class="grid size-11 shrink-0 place-items-center rounded-xl border border-border bg-surface-muted text-neutral-950"
+      class="grid size-11 shrink-0 place-items-center rounded-lg border border-border bg-surface-muted text-neutral-950"
       aria-hidden="true"
     >
       <MarcaAgente id="danil" size={20} />
@@ -120,7 +120,7 @@ export function MigrationPanel(props: MigrationPanelProps) {
               <h1 class={TITLE}>{t("launcher.migration.detecting.title")}</h1>
               <p class={BODY}>{t("launcher.migration.detecting.body")}</p>
               <div
-                class="mt-6 flex items-center gap-3 rounded-xl border border-border bg-surface-muted px-4 py-3 text-ui text-neutral-700"
+                class="mt-6 flex items-center gap-3 rounded-lg border border-border bg-surface-muted px-4 py-3 text-ui text-neutral-700"
                 role="status"
                 aria-live="polite"
               >
@@ -146,7 +146,7 @@ export function MigrationPanel(props: MigrationPanelProps) {
                     <h1 class={TITLE}>{t("launcher.migration.migrating.title")}</h1>
                     <p class={BODY}>{t("launcher.migration.migrating.body")}</p>
                     <div
-                      class="mt-6 grid gap-3 rounded-xl border border-border bg-surface-muted p-4"
+                      class="mt-6 grid gap-3 rounded-lg border border-border bg-surface-muted p-4"
                       aria-live="polite"
                     >
                       <div
@@ -192,7 +192,7 @@ export function MigrationPanel(props: MigrationPanelProps) {
               <h1 class={TITLE}>{t("launcher.migration.reauth.title")}</h1>
               <p class={BODY}>{t("launcher.migration.reauth.body")}</p>
               <Show when={groupedReconnect().length > 0}>
-                <div class="mt-5 min-h-0 flex-1 overflow-y-auto rounded-xl border border-border bg-surface-muted max-h-[min(23rem,52vh)]">
+                <div class="mt-5 min-h-0 flex-1 overflow-y-auto rounded-lg border border-border bg-surface-muted max-h-[min(23rem,52vh)]">
                   <ul
                     class="m-0 list-none divide-y divide-border p-0"
                     data-migration-reconnect-list=""
@@ -235,7 +235,7 @@ export function MigrationPanel(props: MigrationPanelProps) {
             <Match when={props.state.estado === "listo"}>
               <div class="mb-5 flex items-center gap-3">
                 <span
-                  class="grid size-11 shrink-0 place-items-center rounded-xl bg-success/15 text-success-strong"
+                  class="grid size-11 shrink-0 place-items-center rounded-lg bg-success/15 text-success-strong"
                   aria-hidden="true"
                 >
                   <CircleCheck size={22} />
@@ -259,7 +259,7 @@ export function MigrationPanel(props: MigrationPanelProps) {
                 <>
                   <div class="mb-5 flex items-center gap-3">
                     <span
-                      class="grid size-11 shrink-0 place-items-center rounded-xl bg-error/15 text-error-strong"
+                      class="grid size-11 shrink-0 place-items-center rounded-lg bg-error/15 text-error-strong"
                       aria-hidden="true"
                     >
                       <TriangleAlert size={22} />
@@ -267,7 +267,7 @@ export function MigrationPanel(props: MigrationPanelProps) {
                   </div>
                   <h1 class={TITLE}>{t("launcher.migration.failed.title")}</h1>
                   <p class={BODY}>{t("launcher.migration.failed.body")}</p>
-                  <details class="group mt-5 overflow-hidden rounded-xl border border-border bg-surface-muted">
+                  <details class="group mt-5 overflow-hidden rounded-lg border border-border bg-surface-muted">
                     <summary class="flex cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2.5 text-label font-medium text-neutral-700 select-none outline-none hover:bg-neutral-200/50 focus-visible:bg-neutral-200/60 focus-visible:outline-none">
                       <span>{t("launcher.migration.failed.details")}</span>
                       <ChevronDown

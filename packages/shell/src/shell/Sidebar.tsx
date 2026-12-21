@@ -16,6 +16,7 @@ import { groupKey } from "../../../ui/src/lib/sidebarView";
 import { cn } from "../../../ui/src/lib/utils";
 import { BotonConAtajo, TeclaDeAtajo } from "../../../ui/src/Shortcut";
 import {
+  RAIL_ITEM_CLASS,
   SidebarContent,
   SidebarMenu,
   SidebarMenuButton,
@@ -27,11 +28,11 @@ import type { CreateWorkspaceProjectInput, WorkspaceProjectItem } from "./Projec
 import { DEFAULT_PROJECT_COLOR, DEFAULT_PROJECT_ICON, normalizeProjectColor, normalizeProjectIcon, normalizeProjectIconImage } from "../../../ui/src/projectIcons";
 import { readBootProjectsCount } from "../../../session/src/rail-boot-hints";
 import { CORE_RAIL_SECTION_IDS, resolvedRailSections, setRailSectionCollapsed } from "./rail-layout";
-import { CoreToolsRow } from "./CoreToolsRow";
+import { CoreRailEntries } from "./CoreRailEntries";
 import { createDockDelRiel } from "./sidebar-dock";
 import { createTareasDelRiel } from "./sidebar-groups";
 import { createFilas, type SidebarProps } from "./sidebar-rows";
-import { RAIL_PRIMARY_BUTTON_CLASS, SidebarSections } from "./SidebarSections";
+import { SidebarSections } from "./SidebarSections";
 import { sharedLazy } from "../../../ui/src/lib/sharedLazy";
 
 export { createSidebar } from "./sidebar-state";
@@ -213,7 +214,7 @@ export default function Sidebar(props: SidebarProps) {
   };
 
   const Lista = () => (
-    <div data-sidebar-tasks class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 rounded-[14px]">
+    <div data-sidebar-tasks class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1 rounded-lg">
       <Show when={!props.loadingWorkspace}>
         <Show when={props.clon}>{(c) => <FilaDeClon clon={c()} />}</Show>
         <Show when={tareasReveladas()}>
@@ -328,7 +329,7 @@ export default function Sidebar(props: SidebarProps) {
                     <SidebarMenuButton
                       data-sidebar-new-task=""
                       selectionMark={false}
-                      class={cn(RAIL_PRIMARY_BUTTON_CLASS, "group/new-task min-w-0 flex-1 bg-surface-muted hover:bg-neutral-200")}
+                      class={cn(RAIL_ITEM_CLASS, "group/new-task min-w-0 flex-1 bg-surface-muted hover:bg-neutral-200")}
                       aria-keyshortcuts={ariaDeAtajo("newTask")}
                       aria-label={t("shell.sidebar.new_task")}
                       onClick={nuevaTarea}
@@ -337,13 +338,13 @@ export default function Sidebar(props: SidebarProps) {
                       <span class="truncate">{t("shell.sidebar.new_task")}</span>
                       <TeclaDeAtajo
                         accion="newTask"
-                        class="border-border/70 text-[11px] text-neutral-500 opacity-0 transition-opacity duration-150 group-hover/new-task:opacity-100 group-focus-visible/new-task:opacity-100"
+                        class="border-border/70 text-caption text-neutral-500 opacity-0 transition-opacity duration-150 group-hover/new-task:opacity-100 group-focus-visible/new-task:opacity-100"
                       />
                     </SidebarMenuButton>
                   </SidebarMenuItem>
+                  <CoreRailEntries active={props.activeCoreView ?? null} onOpenTerminal={props.onOpenTerminal} onOpenBrowser={props.onOpenBrowser} />
                 </SidebarMenu>
               </div>
-              <CoreToolsRow active={props.activeCoreView ?? null} onOpenTerminal={props.onOpenTerminal} onOpenBrowser={props.onOpenBrowser} />
               <SidebarSections
                 sections={visibleSections()}
                 pluginRailItems={props.pluginRailItems ?? []}

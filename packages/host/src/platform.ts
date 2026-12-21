@@ -12,9 +12,6 @@ import type { Account } from "../../features/settings/src/queries/accounts-store
 import type { WorkspaceAssetsSource } from "../../platform-client/src/workspace-assets";
 import type { WorkspaceProjectsSource } from "../../platform-client/src/workspace-projects";
 
-export type { WebRailCatalogCapability } from "../../session/src/group-account";
-export type { WebRailCatalogOrg, WebRailCatalogSnapshot, WebRailCatalogStatus } from "../../session/src/web-rail-catalog";
-
 /** Una cuenta agrupada (web y escritorio): las máquinas donde tiene sesión (`@danil/fleet`, `merge.ts`). */
 export type AccountMachinesProps = {
   account: Account;
@@ -165,7 +162,7 @@ export function setCapabilities(next: Capabilities) {
 
 export const machineAvailability = () => caps().machineAvailability?.() ?? DESKTOP_READY;
 export const isNoMachines = () => machineAvailability().kind === "no_machines";
-export const activePlan = (): string | null => caps().activePlan?.() ?? null;
+const activePlan = (): string | null => caps().activePlan?.() ?? null;
 /**
  * Lo que se sabe del plan: `unknown` (no llegó o vino vacío), `free` o `paid`. De pago es todo plan que no sea Free:
  * un plan nuevo del servidor cuenta sin recompilar (regla 10). La UI nunca rotula `unknown` como Free.
@@ -178,7 +175,6 @@ export const classifyPlanState = (plan: string | null | undefined): PlanState =>
 /** Las compuertas son fail-closed: solo `paid` abre; `unknown` se trata como no pagado sin decir que es Free. */
 export const isPaidPlanKey = (plan: string | null | undefined): boolean => classifyPlanState(plan) === "paid";
 export const activePlanState = (): PlanState => classifyPlanState(activePlan());
-export const isPaidPlan = (): boolean => activePlanState() === "paid";
 
 export const machineScreen = (machine: string) => screenAccess()?.(machine) ?? null;
 

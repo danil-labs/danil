@@ -1,11 +1,11 @@
 import { Show, type JSX } from "solid-js";
-import { Pressable } from "./Pressable";
 import { cn } from "./lib/utils";
 
 /**
  * Shared card primitive for the left sidebar (Projects, Agents, Tasks, etc.).
  * Gives every rail item the same subtle card surface, border, hover/active states,
  * and slot geometry (`leading`, `title`, `subtitle`, `trailing`).
+ * @layer molecule — Tarjeta de una sección del riel izquierdo con cabecera y cuerpo.
  */
 export function SidebarCard(props: {
   leading?: JSX.Element;
@@ -69,31 +69,5 @@ export function SidebarCard(props: {
         <div class="flex shrink-0 items-center gap-1 text-neutral-500">{props.trailing}</div>
       </Show>
     </div>
-  );
-}
-
-/** Compact icon action inside a `SidebarCard`'s trailing slot (e.g. `+` to create a task in a project). */
-export function SidebarCardAction(props: {
-  ariaLabel: string;
-  title?: string;
-  onClick: (event: MouseEvent) => void;
-  class?: string;
-  children: JSX.Element;
-}) {
-  return (
-    <Pressable
-      aria-label={props.ariaLabel}
-      title={props.title ?? props.ariaLabel}
-      class={cn(
-        "grid size-6 shrink-0 place-items-center border-0 bg-transparent p-0 text-neutral-500 transition-colors hover:bg-transparent hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary",
-        props.class,
-      )}
-      onClick={(event) => {
-        event.stopPropagation();
-        props.onClick(event);
-      }}
-    >
-      {props.children}
-    </Pressable>
   );
 }

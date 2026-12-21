@@ -176,7 +176,8 @@ test("cached snapshot hydrates account and orgs immediately without skeleton and
 
   assert.equal(card(w)?.dataset.githubAccount, "account");
   assert.ok(card(w).querySelector('[data-github-login="octo-dev"]')?.textContent.includes("@octo-dev"));
-  assert.ok(card(w).textContent.includes("Org Alpha"), "shows active organization name");
+  assert.ok(card(w).textContent.includes("Conectada a tu cuenta de Danil."), "renders standard account_desc copy");
+  assert.equal(card(w).textContent.includes("Conectada para la organización"), false, "does not render removed account_org_desc copy");
   assert.ok(row(w, "danil-labs")?.textContent.includes("Todos los repositorios"), "cached orgs render immediately");
   assert.equal(card(w).querySelector('[aria-busy="true"]'), null, "no skeleton while revalidating warm cache");
 
@@ -454,7 +455,7 @@ test("Bitbucket provider still renders connected and disconnected views intact a
   assert.deepEqual(app.failures, []);
 });
 
-test("renders D4-A quota warning, D5-A multi-org note, and 409 github_token_quota_reached callout", async () => {
+test("renders D4-A quota warning and 409 github_token_quota_reached callout without redundant explanatory notes", async () => {
   const e = engine();
   e.table.github_account_status = (args) => {
     e.calls.push({ command: "github_account_status", args });
@@ -471,9 +472,10 @@ test("renders D4-A quota warning, D5-A multi-org note, and 409 github_token_quot
 
   assert.ok(card(w)?.querySelector("[data-github-quota-warning]"), "renders D4-A quota warning when warning=true");
   assert.ok(card(w)?.querySelector("[data-github-quota-warning]")?.textContent.includes("8 de 10"));
-  const sharedNote = card(w)?.querySelector("[data-github-shared-account-note]");
-  assert.ok(sharedNote, "renders D5-A shared account note when active >= 2");
-  assert.ok(sharedNote.textContent.includes("danil-app"));
+  assert.equal(card(w)?.querySelector("[data-github-shared-account-note]"), null, "does not render removed shared account note");
+  assert.equal(card(w)?.textContent.includes("danil-app"), false, "does not render removed shared_account_note text");
+  assert.equal(card(w)?.textContent.includes("Conectada para la organización"), false, "does not render removed account_org_desc text");
+  assert.ok(card(w)?.textContent.includes("Conectada a tu cuenta de Danil."), "renders standard account_desc copy");
   assert.deepEqual(app.failures, []);
 
   // 409 github_token_quota_reached on authorize renders actionable callout.
@@ -487,7 +489,11 @@ test("renders D4-A quota warning, D5-A multi-org note, and 409 github_token_quot
   await sleep(150);
   wq.dispatchEvent(new wq.CustomEvent("harness:open-settings", { detail: "fuentes" }));
   await sleep(400);
-  assert.ok(card(wq)?.textContent.includes("Org Alpha"), "disconnected state displays active org name");
+  assert.ok(
+    card(wq)?.textContent.includes("Apruebas en el navegador y eliges a qué organizaciones llega Danil."),
+    "disconnected state renders standard connect_desc copy",
+  );
+  assert.equal(card(wq)?.textContent.includes("Esta conexión aplica solo a"), false, "does not render removed connect_org_desc text");
   buttonIn(card(wq), "Conectar GitHub").click();
   await sleep(300);
 
@@ -495,4 +501,54 @@ test("renders D4-A quota warning, D5-A multi-org note, and 409 github_token_quot
   assert.ok(reached, "renders quota reached callout on 409 github_token_quota_reached");
   assert.ok(reached.textContent.includes("10"));
   assert.deepEqual(appQuota.failures, []);
+});
+
+test("pool: lists the organization accounts, hides OAuth App installations and assigns the workspace account", async () => {
+  const A = `crd_${"a".repeat(26)}`;
+  const B = `crd_${"b".repeat(26)}`;
+  const account = (id, login, extra = {}) => ({
+    credential_id: id, login, github_user_id: 1, avatar: null, avatar_data_url: null, status: "active",
+    is_default: false, app_kind: "oauth_app", version: 1, created_at: "2026-12-17T00:00:00Z", updated_at: "2026-12-17T00:00:00Z", ...extra,
+  });
+  let binding = { mode: "default", credential_id: null, effective: { credential_id: A, login: "octo-dev", avatar_data_url: null, status: "active", app_kind: "oauth_app" } };
+  const edgeCalls = [];
+  const edge = (args) => {
+    edgeCalls.push(args);
+    if (args?.path === "/v1/credentials/github/accounts") {
+      return { status: 200, body: { accounts: [account(A, "octo-dev", { is_default: true }), account(B, "octo-alt", { status: "reauthorize" })], github_user_connections: null } };
+    }
+    if (/^\/v1\/credentials\/workspaces\/[^/]+\/github$/.test(args?.path ?? "")) {
+      if (args.method === "PUT") binding = { mode: args.body.mode, credential_id: args.body.credential_id ?? null, effective: null };
+      return { status: 200, body: binding };
+    }
+    return BASE.danil_edge_fetch(args);
+  };
+  const e = engine();
+  const app = await boot("listo", "github-account-pool", { ...BASE, ...e.table, danil_edge_fetch: edge });
+  const { w } = app;
+  await sleep(150);
+  w.dispatchEvent(new w.CustomEvent("harness:open-settings", { detail: "fuentes" }));
+  await sleep(600);
+
+  const rows = [...card(w).querySelectorAll("[data-github-account-row]")];
+  assert.deepEqual(rows.map((r) => r.dataset.githubAccountRow), [A, B]);
+  assert.ok(rows[0].querySelector("[data-github-default]")?.textContent.includes("Predeterminada"));
+  assert.ok(rows[1].textContent.includes("Reconectar"), "reauthorize state shown on its row");
+  assert.ok(buttonIn(card(w), "Conectar otra cuenta"));
+  assert.equal(card(w).querySelector("[data-github-installations]"), null, "OAuth App accounts have no installations");
+  assert.equal(card(w).querySelector("[data-github-add-organization]"), null, "no install_url button for OAuth App");
+  assert.equal(e.calls.filter((c) => c.command === "github_account_installations").length, 0, "installations are not requested");
+
+  const select = card(w).querySelector("[data-github-workspace-binding] select");
+  assert.ok(select, "workspace selector rendered");
+  assert.deepEqual([...select.options].map((o) => o.textContent), ["Predeterminada (@octo-dev)", "@octo-dev", "@octo-alt", "Ninguna"]);
+  assert.equal(select.value, "default");
+  select.value = B;
+  select.dispatchEvent(new w.Event("change", { bubbles: true }));
+  await sleep(300);
+  const put = edgeCalls.find((c) => c.method === "PUT" && /\/github$/.test(c.path));
+  assert.deepEqual(put?.body, { mode: "account", credential_id: B });
+  assert.equal(typeof put?.idempotencyKey, "string");
+  assert.equal(card(w).querySelector("[data-github-workspace-binding]")?.dataset.githubWorkspaceBinding, "account");
+  assert.deepEqual(app.failures, []);
 });
