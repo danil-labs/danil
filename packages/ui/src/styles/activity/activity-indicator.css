@@ -18,7 +18,7 @@
    repintar a 60 cuadros por segundo; a ese ritmo se ve continuo en un texto tan corto. */
 .activity-caption-running {
   color: transparent;
-  background-image: linear-gradient(90deg, var(--color-neutral-500) 0%, var(--color-neutral-500) 38%, var(--color-neutral-950) 50%, var(--color-neutral-500) 62%, var(--color-neutral-500) 100%);
+  background-image: linear-gradient(90deg, var(--color-neutral-500) 0%, var(--color-neutral-500) 34%, var(--color-neutral-950) 46%, var(--color-neutral-950) 54%, var(--color-neutral-500) 66%, var(--color-neutral-500) 100%);
   background-size: 260% 100%;
   background-position: 100% 0;
   -webkit-background-clip: text;
