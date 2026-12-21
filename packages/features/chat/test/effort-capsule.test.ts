@@ -55,3 +55,21 @@ test("cada nivel tiene su propio mensaje y nunca se repite", async () => {
   assert.equal(effortSlotSpec(cinco, 4, 1, true)?.kind, "warn");
   assert.equal(effortSlotSpec(cinco, 4, 1, true)?.tipKeys[0], "chat.effort.level_tip.credits_max");
 });
+
+test("el círculo se queda exacto en su punto: zona muerta antes de la resistencia", async () => {
+  const { effortLeanPx, effortIndexAfterDrag, EFFORT_DEAD_ZONE, EFFORT_DRAG_THRESHOLD } = await import("../src/model/effortCapsule.ts");
+  const xs = [0, 100, 200, 300, 400];
+  assert.ok(EFFORT_DEAD_ZONE > 1 - EFFORT_DRAG_THRESHOLD);
+  // Sobre el punto o cerca: sin desplazamiento.
+  assert.equal(effortLeanPx(4, 400, xs), 0);
+  assert.equal(effortLeanPx(4, 392, xs), 0);
+  assert.equal(effortLeanPx(2, 230, xs), 0);
+  // Justo después de saltar (el dedo va 30 % atrás): exacto en el punto nuevo.
+  const i = effortIndexAfterDrag(3, 370, xs);
+  assert.equal(i, 4);
+  assert.equal(effortLeanPx(i, 370, xs), 0);
+  // Alejándose más: resistencia suave hacia el dedo.
+  assert.ok(effortLeanPx(2, 260, xs) > 0 && effortLeanPx(2, 260, xs) < 10);
+  // Más allá del extremo: estirón acotado.
+  assert.ok(effortLeanPx(4, 460, xs) <= 6);
+});

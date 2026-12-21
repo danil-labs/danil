@@ -17,6 +17,8 @@ export type EffortTier = "fastest" | "fast" | "balanced" | "more" | "high" | "ma
 export const EFFORT_DRAG_THRESHOLD = 0.7;
 /** El círculo sigue al dedo al 30 % mientras se arrastra dentro del tramo. */
 export const EFFORT_LEAN_FACTOR = 0.3;
+/** Zona alrededor de cada punto donde el círculo no se mueve (debe ser mayor que 1 − umbral). */
+export const EFFORT_DEAD_ZONE = 0.35;
 /** Estirón elástico máximo en los extremos (px). */
 export const EFFORT_END_MAX_LEAN = 6;
 
@@ -59,12 +61,22 @@ export function effortIndexAfterDrag(
   return i;
 }
 
+/**
+ * Cuánto se estira el círculo hacia el dedo. Alrededor de cada punto hay una zona muerta
+ * (`EFFORT_DEAD_ZONE` del tramo): ahí el círculo se queda exacto en su punto, también justo
+ * después de saltar, cuando el dedo todavía va un 30 % atrás. Solo al alejarse más se siente
+ * la resistencia, y nunca deja el círculo en una posición intermedia al quedarse quieto en el punto.
+ */
 export function effortLeanPx(index: number, px: number, xs: readonly number[]): number {
   const d = px - xs[index];
-  const hasNeighbor = d > 0 ? index < xs.length - 1 : index > 0;
-  return hasNeighbor
-    ? d * EFFORT_LEAN_FACTOR
-    : Math.sign(d) * EFFORT_END_MAX_LEAN * (1 - Math.exp(-Math.abs(d) / 30));
+  const neighbor = d > 0 ? xs[index + 1] : xs[index - 1];
+  if (neighbor === undefined) {
+    const past = Math.max(0, Math.abs(d) - 8);
+    return Math.sign(d) * EFFORT_END_MAX_LEAN * (1 - Math.exp(-past / 30));
+  }
+  const dead = EFFORT_DEAD_ZONE * Math.abs(neighbor - xs[index]);
+  const beyond = Math.abs(d) - dead;
+  return beyond > 0 ? Math.sign(d) * beyond * EFFORT_LEAN_FACTOR : 0;
 }
 
 export function effortTier(levels: readonly EffortLevelOption[], index: number): EffortTier | null {
