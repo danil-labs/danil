@@ -65,3 +65,29 @@ test("las sugerencias juntan enlaces de la tarea, recientes y pestañas, sin rep
   assert.deepEqual(addressSuggestions("vite", sources).map((s) => s.label), ["Vite"]);
   assert.deepEqual(addressSuggestions("nada", sources), []);
 });
+
+const { isRealWebUrl, searchQueryOf } = await import("../../../../packages/ui/src/lib/browserAddress.ts");
+const { taskLinks, linkText } = await import("../../../../packages/ui/src/lib/taskLinks.ts");
+
+test("solo las direcciones reales cuentan como enlace", () => {
+  for (const ok of ["https://danil.ai", "http://localhost:5173/app", "http://127.0.0.1:8088/voz/", "https://www.google.com/search?q=ballena"]) {
+    assert.equal(isRealWebUrl(ok), true, ok);
+  }
+  for (const junk of ["http://localhost:PUERTO/…", "https://…", "http://…", "https://...", "http://ballena", "https://<host>/x", "https://{dominio}.com", "https://EJEMPLO.com"]) {
+    assert.equal(isRealWebUrl(junk), false, junk);
+  }
+});
+
+test("una búsqueda se lee como búsqueda, no como dirección", () => {
+  assert.equal(searchQueryOf("https://www.google.com/search?q=ballena"), "ballena");
+  assert.equal(searchQueryOf("https://duckduckgo.com/?q=ballena%20azul"), "ballena azul");
+  assert.equal(searchQueryOf("https://www.bing.com/search?q=ballena"), "ballena");
+  assert.equal(searchQueryOf("https://www.google.com/maps"), null);
+  assert.equal(searchQueryOf("https://danil.ai/?q=x"), null);
+});
+
+test("«De esta tarea» descarta ejemplos y muestra la búsqueda", () => {
+  const links = taskLinks(["http://localhost:PUERTO/…", "https://…", "http://…", "https://duckduckgo.com/?q=ballena", "https://danil.ai/precios"]);
+  assert.deepEqual(links.map(({ target }) => linkText(target)), ["danil.ai/precios", "ballena"]);
+  assert.equal(links[1].target.kind === "web" && links[1].target.query, "ballena");
+});
