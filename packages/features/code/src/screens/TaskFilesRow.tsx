@@ -47,13 +47,30 @@ export const taskSideWidth = (layout: TaskSideLayout, splitWidth: boolean, fract
 
 /** Shared fluid push-drawer easing curve so the chat spacer and side panel always move in lockstep. */
 const PANEL_SLIDE_TRANSITION = "transition-[width] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none";
+/** Same duration as the slide: the two cards stay apart until the closing panel is gone. */
+const CARDS_LINGER_MS = 240;
+/** The gap between the chat card and the panel card, as wide as the window frame's own margin. */
+export const CARD_GAP_PX = 12;
+
+/**
+ * Beside the tool panel the surface splits in two sibling cards on the window frame: the row marks
+ * the surface (`data-split-cards`) and hands the panel's inset to the toolbar (`--task-side-inset`),
+ * which sit above it in the shell. Both are DOM marks so no feature has to import the shell.
+ */
+function markSplitCards(row: HTMLElement, on: boolean, inset: string, full: boolean) {
+  row.closest("[data-surface]")?.toggleAttribute("data-split-cards", on);
+  const area = row.closest<HTMLElement>("[data-conversacion]");
+  area?.style.setProperty("--task-side-inset", on ? inset : "0px");
+  // Expanded, the panel's own bar is the only one: the chat's toolbar steps aside.
+  area?.toggleAttribute("data-task-side-full", full);
+}
 
 /**
  * The task body layout below the fixed top bar:
  * - "closed": spacer collapses smoothly to `0px`, returning main chat to 100% width.
  * - "files-split" / "panel-split": animated spacer smoothly pushes the main chat aside while a vertical
  *   resize handle separates the chat from the docked right-hand panel; beside the tool panel
- *   ("files-split") the chat becomes a card of its own.
+ *   ("files-split") chat and panel are two sibling cards and the handle lives in the gap between them.
  * - "files-expanded" / "panel-full": hides main chat while keeping the fixed top bar visible.
  */
 export default function TaskFilesRow(props: {
@@ -79,6 +96,23 @@ export default function TaskFilesRow(props: {
   const replacing = () => props.layout === "files-expanded" || props.layout === "panel-full";
   // Beside the tool panel the chat is a card too: two cards side by side with a gap.
   const chatCard = () => props.layout === "files-split";
+  // The cards outlive the close by one slide, so the panel leaves over the frame and not over the chat.
+  const [cards, setCards] = createSignal(chatCard());
+  let lingering: ReturnType<typeof setTimeout> | undefined;
+  createEffect(() => {
+    clearTimeout(lingering);
+    if (chatCard()) setCards(true);
+    else lingering = setTimeout(() => setCards(false), CARDS_LINGER_MS);
+  });
+  createEffect(() => {
+    if (!row) return;
+    const width = taskSideWidth(props.layout, props.splitWidth, props.width, props.treeWidth);
+    markSplitCards(row, cards(), chatCard() ? `calc(${width} + ${CARD_GAP_PX}px)` : "0px", replacing());
+  });
+  onCleanup(() => {
+    clearTimeout(lingering);
+    if (row) markSplitCards(row, false, "0px", false);
+  });
   createEffect(() => {
     if (!splitting()) {
       setHovered(false);
@@ -108,24 +142,29 @@ export default function TaskFilesRow(props: {
   };
   return (
     <div ref={row} class="flex h-full min-h-0 min-w-0 flex-col">
-      {props.location?.()}
+      <Show when={!cards()}>{props.location?.()}</Show>
       <div class="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
         <div
-          data-chat-card={chatCard() ? "" : undefined}
+          data-chat-card={cards() ? "" : undefined}
           class={cn(
-            "flex min-h-0 min-w-0 flex-1 flex-col transition-[margin,border-radius] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
-            chatCard() && "mt-[10px] mb-3 ml-2 overflow-hidden rounded-lg border border-border bg-surface shadow-md",
+            "flex min-h-0 min-w-0 flex-1 flex-col",
+            // Its own top bar (the toolbar of the shell floats over it) and the surface's own background.
+            cards() && "work-background overflow-hidden rounded-r-[14px]",
           )}
           classList={{ hidden: replacing() }}>
+          <Show when={cards()}>{props.location?.()}</Show>
           {props.chat}
         </div>
-        <Show when={splitting()}>
+        <Show when={splitting() || cards()}>
           <div role="separator" tabindex={0} aria-orientation="vertical" aria-label={t("code.panel.resize")}
             data-dragging={dragging() ? "" : undefined}
             class={cn(
-              "relative z-40 -mx-1.5 w-3 shrink-0 cursor-ew-resize touch-none outline-none",
-              floatingCard() && "mt-[10px] mb-3",
+              "group/seam relative z-40 shrink-0 cursor-ew-resize touch-none outline-none",
+              cards() ? "flex items-center justify-center" : "-mx-1.5 w-3",
+              !splitting() && "pointer-events-none",
+              !cards() && floatingCard() && "mt-[10px] mb-3",
             )}
+            style={cards() ? { width: `${CARD_GAP_PX}px` } : undefined}
             onPointerEnter={() => setHovered(true)}
             onPointerLeave={() => {
               if (!dragging()) setHovered(false);
@@ -184,7 +223,15 @@ export default function TaskFilesRow(props: {
               if (props.splitWidth) props.onWidth(Math.min(0.7, Math.max(0.32, props.width + step * 0.02)));
               else props.onTreeWidth(Math.min(560, Math.max(220, props.treeWidth + step * 20)));
             }}
-          />
+          >
+            <Show when={cards()}>
+              {/* The seam between the cards shows its grip only on hover, focus or drag. */}
+              <span aria-hidden="true" class={cn(
+                "pointer-events-none h-10 w-[3px] rounded-full bg-neutral-950/30 opacity-0 transition-opacity duration-150 group-hover/seam:opacity-100",
+                (dragging() || focused()) && "bg-neutral-950/45 opacity-100",
+              )} />
+            </Show>
+          </div>
         </Show>
         {/* Always mounted so CSS smoothly animates 0px <-> panel width on open, switch, and close. */}
         <div

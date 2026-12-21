@@ -9,7 +9,7 @@ import { Pressable } from "../../../../ui/src/Pressable";
 import { t } from "../../../../ui/src/lib/i18n";
 import { activeToolOf, type TaskFiles, type TaskTool } from "../../../../ui/src/lib/taskFiles";
 import { cn } from "../../../../ui/src/lib/utils";
-import { HEADER_HEIGHT } from "../../../../host/src/window";
+import { LOCATION_BAR } from "../../../../host/src/window";
 import { TaskToolLauncher } from "./TaskToolLauncher";
 import { TOOL_ICON, toolName } from "./task-tool-meta";
 
@@ -43,7 +43,8 @@ export default function TaskToolPanel(props: {
   const tool = "size-6 shrink-0 p-0 text-neutral-500";
   return (
     <div data-task-tool-panel="" class="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div class={cn("flex shrink-0 items-center gap-1 border-b border-border px-2", HEADER_HEIGHT)}>
+      {/* The card's own top bar: as tall as the chat card's, so both bars line up across the gap. */}
+      <div data-task-tool-tabs="" class={cn("flex shrink-0 items-center gap-1 border-b border-border px-2 pt-1", LOCATION_BAR)}>
         <div role="tablist" aria-label={t("code.tools.label")}
           class="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <For each={panel().tools}>{(tab) => {

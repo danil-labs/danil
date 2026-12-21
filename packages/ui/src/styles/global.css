@@ -937,6 +937,28 @@
   backdrop-filter: none;
 }
 
+/* Con el panel de la tarea abierto, la superficie se parte en dos tarjetas hermanas sobre el marco:
+   la de la izquierda (historial y chat, que lleva su propio fondo) y la del panel. La superficie deja
+   de pintar; el historial pinta su tono sobre la superficie por su cuenta. Lo marca `TaskFilesRow`. */
+[data-surface][data-split-cards] {
+  background: transparent;
+}
+[data-surface][data-split-cards] > [data-conversacion] {
+  background: none;
+}
+[data-surface][data-split-cards] > [data-side-column="left"] {
+  background:
+    linear-gradient(color-mix(in srgb, var(--color-bg) calc(var(--panel-veil, 0.4) * 100%), transparent) 0 0),
+    var(--color-surface);
+}
+:root:not([data-theme="dark"]) [data-surface][data-split-cards] > .sidebar-tone {
+  background: var(--color-surface-muted);
+}
+/* Expandido, el panel es la tarjeta entera y su fila de pestañas es la única barra. */
+[data-task-side-full] [data-task-toolbar] {
+  display: none;
+}
+
 /* La tarjeta fijada del riel: el borde lo dibuja ::after para abrirle arriba
    al centro un hueco redondo, donde va el alfiler sin fondo. Una clase y no
    ocho utilidades `after:` porque la carga inicial va al límite de su techo. */

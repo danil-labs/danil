@@ -1,19 +1,24 @@
+import { isRealWebUrl, searchQueryOf } from "./browserAddress.ts";
 import { loopbackPreview, previewLink } from "./chat/links.ts";
 import { isPreviewTab, type TaskFilesPanel } from "./taskFiles.ts";
 import type { TaskRecent } from "./taskTools.ts";
 
-/** A link of a task the panel can open: a preview of one of its ports, or a web page. */
+/** A link of a task the panel can open: a preview of one of its ports, or a web page (`query` when it is a search). */
 export type LinkTarget =
   | { kind: "preview"; port: number; path: string; label: string | null; tunnelId: string | null }
-  | { kind: "web"; url: string };
+  | { kind: "web"; url: string; query: string | null };
 
+/** Only links that really open: `http://localhost:PUERTO/…` or `https://…` in a chat are examples, not links. */
 export function linkTarget(raw: string): LinkTarget | null {
-  const preview = previewLink(raw) ?? loopbackPreview(raw);
+  const preview = previewLink(raw);
   if (preview) return { kind: "preview", ...preview };
-  return /^https?:\/\//i.test(raw) ? { kind: "web", url: raw } : null;
+  if (!isRealWebUrl(raw)) return null;
+  const loopback = loopbackPreview(raw);
+  if (loopback) return { kind: "preview", ...loopback };
+  return { kind: "web", url: raw, query: searchQueryOf(raw) };
 }
 
-const webText = (url: string) => {
+export const webText = (url: string) => {
   try {
     const parsed = new URL(url);
     return `${parsed.host}${parsed.pathname === "/" ? "" : parsed.pathname}`;
@@ -22,9 +27,9 @@ const webText = (url: string) => {
   }
 };
 
-/** What a link shows: the preview's name (or `:port/path`), or the page's host and path. */
+/** What a link shows: the preview's name (or `:port/path`), what a search looked for, or the page's host and path. */
 export const linkText = (target: LinkTarget) =>
-  target.kind === "preview" ? target.label ?? `:${target.port}${target.path === "/" ? "" : target.path}` : webText(target.url);
+  target.kind === "preview" ? target.label ?? `:${target.port}${target.path === "/" ? "" : target.path}` : target.query ?? webText(target.url);
 
 /** Where a browser on the task's machine opens the link. */
 export const linkUrl = (target: LinkTarget) =>
@@ -43,7 +48,8 @@ export function taskLinks(raws: readonly string[], limit = 5): { raw: string; ta
   return out.slice(-limit).reverse();
 }
 
-export type AddressSuggestion = { group: "task" | "recent" | "tabs"; label: string; url: string };
+/** A suggestion of the address bar; `query` when it is a search (shown as «Buscar: …», not as an address). */
+export type AddressSuggestion = { group: "task" | "recent" | "tabs"; label: string; url: string; query?: string | null };
 
 /** What the Browser's address bar suggests while typing: this task's links, recent pages and open tabs. */
 export function addressSuggestions(
@@ -56,7 +62,7 @@ export function addressSuggestions(
     !query || item.label.toLowerCase().includes(query) || item.url.toLowerCase().includes(query);
   const seen = new Set<string>();
   const out: AddressSuggestion[] = [];
-  const add = (group: AddressSuggestion["group"], items: { label: string; url: string }[]) => {
+  const add = (group: AddressSuggestion["group"], items: { label: string; url: string; query?: string | null }[]) => {
     let taken = 0;
     for (const item of items) {
       if (taken >= perGroup || seen.has(item.url) || !matches(item)) continue;
@@ -65,10 +71,14 @@ export function addressSuggestions(
       taken++;
     }
   };
-  add("task", taskLinks(sources.links, 20).map(({ target }) => ({ label: linkText(target), url: linkUrl(target) })));
-  add("recent", sources.recent.flatMap((item) => item.kind === "preview"
-    ? [{ label: item.title, url: `http://localhost:${item.port}${item.path}` }]
-    : []));
+  add("task", taskLinks(sources.links, 20).map(({ target }) => ({
+    label: linkText(target), url: linkUrl(target), query: target.kind === "web" ? target.query : null,
+  })));
+  add("recent", sources.recent.flatMap((item) => {
+    if (item.kind === "preview") return [{ label: item.title, url: `http://localhost:${item.port}${item.path}` }];
+    if (item.kind === "web") return [{ label: item.query ?? webText(item.url), url: item.url, query: item.query }];
+    return [];
+  }));
   add("tabs", sources.tabs.map((tab) => ({ label: tab.title, url: tab.url })));
   return out;
 }

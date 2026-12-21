@@ -97,7 +97,7 @@ export function createCeldasDeTareas(deps: CeldasDeTareasDeps) {
           const delegatedModel = () => delegatedPanels().get(`${workspaceActivo()}/${entry.id}`)?.();
           const projectOf = () => activeView.taskProject(entry.id) ?? "";
           return (
-            <TaskSideDrawer visible={visible()} tabVisible={tabVisible()} compact={isCompact()} width={ancho()}>
+            <TaskSideDrawer visible={visible()} layout={layout()} tabVisible={tabVisible()} compact={isCompact()} width={ancho()}>
               <Show when={usado()}>
                 <TaskSideShell
                   dock={renderedDock()}
@@ -180,6 +180,7 @@ export function createCeldasDeTareas(deps: CeldasDeTareasDeps) {
                         workspace={workspaceActivo()}
                         suggestions={(typed) => panelAddressSuggestions(typed, panel(), linksOf(entry.id))}
                         onAskAgent={askAgent}
+                        onVisit={(url) => archivosDeTarea.rememberPage(entry.id, url)}
                       />
                     )}
                     />

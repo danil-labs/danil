@@ -1,4 +1,4 @@
-import { Bot, Globe, History, PanelTop } from "lucide-solid";
+import { Bot, Globe, History, PanelTop, Search } from "lucide-solid";
 import { For, Show, createMemo, createSignal } from "solid-js";
 import { leerPref } from "../../../../session/src/prefs";
 import { Input } from "../../../../ui/src/Input";
@@ -134,11 +134,14 @@ export function AddressBar(props: {
                     </>
                   }>
                     {(suggestion) => {
-                      const Icon = GROUP_ICON[suggestion().group];
+                      // A search reads as one («Buscar: ballena»), not as an address.
+                      const Icon = suggestion().query ? Search : GROUP_ICON[suggestion().group];
                       return (
                         <>
                           <Icon size={14} class="shrink-0 text-neutral-500" aria-hidden="true" />
-                          <span class="min-w-0 truncate">{suggestion().label}</span>
+                          <span class="min-w-0 truncate">
+                            {suggestion().query ? t("shell.browser.search_for", { query: suggestion().query! }) : suggestion().label}
+                          </span>
                           <span class="ml-auto min-w-0 max-w-[45%] shrink truncate text-caption text-neutral-500">{suggestion().url}</span>
                         </>
                       );

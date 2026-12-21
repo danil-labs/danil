@@ -1,9 +1,10 @@
 import { For, Show, createMemo } from "solid-js";
 import FileIcon from "lucide-solid/icons/file";
 import Globe from "lucide-solid/icons/globe";
+import Search from "lucide-solid/icons/search";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { TeclaDeAtajo } from "../../../../ui/src/Shortcut";
-import { linkText, taskLinks, type LinkTarget } from "../../../../ui/src/lib/taskLinks";
+import { linkText, taskLinks, webText, type LinkTarget } from "../../../../ui/src/lib/taskLinks";
 import { t } from "../../../../ui/src/lib/i18n";
 import { TASK_TOOLS, type TaskFiles, type TaskRecent, type TaskTool } from "../../../../ui/src/lib/taskFiles";
 import { createTaskChanges } from "../queries/taskChanges";
@@ -21,6 +22,17 @@ function openTarget(target: LinkTarget) {
 }
 
 const LINK_LIMIT = 5;
+const ICON = "shrink-0 text-neutral-500";
+
+/** A page reads as its address; a search reads as one («Buscar: ballena», with the search icon). */
+function PageLabel(props: { query: string | null; text: string }) {
+  return (
+    <>
+      <Show when={props.query} fallback={<Globe size={14} class={ICON} />}><Search size={14} class={ICON} /></Show>
+      <span class="min-w-0 truncate">{props.query ? t("shell.browser.search_for", { query: props.query }) : props.text}</span>
+    </>
+  );
+}
 const ROW = "flex w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1.5 text-left text-label text-neutral-950 hover:bg-neutral-950/5";
 
 /**
@@ -50,6 +62,7 @@ export function TaskToolLauncher(props: {
   const recent = () => props.files.panel(props.panelKey).recent;
   const openRecent = (item: TaskRecent) => {
     if (item.kind === "file") props.files.open(props.panelKey, { tree: item.tree, path: item.path, changes: false, pinned: true });
+    else if (item.kind === "web") openTarget({ kind: "web", url: item.url, query: item.query });
     else openTarget({ kind: "preview", port: item.port, path: item.path, label: item.title, tunnelId: null });
   };
   return (
@@ -68,21 +81,19 @@ export function TaskToolLauncher(props: {
         <h3 class="m-0 mt-3 px-0.5 text-caption font-semibold text-neutral-500">{t("code.tools.from_task")}</h3>
         <For each={links()}>{(link) => (
           <Pressable class={ROW} title={link.target.kind === "web" ? link.target.url : undefined} onClick={() => openTarget(link.target)}>
-            <Globe size={14} class="shrink-0 text-neutral-500" />
-            <span class="min-w-0 truncate">
-              {linkText(link.target)}
-            </span>
+            <PageLabel query={link.target.kind === "web" ? link.target.query : null} text={linkText(link.target)} />
           </Pressable>
         )}</For>
       </Show>
       <Show when={recent().length > 0}>
         <h3 class="m-0 mt-3 px-0.5 text-caption font-semibold text-neutral-500">{t("code.tools.recent")}</h3>
         <For each={recent()}>{(item) => (
-          <Pressable class={ROW} title={item.kind === "file" ? item.path : item.title} onClick={() => openRecent(item)}>
-            <Show when={item.kind === "file"} fallback={<Globe size={14} class="shrink-0 text-neutral-500" />}>
-              <FileIcon size={14} class="shrink-0 text-neutral-500" />
+          <Pressable class={ROW} title={item.kind === "file" ? item.path : item.kind === "web" ? item.url : item.title} onClick={() => openRecent(item)}>
+            <Show when={item.kind !== "file"} fallback={<><FileIcon size={14} class={ICON} /><span class="min-w-0 truncate">{item.kind === "file" ? item.path : ""}</span></>}>
+              <PageLabel
+                query={item.kind === "web" ? item.query : null}
+                text={item.kind === "web" ? webText(item.url) : item.kind === "preview" ? item.title : ""} />
             </Show>
-            <span class="min-w-0 truncate">{item.kind === "file" ? item.path : item.title}</span>
           </Pressable>
         )}</For>
       </Show>

@@ -239,7 +239,7 @@ export function createCeldasDeContenido(deps: CeldasDeContenidoDeps) {
         </Show>
 
         {/* Los archivos base de la carpeta, antes de que exista la tarea: el mismo panel acoplado con animación fluida. */}
-        <TaskSideDrawer visible={visible()} tabVisible={tabVisible()} compact={isCompact()} width={ancho()}>
+        <TaskSideDrawer visible={visible()} layout={layout()} tabVisible={tabVisible()} compact={isCompact()} width={ancho()}>
           <Show when={usado() && project()}>
             {(proyecto) => (
               <TaskSideShell
@@ -289,6 +289,7 @@ export function createCeldasDeContenido(deps: CeldasDeContenidoDeps) {
                         workspace={workspaceActivo()}
                         suggestions={(typed) => panelAddressSuggestions(typed, panel(), [])}
                         onAskAgent={askAgent}
+                        onVisit={(url) => { if (llave()) archivosDeTarea.rememberPage(llave(), url); }}
                       />
                     )}
                   />

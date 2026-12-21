@@ -42,6 +42,8 @@ export default function BrowserScreen(props: {
   suggestions?: (typed: string) => AddressSuggestion[];
   /** In a task's panel: puts the text in the task's composer, unsent. */
   onAskAgent?: (text: string) => void;
+  /** In a task's panel: a page (or search) the address bar went to, for the panel's «Recientes». */
+  onVisit?: (url: string) => void;
 }) {
   const [session, setSession] = createSignal<BrowserSessionInfo | null>(null);
   const [urlInput, setUrlInput] = createSignal(DEFAULT_HOME);
@@ -131,6 +133,7 @@ export default function BrowserScreen(props: {
     const sid = cur.session_id;
     setUrlInput(target);
     setBannerError(null);
+    props.onVisit?.(target);
     void browserNavigate({ sessionId: sid, action: "goto", url: target })
       .then((info) => {
         if (disposed || session()?.session_id !== sid) return;

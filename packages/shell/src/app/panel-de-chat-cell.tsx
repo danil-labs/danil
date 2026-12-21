@@ -69,7 +69,8 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
     const estado = estadoDePanelDeChat(pp);
     const { iconoDeLaCelda, iconoDe, openProfile, visualWorkspace, claveDelHilo, esperandoAqui, proyectoDeLaCelda, clavePanel, estadoDelTrabajo, refreshWork, delegation, delegationData, delegatedRows, delegatedList, coordinatingTask, recuperable, origenArchivada, esRepositorio, encargadoDeLaCelda, bloqueoDeTraspaso, identidadVisualDeLaCelda, estadoDelEncargado, cellProfile, declared, viewingProfile, lecturaDeLaCelda, preguntasDeLaCelda, vistaDeLaCelda, mensajes, historialAnteriorEnReposo, soloPorSerAnterior, seguirConElAgente } = estado;
     const ubicacion = pp.inline ? undefined : ubicacionDePanelDeChat(pp, estado);
-    const ubicacionDeLaCaja = pp.inline ? undefined : ubicacionEnCaja(pp, estado);
+    // La subtarea abierta en el panel lleva la misma bandeja que el composer principal (máquina · carpeta · rama).
+    const ubicacionDeLaCaja = ubicacionEnCaja(pp, estado);
     const inline = pp.inline ? createInlineComposer(inlineDeps, { session: () => pp.sesion ?? "", project: () => proyectoDeLaCelda()?.id ?? pp.proyecto ?? "", msgs: mensajes }) : null;
     const isWorkspaceAgent = () => {
       const info = declared();

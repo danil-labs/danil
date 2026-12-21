@@ -1,4 +1,5 @@
 import { createStore, produce } from "solid-js/store";
+import { searchQueryOf } from "./browserAddress.ts";
 import {
   activeToolOf,
   addLauncherTab,
@@ -220,6 +221,8 @@ export function createTaskFiles() {
     closeTool: (task: string, id: string) => edit(task, (p) => {
       if (closeToolTab(p, id) === "subtasks") p.subtask = null;
     }),
+    /** A page (or search) the panel's Browser went to, for «Recientes». */
+    rememberPage: (task: string, url: string) => edit(task, (p) => rememberRecent(p, { kind: "web", url, query: searchQueryOf(url) })),
     openSubtask: (task: string, target: SubtaskTarget) => edit(task, (p) => {
       showIn(p, "subtasks");
       p.subtask = { project: target.project, session: target.session };

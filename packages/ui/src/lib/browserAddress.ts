@@ -49,3 +49,40 @@ export function resolveAddress(raw: string, engine: SearchEngine = "google"): st
   }
   return searchUrl(engine, typed);
 }
+
+// A placeholder written in a chat, not an address: an ellipsis, `PUERTO`/`PORT`-style capitals in the
+// host, or template marks (`<…>`, `{…}`, `$VAR`).
+const PLACEHOLDER_RE = /…|\.\.\.|[<>{}$]/;
+const HOSTNAME_RE = /^(?:localhost|\d{1,3}(?:\.\d{1,3}){3}|\[[0-9a-f:]+\]|(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,})$/;
+
+/**
+ * True for an `http(s)` address that really opens: `new URL()` reads it, it has no ellipsis nor
+ * template marks, and its host, as written, is lowercase and is `localhost`, an IP or `name.domain`.
+ */
+export function isRealWebUrl(raw: string): boolean {
+  const authority = /^https?:\/\/([^/?#]*)/i.exec(raw)?.[1];
+  if (!authority || PLACEHOLDER_RE.test(raw) || /[A-Z]/.test(authority)) return false;
+  try {
+    const url = new URL(raw);
+    return HOSTNAME_RE.test(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
+/** What a search page of Google, DuckDuckGo or Bing searched for; `null` for any other page. */
+export function searchQueryOf(raw: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return null;
+  }
+  const host = url.hostname.replace(/^www\./, "");
+  const engine =
+    (/^google\.[a-z.]+$/.test(host) && url.pathname === "/search") ||
+    (host === "duckduckgo.com") ||
+    (host === "bing.com" && url.pathname === "/search");
+  const query = engine ? url.searchParams.get("q")?.trim() : "";
+  return query ? query : null;
+}

@@ -632,5 +632,6 @@
   "shell.browser.suggest.task": "De esta tarea",
   "shell.browser.suggest.recent": "Recientes",
   "shell.browser.suggest.tabs": "Pestañas abiertas",
-  "shell.browser.suggest.ask": "Pregúntale al agente"
+  "shell.browser.suggest.ask": "Pregúntale al agente",
+  "shell.browser.search_for": "Buscar: {query}"
 }

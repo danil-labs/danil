@@ -13,7 +13,9 @@ export type TaskToolTab = { id: string; tool: TaskTool | "launcher" };
 /** Something the panel showed lately, listed under «Recientes» in the launcher. */
 export type TaskRecent =
   | { kind: "file"; tree: string; path: string }
-  | { kind: "preview"; port: number; path: string; title: string };
+  | { kind: "preview"; port: number; path: string; title: string }
+  /** A page the panel's Browser went to; `query` when it is a search. */
+  | { kind: "web"; url: string; query: string | null };
 
 export type TaskToolState = {
   /** Open tool tabs, left to right. Empty only before the panel first opens. */
@@ -89,7 +91,8 @@ export function closeToolTab(state: TaskToolState, id: string): TaskToolTab["too
 }
 
 const recentKey = (item: TaskRecent) =>
-  item.kind === "file" ? `file\u0000${item.tree}\u0000${item.path}` : `preview\u0000${item.port}\u0000${item.path}`;
+  item.kind === "file" ? `file\u0000${item.tree}\u0000${item.path}`
+    : item.kind === "web" ? `web\u0000${item.url}` : `preview\u0000${item.port}\u0000${item.path}`;
 
 export function rememberRecent(state: TaskToolState, item: TaskRecent) {
   const key = recentKey(item);
