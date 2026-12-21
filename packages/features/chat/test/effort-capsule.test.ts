@@ -37,3 +37,21 @@ test("effortNearestIndex y effortDotRows", () => {
   assert.equal(effortDotRows(3, 5), 3);
   assert.equal(effortDotRows(4, 5), 3);
 });
+
+test("cada nivel tiene su propio mensaje y nunca se repite", async () => {
+  const { effortTier, effortSlotSpec } = await import("../src/model/effortCapsule.ts");
+  const cinco = ["low", "medium", "high", "xhigh", "max"].map((value) => ({ value, label: value }));
+  const tiers = cinco.map((_, i) => effortTier(cinco, i));
+  assert.deepEqual(tiers, ["fastest", "balanced", "more", "high", "max"]);
+  assert.equal(new Set(tiers).size, tiers.length);
+  const seis = ["minimal", "low", "medium", "high", "xhigh", "max"].map((value) => ({ value, label: value }));
+  assert.equal(new Set(seis.map((_, i) => effortTier(seis, i))).size, 6);
+  // Sin recomendado declarado, Muy alto y Máx ya no comparten texto.
+  assert.notEqual(effortSlotSpec(cinco, 3, -1, false)?.fit[0].key, effortSlotSpec(cinco, 4, -1, false)?.fit[0].key);
+  // El recomendado conserva su mensaje y suma la estrella.
+  const rec = effortSlotSpec(cinco, 1, 1, true);
+  assert.equal(rec?.fit[0].star, true);
+  assert.equal(rec?.fit[0].key, "chat.effort.level_text.balanced");
+  assert.equal(effortSlotSpec(cinco, 4, 1, true)?.kind, "warn");
+  assert.equal(effortSlotSpec(cinco, 4, 1, true)?.tipKeys[0], "chat.effort.level_tip.credits_max");
+});

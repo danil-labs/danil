@@ -16,7 +16,7 @@ import { nombreDeNivel } from "./model-picker-types";
 type SlotCandidate = { star: boolean; text: string };
 
 type DisplayedSlot = {
-  kind: "rec" | "warn" | "";
+  kind: "info" | "warn" | "";
   star: boolean;
   text: string;
   dotsLeft: number;
@@ -67,13 +67,12 @@ export function EffortCapsule(props: {
     return {
       kind: raw.kind,
       fit: raw.fit.map((c) => ({ star: c.star, text: c.key ? t(c.key) : "" })),
-      tip: t(raw.tipKey),
+      tip: raw.tipKeys.map((k) => t(k)).join(" "),
     };
   });
   const tipText = createMemo(() => {
     const spec = slotSpec();
-    if (spec) return spec.tip;
-    return recIdx() >= 0 && idx() < recIdx() ? t("chat.effort.below_recommended_tip") : "";
+    return spec ? spec.tip : "";
   });
 
   const centers = () => {
@@ -247,7 +246,7 @@ export function EffortCapsule(props: {
   });
 
   return (
-    <div class="flex min-w-0 items-center gap-2.5">
+    <div class="effort-row flex min-w-0 items-center gap-2.5">
       <div
         ref={(el) => (capsuleEl = el)}
         role="slider"
@@ -314,6 +313,7 @@ export function EffortCapsule(props: {
               class={cn(
                 "effort-slot effort-fade absolute inset-y-0 left-[11px] inline-flex items-center gap-1 text-[10.5px] font-semibold tracking-[0.01em] whitespace-nowrap",
                 shownSlot().kind === "warn" && "effort-slot-warn",
+                shownSlot().kind === "info" && "effort-slot-info",
                 slotOut() && "effort-fade-out",
               )}
             >

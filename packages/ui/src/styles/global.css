@@ -1431,6 +1431,9 @@
 .effort-slot.effort-slot-warn {
   color: var(--color-warning-strong);
 }
+.effort-slot.effort-slot-info {
+  color: var(--color-neutral-700);
+}
 /* Fundido de entrada y salida para el texto de la cápsula y del nivel: sale en 120 ms, entra en 180 ms. */
 .effort-fade {
   opacity: 1;
@@ -1448,6 +1451,7 @@
   pointer-events: none;
   transition: opacity 160ms ease, transform 220ms var(--ease-spring);
 }
+.effort-row:hover .effort-tip,
 .effort-chip:hover .effort-tip,
 .effort-chip:focus-visible .effort-tip,
 .composer-action-wrap:hover .effort-tip,

@@ -3,10 +3,15 @@ export type EffortLevelOption = { value: string; label: string | null };
 export type EffortSlotKeyCandidate = { star: boolean; key: string | null };
 
 export type EffortSlotSpec = {
-  kind: "rec" | "warn";
+  /** `info` gris, `warn` ámbar. La estrella marca el nivel recomendado del modelo. */
+  kind: "info" | "warn";
   fit: EffortSlotKeyCandidate[];
-  tipKey: string;
+  /** Claves del tooltip, en orden: «Recomendado…» (si toca) y el contexto del nivel. */
+  tipKeys: string[];
 };
+
+/** El mensaje de cada nivel es fijo por nivel: nunca se repite entre dos puntos. */
+export type EffortTier = "fastest" | "fast" | "balanced" | "more" | "high" | "max";
 
 /** Parte del tramo que hay que recorrer para cambiar de punto (70 % evita saltos en la mitad). */
 export const EFFORT_DRAG_THRESHOLD = 0.7;
@@ -62,55 +67,44 @@ export function effortLeanPx(index: number, px: number, xs: readonly number[]): 
     : Math.sign(d) * EFFORT_END_MAX_LEAN * (1 - Math.exp(-Math.abs(d) / 30));
 }
 
+export function effortTier(levels: readonly EffortLevelOption[], index: number): EffortTier | null {
+  const cur = levels[index];
+  if (!cur) return null;
+  const v = cur.value.toLowerCase();
+  const has = (x: string) => levels.some((o) => o.value.toLowerCase() === x);
+  if (v === "minimal") return "fastest";
+  if (v === "low") return has("minimal") ? "fast" : "fastest";
+  if (v === "medium") return "balanced";
+  if (v === "high") return "more";
+  if (v === "xhigh") return "high";
+  if (v === "max") return "max";
+  // Valores que no conocemos: por posición, el último es el máximo y el primero el más rápido.
+  if (index === levels.length - 1 && levels.length > 1) return "max";
+  if (index === 0) return "fastest";
+  return null;
+}
+
 export function effortSlotSpec(
   levels: readonly EffortLevelOption[],
   index: number,
   recIndex: number,
   isCredits: boolean,
 ): EffortSlotSpec | null {
-  const cur = levels[index];
-  if (!cur) return null;
-  const prefix = isCredits ? "credits" : "plan";
-
-  if (recIndex >= 0) {
-    if (index === recIndex) {
-      return {
-        kind: "rec",
-        fit: [
-          { star: true, key: "chat.effort.recommended" },
-          { star: true, key: null },
-        ],
-        tipKey: "chat.effort.recommended_tip",
-      };
-    }
-    if (index < recIndex) return null;
-    const d = index - recIndex;
-    const tier: "more" | "high" | "max" = index === levels.length - 1 ? "max" : d === 1 ? "more" : "high";
-    return {
-      kind: "warn",
-      fit: [
-        { star: false, key: `chat.effort.usage.${prefix}_${tier}` },
-        { star: false, key: `chat.effort.usage.${tier}` },
-      ],
-      tipKey: `chat.effort.tip.${prefix}_${tier}`,
-    };
+  const tier = effortTier(levels, index);
+  const recommended = recIndex >= 0 && index === recIndex;
+  if (!tier) {
+    return recommended
+      ? { kind: "info", fit: [{ star: true, key: "chat.effort.recommended" }, { star: true, key: null }], tipKeys: ["chat.effort.recommended_tip"] }
+      : null;
   }
-
-  // Respaldo si el modelo no declara `default_effort`.
-  const v = cur.value.toLowerCase();
-  const tier: "high" | "max" | null =
-    v === "max" || v === "xhigh" || (levels.length >= 4 && index === levels.length - 1)
-      ? "max"
-      : v === "high"
-        ? "high"
-        : null;
-  if (!tier) return null;
+  const warn = tier === "more" || tier === "high" || tier === "max";
+  const tipKey = warn ? `chat.effort.level_tip.${isCredits ? "credits" : "plan"}_${tier}` : `chat.effort.level_tip.${tier}`;
   return {
-    kind: "warn",
+    kind: warn ? "warn" : "info",
     fit: [
-      { star: false, key: `chat.effort.usage.${prefix}_${tier}` },
-      { star: false, key: `chat.effort.usage.${tier}` },
+      { star: recommended, key: `chat.effort.level_text.${tier}` },
+      ...(recommended ? [{ star: true, key: null }] : []),
     ],
-    tipKey: `chat.effort.tip.${prefix}_${tier}`,
+    tipKeys: recommended ? ["chat.effort.recommended_tip", tipKey] : [tipKey],
   };
 }
