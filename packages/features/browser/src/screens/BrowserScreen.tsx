@@ -173,10 +173,16 @@ export default function BrowserScreen(props: { workspace: string | null }) {
   };
 
   /** Lo que el motor dice del agente, venga en la sesión o en un evento. */
-  const syncAgent = (from: { controller?: "agent" | "person"; agent_connected?: boolean }) => {
-    if (from.agent_connected === undefined) return;
-    setAgent({ connected: from.agent_connected, controller: from.controller ?? "person" });
-    if (!from.agent_connected) setApprovalDomain(null);
+  const syncAgent = (from: {
+    controller?: "agent" | "person";
+    agent_connected?: boolean;
+    pending_approval_domain?: string | null;
+  }) => {
+    if (from.agent_connected !== undefined) {
+      setAgent({ connected: from.agent_connected, controller: from.controller ?? "person" });
+    }
+    // Una navegación que dejó plantada el agente puede pedir permiso cuando él ya se fue.
+    if (from.pending_approval_domain !== undefined) setApprovalDomain(from.pending_approval_domain);
   };
 
   const closeCurrent = () => {
