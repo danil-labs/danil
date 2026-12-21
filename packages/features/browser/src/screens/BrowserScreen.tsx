@@ -155,7 +155,6 @@ export default function BrowserScreen(props: { workspace: string | null }) {
 
   const { agent, approvalDomain, resetAgent, syncAgent, decideDomain, askApproval } = createBrowserAgent(control);
 
-
   const closeCurrent = () => {
     const cur = session();
     if (!cur) return;
