@@ -190,7 +190,6 @@
   "code.tools.browser": "Browser",
   "code.tools.new_tab": "New tab",
   "code.tools.close_tab": "Close tab",
-  "code.tools.close": "Close panel",
   "code.tools.working": "{count} working",
   "code.tools.changed": {
     "one": "{count} file",

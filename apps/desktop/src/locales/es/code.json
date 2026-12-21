@@ -190,7 +190,6 @@
   "code.tools.browser": "Navegador",
   "code.tools.new_tab": "Nueva pestaña",
   "code.tools.close_tab": "Cerrar pestaña",
-  "code.tools.close": "Cerrar panel",
   "code.tools.working": "{count} trabajando",
   "code.tools.changed": {
     "one": "{count} archivo",

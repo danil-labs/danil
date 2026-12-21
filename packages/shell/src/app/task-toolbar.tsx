@@ -41,8 +41,8 @@ export type TaskToolbarDeps = {
 };
 
 /**
- * Renders the fixed top-right task toolbar buttons: Search, Subtasks (with how many are working)
- * and the panel button that opens or closes the tabbed task panel.
+ * Renders the task toolbar buttons: Search and Subtasks (with how many are working), plus the panel
+ * button that opens or closes the tabbed task panel, which the shell keeps in the window's corner.
  * Provider usage lives in the left sidebar (`SidebarUsageBar`), never inside the task bar.
  */
 export function createTaskToolbar(deps: TaskToolbarDeps) {
@@ -85,7 +85,6 @@ export function createTaskToolbar(deps: TaskToolbarDeps) {
               pressed={muestra(session(), "delegated")}
               onClick={() => { const id = session(); if (id) archivosDeTarea.present(id, "delegated"); }}
             />
-            {botonDeArchivos(session)}
           </>
         }
       />
@@ -117,12 +116,16 @@ export function createTaskToolbar(deps: TaskToolbarDeps) {
               pressed={muestra(llaveDelBorrador(), "delegated")}
               onClick={() => { const id = llaveDelBorrador(); if (id) archivosDeTarea.present(id, "delegated"); }}
             />
-            {botonDelArbol()}
           </>
         }
       />
     );
   };
 
-  return { toolbarForTask, toolbarForDraft };
+  // The panel button is not in the bar: it lives in the window's corner (`conversation.tsx`), so it stays put
+  // when the panel opens and lands at the end of the panel's tab row, where it closes the panel.
+  const panelButtonForTask = (session: () => string) => botonDeArchivos(session);
+  const panelButtonForDraft = () => botonDelArbol();
+
+  return { toolbarForTask, toolbarForDraft, panelButtonForTask, panelButtonForDraft };
 }

@@ -1,6 +1,5 @@
 import { For, Show, type JSX } from "solid-js";
 import Maximize2 from "lucide-solid/icons/maximize-2";
-import MessageSquare from "lucide-solid/icons/message-square";
 import Minimize2 from "lucide-solid/icons/minimize-2";
 import Plus from "lucide-solid/icons/plus";
 import X from "lucide-solid/icons/x";
@@ -43,8 +42,8 @@ export default function TaskToolPanel(props: {
   const tool = "size-6 shrink-0 p-0 text-neutral-500";
   return (
     <div data-task-tool-panel="" class="flex min-h-0 min-w-0 flex-1 flex-col">
-      {/* The card's own top bar: as tall as the chat card's, so both bars line up across the gap. */}
-      <div data-task-tool-tabs="" class={cn("flex shrink-0 items-center gap-1 border-b border-border px-2 pt-1", LOCATION_BAR)}>
+      {/* The card's own top bar: as tall as the chat card's and centred like it, so both bars line up across the gap. */}
+      <div data-task-tool-tabs="" class={cn("flex shrink-0 items-center gap-1 border-b border-border px-2 pt-2", LOCATION_BAR)}>
         <div role="tablist" aria-label={t("code.tools.label")}
           class="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <For each={panel().tools}>{(tab) => {
@@ -83,12 +82,8 @@ export default function TaskToolPanel(props: {
             <Show when={panel().expanded} fallback={<Maximize2 size={14} />}><Minimize2 size={14} /></Show>
           </Button>
         </Show>
-        <Button variant="ghost" size="iconCompact" class={tool}
-          title={props.narrow ? t("code.panel.collapse") : t("code.tools.close")}
-          aria-label={props.narrow ? t("code.panel.collapse") : t("code.tools.close")}
-          onClick={() => props.files.setOpen(props.panelKey, false)}>
-          <Show when={props.narrow} fallback={<X size={14} />}><MessageSquare size={14} /></Show>
-        </Button>
+        {/* Room for the panel button, which stays in the window's corner and closes the panel from here. */}
+        <span aria-hidden="true" data-panel-button-room="" class="w-[38px] shrink-0" />
       </div>
       <div class="relative min-h-0 flex-1">
         <div class="absolute inset-0 flex min-h-0" classList={{ hidden: active() !== "files" && active() !== "changes" }}>
