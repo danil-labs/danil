@@ -36,6 +36,8 @@ export type BrowserSessionInfo = {
   /** Quién maneja la pestaña visible. Ausentes en motores sin control por agentes. */
   controller?: "agent" | "person";
   agent_connected?: boolean;
+  /** Dominio sensible que espera la decisión de la persona, haya o no agente conectado. */
+  pending_approval_domain?: string | null;
 };
 
 export type BrowserEventPayload =
@@ -60,6 +62,7 @@ export type BrowserEventPayload =
       loading?: boolean;
       controller?: "agent" | "person";
       agent_connected?: boolean;
+      pending_approval_domain?: string | null;
     }
   /** El agente quiere actuar en un dominio sensible y espera la decisión de la persona. */
   | { kind: "approval_needed"; session_id: string; workspace?: string; domain: string }
