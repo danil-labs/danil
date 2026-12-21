@@ -32,7 +32,7 @@ const PROBE_URL = "https://invalid.invalid/";
  * Si el motor de `machine` conoce `command`. Un motor anterior responde «orden
  * desconocida»; uno nuevo rechaza la URL (`url_not_allowed`) sin leer nada.
  */
-export async function engineUploadsParts(command: LargeDownloadCommand, args: Record<string, unknown>, machine?: InvokeOptions): Promise<boolean> {
+async function engineUploadsParts(command: LargeDownloadCommand, args: Record<string, unknown>, machine?: InvokeOptions): Promise<boolean> {
   try {
     await callEngine(command, { ...args, offset: 0, length: 0, url: PROBE_URL }, machine);
     return true;
@@ -70,7 +70,7 @@ export async function downloadThroughMachine(
 }
 
 /** Guarda lo de una URL GET prefirmada. Nunca se registra la URL: lleva firma. */
-export async function saveFromUrl(url: string, name: string): Promise<void> {
+async function saveFromUrl(url: string, name: string): Promise<void> {
   if (capabilities().nativeWindow) {
     await openExternalTarget(url);
     return;

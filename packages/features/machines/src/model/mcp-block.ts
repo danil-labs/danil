@@ -13,7 +13,6 @@ const MARKER = /\$\{secret:[^}\s]+\}/g;
 /** Lo que puede acompañar a un marcador en una cabecera: el esquema de autorización. */
 const SCHEME = /^(?:bearer|basic|token)?$/i;
 
-export { urlWithCredentials };
 
 /** Un valor de `env`/`headers` que no sea solo marcadores `${secret:…}`; números y booleanos cuentan. */
 function literal(value: unknown): boolean {
@@ -56,7 +55,7 @@ function hasValues(node: unknown): boolean {
   return false;
 }
 
-export type McpBlockCheck = { kind: "clean"; block: string } | { kind: "plain" } | { kind: "invalid" };
+type McpBlockCheck = { kind: "clean"; block: string } | { kind: "plain" } | { kind: "invalid" };
 
 /**
  * Qué lleva un bloque. `clean` trae el bloque que se revisó, vuelto a escribir:

@@ -33,11 +33,8 @@ import { cn } from "./lib/utils";
 import { StatusNote } from "./StatusNote";
 
 export {
-  pickDeclaredText,
-  readDataPath,
   type DeclaredActionSpec,
   type DeclaredFieldSpec,
-  type DeclaredLocalizedText,
   type DeclaredViewSpec,
 } from "./lib/declared-view";
 export { ToolResultBlock } from "./DeclaredViewParts";
@@ -190,4 +187,3 @@ export function DeclaredPluginView(props: {
   );
 }
 
-export default DeclaredPluginView;

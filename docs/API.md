@@ -351,7 +351,6 @@ del backend correspondientes; este componente no sustituye ni simula esa API.
 | Con ruta por máquina, toda orden salvo `list_workspaces`, `workspaces_startup`, `list_workspace_attention` y `service_poll` captura el contexto del workspace. | `src/client.ts:40`, `:58` |
 | `untilConnected`: un `engine_down` antes de que haya motor espera la conexión y repite una vez. | `src/client.ts:26-38` |
 | `retrying`: 5 esperas (150 a 2.400 ms) si la orden no corrió (`app_unavailable`, `invalid_token`, `service_busy`) o si es una lectura (`list_`, `load_`, `read_`, `get_`, `*_status`) que falló con `io`, salvo `list_storage`. | `src/retries.ts:8-53` |
-| `urlDeAvatar`: `preview_file` cacheado por ruta, se vacía con `harness:profiles`. | `src/previewFile.ts` |
 
 La ruta por máquina (relay WebSocket y ticket) **no está en `engine-client`**: la arman
 `packages/features/machines/src/queries/router.ts` (con `context-router.ts`, `context-relay*.ts` y

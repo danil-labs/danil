@@ -190,4 +190,4 @@ function claseDeSistema(meta: string | undefined): Clase {
   if (meta === "fin") return "fin";
   return "aviso";
 }
-export { SelectorDeModelo, type Bloque, type Avance, type BloqueDeTrabajo, METRICA_DEL_CAMPO, FUENTE_DE_TERMINAL, archivosDelNavegador, mensajeDe, trabajoDe, fromWork, SIN_MENSAJE, SIN_AVANCE, SOLTAR_LO_LEIDO_MS, ANCHO_DEL_RIEL, mismoRemitente, ESPERA_DEL_RIEL_MS, DESFASE_DEL_SALTO, activitySteps, claveDeTrabajo, claveDeBloque, textoVisible, esInterrupcion, FILA_DEL_MENSAJE, filterMentionSources, textoDeSistema, claseDeSistema };
+export { SelectorDeModelo, type Bloque, type Avance, METRICA_DEL_CAMPO, FUENTE_DE_TERMINAL, archivosDelNavegador, mensajeDe, trabajoDe, fromWork, SIN_MENSAJE, SIN_AVANCE, SOLTAR_LO_LEIDO_MS, ANCHO_DEL_RIEL, mismoRemitente, ESPERA_DEL_RIEL_MS, DESFASE_DEL_SALTO, activitySteps, claveDeTrabajo, claveDeBloque, textoVisible, esInterrupcion, FILA_DEL_MENSAJE, filterMentionSources, textoDeSistema, claseDeSistema };

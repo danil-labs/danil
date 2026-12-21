@@ -12,8 +12,8 @@ import { ADMISSION_RENEW_BEFORE, ADMISSION_RENEW_WAIT, admissionStep, BACKOFF, t
 import { EventCursor } from "./relay-events.ts";
 import { connectDeadline, Liveness } from "./relay-liveness.ts";
 
-export type { AdmissionFailure, Blocked, Cached, CallResult, DeferredAction, DeferredFrame, EngineInfo, EventsPage, OutboundFrame, OutboundIntent, RelayAdmission, RelayConfig, RelayFailure, SocketFactory, SocketLike, TicketAdmissionReply } from "../model/relay-frames.ts";
-export { CALL_TIMEOUT, cachedAt, classifyTicketAdmissionFailure, parseRetryAfterMs, reconnectDelayMs, requestId, STABLE_SESSION_MS, SUBPROTOCOL, sessionUrl, TOKEN_EXPIRED, tokenExpiry, TRANSIENT_CONFLICT_MAX_RETRIES, WAKE_TIMEOUT } from "../model/relay-frames.ts";
+export type { Blocked, CallResult, DeferredFrame, EngineInfo, EventsPage, OutboundFrame, RelayAdmission, RelayConfig, SocketFactory, SocketLike, TicketAdmissionReply } from "../model/relay-frames.ts";
+export { classifyTicketAdmissionFailure, sessionUrl } from "../model/relay-frames.ts";
 
 export class RelaySession {
   private socket: SocketLike | null = null;

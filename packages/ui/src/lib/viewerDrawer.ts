@@ -1,6 +1,6 @@
 import { batch, createSignal } from "solid-js";
 
-export type SiteViewerEntry = {
+type SiteViewerEntry = {
   kind: "site";
   id: string;
   url: string;
@@ -9,7 +9,7 @@ export type SiteViewerEntry = {
   session: string;
 };
 
-export type ScreenViewerEntry = {
+type ScreenViewerEntry = {
   kind: "screen";
   id: string;
   machine: string;

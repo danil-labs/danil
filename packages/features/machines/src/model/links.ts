@@ -43,14 +43,6 @@ export function serviceFeatures(computer: { service_features?: unknown }): strin
   return Array.isArray(list) ? list.filter((f): f is string => typeof f === "string" && !!f) : [];
 }
 
-/** Si la cuenta tiene al menos un workspace a la vista en alguna de sus computadoras. */
-export function hasLinkedWorkspaces(computers: readonly Pick<Computer, "workspaces">[]): boolean {
-  return computers.some((c) => {
-    const linked = linkedWorkspaces(c);
-    return linked === null || linked.size > 0;
-  });
-}
-
 /** Las filas de workspaces que la persona puede ver. */
 export function onlyLinked<R extends { id: string }>(rows: readonly R[], linked: ReadonlySet<string> | null): R[] {
   return linked ? rows.filter((r) => linked.has(r.id)) : [...rows];

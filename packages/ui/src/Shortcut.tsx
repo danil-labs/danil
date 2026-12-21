@@ -15,7 +15,7 @@ export function TeclaDeAtajo(props: { accion: AccionDeAtajo; class?: string }) {
 }
 
 /** @layer atom — Combinación de teclas de un atajo. */
-export function Atajo(props: { accion: AccionDeAtajo; etiqueta: string }) {
+function Atajo(props: { accion: AccionDeAtajo; etiqueta: string }) {
   return (
     <span class="inline-flex items-center gap-2">
       <span>{props.etiqueta}</span>

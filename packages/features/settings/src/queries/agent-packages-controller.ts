@@ -21,7 +21,7 @@ import {
 } from "./agent-packages.ts";
 import { storageCatalogCache, type CatalogCache } from "./agent-packages-cache.ts";
 
-export const FIRST_RETRY_MS = 5_000;
+const FIRST_RETRY_MS = 5_000;
 const MAX_RETRY_MS = 60_000;
 /** Intentos automáticos de `POST seed` que contestan `not_yet` antes de pedir un reintento manual. */
 export const SEED_ATTEMPTS = 4;

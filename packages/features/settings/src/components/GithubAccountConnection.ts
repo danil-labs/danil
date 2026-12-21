@@ -1,6 +1,6 @@
 import { confirm } from "@tauri-apps/plugin-dialog";
 import type { GithubInstallation, GithubInstallations, GithubStatus } from "../../../../platform-client/src/github.ts";
-import { createEffect, createSignal, on, onCleanup, onMount } from "solid-js";
+import { createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { githubAccountAuthorize, githubAccountDisconnect, githubAccountInstallations, githubAccountStatus, githubAuthorizeOf, githubInstallationsOf, githubStatusOf } from "../queries/engine-github";
 import { openExternal } from "../queries/engine-open";
@@ -78,9 +78,15 @@ export function createConexionDeGithub(props: Parameters<typeof GithubAccount>[0
   // Si cambia `(personId, organizationId)` sin desmontar, hidrata solo la caché de la nueva org y recarga.
   let activeScopeKey = githubAccountCacheKey(initialScope);
   const scopeStale = (startKey: string | null) => disposed || activeScopeKey !== startKey;
+  // La clave en un memo con `equals`: una tupla nueva en cada lectura relanzaría el efecto con cada emisión ajena.
+  const scopeIds = createMemo(
+    () => [props.personId?.trim() ?? null, props.organizationId?.trim() ?? null] as const,
+    undefined,
+    { equals: (a, b) => a[0] === b[0] && a[1] === b[1] },
+  );
   createEffect(
     on(
-      () => [props.personId?.trim() ?? null, props.organizationId?.trim() ?? null] as const,
+      scopeIds,
       ([personId, orgId]) => {
         const nextScope = resolveScope(personId, orgId);
         const nextKey = githubAccountCacheKey(nextScope);

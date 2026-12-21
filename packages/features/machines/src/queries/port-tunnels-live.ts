@@ -17,12 +17,11 @@ import { capabilities } from "../../../../host/src/platform";
 import { machineOf } from "../../../../host/src/machine";
 import { listen } from "../../../../host/src/serviceEvents.ts";
 import { activeWorkspaceContext, displayWorkspaceContext } from "../../../../session/src/workspace-context.ts";
-import { createPortTunnels, PORT_TUNNEL_FEATURE, type TunnelState, type TunnelTarget, withTunnelEdgeContext } from "../model/port-tunnels.ts";
+import { createPortTunnels, PORT_TUNNEL_FEATURE, type TunnelState, withTunnelEdgeContext } from "../model/port-tunnels.ts";
 import { EDGE_ENDPOINT, edgeFetch } from "./cloud-machines.ts";
 import { machineName, machines } from "./store.ts";
 
-export { PORT_TUNNEL_FEATURE, type TunnelState, type TunnelTarget };
-export type { TunnelFailure } from "../model/port-tunnels.ts";
+export { type TunnelState };
 
 /** Un borde sin la ruta no deja la fila «conectando» medio minuto: ocho segundos y se dice. */
 const EDGE_PATIENCE_MS = 8_000;
@@ -77,7 +76,7 @@ export function listenTunnelChanges(): () => void {
   return () => void off.then((f) => f()).catch(() => {});
 }
 
-export type MachineStatus = "awake" | "asleep" | "offline";
+type MachineStatus = "awake" | "asleep" | "offline";
 export type RemoteMachine = { id: string; name: string; status: MachineStatus };
 
 function statusOf(id: string): MachineStatus {

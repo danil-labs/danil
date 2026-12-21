@@ -12,7 +12,7 @@
 import { isImageMime, MAX_UPLOAD_BYTES, mimeOfAttachment } from "../../../../engine-client/src/attachments.ts";
 
 /** Lo anuncia el motor que sabe traer un archivo de una URL prefirmada (`attachment_fetch_*`). */
-export const ATTACHMENT_URL_FEATURE = "attachment_url_v1";
+const ATTACHMENT_URL_FEATURE = "attachment_url_v1";
 
 export type CaminoDeArchivo = "bytes" | "partes" | "actualizando";
 

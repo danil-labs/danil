@@ -50,7 +50,7 @@ export default function PreviewPane(props: {
       {/* Ya no hay árbol de archivos que mencionar: se llega aquí desde la lista
           de la propia columna, y este estado solo se ve mientras el archivo
           carga. */}
-      <Show when={props.preview} fallback={<Skeleton filas={5} />}>
+      <Show when={props.preview} fallback={<Skeleton filas={5} live />}>
         {(p) => (
           <div
             class={

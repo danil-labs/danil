@@ -12,9 +12,9 @@ import { DelegatedSkeleton } from "../components/DelegatedSkeleton";
 import { DelegatedReference } from "../components/DelegatedReference";
 import { delegatedAttention, delegatedRailRows, launchCardRows, launchKindOfRow } from "../model/delegatedRail";
 import { taskPriority } from "../../../../ui/src/index";
-import { delegatedDescendants, DelegatedNone, DelegatedToolbar, type DelegatedListProps, type DelegatedPanelModel } from "./DelegatedToolbar";
+import { type DelegatedListProps, type DelegatedPanelModel } from "./DelegatedToolbar";
 
-export { delegatedDescendants, DelegatedNone, DelegatedToolbar, type DelegatedListProps, type DelegatedPanelModel };
+export { type DelegatedListProps, type DelegatedPanelModel };
 
 /**
  * Las delegadas con la tarjeta del riel (`taskCard`): cara, título y estado; proveedor, máquina y PR.

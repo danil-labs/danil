@@ -1,6 +1,5 @@
 import { linkedWorkspaces, organizationOf, serviceFeatures } from "./links.ts";
-import { orderComputers, systemOf, wakes } from "../../../../platform-client/src/machine.ts";
-export { orderComputers, systemOf, wakes };
+import { systemOf, wakes } from "../../../../platform-client/src/machine.ts";
 import type { MachineInfo } from "./fleet/index.ts";
 import type { ContextComputer } from "../queries/session-cloud";
 

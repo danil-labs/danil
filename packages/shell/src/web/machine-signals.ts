@@ -5,11 +5,11 @@
  */
 
 /** Un `401` de ticket o del relay no relee el inventario más de una vez cada 30 s por contexto (P0-1). */
-export const UNAUTHORIZED_REFRESH_COOLDOWN_MS = 30_000;
+const UNAUTHORIZED_REFRESH_COOLDOWN_MS = 30_000;
 /** Tres `401` seguidos en un contexto sin un ticket bueno en medio: su sesión de máquina queda bloqueada (P0-1). */
-export const UNAUTHORIZED_BLOCK_AFTER = 3;
+const UNAUTHORIZED_BLOCK_AFTER = 3;
 /** Los avisos de cambio de máquinas se juntan: como mucho uno cada 10 s, y el último siempre sale (P1-3). */
-export const MACHINES_NOTICE_COOLDOWN_MS = 10_000;
+const MACHINES_NOTICE_COOLDOWN_MS = 10_000;
 
 type Clock = { now?: () => number };
 

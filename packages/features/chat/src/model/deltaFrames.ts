@@ -12,7 +12,7 @@ export type StreamChunk =
   | ({ kind: "delta" } & Delta)
   | { kind: "reasoning"; text: string; messageId?: string; segmentId?: string; author: Author | null };
 
-export type TransformChunk = { kind: "transform"; apply: (messages: Msg[]) => Msg[]; after?: () => void };
+type TransformChunk = { kind: "transform"; apply: (messages: Msg[]) => Msg[]; after?: () => void };
 export type FrameChunk = StreamChunk | TransformChunk;
 
 type Lote<C> = { session: string; workspace: string | undefined; chunks: C[] };

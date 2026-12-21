@@ -12,11 +12,7 @@ import {
 } from "./extensions-gate-core.ts";
 
 export {
-  resolveExtensionScope,
-  watchResolvedExtensions,
-  type ExtensionScope,
   type ResolvedExtensionsState,
-  type SessionContextGroupLike,
 } from "./extensions-gate-core.ts";
 
 export function createResolvedExtensions(

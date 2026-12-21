@@ -26,9 +26,9 @@ export function powerOf(state: string): Power {
 }
 
 /** Adaptadores del orquestador del plano de control (`KNOWN_PROVIDERS` en `src/orchestrator` del servicio `computers`). */
-export const MANAGED_PROVIDERS: ReadonlySet<string> = new Set(["aws-ec2"]);
+const MANAGED_PROVIDERS: ReadonlySet<string> = new Set(["aws-ec2"]);
 /** Tipos de máquina propia que la nube no puede encender. */
-export const UNWAKEABLE_KINDS: ReadonlySet<string> = new Set(["physical", "computer", "vps", "self_hosted", "byo"]);
+const UNWAKEABLE_KINDS: ReadonlySet<string> = new Set(["physical", "computer", "vps", "self_hosted", "byo"]);
 
 /**
  * Si el relay puede encender esta computadora: una VM administrada sí, una
@@ -120,7 +120,7 @@ export const INTENT_COMMANDS: ReadonlySet<string> = new Set([
  * `src/deferred.ts` del servicio `computers`; los `deferrable: true` de `commands.json`). La
  * respuesta llega enseguida con `deferred.queued_at` y la lista ya lo refleja.
  */
-export const DEFERRED_COMMANDS: ReadonlySet<string> = new Set([
+const DEFERRED_COMMANDS: ReadonlySet<string> = new Set([
   "set_task_archived",
   "delete_session",
   "rename_session",

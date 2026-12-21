@@ -34,7 +34,7 @@ export async function redeemGroupCode(send: GroupSend, group: GroupAccount, code
   }
 }
 
-export type WebRailCatalogCapability = {
+type WebRailCatalogCapability = {
   workspaces: (context: string) => readonly { id: string; name: string; logo?: string | null }[] | null;
   settled?: () => boolean;
   status?: () => WebRailCatalogStatus;

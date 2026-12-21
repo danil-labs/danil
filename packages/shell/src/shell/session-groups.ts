@@ -30,7 +30,6 @@ import { deleteGithubAccountCache } from "../../../features/settings/src/model/g
 
 /** `role`: el de la persona en ese workspace, cuando el catálogo lo trae (`GET /v1/workspaces`). */
 type WorkspaceRow = { id: string; name: string; logo?: string | null; account?: string | null; role?: string | null };
-export { workspaceAllowsPersonal, workspacePersonalOnly } from "./desk-catalog-entry.ts";
 export type SessionRailGroup = ContextGroup & { available: readonly WorkspaceRow[] | null; added: ReadonlySet<string> | null; person: string | null; org_type?: string | null; free?: { id: string; name: string }; empty_reason?: EmptyReason | null; settled?: boolean;
   /** Desk: los últimos cuadros conocidos mientras el catálogo o los agregados no contestan; `offline`, un grupo sin contexto (`rail-known-groups.ts`). */
   kept?: readonly WorkspaceRow[]; offline?: boolean };

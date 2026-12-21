@@ -5,7 +5,7 @@
     "off-scale-radius": 21,
     "raw-shadow": 13,
     "raw-font-size": 92,
-    "arbitrary-spacing": 66,
+    "arbitrary-spacing": 65,
     "raw-button": 59,
     "button-restyle": 66,
     "feature-component-name": 61
@@ -415,7 +415,7 @@
       "non-token-color-class": 1
     },
     "packages/host/src/window.ts": {
-      "arbitrary-spacing": 3
+      "arbitrary-spacing": 2
     },
     "packages/session/src/BillingPageView.tsx": {
       "raw-shadow": 1,
