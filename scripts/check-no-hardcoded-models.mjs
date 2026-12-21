@@ -12,7 +12,7 @@ const SOURCE_EXTS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs"]);
 const STRING_LITERAL_RE = /(["'`])((?:\\.|(?!\1)[^\\])*)\1/g;
 
 const FORBIDDEN_MODEL_LITERAL_RE =
-  /\b(?:claude-(?:opus|sonnet|haiku|fable|instant|[a-z]+)-[0-9]|gpt-[0-9](?:\.[0-9]+)?(?:-[a-z0-9]+)*|gemini-[0-9](?:\.[0-9]+)?-[a-z0-9-]+|grok-[0-9](?:\.[0-9]+)?(?:-[a-z0-9]+)*|reflection\/beam-free|danil-free\/reflection\/beam-free)\b/i;
+  /\b(?:claude-(?:[0-9]+(?:[.-][0-9]+)*-(?:opus|sonnet|haiku|fable|instant)|(?:opus|sonnet|haiku|fable|instant|[a-z]+)-[0-9])|gpt-[0-9](?:\.[0-9]+)?(?:-[a-z0-9]+)*|o[134]-(?:mini|pro|preview|high|low|medium)|gemini-[0-9](?:\.[0-9]+)?-[a-z0-9-]+|grok-[0-9](?:\.[0-9]+)?(?:-[a-z0-9]+)*|deepseek-(?:v[0-9]|r[0-9]|chat|reasoner)(?:\.[0-9]+)?|kimi-k[0-9](?:\.[0-9]+)?|glm-[0-9](?:\.[0-9]+)?|reflection\/beam-free|danil-free\/reflection\/beam-free)\b/i;
 
 const FORBIDDEN_IDENT_RE = /\b(?:FREE_ROUTER_MODEL|FREE_BEAM_MODEL)\b/;
 

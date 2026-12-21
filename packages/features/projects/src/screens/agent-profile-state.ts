@@ -2,7 +2,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import type { AgentProfile as Profile } from "../../../../ui/src/lib/model";
-import { type OpcionDeModelo, opcionesDeModelos } from "../../../../ui/src/lib/models";
+import { type OpcionDeModelo, opcionesDeModelos, proveedoresSinModelos } from "../../../../ui/src/lib/models";
 import { prosaDe } from "../../../../ui/src/Failure";
 import {
   DEFAULT_PROFILE,
@@ -59,6 +59,7 @@ export function createAgentProfile(props: AgentProfileProps) {
     ),
   );
   const opciones = createMemo(() => opcionesDeModelos(props.superficies, props.catalogos));
+  const sinModelos = createMemo(() => proveedoresSinModelos(props.superficies, props.catalogos));
   // Cuál superficie pintar seleccionada: la primera del agente elegido que
   // de verdad ofrezca el modelo, o la primera del agente si ninguna lo hace
   // — esta pantalla no lanza nada, solo declara una preferencia.
@@ -247,5 +248,5 @@ export function createAgentProfile(props: AgentProfileProps) {
   window.addEventListener("keydown", onKeyDown);
   onCleanup(() => window.removeEventListener("keydown", onKeyDown));
 
-  return { name, setName, save, description, setDescription, saveDeclaration, opciones, superficieElegida, modelChoice, elegirModeloDelAgente, agentChoice, olvidarEleccion, profile, iconLocked, elegirIcono, backgroundLocked, folderHere, chooseBackground, setBackground, visibility, instructions, setInstructions, ocultar, setConfirmando, confirmando, borrando, borrar, failure };
+  return { name, setName, save, description, setDescription, saveDeclaration, opciones, sinModelos, superficieElegida, modelChoice, elegirModeloDelAgente, agentChoice, olvidarEleccion, profile, iconLocked, elegirIcono, backgroundLocked, folderHere, chooseBackground, setBackground, visibility, instructions, setInstructions, ocultar, setConfirmando, confirmando, borrando, borrar, failure };
 }

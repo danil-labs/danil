@@ -152,19 +152,29 @@ export default function SelectorDeModelo(props: SelectorDeModeloProps) {
                       <MarcaAgente id={grupo.logo} size={14} />
                     </span>
                     <span>{grupo.label}</span>
-                    <Show when={grupo.stale}>
-                      <span class="ml-auto truncate font-normal text-warning-strong" title={t("chat.model.stale_hint")}>
-                        {t("chat.model.stale")}
-                      </span>
-                    </Show>
-                    <Show when={!grupo.stale && grupo.models.some((opcion) => opcion.proveedor.id === "opencode-go") && cupoGo()?.mode === "read"}>
+                    <Show when={grupo.models.some((opcion) => opcion.proveedor.id === "opencode-go") && cupoGo()?.mode === "read"}>
                       <span class="ml-auto truncate font-normal">
                         {t("chat.model.go_remaining", {
                           left: Math.min(...((cupoGo() as Extract<Query, { mode: "read" }>).windows.map(left))),
                         })}
                       </span>
                     </Show>
+                    <Show when={grupo.stale}>
+                      <span
+                        class={cn(
+                          "truncate font-normal text-warning-strong",
+                          !(grupo.models.some((opcion) => opcion.proveedor.id === "opencode-go") && cupoGo()?.mode === "read") && "ml-auto",
+                        )}
+                      >
+                        {t("chat.model.stale")}
+                      </span>
+                    </Show>
                   </div>
+                  <Show when={grupo.stale}>
+                    <p class="m-0 px-2 pb-1 text-xs text-warning-strong">
+                      {t("chat.model.stale_hint")}
+                    </p>
+                  </Show>
                   <Show when={grupo.unavailable && grupo.models.length === 0}>
                     <p class="m-0 px-2 py-2 text-xs text-neutral-500">
                       {t("chat.model.unavailable")}

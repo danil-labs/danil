@@ -326,6 +326,14 @@ test("títulos y modelos como en el escritorio", () => {
   assert.equal(m4_modelName("claude-opus-4-1[1m]"), "Claude Opus 4.1");
   assert.equal(m4_modelName("gpt-5.6", { models: [{ id: "gpt-5.6", label: "GPT-5.6" }] }), "GPT-5.6");
   assert.equal(m4_modelName("gpt-5.6"), "gpt-5.6");
+  assert.equal(m4_modelName("danil-free/reflection/beam-free", undefined, "es"), "Router IA gratis");
+  assert.equal(m4_modelName("danil-free/reflection/beam-free", undefined, "en"), "Free AI Router");
+  assert.equal(
+    m4_modelName("danil-free/reflection/beam-contributor", {
+      models: [{ id: "danil-free/reflection/beam-contributor", label: "Reflection: Beam 1.0 Contributor" }],
+    }),
+    "Reflection: Beam 1.0 Contributor",
+  );
 });
 }
 

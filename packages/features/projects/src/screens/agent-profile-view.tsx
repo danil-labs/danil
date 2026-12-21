@@ -28,7 +28,7 @@ const HandlerPolicy = retryableLazy(() => import("./HandlerPolicy"));
  * Las instrucciones de uno del repositorio solo se muestran (`edit_own`).
  */
 export default function AgentProfile(props: AgentProfileProps) {
-  const { name, setName, save, description, setDescription, saveDeclaration, opciones, superficieElegida, modelChoice, elegirModeloDelAgente, agentChoice, olvidarEleccion, profile, iconLocked, elegirIcono, backgroundLocked, folderHere, chooseBackground, setBackground, visibility, instructions, setInstructions, ocultar, setConfirmando, confirmando, borrando, borrar, failure } = createAgentProfile(props);
+  const { name, setName, save, description, setDescription, saveDeclaration, opciones, sinModelos, superficieElegida, modelChoice, elegirModeloDelAgente, agentChoice, olvidarEleccion, profile, iconLocked, elegirIcono, backgroundLocked, folderHere, chooseBackground, setBackground, visibility, instructions, setInstructions, ocultar, setConfirmando, confirmando, borrando, borrar, failure } = createAgentProfile(props);
   return (
     <div class="flex min-h-0 flex-1 flex-col bg-surface">
       <header class="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
@@ -92,6 +92,7 @@ export default function AgentProfile(props: AgentProfileProps) {
               <SelectorDeModelo
                 createFreeRouterConsent={props.createFreeRouterConsent}
                 models={opciones()}
+                unavailableProviders={sinModelos()}
                 superficie={superficieElegida()}
                 model={modelChoice() ?? ""}
                 onChange={elegirModeloDelAgente}
