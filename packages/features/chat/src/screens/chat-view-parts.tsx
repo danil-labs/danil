@@ -2,6 +2,7 @@ import { t } from "../../../../ui/src/lib/i18n";
 import { cn } from "../../../../ui/src/lib/utils";
 import { Button } from "../../../../ui/src/Button";
 import { Dialog, DialogContent, DialogTitle } from "../../../../ui/src/Dialog";
+import { Popover, PopoverContent, PopoverTrigger } from "../../../../ui/src/Popover";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { Select } from "../../../../ui/src/Select";
 import { sharedLazy } from "../../../../ui/src/lib/sharedLazy";
@@ -19,8 +20,10 @@ import type { ChatProps } from "./chat-props";
 import type { createChatThreadRow } from "./chat-thread-row";
 import type { createChatThreadWindow } from "./chat-thread-window";
 import type { createChatTurnState } from "./chat-turn-state";
+import ChevronDown from "lucide-solid/icons/chevron-down";
+import Info from "lucide-solid/icons/info";
 import Pencil from "lucide-solid/icons/pencil";
-import { createMemo, For, Index, Show } from "solid-js";
+import { createMemo, createSignal, For, Index, Show } from "solid-js";
 
 function sameShallowArray<T>(a: readonly T[], b: readonly T[]): boolean {
   return a === b || (a.length === b.length && a.every((item, index) => item === b[index]));
@@ -31,7 +34,8 @@ export type ChatViewPartsDeps = { Caja: ReturnType<typeof createChatComposer>["C
 
 /** Movido tal cual de Chat.tsx (el componente `Chat`, tarea 2.6). Lo que usa del cuerpo de Chat llega por `deps`. */
 export function createChatViewParts(props: ChatProps, deps: ChatViewPartsDeps) {
-  const { Caja, altoDeLaCaja, bloques, cajaDelHilo, centrada, chunks, filaDelHilo, forkAgentChoice, forkDesde, forkTurn, forkeando, hilo, inputsDelHilo, margenDelHilo, medirCaja, mensajeVisto, mostrarProyecto, origen, preguntaPendiente, presentation, rielVisible, saltarAlMensaje, saludo, setForkAgentChoice, setForkTurn, tomarHilo, watchOlder } = deps;
+  const { Caja, altoDeLaCaja, bloques, cajaDelHilo, centrada, chunks, filaDelHilo, forkAgentChoice, forkDesde, forkTurn, forkeando, hilo, inputsDelHilo, margenDelHilo, medirCaja, mensajeVisto, origen, preguntaPendiente, presentation, rielVisible, saltarAlMensaje, saludo, setForkAgentChoice, setForkTurn, tomarHilo, watchOlder } = deps;
+  const [roleOpen, setRoleOpen] = createSignal(false);
   const DialogoDeContinuacion = () => (
       <Dialog open={forkTurn() !== null} onOpenChange={(open) => { if (!open && !forkeando()) setForkTurn(null); }}>
         <DialogContent>
@@ -169,76 +173,144 @@ export function createChatViewParts(props: ChatProps, deps: ChatViewPartsDeps) {
 
   const CapaDeLaCaja = () => (
       <Show when={!props.soloLectura || preguntaPendiente() || props.recovery}>
-        <Show when={props.agentDraft && centrada() ? props.chatEncargado : null} fallback={
-        <div
-          data-composer-layer={centrada() ? "centered" : "bottom"}
-          class={cn("pointer-events-none absolute inset-0 z-20 flex min-h-0 flex-col items-center overflow-hidden [contain:layout_style]", centrada() ? "justify-center" : "justify-end")}
+        <Show
+          when={centrada()}
+          fallback={
+            <div
+              data-composer-layer="bottom"
+              class="pointer-events-none absolute inset-0 z-20 flex min-h-0 flex-col items-center justify-end overflow-hidden [contain:layout_style]"
+            >
+              {/* El puntero vuelve aquí: la capa entera lo deja pasar para que se
+                  pueda seleccionar el texto que sigue visible detrás. */}
+              <div
+                ref={medirCaja}
+                class={cn(
+                  "pointer-events-auto relative flex max-h-full min-h-0 w-full flex-col items-center",
+                  presentation().composerBar,
+                )}
+              >
+                <Show when={props.recovery} fallback={<Caja />}>{props.recovery}</Show>
+              </div>
+            </div>
+          }
         >
-          <Show when={centrada() ? props.chatEncargado : null}>
-            {(name) => <div class="pointer-events-auto mx-auto flex max-w-[860px] flex-col items-center gap-3 px-6 text-center">
-              <Pressable class="rounded-sm focus-visible:outline-2 focus-visible:outline-primary" aria-label={t("projects.agents.profile_open")} title={t("projects.agents.profile_open")} onClick={() => props.onOpenProfile?.()}>
-                {props.renderAvatar({ name: name(), status: props.chatEstado ?? "awake", icon: props.chatIcon, size: 56 })}
-              </Pressable>
-              <h1 class="m-0 font-display text-xl font-bold text-neutral-950">{props.chatName?.trim() || name()}</h1>
-              <Show when={props.chatDescription}><p class="m-0 max-w-[36rem] text-sm text-neutral-700">{props.chatDescription}</p></Show>
-            </div>}
-          </Show>
-          <Show when={centrada() && !props.chatEncargado && !props.recovery ? saludo() : null}>
-            {(texto) => (
-              <h1 class="m-0 mb-6 max-w-[860px] px-6 text-center font-display text-3xl font-bold tracking-[-0.02em] text-neutral-950">
-                {texto()}
-              </h1>
-            )}
-          </Show>
-          {/* El puntero vuelve aquí: la capa entera lo deja pasar para que se
-              pueda seleccionar el texto que sigue visible detrás. */}
+          {/* Rejilla simétrica de 3 filas: el composer vive siempre en la fila central
+              y nunca brinca hacia arriba al alternar entre chat libre y chat de bot. */}
           <div
-            ref={medirCaja}
-            class={cn(
-              "pointer-events-auto relative flex max-h-full min-h-0 w-full flex-col items-center overflow-hidden",
-              presentation().composerBar,
-            )}
+            data-composer-layer="centered"
+            data-agent-page={props.agentDraft && props.chatEncargado ? "" : undefined}
+            class="absolute inset-0 z-20 overflow-y-auto"
           >
-            <Show when={props.recovery} fallback={<Caja />}>{props.recovery}</Show>
-            {/* Solo sin hilo ni envío en vuelo: una sesión ya empezada pertenece
-                a su proyecto, y dejarlo montado al enviar hace saltar la caja. */}
-            <Show when={mostrarProyecto()}>{props.proyecto}</Show>
-          </div>
-        </div>
-        }>
-          {(name) => (
-            /* Cada columna es `sticky`: la más larga marca el alto de la fila y se
-               desplaza, la corta se queda. Un `overflow` entre ellas y este
-               contenedor anula el `sticky` sin dar error. */
-            <div data-agent-page class="absolute inset-0 z-20 overflow-y-auto [container-type:size]">
-              <div class="mx-auto grid w-full max-w-[1224px] items-start gap-x-14 gap-y-8 px-6 pb-12 @5xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] @5xl:px-14 @5xl:pb-0">
-                {/* `100cqh` es el alto visible del panel: centra el composer
-                    aunque la lista de tareas de al lado sea más larga. */}
-                <div class="flex min-w-0 flex-col gap-2.5 pt-10 @5xl:sticky @5xl:top-0 @5xl:min-h-[100cqh] @5xl:justify-center @5xl:py-10">
-                  <header class="mb-3 flex min-w-0 items-start gap-4">
-                    <Pressable class="shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" aria-label={t("projects.agents.profile_open")} title={t("projects.agents.profile_open")} onClick={() => props.onOpenProfile?.()}>
-                      {props.renderAvatar({ name: name(), status: props.chatEstado ?? "awake", icon: props.chatIcon, size: 52 })}
-                    </Pressable>
-                    <div class="flex min-w-0 flex-1 flex-col gap-1">
-                      <div class="flex min-w-0 items-center gap-2">
-                        <h1 class="m-0 min-w-0 flex-1 truncate font-display text-2xl font-bold text-neutral-950">{props.chatName?.trim() || name()}</h1>
+            <div class="mx-auto grid h-full min-h-[420px] w-full max-w-[772px] grid-rows-[minmax(4.5rem,1fr)_auto_minmax(4.5rem,1fr)] justify-items-center px-4">
+              {/* Fila 1: Cabecera anclada sobre el composer (saludo libre o identidad compacta del bot) */}
+              <div class="flex w-full items-end justify-center pb-5">
+                <Show
+                  when={props.chatEncargado}
+                  fallback={
+                    <Show when={!props.recovery ? saludo() : null}>
+                      {(texto) => (
+                        <h1 class="m-0 max-w-[740px] px-4 text-center font-display text-3xl leading-tight font-bold tracking-[-0.02em] text-neutral-950 motion-safe:animate-entrar">
+                          {texto()}
+                        </h1>
+                      )}
+                    </Show>
+                  }
+                >
+                  {(name) => (
+                    <header class="flex w-full min-w-0 items-center justify-between gap-3 px-1 motion-safe:animate-entrar">
+                      <div class="flex min-w-0 items-center gap-3">
+                        <Pressable
+                          class="shrink-0 rounded-full outline-none transition-transform duration-150 ease-spring hover:scale-105 focus-visible:outline-solid focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-border-strong motion-reduce:transition-none"
+                          aria-label={t("projects.agents.profile_open")}
+                          title={t("projects.agents.profile_open")}
+                          onClick={() => props.onOpenProfile?.()}
+                        >
+                          {props.renderAvatar({ name: name(), status: props.chatEstado ?? "awake", icon: props.chatIcon, size: 40 })}
+                        </Pressable>
+                        <h1 class="m-0 min-w-0 truncate font-display text-xl leading-tight font-bold tracking-[-0.02em] text-neutral-950">
+                          {props.chatName?.trim() || name()}
+                        </h1>
+                      </div>
+
+                      <div class="flex shrink-0 items-center gap-1.5">
+                        <Show when={props.chatDescription}>
+                          {(desc) => (
+                            <Popover open={roleOpen()} onOpenChange={setRoleOpen} placement="bottom-end" gutter={8}>
+                              <PopoverTrigger
+                                as={(p: object) => (
+                                  <Button
+                                    {...p}
+                                    type="button"
+                                    variant="soft"
+                                    size="pill"
+                                  >
+                                    <Info size={13} class="shrink-0 text-neutral-500" aria-hidden="true" />
+                                    <span>{t("chat.agent.role_trigger")}</span>
+                                    <ChevronDown
+                                      size={12}
+                                      class={cn(
+                                        "shrink-0 text-neutral-500 transition-transform duration-200 ease-spring motion-reduce:transition-none",
+                                        roleOpen() && "rotate-180",
+                                      )}
+                                      aria-hidden="true"
+                                    />
+                                  </Button>
+                                )}
+                              />
+                              <PopoverContent class="flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2.5 p-4">
+                                <span class="text-caption font-semibold text-neutral-500">
+                                  {t("chat.agent.role_title")}
+                                </span>
+                                <p class="m-0 max-h-48 overflow-y-auto pr-1 text-ui leading-relaxed text-neutral-950">
+                                  {desc()}
+                                </p>
+                                <div class="flex justify-end border-t border-border pt-2">
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="compact"
+                                    muted
+                                    onClick={() => setRoleOpen(false)}
+                                  >
+                                    {t("chat.agent.role_close")}
+                                  </Button>
+                                </div>
+                              </PopoverContent>
+                            </Popover>
+                          )}
+                        </Show>
                         <Show when={props.onOpenProfile}>
-                          <Button variant="ghost" size="icon" class="size-7 shrink-0 text-neutral-500" aria-label={t("projects.agents.profile_open")} title={t("projects.agents.profile_open")} onClick={() => props.onOpenProfile?.()}>
-                            <Pencil size={15} />
+                          <Button
+                            type="button"
+                            variant="soft"
+                            size="pillIcon"
+                            muted
+                            aria-label={t("projects.agents.profile_open")}
+                            title={t("projects.agents.profile_open")}
+                            onClick={() => props.onOpenProfile?.()}
+                          >
+                            <Pencil size={14} />
                           </Button>
                         </Show>
                       </div>
-                      <Show when={props.chatDescription}><p class="m-0 text-sm text-neutral-700">{props.chatDescription}</p></Show>
-                    </div>
-                  </header>
-                  <Show when={props.recovery} fallback={<Caja />}>{props.recovery}</Show>
-                  {props.proyecto}
+                    </header>
+                  )}
+                </Show>
+              </div>
+
+              {/* Fila 2: Composer unificado (misma posición exacta para bot y sin bot) */}
+              <div ref={medirCaja} class="pointer-events-auto relative flex w-full flex-col items-center">
+                <Show when={props.recovery} fallback={<Caja />}>{props.recovery}</Show>
+              </div>
+
+              {/* Fila 3: Chats recientes del bot (sin columna de delegadas) */}
+              <div class="flex w-full flex-col items-stretch pt-5 pb-10">
+                <Show when={props.agentDraft && props.chatEncargado}>
                   {props.recentTasks}
-                </div>
-                <div class="min-w-0 @5xl:sticky @5xl:top-6 @5xl:pt-10 @5xl:pb-12">{props.agentTasks}</div>
+                </Show>
               </div>
             </div>
-          )}
+          </div>
         </Show>
       </Show>
   );

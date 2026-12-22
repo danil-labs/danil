@@ -21,6 +21,17 @@ test("drafts survive view changes and promote to a real session", () => {
   f.setKey("session"); assert.equal(f.store.input(), "first"); assert.deepEqual(f.store.files(), ["a"]);
   assert.equal(f.store.peek("draft:p1"), undefined); f.store.drop("session"); assert.equal(f.store.input(), ""); f.dispose();
 });
+test("changing folder carries what was written, but never over another folder's draft", () => {
+  const f = fixture(); f.store.changeText("for A"); f.store.replaceFiles(["a"]);
+  f.store.carry("draft:p1", "draft:p2");
+  f.setKey("draft:p2"); assert.equal(f.store.input(), "for A"); assert.deepEqual(f.store.files(), ["a"]);
+  assert.equal(f.store.peek("draft:p1"), undefined);
+  f.setKey("draft:p1"); f.store.changeText("half written");
+  f.store.carry("draft:p1", "draft:p2");
+  assert.equal(f.store.input(), "half written");
+  f.setKey("draft:p2"); assert.equal(f.store.input(), "for A"); assert.deepEqual(f.store.files(), ["a"]);
+  f.store.carry("draft:p2", "draft:p2"); assert.equal(f.store.input(), "for A"); f.dispose();
+});
 test("recipient insertion, typing, undo and redo preserve reference ranges", () => {
   const f = fixture(); f.store.changeText("@"); f.store.recipient("architect", "@architect", { kind: "@", from: 0, to: 1, query: "" });
   const before = f.store.current(); assert.equal(before.recipients?.length, 1);

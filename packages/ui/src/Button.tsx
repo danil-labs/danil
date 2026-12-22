@@ -60,6 +60,13 @@ const buttonVariants = cva(
         // 16,60:1 en oscuro; en hover, 17,22:1 y 12,15:1.
         terminal:
           "bg-neutral-950 text-neutral-50 shadow-sm hover:bg-neutral-900 active:scale-[0.98]",
+        // La píldora de la caja del chat y de la cabecera de un agente, con un tamaño `pill*`.
+        soft: "border-border bg-neutral-100 text-neutral-950 hover:border-border-strong hover:bg-neutral-200 focus-visible:outline-1 focus-visible:outline-border-strong active:scale-[0.98] disabled:opacity-50 data-[expanded]:border-border-strong data-[expanded]:bg-neutral-200 motion-reduce:transition-none",
+        // Lo que falta para seguir (conectar una cuenta), en el lugar de la acción principal.
+        attention:
+          "border-warning/35 bg-warning/12 text-warning-strong hover:bg-warning/20 focus-visible:outline-1 focus-visible:outline-border-strong active:scale-[0.98] motion-reduce:transition-none",
+        // Enviar o detener: tinta plena; sin nada que mandar baja al tono de `soft` y conserva su `title`.
+        send: "border-neutral-950 bg-neutral-950 text-neutral-50 shadow-sm ease-spring hover:-translate-y-px hover:scale-[1.03] focus-visible:outline-1 focus-visible:outline-border-strong active:scale-95 disabled:pointer-events-auto disabled:translate-y-0 disabled:scale-100 disabled:border-border disabled:bg-neutral-100 disabled:text-neutral-500 disabled:opacity-75 disabled:shadow-none motion-reduce:transition-none",
       },
       size: {
         // Chips de acción dentro de una tarjeta o un menú (20 px).
@@ -73,6 +80,13 @@ const buttonVariants = cva(
         // El botón de icono de una barra (visor, terminal, navegador): 24 px y radio `sm`.
         iconBar: "size-6 rounded-sm p-0",
         icon: "size-9 p-0",
+        // Cerrar dentro de una pestaña (16 px).
+        iconMini: "size-4 rounded-sm p-0",
+        // Redondos: la cabecera de un agente (32 px) y los controles de la caja del chat (34 px).
+        pill: "h-8 gap-1.5 rounded-full px-3 text-xs font-medium",
+        pillIcon: "size-8 rounded-full p-0",
+        composer: "h-[34px] gap-1.5 rounded-full px-3 text-xs font-semibold",
+        composerIcon: "size-[34px] rounded-full p-0",
       },
       // Tinta secundaria en reposo y plena al pasar: las acciones de icono que
       // no compiten con el contenido. Sobre `ghost` (en `surface`) o `chrome`

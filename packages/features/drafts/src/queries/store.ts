@@ -273,6 +273,20 @@ export function createDraftsStore(deps: Dependencies) {
     }));
     setAttached(ids => ids.filter(source => source !== id));
   }
+  const promote = (from: string, to: string) => {
+    const stack = mentionHistories.get(from);
+    mentionHistories.delete(from);
+    if (stack) mentionHistories.set(to, stack);
+    const fromSlot = slots.get(from);
+    if (!fromSlot || !untrack(fromSlot.present[0])) return;
+    const moved = untrack(() => snapshot(fromSlot));
+    batch(() => {
+      writeSlot(to, moved);
+      fromSlot.present[1](false);
+      fromSlot.input[1]("");
+      fromSlot.meta[1](EMPTY_META);
+    });
+  };
   return {
     peek, current, sourceIds, excludedSourceIds, attached, pendingMaterial, context,
     draftFor,
@@ -311,19 +325,17 @@ export function createDraftsStore(deps: Dependencies) {
       input: [prompt, draft.input].filter(Boolean).join("\n\n"), archivos: [...draft.archivos, path],
       sourceIds: unirFuentes(draft.sourceIds, sources), excludedSourceIds: unirFuentes(draft.excludedSourceIds, excluded),
     })),
-    promote: (from: string, to: string) => {
-      const stack = mentionHistories.get(from);
-      mentionHistories.delete(from);
-      if (stack) mentionHistories.set(to, stack);
-      const fromSlot = slots.get(from);
-      if (!fromSlot || !untrack(fromSlot.present[0])) return;
-      const moved = untrack(() => snapshot(fromSlot));
-      batch(() => {
-        writeSlot(to, moved);
-        fromSlot.present[1](false);
-        fromSlot.input[1]("");
-        fromSlot.meta[1](EMPTY_META);
-      });
+    promote,
+    /**
+     * Lo escrito acompaña a la persona al cambiar de carpeta en un chat nuevo. Si en la
+     * de destino ya había algo a medias, cada borrador se queda en su carpeta: nada se pisa.
+     */
+    carry: (from: string, to: string) => {
+      const written = (key: string) => {
+        const draft = untrack(() => peek(key));
+        return Boolean(draft && (draft.input.trim() || draft.archivos.length || draft.sourceIds.length));
+      };
+      if (from !== to && written(from) && !written(to)) promote(from, to);
     },
     drop: (key: string) => {
       mentionHistories.delete(key);

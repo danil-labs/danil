@@ -1,30 +1,22 @@
-import { For, Show, Suspense, createResource, createSignal, lazy, onCleanup, onMount } from "solid-js";
+import { For, Show, Suspense, createSignal, lazy, onCleanup, onMount } from "solid-js";
 import { SignalDot } from "../../../../ui/src/SignalDot";
 import Ellipsis from "lucide-solid/icons/ellipsis";
 import GitCompare from "lucide-solid/icons/git-compare";
 import Globe from "lucide-solid/icons/globe";
 import ListTree from "lucide-solid/icons/list-tree";
-import Maximize2 from "lucide-solid/icons/maximize-2";
-import MessageSquare from "lucide-solid/icons/message-square";
-import Minimize2 from "lucide-solid/icons/minimize-2";
 import X from "lucide-solid/icons/x";
 import { capabilities } from "../../../../host/src/platform";
 import { arbolesDe } from "../queries/treeKind";
 import { Button } from "../../../../ui/src/Button";
 import { ITEM_DE_MENU, Popover, PopoverContent, PopoverTrigger } from "../../../../ui/src/Popover";
 import { t } from "../../../../ui/src/lib/i18n";
-import {
-  listTaskTrees,
-  openExternal,
-  openTreeExternal,
-  treeChanges,
-} from "../queries";
+import { openExternal, openTreeExternal } from "../queries";
+import { createTaskChanges } from "../queries/taskChanges";
 import { copyText } from "../../../../host/src/clipboard";
 import { cn } from "../../../../ui/src/lib/utils";
 import { HEADER_HEIGHT } from "../../../../host/src/window";
 import { isPreviewTab, type TaskFiles } from "../../../../ui/src/lib/taskFiles";
 import { machineOf } from "../../../../host/src/machine";
-import type { Cambios } from "../components/Changes";
 import Codigo from "./Code";
 import KnIntegrate from "./KnIntegrate";
 import VistaPreviaDeTarea from "./TaskPreview";
@@ -32,7 +24,6 @@ import VisorDeArchivo, { type Visores } from "./FileViewer";
 
 const PreviewTab = lazy(() => import("../components/PreviewTab"));
 import { IconoDeArchivo } from "../../../../ui/src/FileIcon";
-import { alMoverseElArbol } from "../queries/refresh";
 import { Pressable } from "../../../../ui/src/Pressable";
 
 const nameOf = (path: string) => path.split("/").pop() ?? path;
@@ -50,8 +41,6 @@ export default function TaskFilesCard(props: {
   files: TaskFiles;
   visible: boolean;
   readOnly?: boolean;
-  /** In a split view or a narrow window the panel only exists expanded. */
-  expandedOnly: boolean;
   onSaved: () => void;
   /** Writes the conversation as a file of the task and opens it; the caller says what failed. */
   onExportChat: () => Promise<void>;
@@ -64,7 +53,6 @@ export default function TaskFilesCard(props: {
   const [porGuardar, setPorGuardar] = createSignal<number | null>(0);
   const panel = () => props.files.panel(key());
   const hasTabs = () => panel().tabs.length > 0;
-  const expanded = () => panel().expanded || (props.expandedOnly && hasTabs());
   // Narrow, the card shows the tree or the viewer, never both side by side.
   let root: HTMLDivElement | undefined;
   const [narrow, setNarrow] = createSignal(false);
@@ -163,21 +151,6 @@ export default function TaskFilesCard(props: {
           </Pressable>
         </PopoverContent>
       </Popover>
-      <Show when={hasTabs() && !props.expandedOnly}>
-        <Button variant="ghost" size="iconCompact" class={tool}
-          title={expanded() ? t("code.panel.collapse") : t("code.panel.expand")} aria-label={expanded() ? t("code.panel.collapse") : t("code.panel.expand")}
-          onClick={() => props.files.setExpanded(key(), !expanded())}>
-          <Show when={expanded()} fallback={<Maximize2 size={15} />}><Minimize2 size={15} /></Show>
-        </Button>
-      </Show>
-      <Show when={props.expandedOnly}>
-        <Button variant="ghost" size="iconCompact" class={tool} title={t("code.panel.collapse")} aria-label={t("code.panel.collapse")}
-          onClick={() => props.files.setOpen(key(), false)}><MessageSquare size={15} /></Button>
-      </Show>
-      <Show when={!props.expandedOnly}>
-        <Button variant="ghost" size="iconCompact" class={tool} title={t("chat.delegation.close_panel")} aria-label={t("chat.delegation.close_panel")}
-          onClick={() => props.files.setOpen(key(), false)}><X size={15} /></Button>
-      </Show>
     </div>
   );
 
@@ -270,13 +243,10 @@ export default function TaskFilesCard(props: {
           classList={{ hidden: !showTree(), "w-56 shrink-0 border-l border-border": showViewer(), "@4xl:w-64": showViewer(), "flex-1": !showViewer() }}>
           <div class={cn("relative flex shrink-0 items-end gap-0.5 bg-surface-muted pl-1.5", HEADER_HEIGHT)}>
             <span aria-hidden="true" class="pointer-events-none absolute inset-x-0 bottom-0 z-0 h-px bg-border" />
-            <For each={(props.preview ? ["files"] : ["files", "changes"]) as ("files" | "changes")[]}>{(side) => (
-              <Pressable onClick={() => props.files.setSide(key(), side)}
-                class={cn("relative z-10 flex h-full items-center gap-1.5 px-2 text-xs",
-                  panel().side === side ? "tab-join font-semibold text-neutral-950" : "font-medium text-neutral-500 hover:bg-neutral-950/5 hover:text-neutral-950")}>
-                {side === "files" ? t("code.panel.side.files") : t("code.panel.side.changes")}
-              </Pressable>
-            )}</For>
+            {/* Files and Changes are tool tabs of the panel (`TaskToolDock`); here only the name of the side. */}
+            <span class="relative z-10 flex h-full items-center px-2 text-xs font-semibold text-neutral-950">
+              {panel().side === "files" ? t("code.panel.side.files") : t("code.panel.side.changes")}
+            </span>
             <Show when={porGuardar() !== 0 && !props.preview}>
               <div class="relative z-10 ml-auto flex shrink-0 items-center self-center pl-1">
                 <KnIntegrate project={props.project} session={props.session} changed={porGuardar()} corto />
@@ -316,16 +286,8 @@ function ChangesList(props: {
   active?: { tree: string; path: string; changes: boolean };
   onOpen: (tree: string, path: string) => void;
 }) {
-  const [rows, { refetch }] = createResource(() => [props.project, props.session] as const, async ([project, session]) => {
-    const trees = await listTaskTrees(project, session, machineOf(session));
-    const all = await Promise.all(trees.map(async (tree) => {
-      const changes = await treeChanges<Cambios>({ project, session, tree: tree.key }, machineOf(session));
-      return changes.files.map((file) => ({ ...file, tree: tree.key }));
-    }));
-    return { files: all.flat(), dirtyBefore: trees.reduce((n, tree) => n + (tree.dirty_before ?? 0), 0) };
-  });
+  const rows = createTaskChanges(() => props.project, () => props.session, () => props.visible);
   const files = () => rows.latest?.files ?? [];
-  alMoverseElArbol(() => props.session, () => props.visible, () => void refetch(), true);
   return (
     <div class="min-h-0 flex-1 overflow-y-auto py-1">
       <div class="px-3 pt-1 pb-2 text-caption text-neutral-500">{t("code.panel.changes.pending")}</div>

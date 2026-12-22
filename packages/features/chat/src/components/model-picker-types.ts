@@ -1,5 +1,6 @@
 import { danilServiceOf } from "../../../../ui/src/lib/tasks/index.ts";
 import { t } from "../../../../ui/src/lib/i18n";
+import type { ModoDePermiso } from "../../../../ui/src/lib/model";
 import { agruparModelos, type GrupoDeModelos, type OpcionDeModelo, type ProveedorSinModelos } from "../../../../ui/src/lib/models";
 import type { CreateFreeRouterConsent } from "../../../../ui/src/lib/freeRouterConsent.ts";
 
@@ -42,6 +43,8 @@ type SelectorDeModeloProps = {
   lockedAgent?: string;
   /** La píldora de la caja del chat; sin ella, el disparador fantasma. */
   pildora?: boolean;
+  /** Punto ámbar en la píldora cuando la superficie del modelo actual necesita atención (p. ej. cuenta sin conectar). */
+  alerta?: boolean;
   /** El agente que responde, para pintar su marca en el disparador. */
   marca?: string;
   /** Los niveles del modelo elegido. Sin `onEffort` no se ofrecen. */
@@ -49,6 +52,12 @@ type SelectorDeModeloProps = {
   defaultEffort?: string | null;
   effort?: string;
   onEffort?: (id: string) => void;
+  /** Modos de permiso disponibles para el turno (viven dentro del panel de modelos). */
+  modo?: string;
+  modos?: ModoDePermiso[];
+  modoLimite?: { source: string; mode: string } | null;
+  modoDisabled?: boolean;
+  onModo?: (id: string) => void;
 };
 
 /** Los niveles que el catálogo sabe nombrar; otro sale como lo llama el agente. */
@@ -60,7 +69,7 @@ function nombreDeNivel(id: string | null | undefined): string {
 }
 
 const DISPARADOR =
-  "flex min-w-0 items-center text-xs text-neutral-500 outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-60";
+  "flex min-w-0 items-center text-xs text-neutral-500 outline-none focus-visible:outline-solid focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-border-strong disabled:cursor-not-allowed disabled:opacity-60";
 
 export { esServicio, nombreDeServicio, gruposDeModelos, nombreDeNivel, DISPARADOR };
 export type { SelectorDeModeloProps };

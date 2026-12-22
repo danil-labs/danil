@@ -14,10 +14,20 @@
 .activity-motion *, .activity-motion *::before, .activity-motion *::after { animation-play-state: var(--activity-motion-play, running) !important; }
 .activity-motion-paused { --activity-motion-play: paused; }
 .activity-caption { color: var(--color-neutral-500); text-shadow: none; }
-.activity-caption-running { color: var(--color-neutral-500); animation: activity-text-shimmer 1.9s ease-in-out infinite; will-change: opacity; }
-@keyframes activity-text-shimmer { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+/* Un brillo que recorre las letras de izquierda a derecha. Va por pasos (24 en 1.6 s) para no
+   repintar a 60 cuadros por segundo; a ese ritmo se ve continuo en un texto tan corto. */
+.activity-caption-running {
+  color: transparent;
+  background-image: linear-gradient(90deg, var(--color-neutral-500) 0%, var(--color-neutral-500) 34%, var(--color-neutral-950) 46%, var(--color-neutral-950) 54%, var(--color-neutral-500) 66%, var(--color-neutral-500) 100%);
+  background-size: 260% 100%;
+  background-position: 100% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: activity-text-sweep 1.6s steps(24) infinite;
+}
+@keyframes activity-text-sweep { from { background-position: 100% 0; } to { background-position: 0% 0; } }
 @media (prefers-reduced-motion: reduce) {
   .activity-motion *, .activity-motion *::before, .activity-motion *::after { animation-play-state: paused !important; }
   .activity-dots-slot, .activity-motion-layer { transition: none; }
-  .activity-caption-running { animation: none; will-change: auto; opacity: 1; color: var(--color-neutral-500); }
+  .activity-caption-running { animation: none; background: none; color: var(--color-neutral-500); }
 }

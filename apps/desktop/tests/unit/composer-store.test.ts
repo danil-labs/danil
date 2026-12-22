@@ -47,7 +47,8 @@ function fixture(options: { invoke?: Parameters<typeof createComposerStore>[0]["
 const tick = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 
 test("restoring a draft is atomic and manual permission mode beats workspace default", async () => {
-  const f = fixture({ install: true }); await tick();
+  const f = fixture({ install: true, connected: true }); await f.store.refreshSurfaces(true); await tick();
+  assert.equal(f.store.agent(), "claude", "the agent comes from the first usable account");
   assert.equal(f.store.modo(), "auto");
   const config = { agent: "claude", surface: "claude", model: "first", effort: "high", mode: "manual" };
   f.setConfiguration(config); f.store.restoreDraft(config); f.setWorkspaceMode("auto"); await tick();
@@ -58,6 +59,8 @@ test("restoring a draft is atomic and manual permission mode beats workspace def
 
 test("existing legacy session cannot adopt a draft provider but absent session can", () => {
   const f = fixture(); const draft = { provider: { from: "claude", to: "codex" } };
+  assert.equal(f.store.agent(), "", "no agent before the accounts answer");
+  f.store.restoreDraft({ agent: "claude", surface: "claude", model: "first", effort: "high" });
   f.store.restoreSessionDraft(draft, { provider: "" }); assert.equal(f.store.agent(), "claude");
   f.store.restoreSessionDraft(draft); assert.equal(f.store.agent(), "codex"); f.dispose();
 });

@@ -42,6 +42,7 @@
   "chat.messaging_connect.error_cancelled": "The window was closed before completing the connection. The channel was not connected; you can try again.",
   "chat.account.connect": "Connect an account",
   "chat.account.connect_required": "This machine has no connected account. Connect one in Settings → AI Accounts to send.",
+  "chat.account.connect_tip": "This task's model needs a connected account. Connect one or pick another model.",
   "chat.account.pick": "Pick an account",
   "chat.no_machines.status": "No machine connected",
   "chat.attachments.add": "Attach a file",
@@ -113,6 +114,8 @@
   "chat.effort.title": "How much it thinks before answering",
   "chat.effort.unconfirmed": "The reasoning change could not be confirmed. This turn keeps the level it started with.",
   "chat.effort.unsupported": "This agent cannot change reasoning mid-turn. The level you chose applies from the next one.",
+  "chat.effort.level.text.recommended": "Recommended",
+  "chat.effort.level.tip.recommended": "Recommended for this model.",
   "chat.failure.back_at": "It comes back at {time}.",
   "chat.failure.back_day": "Comes back on {day} at {time}.",
   "chat.failure.back_today": "Comes back at {time}.",
@@ -413,10 +416,6 @@
   "chat.side.error.timeout": "The side question took too long and was cancelled. Ask it again.",
   "chat.side.error.failed": "The side question couldn't be answered. The detail says what happened.",
   "chat.delegation.heading": "Delegated work",
-  "chat.delegation.open": {
-    "one": "View {count} delegated task",
-    "other": "View {count} delegated tasks"
-  },
   "chat.delegation.total": {
     "one": "{count} delegated task",
     "other": "{count} delegated tasks"
@@ -430,7 +429,6 @@
   "chat.delegation.loading": "Loading tasks…",
   "chat.delegation.failed": "Could not load the task status.",
   "chat.delegation.back": "Back to {title}",
-  "chat.delegation.none": "No delegated tasks yet",
   "chat.delegation.retry": "Retry",
   "chat.delegation.close_panel": "Close panel",
   "chat.location.label": "Where this task runs",
@@ -550,5 +548,24 @@
   "chat.plan_notice.reactivate": "Reactivate plan",
   "chat.plan_notice.reactivate_pro": "Reactivate Pro",
   "chat.plan_notice.download": "Download Danil Desktop",
-  "chat.plan_notice.personal": "Go to my personal account"
+  "chat.plan_notice.personal": "Go to my personal account",
+  "chat.agent.role_trigger": "What do they handle?",
+  "chat.agent.role_title": "Responsibilities",
+  "chat.agent.role_close": "Close",
+  "chat.effort.level.text.fastest": "Fastest",
+  "chat.effort.level.text.fast": "Fast",
+  "chat.effort.level.text.balanced": "Balanced",
+  "chat.effort.level.text.more": "More usage",
+  "chat.effort.level.text.high": "High usage",
+  "chat.effort.level.text.max": "Maximum usage",
+  "chat.effort.level.tip.fastest": "Answers fastest and uses the least. Good for simple questions.",
+  "chat.effort.level.tip.fast": "Fast and light. Good for easy tasks.",
+  "chat.effort.level.tip.balanced": "A balance of quality, speed and usage. Good for everyday work.",
+  "chat.effort.level.tip.credits_more": "Thinks more on each answer and uses more credits.",
+  "chat.effort.level.tip.credits_high": "Deeper answers with high credit usage. Use it for complex tasks.",
+  "chat.effort.level.tip.credits_max": "The deepest reasoning and the one that uses the most credits. Use it only when you really need it.",
+  "chat.effort.level.tip.plan_more": "Thinks more on each answer. Your usage limit lasts less.",
+  "chat.effort.level.tip.plan_high": "Deeper answers. Your usage limit runs out sooner. Use it for complex tasks.",
+  "chat.effort.level.tip.plan_max": "The deepest reasoning and the one that uses up your limit fastest. Use it only when you really need it.",
+  "chat.composer.terminal.exit_hint": "exit"
 }

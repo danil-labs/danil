@@ -191,16 +191,16 @@ export default function BaseBranchPicker(props: {
             void load();
           }
         }}
-        placement={props.preference ? "bottom-start" : "top-start"}
-        gutter={4}
+        placement="bottom-start"
+        gutter={6}
       >
         <PopoverTrigger
           disabled={props.disabled}
           class={cn(
-            "flex min-h-7 min-w-0 max-w-64 items-center gap-1.5 rounded-sm px-1 text-xs outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60",
+            "flex h-7 min-w-0 max-w-64 items-center gap-1.5 rounded-full px-2 text-xs font-medium outline-none transition-colors duration-150 focus-visible:outline-solid focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-border-strong disabled:opacity-60",
             missing()
               ? "text-error-strong"
-              : "text-neutral-500 hover:text-neutral-950",
+              : "text-neutral-500 hover:bg-neutral-200/70 hover:text-neutral-950 data-[expanded]:bg-neutral-200/70 data-[expanded]:text-neutral-950",
           )}
           aria-label={
             props.preference ? t("worktrees.base.default") : t("worktrees.base.from")

@@ -576,8 +576,6 @@
   "shell.browser.forward": "Forward",
   "shell.browser.reload": "Reload",
   "shell.browser.url": "Browser URL",
-  "shell.browser.shared_session": "Shared agent session",
-  "shell.browser.close": "Close browser",
   "shell.browser.closed": "Browser session closed. Your cookies remain saved.",
   "shell.browser.reopen": "Open browser",
   "shell.browser.canvas_label": "Live browser view",
@@ -626,5 +624,12 @@
   "shell.channels_upgrade.upgrade_plan": "Upgrade plan",
   "shell.organization.personal": "Your personal account",
   "shell.organization.personal_with_plan": "Your personal account ({plan})",
-  "shell.organization.with_plan": "{name} ({plan})"
+  "shell.organization.with_plan": "{name} ({plan})",
+  "shell.browser.placeholder": "Search Google or type an address",
+  "shell.browser.suggest.label": "Suggestions",
+  "shell.browser.suggest.task": "From this task",
+  "shell.browser.suggest.recent": "Recent",
+  "shell.browser.suggest.tabs": "Open tabs",
+  "shell.browser.suggest.ask": "Ask the agent",
+  "shell.browser.search_for": "Search: {query}"
 }

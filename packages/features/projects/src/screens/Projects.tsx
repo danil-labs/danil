@@ -85,22 +85,26 @@ export function ProjectPicker(props: {
       .filter((s): s is Source => Boolean(s)) ?? [];
 
   return (
-    <div class="flex w-full max-w-[860px] flex-wrap items-center gap-x-2 gap-y-1 px-4 pt-1.5">
+    <div class="flex w-full max-w-[860px] flex-wrap items-center gap-x-1 gap-y-1 px-1.5 py-0.5">
       {props.machine}
-      <WorkdirIcon
-        kind={actual()?.kind ?? "folder"} cloud={actual()?.cloud}
-        class="shrink-0 text-neutral-500"
-      />
       <Show when={!props.locked} fallback={
-        <span class="flex min-h-7 max-w-[420px] items-center px-1 text-xs text-neutral-500">
+        <span class="flex h-7 max-w-[420px] items-center gap-1.5 px-2 text-xs text-neutral-500">
+          <WorkdirIcon
+            kind={actual()?.kind ?? "folder"} cloud={actual()?.cloud}
+            class="shrink-0 text-neutral-500"
+          />
           <span class="truncate">{actual()?.name ?? t("projects.picker.none")}</span>
         </span>
       }>
-      <Popover open={abierto()} onOpenChange={setAbierto} placement="top-start" gutter={4}>
+      <Popover open={abierto()} onOpenChange={setAbierto} placement="bottom-start" gutter={6}>
         <PopoverTrigger
-          class="flex min-h-7 max-w-[420px] items-center gap-1 rounded-sm px-1 text-left text-xs text-neutral-500 hover:text-neutral-950"
+          class="flex h-7 max-w-[420px] items-center gap-1.5 rounded-full px-2 text-left text-xs font-medium text-neutral-500 outline-none transition-colors duration-150 hover:bg-neutral-200/70 hover:text-neutral-950 data-[expanded]:bg-neutral-200/70 data-[expanded]:text-neutral-950"
           aria-label={t("projects.picker.label")}
         >
+          <WorkdirIcon
+            kind={actual()?.kind ?? "folder"} cloud={actual()?.cloud}
+            class="shrink-0"
+          />
           <span class="truncate">
             {actual()?.name ?? t("projects.picker.none")}
           </span>
