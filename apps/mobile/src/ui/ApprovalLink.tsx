@@ -37,6 +37,7 @@ export function ApprovalLink() {
   }, [ready, session, contexts.length]);
 
   const load = useCallback(async (id: string, from: readonly string[], cursor?: string) => {
+    setNote(null);
     try {
       const { items: found, nextCursor } = await readLinked(id, from, cursor);
       setItems((shown) => (cursor ? [...(shown ?? []), ...found] : found));
@@ -61,6 +62,12 @@ export function ApprovalLink() {
     return outcome;
   };
 
+  const link = (key: WordKey, onPress: () => void) => (
+    <Pressable accessibilityRole="button" onPress={onPress} style={{ alignSelf: "flex-start", paddingVertical: 8 }}>
+      <Text style={{ color: theme.text, fontSize: TEXT.ui, textDecorationLine: "underline" }}>{w(key)}</Text>
+    </Pressable>
+  );
+
   if (asked === null) return null;
   return (
     <Sheet visible={open} title={w(asked ? "chat.approval.view.one" : "chat.approval.view.list")} onClose={() => setOpen(false)} onHidden={() => setAsked(null)}>
@@ -68,12 +75,9 @@ export function ApprovalLink() {
         {!items && !note ? <Text style={{ color: theme.textMuted, fontSize: TEXT.ui }}>{w("chat.approval.view.loading")}</Text> : null}
         {items?.map((item) => <ApprovalCard key={item.approval.approval_id} approval={item.approval} now={now} onDecide={(_, decision) => decide(item, decision)} linked />)}
         {!asked && items?.length === 0 ? <Text style={{ color: theme.textMuted, fontSize: TEXT.ui }}>{w("chat.approval.view.empty")}</Text> : null}
-        {next ? (
-          <Pressable accessibilityRole="button" onPress={() => { setNext(null); void load("", contexts, next); }} style={{ alignSelf: "flex-start", paddingVertical: 8 }}>
-            <Text style={{ color: theme.text, fontSize: TEXT.ui, textDecorationLine: "underline" }}>{w("chat.approval.view.more")}</Text>
-          </Pressable>
-        ) : null}
+        {next ? link("chat.approval.view.more", () => { setNext(null); void load("", [items?.[0]?.context ?? contexts[0]], next); }) : null}
         {note ? <StatusNote status={note} /> : null}
+        {!items && note ? link("chat.approval.view.retry", () => void load(asked, contexts)) : null}
       </View>
     </Sheet>
   );

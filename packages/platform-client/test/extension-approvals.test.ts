@@ -136,6 +136,13 @@ test("el 409 de otra persona llega con su código", async () => {
   await assert.rejects(decideApproval(ID, "approve", {}, deps), (error: { code?: string; status?: number }) => error.code === "approval_already_decided" && error.status === 409);
 });
 
+test("si la respuesta se pierde, la decisión guardada vale y la contraria no", async () => {
+  const lost = (status: string) => ({ origin: "", deskFetch: async (method: string) => (method === "POST" ? { status: 502, body: {} } : { status: 200, body: { approval: { ...base, status } } }) }) as never;
+  await decideApproval(ID, "approve", {}, lost("approved"));
+  await assert.rejects(decideApproval(ID, "approve", {}, lost("pending")));
+  await assert.rejects(decideApproval(ID, "reject", {}, lost("approved")));
+});
+
 test("lee una sola, suelta o envuelta", async () => {
   assert.equal((await getApproval(ID, {}, desk(200, base).deps)).approval_id, ID);
   assert.equal((await getApproval(ID, {}, desk(200, { approval: base }).deps)).approval_id, ID);

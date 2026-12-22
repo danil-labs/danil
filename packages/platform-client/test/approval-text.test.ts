@@ -23,6 +23,7 @@ test("los hechos se muestran siempre, aunque el plugin no traiga resumen", () =>
     { label: "fact.object", value: "Ventas (42)" },
     { label: "fact.plugin", value: "Mensajería · tier.first_party" },
     { label: "fact.tool", value: "messaging_channel_delete", code: true },
+    { label: "fact.argument|channel_id", value: "42", code: true },
   ]);
 });
 
@@ -36,15 +37,16 @@ test("un nombre sin comprobar no se muestra: van el identificador y los argument
 test("los argumentos se ven aunque el objeto esté comprobado, y ninguno imita un hecho del servidor", () => {
   const args = [{ name: "channel_id", value: "42" }, { name: "purge", value: "true" }, { name: "Plugin", value: "de Danil" }];
   const labels = approvalText(approval({ facts: { arguments_preview: args } }), say, "es").rows.map((row) => row.label);
-  assert.deepEqual(labels, ["fact.object", "fact.plugin", "fact.tool", "fact.argument|purge", "fact.argument|Plugin"]);
+  assert.deepEqual(labels, ["fact.object", "fact.plugin", "fact.tool", "fact.argument|channel_id", "fact.argument|purge", "fact.argument|Plugin"]);
 });
 
-test("el importe nunca desaparece ni confunde centavos con pesos; una prueba se dice", () => {
+test("el importe nunca desaparece ni confunde centavos con pesos; el modo se dice", () => {
   const row = (amount: object, label: string, environment = "live") => approvalText(approval({ kind: "money", summary: { amount, environment } }), say, "es-MX").rows.find((r) => r.label === label)?.value;
   assert.equal(row({ value: 15000, currency: "MXN", display: "$150.00 MXN" }, "fact.amount"), "$150.00 MXN");
   assert.match(row({ value: 15000, currency: "MXN" }, "fact.amount")!, /150\.00/);
   assert.match(row({ value: 15000, currency: "JPY" }, "fact.amount")!, /15,000/);
-  assert.equal(row({ value: 1, currency: "MXN" }, "fact.mode"), undefined);
+  assert.equal(row({ value: 1, currency: "MXN" }, "fact.mode"), "mode_live");
+  assert.equal(row({ value: 1, currency: "MXN" }, "fact.mode", "otro"), undefined);
   assert.equal(row({ value: 1, currency: "MXN" }, "fact.mode", "test"), "mode_test");
 });
 

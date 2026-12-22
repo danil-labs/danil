@@ -1,5 +1,5 @@
 import { RADIUS, TEXT, type Status, type WordKey } from "@danil/design";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { approvalText } from "../../../../packages/platform-client/src/approval-text.ts";
 import { type Approval, approvalView } from "../../../../packages/platform-client/src/extension-approvals.ts";
@@ -20,15 +20,19 @@ const info = (key: string): Status => ({ code: "approval", clase: "info", what: 
 export function ApprovalCard({ approval, now, linked, onDecide }: { approval: Approval; now: number; /** En la hoja del enlace: sin tarea a la que avisar no hay «Continuar». */ linked?: boolean; onDecide: (approval: Approval, decision: ApprovalDecision) => Promise<ApprovalOutcome> }) {
   const theme = useTheme();
   const [busy, setBusy] = useState(false);
+  /** El estado llega al repintar; esto frena un segundo toque inmediato. */
+  const deciding = useRef(false);
   const [note, setNote] = useState<Status | null>(null);
   const view = approvalView(approval, now);
   const text = approvalText(approval, say, lang);
   const run = async (decision: ApprovalDecision) => {
-    if (busy) return;
+    if (deciding.current) return;
+    deciding.current = true;
     setBusy(true);
     setNote(null);
     const outcome = await onDecide(approval, decision);
     if (outcome) setNote("notice" in outcome ? info(outcome.notice) : mobileErrorStatus(outcome.error, { lang: lang === "en" ? "en" : "es" }, { hasKey, translate: sayPhrase }));
+    deciding.current = false;
     setBusy(false);
   };
   const button = (decision: ApprovalDecision, main: boolean) => (

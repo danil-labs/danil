@@ -585,6 +585,7 @@
   "chat.approval.fact.agent_says": "Propuesto por el agente",
   "chat.approval.fact.argument": "Argumento {name}",
   "chat.approval.fact.mode": "Modo",
+  "chat.approval.mode_live": "Real",
   "chat.approval.mode_test": "Prueba",
   "chat.approval.tier.first_party": "de Danil",
   "chat.approval.tier.verified": "verificado",

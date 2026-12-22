@@ -185,5 +185,13 @@ export async function findApproval<Scope extends ExtensionsCallOptions>(id: stri
 
 /** `POST …/{id}:approve` o `:reject`. No devuelve la aprobación: quien pinta la relee, y así un cuerpo distinto no se toma por fallo. */
 export async function decideApproval(id: string, decision: "approve" | "reject", options: ExtensionsCallOptions = {}, deps: ExtensionsTransportDeps = {}): Promise<void> {
-  await sendExtensionsRequest<unknown>("POST", approvalPath(id, `:${decision}`), undefined, options, deps);
+  try {
+    await sendExtensionsRequest<unknown>("POST", approvalPath(id, `:${decision}`), undefined, options, deps);
+  } catch (error) {
+    // Sin una negativa clara (red caída, 5xx) la decisión pudo quedar guardada: si es la misma, ya valió.
+    const status = (error as { status?: unknown } | null)?.status;
+    if (typeof status === "number" && status >= 400 && status < 500) throw error;
+    const now = await getApproval(id, options, deps).catch(() => null);
+    if (now?.status !== (decision === "approve" ? "approved" : "rejected")) throw error;
+  }
 }
