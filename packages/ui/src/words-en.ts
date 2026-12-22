@@ -341,6 +341,7 @@ export const en: Record<WordKey, Word> = {
   "chat.approval.view.list": "Pending approvals",
   "chat.approval.view.loading": "Loading…",
   "chat.approval.view.empty": "You have no pending approvals.",
+  "chat.approval.view.more": "Show more",
   "chat.approval.message.approve": "I approved the action. Repeat the same call with approval_id {id}.",
   "chat.approval.message.reject": "I rejected the action {id}. Do not run it or ask for it again.",
   "chat.thread.new_messages": { one: "{count} new message", other: "{count} new messages" },

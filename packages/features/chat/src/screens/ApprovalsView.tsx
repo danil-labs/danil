@@ -31,13 +31,14 @@ export default function ApprovalsView(props: {
   const [rows, setRows] = createSignal<Row[] | null>(null);
   const [status, setStatus] = createSignal<Status | null>(null);
   const [now, setNow] = createSignal(Date.now());
+  const [next, setNext] = createSignal<string | null>(null);
   const [busy, setBusy] = createSignal(false);
   const flight = new AbortController();
   onCleanup(() => flight.abort());
 
   const notice = (what: string) => statusFromFailure({ what, detail: "" }, "notice");
 
-  async function load() {
+  async function load(cursor?: string) {
     if (busy()) return;
     setBusy(true);
     setStatus(null);
@@ -48,8 +49,10 @@ export default function ApprovalsView(props: {
         if (!found) setStatus(notice(t("chat.approval.error.approval_not_found")));
       } else {
         const options = { ...props.scopes()[0], signal: flight.signal };
-        const found = await listApprovals({ status: "pending" }, options);
-        setRows(found.map((approval) => rowOf(approval, options)));
+        const page = await listApprovals({ status: "pending", cursor }, options);
+        const fresh = page.items.map((approval) => rowOf(approval, options));
+        setRows((shown) => (cursor ? [...(shown ?? []), ...fresh] : fresh));
+        setNext(page.nextCursor);
       }
       setNow(Date.now());
     } catch (error) {
@@ -82,6 +85,7 @@ export default function ApprovalsView(props: {
         <Show when={status()}>{(s) => <StatusNote status={s()} />}</Show>
         <div class="flex justify-end gap-2">
           <Show when={rows() === null && status()}><Button variant="secondary" size="sm" disabled={busy()} onClick={() => void load()}>{t("chat.approval.view.retry")}</Button></Show>
+          <Show when={next()}>{(cursor) => <Button variant="secondary" size="sm" disabled={busy()} onClick={() => void load(cursor())}>{t("chat.approval.view.more")}</Button>}</Show>
           <Button variant="ghost" size="sm" onClick={props.onClose}>{t("chat.approval.view.close")}</Button>
         </div>
       </DialogContent>

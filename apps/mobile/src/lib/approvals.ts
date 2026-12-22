@@ -25,11 +25,14 @@ export async function decideLinked(approval: Approval, decision: ApprovalDecisio
 export type LinkedApproval = { approval: Approval; context: string };
 
 /** La del enlace, en la organización que la tenga, o, sin id, las pendientes de la activa (`contexts[0]`). */
-export async function readLinked(id: string, contexts: readonly string[]): Promise<LinkedApproval[]> {
+export async function readLinked(id: string, contexts: readonly string[], cursor?: string): Promise<{ items: LinkedApproval[]; nextCursor: string | null }> {
   const deps = { origin: EDGE_ORIGIN };
-  if (!id) return (await listApprovals({ status: "pending" }, { context: contexts[0] }, deps)).map((approval) => ({ approval, context: contexts[0] }));
+  if (!id) {
+    const page = await listApprovals({ status: "pending", cursor }, { context: contexts[0] }, deps);
+    return { items: page.items.map((approval) => ({ approval, context: contexts[0] })), nextCursor: page.nextCursor };
+  }
   const found = await findApproval(id, contexts.map((context) => ({ context })), deps);
-  return found ? [{ approval: found.approval, context: found.scope.context }] : [];
+  return { items: found ? [{ approval: found.approval, context: found.scope.context }] : [], nextCursor: null };
 }
 
 /**

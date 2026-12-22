@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { approvalOf, approvalView, decideApproval, findApproval, getApproval, listApprovals, taskApprovals } from "../src/extension-approvals.ts";
 
@@ -73,10 +74,13 @@ function desk(status: number, body: unknown) {
   return { calls, deps: { origin: "", deskFetch } as never };
 }
 
-test("lista por tarea y descarta lo ilegible", async () => {
-  const { calls, deps } = desk(200, { items: [base, { approval_id: "x" }] });
-  const items = await listApprovals({ taskId: "task1234" }, {}, deps);
-  assert.equal(calls[0].path, "/v1/extensions/approvals?task_id=task1234");
+test("lista por tarea, pagina y descarta lo ilegible", async () => {
+  const { calls, deps } = desk(200, { items: [base, { approval_id: "x" }], next_cursor: "c2" });
+  const { items, nextCursor } = await listApprovals({ taskId: "task1234" }, {}, deps);
+  assert.equal(calls[0].path, "/v1/extensions/approvals?task_id=task1234&limit=50");
+  assert.equal(nextCursor, "c2");
+  await listApprovals({ status: "pending", cursor: nextCursor }, {}, deps);
+  assert.equal(calls[1].path, "/v1/extensions/approvals?status=pending&limit=50&cursor=c2");
   assert.deepEqual(items.map((item) => item.approval_id), [ID]);
 });
 
@@ -135,4 +139,26 @@ test("el 409 de otra persona llega con su código", async () => {
 test("lee una sola, suelta o envuelta", async () => {
   assert.equal((await getApproval(ID, {}, desk(200, base).deps)).approval_id, ID);
   assert.equal((await getApproval(ID, {}, desk(200, { approval: base }).deps)).approval_id, ID);
+});
+
+// Ejemplos normativos de `danil-contracts` (contract/connectors-v1/PIN).
+test("cada ejemplo del contrato se lee y ofrece lo que le toca", () => {
+  const dir = new URL("../contract/connectors-v1/approvals/", import.meta.url);
+  const views = Object.fromEntries(readdirSync(dir).map((file) => {
+    const raw = JSON.parse(readFileSync(new URL(file, dir), "utf8"));
+    const approval = approvalOf(raw);
+    assert.ok(approval, file);
+    assert.equal(approval.facts.arguments_preview.length, raw.facts.arguments_preview.length, file);
+    return [file.replace(".json", ""), approvalView(approval, Date.parse(raw.decided_at ?? raw.created_at) + 1000)];
+  }));
+  assert.deepEqual(views, {
+    "decided-by-other": "continue",
+    "generic-unverified": "decide",
+    "kind-delete": "decide",
+    "kind-money": "decide",
+    "kind-send": "decide",
+    "requires-admin": "waiting_admin",
+    "status-approved-unused": "continue",
+    "status-expired": "expired",
+  });
 });

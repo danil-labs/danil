@@ -1,0 +1,48 @@
+{
+  "approval_id": "a3000002-0000-4000-8000-000000000002",
+  "kind": "delete",
+  "status": "approved",
+  "summary": {
+    "title": "Borrar el agente Asistente Soporte Acme",
+    "where": "Agentes de Acme",
+    "loses": "El agente deja de atender y pierde su configuración",
+    "quantity": null,
+    "amount": null,
+    "environment": "live"
+  },
+  "summary_source": "manifest",
+  "facts": {
+    "tool": "agents_definition_delete",
+    "plugin": {
+      "id": "ai.danil.core",
+      "name": "Núcleo Danil",
+      "tier": "first_party"
+    },
+    "object": {
+      "type": "agent",
+      "id": "agt_acme_soporte_01",
+      "name": "Asistente Soporte Acme",
+      "name_verified": true
+    },
+    "arguments_preview": [
+      {
+        "name": "agent_id",
+        "value": "agt_acme_soporte_01"
+      }
+    ]
+  },
+  "agent_note": "Retiro del agente duplicado tras consolidar el flujo.",
+  "origin": {
+    "machine_id": "mch_01ACME000000000000000001",
+    "task_id": "task_01ACME0007",
+    "workspace_id": "101"
+  },
+  "requested_by": "user_01ACMEALICE000000000000",
+  "can_approve": false,
+  "requires_admin": false,
+  "created_at": "2026-12-22T15:30:00Z",
+  "decide_by": "2026-12-23T15:30:00Z",
+  "use_by": "2026-12-22T15:42:00Z",
+  "decided_by": "user_01ACMEADMIN000000000000",
+  "decided_at": "2026-12-22T15:32:00Z"
+}

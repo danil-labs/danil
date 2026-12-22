@@ -352,6 +352,7 @@ const es = {
   "chat.approval.view.list": "Aprobaciones pendientes",
   "chat.approval.view.loading": "Cargando…",
   "chat.approval.view.empty": "No tienes aprobaciones pendientes.",
+  "chat.approval.view.more": "Ver más",
   "chat.approval.message.approve": "Aprobé la acción. Repite la misma llamada con approval_id {id}.",
   "chat.approval.message.reject": "Rechacé la acción {id}. No la ejecutes ni la vuelvas a pedir.",
   "chat.thread.new_messages": { one: "{count} mensaje nuevo", other: "{count} mensajes nuevos" },

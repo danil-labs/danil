@@ -607,6 +607,7 @@
   "chat.approval.view.list": "Pending approvals",
   "chat.approval.view.loading": "Loading…",
   "chat.approval.view.empty": "You have no pending approvals.",
+  "chat.approval.view.more": "Show more",
   "chat.approval.view.retry": "Try again",
   "chat.approval.view.close": "Close",
   "chat.approval.message.approve": "I approved the action. Repeat the same call with approval_id {id}.",

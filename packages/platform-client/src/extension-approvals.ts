@@ -127,17 +127,22 @@ export function approvalView(approval: Pick<Approval, "status" | "can_approve" |
   return approval.requires_admin ? "waiting_admin" : "waiting_other";
 }
 
-export type ApprovalQuery = { taskId?: string; status?: "pending" | "approved" };
+export type ApprovalQuery = { taskId?: string; status?: "pending" | "approved"; cursor?: string | null };
+export type ApprovalPage = { items: Approval[]; nextCursor: string | null };
+
+/** El máximo del contrato; sin `limit` vienen 20. */
+const PAGE = "50";
 
 /** `GET /v1/extensions/approvals`: las de una tarea o, sin `taskId`, las que quien consulta puede ver. Sin `status`, pendientes y aprobadas sin usar. */
-export async function listApprovals(query: ApprovalQuery, options: ExtensionsCallOptions = {}, deps: ExtensionsTransportDeps = {}): Promise<Approval[]> {
+export async function listApprovals(query: ApprovalQuery, options: ExtensionsCallOptions = {}, deps: ExtensionsTransportDeps = {}): Promise<ApprovalPage> {
   const params = new URLSearchParams();
   if (query.taskId) params.set("task_id", query.taskId);
   if (query.status) params.set("status", query.status);
-  const search = params.toString();
-  const raw = await sendExtensionsRequest<unknown>("GET", `/v1/extensions/approvals${search ? `?${search}` : ""}`, undefined, options, deps);
+  params.set("limit", PAGE);
+  if (query.cursor) params.set("cursor", query.cursor);
+  const raw = await sendExtensionsRequest<unknown>("GET", `/v1/extensions/approvals?${params}`, undefined, options, deps);
   if (!isObj(raw) || !Array.isArray(raw.items)) throw new Error("bad_approvals");
-  return raw.items.flatMap((item) => approvalOf(item) ?? []);
+  return { items: raw.items.flatMap((item) => approvalOf(item) ?? []), nextCursor: typeof raw.next_cursor === "string" && raw.next_cursor ? raw.next_cursor : null };
 }
 
 const approvalPath = (id: string, action = "") => {
@@ -157,7 +162,7 @@ export async function getApproval(id: string, options: ExtensionsCallOptions = {
 
 /** Lo que pide la tarea más las de `keep` que ya no salen en la lista (decididas o vencidas), para que la tarjeta diga en qué quedaron. */
 export async function taskApprovals(taskId: string, keep: readonly string[], options: ExtensionsCallOptions = {}, deps: ExtensionsTransportDeps = {}): Promise<Approval[]> {
-  const listed = await listApprovals({ taskId }, options, deps);
+  const { items: listed } = await listApprovals({ taskId }, options, deps);
   const missing = keep.filter((id) => !listed.some((item) => item.approval_id === id));
   const kept = await Promise.all(missing.map((id) => getApproval(id, options, deps).catch(() => null)));
   return [...listed, ...kept.filter((item) => item !== null)];

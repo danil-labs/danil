@@ -607,6 +607,7 @@
   "chat.approval.view.list": "Aprobaciones pendientes",
   "chat.approval.view.loading": "Cargando…",
   "chat.approval.view.empty": "No tienes aprobaciones pendientes.",
+  "chat.approval.view.more": "Ver más",
   "chat.approval.view.retry": "Reintentar",
   "chat.approval.view.close": "Cerrar",
   "chat.approval.message.approve": "Aprobé la acción. Repite la misma llamada con approval_id {id}.",

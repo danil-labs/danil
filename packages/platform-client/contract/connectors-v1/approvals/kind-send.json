@@ -1,0 +1,52 @@
+{
+  "approval_id": "a1000002-0000-4000-8000-000000000002",
+  "kind": "send",
+  "status": "pending",
+  "summary": {
+    "title": "Lanzar la campaña Promoción Invierno Acme",
+    "where": "Campañas de Acme Ventas",
+    "loses": "Envía mensajes reales a clientes finales",
+    "quantity": 250,
+    "amount": null,
+    "environment": "live"
+  },
+  "summary_source": "manifest",
+  "facts": {
+    "tool": "messaging_campaign_start",
+    "plugin": {
+      "id": "ai.danil.messaging",
+      "name": "Mensajería",
+      "tier": "first_party"
+    },
+    "object": {
+      "type": "campaign",
+      "id": "cmp_acme_invierno_01",
+      "name": "Promoción Invierno Acme",
+      "name_verified": true
+    },
+    "arguments_preview": [
+      {
+        "name": "campaign_id",
+        "value": "cmp_acme_invierno_01"
+      },
+      {
+        "name": "sample_recipient",
+        "value": "+52 55 0000 0001"
+      }
+    ]
+  },
+  "agent_note": "La lista de audiencia ya fue revisada con el contacto de prueba +52 55 0000 0001.",
+  "origin": {
+    "machine_id": "mch_01ACME000000000000000001",
+    "task_id": "task_01ACME0002",
+    "workspace_id": "101"
+  },
+  "requested_by": "user_01ACMEALICE000000000000",
+  "can_approve": true,
+  "requires_admin": false,
+  "created_at": "2026-12-22T15:05:00Z",
+  "decide_by": "2026-12-23T15:05:00Z",
+  "use_by": null,
+  "decided_by": null,
+  "decided_at": null
+}
