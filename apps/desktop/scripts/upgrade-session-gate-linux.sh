@@ -64,7 +64,13 @@ PY
 LEGACY_SERVICE="${LEGACY_ID}.desk-session"
 
 WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"' EXIT
+cleanup_work() {
+  if [ -d "$WORK/run/doc" ]; then
+    fusermount3 -u "$WORK/run/doc" 2>/dev/null || fusermount -u "$WORK/run/doc" 2>/dev/null || true
+  fi
+  rm -rf "$WORK" 2>/dev/null || true
+}
+trap cleanup_work EXIT
 
 export HOME="$WORK/home"
 export XDG_DATA_HOME="$HOME/.local/share"

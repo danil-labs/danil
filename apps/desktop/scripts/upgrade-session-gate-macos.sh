@@ -17,6 +17,11 @@
 
 set -euo pipefail
 
+if [ "${GITHUB_ACTIONS:-}" != "true" ]; then
+  echo "Refusing to run macOS default-keychain gate outside GitHub Actions (GITHUB_ACTIONS != 'true')." >&2
+  exit 1
+fi
+
 LEGACY_BASELINE=""
 CANDIDATE_TARBALL=""
 CANDIDATE_BINARY=""
