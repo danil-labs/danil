@@ -2,7 +2,7 @@ import { enfocar } from "../../../../ui/src/lib/focus";
 import { isNoMachines } from "../../../../host/src/platform";
 import { sendInterceptor } from "../../../../host/src/send-guard";
 import { t } from "../../../../ui/src/lib/i18n";
-import { modelBrand } from "../../../../ui/src/lib/models";
+import { modelBrand, proveedoresSinModelos } from "../../../../ui/src/lib/models";
 import { prosa } from "../../../../ui/src/lib/prose";
 import { cn } from "../../../../ui/src/lib/utils";
 import { Button } from "../../../../ui/src/Button";
@@ -43,10 +43,15 @@ export type ChatComposerDeps = { CampoDeLaCaja: ReturnType<typeof createChatComp
 export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
   const { CampoDeLaCaja, MenuDeSugerencias, PermisoDeLaCaja, PreguntaDeLaCaja, actual, attachmentFailure, bloqueoDeSuperficie, cambiarModo, composerBuffer, efforts, elegido, elegirArchivos, entradaActiva, faltaUnanime, listo, mandar, modoAlMargen, modoTerminal, mostrarProyecto, opciones, preguntaPendiente, preguntaPlegada, presentation, setSoltadoDe, cajasVisibles, cancelarCaja, ordenesOcultas } = deps;
   const hasMessage = createMemo(() => composerBuffer.hasText() || props.adjuntos.length > 0);
+  const sinModelos = createMemo(() => proveedoresSinModelos(props.superficies ?? [], props.catalogos));
+  // Una cuenta que contestó sin modelos ya no está cargando: el selector se abre y lo dice.
   const cargandoModelo = createMemo(
     () =>
       props.superficies == null ||
-      (!props.model && !props.nativeSubagent && props.superficies.some((s) => s.usable)),
+      (!props.model &&
+        !props.nativeSubagent &&
+        props.superficies.some((s) => s.usable) &&
+        !sinModelos().some((p) => p.logo === props.agent)),
   );
   const sinCuentasUsables = createMemo(
     () => !isNoMachines() && props.surfacesConfirmed !== false && props.superficies != null && !props.superficies.some((s) => s.usable),
@@ -126,6 +131,7 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
                   invokeOptions={props.modelOptions}
                   marca={props.model ? modelBrand(actual()?.provider ?? props.agent, props.model) : undefined}
                   models={opciones()}
+                  unavailableProviders={sinModelos()}
                   superficie={props.superficie}
                   model={props.model}
                   missingModelLabel={props.nativeSubagent ? t("chat.model.unreported") : undefined}

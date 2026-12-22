@@ -1,4 +1,4 @@
-import { canonicalAgentId, isFreeRouterAgent } from "./agents.ts";
+import { canonicalAgentId, isDanilFreeRouterModel, isFreeRouterAgent } from "./agents.ts";
 import { isDanilCreditsModel, isDanilCreditsSurface } from "./danil-services.ts";
 
 function isDanilVendor(provider: string | null | undefined): boolean {
@@ -17,26 +17,14 @@ export function providerMark(provider: string | null | undefined, model?: string
   return canonicalAgentId(provider, model) ?? null;
 }
 
-/** Sólo la ruta Beam aprobada tiene atribución comprobada; no se deduce del gateway. */
+/** El rótulo viene del catálogo vivo del motor; sin catálogo, el id literal. */
 export function modelPresentation(id: string, label?: string | null): { label: string; creator: string | null } {
-  if (id === "danil-free/reflection/beam-free" || id === "reflection/beam-free") {
-    return { label: "Beam", creator: "Reflection" };
-  }
   return { label: label || id, creator: null };
 }
 
-/** Oferta informativa; nunca se agrega al catálogo seleccionable de la máquina. */
-export function routerDiscovery(modelIds: readonly string[], query = "") {
-  if (modelIds.includes("danil-free/reflection/beam-free")) return null;
-  const offer = modelPresentation("danil-free/reflection/beam-free");
-  const terms = "Beam Reflection Router IA gratis Free AI Router".toLocaleLowerCase();
-  if (!query.trim().toLocaleLowerCase().split(/\s+/).every((word) => terms.includes(word))) return null;
-  return offer;
-}
-
-/** La aceptación no sustituye al catálogo vivo de la ruta exacta aprobada. */
+/** La aceptación no sustituye al catálogo vivo del router. */
 export function routerAvailable(models: readonly { id: string; gratis?: boolean | null }[]): boolean {
-  return models.some((model) => model.id === "danil-free/reflection/beam-free" && model.gratis === true);
+  return models.some((model) => isDanilFreeRouterModel(model.id) && model.gratis === true);
 }
 
 export type RouterOfferState = "loading" | "update_engine" | "activate" | "unavailable" | "ready";

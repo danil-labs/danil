@@ -224,3 +224,17 @@ test("Credits no habilita BYOK ni Free y sus permisos no heredan otra superficie
   assert.equal(inverse.find((option) => option.model.id === DANIL_CREDITS.modelId)?.usable, false);
   assert.ok(inverse.filter((option) => option.usable).every((option) => !option.model.id.startsWith("danil-credits/")));
 });
+
+test("propaga estado stale cuando el motor devuelve copia en disco sin refrescar y detecta cuentas sin modelos", async () => {
+  const { proveedoresSinModelos } = await import("../../../../packages/ui/src/lib/models.ts");
+  const claude: Superficie = { id: "claude", provider: "claude", label: "Claude", catalogo: "todo", usable: true, marca: null, porque: null };
+  const codex: Superficie = { id: "codex", provider: "codex", label: "Codex", catalogo: "todo", usable: true, marca: null, porque: null };
+  const catalogos = {
+    claude: { provider: "claude", fallback: true, models: [model("opus", "Claude Opus 5.6")] },
+    codex: { provider: "codex", fallback: true, models: [] },
+  };
+  const opciones = opcionesDeModelos([claude, codex], catalogos);
+  assert.equal(opciones.length, 1);
+  assert.equal(opciones[0].stale, true);
+  assert.deepEqual(proveedoresSinModelos([claude, codex], catalogos), [{ id: "codex", label: "Codex", logo: "codex" }]);
+});

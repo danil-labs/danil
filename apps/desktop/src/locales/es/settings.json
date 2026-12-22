@@ -567,5 +567,21 @@
   "settings.extensions.private.error_empty": "Pega un manifiesto JSON antes de continuar.",
   "settings.extensions.private.error_json": "El texto debe ser un objeto JSON válido.",
   "settings.extensions.private.error_fields": "El manifiesto necesita id, version, display y al menos un servidor.",
-  "settings.extensions.private.error_runtime": "Usa un servidor con runtime remote_mcp o http_template."
+  "settings.extensions.private.error_runtime": "Usa un servidor con runtime remote_mcp o http_template.",
+  "settings.extensions.badge.coming_soon": "Próximamente",
+  "settings.extensions.scope.openid": "Saber qué cuenta conectaste",
+  "settings.extensions.scope.email": "Ver el correo de la cuenta",
+  "settings.extensions.scope.profile": "Ver tu nombre y foto de perfil",
+  "settings.extensions.scope.missing": "Falta",
+  "settings.extensions.connection.loading": "Revisando la conexión…",
+  "settings.extensions.connection.load_failed": "No se pudo revisar la conexión. Inténtalo otra vez.",
+  "settings.extensions.connection.scopes_title": "Lo que {name} pedirá a tu cuenta",
+  "settings.extensions.connection.missing_scopes_badge": "Faltan permisos",
+  "settings.extensions.connection.missing_scopes_body": "A tu cuenta le faltan permisos que {name} necesita. Vuelve a conectarla para darlos.",
+  "settings.extensions.agent_connection.title": "Cuenta para los canales",
+  "settings.extensions.agent_connection.none": "Ninguna cuenta designada: los agentes de los canales no pueden usar este plugin.",
+  "settings.extensions.agent_connection.me": "Los agentes de los canales usan tu cuenta.",
+  "settings.extensions.agent_connection.other": "Los agentes de los canales usan la cuenta de otra persona de tu organización.",
+  "settings.extensions.agent_connection.use_mine": "Usar mi cuenta para los canales",
+  "settings.extensions.agent_connection.clear": "Dejar de usarla"
 }

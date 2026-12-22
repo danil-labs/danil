@@ -2,15 +2,23 @@
 # `updater-stable` pointer release on GitHub Releases — without rebuilding or
 # consuming signing quota (eSigner / Apple notarization).
 #
-# Example (promote macOS only to v0.3.5):
+# Mandatory pre-promotion gate (Windows, Linux & macOS on forward upgrades):
+#   When promoting a newer version (`version > updater-stable`), verifies the
+#   candidate minisign signature first, then runs the automated baseline ->
+#   candidate + v0.3.7 -> candidate (#1661 migration) OS keyring session gate
+#   against the FINAL signed release installers before touching `updater-stable`.
+#   Rollbacks (`version <= updater-stable`) skip the forward probe so 1-step
+#   rollbacks to pre-probe versions (e.g. v0.3.8) remain unblocked.
+#
+# Example (promote Windows only to v0.3.9):
 #
 #     gh workflow run promote-update.yml -R danil-labs/danil \
-#       -f version=0.3.5 -f platforms=macos
+#       -f version=0.3.9 -f platforms=windows
 #
-# Example (rollback macOS to v0.3.4):
+# Example (rollback Windows to v0.3.8):
 #
 #     gh workflow run promote-update.yml -R danil-labs/danil \
-#       -f version=0.3.4 -f platforms=macos
+#       -f version=0.3.8 -f platforms=windows
 #
 name: promote-update
 
@@ -18,7 +26,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Versión a promover o revertir (ej. 0.3.5 o v0.3.5)"
+        description: "Versión a promover o revertir (ej. 0.3.9 o v0.3.9)"
         type: string
         required: true
       platforms:
@@ -32,7 +40,7 @@ on:
           - linux
           - all
       dry_run:
-        description: "Descargar y verificar firmas sin tocar updater-stable"
+        description: "Descargar y verificar firmas + compuerta de sesión sin tocar updater-stable"
         type: boolean
         default: false
 
@@ -47,8 +55,262 @@ env:
   PUBLIC_KEY: dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM5ODEzRDE1M0QwQ0RFQjgKUldTNDNndzlGVDJCT1hPSnp4ZzBIbkowOW9kVGFYb0YyRkZKZjNTT2N3eERXOXhuRi9UblY5d3EK
 
 jobs:
-  promote:
+  prepare:
     if: github.repository == 'danil-labs/danil'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.validate.outputs.version }}
+      platforms: ${{ steps.validate.outputs.platforms }}
+      baseline_windows: ${{ steps.validate.outputs.baseline_windows }}
+      baseline_linux: ${{ steps.validate.outputs.baseline_linux }}
+      baseline_macos: ${{ steps.validate.outputs.baseline_macos }}
+      run_gate_windows: ${{ steps.validate.outputs.run_gate_windows }}
+      run_gate_linux: ${{ steps.validate.outputs.run_gate_linux }}
+      run_gate_macos: ${{ steps.validate.outputs.run_gate_macos }}
+    steps:
+      - name: Traer la fuente
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      - name: Validar entradas, llave pública y plan de compuertas
+        id: validate
+        env:
+          RAW_VERSION: ${{ inputs.version }}
+          RAW_PLATFORMS: ${{ inputs.platforms }}
+        run: |
+          set -euo pipefail
+          V="${RAW_VERSION#v}"
+          if ! [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::Versión inválida «$RAW_VERSION». Usa formato semver (ej. 0.3.9)."
+            exit 1
+          fi
+          CONF_KEY=$(jq -r .plugins.updater.pubkey apps/desktop/src-tauri/tauri.conf.json)
+          if [ "$CONF_KEY" != "$PUBLIC_KEY" ]; then
+            echo "::error::PUBLIC_KEY en promote-update.yml no coincide con tauri.conf.json."
+            exit 1
+          fi
+          PLATFORMS=$(node apps/desktop/scripts/release-manifest.mjs platforms --platforms "$RAW_PLATFORMS")
+
+          semver_gt() {
+            node -e '
+              const split = (s) => {
+                const clean = s.replace(/^v/, "");
+                const [core, pre = ""] = clean.split("-", 2);
+                return { nums: core.split(".").map(Number), pre };
+              };
+              const a = split(process.argv[1]);
+              const b = split(process.argv[2]);
+              for (let i = 0; i < 3; i++) {
+                if (a.nums[i] !== b.nums[i]) process.exit(a.nums[i] > b.nums[i] ? 0 : 1);
+              }
+              if (a.pre === b.pre) process.exit(1);
+              if (!a.pre && b.pre) process.exit(0);
+              if (a.pre && !b.pre) process.exit(1);
+              process.exit(a.pre.localeCompare(b.pre, undefined, { numeric: true }) > 0 ? 0 : 1);
+            ' "$1" "$2"
+          }
+
+          # Fail closed: for every requested OS, `updater-stable` must return a valid baseline version.
+          BASE_WIN="" ; RUN_WIN="false"
+          BASE_LIN="" ; RUN_LIN="false"
+          BASE_MAC="" ; RUN_MAC="false"
+
+          resolve_required_baseline() {
+            local mf="$1"
+            local raw
+            raw=$(curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/updater-stable/$mf") \
+              || { echo "::error::No se pudo leer updater-stable/$mf para determinar la versión base." >&2; exit 1; }
+            local ver
+            ver=$(printf '%s' "$raw" | jq -r '.version // empty')
+            ver="${ver#v}"
+            if ! [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]]; then
+              echo "::error::Versión base inválida en updater-stable/$mf: «$ver»." >&2
+              exit 1
+            fi
+            echo "$ver"
+          }
+
+          if [[ ",$PLATFORMS," == *",windows,"* ]]; then
+            BASE_WIN=$(resolve_required_baseline "latest-windows.json")
+            if semver_gt "$V" "$BASE_WIN"; then RUN_WIN="true"; fi
+          fi
+          if [[ ",$PLATFORMS," == *",linux,"* ]]; then
+            BASE_LIN=$(resolve_required_baseline "latest-linux.json")
+            if semver_gt "$V" "$BASE_LIN"; then RUN_LIN="true"; fi
+          fi
+          if [[ ",$PLATFORMS," == *",macos,"* ]]; then
+            BASE_MAC=$(resolve_required_baseline "latest-darwin.json")
+            if semver_gt "$V" "$BASE_MAC"; then RUN_MAC="true"; fi
+          fi
+
+          echo "Candidata: v$V · Plataformas: $PLATFORMS"
+          echo "Windows: base=${BASE_WIN:-n/a} gate=$RUN_WIN · Linux: base=${BASE_LIN:-n/a} gate=$RUN_LIN · macOS: base=${BASE_MAC:-n/a} gate=$RUN_MAC"
+          {
+            echo "version=$V"
+            echo "platforms=$PLATFORMS"
+            echo "baseline_windows=$BASE_WIN"
+            echo "baseline_linux=$BASE_LIN"
+            echo "baseline_macos=$BASE_MAC"
+            echo "run_gate_windows=$RUN_WIN"
+            echo "run_gate_linux=$RUN_LIN"
+            echo "run_gate_macos=$RUN_MAC"
+          } >> "$GITHUB_OUTPUT"
+
+  # Compuerta obligatoria previa a promover updater-stable en Windows (solo upgrades):
+  # verifica la firma minisign del instalador candidato antes de ejecutarlo,
+  # instala base real + 0.3.7 real, siembra sesiones sintéticas en Windows
+  # Credential Manager, aplica el instalador real candidato (/S /UPDATE) y
+  # comprueba conservación + migración #1661.
+  upgrade-session-windows:
+    needs: [prepare]
+    if: ${{ needs.prepare.result == 'success' && needs.prepare.outputs.run_gate_windows == 'true' }}
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      - name: Descargar instaladores y verificar firma minisign del candidato (Windows)
+        shell: pwsh
+        env:
+          BASE_V: ${{ needs.prepare.outputs.baseline_windows }}
+          CAND_V: ${{ needs.prepare.outputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dir = "$env:RUNNER_TEMP\upgrade-gate"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/$env:REPO/releases/download/v$env:BASE_V/Danil_$($env:BASE_V)_x64-setup.exe" -OutFile "$dir\baseline.exe"
+          Invoke-WebRequest -Uri "https://github.com/$env:REPO/releases/download/v0.3.7/Danil_0.3.7_x64-setup.exe" -OutFile "$dir\legacy-0.3.7.exe"
+          Invoke-WebRequest -Uri "https://github.com/$env:REPO/releases/download/v$env:CAND_V/Danil_$($env:CAND_V)_x64-setup.exe" -OutFile "$dir\candidate.exe"
+          Invoke-WebRequest -Uri "https://github.com/$env:REPO/releases/download/v$env:CAND_V/latest-windows.json" -OutFile "$dir\latest-windows.json"
+          node apps/desktop/scripts/release-manifest.mjs verify `
+            --manifest "$dir\latest-windows.json" `
+            --platform windows `
+            --version "$env:CAND_V" `
+            --repo "$env:REPO" `
+            --pubkey "$env:PUBLIC_KEY" `
+            --asset "$dir\candidate.exe"
+
+      - name: Comprobar conservación y migración de sesión del llavero al actualizar (Windows)
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -ExecutionPolicy Bypass -File apps/desktop/scripts/upgrade-session-gate-windows.ps1 `
+            -BaselineInstaller "$env:RUNNER_TEMP\upgrade-gate\baseline.exe" `
+            -LegacyBaselineInstaller "$env:RUNNER_TEMP\upgrade-gate\legacy-0.3.7.exe" `
+            -CandidateInstaller "$env:RUNNER_TEMP\upgrade-gate\candidate.exe"
+
+  # Compuerta obligatoria previa a promover updater-stable en Linux (solo upgrades).
+  upgrade-session-linux:
+    needs: [prepare]
+    if: ${{ needs.prepare.result == 'success' && needs.prepare.outputs.run_gate_linux == 'true' }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      - name: Instalar dependencias de AppImage, Xvfb y gnome-keyring
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libfuse2 xvfb dbus-x11 gnome-keyring libsecret-tools libwebkit2gtk-4.1-0 libayatana-appindicator3-1
+
+      - name: Descargar AppImages y verificar firma minisign del candidato (Linux)
+        env:
+          BASE_V: ${{ needs.prepare.outputs.baseline_linux }}
+          CAND_V: ${{ needs.prepare.outputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          DIR="$RUNNER_TEMP/upgrade-gate"
+          mkdir -p "$DIR"
+          curl -fsSL "https://github.com/$REPO/releases/download/v${BASE_V}/Danil_${BASE_V}_amd64.AppImage" -o "$DIR/baseline.AppImage"
+          curl -fsSL "https://github.com/$REPO/releases/download/v0.3.7/Danil_0.3.7_amd64.AppImage" -o "$DIR/legacy-0.3.7.AppImage"
+          curl -fsSL "https://github.com/$REPO/releases/download/v${CAND_V}/Danil_${CAND_V}_amd64.AppImage" -o "$DIR/candidate.AppImage"
+          curl -fsSL "https://github.com/$REPO/releases/download/v${CAND_V}/latest-linux.json" -o "$DIR/latest-linux.json"
+          node apps/desktop/scripts/release-manifest.mjs verify \
+            --manifest "$DIR/latest-linux.json" \
+            --platform linux \
+            --version "$CAND_V" \
+            --repo "$REPO" \
+            --pubkey "$PUBLIC_KEY" \
+            --asset "$DIR/candidate.AppImage"
+
+      - name: Comprobar conservación y migración de sesión del llavero al actualizar (Linux)
+        run: |
+          bash apps/desktop/scripts/upgrade-session-gate-linux.sh \
+            --baseline "$RUNNER_TEMP/upgrade-gate/baseline.AppImage" \
+            --legacy-baseline "$RUNNER_TEMP/upgrade-gate/legacy-0.3.7.AppImage" \
+            --candidate-appimage "$RUNNER_TEMP/upgrade-gate/candidate.AppImage"
+
+  # Compuerta obligatoria previa a promover updater-stable en macOS (solo upgrades).
+  upgrade-session-macos:
+    needs: [prepare]
+    if: ${{ needs.prepare.result == 'success' && needs.prepare.outputs.run_gate_macos == 'true' }}
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      - name: Descargar bundles y verificar firma minisign del candidato (macOS)
+        env:
+          CAND_V: ${{ needs.prepare.outputs.version }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          DIR="$RUNNER_TEMP/upgrade-gate"
+          mkdir -p "$DIR"
+          curl -fsSL "https://github.com/$REPO/releases/download/v0.3.7/Danil.app.tar.gz" -o "$DIR/legacy-0.3.7.app.tar.gz"
+          curl -fsSL "https://github.com/$REPO/releases/download/v${CAND_V}/Danil.app.tar.gz" -o "$DIR/candidate.app.tar.gz"
+          curl -fsSL "https://github.com/$REPO/releases/download/v${CAND_V}/latest-darwin.json" -o "$DIR/latest-darwin.json"
+          node apps/desktop/scripts/release-manifest.mjs verify \
+            --manifest "$DIR/latest-darwin.json" \
+            --platform macos \
+            --version "$CAND_V" \
+            --repo "$REPO" \
+            --pubkey "$PUBLIC_KEY" \
+            --asset "$DIR/candidate.app.tar.gz"
+
+      - name: Comprobar conservación y migración de sesión del llavero al actualizar (macOS)
+        run: |
+          bash apps/desktop/scripts/upgrade-session-gate-macos.sh \
+            --legacy-baseline "$RUNNER_TEMP/upgrade-gate/legacy-0.3.7.app.tar.gz" \
+            --candidate-tarball "$RUNNER_TEMP/upgrade-gate/candidate.app.tar.gz"
+
+  promote:
+    needs: [prepare, upgrade-session-windows, upgrade-session-linux, upgrade-session-macos]
+    if: >-
+      ${{ !failure() && !cancelled()
+          && github.repository == 'danil-labs/danil'
+          && needs.prepare.result == 'success'
+          && (needs.upgrade-session-windows.result == 'success' || needs.upgrade-session-windows.result == 'skipped')
+          && (needs.upgrade-session-linux.result == 'success' || needs.upgrade-session-linux.result == 'skipped')
+          && (needs.upgrade-session-macos.result == 'success' || needs.upgrade-session-macos.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -63,34 +325,11 @@ jobs:
         with:
           node-version: 22
 
-      - name: Validar entradas y llave pública
-        id: validate
-        env:
-          RAW_VERSION: ${{ inputs.version }}
-          RAW_PLATFORMS: ${{ inputs.platforms }}
-        run: |
-          set -euo pipefail
-          V="${RAW_VERSION#v}"
-          if ! [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]]; then
-            echo "::error::Versión inválida «$RAW_VERSION». Usa formato semver (ej. 0.3.5)."
-            exit 1
-          fi
-          CONF_KEY=$(jq -r .plugins.updater.pubkey apps/desktop/src-tauri/tauri.conf.json)
-          if [ "$CONF_KEY" != "$PUBLIC_KEY" ]; then
-            echo "::error::PUBLIC_KEY en promote-update.yml no coincide con tauri.conf.json."
-            exit 1
-          fi
-          PLATFORMS=$(node apps/desktop/scripts/release-manifest.mjs platforms --platforms "$RAW_PLATFORMS")
-          {
-            echo "version=$V"
-            echo "platforms=$PLATFORMS"
-          } >> "$GITHUB_OUTPUT"
-
       - name: Descargar y verificar artefactos de v<versión>
         id: verify-artifacts
         env:
-          V: ${{ steps.validate.outputs.version }}
-          PLATFORMS: ${{ steps.validate.outputs.platforms }}
+          V: ${{ needs.prepare.outputs.version }}
+          PLATFORMS: ${{ needs.prepare.outputs.platforms }}
         run: |
           set -euo pipefail
           WORK="$RUNNER_TEMP/promote"
@@ -127,8 +366,8 @@ jobs:
         id: upload-pointer
         env:
           GH_TOKEN: ${{ github.token }}
-          V: ${{ steps.validate.outputs.version }}
-          PLATFORMS: ${{ steps.validate.outputs.platforms }}
+          V: ${{ needs.prepare.outputs.version }}
+          PLATFORMS: ${{ needs.prepare.outputs.platforms }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
@@ -136,7 +375,7 @@ jobs:
           FILES=("$STAGE"/*)
 
           if [ "${DRY_RUN:-false}" = "true" ]; then
-            echo "Ensayo: firmas verificadas para v$V ($PLATFORMS); no se modifica updater-stable."
+            echo "Ensayo: firmas y compuerta de sesión verificadas para v$V ($PLATFORMS); no se modifica updater-stable."
             printf '### Promoción (dry-run)\n\nVersión: `v%s` · Plataformas: `%s` · Archivos listos: %d\n' "$V" "$PLATFORMS" "${#FILES[@]}" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
@@ -158,8 +397,8 @@ jobs:
         if: ${{ !inputs.dry_run }}
         env:
           GH_TOKEN: ${{ github.token }}
-          V: ${{ steps.validate.outputs.version }}
-          PLATFORMS: ${{ steps.validate.outputs.platforms }}
+          V: ${{ needs.prepare.outputs.version }}
+          PLATFORMS: ${{ needs.prepare.outputs.platforms }}
         run: |
           set -euo pipefail
           [ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)" != "updater-stable" ] \

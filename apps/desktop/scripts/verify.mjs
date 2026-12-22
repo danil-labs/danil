@@ -147,6 +147,7 @@ const steps = [
   ["Locale phrases use single-brace variables and the same variables as Spanish", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/locale-placeholders.test.ts")], root],
   ["Plugin UI places enforce closed places, organization no-iframe invariant, product chat card and XLSX parser", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/plugin-ui-places.test.ts")], root],
   ["Terminal and browser show engine failures as phrases, never as [object Object]", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/core-screen-failures.test.ts")], root],
+  ["The live browser view turns off when hidden or left and keeps a heartbeat while visible", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/browser-viewer.test.ts")], root],
   ["Core terminal and browser views switch cleanly, register engine commands and scale viewport points", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/core-terminal-browser.test.ts")], root],
   ["Messaging connect card opens normal flow without querying billing and renders Pro+ notice only on creation error", process.execPath, ["--test", join(root, "tests/unit/messaging-connect-authority.test.mjs")], root],
   ["Web uses platform without direct database dependencies", process.execPath, [join(root, "scripts/guards/web-platform.mjs")], root],
@@ -501,9 +502,9 @@ const steps = [
     root,
   ],
   [
-    "Connectors lists Cloudflare and Drive, reads provider connections tolerantly and keeps Zotero only for saved keys",
+    "Connectors lists Cloudflare and Drive, reads provider connections tolerantly, takes plugin account connections from the server and keeps Zotero only for saved keys",
     process.execPath,
-    ["--test", "--experimental-strip-types", join(root, "tests/unit/connectors-model.test.ts"), join(root, "tests/unit/custom-mcp.test.ts"), join(root, "../../packages/platform-client/test/credential-providers.test.ts")],
+    ["--test", "--experimental-strip-types", join(root, "tests/unit/connectors-model.test.ts"), join(root, "tests/unit/custom-mcp.test.ts"), join(root, "../../packages/platform-client/test/credential-providers.test.ts"), join(root, "../../packages/platform-client/test/extension-connections.test.ts")],
     root,
   ],
   [

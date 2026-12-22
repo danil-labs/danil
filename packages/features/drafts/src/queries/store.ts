@@ -1,4 +1,5 @@
 import { batch, createEffect, createMemo, createSignal, getListener, getOwner, type Signal, untrack } from "solid-js";
+import { DRAFTS_KEPT_KEY } from "../../../../session/src/session-storage.ts";
 import { keepBeforeReload } from "../../../../ui/src/lib/new-version.ts";
 import type { Project, Source } from "../../../../ui/src/lib/model";
 import type { Trigger } from "../../../../ui/src/lib/mentions";
@@ -21,7 +22,7 @@ type Dependencies = {
 };
 
 /** The drafts written before a reload toward a new version, until the next load of the same workspace takes them back. */
-export const DRAFTS_KEPT_KEY = "danil.web.drafts-kept";
+export { DRAFTS_KEPT_KEY };
 type Kept = { workspace: string; drafts: Record<string, Draft> };
 const tabStorage = () => {
   try {

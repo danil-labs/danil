@@ -1,3 +1,4 @@
+import { writeSessionCopy } from "../../../../ui/src/lib/session-copies.ts";
 import { nextDelay } from "../../../../platform-client/src/client.ts";
 import {
   bareTaskRef,
@@ -40,7 +41,7 @@ export function readLocalWorkspaceProjects(workspaceId: string): WorkspaceProjec
 
 export function writeLocalWorkspaceProjects(workspaceId: string, items: WorkspaceProject[]): void {
   try {
-    localStorage.setItem(workspaceProjectsStorageKey(workspaceId), JSON.stringify(items));
+    writeSessionCopy(workspaceProjectsStorageKey(workspaceId), JSON.stringify(items));
   } catch {
     // Storage quota or unavailable storage in sandboxed environments: keep in-memory state.
   }

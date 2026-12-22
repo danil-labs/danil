@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { APP_COMMANDS } from "@danil/protocol";
-import { subscribeFreeCatalog, changeFreeModels, FREE_BEAM_MODEL, consentText, consented, freeModelsOf, setProviderConsent, setSessionModel, surfacesOf, type TaskView, taskDefaults } from "../src/lib/engine.ts";
+import { subscribeFreeCatalog, changeFreeModels, consentText, consented, freeModelsOf, setProviderConsent, setSessionModel, surfacesOf, type TaskView, taskDefaults } from "../src/lib/engine.ts";
 import { failureKey } from "../src/lib/failureNotice.ts";
 import type { Host } from "../src/lib/hosts.ts";
 
@@ -81,11 +81,14 @@ const surface = { id: "free", provider: "opencode-zen", catalogo: "gratuitos", u
 function freeMachine(models: unknown[], extra: Record<string, unknown> = {}) {
   return machine({ list_workspaces: { free_model_policy: policy }, list_surfaces: [surface, surface], list_models: { models }, ...extra });
 }
+const LIVE_ROUTER_MODEL = "danil-free/reflection/beam-contributor";
 test("v3 envía acceptance_ref por la máquina y refresca superficies y modelos", async () => {
-  const { host, calls } = freeMachine([{ id: FREE_BEAM_MODEL, gratis: true }], {
+  const { host, calls } = freeMachine([{ id: LIVE_ROUTER_MODEL, label: "Reflection: Beam 1.0 Contributor", gratis: true }], {
     set_provider_consent: { free_model_consent: { ...policy, policy_id: "policy", acceptance_id: "acceptance" } },
   });
   const row = (await freeModelsOf(host, "w1"))[0];
+  assert.equal(row.modelId, LIVE_ROUTER_MODEL);
+  assert.equal(row.label, "Reflection: Beam 1.0 Contributor");
   calls.length = 0;
   const refreshed: string[] = [];
   const unsubscribe = subscribeFreeCatalog((host, workspace) => refreshed.push(`${host}/${workspace}`));
@@ -96,7 +99,7 @@ test("v3 envía acceptance_ref por la máquina y refresca superficies y modelos"
   assert.deepEqual(calls[1], { command: "set_provider_consent", workspace: "w1", args: { provider: "opaque-ref", accepted: true } });
 });
 test("v3 rechaza política cambiada y copias que puedan autorizar", async () => {
-  const { host } = freeMachine([{ id: FREE_BEAM_MODEL, gratis: true }]);
+  const { host } = freeMachine([{ id: LIVE_ROUTER_MODEL, gratis: true }]);
   const row = (await freeModelsOf(host, "w1"))[0];
   await assert.rejects(changeFreeModels(host, "w1", { ...row, policy: { ...policy, destination_host: "other-host" } }, true));
   const liveCall = host.call.bind(host);
@@ -106,7 +109,7 @@ test("v3 rechaza política cambiada y copias que puedan autorizar", async () => 
 
 test("una política sin referencia todavía se ofrece y al aceptar usa la que ya publicó el motor", async () => {
   let published = false;
-  const { host, calls } = freeMachine([{ id: FREE_BEAM_MODEL, gratis: true }], {
+  const { host, calls } = freeMachine([{ id: LIVE_ROUTER_MODEL, gratis: true }], {
     list_workspaces: () => ({ active: "w1", free_model_policy: { ...policy, accepted: false, acceptance_ref: published ? "late-ref" : "" } }),
     set_provider_consent: { free_model_consent: { ...policy, policy_id: "policy", acceptance_id: "acceptance" } },
   });

@@ -206,7 +206,7 @@ function DemoWorkspacesProvider({ children }: { children: ReactNode }) {
         title: t("alpha.task_demo"),
         last_message: t("alpha.answer_demo"),
         provider: "codex",
-        model: "gpt-5.6",
+        model: null,
         created_at: 0,
         updated_at: 0,
         esperando: false,
