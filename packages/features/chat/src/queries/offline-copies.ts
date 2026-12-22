@@ -1,6 +1,7 @@
 import { COPY_LIMITS, copyKey, copyText, type CopyLimits, type CopyMeta, type CopyScope, findCopy, overflow, replacedBy, type StoredCopy } from "../model/offline-copy.ts";
 import type { Session } from "../model/transcript-types.ts";
 import { OFFLINE_COPIES_DB } from "../../../../session/src/session-storage.ts";
+import { sessionCopiesSealed } from "../../../../ui/src/lib/session-copies.ts";
 
 /** Dónde viven las copias: IndexedDB en la ventana y en la web, memoria si no hay. */
 export type CopyBackend = {
@@ -40,8 +41,8 @@ export function indexedDbBackend(factory: IDBFactory | undefined = globalThis.in
         if (!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE, { keyPath: "key" });
       };
       request.onsuccess = () => {
-        // Cerrar sesión, aquí o en otra pestaña, borra la base: soltarla lo deja terminar, y esta ventana ya no guarda.
-        request.result.onversionchange = () => request.result.close();
+        // Cerrar sesión, aquí o en otra pestaña, borra la base: soltarla lo deja terminar; si la sesión sigue, se reabre.
+        request.result.onversionchange = () => { request.result.close(); db = null; };
         resolve(request.result);
       };
       request.onerror = () => reject(request.error);
@@ -52,7 +53,7 @@ export function indexedDbBackend(factory: IDBFactory | undefined = globalThis.in
   return {
     all: async () => (await done((await store("readonly")).getAll())) as StoredCopy[],
     get: async (key) => ((await done((await store("readonly")).get(key))) as StoredCopy | undefined) ?? null,
-    put: async (copy) => { await done((await store("readwrite")).put(copy)); },
+    put: async (copy) => { if (sessionCopiesSealed()) return; await done((await store("readwrite")).put(copy)); },
     remove: async (keys) => {
       if (!keys.length) return;
       const target = await store("readwrite");

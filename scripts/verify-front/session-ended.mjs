@@ -3,6 +3,7 @@
 // 1. Revocada: las dos pestañas abiertas vuelven al login y en el equipo no queda nada de la persona.
 // 2. Un 401 pasajero de identity, un 503 suyo o un 401 de una sola organización no cierran nada ni borran nada.
 // 3. «Cerrar sesión» deja el equipo igual de limpio que la sesión revocada.
+// 4. Con la ventana abierta entra otra persona: se borra lo de la primera, se conserva lo de la segunda y la página abre con ella.
 import http from "node:http";
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -36,7 +37,7 @@ const problem = (status, code) => ({ status, headers: { "content-type": "applica
 /** Un navegador aparte, con su borde simulado; `edge.fail(ruta, contexto)` decide qué petición falla y con qué. */
 async function visit() {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "es-MX" });
-  const edge = { fail: () => null, asked: 0 };
+  const edge = { fail: () => null, asked: 0, as: null };
   const open = async () => {
     const page = await context.newPage();
     await page.routeWebSocket(/.*/, (ws) => ws.close());
@@ -47,7 +48,10 @@ async function visit() {
       if (req.method() === "OPTIONS") return handleEdgeRoute(route);
       if (pathname === "/v1/identity/sessions") edge.asked++;
       const answer = edge.fail(pathname, req.headers()["x-danil-session"] ?? null);
-      return answer ? route.fulfill(answer) : handleEdgeRoute(route);
+      if (answer) return route.fulfill(answer);
+      // Otra persona en la cookie: las mismas respuestas del borde, con su id.
+      if (edge.as && pathname.startsWith("/v1/identity/")) return handleEdgeRoute({ request: () => req, abort: (why) => route.abort(why), continue: () => route.continue(), fulfill: (sent) => route.fulfill({ ...sent, body: typeof sent.body === "string" ? sent.body.replaceAll(edge.as.from, edge.as.to) : sent.body }) });
+      return handleEdgeRoute(route);
     });
     await page.goto(local, { waitUntil: "domcontentloaded" });
     await page.waitForSelector("[data-workspace-column]", { timeout: 30_000 });
@@ -61,7 +65,7 @@ const seed = (page) => page.evaluate(async () => {
   localStorage.setItem(`danil.web.${person}.11.tasks`, "privado");
   localStorage.setItem(`danil.web.${person}.preferences.chat.outbox`, "privado");
   for (const key of ["harness:shell-cache.context.x", "harness.layout.rail.projects", "harness:roster:p", "danil.workspace_projects.w", "danil.fleet.slices:o:p"]) localStorage.setItem(key, "privado");
-  localStorage.setItem("danil.web.otra-persona.11.tasks", "ajeno");
+  localStorage.setItem("danil.web.user_otra.11.tasks", "ajeno");
   sessionStorage.setItem("danil.web.drafts-kept", "privado");
   await new Promise((resolve, reject) => {
     const request = indexedDB.open("danil-offline-copies", 1);
@@ -81,12 +85,12 @@ const left = (page, person) => page.evaluate(async (who) => ({
   keys: Object.keys(localStorage).filter((k) => k.startsWith(`danil.web.${who}.`) || /^(harness:(shell-cache|roster:)|harness\.layout\.rail\.|danil\.(workspace_projects|fleet\.slices))/.test(k)),
   drafts: sessionStorage.getItem("danil.web.drafts-kept"),
   copies: (await indexedDB.databases()).some((db) => db.name === "danil-offline-copies"),
-  other: localStorage.getItem("danil.web.otra-persona.11.tasks"),
+  other: localStorage.getItem("danil.web.user_otra.11.tasks"),
 }), person);
 
 const failures = [];
 const check = (name, ok, detail) => { console.log(`  ${ok ? "ok   " : "FALLA"} ${name}${ok ? "" : ` — ${JSON.stringify(detail)}`}`); if (!ok) failures.push(name); };
-const clean = (state) => state.login && !state.open && !state.keys.length && !state.drafts && !state.copies && state.other === "ajeno";
+const clean = (state) => state.login && !state.open && !state.keys.length && !state.drafts && !state.copies && state.other === null;
 const settle = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const login = (page) => page.waitForSelector('a[href*="/v1/identity/login"]', { timeout: POLL_AND_CONFIRM_MS });
 
@@ -95,6 +99,7 @@ async function revoked() {
   const [first, second] = [await open(), await open()];
   const person = await seed(first);
   await seed(second);
+  const asked = edge.asked;
   edge.fail = () => problem(401, "session_expired");
   await Promise.race([login(first), login(second)]).catch(() => {});
   const since = Date.now();
@@ -103,6 +108,22 @@ async function revoked() {
   await settle(4_000);
   for (const [name, page] of [["revocada: la pestaña vuelve al login y no deja nada", first], ["revocada: la otra pestaña también", second]]) { const state = await left(page, person); check(name, clean(state), state); }
   check("revocada: la segunda pestaña se cierra por el aviso, sin esperar su sondeo", Date.now() - since < 4_000 + 8_000, { ms: Date.now() - since });
+  // Por pestaña: el sondeo o el aviso, su relectura y la confirmación. Un 401 no puede ponerse a preguntar en bucle.
+  check("revocada: pocas preguntas a identity", edge.asked - asked <= 8, { asked: edge.asked - asked });
+  await context.close();
+}
+async function replaced() {
+  const { context, edge, open } = await visit();
+  const page = await open();
+  const person = await seed(page);
+  edge.as = { from: person, to: "user_otra" };
+  const reloaded = page.waitForEvent("load", { timeout: POLL_AND_CONFIRM_MS }).then(() => true, () => false);
+  const again = await reloaded;
+  await page.waitForSelector("[data-workspace-column]", { timeout: 20_000 }).catch(() => {});
+  await settle(3_000);
+  const state = await left(page, person);
+  const own = state.keys.filter((k) => k.startsWith(`danil.web.${person}.`));
+  check("entró otra persona: se borra lo de la primera y sigue la segunda", again && state.open && !state.login && !own.length && !state.drafts && state.other === "ajeno", { again, own, ...state });
   await context.close();
 }
 async function survives(name, arm) {
@@ -139,6 +160,7 @@ try {
     survives("un 503 de identity no cierra ni borra", (edge) => { edge.fail = (path) => (path === "/v1/identity/sessions" ? problem(503, "unavailable") : null); }),
     survives("un 401 de una organización o de su máquina no cierra ni borra", (edge) => { edge.fail = (path, context) => (context && /^\/v1\/(machines|workspaces|credits)/.test(path) ? problem(401, "session_expired") : null); }),
     signedOut(),
+    replaced(),
   ]);
 } finally {
   await browser.close();

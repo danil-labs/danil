@@ -1,3 +1,4 @@
+import { writeSessionCopy } from "./session-copies.ts";
 import { type Accessor, createResource, createSignal, onCleanup } from "solid-js";
 import type { HandlerDefinition } from "./model.ts";
 
@@ -31,7 +32,7 @@ export function lastRoster(project: string): HandlerDefinition[] | undefined {
 export function rememberRoster(project: string, handlers: HandlerDefinition[]): void {
   known.set(project, handlers);
   try {
-    localStorage.setItem(STORED + project, JSON.stringify(handlers.map((h) => ({ ...h, instructions: "" }))));
+    writeSessionCopy(STORED + project, JSON.stringify(handlers.map((h) => ({ ...h, instructions: "" }))));
   } catch {
     // Sin almacenamiento, la lista vive solo en esta ventana.
   }

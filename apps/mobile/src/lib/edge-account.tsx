@@ -6,7 +6,8 @@
 import type { EdgeDeployment } from "../../../../packages/platform-client/src/edge.ts";
 import { createOrganizationSelection, type OrganizationState } from "../../../../packages/platform-client/src/organizations.ts";
 import { sessionEndedChannel } from "../../../../packages/session/src/session-ended.ts";
-import { clearSessionCopies } from "../../../../packages/session/src/session-storage.ts";
+import { clearSessionCopies, hasSessionCopies } from "../../../../packages/session/src/session-storage.ts";
+import { sealSessionCopies } from "../../../../packages/ui/src/lib/session-copies.ts";
 import { removeCompatStorage, writeCompatStorage } from "../../../../packages/ui/src/lib/legacyCompat.ts";
 import { useCallback, useEffect, useMemo, useRef, useState, type Context, type ReactNode } from "react";
 import type { Account, AccountSession } from "./account";
@@ -46,7 +47,8 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
   const plane = useMemo(() => edgeMachinesPlane(edge, contextId), [edge, contextId]);
 
   useEffect(() => {
-    const made = edgeSession(edge.identity);
+    const made = edgeSession(edge.identity, { copies: hasSessionCopies });
+    const check = () => { if (made.state().kind === "signed_in") void made.recheck(); };
     const off = made.subscribe(() => {
       const next = made.state();
       if (next.kind === "signed_in") removeCompatStorage(window.sessionStorage, SIGNED_OUT);
@@ -55,9 +57,9 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
     setSession(made);
     void made.load();
     // La sesión pudo terminar en otra pestaña o con la página oculta: al avisar o al volver, se pregunta.
-    const ended = sessionEndedChannel(() => void made.check());
+    const ended = sessionEndedChannel(check);
     announceEnded.current = ended.announce;
-    const onVisible = () => { if (document.visibilityState === "visible") void made.check(); };
+    const onVisible = () => { if (document.visibilityState === "visible") check(); };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
@@ -80,11 +82,14 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
   const personId = person?.id ?? null;
   const prevPersonRef = useRef<string | null>(null);
   useEffect(() => {
-    if (state.kind === "signed_out" || (prevPersonRef.current && prevPersonRef.current !== personId)) {
+    const before = prevPersonRef.current;
+    if (state.kind === "signed_out" || (state.kind === "signed_in" && before && before !== personId)) {
       clearMobileGithubCache();
-      clearSessionCopies();
-      if (prevPersonRef.current) announceEnded.current();
+      // Entró otra persona: lo suyo se queda, también en sus pestañas web.
+      clearSessionCopies(state.kind === "signed_in" && before ? before : undefined);
+      if (before) announceEnded.current();
     }
+    if (state.kind === "signed_in") sealSessionCopies(false);
     prevPersonRef.current = personId;
   }, [personId, state.kind]);
   const selection = useMemo(

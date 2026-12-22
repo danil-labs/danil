@@ -62,6 +62,16 @@ test("al abrir, un 401 suelto no saca a nadie: cuenta la segunda respuesta", asy
   const over = make();
   await over.load();
   assert.equal(over.state().kind, "signed_out");
+  // Con copias en el equipo, la segunda pregunta espera.
+  const c = clock();
+  let asked = 0;
+  const kept = edgeSession({ me: async () => { asked++; throw new EdgeError(401, null); }, logout: async () => {} }, { schedule: c.schedule, copies: () => true });
+  const loading = kept.load();
+  await settle();
+  assert.deepEqual([asked, kept.state().kind, c.pending()], [1, "loading", [2_000]]);
+  await c.tick();
+  await loading;
+  assert.deepEqual([asked, kept.state().kind], [2, "signed_out"]);
 });
 
 test("volver a la página o el aviso de otra pestaña: dos 401 seguidos de identity cierran; uno pasajero o un 503, no", async () => {
@@ -71,7 +81,7 @@ test("volver a la página o el aviso de otra pestaña: dos 401 seguidos de ident
     const queue: (() => EdgePerson)[] = [() => ANA, ...answers];
     const s = edgeSession({ me: async () => queue.shift()!(), logout: async () => {} }, { schedule: c.schedule });
     await s.load();
-    const checked = s.check();
+    const checked = s.recheck();
     await settle();
     await c.tick();
     await checked;

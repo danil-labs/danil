@@ -11,6 +11,7 @@ import { type CapabilitiesSnapshot, readCapabilities, supports } from '../../../
 import type { WebSessionDeployment } from '../../../session/src/session-config';
 import { sessionEndedChannel } from '../../../session/src/session-ended';
 import { clearSessionCopies } from '../../../session/src/session-storage';
+import { sealSessionCopies } from '../../../ui/src/lib/session-copies';
 import { retryWait, sessionExit, workspaceCache } from '../../../session/src/session-wait';
 import { setShellCacheScope } from '../../../session/src/shellCache';
 import { UpdateNotice } from '../../../session/src/UpdateNotice';
@@ -82,6 +83,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     const returnError = signInError(window.location.search);
     if (returnError) writeLastLoginOrg(null);
     let windowApp: ReturnType<typeof mountWindow> | undefined;
+    let mountedPerson: string | null = null;
     let unsubscribePicker: (() => void) | undefined;
     let disposeGate: (() => void) | undefined;
     let cache: ReturnType<typeof workspaceCache> | undefined;
@@ -107,9 +109,17 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     }
     const permits = (name: string) => supports(caps(), name);
     const gone = () => stopped || signedOut() || exit.leaving();
-    const sessions = webSessionCommands(raw, { expired: () => expired(), queries: queryClient });
-    /** Alguien vio un 401 sin contexto: identity dice si la sesión terminó (`status` lo confirma y llama a `expired`). */
-    const recheck = () => { if (!gone()) void sessions.handle('danil_session_status', { fresh: true }).catch(() => {}); };
+    const sessions = webSessionCommands(raw, { expired: () => expired(), changed: (status) => replaced(status), queries: queryClient });
+    let asking = false;
+    /**
+     * Alguien vio un 401 sin contexto: identity dice si la sesión terminó (`status` lo confirma y llama a `expired`). Un
+     * solo vuelo: su propia lectura también avisa a los observadores del sondeo.
+     */
+    const recheck = () => {
+      if (asking || gone()) return;
+      asking = true;
+      void sessions.handle('danil_session_status', { fresh: true }).catch(() => {}).finally(() => { asking = false; });
+    };
     const tabs = sessionEndedChannel(recheck);
     const active = windowActiveContext(sessions, {
       preferred: () => requestedWorkspaceFromSearch(window.location.search) ?? readLastWorkspace(),
@@ -159,17 +169,29 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         <Button variant="ghost" data-web-sign-out="" onClick={() => void exit.leave()}>{t('web.platform.sign_out')}</Button>
       </main></Show>, gateHost);
     }
-    function expired() {
-      if (stopped || signedOut()) return;
+    /** Cierra la ventana y borra sus copias, en ese orden: lo que tenía por guardar no vuelve a dejarlas. */
+    function wipe(person?: string) {
       stopServices();
       clearCsrfCache(options.origin); clearGithubAccountCache(); clearEngineQueries(queryClient);
-      // La ventana se cierra antes: lo que tenía por guardar no vuelve a dejar copias.
       windowApp?.close();
       windowApp = undefined;
       forgetMachineNames();
-      clearSessionCopies(cache);
+      cache?.clear();
+      clearSessionCopies(person);
       tabs.announce();
       tabs.close();
+    }
+    /** La persona de esta ventana ya no está en la cookie y hay otra: se borra lo suyo y la página abre con quien está. */
+    function replaced(status: WebSessionStatus) {
+      if (!mountedPerson || gone() || !status.sessions.length || status.sessions.some((f) => f.sub === mountedPerson)) return;
+      stopped = true;
+      sealSessionCopies(true);
+      wipe(mountedPerson);
+      window.location.reload();
+    }
+    function expired() {
+      if (stopped || signedOut()) return;
+      wipe();
       setSignedOut(true);
       setPreparing(false);
       setError('');
@@ -194,6 +216,8 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     function onVisibility() {
       if (document.visibilityState !== 'visible' || gone()) return;
       rail.onVisible();
+      // La sesión pudo terminar, o cambiar de persona, con la página oculta.
+      if (mounted) recheck();
       if (waitingForVisible) { waitingForVisible = false; arm(Math.max(0, VISIBLE_MIN_GAP_MS - (Date.now() - lastPoll))); }
     }
     document.addEventListener('visibilitychange', onVisibility);
@@ -324,6 +348,8 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         if (storedOrg && !active.groups().some((g) => !g.personal && g.org === storedOrg)) writeLastLoginOrg(null);
       }
       const [account, setAccount] = createSignal({ user_id: profile.id, name: profile.name, email: typeof profile.email === 'string' ? profile.email : null, extra: false });
+      mountedPerson = profile.id;
+      sealSessionCopies(false);
       cache = workspaceCache(localStorage, profile.id, 'contexts');
       setShellCacheScope({ mine: () => false, prefer: null });
       const picker = webWorkspacePicker(plain, {

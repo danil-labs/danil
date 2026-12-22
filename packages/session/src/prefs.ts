@@ -1,6 +1,7 @@
 import { type Accessor, createSignal } from "solid-js";
 import { capabilities } from "../../host/src/platform.ts";
-import { NS, PER_PERSON, REREAD } from "./preferenceKeys.ts";
+import { writeSessionCopy } from "../../ui/src/lib/session-copies.ts";
+import { NS, PER_PERSON, REREAD, SESSION_COPIES } from "./preferenceKeys.ts";
 
 /**
  * Preferencias de esta máquina que sobreviven a cerrar la app: un solo
@@ -28,7 +29,8 @@ export function leerPref<T>(clave: string, porOmision: T): T {
 
 export function escribirPref(clave: string, valor: unknown) {
   try {
-    localStorage.setItem(storageKey(clave), JSON.stringify(valor));
+    const save = SESSION_COPIES.has(clave) || PER_PERSON.has(clave) ? writeSessionCopy : (key: string, value: string) => localStorage.setItem(key, value);
+    save(storageKey(clave), JSON.stringify(valor));
   } catch {
     // Sin almacenamiento la app sigue: se pierde la preferencia, no el trabajo.
   }

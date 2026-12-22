@@ -514,3 +514,36 @@ test("several 401 at once are one confirmation and one close", async () => {
   assert.equal(reads, 3, "the first read, the 401 and its confirmation");
   assert.ok(expired >= 1);
 });
+
+test("ending the session clears every person and seals late writes; a person change keeps the live one", async () => {
+  const { clearSessionCopies, hasSessionCopies } = await import("../../../../packages/session/src/session-storage.ts");
+  const { escribirPref } = await import("../../../../packages/session/src/prefs.ts");
+  const { rememberRoster } = await import("../../../../packages/ui/src/lib/handlerRoster.ts");
+  const { sealSessionCopies } = await import("../../../../packages/ui/src/lib/session-copies.ts");
+  const backing = new Map<string, string>();
+  const store = {
+    get length() { return backing.size; },
+    key: (i: number) => [...backing.keys()][i] ?? null,
+    getItem: (k: string) => backing.get(k) ?? null,
+    setItem: (k: string, v: string) => void backing.set(k, v),
+    removeItem: (k: string) => void backing.delete(k),
+  };
+  const fill = () => { for (const k of ["danil.web.a.x", "danil.web.b.x", "danil.taskQueue", "harness.layout.machines.last_answer", "danil.agents.catalog.v1:x", "danil.extensions.resolved.v1.o", "harness.theme"]) backing.set(k, "1"); };
+  sealSessionCopies(false);
+  withStorage(store, () => {
+    fill();
+    clearSessionCopies("a");
+    assert.deepEqual([...backing.keys()], ["danil.web.b.x", "danil.taskQueue", "harness.theme"]);
+    rememberRoster("p", []);
+    assert.equal(backing.has("harness:roster:p"), true, "the live session keeps saving");
+    fill();
+    assert.equal(hasSessionCopies(), true);
+    clearSessionCopies();
+    escribirPref("chat.outbox", [{ text: "late" }]);
+    escribirPref("machines.last_answer", {});
+    rememberRoster("p", []);
+    assert.deepEqual([...backing.keys()], ["harness.theme"], "a late answer cannot bring copies back");
+    assert.equal(hasSessionCopies(), false);
+    sealSessionCopies(false);
+  });
+});
