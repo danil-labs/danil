@@ -171,6 +171,29 @@ impl<V: FamilyVault> Families<V> {
             mutations: Mutex::new(()),
         }
     }
+    /// Resumen local de las familias presentes en el llavero, sin red ni tokens.
+    pub(super) fn stored_summary(&self) -> Value {
+        let set = lock(&self.set);
+        let families: Vec<Value> = set
+            .families
+            .iter()
+            .map(|f| {
+                json!({
+                    "family": f.metadata.family,
+                    "email": f.metadata.email,
+                    "has_stored_session": f.desk.has_stored_session(),
+                })
+            })
+            .collect();
+        let has_stored_session = families
+            .iter()
+            .any(|f| f["has_stored_session"].as_bool() == Some(true));
+        json!({
+            "default_family": set.default_family,
+            "families": families,
+            "has_stored_session": has_stored_session,
+        })
+    }
     fn persist(&self, set: &Set<V>) {
         let index = Index {
             version: 1,

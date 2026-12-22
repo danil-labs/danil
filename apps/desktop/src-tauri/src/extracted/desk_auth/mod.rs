@@ -142,8 +142,7 @@ fn migrate_legacy_desk_session(target_service: &str) {
             .ok()
     };
     let write = |service: &str, account: &str, secret: &str| -> bool {
-        keyring::Entry::new(service, account)
-            .is_ok_and(|e| e.set_password(secret).is_ok())
+        keyring::Entry::new(service, account).is_ok_and(|e| e.set_password(secret).is_ok())
     };
     let delete = |service: &str, account: &str| {
         if let Ok(entry) = keyring::Entry::new(service, account) {
@@ -157,6 +156,54 @@ fn migrate_legacy_desk_session(target_service: &str) {
         |acc| delete(target_service, acc),
         |acc| delete(&legacy_service, acc),
     );
+}
+
+fn compiled_bundle_identifier() -> String {
+    serde_json::from_str::<Value>(include_str!("../../../tauri.conf.json"))
+        .ok()
+        .and_then(|v| {
+            v.get("identifier")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        })
+        .expect("tauri.conf.json must declare a bundle identifier")
+}
+
+/// `--check-desk-session [archivo]`: verifica fuera de línea que el binario
+/// compilado lee la sesión del llavero con su `identifier` real (incluyendo la
+/// migración heredada `#1661`), sin red ni tokens. Devuelve 0 si leyó al menos
+/// una sesión válida, 2 si no hay sesión, 1 si falló escribir el informe.
+pub(super) fn check_desk_session(out_path: Option<&std::ffi::OsStr>) -> i32 {
+    let identifier = compiled_bundle_identifier();
+    let service = format!("{identifier}.desk-session");
+    migrate_legacy_desk_session(&service);
+    let families = families::Families::new(
+        edge(),
+        Keychain {
+            service: service.clone(),
+            account: KEYCHAIN_ACCOUNT.into(),
+        },
+        || {},
+    );
+    let mut report = families.stored_summary();
+    if let Some(obj) = report.as_object_mut() {
+        obj.insert("identifier".into(), json!(identifier));
+        obj.insert("service".into(), json!(service));
+    }
+    let payload = serde_json::to_string(&report).unwrap_or_else(|_| "{}".into());
+    if let Some(path) = out_path {
+        if let Err(err) = std::fs::write(path, format!("{payload}\n")) {
+            eprintln!("check-desk-session: {err}");
+            return 1;
+        }
+    } else {
+        println!("{payload}");
+    }
+    if report["has_stored_session"].as_bool() == Some(true) {
+        0
+    } else {
+        2
+    }
 }
 
 /// Las cuentas del servicio heredado `<LEGACY_IDENTITY>.desk-session`: una por familia del
@@ -855,8 +902,14 @@ mod legacy_keychain_migration_tests {
         );
 
         assert!(legacy.borrow().is_empty());
-        assert_eq!(target.borrow().get("session:fam1").map(String::as_str), Some("tok-fam1"));
-        assert_eq!(target.borrow().get("danil").map(String::as_str), Some("tok-default"));
+        assert_eq!(
+            target.borrow().get("session:fam1").map(String::as_str),
+            Some("tok-fam1")
+        );
+        assert_eq!(
+            target.borrow().get("danil").map(String::as_str),
+            Some("tok-default")
+        );
         assert!(target.borrow().contains_key("sessions-index"));
     }
 
@@ -920,8 +973,122 @@ mod legacy_keychain_migration_tests {
             },
         );
 
-        assert_eq!(target.borrow().get("danil").map(String::as_str), Some("tok-new"));
-        assert_eq!(legacy.borrow().get("danil").map(String::as_str), Some("tok-old"));
+        assert_eq!(
+            target.borrow().get("danil").map(String::as_str),
+            Some("tok-new")
+        );
+        assert_eq!(
+            legacy.borrow().get("danil").map(String::as_str),
+            Some("tok-old")
+        );
+    }
+
+    #[test]
+    fn forgetting_the_legacy_session_removes_families_single_entry_and_index() {
+        let index = r#"{"items":[{"family":"f1"},{"family":"f2"}]}"#;
+        let legacy = RefCell::new(BTreeMap::from([
+            ("sessions-index".to_owned(), index.to_owned()),
+            ("session:f1".to_owned(), "a".to_owned()),
+            ("session:f2".to_owned(), "b".to_owned()),
+            ("danil".to_owned(), "tok".to_owned()),
+            ("otra-cosa".to_owned(), "ajena".to_owned()),
+        ]));
+        forget_legacy_desk_entries(
+            |acc| legacy.borrow().get(acc).cloned(),
+            |acc| {
+                legacy.borrow_mut().remove(acc);
+            },
+        );
+        assert_eq!(legacy.borrow().keys().collect::<Vec<_>>(), ["otra-cosa"]);
+    }
+
+    #[test]
+    fn compiled_bundle_identifier_matches_desk_session_service() {
+        assert_eq!(compiled_bundle_identifier(), "ai.danil.desktop");
+    }
+
+    #[test]
+    fn stored_summary_reads_seeded_family_without_exposing_tokens() {
+        #[derive(Clone)]
+        struct MemVault {
+            store: Arc<std::sync::Mutex<BTreeMap<String, String>>>,
+            account: String,
+        }
+        impl Vault for MemVault {
+            fn load(&self) -> Option<Stored> {
+                let raw = self.store.lock().unwrap().get(&self.account).cloned()?;
+                Stored::from_record(&raw)
+            }
+            fn save(&self, stored: &Stored) -> bool {
+                self.store
+                    .lock()
+                    .unwrap()
+                    .insert(self.account.clone(), stored.to_record());
+                true
+            }
+            fn clear(&self) {
+                self.store.lock().unwrap().remove(&self.account);
+            }
+        }
+        impl families::FamilyVault for MemVault {
+            fn family(&self, id: &str) -> Self {
+                Self {
+                    store: self.store.clone(),
+                    account: format!("session:{id}"),
+                }
+            }
+            fn index(&self) -> Option<String> {
+                self.store.lock().unwrap().get("sessions-index").cloned()
+            }
+            fn save_index(&self, index: &str) -> bool {
+                self.store
+                    .lock()
+                    .unwrap()
+                    .insert("sessions-index".into(), index.to_owned());
+                true
+            }
+        }
+
+        let secret = "synthetic-refresh-never-printed";
+        let store = Arc::new(std::sync::Mutex::new(BTreeMap::from([
+            (
+                "sessions-index".to_owned(),
+                json!({
+                    "version": 1,
+                    "items": [{
+                        "family": "fam_upgrade_1",
+                        "email": "prueba@acme.example",
+                        "contexts": []
+                    }],
+                    "default_family": "fam_upgrade_1"
+                })
+                .to_string(),
+            ),
+            (
+                "session:fam_upgrade_1".to_owned(),
+                Stored {
+                    refresh_token: secret.to_owned(),
+                    sid: "sid_upgrade_1".to_owned(),
+                }
+                .to_record(),
+            ),
+        ])));
+        let families = families::Families::new(
+            EDGE.into(),
+            MemVault {
+                store,
+                account: KEYCHAIN_ACCOUNT.into(),
+            },
+            || {},
+        );
+        let summary = families.stored_summary();
+        let serialized = summary.to_string();
+        assert_eq!(summary["has_stored_session"], true);
+        assert_eq!(summary["default_family"], "fam_upgrade_1");
+        assert_eq!(summary["families"][0]["family"], "fam_upgrade_1");
+        assert_eq!(summary["families"][0]["has_stored_session"], true);
+        assert!(!serialized.contains(secret));
+        assert!(!serialized.contains("sid_upgrade_1"));
     }
 }
 
@@ -1124,24 +1291,5 @@ mod sign_in_tests {
         .unwrap_err();
         assert_eq!(err["detail"], "browser");
         assert_eq!(browser.fallbacks, 1);
-    }
-
-    #[test]
-    fn forgetting_the_legacy_session_removes_families_single_entry_and_index() {
-        let index = r#"{"items":[{"family":"f1"},{"family":"f2"}]}"#;
-        let legacy = RefCell::new(BTreeMap::from([
-            ("sessions-index".to_owned(), index.to_owned()),
-            ("session:f1".to_owned(), "a".to_owned()),
-            ("session:f2".to_owned(), "b".to_owned()),
-            ("danil".to_owned(), "tok".to_owned()),
-            ("otra-cosa".to_owned(), "ajena".to_owned()),
-        ]));
-        forget_legacy_desk_entries(
-            |acc| legacy.borrow().get(acc).cloned(),
-            |acc| {
-                legacy.borrow_mut().remove(acc);
-            },
-        );
-        assert_eq!(legacy.borrow().keys().collect::<Vec<_>>(), ["otra-cosa"]);
     }
 }
