@@ -27,7 +27,7 @@ export function mountReturn(root: HTMLElement, language = "es") {
   const [adoption, setAdoption] = createSignal<unknown>(null);
   let retries = 0;
   const rail = { sessions, groups: () => (rev(), sessions.groups()?.map((g) => ({ ...g, available: [{ id: "first" }, { id: "second" }], added: new Set(["first", "second"]) }))), adoptionReport: adoption, clearAdoptionReport: () => setAdoption(null), retryAdoption: () => { retries++; }, laterContext: () => null, menuNotice: () => false } as never;
-  const dispose = render(() => <><ToastStack /><AddWorkspaceMenu sessions={rail} hidden={[]} open={null} tasksOf={() => []} badge={() => null} labelOf={() => ""} onOpen={(id) => opened.push(id)} onShow={() => {}} onRemove={() => {}} /><NewAccountTile id="first"><button data-workspace-tile="first"><span class="danil-mark" data-active="">First</span></button></NewAccountTile></>, root);
+  const dispose = render(() => <><ToastStack /><AddWorkspaceMenu sessions={rail} hidden={[]} open={null} tasksOf={() => []} badge={() => null} labelOf={() => ""} onOpen={(id) => opened.push(id)} onShow={() => {}} onRemove={() => {}} /><NewAccountTile id="first"><button data-workspace-tile="first"><span data-workspace-box="" data-active="">First</span></button></NewAccountTile></>, root);
   return {
     opened, dispose, starts: () => starts, closes: () => Number(!root.ownerDocument.querySelector("[data-add-danil-step]")), retries: () => retries,
     success: (names = ["Acme"]) => { status = { state: "connected", sessions: [{ family: "new", email: "new@example.com", contexts: names.map((name, index) => ({ context_id: `ctx-${index}`, org: `org-${index}`, org_name: name, plan: "paid" })) }] }; finish(status); },

@@ -64,8 +64,6 @@ Clase: `bg-<token>`, `text-<token>`, `border-<token>`… Claro es Violeta y oscu
 | `bg` | `#f9f9f9` | `#111113` |
 | `surface` | `#ffffff` | `#212124` |
 | `surface-raised` | `#ffffff` | `#2c2c30` |
-| `danil-mark-from` | `#6539f5` | `#8b6cff` |
-| `danil-mark-to` | `#8f5ff8` | `#c9a8ff` |
 | `chat-user` | `color-mix(in srgb, var(--color-primary) 8%, var(--color-surface-raised))` | `color-mix(in srgb, var(--color-brand-yellow) 8%, var(--color-surface-raised))` |
 | `chat-user-border` | `color-mix(in srgb, var(--color-primary) 20%, transparent)` | `color-mix(in srgb, var(--color-brand-yellow) 22%, transparent)` |
 | `side` | `var(--color-primary)` | `#4fe3d8` |

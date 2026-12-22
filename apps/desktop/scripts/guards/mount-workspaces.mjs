@@ -47,7 +47,6 @@ assert.equal(tile("w2").dataset.attention, "approving", "un permiso gana a todo"
 assert.equal(tile("w2").getAttribute("aria-label"), "Beta: Aquí dentro esperan que apruebes una acción");
 assert.equal(tile("w3").dataset.attention, "asked", "una pregunta gana a terminada sin ver");
 assert.equal(tile("w4").dataset.attention, undefined, "un estado que la ventana no conoce no se pinta");
-assert.equal(doc.querySelector("[data-workspace-column] .danil-mark"), null, "sin organización ningún cuadro lleva la marca de Danil");
 assert.ok(!tile("w2").getAttribute("aria-label").includes("workspace de Danil"), "ni lo dice");
 const items = () => [...doc.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent.trim());
 const add = () => doc.querySelector("[data-workspace-column] [data-add-workspace]");
