@@ -119,12 +119,12 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
      * Alguien vio un 401 sin contexto: identity dice si la sesión terminó (`status` lo confirma y llama a `expired`). Un
      * solo vuelo: su propia lectura también avisa a los observadores del sondeo.
      */
-    const recheck = () => {
+    const recheck = (fresh = true) => {
       if (asking || gone()) return;
       asking = true;
-      void sessions.handle('danil_session_status', { fresh: true }).catch(() => {}).finally(() => { asking = false; });
+      void sessions.handle('danil_session_status', { fresh }).catch(() => {}).finally(() => { asking = false; });
     };
-    const tabs = sessionEndedChannel(recheck);
+    const tabs = sessionEndedChannel(() => recheck());
     const active = windowActiveContext(sessions, {
       preferred: () => requestedWorkspaceFromSearch(window.location.search) ?? readLastWorkspace(),
       linked: () => requestedWorkspaceFromSearch(window.location.search) !== null,
@@ -235,7 +235,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       if (document.visibilityState !== 'visible' || gone()) return;
       rail.onVisible();
       // La sesión pudo terminar, o cambiar de persona, con la página oculta.
-      if (mounted) recheck();
+      if (mounted) recheck(false);
       if (waitingForVisible) { waitingForVisible = false; arm(Math.max(0, VISIBLE_MIN_GAP_MS - (Date.now() - lastPoll))); }
     }
     document.addEventListener('visibilitychange', onVisibility);
