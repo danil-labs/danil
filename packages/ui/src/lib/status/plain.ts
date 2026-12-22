@@ -1,17 +1,31 @@
-/** Un código solo: `busy`, `command_failed`, `chat.error.x`. */
-const CODE_ALONE = /^(?:[a-z0-9]+(?:[_.-][a-z0-9]+)*|\w+(?:[_.]\w+)+)$/;
+const JSON_LIKE = /^\{|^\[\s*[\]{["\d]|[{[]\s*"|"\s*:\s*["{[\d]|\[object \w+\]/;
+const STACK_LIKE = /\.\w+:\d+:\d+|Traceback \(most recent|panicked at/;
+const TOKEN = /^[\w.-]+$/;
+
+/** `busy`, `command_failed`, `chat.error.x`: una sola pieza que no es una palabra escrita para alguien. */
+const isCode = (text: string) =>
+  TOKEN.test(text) && !text.endsWith(".") && (/[_.-]\w/.test(text) || text === text.toLowerCase());
+
 /** Códigos con guion bajo delante de otra cosa: un nombre de servidor no lo lleva y se conserva. */
-const CODE_PREFIX = /^(?:Error:\s*|(?=[^:\s]*_)[\w.]+:\s*)+/;
-const CODE_IN_PARENS = /\s*\((?=[^)\s]*_)[\w.]+\)/g;
-const JSON_LIKE = /^\s*(?:\{|\[\s*[\]{["\d])|[{[]\s*"|"\s*:\s*["{[\d]|\[object \w+\]/;
-const STACK_LIKE = /(?:^|\n)\s*at\s+\S+|\.\w+:\d+:\d+|Traceback \(most recent|panicked at/;
+function withoutPrefix(text: string): string {
+  for (;;) {
+    const at = text.indexOf(":");
+    const head = text.slice(0, Math.max(at, 0));
+    if (head !== "Error" && !(head.includes("_") && TOKEN.test(head))) return text;
+    text = text.slice(at + 1).trim();
+  }
+}
 
 /**
  * Lo que una persona puede leer de un texto que vino de otro lado, o `null` si es JSON, una pila o un
  * código. Quien pinta usa entonces la frase del catálogo; lo crudo solo sale con «Copiar detalle».
  */
 export function plainSentence(raw: unknown): string | null {
-  if (typeof raw !== "string" || JSON_LIKE.test(raw) || STACK_LIKE.test(raw)) return null;
-  const text = raw.trim().replace(CODE_PREFIX, "").replace(CODE_IN_PARENS, "").trim();
-  return text && !CODE_ALONE.test(text) ? text : null;
+  if (typeof raw !== "string") return null;
+  const given = raw.trim();
+  if (JSON_LIKE.test(given) || STACK_LIKE.test(given)) return null;
+  if (given.split("\n").some((line, i) => i > 0 && line.trimStart().startsWith("at "))) return null;
+  const clean = given.replace(/\(([\w.]+)\)/g, (all, code: string) => (code.includes("_") ? "" : all));
+  const text = withoutPrefix(clean === given ? given : clean.replaceAll(" .", ".").replaceAll("  ", " ").trim());
+  return text && !isCode(text) ? text : null;
 }

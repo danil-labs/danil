@@ -40,3 +40,9 @@ test("la tarea ocupada es pasajera, llegue como llegue", () => {
     assert.equal(status.clase, "transient");
   }
 });
+
+test("un texto enorme no atora la pantalla", () => {
+  const start = performance.now();
+  for (const piece of ["\n", " ", "0_", "0.", "[ ", "{ ", "a_:", "(", '" ', ".a:1"]) plainSentence(`0.${piece.repeat(50_000)}!`);
+  assert.ok(performance.now() - start < 1_000);
+});
