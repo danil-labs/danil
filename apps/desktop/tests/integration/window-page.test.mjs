@@ -368,6 +368,21 @@ test('a sign-in return error stays visible with its button active while the sess
   assert.equal(doc.querySelector('[data-web-loading]'), null);
 });
 
+test('an add-workspace link signs in with an exact return_to and waits in the tab', async t => {
+  const fetcher = async input => new Response(null, { status: new URL(String(input)).pathname === '/v1/identity/me' ? 401 : 404 });
+  fetcher.__jsdomApp = true; globalThis.fetch = fetcher;
+  const search = 'add_workspace=42&org=org_acme&workspace=ws_1';
+  const app = await open(t, 'listo', 'add-link-signin', {}, undefined, {}, { web: true, beforeImport(w) { w.history.replaceState(null, '', `/?${search}`); } });
+  const doc = app.w.document;
+  await until(() => doc.querySelector('[data-web-auth="workos"]'));
+  const go = [...doc.querySelectorAll('[data-web-auth="workos"] a')].find(a => a.textContent === 'Iniciar sesión');
+  assert.equal(new URL(go.href).searchParams.get('return_to'), returnTo, 'identity only accepts its exact return URLs');
+  assert.equal(new URL(go.href).searchParams.get('organization_id'), 'org_acme');
+  go.addEventListener('click', event => event.preventDefault());
+  go.click();
+  assert.equal(app.w.sessionStorage.getItem('danil.web.add-link'), search);
+});
+
 test('remembered WorkOS organization is forwarded on login, offers an escape hatch, and clears on sign-in error', async t => {
   const fetcher = async input => {
     const url = new URL(String(input));

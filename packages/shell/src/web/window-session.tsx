@@ -20,7 +20,7 @@ import { retryWait, sessionExit, workspaceCache } from '../../../session/src/ses
 import { setShellCacheScope } from '../../../session/src/shellCache';
 import { UpdateNotice } from '../../../session/src/UpdateNotice';
 import { keepApprovalLink } from "../../../session/src/approval-link";
-import { parseWorkspaceAddLink } from "../../../session/src/workspace-add-link";
+import { keepWorkspaceAddLink, openWorkspaceAddLink } from "../../../session/src/workspace-add-link";
 import { webEdgeWorkspaceAssets } from '../../../session/src/workspace-assets';
 import { webWorkspacePicker } from '../../../session/src/workspace-picker';
 import { webEdgeWorkspaceProjects } from '../../../session/src/workspace-projects';
@@ -103,15 +103,10 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     /** El catálogo del riel pedido en `load`: la primera vuelta tras montar lo reutiliza en vez de pedirlo otra vez. */
     let bootRail: Promise<void> | null = null;
     const home = new URL(import.meta.env.BASE_URL, window.location.origin).href;
+    const addLink = openWorkspaceAddLink();
+    const keepLink = () => keepWorkspaceAddLink(addLink);
     const returnSearch = new URLSearchParams(window.location.search);
-    let harnessWorkspace = parseWorkspaceAddLink(returnSearch);
-    const loginReturn = new URL(home);
-    if (harnessWorkspace) {
-      for (const key of ["add_workspace", "org", "workspace", "account"]) {
-        const value = returnSearch.get(key);
-        if (value) loginReturn.searchParams.set(key, value);
-      }
-    }
+    let harnessWorkspace = addLink;
     keepApprovalLink();
     const permits = (name: string) => supports(caps(), name);
     const gone = () => stopped || signedOut() || exit.leaving();
@@ -168,7 +163,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         const fromLink = returnSearch.get('org');
         return isWorkosOrganizationId(fromLink) ? fromLink : readLastLoginOrg();
       };
-      disposeGate = render(() => <Show when={identified() && !signedOut() && !preparing() && !!error()} fallback={<><ToastStack><UpdateNotice /></ToastStack><Show when={signedOut() || returnError} fallback={<SessionLoading onSignOut={preparing() ? () => void exit.leave() : undefined} />}><WorkosAuthPage loginUrl={api.loginUrl(loginReturn.href, loginOrg() ?? undefined)} otherOrgUrl={loginOrg() ? api.loginUrl(loginReturn.href) : undefined} onOtherOrg={() => writeLastLoginOrg(null)} error={returnError} /></Show></>}><main class="flex h-full flex-col gap-4 overflow-y-auto bg-bg p-10 text-neutral-950" data-web-gate="">
+      disposeGate = render(() => <Show when={identified() && !signedOut() && !preparing() && !!error()} fallback={<><ToastStack><UpdateNotice /></ToastStack><Show when={signedOut() || returnError} fallback={<SessionLoading onSignOut={preparing() ? () => void exit.leave() : undefined} />}><WorkosAuthPage loginUrl={api.loginUrl(home, loginOrg() ?? undefined)} otherOrgUrl={loginOrg() ? api.loginUrl(home) : undefined} onLogin={keepLink} onOtherOrg={() => { keepLink(); writeLastLoginOrg(null); }} error={returnError} /></Show></>}><main class="flex h-full flex-col gap-4 overflow-y-auto bg-bg p-10 text-neutral-950" data-web-gate="">
         <ToastStack><UpdateNotice /></ToastStack>
         <h1 class="m-0 font-display text-lead font-bold">{t('common.brand_name')}</h1>
         <Show when={error()}><p role="alert">{t(error())}</p><Button onClick={() => void load()}>{t('web.computers.retry')}</Button></Show>
@@ -377,9 +372,10 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         details: (session, org) => sessionRailState()?.groups()?.find((g) => g.family === session && g.org === org),
         store: window.sessionStorage,
         takeHarnessWorkspace: () => { const link = harnessWorkspace; harnessWorkspace = null; return link; },
-        signIn: organization => window.location.assign(api.loginUrl(loginReturn.href, organization, undefined, "add")),
+        signIn: organization => { keepLink(); window.location.assign(api.loginUrl(home, organization, undefined, "add")); },
         connect: () => {
-          window.location.assign(api.loginUrl(loginReturn.href, undefined, undefined, "add"));
+          keepLink();
+          window.location.assign(api.loginUrl(home, undefined, undefined, "add"));
           return new Promise<void>(() => {});
         },
       });
