@@ -18,6 +18,7 @@ export function ConnectionPrerequisite(props: { prerequisite: ExtensionConnectio
     <Callout
       icon={<Info size={14} />}
       title={localizedExtensionText(props.prerequisite.summary, lengua())}
+      class="wrap-anywhere"
       data-extension-prerequisite=""
     >
       <Show when={props.prerequisite.copy_value}>
