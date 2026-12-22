@@ -53,6 +53,32 @@ test("un 503, un timeout o la red caída no abren otro login: se reintenta solo 
   assert.deepEqual(c.pending(), [], "con la persona ya no se reintenta");
 });
 
+test("al abrir, un 401 suelto no saca a nadie: cuenta la segunda respuesta", async () => {
+  const answers = [401, 200, 401, 401];
+  const make = () => edgeSession({ me: async () => { const status = answers.shift(); if (status !== 200) throw new EdgeError(status ?? 500, "x", "x"); return ANA; }, logout: async () => {} });
+  const passing = make();
+  await passing.load();
+  assert.equal(passing.state().kind, "signed_in");
+  const over = make();
+  await over.load();
+  assert.equal(over.state().kind, "signed_out");
+});
+
+test("volver a la página o el aviso de otra pestaña: dos 401 seguidos de identity cierran; uno pasajero o un 503, no", async () => {
+  const no = (status: number) => () => { throw new EdgeError(status, null); };
+  for (const [answers, kind] of [[[no(401), no(401)], "signed_out"], [[no(401), () => ANA], "signed_in"], [[no(401), no(503)], "signed_in"], [[no(503)], "signed_in"]] as const) {
+    const c = clock();
+    const queue: (() => EdgePerson)[] = [() => ANA, ...answers];
+    const s = edgeSession({ me: async () => queue.shift()!(), logout: async () => {} }, { schedule: c.schedule });
+    await s.load();
+    const checked = s.check();
+    await settle();
+    await c.tick();
+    await checked;
+    assert.equal(s.state().kind, kind);
+  }
+});
+
 test("un logout que el borde no confirma no se presenta como hecho: la persona sigue dentro y puede reintentar", async () => {
   let fail = true;
   const s = edgeSession({ me: async () => ANA, logout: async () => { if (fail) throw new EdgeError(503, null); } }, { schedule: clock().schedule });

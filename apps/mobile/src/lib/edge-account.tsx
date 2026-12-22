@@ -5,6 +5,8 @@
  */
 import type { EdgeDeployment } from "../../../../packages/platform-client/src/edge.ts";
 import { createOrganizationSelection, type OrganizationState } from "../../../../packages/platform-client/src/organizations.ts";
+import { sessionEndedChannel } from "../../../../packages/session/src/session-ended.ts";
+import { clearSessionCopies } from "../../../../packages/session/src/session-storage.ts";
 import { removeCompatStorage, writeCompatStorage } from "../../../../packages/ui/src/lib/legacyCompat.ts";
 import { useCallback, useEffect, useMemo, useRef, useState, type Context, type ReactNode } from "react";
 import type { Account, AccountSession } from "./account";
@@ -21,6 +23,7 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
   const [state, setState] = useState<EdgeSessionState>({ kind: "loading" });
   const [session, setSession] = useState<EdgeSession | null>(null);
   const current = useRef<EdgeSession | null>(null);
+  const announceEnded = useRef<() => void>(() => {});
   current.current = session;
   const contextRef = useRef<string | null>(null);
   const orgRef = useRef<string | null>(null);
@@ -51,7 +54,14 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
     });
     setSession(made);
     void made.load();
+    // La sesión pudo terminar en otra pestaña o con la página oculta: al avisar o al volver, se pregunta.
+    const ended = sessionEndedChannel(() => void made.check());
+    announceEnded.current = ended.announce;
+    const onVisible = () => { if (document.visibilityState === "visible") void made.check(); };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      ended.close();
       off();
       made.stop();
     };
@@ -72,6 +82,8 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
   useEffect(() => {
     if (state.kind === "signed_out" || (prevPersonRef.current && prevPersonRef.current !== personId)) {
       clearMobileGithubCache();
+      clearSessionCopies();
+      if (prevPersonRef.current) announceEnded.current();
     }
     prevPersonRef.current = personId;
   }, [personId, state.kind]);

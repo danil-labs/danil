@@ -34,6 +34,13 @@ function fakeEdge(answer: (sent: Sent) => Response | Promise<Response>) {
 const echo = (sent: Sent, org: string) => ({ "X-Danil-Session-Applied": sent.headers.get("X-Danil-Session") ?? "", "X-Danil-Session-Applied-Org": org });
 const orgOf: Record<string, string> = { ctx_personal: "org_personal", ctx_x: "org_x" };
 
+/** `clearSessionCopies` borra del navegador: aquí, de este almacén. */
+function withStorage(store: object, run: () => void) {
+  const before = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", { value: store, configurable: true, writable: true });
+  try { run(); } finally { if (before) Object.defineProperty(globalThis, "localStorage", before); else Reflect.deleteProperty(globalThis, "localStorage"); }
+}
+
 test("the status lists every email and organization of the cookie set, like Desk's families", async () => {
   const { transport } = fakeEdge((sent) => (sent.path === "identity/sessions" ? json(sessions) : json({}, { status: 404 })));
   const web = webSessionCommands(transport, { expired: () => assert.fail("not expired") });
@@ -196,7 +203,7 @@ test("windowActiveContext prefers the remembered (org, account) before activeWor
   const { windowActiveContext } = await import("../../src/web/window-active-context.ts");
   const { setActiveWorkspaceContext } = await import("../../src/lib/workspace-context.ts");
   const { readLastWorkspace, writeLastWorkspace, WEB_LAST_WORKSPACE_KEY } = await import("../../../../packages/session/src/last-workspace.ts");
-  const { clearWebCaches } = await import("../../../../packages/session/src/session-storage.ts");
+  const { clearSessionCopies } = await import("../../../../packages/session/src/session-storage.ts");
   // Sin organización activa guardada en el servidor (`default_context`): manda la recordada en este navegador.
   const { transport } = fakeEdge(() => json({ ...sessions, default_context: undefined }));
   const web = webSessionCommands(transport, { expired: () => {} });
@@ -217,14 +224,14 @@ test("windowActiveContext prefers the remembered (org, account) before activeWor
   const active = windowActiveContext(web, { preferred: () => readLastWorkspace(store, WEB_LAST_WORKSPACE_KEY) });
   assert.equal(active.current()?.context, "ctx_x", "startup prefers the remembered organization over personal");
 
-  clearWebCaches(store);
+  withStorage(store, () => clearSessionCopies());
   assert.equal(readLastWorkspace(store, WEB_LAST_WORKSPACE_KEY), null, "signing out clears the remembered web workspace");
   assert.equal(active.current()?.context, "ctx_personal", "without a remembered workspace, falls back to personal");
 });
 
-test("last login organization keeps only WorkOS org ids and survives clearWebCaches", async () => {
+test("last login organization keeps only WorkOS org ids and survives clearSessionCopies", async () => {
   const { readLastLoginOrg, writeLastLoginOrg, isWorkosOrganizationId, WEB_LAST_LOGIN_ORG_KEY } = await import("../../../../packages/session/src/last-workspace.ts");
-  const { clearWebCaches } = await import("../../../../packages/session/src/session-storage.ts");
+  const { clearSessionCopies } = await import("../../../../packages/session/src/session-storage.ts");
   const backing = new Map<string, string>();
   const store = {
     get length() { return backing.size; },
@@ -243,7 +250,7 @@ test("last login organization keeps only WorkOS org ids and survives clearWebCac
   assert.equal(store.getItem(WEB_LAST_LOGIN_ORG_KEY), "org_danil");
   assert.equal(readLastLoginOrg(store), "org_danil");
 
-  clearWebCaches(store);
+  withStorage(store, () => clearSessionCopies());
   assert.equal(readLastLoginOrg(store), "org_danil", "the non-sensitive WorkOS login org hint survives cache wipe on session expiry");
 
   writeLastLoginOrg("personal:user_a", store);
@@ -475,4 +482,35 @@ test("webRailCatalog retries unavailable admitted catalogs with bounded backoff,
   controller3.abort();
   assert.equal(scheduled[0].cleared, true);
   assert.equal(c3.retrying(), false);
+});
+
+test("a 401 with the session open closes only when identity repeats it; a transient one, a 5xx or a cut keep it", async () => {
+  const dead = () => json({ code: "session_expired" }, { status: 401, headers: { "content-type": "application/problem+json" } });
+  const down = () => json({ code: "unavailable" }, { status: 503, headers: { "content-type": "application/problem+json" } });
+  const cases: [string, (() => Response)[], number][] = [
+    ["revoked", [dead, dead], 1],
+    ["transient 401", [dead, () => json(sessions)], 0],
+    ["401 and then a 503", [dead, down, down], 0],
+    ["503", [down], 0],
+    ["network cut", [() => { throw new TypeError("network"); }], 0],
+  ];
+  for (const [name, answers, closes] of cases) {
+    let expired = 0;
+    const queue = [() => json(sessions), ...answers];
+    const { transport } = fakeEdge(() => (queue.length > 1 ? queue.shift()! : queue[0])());
+    const web = webSessionCommands(transport, { expired: () => expired++, confirmMs: 1 });
+    await web.handle("danil_session_status");
+    await web.handle("danil_session_status", { fresh: true }).catch(() => {});
+    assert.equal(expired, closes, name);
+  }
+});
+
+test("several 401 at once are one confirmation and one close", async () => {
+  let expired = 0, reads = 0;
+  const { transport } = fakeEdge(() => (reads++ === 0 ? json(sessions) : json({ code: "session_expired" }, { status: 401, headers: { "content-type": "application/problem+json" } })));
+  const web = webSessionCommands(transport, { expired: () => expired++, confirmMs: 1 });
+  await web.handle("danil_session_status");
+  await Promise.all([1, 2, 3].map(() => web.handle("danil_session_status", { fresh: true }).catch(() => {})));
+  assert.equal(reads, 3, "the first read, the 401 and its confirmation");
+  assert.ok(expired >= 1);
 });

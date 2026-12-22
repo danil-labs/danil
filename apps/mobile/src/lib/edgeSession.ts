@@ -13,6 +13,8 @@ export type EdgeSessionState =
   | { kind: "unavailable" };
 
 type Identity = { me(): Promise<EdgePerson>; logout(): Promise<void> };
+/** Lo que espera `check` antes de su segunda pregunta: un tropiezo del borde no saca a nadie. */
+const CONFIRM_MS = 2_000;
 type Options = { schedule?: (run: () => void, ms: number) => () => void; first?: number; max?: number };
 
 const FIRST_MS = 2_000;
@@ -50,7 +52,11 @@ export function edgeSession(identity: Identity, options: Options = {}) {
     cancel = null;
     const mine = epoch;
     try {
-      const person = await identity.me();
+      // Cerrar borra lo guardado en el equipo: un 401 se pregunta otra vez antes de creerlo.
+      const person = await identity.me().catch((error) => {
+        if (!unauthorized(error) || stopped || mine !== epoch) throw error;
+        return identity.me();
+      });
       if (mine !== epoch) return;
       signedIn(person);
       wait = first;
@@ -68,9 +74,24 @@ export function edgeSession(identity: Identity, options: Options = {}) {
     }
   }
 
-  return {
+  let checking = false;
+  const session = {
     state: () => state,
     load,
+    /** Sin un 401 previo (otra pestaña avisó, o la página volvió a verse): dos 401 seguidos de identity la cierran. */
+    async check(): Promise<void> {
+      if (checking || state.kind !== "signed_in") return;
+      checking = true;
+      try {
+        await identity.me();
+      } catch (error) {
+        if (!unauthorized(error)) return;
+        await new Promise<void>((resolve) => void schedule(resolve, CONFIRM_MS));
+        if (!stopped && state.kind === "signed_in") await session.recheck();
+      } finally {
+        checking = false;
+      }
+    },
     /** Tras un 401 de otra llamada: `false` si la sesión ya no existe; una caída la conserva. */
     recheck(): Promise<boolean> {
       // Un solo vuelo: varios rechazos a la vez son una sola pregunta.
@@ -116,6 +137,7 @@ export function edgeSession(identity: Identity, options: Options = {}) {
       cancel = null;
     },
   };
+  return session;
 }
 
 export type EdgeSession = ReturnType<typeof edgeSession>;

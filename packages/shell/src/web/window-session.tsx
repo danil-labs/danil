@@ -9,7 +9,9 @@ import { forgetMachineNames } from '../../../session/src/known-machine-names';
 import { contextMachines, type PlatformProfile, PlatformSessionError, platformSession, platformTransport } from '../../../session/src/platform-session';
 import { type CapabilitiesSnapshot, readCapabilities, supports } from '../../../session/src/service-capabilities';
 import type { WebSessionDeployment } from '../../../session/src/session-config';
-import { clearWebCaches, retryWait, sessionExit, workspaceCache } from '../../../session/src/session-wait';
+import { sessionEndedChannel } from '../../../session/src/session-ended';
+import { clearSessionCopies } from '../../../session/src/session-storage';
+import { retryWait, sessionExit, workspaceCache } from '../../../session/src/session-wait';
 import { setShellCacheScope } from '../../../session/src/shellCache';
 import { UpdateNotice } from '../../../session/src/UpdateNotice';
 import { parseWorkspaceAddLink } from "../../../session/src/workspace-add-link";
@@ -31,7 +33,7 @@ import { setFreeRouterHost, signOutPlatform } from '../../../features/settings/s
 import { clearGithubAccountCache } from '../../../features/settings/src/model/github-account-cache';
 import { billingHref, reactivateHref } from '../../../platform-client/src/billing-route';
 import { platformFetch, setEdgeContext } from '../../../platform-client/src/client';
-import { warmEdgeCsrf } from '../../../platform-client/src/edge';
+import { EdgeError, warmEdgeCsrf } from '../../../platform-client/src/edge';
 import { freeModelScope } from '../../../session/src/free-model-policy';
 import { isWorkosOrganizationId, readLastLoginOrg, readLastWorkspace, requestedWorkspaceFromSearch, writeLastLoginOrg } from '../../../session/src/last-workspace';
 import { DEFAULT_RAIL_RETRY_DELAYS_MS, webRailCatalog } from '../../../session/src/web-rail-catalog';
@@ -106,6 +108,9 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     const permits = (name: string) => supports(caps(), name);
     const gone = () => stopped || signedOut() || exit.leaving();
     const sessions = webSessionCommands(raw, { expired: () => expired(), queries: queryClient });
+    /** Alguien vio un 401 sin contexto: identity dice si la sesión terminó (`status` lo confirma y llama a `expired`). */
+    const recheck = () => { if (!gone()) void sessions.handle('danil_session_status', { fresh: true }).catch(() => {}); };
+    const tabs = sessionEndedChannel(recheck);
     const active = windowActiveContext(sessions, {
       preferred: () => requestedWorkspaceFromSearch(window.location.search) ?? readLastWorkspace(),
       linked: () => requestedWorkspaceFromSearch(window.location.search) !== null,
@@ -119,7 +124,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     const guarded = (send: typeof raw.call): typeof raw.call => async (path, init) => {
       try { return await send(path, init); }
       catch (cause) {
-        if (cause instanceof PlatformSessionError && cause.status === 401 && !new Headers(init?.headers).has('X-Danil-Session')) expired();
+        if (cause instanceof PlatformSessionError && cause.status === 401 && !new Headers(init?.headers).has('X-Danil-Session')) recheck();
         throw cause;
       }
     };
@@ -158,7 +163,13 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       if (stopped || signedOut()) return;
       stopServices();
       clearCsrfCache(options.origin); clearGithubAccountCache(); clearEngineQueries(queryClient);
-      if (cache) cache.clear(); else clearWebCaches(localStorage);
+      // La ventana se cierra antes: lo que tenía por guardar no vuelve a dejar copias.
+      windowApp?.close();
+      windowApp = undefined;
+      forgetMachineNames();
+      clearSessionCopies(cache);
+      tabs.announce();
+      tabs.close();
       setSignedOut(true);
       setPreparing(false);
       setError('');
@@ -218,6 +229,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         const observer = new QueryObserver(queryClient, { ...options, refetchInterval: every, refetchIntervalInBackground: false, refetchOnMount: false });
         let seen = observer.getCurrentResult().data;
         stops.push(observer.subscribe((result) => {
+          if (result.fetchStatus === 'idle' && result.error instanceof EdgeError && result.error.status === 401) { recheck(); return; }
           if (result.data === undefined || result.data === seen) return;
           seen = result.data;
           changed(result.data);
@@ -237,7 +249,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       stopPolling = () => { for (const stop of stops.splice(0)) stop(); };
     }
     const exit = sessionExit({
-      closed: () => stopped || signedOut(), cancel: () => clearTimeout(timer), logout: async () => { await signOutPlatform().catch(() => {}); await api.logout(); }, signedOut: () => { forgetMachineNames(); writeLastLoginOrg(null); expired(); },
+      closed: () => stopped || signedOut(), cancel: () => clearTimeout(timer), logout: async () => { await signOutPlatform().catch(() => {}); await api.logout(); }, signedOut: () => { writeLastLoginOrg(null); expired(); },
       unavailable: () => { if (!gone()) { setPreparing(false); setError('web.platform.unavailable'); gate(); } },
     });
     /** La persona según el conjunto de sesiones: monta sin esperar `me`, que solo trae nombre y correo. */
@@ -386,7 +398,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     }
     const expiredGroup = () => sessionRailState()?.groups()?.find(g => g.empty_reason === 'session_expired') ?? null;
     function stopServices() { stopPolling?.(); stopPolling = null; unsubscribePicker?.(); unsubscribePicker = undefined; clearTimeout(timer); waitingForVisible = false; document.removeEventListener('visibilitychange', onVisibility); lifetime.abort(); }
-    const close = () => { window.removeEventListener('pagehide', onPageHide); stopped = true; stopServices(); setEdgeContext(null); windowApp?.close(); disposeGate?.(); dispose(); };
+    const close = () => { window.removeEventListener('pagehide', onPageHide); stopped = true; tabs.close(); stopServices(); setEdgeContext(null); windowApp?.close(); disposeGate?.(); dispose(); };
     // Al bfcache (`persisted`) la página vuelve tal cual: `window.tsx` solo suelta y reabre sus sockets.
     const onPageHide = (event: PageTransitionEvent) => { if (!event.persisted) close(); };
     window.addEventListener('pagehide', onPageHide);

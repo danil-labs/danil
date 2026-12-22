@@ -1,7 +1,6 @@
 import { PlatformSessionError } from "./platform-session.ts";
 import { sessionStorageScope } from "./session-storage.ts";
 
-export { clearWebCaches } from "./session-storage.ts";
 
 type Store = Pick<Storage, "length" | "key" | "getItem" | "setItem" | "removeItem">;
 
