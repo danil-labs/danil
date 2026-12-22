@@ -28,6 +28,7 @@ import {
   MAX_ATTACHMENT_BYTES,
   mentionsOf,
   modelsOf,
+  newClientMessageId,
   subscribeFreeCatalog,
   permissionModesOf,
   slashMenuOf,
@@ -42,7 +43,7 @@ import type { EdgeWorkspace } from "../lib/edge";
 import { aceptaGrandes, base64OfBlob, type BrowserFile, LargeUploadError, routeOf, uploadLargeAttachment } from "../lib/largeAttachments";
 import { commitModeSelection, creditsSurfaceOf, effectiveMode, enterAction, hasSomethingToSend, resolveProvider, resolveSurfaceModel } from "../lib/composer";
 import { readComposerCatalog } from "../lib/composer-cache";
-import { promote, type Queued, queueMemory } from "../lib/steer";
+import { busyWait, promote, type Queued, queueMemory } from "../lib/steer";
 import { lang, phrase, t, w } from "../lib/i18n";
 import { modelLabel, surfacePresentation, selectedModelMark } from "../lib/model-presentation";
 import { freeRouterState } from "../lib/free-router";
@@ -217,7 +218,8 @@ export function Composer({
   placeholder: string;
   /** Los selectores de una tarea nueva: máquina, carpeta, rama, agente. */
   header?: ReactNode;
-  onSubmit: (submission: Submission) => Promise<boolean>;
+  /** `busy`: la tarea no lo aceptó todavía; sigue en la cola y sale después. */
+  onSubmit: (submission: Submission) => Promise<boolean | "busy">;
   onInject?: (text: string, attachments: string[]) => Promise<boolean>;
   onStop?: () => void;
   /** Elegir modo en una tarea abierta: persiste en el motor y actualiza el turno vivo si corre. */
@@ -267,6 +269,12 @@ export function Composer({
   const [queue, setQueue] = useState<readonly Queued[]>(() => queueMemory.get(queueKey));
   // La cola vive en memoria por tarea: el cuadro se desmonta al salir y la vuelve a tomar al entrar.
   useEffect(() => queueMemory.set(queueKey, queue), [queueKey, queue]);
+  useEffect(() => queueMemory.watch(queueKey, setQueue), [queueKey]);
+  // La tarea seguía ocupada: la cola lo intenta otra vez sola.
+  const [again, setAgain] = useState(0);
+  const refusals = useRef(0);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (retryTimer.current) clearTimeout(retryTimer.current); }, []);
   const [surfaces, setSurfaces] = useState<Surface<Frase>[]>([]);
   const [surface, setSurface] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
@@ -414,11 +422,18 @@ export function Composer({
     const [next] = queue;
     draining.current = true;
     claimedQueue.current.add(next.id);
-    void submit(next.text, next.attachments).then((ok) => {
-      if (ok) setQueue((old) => old.filter((item) => item.id !== next.id));
-      else claimedQueue.current.delete(next.id);
+    void submit(next.text, next.attachments, next.id).then((sent) => {
+      if (sent === true) {
+        refusals.current = 0;
+        setQueue((old) => old.filter((item) => item.id !== next.id));
+        return;
+      }
+      claimedQueue.current.delete(next.id);
+      if (sent !== "busy") return;
+      if (retryTimer.current) clearTimeout(retryTimer.current);
+      retryTimer.current = setTimeout(() => setAgain((n) => n + 1), busyWait(refusals.current++));
     }).finally(() => { draining.current = false; });
-  }, [running, queue, injecting]);
+  }, [running, queue, injecting, again]);
 
   // Solo parte el catálogo un agente con más de una superficie; los demás enseñan todo.
   const ownSurfaces = surfaces.filter((s) => s.provider === current);
@@ -494,13 +509,13 @@ export function Composer({
     setSheet(null);
   }
 
-  async function submit(body: string, paths: string[]) {
+  async function submit(body: string, paths: string[], clientMessageId?: string) {
     if (!current && !canWakeWithoutProvider) return false;
     const providerToSend = current ?? "";
     if (body.startsWith("!")) {
       return onSubmit({ shell: true, command: body.slice(1).trim(), provider: providerToSend, model: sentModel, effort, permissionMode: sentMode });
     }
-    return onSubmit({ shell: false, prompt: body, provider: providerToSend, model: sentModel, effort, permissionMode: sentMode, attachments: paths });
+    return onSubmit({ shell: false, prompt: body, provider: providerToSend, model: sentModel, effort, permissionMode: sentMode, attachments: paths, clientMessageId });
   }
 
   async function injectQueued(item: Queued) {
@@ -524,7 +539,7 @@ export function Composer({
     if (!ready || sending.current || taken.current === text || !hasSomethingToSend(body, paths.length)) return;
     taken.current = text;
     if (running && !body.startsWith("!")) {
-      setQueue((old) => [...old, { id: `${Date.now()}`, text: body, attachments: paths }]);
+      setQueue((old) => [...old, { id: newClientMessageId(), text: body, attachments: paths }]);
       setText("");
       setAttachments([]);
       return;
@@ -537,7 +552,7 @@ export function Composer({
     setAttachments([]);
     let ok = false;
     try {
-      ok = await submit(body, paths);
+      ok = (await submit(body, paths)) === true;
     } catch {
       ok = false;
     } finally {

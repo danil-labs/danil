@@ -1,4 +1,4 @@
-import { isMachineReachable, isRefusedBeforeSend } from "../../../../ui/src/lib/status/index.ts";
+import { codeOf, isMachineReachable, isRefusedBeforeSend } from "../../../../ui/src/lib/status/index.ts";
 import type { Session } from "./transcript-types.ts";
 
 /**
@@ -97,3 +97,5 @@ export const unreachable = (error: unknown) => !isMachineReachable(error);
 /** Sin contestar y sin saber si llegó: lo que no es un rechazo previo puede haberse entregado. */
 export const ambiguous = (error: unknown) => unreachable(error) && !isRefusedBeforeSend(error);
 export const errorKey = keyOf;
+/** El motor esperó el turno de la tarea y rechazó el envío antes de guardarlo: se repite igual más tarde. */
+export const taskBusy = (error: unknown) => codeOf(error) === "executor_session_admission_busy";

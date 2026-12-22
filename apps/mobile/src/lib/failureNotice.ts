@@ -14,6 +14,7 @@ import {
   isDiskFull,
   isInterruptionText,
   isStatusClass,
+  plainSentence,
   statusOf,
   statusOfTurn,
   type Status,
@@ -116,7 +117,7 @@ export function failureStatus(msg: Notice, ctx: StatusContext = {}): Status | nu
     const fallo = explicitClass && !msg.fallo.status_class ? { ...msg.fallo, status_class: explicitClass } : msg.fallo;
     const st = statusOfTurn(fallo, ctx);
     if ((st.code === "unknown" || st.code === "desconocido") && text.trim()) {
-      return { ...st, what: text.trim() };
+      return { ...st, what: plainSentence(text) ?? st.what, detail: st.detail || text.trim() };
     }
     return st;
   }
@@ -133,7 +134,8 @@ export function failureStatus(msg: Notice, ctx: StatusContext = {}): Status | nu
   if (msg.meta === "fallo" && text.trim()) {
     const fromCode = codeOf(text.trim());
     if (fromCode) return statusOf({ code: fromCode }, ctx);
-    return { code: "unknown", clase: "error", what: text.trim(), action: "retry", detail: "", reportable: true };
+    const sentence = plainSentence(text);
+    return { code: "unknown", clase: "error", what: sentence ?? { clave: CLASS_FALLBACK_MESSAGE_KEY.error }, action: "retry", detail: sentence ? "" : text.trim(), reportable: true };
   }
   return null;
 }
@@ -228,6 +230,6 @@ export function mobileErrorStatus(
   if (clave && opts.hasKey(clave)) {
     return { ...st, what: opts.translate(clave) };
   }
-  const raw = error instanceof Error ? error.message : String(error);
-  return { ...st, what: opts.translate("task.error", { detail: raw }), detail: raw };
+  const sentence = plainSentence(error instanceof Error ? error.message : error);
+  return sentence ? { ...st, what: opts.translate("task.error", { detail: sentence }) } : st;
 }

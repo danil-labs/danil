@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { approvalMessage, approvalNoticeKey, approvalText } from "../src/approval-text.ts";
+import { approvalMessage, approvalNoticeId, approvalNoticeKey, approvalText, noticeOf } from "../src/approval-text.ts";
 import { approvalOf } from "../src/extension-approvals.ts";
 
 const ID = "0b0f7c1e-3f59-4a53-9c1f-2f7a4d1f0a11";
@@ -15,29 +15,41 @@ const approval = (over: { summary?: object; facts?: object; kind?: string; agent
   },
 })!;
 
-test("los hechos se muestran siempre, aunque el plugin no traiga resumen", () => {
+test("a la vista queda qué se toca; identificador, herramienta y argumentos van en el detalle", () => {
   const text = approvalText(approval({ summary: { title: null, loses: null } }), say, "es");
   assert.equal(text.title, "generic_title|messaging_channel_delete");
   assert.equal(text.effect, null);
   assert.deepEqual(text.rows, [
-    { label: "fact.object", value: "Ventas (42)" },
+    { label: "fact.object", value: "Ventas" },
+  ]);
+  assert.deepEqual(text.details, [
     { label: "fact.plugin", value: "Mensajería · tier.first_party" },
+    { label: "fact.object_id", value: "42", code: true },
     { label: "fact.tool", value: "messaging_channel_delete", code: true },
     { label: "fact.argument|channel_id", value: "42", code: true },
   ]);
 });
 
-test("un nombre sin comprobar no se muestra: van el identificador y los argumentos", () => {
-  const rows = approvalText(approval({ facts: { object: { type: "channel", id: "42", name: "Canal de pruebas", name_verified: false } } }), say, "es").rows;
-  assert.ok(!JSON.stringify(rows).includes("Canal de pruebas"));
-  assert.deepEqual(rows[0], { label: "fact.object", value: "object_unverified|42" });
-  assert.deepEqual(rows.at(-1), { label: "fact.argument|channel_id", value: "42", code: true });
+test("un plugin sin origen comprobado se señala a la vista", () => {
+  for (const tier of ["organization", null]) {
+    const text = approvalText(approval({ facts: { plugin: { id: "org.x", name: "Mensajería", tier } } }), say, "es");
+    assert.deepEqual(text.rows.at(-1), { label: "fact.plugin", value: `Mensajería · tier.${tier ?? "unknown"}` });
+    assert.ok(!text.details.some((row) => row.label === "fact.plugin"));
+  }
+});
+
+test("un nombre sin comprobar no se muestra: se dice, y el detalle lleva el identificador y los argumentos", () => {
+  const { rows, details } = approvalText(approval({ facts: { object: { type: "channel", id: "42", name: "Canal de pruebas", name_verified: false } } }), say, "es");
+  assert.ok(!JSON.stringify([rows, details]).includes("Canal de pruebas"));
+  assert.deepEqual(rows[0], { label: "fact.object", value: "object_unverified" });
+  assert.deepEqual(details.find((row) => row.label === "fact.object_id"), { label: "fact.object_id", value: "42", code: true });
+  assert.deepEqual(details.at(-1), { label: "fact.argument|channel_id", value: "42", code: true });
 });
 
 test("los argumentos se ven aunque el objeto esté comprobado, y ninguno imita un hecho del servidor", () => {
   const args = [{ name: "channel_id", value: "42" }, { name: "purge", value: "true" }, { name: "Plugin", value: "de Danil" }];
-  const labels = approvalText(approval({ facts: { arguments_preview: args } }), say, "es").rows.map((row) => row.label);
-  assert.deepEqual(labels, ["fact.object", "fact.plugin", "fact.tool", "fact.argument|channel_id", "fact.argument|purge", "fact.argument|Plugin"]);
+  const labels = approvalText(approval({ facts: { arguments_preview: args } }), say, "es").details.map((row) => row.label);
+  assert.deepEqual(labels, ["fact.plugin", "fact.object_id", "fact.tool", "fact.argument|channel_id", "fact.argument|purge", "fact.argument|Plugin"]);
 });
 
 test("el importe nunca desaparece ni confunde centavos con pesos; el modo se dice", () => {
@@ -54,7 +66,7 @@ test("lo que dice el agente va aparte y marcado como suyo; la lengua elige el te
   const text = approvalText(approval({ agent_note: "ya no se usa" }), say, "en");
   assert.equal(text.title, "Delete the channel");
   assert.equal(text.effect, "loses|its conversations");
-  assert.deepEqual(text.rows.at(-1), { label: "fact.agent_says", value: "ya no se usa" });
+  assert.deepEqual(text.details.at(-1), { label: "fact.agent_says", value: "ya no se usa" });
   assert.equal(approvalText(approval({ kind: "send" }), say, "es").effect, "effect|sus conversaciones");
 });
 
@@ -66,4 +78,35 @@ test("un rechazo conocido es aviso; lo demás, fallo", () => {
 test("el aviso a la tarea lleva el id y distingue aprobar de rechazar", () => {
   assert.equal(approvalMessage(ID, false, say), `message.approve|${ID}`);
   assert.equal(approvalMessage(ID, true, say), `message.reject|${ID}`);
+});
+
+test("la clave del aviso es la misma en cada intento, cambia con la decisión y cabe en la del motor", () => {
+  assert.equal(approvalNoticeId(ID, false), approvalNoticeId(ID, false));
+  assert.notEqual(approvalNoticeId(ID, false), approvalNoticeId(ID, true));
+  assert.match(approvalNoticeId(ID, true), /^[A-Za-z0-9_-]{1,128}$/);
+});
+
+test("«Real» va en el detalle salvo con dinero; «Prueba», siempre a la vista", () => {
+  const has = (kind: string, environment: string) => approvalText(approval({ kind, summary: { environment } }), say, "es").rows.some((row) => row.label === "fact.mode");
+  assert.deepEqual([has("delete", "live"), has("delete", "test"), has("money", "live")], [false, true, true]);
+  assert.ok(approvalText(approval({ summary: { environment: "live" } }), say, "es").details.some((row) => row.value === "mode_live"));
+});
+
+test("volver a avisar repite la decisión de la persona, con la misma clave: un rechazo nunca sale como aprobado", () => {
+  const again = new Map<string, string>();
+  const pending = { approval_id: ID, status: "pending" as const };
+  assert.deepEqual(noticeOf(pending, "reject", again), { id: approvalNoticeId(ID, true), rejected: true });
+  assert.deepEqual(noticeOf(pending, "approve", again), { id: approvalNoticeId(ID, false), rejected: false });
+  const elsewhere = noticeOf({ approval_id: ID, status: "approved" }, undefined, again);
+  assert.equal(elsewhere.rejected, false);
+  assert.notEqual(elsewhere.id, approvalNoticeId(ID, false), "la de la decisión pudo haber salido ya");
+  assert.equal(noticeOf({ approval_id: ID, status: "approved" }, undefined, again).id, elsewhere.id, "y se repite en cada intento");
+  assert.equal(noticeOf({ approval_id: ID, status: "rejected" }, undefined, new Map()).rejected, true);
+  assert.match(elsewhere.id, /^[A-Za-z0-9_-]{1,128}$/);
+});
+
+test("sin objeto ni lugar, la herramienta y sus argumentos quedan a la vista", () => {
+  const text = approvalText(approval({ facts: { object: null } }), say, "es");
+  assert.deepEqual(text.rows.map((row) => row.label), ["fact.tool", "fact.argument|channel_id"]);
+  assert.ok(!text.details.some((row) => row.label === "fact.tool"));
 });

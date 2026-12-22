@@ -39,7 +39,7 @@ import { type ChatLine, type Line, type LivePiece, type WorkLine, applyLive, lin
 import { nextConcreteCaption, presentMobileActivity } from "../../../../../lib/activityLabels";
 import { failureSentence, failureStatus, mobileErrorStatus, retryTarget } from "../../../../../lib/failureNotice";
 import { StatusNote } from "../../../../../ui/StatusNote";
-import { QueueMemory, steerMemory, steerNotice, steerRefusal } from "../../../../../lib/steer";
+import { QueueMemory, steerMemory, steerNotice, steerRefusal, queueMemory, taskBusy } from "../../../../../lib/steer";
 import { handoverGate, livePending, sendWithHandover, type PendingHandover } from "../../../../../lib/handover";
 import { publishWork, releaseWork } from "../../../../../lib/workSheet";
 import { hasKey, lang, sayPhrase, t, w } from "../../../../../lib/i18n";
@@ -497,6 +497,7 @@ export default function TaskScreen() {
   const askOlderNow = useRef(askOlder);
   askOlderNow.current = askOlder;
 
+  const queueKey = QueueMemory.key(params.host, workspace, id);
   /** Enviar desde el cuadro: un mensaje abre otro turno; `!` corre el comando en la carpeta. */
   const submit = async (s: Submission) => {
     // Mandar es volver al final: lo que se acaba de escribir va abajo, como en el escritorio.
@@ -519,7 +520,7 @@ export default function TaskScreen() {
     setNote(null);
     const wakes = host.canAct() === "wakes" && host.power() !== "on";
     if (wakes) setWaking(true);
-    const sendId = Crypto.randomUUID();
+    const sendId = s.clientMessageId || Crypto.randomUUID();
     const askedKey = keyNow.current;
     const currentTurns = pager.current?.scope === pagerScope ? (pager.current.pager.loaded?.turns ?? NO_TURNS) : NO_TURNS;
     setOptimisticSend({
@@ -555,6 +556,11 @@ export default function TaskScreen() {
       return true;
     } catch (error) {
       setOptimisticSend((cur) => (cur?.id === sendId ? null : cur));
+      if (taskBusy(error)) {
+        // No es un fallo: espera en la cola, con la misma clave, y sale al quedar libre la tarea.
+        if (queueMemory.get(queueKey).some((item) => item.id === sendId)) return "busy";
+        return queueMemory.push(queueKey, { id: sendId, text: s.prompt, attachments: s.attachments });
+      }
       fail(error);
       return false;
     } finally {
@@ -737,6 +743,8 @@ export default function TaskScreen() {
   // El modo efectivo con que sigue la tarea según el motor (un motor anterior solo manda `permission_mode`).
   const savedMode = view?.session.effective_permission_mode ?? view?.session.permission_mode ?? null;
   const workspaceMode = workspaces.find((w) => w.id === workspace)?.defaultPermissionMode ?? null;
+  const busyNow = useRef(false);
+  busyNow.current = running || Boolean(optimisticSend);
   const latest = useRef({ view, submit, respond, pendingHandover });
   latest.current = { view, submit, respond, pendingHandover };
   /** «Reintentar» en el fallo vigente: el último texto, con lo elegido en el chip. Los adjuntos no viajan otra vez. */
@@ -756,7 +764,7 @@ export default function TaskScreen() {
     });
   }, []);
   const decide = useCallback((permission: Permission, allow: boolean) => latest.current.respond(permission, allow), []);
-  const quickReply = useCallback((prompt: string) => {
+  const quickReply = useCallback((prompt: string, clientMessageId?: string) => {
     const { view: now, submit: send, pendingHandover: pending } = latest.current;
     const pendingTo = pending?.to ?? null;
     if (!now) return Promise.resolve(false);
@@ -770,9 +778,15 @@ export default function TaskScreen() {
       effort: null,
       permissionMode: now.session.effective_permission_mode ?? now.session.permission_mode ?? null,
       attachments: [],
-    });
+      clientMessageId,
+    }).then((sent) => sent !== false);
   }, []);
-  const approvals = useTaskApprovals(id, hostContext, Boolean(host), running, quickReply, sayWord);
+  /** El aviso de una decisión: con un turno en marcha, o mensajes delante, espera en la cola y sale solo. */
+  const tellTask = useCallback(async (text: string, noticeId: string) => {
+    if (busyNow.current || queueMemory.get(queueKey).length) return queueMemory.push(queueKey, { id: noticeId, text, attachments: [] });
+    return quickReply(text, noticeId);
+  }, [queueKey, quickReply]);
+  const approvals = useTaskApprovals(id, hostContext, Boolean(host), running, tellTask, sayWord);
 
   const marks = useMemo(
     () => marksOf(attention, current?.members, snapshot?.live ?? new Set()),
@@ -1211,7 +1225,7 @@ export default function TaskScreen() {
       </View>
       {approvals.approvals.length ? (
         <ScrollView style={styles.pending} contentContainerStyle={styles.footer}>
-          {approvals.approvals.map((approval) => <ApprovalCard key={approval.approval_id} approval={approval} now={approvals.now} onDecide={approvals.decide} />)}
+          {approvals.approvals.map((approval) => <ApprovalCard key={approval.approval_id} approval={approval} now={approvals.now} quiet={running || approvals.told.has(approval.approval_id)} onDecide={approvals.decide} />)}
         </ScrollView>
       ) : null}
       {permissions.length ? (
@@ -1280,7 +1294,7 @@ export default function TaskScreen() {
         onInject={inject}
         onStop={stop}
         onModeChange={changeMode}
-        queueKey={QueueMemory.key(params.host, workspace, id)}
+        queueKey={queueKey}
         steerRefused={steerMemory.refuses(params.host, view?.session.provider)}
         onStopAndSend={waiting || questions.length ? undefined : stop}
         choice={choice}

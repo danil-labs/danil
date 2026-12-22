@@ -1,3 +1,4 @@
+import { codeOf } from "@danil/design";
 import { failureKey } from "./failureNotice.ts";
 
 /**
@@ -55,6 +56,18 @@ function mentions(error: unknown, key: string): boolean {
 }
 
 /**
+ * La tarea está ocupada y el motor rechazó el mensaje antes de guardarlo. No es un fallo: espera en la
+ * cola y se vuelve a mandar con la misma clave.
+ */
+export function taskBusy(error: unknown): boolean {
+  const code = codeOf(error);
+  return code === "executor_session_admission_busy" || code === "history_busy" || failureKey(error) === "chat.error.client_message_in_progress";
+}
+
+/** Lo que espera la cola antes de volver a mandar a una tarea ocupada. */
+export const busyWait = (attempt: number): number => [3_000, 10_000, 20_000, 30_000][Math.min(attempt, 3)];
+
+/**
  * Los agentes que ya negaron el steer, por máquina: mientras la app corre no se
  * vuelve a ofrecer «Mandar ahora» con ellos ni se repite el aviso. Por máquina y
  * no global: otra puede tener otra versión del CLI.
@@ -82,6 +95,7 @@ export class SteerMemory {
  */
 export class QueueMemory {
   private queues = new Map<string, readonly Queued[]>();
+  private readers = new Map<string, (items: readonly Queued[]) => void>();
 
   static key(host: string | null | undefined, workspace: string | null | undefined, session: string | null | undefined): string | null {
     return host && workspace && session ? `${host}/${workspace}/${session}` : null;
@@ -95,6 +109,23 @@ export class QueueMemory {
     if (!key) return;
     if (items.length) this.queues.set(key, items);
     else this.queues.delete(key);
+  }
+
+  /** Al final de la cola desde fuera del cuadro. La misma `id` no entra dos veces. */
+  push(key: string | null, item: Queued): boolean {
+    if (!key) return false;
+    const items = this.get(key);
+    if (items.some((queued) => queued.id === item.id)) return true;
+    this.set(key, [...items, item]);
+    this.readers.get(key)?.(this.get(key));
+    return true;
+  }
+
+  /** El cuadro montado de esa tarea: recibe la cola cuando algo entra desde fuera. */
+  watch(key: string | null, reader: (items: readonly Queued[]) => void): () => void {
+    if (!key) return () => {};
+    this.readers.set(key, reader);
+    return () => { if (this.readers.get(key) === reader) this.readers.delete(key); };
   }
 }
 

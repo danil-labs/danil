@@ -24,6 +24,7 @@ export type InlineComposerDeps = {
   marcarQuieta: ReturnType<typeof createThreadStream>["marcarQuieta"];
   model: Accessor<string>;
   reponerGates: (session: string) => Promise<void>;
+  threads: { outboxRepeat: (task: string | null, text: string) => boolean };
   vivas: Accessor<string[]>;
   workspaceContext: { generation: () => number };
 };
@@ -40,7 +41,7 @@ export function createInlineComposer(
   const {
     agent, configDeLaSesion, conversationScope, drafts, effort, enviar,
     filaDe, handoff, hilos, loadThread, marcarQuieta, model, reponerGates,
-    vivas, workspaceContext,
+    threads, vivas, workspaceContext,
   } = deps;
 
   const [overrideProvider, setOverrideProvider] = createSignal<string | null>(null);
@@ -149,10 +150,11 @@ export function createInlineComposer(
     return sent;
   }
 
-  async function mandarTexto(texto: string): Promise<boolean> {
+  async function mandarTexto(texto: string, notice?: string): Promise<boolean> {
     const id = target.session();
     const projectId = target.project();
     if (!id || !projectId || !texto.trim()) return false;
+    if (notice && threads.outboxRepeat(id, texto)) return true;
     return enviar(
       {
         text: texto,
@@ -164,6 +166,9 @@ export function createInlineComposer(
       },
       undefined,
       { project: projectId, session: id },
+      undefined,
+      notice,
+      Boolean(notice),
     );
   }
 
