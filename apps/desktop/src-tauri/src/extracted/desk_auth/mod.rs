@@ -870,7 +870,7 @@ fn forget_legacy_session(app: &tauri::AppHandle) {
 
 #[cfg(test)]
 mod legacy_keychain_migration_tests {
-    use super::{forget_legacy_desk_entries, migrate_legacy_keychain_entries};
+    use super::*;
     use std::cell::RefCell;
     use std::collections::BTreeMap;
 
@@ -951,12 +951,8 @@ mod legacy_keychain_migration_tests {
 
     #[test]
     fn skips_migration_when_target_already_has_session() {
-        let legacy = RefCell::new(BTreeMap::from([
-            ("danil".to_owned(), "tok-old".to_owned()),
-        ]));
-        let target = RefCell::new(BTreeMap::from([
-            ("danil".to_owned(), "tok-new".to_owned()),
-        ]));
+        let legacy = RefCell::new(BTreeMap::from([("danil".to_owned(), "tok-old".to_owned())]));
+        let target = RefCell::new(BTreeMap::from([("danil".to_owned(), "tok-new".to_owned())]));
 
         migrate_legacy_keychain_entries(
             |acc| legacy.borrow().get(acc).cloned(),

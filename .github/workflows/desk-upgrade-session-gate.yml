@@ -96,20 +96,23 @@ jobs:
         working-directory: apps/desktop/src-tauri
         run: cargo build --locked --bin danil-desktop
 
-      - name: Verify 0.3.8 -> candidate OS keyring session (Windows)
+      - name: Verify 0.3.8 & 0.3.7 -> candidate OS keyring session (Windows)
         if: ${{ runner.os == 'Windows' && !cancelled() && steps.sidecar.outcome == 'success' }}
         shell: pwsh
         working-directory: .
         run: |
           $ErrorActionPreference = "Stop"
           New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\upgrade-gate" | Out-Null
-          $baseUrl = "https://github.com/danil-labs/danil/releases/download/v0.3.8/Danil_0.3.8_x64-setup.exe"
-          Invoke-WebRequest -Uri $baseUrl -OutFile "$env:RUNNER_TEMP\upgrade-gate\Danil_0.3.8_x64-setup.exe"
+          Invoke-WebRequest -Uri "https://github.com/danil-labs/danil/releases/download/v0.3.8/Danil_0.3.8_x64-setup.exe" `
+            -OutFile "$env:RUNNER_TEMP\upgrade-gate\Danil_0.3.8_x64-setup.exe"
+          Invoke-WebRequest -Uri "https://github.com/danil-labs/danil/releases/download/v0.3.7/Danil_0.3.7_x64-setup.exe" `
+            -OutFile "$env:RUNNER_TEMP\upgrade-gate\Danil_0.3.7_x64-setup.exe"
           pwsh -NoProfile -ExecutionPolicy Bypass -File apps/desktop/scripts/upgrade-session-gate-windows.ps1 `
             -BaselineInstaller "$env:RUNNER_TEMP\upgrade-gate\Danil_0.3.8_x64-setup.exe" `
+            -LegacyBaselineInstaller "$env:RUNNER_TEMP\upgrade-gate\Danil_0.3.7_x64-setup.exe" `
             -CandidateBinary "apps/desktop/src-tauri/target/debug/danil-desktop.exe"
 
-      - name: Verify 0.3.8 -> candidate OS keyring session (Linux)
+      - name: Verify 0.3.8 & 0.3.7 -> candidate OS keyring session (Linux)
         if: ${{ runner.os == 'Linux' && !cancelled() && steps.sidecar.outcome == 'success' }}
         working-directory: .
         run: |
@@ -117,6 +120,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/upgrade-gate"
           curl -fsSL "https://github.com/danil-labs/danil/releases/download/v0.3.8/Danil_0.3.8_amd64.AppImage" \
             -o "$RUNNER_TEMP/upgrade-gate/Danil_0.3.8_amd64.AppImage"
+          curl -fsSL "https://github.com/danil-labs/danil/releases/download/v0.3.7/Danil_0.3.7_amd64.AppImage" \
+            -o "$RUNNER_TEMP/upgrade-gate/Danil_0.3.7_amd64.AppImage"
           bash apps/desktop/scripts/upgrade-session-gate-linux.sh \
             --baseline "$RUNNER_TEMP/upgrade-gate/Danil_0.3.8_amd64.AppImage" \
+            --legacy-baseline "$RUNNER_TEMP/upgrade-gate/Danil_0.3.7_amd64.AppImage" \
             --candidate-binary "apps/desktop/src-tauri/target/debug/danil-desktop"

@@ -1,25 +1,30 @@
-# Automated Gate 2 (Windows): verify upgrading Danil Desk from a baseline
-# release (e.g. 0.3.8) to the candidate preserves the OS Credential Manager
-# session in the exact service and record format used by `desk_auth`, without
-# real credentials or network calls.
+﻿# Automated Gate 2 (Windows): verify upgrading Danil Desk from baseline
+# releases (0.3.8 -> candidate AND 0.3.7 -> candidate with legacy #1661 keyring
+# migration) preserves/migrates the Windows Credential Manager session in the
+# exact service and record format used by `desk_auth`, without real credentials
+# or network calls.
 #
 # Usage:
 #   # Full real-installer upgrade (used by promote-update.yml):
 #   pwsh -File apps/desktop/scripts/upgrade-session-gate-windows.ps1 `
 #     -BaselineInstaller .\Danil_0.3.8_x64-setup.exe `
+#     -LegacyBaselineInstaller .\Danil_0.3.7_x64-setup.exe `
 #     -CandidateInstaller .\Danil_0.3.9_x64-setup.exe
 #
-#   # PR smoke with freshly compiled candidate binary over real 0.3.8 install:
+#   # PR smoke with freshly compiled candidate binary over real 0.3.8 & 0.3.7 installs:
 #   pwsh -File apps/desktop/scripts/upgrade-session-gate-windows.ps1 `
 #     -BaselineInstaller .\Danil_0.3.8_x64-setup.exe `
+#     -LegacyBaselineInstaller .\Danil_0.3.7_x64-setup.exe `
 #     -CandidateBinary .\apps\desktop\src-tauri\target\debug\danil-desktop.exe
 
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
     [string]$BaselineInstaller,
+    [string]$LegacyBaselineInstaller = "",
     [string]$CandidateInstaller = "",
-    [string]$CandidateBinary = ""
+    [string]$CandidateBinary = "",
+    [string]$UpdateRsPath = "apps/desktop/src-tauri/src/extracted/update.rs"
 )
 
 $ErrorActionPreference = "Stop"
@@ -30,11 +35,21 @@ if ([string]::IsNullOrWhiteSpace($CandidateInstaller) -and [string]::IsNullOrWhi
 }
 
 $Service = "ai.danil.desktop.desk-session"
+$updateRs = Get-Content -Raw -Path $UpdateRsPath
+$legacyMatch = [regex]::Match($updateRs, 'LEGACY_IDENTITY:\s*&str\s*=\s*"([^"]+)"')
+if (-not $legacyMatch.Success) {
+    throw "Could not resolve LEGACY_IDENTITY from $UpdateRsPath"
+}
+$LegacyService = "$($legacyMatch.Groups[1].Value).desk-session"
+
 $FamilyId = "fam_upgrade_gate_win"
 $SyntheticRefresh = "synthetic-upgrade-gate-win-refresh-0001"
 $SyntheticSid = "sid-upgrade-gate-win-0001"
 $SingleRefresh = "synthetic-upgrade-gate-win-single-0002"
 $SingleSid = "sid-upgrade-gate-win-0002"
+$LegacyFamilyId = "fam_legacy_037_win"
+$LegacyRefresh = "synthetic-upgrade-gate-win-legacy-0003"
+$LegacySid = "sid-upgrade-gate-win-legacy-0003"
 
 Add-Type -TypeDefinition @"
 using System;
@@ -124,22 +139,24 @@ public static class DanilCredVault {
 
 function Clear-TestCredentials {
     param([string[]]$ExtraFamilies = @())
-    $accounts = @("sessions-index", "danil", "session:$FamilyId")
+    $accounts = @("sessions-index", "danil", "session:$FamilyId", "session:$LegacyFamilyId")
     foreach ($fam in $ExtraFamilies) {
         if (-not [string]::IsNullOrWhiteSpace($fam)) {
             $accounts += "session:$fam"
         }
     }
-    foreach ($acc in $accounts) {
-        [DanilCredVault]::DeleteKeyringEntry($Service, $acc)
+    foreach ($svc in @($Service, $LegacyService)) {
+        foreach ($acc in $accounts) {
+            [DanilCredVault]::DeleteKeyringEntry($svc, $acc)
+        }
     }
 }
 
 function Invoke-SilentInstaller {
-    param([string]$InstallerPath, [string]$Label)
+    param([string]$InstallerPath, [string]$Label, [string[]]$Args = @("/S"))
     $full = (Resolve-Path $InstallerPath).Path
-    Write-Host "Installing $Label silently: $full"
-    $proc = Start-Process -FilePath $full -ArgumentList "/S" -Wait -PassThru
+    Write-Host "Installing $Label silently ($($Args -join ' ')): $full"
+    $proc = Start-Process -FilePath $full -ArgumentList $Args -Wait -PassThru
     if ($proc.ExitCode -ne 0) {
         throw "$Label installer exited with code $($proc.ExitCode)"
     }
@@ -161,19 +178,19 @@ $installedExe = Join-Path $env:LOCALAPPDATA "Danil\danil-desktop.exe"
 $createdFamilies = @()
 $out1 = Join-Path $env:TEMP "danil-upgrade-probe-1.json"
 $out2 = Join-Path $env:TEMP "danil-upgrade-probe-2.json"
+$out3 = Join-Path $env:TEMP "danil-upgrade-probe-3.json"
 
 try {
     Clear-TestCredentials
 
-    # 1. Install real baseline (0.3.8)
-    Invoke-SilentInstaller -InstallerPath $BaselineInstaller -Label "baseline"
+    # ── Case A: 0.3.8 -> candidate (current service preserved) ───────────────
+    Invoke-SilentInstaller -InstallerPath $BaselineInstaller -Label "baseline-0.3.8"
     if (-not (Test-Path $installedExe)) {
-        throw "Baseline installer did not place binary at $installedExe"
+        throw "Baseline 0.3.8 installer did not place binary at $installedExe"
     }
     $baselineHash = (Get-FileHash -Algorithm SHA256 $installedExe).Hash
-    Write-Host "Baseline binary installed at $installedExe (sha256=$baselineHash)"
+    Write-Host "Baseline 0.3.8 installed at $installedExe (sha256=$baselineHash)"
 
-    # 2. Seed synthetic Desk session in Windows Credential Manager (exact desk_auth format)
     $indexJson = (@{
         version = 1
         items = @(
@@ -193,37 +210,29 @@ try {
 
     [DanilCredVault]::WriteKeyringEntry($Service, "sessions-index", $indexJson)
     [DanilCredVault]::WriteKeyringEntry($Service, "session:$FamilyId", $storedJson)
-
-    # Sanity-check Windows Credential Manager readback before upgrade
     if ([DanilCredVault]::ReadKeyringEntry($Service, "session:$FamilyId") -ne $storedJson) {
         throw "Seeded Windows Credential Manager entry did not read back identically before upgrade"
     }
-    Write-Host "Seeded synthetic Desk session in Windows Credential Manager ($Service)"
 
-    # 3. Upgrade to candidate
     if (-not [string]::IsNullOrWhiteSpace($CandidateInstaller)) {
-        Invoke-SilentInstaller -InstallerPath $CandidateInstaller -Label "candidate"
+        Invoke-SilentInstaller -InstallerPath $CandidateInstaller -Label "candidate" -Args @("/S", "/UPDATE")
         if (-not (Test-Path $installedExe)) {
             throw "Candidate installer left $installedExe missing"
         }
         $candidateHash = (Get-FileHash -Algorithm SHA256 $installedExe).Hash
-        Write-Host "Candidate binary installed at $installedExe (sha256=$candidateHash)"
+        Write-Host "Candidate installed at $installedExe (sha256=$candidateHash)"
         $probeExe = $installedExe
     } else {
         $probeExe = (Resolve-Path $CandidateBinary).Path
         Write-Host "Using compiled candidate binary: $probeExe"
     }
 
-    # 4. Case A: Verify candidate binary reads the seeded multi-family session
     $res1 = Invoke-SessionProbe -ExePath $probeExe -OutFile $out1
     if ($res1.Raw.Contains($SyntheticRefresh) -or $res1.Raw.Contains($SyntheticSid)) {
         throw "SECURITY VIOLATION: --check-desk-session leaked token/sid in output!"
     }
-    if ($res1.Json.identifier -ne "ai.danil.desktop") {
-        throw "Unexpected identifier: $($res1.Json.identifier)"
-    }
-    if ($res1.Json.service -ne $Service) {
-        throw "Unexpected service: $($res1.Json.service)"
+    if ($res1.Json.identifier -ne "ai.danil.desktop" -or $res1.Json.service -ne $Service) {
+        throw "Unexpected identifier/service: $($res1.Raw)"
     }
     if ($res1.Json.default_family -ne $FamilyId) {
         throw "Expected default_family=$FamilyId, got $($res1.Json.default_family)"
@@ -232,9 +241,9 @@ try {
     if (-not $famMatch) {
         throw "Candidate binary did not read seeded family $FamilyId from Windows Credential Manager"
     }
-    Write-Host "PASS Case A: Windows upgrade preserved multi-family session and candidate binary read it cleanly."
+    Write-Host "PASS Case A (0.3.8 -> candidate): Windows upgrade preserved multi-family session."
 
-    # 5. Case B: Verify single-slot `danil` credential migrates into families cleanly
+    # ── Case B: single-slot `danil` credential migration ─────────────────────
     Clear-TestCredentials
     $singleStored = (@{
         version = 1
@@ -245,18 +254,72 @@ try {
 
     $res2 = Invoke-SessionProbe -ExePath $probeExe -OutFile $out2
     if ($res2.Raw.Contains($SingleRefresh) -or $res2.Raw.Contains($SingleSid)) {
-        throw "SECURITY VIOLATION: --check-desk-session leaked single-slot token/sid in output!"
+        throw "SECURITY VIOLATION: --check-desk-session leaked single-slot token/sid!"
     }
     if ($res2.Json.has_stored_session -ne $true -or $res2.Json.families.Count -lt 1) {
-        throw "Candidate binary failed to read/migrate single-slot danil session"
+        throw "Candidate binary failed to migrate single-slot danil session"
     }
     foreach ($f in $res2.Json.families) {
         $createdFamilies += $f.family
     }
-    Write-Host "PASS Case B: Candidate binary migrated and read single-slot danil session from Windows Credential Manager."
+    Write-Host "PASS Case B (single-slot): Candidate migrated and read single-slot danil session."
+
+    # ── Case C: 0.3.7 -> candidate (legacy keychain service migration #1661) ─
+    Clear-TestCredentials -ExtraFamilies $createdFamilies
+    if (-not [string]::IsNullOrWhiteSpace($LegacyBaselineInstaller)) {
+        Invoke-SilentInstaller -InstallerPath $LegacyBaselineInstaller -Label "baseline-0.3.7"
+        if (-not (Test-Path $installedExe)) {
+            throw "Baseline 0.3.7 installer did not place binary at $installedExe"
+        }
+    }
+
+    $legacyIndex = (@{
+        version = 1
+        items = @(
+            @{
+                family = $LegacyFamilyId
+                email = "legado@acme.example"
+                contexts = @()
+            }
+        )
+        default_family = $LegacyFamilyId
+    } | ConvertTo-Json -Compress -Depth 5)
+    $legacyStored = (@{
+        version = 1
+        refresh_token = $LegacyRefresh
+        sid = $LegacySid
+    } | ConvertTo-Json -Compress)
+
+    [DanilCredVault]::WriteKeyringEntry($LegacyService, "sessions-index", $legacyIndex)
+    [DanilCredVault]::WriteKeyringEntry($LegacyService, "session:$LegacyFamilyId", $legacyStored)
+
+    if (-not [string]::IsNullOrWhiteSpace($CandidateInstaller)) {
+        Invoke-SilentInstaller -InstallerPath $CandidateInstaller -Label "candidate-over-0.3.7" -Args @("/S", "/UPDATE")
+        $probeExe = $installedExe
+    }
+
+    $res3 = Invoke-SessionProbe -ExePath $probeExe -OutFile $out3
+    if ($res3.Raw.Contains($LegacyRefresh) -or $res3.Raw.Contains($LegacySid)) {
+        throw "SECURITY VIOLATION: --check-desk-session leaked legacy token/sid!"
+    }
+    if ($res3.Json.default_family -ne $LegacyFamilyId) {
+        throw "Expected migrated default_family=$LegacyFamilyId, got $($res3.Json.default_family)"
+    }
+    $legMatch = $res3.Json.families | Where-Object { $_.family -eq $LegacyFamilyId -and $_.has_stored_session -eq $true }
+    if (-not $legMatch) {
+        throw "Candidate binary did not migrate/read legacy 0.3.7 family $LegacyFamilyId"
+    }
+    if ([DanilCredVault]::ReadKeyringEntry($Service, "session:$LegacyFamilyId") -ne $legacyStored) {
+        throw "Migrated credential missing from target service $Service"
+    }
+    if ($null -ne [DanilCredVault]::ReadKeyringEntry($LegacyService, "session:$LegacyFamilyId")) {
+        throw "Legacy credential was not deleted after migration from $LegacyService"
+    }
+    Write-Host "PASS Case C (0.3.7 -> candidate): Legacy keychain migrated byte-for-byte and cleaned up."
 }
 finally {
     Clear-TestCredentials -ExtraFamilies $createdFamilies
-    if (Test-Path $out1) { Remove-Item -Force $out1 }
-    if (Test-Path $out2) { Remove-Item -Force $out2 }
+    foreach ($f in @($out1, $out2, $out3)) {
+        if (Test-Path $f) { Remove-Item -Force $f }
+    }
 }

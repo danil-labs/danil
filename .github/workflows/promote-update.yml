@@ -127,7 +127,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
 
-      - name: Descargar instaladores base y candidato (Windows)
+      - name: Descargar instaladores base (actual y 0.3.7) y candidato (Windows)
         shell: pwsh
         env:
           BASE_V: ${{ needs.prepare.outputs.baseline_windows }}
@@ -137,17 +137,21 @@ jobs:
           $ErrorActionPreference = "Stop"
           New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\upgrade-gate" | Out-Null
           $baseUrl = "https://github.com/$env:REPO/releases/download/v$env:BASE_V/Danil_$($env:BASE_V)_x64-setup.exe"
+          $legacyUrl = "https://github.com/$env:REPO/releases/download/v0.3.7/Danil_0.3.7_x64-setup.exe"
           $candUrl = "https://github.com/$env:REPO/releases/download/v$env:CAND_V/Danil_$($env:CAND_V)_x64-setup.exe"
           Write-Host "Downloading baseline $baseUrl"
           Invoke-WebRequest -Uri $baseUrl -OutFile "$env:RUNNER_TEMP\upgrade-gate\baseline.exe"
+          Write-Host "Downloading legacy 0.3.7 baseline $legacyUrl"
+          Invoke-WebRequest -Uri $legacyUrl -OutFile "$env:RUNNER_TEMP\upgrade-gate\legacy-0.3.7.exe"
           Write-Host "Downloading candidate $candUrl"
           Invoke-WebRequest -Uri $candUrl -OutFile "$env:RUNNER_TEMP\upgrade-gate\candidate.exe"
 
-      - name: Comprobar conservación de sesión del llavero al actualizar (Windows)
+      - name: Comprobar conservación y migración de sesión del llavero al actualizar (Windows)
         shell: pwsh
         run: |
           pwsh -NoProfile -ExecutionPolicy Bypass -File apps/desktop/scripts/upgrade-session-gate-windows.ps1 `
             -BaselineInstaller "$env:RUNNER_TEMP\upgrade-gate\baseline.exe" `
+            -LegacyBaselineInstaller "$env:RUNNER_TEMP\upgrade-gate\legacy-0.3.7.exe" `
             -CandidateInstaller "$env:RUNNER_TEMP\upgrade-gate\candidate.exe"
 
   # Compuerta obligatoria previa a promover updater-stable en Linux:
@@ -170,7 +174,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libfuse2 xvfb dbus-x11 gnome-keyring libsecret-tools libwebkit2gtk-4.1-0 libayatana-appindicator3-1
 
-      - name: Descargar AppImages base y candidato (Linux)
+      - name: Descargar AppImages base (actual y 0.3.7) y candidato (Linux)
         env:
           BASE_V: ${{ needs.prepare.outputs.baseline_linux }}
           CAND_V: ${{ needs.prepare.outputs.version }}
@@ -180,13 +184,16 @@ jobs:
           mkdir -p "$RUNNER_TEMP/upgrade-gate"
           curl -fsSL "https://github.com/$REPO/releases/download/v${BASE_V}/Danil_${BASE_V}_amd64.AppImage" \
             -o "$RUNNER_TEMP/upgrade-gate/baseline.AppImage"
+          curl -fsSL "https://github.com/$REPO/releases/download/v0.3.7/Danil_0.3.7_amd64.AppImage" \
+            -o "$RUNNER_TEMP/upgrade-gate/legacy-0.3.7.AppImage"
           curl -fsSL "https://github.com/$REPO/releases/download/v${CAND_V}/Danil_${CAND_V}_amd64.AppImage" \
             -o "$RUNNER_TEMP/upgrade-gate/candidate.AppImage"
 
-      - name: Comprobar conservación de sesión del llavero al actualizar (Linux)
+      - name: Comprobar conservación y migración de sesión del llavero al actualizar (Linux)
         run: |
           bash apps/desktop/scripts/upgrade-session-gate-linux.sh \
             --baseline "$RUNNER_TEMP/upgrade-gate/baseline.AppImage" \
+            --legacy-baseline "$RUNNER_TEMP/upgrade-gate/legacy-0.3.7.AppImage" \
             --candidate-appimage "$RUNNER_TEMP/upgrade-gate/candidate.AppImage"
 
   promote:

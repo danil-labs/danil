@@ -4,5 +4,5 @@
 mod console;
 mod extracted;
 pub use extracted::{background_dispatch, bundled_engine};
-pub use extracted::{env, run, util};
 pub use extracted::{check_desk_session, launch, stop_engine};
+pub use extracted::{env, run, util};
