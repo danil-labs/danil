@@ -482,26 +482,34 @@ const WINDOW_STATE = {
 };
 const windowApp = await boot("listo", "estado-de-ventana", WINDOW_STATE);
 const docV = windowApp.w.document;
-const currentMode = () =>
-  [...docV.querySelectorAll("[aria-label]")]
-    .map((el) => el.getAttribute("aria-label"))
-    .find((tagLabel) => tagLabel.startsWith("Permisos: "));
+/** El modo vive en el panel de la píldora del modelo: se abre, se lee el marcado y se cierra. */
+const modeIn = async (doc) => {
+  const pill = doc.querySelector('button[aria-label^="Modelo: "]');
+  pill?.click();
+  await sleep(60);
+  const chosen = doc.querySelector('[role="radiogroup"][aria-label="Permisos"] [role="radio"][aria-checked="true"]')?.textContent.trim();
+  pill?.click();
+  await sleep(60);
+  return chosen;
+};
+const currentMode = () => modeIn(docV);
 docV.querySelector('[data-sesion="s1"]')?.click();
 await sleep(200);
-assert.equal(currentMode(), "Permisos: Manual");
+assert.equal(await currentMode(), "Manual");
 const composerV = docV.querySelector("textarea");
 composerV.focus();
 composerV.dispatchEvent(
   new windowApp.w.KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true }),
 );
 await sleep(120);
-assert.equal(currentMode(), "Permisos: Automático", "shift+Tab cambia el modo");
+assert.equal(await currentMode(), "Automático", "shift+Tab cambia el modo");
 docV.querySelector('[data-sesion="s2"]')?.click();
 await sleep(200);
 docV.querySelector('[data-sesion="s1"]')?.click();
 await sleep(250);
-if (currentMode() !== "Permisos: Automático") {
-  console.error(`Volver a la tarea revierte lo elegido en su caja: ${currentMode()}.`);
+const modeBack = await currentMode();
+if (modeBack !== "Automático") {
+  console.error(`Volver a la tarea revierte lo elegido en su caja: ${modeBack}.`);
   process.exit(1);
 }
 // Y el gate del permiso pendiente aparece sin que nadie repita su evento.
@@ -605,20 +613,17 @@ const defaultApp = await boot("listo", "default-permission-mode", {
   },
 });
 const defaultDoc = defaultApp.w.document;
-const defaultModeLabel = () =>
-  [...defaultDoc.querySelectorAll("[aria-label]")]
-    .map((el) => el.getAttribute("aria-label"))
-    .find((tagLabel) => tagLabel.startsWith("Permisos: "));
+const defaultModeLabel = () => modeIn(defaultDoc);
 await sleep(150);
-assert.equal(defaultModeLabel(), "Permisos: Automático", "a new task starts with auto when workspace has no override");
+assert.equal(await defaultModeLabel(), "Automático", "a new task starts with auto when workspace has no override");
 defaultDoc.querySelector('[data-sesion="s1"]')?.click();
 await sleep(200);
-assert.equal(defaultModeLabel(), "Permisos: Manual", "an existing task keeps its own mode");
+assert.equal(await defaultModeLabel(), "Manual", "an existing task keeps its own mode");
 defaultDoc.querySelector("[data-tasks-add]").click();
 await sleep(50);
 defaultDoc.querySelector("[data-add-menu-chat]").click();
 await sleep(150);
-assert.equal(defaultModeLabel(), "Permisos: Automático", "and the next new task starts with auto again");
+assert.equal(await defaultModeLabel(), "Automático", "and the next new task starts with auto again");
 defaultDoc.querySelector('button[aria-label="Configuración"]')?.click();
 await sleep(150);
 defaultDoc.querySelector("#cfg-tab-general")?.click();
@@ -636,7 +641,7 @@ defaultSelect.value = "manual";
 defaultSelect.dispatchEvent(new defaultApp.w.Event("change", { bubbles: true }));
 await sleep(80);
 assert.deepEqual(defaultSaves, [["w", "manual"]]);
-assert.equal(defaultModeLabel(), "Permisos: Manual", "the blank box follows the new default");
+assert.equal(await defaultModeLabel(), "Manual", "the blank box follows the new default");
 assert.deepEqual(defaultApp.failures, []);
 defaultApp.w.close();
 

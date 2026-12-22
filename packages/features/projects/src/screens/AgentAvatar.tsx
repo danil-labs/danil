@@ -119,12 +119,14 @@ function Cara(props: Pintura & { id: AgentFaceId; respaldo: AstroBody }) {
             <clipPath id={ids.clip}>
               <path d={shape().body.d} transform={shape().body.transform} />
             </clipPath>
-            <filter id={ids.blur} x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
-              <feGaussianBlur stdDeviation="12" />
-            </filter>
+            <Show when={props.size > 28}>
+              <filter id={ids.blur} x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
+                <feGaussianBlur stdDeviation="12" />
+              </filter>
+            </Show>
           </defs>
           <g clip-path={`url(#${ids.clip})`}>
-            <g filter={`url(#${ids.blur})`}>
+            <g filter={props.size > 28 ? `url(#${ids.blur})` : undefined}>
               <Show
                 when={ensureAgentMosaic(props.id, shape().mosaic)}
                 fallback={agentMosaicCells(shape().mosaic).map((cell) => (

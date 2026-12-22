@@ -285,9 +285,11 @@ export function createChatComposerState(props: ChatProps, deps: ChatComposerStat
    * superficie elegida: se queda visible junto a sus selectores.
    */
   const bloqueoDeSuperficie = () => {
-    if (props.surfacesConfirmed === false) return null;
+    if (props.cargando || props.surfacesConfirmed === false) return null;
     if (props.superficies === null || props.superficies.length === 0) return null;
     if (!actual()) {
+      // Mientras aún hay superficies usables y el selector inicial no fija `props.superficie`, no es bloqueo.
+      if (!props.superficie && props.superficies.some((s) => s.usable)) return null;
       // Una tarea de los modelos locales retirados conserva su historia, pero no tiene con qué seguir.
       return isRetiredAgent(props.agent) ? t("chat.surface.local_retired") : t("chat.surface.gone");
     }

@@ -65,11 +65,18 @@ branchDoc.querySelector('button[aria-label^="Modelo: GPT-5.6"]').click();
 await sleep(30);
 [...branchDoc.querySelectorAll('[role="option"]')].find(button => button.textContent.includes("GPT Alternate")).click();
 await sleep(30);
-if (!branchDoc.querySelector('[role="group"][aria-label="Cuánto piensa antes de responder"]')) {
+// Elegir un modelo cierra el panel: la cápsula de razonamiento se abre desde la píldora y se mueve con el teclado.
+const reasoningSlider = () => branchDoc.querySelector('[role="slider"][aria-label="Cuánto piensa antes de responder"]');
+if (!reasoningSlider()) {
   branchDoc.querySelector('button[aria-label^="Modelo: GPT Alternate"]').click();
   await sleep(30);
 }
-[...branchDoc.querySelectorAll('[role="group"][aria-label="Cuánto piensa antes de responder"] button')].find(button => button.textContent.trim() === "Alto").click();
+assert.ok(reasoningSlider(), "el panel del modelo trae la cápsula de razonamiento");
+for (let step = 0; step < 8 && !reasoningSlider().getAttribute("aria-valuetext").startsWith("Alto"); step++) {
+  reasoningSlider().dispatchEvent(new branchPicker.w.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+  await sleep(30);
+}
+assert.match(reasoningSlider().getAttribute("aria-valuetext"), /^Alto/, "las flechas llevan la cápsula al nivel Alto");
 await sleep(30);
 branchDoc.querySelector('[data-sesion="s1"]').click();
 await sleep(100);

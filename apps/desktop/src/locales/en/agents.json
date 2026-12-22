@@ -1,7 +1,9 @@
 {
+  "agents.mode.read_only": "Read-only",
   "agents.mode.manual": "Manual",
   "agents.mode.edits": "Accepts edits",
   "agents.mode.auto": "Automatic",
+  "agents.mode.missing.read_only": "This agent does not support read-only mode yet.",
   "agents.mode.missing.codex": "The current ChatGPT/Codex integration does not yet connect App Server approvals to Danil. Only automatic mode is available for now.",
   "agents.mode.missing.antigravity.manual": "Antigravity doesn't return approvals: what it emits while working has no way to ask for permission, and it doesn't read replies.",
   "agents.mode.missing.antigravity.edits": "Antigravity accepts edits, but it doesn't ask permission for commands: it denies them on its own and ends the turn with no answer and no reason.",

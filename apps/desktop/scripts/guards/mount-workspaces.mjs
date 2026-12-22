@@ -206,7 +206,7 @@ assert.equal(d3.querySelector("[data-window-branch]"), null, "la app de producci
 assert.equal(d3.querySelector("[data-traffic-light-pad]"), null, "fuera de macOS no hay semáforo");
 d3.querySelector('[data-sesion="s1"]').click();
 await sleep(250);
-d3.querySelector('button[aria-label="Archivos de la tarea"]')?.click();
+d3.querySelector('button[aria-label="Panel de la tarea"]')?.click();
 await sleep(300);
 assert.ok(d3.querySelector("[data-task-files]"), "el panel de archivos abre");
 assert.equal(minimizeButton().length, 1, "con el panel abierto siguen siendo uno");
