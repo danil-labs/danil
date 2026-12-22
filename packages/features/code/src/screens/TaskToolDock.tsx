@@ -1,4 +1,4 @@
-import { For, Show, type JSX } from "solid-js";
+import { type Accessor, createEffect, createSignal, For, Show, type JSX } from "solid-js";
 import Maximize2 from "lucide-solid/icons/maximize-2";
 import Minimize2 from "lucide-solid/icons/minimize-2";
 import Plus from "lucide-solid/icons/plus";
@@ -8,7 +8,7 @@ import { IconButton } from "../../../../ui/src/IconButton";
 import { t } from "../../../../ui/src/lib/i18n";
 import { activeToolOf, type TaskFiles, type TaskTool } from "../../../../ui/src/lib/taskFiles";
 import { cn } from "../../../../ui/src/lib/utils";
-import { LOCATION_BAR } from "../../../../host/src/window";
+import { TaskPanelMenu } from "./TaskPanelMenu";
 import { TaskToolLauncher } from "./TaskToolLauncher";
 import { TOOL_ICON, toolName } from "./task-tool-meta";
 
@@ -30,29 +30,36 @@ export default function TaskToolDock(props: {
   working: number;
   /** Links the chat of this task mentioned. */
   links: () => string[];
-  /** Files and Changes: the same card, on its Files or Changes side. */
-  filesCard: JSX.Element;
+  /** Files and Changes: the same card, on its Files or Changes side. It puts what it can save in the tab row. */
+  filesCard: (actionsMount: Accessor<HTMLElement | undefined>) => JSX.Element;
+  /** Writes the conversation as a file of the task and opens it; nothing to export in a draft. */
+  onExportChat: () => Promise<void>;
   subtasks: JSX.Element;
   terminal?: () => JSX.Element;
   browser?: () => JSX.Element;
 }) {
   const panel = () => props.files.panel(props.panelKey);
   const active = () => activeToolOf(panel());
+  const filesInFront = () => active() === "files" || active() === "changes";
+  const [actionsMount, setActionsMount] = createSignal<HTMLElement>();
   const has = (tool: TaskTool) => panel().tools.some((tab) => tab.tool === tool);
   return (
     <div data-task-tool-panel="" class="flex min-h-0 min-w-0 flex-1 flex-col">
-      {/* The card's own top bar: as tall as the chat card's and centred like it, so both bars line up across the gap. */}
-      <div data-task-tool-tabs="" class={cn("flex shrink-0 items-center gap-1 border-b border-border px-2 pt-2", LOCATION_BAR)}>
+      {/* The card's own top bar: centred on the chat card's bar, with the same air above and below the tabs. */}
+      <div data-task-tool-tabs="" class="flex h-12 shrink-0 items-center gap-1 border-b border-border px-2">
         <div role="tablist" aria-label={t("code.tools.label")}
           class="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <For each={panel().tools}>{(tab) => {
             const on = () => panel().tool === tab.id;
+            // In a narrow panel the row scrolls: the tab in front is never left cut off.
+            let element: HTMLDivElement | undefined;
+            createEffect(() => { if (on()) queueMicrotask(() => element?.scrollIntoView?.({ block: "nearest", inline: "nearest" })); });
             const name = () => (tab.tool === "launcher" ? t("code.tools.new_tab") : toolName(tab.tool));
-            const Icon = () => (tab.tool === "launcher" ? null : TOOL_ICON[tab.tool]({ size: 13, class: "shrink-0" }));
+            const Icon = () => (tab.tool === "launcher" ? null : TOOL_ICON[tab.tool]({ size: 14, class: "shrink-0" }));
             return (
-              <div role="tab" aria-selected={on()} data-tool-tab={tab.tool}
+              <div ref={element} role="tab" aria-selected={on()} data-tool-tab={tab.tool}
                 class={cn(
-                  "group flex h-7 shrink-0 cursor-default items-center gap-1.5 rounded-md border pr-1 pl-2 text-xs select-none",
+                  "group flex h-8 shrink-0 cursor-default items-center gap-2 rounded-md border pr-1.5 pl-3 text-ui select-none",
                   on() ? "border-border bg-surface-muted font-semibold text-neutral-950"
                     : "border-transparent font-medium text-neutral-500 hover:bg-neutral-950/5 hover:text-neutral-950",
                 )}
@@ -63,7 +70,7 @@ export default function TaskToolDock(props: {
                 <Button type="button" variant="chrome" size="iconMini" muted aria-label={t("code.tools.close_tab")} title={t("code.tools.close_tab")}
                   class={cn(!on() && "opacity-60 group-hover:opacity-100")}
                   onClick={(event) => { event.stopPropagation(); props.files.closeTool(props.panelKey, tab.id); }}>
-                  <X size={11} />
+                  <X size={12} />
                 </Button>
               </div>
             );
@@ -71,6 +78,9 @@ export default function TaskToolDock(props: {
         </div>
         <IconButton label={t("code.tools.new_tab")} onClick={() => props.files.addTab(props.panelKey)}><Plus size={14} /></IconButton>
         <span class="flex-1" />
+        <div ref={setActionsMount} class="flex shrink-0 items-center" classList={{ hidden: !filesInFront() }} />
+        <TaskPanelMenu files={props.files} panelKey={props.panelKey} project={props.project} session={props.session}
+          filesInFront={filesInFront()} onExportChat={props.onExportChat} />
         <Show when={!props.narrow}>
           <IconButton label={panel().expanded ? t("code.panel.collapse") : t("code.panel.expand")}
             onClick={() => props.files.setExpanded(props.panelKey, !panel().expanded)}>
@@ -81,8 +91,8 @@ export default function TaskToolDock(props: {
         <span aria-hidden="true" data-panel-button-room="" class="w-[38px] shrink-0" />
       </div>
       <div class="relative min-h-0 flex-1">
-        <div class="absolute inset-0 flex min-h-0" classList={{ hidden: active() !== "files" && active() !== "changes" }}>
-          {props.filesCard}
+        <div class="absolute inset-0 flex min-h-0" classList={{ hidden: !filesInFront() }}>
+          {props.filesCard(actionsMount)}
         </div>
         <Show when={has("subtasks")}>
           <div class="absolute inset-0 flex min-h-0 flex-col" classList={{ hidden: active() !== "subtasks" }}>

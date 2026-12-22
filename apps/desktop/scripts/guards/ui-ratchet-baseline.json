@@ -7,7 +7,7 @@
     "raw-font-size": 89,
     "arbitrary-spacing": 62,
     "raw-button": 58,
-    "button-restyle": 57,
+    "button-restyle": 56,
     "feature-component-name": 61
   },
   "files": {
@@ -201,7 +201,7 @@
     },
     "packages/features/code/src/screens/TaskFiles.tsx": {
       "raw-button": 1,
-      "button-restyle": 2,
+      "button-restyle": 1,
       "feature-component-name": 1
     },
     "packages/features/code/src/screens/TaskFilesRow.tsx": {
