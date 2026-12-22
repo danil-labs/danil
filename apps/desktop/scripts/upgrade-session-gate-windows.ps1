@@ -153,10 +153,14 @@ function Clear-TestCredentials {
 }
 
 function Invoke-SilentInstaller {
-    param([string]$InstallerPath, [string]$Label, [string[]]$Args = @("/S"))
+    param([string]$InstallerPath, [string]$Label, [string[]]$InstallerArgs = @("/S"))
     $full = (Resolve-Path $InstallerPath).Path
-    Write-Host "Installing $Label silently ($($Args -join ' ')): $full"
-    $proc = Start-Process -FilePath $full -ArgumentList $Args -Wait -PassThru
+    Write-Host "Installing $Label silently ($($InstallerArgs -join ' ')): $full"
+    $proc = Start-Process -FilePath $full -ArgumentList $InstallerArgs -PassThru
+    if (-not $proc.WaitForExit(180000)) {
+        try { $proc.Kill($true) } catch {}
+        throw "$Label installer timed out after 180s"
+    }
     if ($proc.ExitCode -ne 0) {
         throw "$Label installer exited with code $($proc.ExitCode)"
     }
@@ -215,7 +219,7 @@ try {
     }
 
     if (-not [string]::IsNullOrWhiteSpace($CandidateInstaller)) {
-        Invoke-SilentInstaller -InstallerPath $CandidateInstaller -Label "candidate" -Args @("/S", "/UPDATE")
+        Invoke-SilentInstaller -InstallerPath $CandidateInstaller -Label "candidate" -InstallerArgs @("/S", "/UPDATE")
         if (-not (Test-Path $installedExe)) {
             throw "Candidate installer left $installedExe missing"
         }
@@ -294,7 +298,7 @@ try {
     [DanilCredVault]::WriteKeyringEntry($LegacyService, "session:$LegacyFamilyId", $legacyStored)
 
     if (-not [string]::IsNullOrWhiteSpace($CandidateInstaller)) {
-        Invoke-SilentInstaller -InstallerPath $CandidateInstaller -Label "candidate-over-0.3.7" -Args @("/S", "/UPDATE")
+        Invoke-SilentInstaller -InstallerPath $CandidateInstaller -Label "candidate-over-0.3.7" -InstallerArgs @("/S", "/UPDATE")
         $probeExe = $installedExe
     }
 
