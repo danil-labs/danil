@@ -1084,6 +1084,10 @@ impl<V: Vault> Desk<V> {
         self.vault.clear();
     }
 
+    pub(super) fn has_stored_session(&self) -> bool {
+        self.vault.load().is_some()
+    }
+
     pub(super) fn install(&self, issued: (String, i64, String, String)) {
         let mut session = lock(&self.session);
         session.clear();

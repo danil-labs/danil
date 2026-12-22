@@ -1053,8 +1053,11 @@ fn workspace_preferences_routes_are_the_only_put_and_delete() {
         );
         assert!(!allowed(m, "/v1/workspaces/preferences/added/"), "{m}");
         assert!(!allowed(m, "/v1/workspaces/preferences/added/a/b"), "{m}");
-        assert!(!allowed(m, "/v1/machines/cmp_1"), "{m}");
+        assert!(!allowed(m, "/v1/machines"), "{m}");
     }
+    assert!(!allowed("PUT", "/v1/machines/cmp_1"));
+    assert!(!allowed("DELETE", "/v1/machines/self"));
+    assert!(allowed("DELETE", "/v1/machines/cmp_1"));
     assert!(!allowed(
         "POST",
         "/v1/workspaces/preferences/added/ws_alpha"
