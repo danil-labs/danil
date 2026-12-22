@@ -114,7 +114,7 @@ Un elemento con variantes, sin dominio ni red.
 | Componente | Dónde | Cuándo usarlo | Variantes o props | Usos |
 |---|---|---|---|---:|
 | `ActivityNotice` | `ActivityNotice.tsx:13` | Aviso de la pila de arriba con la actividad en curso. | — | 1 |
-| `ApprovalCard` | `ApprovalCard.tsx:20` | Aprobación de una persona en el chat del teléfono: qué, dónde y botones; decidida, se ve resuelta. | `approval`, `now`, `enlace`, `linked?`, `trabajando`, `quiet?`, `onDecide` | 2 |
+| `ApprovalCard` | `ApprovalCard.tsx:20` | Aprobación de una persona en el chat del teléfono: qué, dónde y botones; decidida, se ve resuelta. | `approval`, `now`, `enlace`, `linked?`, `trabajando`, `quiet?`, `untold?`, `onDecide` | 2 |
 | `Attachments` | `chat/Message.tsx:77` | Adjuntos de un mensaje leídos de la máquina. | `paths` | 1 |
 | `Broadcasts` | `Broadcasts.tsx:7` | Avisos generales de la plataforma en la pila de arriba. | — | 1 |
 | `ChatHeroStage` | `ChatHeroStage.tsx:12` | Escenario centrado de inicio de una tarea o un agente: emblema, título y texto. | `testID?`, `badge`, `title`, `subtitle?`, `onSubtitlePress?`, `description?`, `onDescriptionPress?`, `compact?` … | 3 |
@@ -143,7 +143,7 @@ Un elemento con variantes, sin dominio ni red.
 | `SearchField` | `Search.tsx:20` | Buscador de una lista: lupa, campo y borrar. | `value`, `onChange`, `placeholder`, `testID?` | 2 |
 | `SheetOption` | `Sheet.tsx:131` | Opción de una `Sheet`: icono, rótulo, detalle y si está elegida. | `label`, `tag?`, `detail?`, `icon?`, `left?`, `selected?`, `disabled?`, `onPress` … | 50 |
 | `SidebarCard` | `SidebarCard.tsx:12` | Shared card primitive for the mobile navigation drawer (Projects, Agents, Tasks). | `leading?`, `title`, `subtitle?`, `trailing?`, `active?`, `onPress?`, `onLongPress?`, `accessibilityLabel?` … | 2 |
-| `StatusNote` | `StatusNote.tsx:48` | Estado o error de una operación; el único aviso de estado de Móvil. | `status`, `variant?`, `text?`, `allowRetry?`, `actions?`, `onAction?`, `style?`, `testID?` | 10 |
+| `StatusNote` | `StatusNote.tsx:48` | Estado o error de una operación; el único aviso de estado de Móvil. | `status`, `variant?`, `text?`, `allowRetry?`, `actions?`, `onAction?`, `style?`, `testID?` | 11 |
 | `StorageNotice` | `StorageNotice.tsx:26` | Aviso de disco casi lleno en la pila de arriba. | — | 1 |
 | `TaskActions` | `TaskActions.tsx:16` | Acciones de una tarea desde la conversación o la pulsación larga. | `host`, `task`, `running`, `onRemoved`, `onChanged` | 1 |
 | `TaskFinishConfirmation` | `TaskFinishConfirmation.tsx:13` | Confirmación de terminar una tarea. | `host`, `workspace`, `folder`, `id`, `shared`, `ready`, `onBlocked`, `onFinished` | 1 |

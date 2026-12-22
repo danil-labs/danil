@@ -17,7 +17,7 @@ const info = (key: string): Status => ({ code: "approval", clase: "info", what: 
  * Una acción que pidió un agente y que el servidor no ejecuta hasta que alguien la apruebe.
  * @layer molecule — Aprobación de una persona en el chat del teléfono: qué, dónde y botones; decidida, se ve resuelta.
  */
-export function ApprovalCard({ approval, now, linked, quiet, onDecide }: { approval: Approval; now: number; /** En la hoja del enlace: no hay tarea a la que avisar. */ linked?: boolean; /** La tarea ya lo sabe o está trabajando: nada que avisarle. */ quiet?: boolean; onDecide: (approval: Approval, decision: ApprovalDecision) => Promise<ApprovalOutcome> }) {
+export function ApprovalCard({ approval, now, linked, quiet, untold: missedBefore, onDecide }: { approval: Approval; now: number; /** En la hoja del enlace: no hay tarea a la que avisar. */ linked?: boolean; /** La tarea ya lo sabe o está trabajando: nada que avisarle. */ quiet?: boolean; /** Decidida antes de recargar y la tarea no se enteró: ofrece avisarle. */ untold?: boolean; onDecide: (approval: Approval, decision: ApprovalDecision) => Promise<ApprovalOutcome> }) {
   const theme = useTheme();
   const [busy, setBusy] = useState(false);
   /** El estado llega al repintar; esto frena un segundo toque inmediato. */
@@ -51,7 +51,7 @@ export function ApprovalCard({ approval, now, linked, quiet, onDecide }: { appro
   );
   const waiting = view === "waiting_admin" || view === "waiting_other";
   const settled = view === "continue" || view === "approved" || view === "rejected" || view === "expired" || view === "consumed";
-  const canTell = !linked && !busy && (untold || (view === "continue" && !quiet));
+  const canTell = !linked && !busy && (untold || missedBefore || (view === "continue" && !quiet));
   const facts = (rows: readonly ApprovalRow[]) => (
     <View style={{ gap: 4 }}>
       {rows.map((row, index) => (
@@ -74,7 +74,7 @@ export function ApprovalCard({ approval, now, linked, quiet, onDecide }: { appro
       </Pressable>
       {more ? facts(settled ? [...text.rows, ...text.details] : text.details) : null}
       {waiting ? <StatusNote status={info(`chat.approval.${view}`)} /> : null}
-      {note ? <StatusNote status={note} /> : null}
+      {note ? <StatusNote status={note} /> : missedBefore && !busy ? <StatusNote status={info("chat.approval.not_told")} /> : null}
       {view === "decide" ? <View style={styles.actions}>{button("reject", false)}{button("approve", true)}</View> : null}
       {canTell ? <View style={styles.actions}>{button("continue", false)}</View> : null}
     </View>

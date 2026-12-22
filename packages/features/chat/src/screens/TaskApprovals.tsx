@@ -6,15 +6,18 @@
 import { createEffect, createMemo, createSignal, For, on, onCleanup, untrack } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import { approvalMessage, noticeOf } from "../../../../platform-client/src/approval-text.ts";
+import { createUntoldNotices, type Decision, noticeScope, UNTOLD_KEY } from "../../../../platform-client/src/approval-notices.ts";
 import { type Approval, taskApprovals } from "../../../../platform-client/src/extension-approvals.ts";
 import type { ExtensionsCallOptions } from "../../../../platform-client/src/extensions.ts";
 import { t } from "../../../../ui/src/lib/i18n";
+import { writeSessionCopy } from "../../../../ui/src/lib/session-copies.ts";
 import { isOpenApproval, requiredApprovalIds } from "../model/approvals";
 import type { Msg } from "../model/messageTypes";
 import ApprovalRequest, { type ApprovalDecision } from "./ApprovalRequest";
 
 /** El reloj solo quita botones vencidos; medio minuto alcanza. */
 const TICK_MS = 30_000;
+const notices = createUntoldNotices({ read: () => localStorage.getItem(UNTOLD_KEY), write: (value) => writeSessionCopy(UNTOLD_KEY, value) });
 
 export default function TaskApprovals(props: {
   taskId: string;
@@ -34,6 +37,9 @@ export default function TaskApprovals(props: {
   const [closed, setClosed] = createSignal<ReadonlySet<string>>(new Set());
   /** La clave del aviso de una aprobada en otro lado: no es la de la decisión, que pudo haber salido ya. */
   const again = new Map<string, string>();
+  /** Lo decidido aquí antes de recargar, confirmado por el servidor, que la tarea no sabe: volver a avisar repite esa decisión. */
+  const [untold, setUntold] = createSignal<ReadonlyMap<string, Decision>>(new Map());
+  const scopeOf = (task: string) => noticeScope(props.options.context, task);
   /** Las que la persona tocó y ya no estaban pendientes: se quedan con su estado y el motivo. */
   const [touched, setTouched] = createSignal<ReadonlySet<string>>(new Set());
   const [now, setNow] = createSignal(Date.now());
@@ -47,17 +53,20 @@ export default function TaskApprovals(props: {
   async function load() {
     flight?.abort();
     const mine = (flight = new AbortController());
+    const scope = scopeOf(props.taskId);
     try {
-      const items = await taskApprovals(props.taskId, [...touched()].filter((id) => !closed().has(id)), { ...props.options, signal: mine.signal });
+      const keep = new Set([...[...touched()].filter((id) => !closed().has(id)), ...notices.ids(scope)]);
+      const items = await taskApprovals(props.taskId, [...keep], { ...props.options, signal: mine.signal });
       if (mine.signal.aborted) return;
       setNow(Date.now());
+      setUntold(notices.pending(scope, items));
       setItems(items);
     } catch {
       // Lo ya pintado se queda. Sin lista no hay tarjeta, y el agente trae el enlace en `approve_url`.
     }
   }
 
-  createEffect(on(() => props.taskId, () => { setItems([]); setTold(new Set<string>()); setClosed(new Set<string>()); again.clear(); setTouched(new Set<string>()); }, { defer: true }));
+  createEffect(on(() => props.taskId, () => { setItems([]); setTold(new Set<string>()); setClosed(new Set<string>()); again.clear(); setUntold(new Map<string, Decision>()); setTouched(new Set<string>()); }, { defer: true }));
   createEffect(on([() => props.taskId, () => props.options.context, () => props.options.workspaceId, asked], ([task]) => { if (task) void load(); }));
 
   createEffect(on(() => props.busy, (busy, before) => {
@@ -68,10 +77,16 @@ export default function TaskApprovals(props: {
 
   /** `task` es la de la tarjeta: `send` escribe en la abierta, y la persona pudo cambiar mientras se decidía. */
   async function tell(task: string, decision: ApprovalDecision, approval: Approval): Promise<boolean> {
+    const id = approval.approval_id;
+    if (decision !== "continue") notices.keep(scopeOf(task), id, decision);
     if (gone || task !== props.taskId) return false;
-    const notice = noticeOf(approval, decision === "continue" ? undefined : decision, again);
-    const sent = await props.send(approvalMessage(approval.approval_id, notice.rejected, t), notice.id);
-    if (sent) setTold((ids) => new Set([...ids, approval.approval_id]));
+    const notice = noticeOf(approval, decision === "continue" ? untold().get(id) : decision, again);
+    const sent = await props.send(approvalMessage(id, notice.rejected, t), notice.id);
+    if (sent) {
+      // Entregado, o en una cola que sobrevive a recargar.
+      notices.drop(id);
+      setTold((ids) => new Set([...ids, id]));
+    }
     return sent;
   }
 
@@ -80,12 +95,13 @@ export default function TaskApprovals(props: {
     void load();
   }
 
-  const open = () => state.items.filter((item) => !closed().has(item.approval_id) && (touched().has(item.approval_id) || isOpenApproval(item, now())));
+  const open = () => state.items.filter((item) => !closed().has(item.approval_id) && (touched().has(item.approval_id) || untold().has(item.approval_id) || isOpenApproval(item, now())));
   return (
     <For each={open()}>
       {(approval) => {
         const task = untrack(() => props.taskId);
-        return <ApprovalRequest approval={approval} options={props.options} now={now()} quiet={props.busy || told().has(approval.approval_id)} onDecided={(decision, item) => tell(task, decision, item)}
+        return <ApprovalRequest approval={approval} options={props.options} now={now()} quiet={props.busy || told().has(approval.approval_id)}
+          untold={untold().has(approval.approval_id) && !told().has(approval.approval_id)} onDecided={(decision, item) => tell(task, decision, item)}
           onChanged={() => { if (!gone && task === props.taskId) changed(approval.approval_id); }} />;
       }}
     </For>

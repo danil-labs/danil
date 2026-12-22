@@ -256,7 +256,7 @@ Un elemento con variantes, sin dominio ni red.
 | `SettingsRow` | `SettingsLayout.tsx:70` | Fila de Configuración: nombre y descripción a la izquierda, control a la derecha. | `nombre`, `lead?`, `label`, `description?`, `children?` | 60 |
 | `SettingsSection` | `SettingsLayout.tsx:28` | Título y filas de una sección de Configuración. | `title?`, `derecha`, `aside?`, `description?` | 29 |
 | `SidebarCard` | `SidebarCard.tsx:10` | Tarjeta de una sección del riel izquierdo con cabecera y cuerpo. | `leading?`, `title`, `subtitle?`, `trailing?`, `active?`, `onClick?`, `ariaLabel?`, `titleAttr?` … | 2 |
-| `StatusNote` | `StatusNote.tsx:54` | Estado o error de una operación en fila, bloque o toast; el único aviso de estado. | `status`, `variant?`, `text?`, `allowRetry?`, `actions?`, `onAction?`, `extra?`, `class?` | 85 |
+| `StatusNote` | `StatusNote.tsx:54` | Estado o error de una operación en fila, bloque o toast; el único aviso de estado. | `status`, `variant?`, `text?`, `allowRetry?`, `actions?`, `onAction?`, `extra?`, `class?` | 86 |
 | `Tabs` | `Tabs.tsx:9` | Pestañas de página; compón con `TabsList`, `TabsTrigger` y `TabsContent`. | = `Kobalte` | 2 |
 | `Terminal` | `Terminal.tsx:20` | Ventana de terminal con su barra; compón con `TerminalName` y `TerminalBody`. | `JSX.HTMLAttributes` | 2 |
 | `Toast` | `Toast.tsx:64` | Un aviso de la pila con su cierre. | `tone`: **status**, error | 26 |

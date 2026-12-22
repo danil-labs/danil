@@ -11,7 +11,7 @@ import type { ExtensionsCallOptions } from "../../../../platform-client/src/exte
 import { ApprovalCard } from "../../../../ui/src/ApprovalCard";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
-import { asFailure, statusFromFailure, type Failure } from "../../../../ui/src/Failure";
+import { asFailure, detalleDe, statusFromFailure, type Failure } from "../../../../ui/src/Failure";
 import { lengua, t } from "../../../../ui/src/lib/i18n";
 import { StatusNote } from "../../../../ui/src/StatusNote";
 
@@ -25,6 +25,8 @@ export default function ApprovalRequest(props: {
   onDecided?: (decision: ApprovalDecision, approval: Approval) => Promise<boolean>;
   /** La tarea ya lo sabe o está trabajando: no hay nada que avisarle. */
   quiet?: boolean;
+  /** Decidida aquí antes de recargar y la tarea no se enteró: ofrece avisarle. */
+  untold?: boolean;
   /** Tras decidir, o si el servidor dice que ya no estaba pendiente: hay que releer. */
   onChanged: () => void;
 }) {
@@ -49,9 +51,10 @@ export default function ApprovalRequest(props: {
         setDecided(decision);
       }
       // Decidir ya valió. El aviso espera en la cola si la tarea está ocupada; solo si ni eso se pudo queda un botón.
-      const told = (await props.onDecided?.(decided() ?? decision, props.approval).catch(() => false)) ?? true;
+      let why: unknown = null;
+      const told = (await props.onDecided?.(decided() ?? decision, props.approval).catch((error) => { why = error; return false; })) ?? true;
       setUntold(!told);
-      if (!told) setFailure({ failure: { what: t("chat.approval.not_told"), detail: "" }, notice: true });
+      if (!told) setFailure({ failure: { what: t("chat.approval.not_told"), detail: why ? detalleDe(why) : "" }, notice: true });
       props.onChanged();
     } catch (error) {
       const known = approvalNoticeKey(error);
@@ -66,7 +69,7 @@ export default function ApprovalRequest(props: {
 
   /** Aprobada sin usar ya está decidida, aunque la tarea no la haya repetido todavía. */
   const state = () => (view() === "continue" ? "approved" : view());
-  const canTell = () => Boolean(props.onDecided) && !busy() && (untold() || (view() === "continue" && !props.quiet));
+  const canTell = () => Boolean(props.onDecided) && !busy() && (untold() || props.untold || (view() === "continue" && !props.quiet));
   const facts = (rows: ApprovalRow[]) => rows.map((row) => ({ label: row.label, value: row.code ? <code class="font-mono">{row.value}</code> : row.value }));
   const settled = () => ["approved", "rejected", "expired", "consumed"].includes(state());
   return (
@@ -83,6 +86,9 @@ export default function ApprovalRequest(props: {
         <>
           <Show when={view() === "waiting_admin" || view() === "waiting_other"}>
             <StatusNote status={statusFromFailure({ what: t(`chat.approval.${view()}`), detail: "" }, "notice")} />
+          </Show>
+          <Show when={props.untold && !failure() && !busy()}>
+            <StatusNote status={statusFromFailure({ what: t("chat.approval.not_told"), detail: "" }, "notice")} />
           </Show>
           <Show when={failure()}>{(f) => <StatusNote status={statusFromFailure(f().failure, f().notice ? "notice" : undefined)} />}</Show>
         </>

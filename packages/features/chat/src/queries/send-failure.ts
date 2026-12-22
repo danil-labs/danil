@@ -8,7 +8,7 @@ import { type Encolado } from "../components/MessageQueue";
 import { reportarRechazo } from "../model/failures";
 import { isChunkLoadError } from "../../../../ui/src/lib/new-version.ts";
 import { statusOf } from "../../../../ui/src/lib/status/index.ts";
-import { queueUnsent, type SendAttempt } from "./send-outbox.ts";
+import { queueUnsent, type SendAttempt, withdrawNotice } from "./send-outbox.ts";
 import { comandoEscrito } from "../model/slashOutput";
 import { type Msg } from "../screens/Chat";
 import type { createThreadStream } from "./thread-stream.ts";
@@ -126,6 +126,7 @@ export function handleSendFailure(
   }
   // Ya salió: un fallo posterior no es un envío fallido ni devuelve el texto a la caja.
   if (enviado) { threads.acknowledgeOptimistic(clave, [...entrando, turnoPropio]); return true; }
+  if (withdrawNotice({ threads, marcarQuieta }, { waitsTurn, abierta, clave, turnoPropio, entrando })) throw e;
   // Error real de envío: el globo se queda con «Reintentar» y la caja no lo repone.
   // Un trozo que ya no existe (otro despliegue) no salió: el texto vuelve a la caja, que se guarda
   // antes de recargar, y la fila ofrece «Recargar» en vez de reintentar contra el mismo trozo.

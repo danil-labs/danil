@@ -3,7 +3,7 @@ import test from "node:test";
 import type { Session } from "../../../../packages/features/chat/src/index.ts";
 import { deliveredIn, nextFor, recover, SENDING_LEASE, type OutboxEntry } from "../../../../packages/features/chat/src/model/outbox.ts";
 import { createOutbox, type NewOutboxEntry } from "../../../../packages/features/chat/src/queries/outbox.ts";
-import { queueUnsent, type SendAttempt } from "../../../../packages/features/chat/src/queries/send-outbox.ts";
+import { queueUnsent, type SendAttempt, withdrawNotice } from "../../../../packages/features/chat/src/queries/send-outbox.ts";
 
 const machineOff = { what: { clave: "shell.service.machine_off" }, detail: "machine_off" };
 const timeout = { what: "Sin respuesta", detail: "machine_timeout" };
@@ -246,4 +246,17 @@ test("sending to an unreachable machine queues the message instead of failing", 
   assert.equal(refused.queued.length, 0, "a real refusal is shown, not queued");
   const early = sendFailure(machineOff, null);
   assert.equal(early.queued.length, 0, "if nothing was about to be sent (attachments, handover) there is nothing to queue");
+});
+
+test("a notice that really failed leaves no trace in the thread: its card tells it and offers to repeat it", () => {
+  const rejected: unknown[][] = [];
+  const quiet: string[] = [];
+  const turnoPropio = { role: "user" as const, text: "Rechacé la acción" };
+  const threads = { rejectOptimistic: (...a: unknown[]) => { rejected.push(a); } };
+  const state = { abierta: "t1", clave: "t1", turnoPropio, entrando: [] };
+  assert.equal(withdrawNotice({ threads, marcarQuieta: (id) => { quiet.push(id); } }, { ...state, waitsTurn: true }), true, "the error goes to the card");
+  assert.deepEqual(rejected, [["t1", [turnoPropio]]], "the bubble is withdrawn, so no red row stays after a retry");
+  assert.deepEqual(quiet, ["t1"], "the task is not marked as failed");
+  assert.equal(withdrawNotice({ threads, marcarQuieta: () => assert.fail() }, state), false, "what a person typed keeps its row with «Retry»");
+  assert.equal(rejected.length, 1);
 });
