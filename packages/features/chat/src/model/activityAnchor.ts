@@ -15,12 +15,18 @@ export class ActivityAnchor {
   private inputTurnId: string | null = null;
   private hasAcceptedInput = false;
   private outputObserved = false;
+  private pinned = false;
   constructor(snapshot: readonly Msg[] | null) {
     if (snapshot) this.reconcile(snapshot, false);
   }
+  /** An injected message keeps its row: the engine still names the turn's first input. */
+  pinInputTurn(turnId: string | null) {
+    this.bindInputTurn(turnId);
+    this.pinned = true;
+  }
   bindInputTurn(turnId: string | null | undefined): boolean {
     const clean = turnId?.trim() || null;
-    if (!clean || this.inputTurnId === clean) return false;
+    if (this.pinned || !clean || this.inputTurnId === clean) return false;
     this.inputTurnId = clean;
     this.hasAcceptedInput = true;
     return true;
