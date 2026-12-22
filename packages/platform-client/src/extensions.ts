@@ -28,11 +28,18 @@ import {
   type ResolvedExtensionsResponse,
   type ResolvedOrgExtensionsResult,
 } from "./extensions-cache.ts";
+import {
+  extensionConnectionsOf,
+  extensionConnectStartOf,
+  type ExtensionConnection,
+  type ExtensionConnectStart,
+} from "./extension-connections.ts";
 import { newIdempotencyKey } from "./idempotency.ts";
 import { sharedReads } from "./shared-read.ts";
 
 import { readCatalogPages } from "./workspaces.ts";
 export * from "./extensions-cache.ts";
+export * from "./extension-connections.ts";
 export * from "./plugin-rail.ts";
 
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -313,6 +320,70 @@ export async function setExtensionInstallationWorkspaces(
   const body = { workspace_ids: workspaceIds === null ? null : [...workspaceIds] };
   const result = await sendExtensionsRequest<ExtensionInstallationResult>("PUT", path, body, options, deps);
   notifyExtensionsChanged(result.organization_id || options.orgId, deps);
+  return result;
+}
+
+/** `GET /v1/extensions/{id}/connections`: las conexiones de cuenta del plugin, resueltas por el servidor. */
+export async function listExtensionConnections(
+  extensionId: string,
+  options: ExtensionsCallOptions = {},
+  deps: ExtensionsTransportDeps = {},
+): Promise<ExtensionConnection[]> {
+  const path = `/v1/extensions/${encodeURIComponent(extensionId)}/connections`;
+  const data = await sendExtensionsRequest<unknown>("GET", path, undefined, options, deps);
+  try {
+    return extensionConnectionsOf(data);
+  } catch {
+    throw new ExtensionsApiError(502, "invalid_response", data);
+  }
+}
+
+const connectionPath = (extensionId: string, connectionId: string) =>
+  `/v1/extensions/${encodeURIComponent(extensionId)}/connections/${encodeURIComponent(connectionId)}`;
+
+/**
+ * `POST /v1/extensions/{id}/connections/{connection_id}` con `{ return_to }`: inicia (o rehace) la
+ * conexión y devuelve la página del proveedor que hay que abrir. El Hub elige la ruta de `credentials`.
+ */
+export async function startExtensionConnection(
+  extensionId: string,
+  connectionId: string,
+  returnTo: string | undefined,
+  options: ExtensionsCallOptions = {},
+  deps: ExtensionsTransportDeps = {},
+): Promise<ExtensionConnectStart> {
+  const body = await sendExtensionsRequest<unknown>("POST", connectionPath(extensionId, connectionId), returnTo ? { return_to: returnTo } : {}, options, deps);
+  try {
+    return extensionConnectStartOf(body);
+  } catch {
+    throw new ExtensionsApiError(502, "invalid_response", body);
+  }
+}
+
+/** `DELETE /v1/extensions/{id}/connections/{connection_id}`: quita la conexión de quien llama. */
+export async function disconnectExtensionConnection(
+  extensionId: string,
+  connectionId: string,
+  options: ExtensionsCallOptions = {},
+  deps: ExtensionsTransportDeps = {},
+): Promise<void> {
+  await sendExtensionsRequest<unknown>("DELETE", connectionPath(extensionId, connectionId), undefined, options, deps);
+}
+
+/**
+ * `PUT` / `DELETE /v1/extensions/{id}/installation/agent-connection` (sin cuerpo, `Idempotency-Key`):
+ * `PUT` designa la cuenta de quien llama para la cara Canal; `DELETE` la limpia. Devuelve la
+ * instalación con `agent_oauth_subject`.
+ */
+export async function setExtensionAgentConnection(
+  extensionId: string,
+  designate: boolean,
+  options: ExtensionsCallOptions = {},
+  deps: ExtensionsTransportDeps = {},
+): Promise<ExtensionInstallationResult> {
+  const path = `/v1/extensions/${encodeURIComponent(extensionId)}/installation/agent-connection`;
+  const result = await sendExtensionsRequest<ExtensionInstallationResult>(designate ? "PUT" : "DELETE", path, undefined, options, deps);
+  notifyExtensionsChanged(result?.organization_id || options.orgId, deps);
   return result;
 }
 

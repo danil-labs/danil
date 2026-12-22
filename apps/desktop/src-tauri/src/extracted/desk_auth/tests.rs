@@ -1566,6 +1566,12 @@ fn plugin_proxy_allowlist_capabilities_and_traversal_guards() {
         capability_of_plugin_proxy("/v1/extensions/resolved"),
         Some("connectors")
     );
+    assert_eq!(
+        capability_of_plugin_proxy(
+            "/v1/extensions/ai.danil.google-calendar/connections/google_account"
+        ),
+        Some("connectors")
+    );
     assert_eq!(capability_of_plugin_proxy("/v1/messaging2"), None);
     assert_eq!(capability_of_plugin_proxy("/v1/connections"), None);
     assert_eq!(
@@ -1594,6 +1600,11 @@ fn plugin_proxy_allowlist_capabilities_and_traversal_guards() {
             "/v1/extensions/resolved?surface=session",
             "/v1/extensions/ai.danil.inventory/token",
             "/v1/extensions/ai.danil.inventory/tools/inventory_items_search:invoke",
+            // Conexiones de cuenta de un plugin (connectors-v1): leer, conectar (POST) y desconectar
+            // (DELETE) pasan por el Hub, así Desk no necesita rutas de `credentials` por proveedor.
+            "/v1/extensions/ai.danil.google-calendar/connections",
+            "/v1/extensions/ai.danil.google-calendar/connections/google_account",
+            "/v1/extensions/ai.danil.google-calendar/installation/agent-connection",
         ] {
             assert!(allowed(method, path), "should allow {method} {path}");
             assert!(allowed_plugin_proxy(method, path), "proxy {method} {path}");
