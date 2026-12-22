@@ -1,0 +1,48 @@
+{
+  "approval_id": "a3000001-0000-4000-8000-000000000001",
+  "kind": "delete",
+  "status": "expired",
+  "summary": {
+    "title": "Borrar el inventario Catálogo 2025 Acme",
+    "where": "Inventario de Acme Ventas",
+    "loses": "Se borra el catálogo completo y todos sus productos",
+    "quantity": null,
+    "amount": null,
+    "environment": "live"
+  },
+  "summary_source": "manifest",
+  "facts": {
+    "tool": "inventory_delete",
+    "plugin": {
+      "id": "ai.danil.inventory",
+      "name": "Inventario",
+      "tier": "first_party"
+    },
+    "object": {
+      "type": "inventory",
+      "id": "inv_acme_2025",
+      "name": "Catálogo 2025 Acme",
+      "name_verified": true
+    },
+    "arguments_preview": [
+      {
+        "name": "inventory_id",
+        "value": "inv_acme_2025"
+      }
+    ]
+  },
+  "agent_note": null,
+  "origin": {
+    "machine_id": "mch_01ACME000000000000000001",
+    "task_id": "task_01ACME0006",
+    "workspace_id": "101"
+  },
+  "requested_by": "user_01ACMEALICE000000000000",
+  "can_approve": false,
+  "requires_admin": false,
+  "created_at": "2026-12-20T15:00:00Z",
+  "decide_by": "2026-12-21T15:00:00Z",
+  "use_by": null,
+  "decided_by": null,
+  "decided_at": null
+}
