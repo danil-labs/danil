@@ -16,6 +16,7 @@
  *   llega primero; las tres organizaciones de la misma persona leen una vez. Toda escritura invalida su dominio
  *   (`invalidateAfterWrite`); el transporte de la ventana usa la misma regla.
  */
+import { hasSessionCopies } from "./session-storage.ts";
 import { EdgeError, type EdgeTransport } from "../../platform-client/src/edge.ts";
 import { SESSION_ROUTES, SHARED_SESSION_READS } from "../../platform-client/src/identity.ts";
 import { createDanilQueryClient, fetchKept, fetchReply, invalidateAfterWrite, isCancelledError, keptQueryFn, type QueryClient, queryKeys, STALE_MS } from "../../platform-client/src/queries.ts";
@@ -92,7 +93,10 @@ export function sessionSetSignature(status: WebSessionStatus): string {
   return JSON.stringify([status.state, entries]);
 }
 
-export function webSessionCommands(transport: EdgeTransport, options: { expired: () => void; changed?: (status: WebSessionStatus) => void; queries?: QueryClient }) {
+/** Lo que se espera para confirmar un 401 si cerrar borraría algo: un tropiezo del borde no saca a nadie. */
+const CONFIRM_MS = 2_000;
+
+export function webSessionCommands(transport: EdgeTransport, options: { expired: () => void; changed?: (status: WebSessionStatus) => void; queries?: QueryClient; confirmMs?: number }) {
   const queries = options.queries ?? createDanilQueryClient();
   let last: WebSessionStatus | null = null;
   let lastSessionSig: string | null = null;
@@ -146,14 +150,26 @@ export function webSessionCommands(transport: EdgeTransport, options: { expired:
   const readShared = (key: string, path: unknown, context: unknown) => (path === PERSON_PATH ? readPerson(context) : catalogReads.read(key));
   const invalidate = () => { sessionSigEpoch += 1; lastSessionSig = null; sessionSet.invalidate(); reads.invalidate(); };
 
+  const readSessions = (fresh: boolean) => sessionSet.read(fresh).catch((error: unknown) => {
+    if (isCancelledError(error)) return sessionSet.read(fresh);
+    throw error;
+  });
+  const ended = (error: unknown) => error instanceof EdgeError && error.status === 401;
+  let confirming: Promise<WebSessionStatus> | null = null;
+  /** Tras un 401, la segunda lectura decide: otro 401 es sesión terminada; cualquier otra respuesta, no. */
+  const confirmed = () => (confirming ??= (async () => {
+    if (last?.state === "connected" || hasSessionCopies()) await new Promise((resolve) => setTimeout(resolve, options.confirmMs ?? CONFIRM_MS));
+    return readSessions(true);
+  })().finally(() => { confirming = null; }));
+
   async function status(fresh = false): Promise<WebSessionStatus> {
     try {
-      last = await sessionSet.read(fresh).catch((error: unknown) => {
-        if (isCancelledError(error)) return sessionSet.read(fresh);
+      last = await readSessions(fresh).catch((error: unknown) => {
+        if (ended(error)) return confirmed();
         throw error;
       });
     } catch (error) {
-      if (error instanceof EdgeError && error.status === 401) {
+      if (ended(error)) {
         sessionSigEpoch += 1;
         lastSessionSig = null;
         reads.invalidate();

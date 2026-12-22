@@ -43,7 +43,7 @@ test("un 503, un timeout o la red caída no abren otro login: se reintenta solo 
     () => { throw new DOMException("timeout", "TimeoutError"); },
     () => ANA,
   ];
-  const s = edgeSession({ me: async () => answers.shift()!(), logout: async () => {} }, { schedule: c.schedule });
+  const s = edgeSession({ me: async () => answers.shift()!(), logout: async () => {}, people: async () => [] }, { schedule: c.schedule });
   await s.load();
   assert.equal(s.state().kind, "unavailable");
   assert.equal(await c.tick(), 2_000);
@@ -53,9 +53,64 @@ test("un 503, un timeout o la red caída no abren otro login: se reintenta solo 
   assert.deepEqual(c.pending(), [], "con la persona ya no se reintenta");
 });
 
+test("un 401 de me no basta: antes de publicar «sin sesión» se sabe quién sigue en la cookie", async () => {
+  // [me, conjunto] por pregunta; `null` es un 503.
+  const cases: [string, (EdgePerson | 401)[], (string[] | null)[], string, string[] | null][] = [
+    ["terminó", [401], [[], []], "signed_out", []],
+    ["tropiezo", [401, ANA], [["user_A"]], "signed_in", null],
+    ["la organización por omisión se cerró y queda otra cuenta", [401, 401], [["user_B"]], "signed_out", ["user_B"]],
+    ["no se sabe", [401], [null], "unavailable", null],
+    ["401 y luego un 503", [401], [[], null], "unavailable", null],
+  ];
+  for (const [name, answers, sets, kind, people] of cases) {
+    const c = clock();
+    const s = edgeSession({ me: async () => { const next = answers.shift()!; if (next === 401) throw new EdgeError(401, null); return next; }, logout: async () => {}, people: async () => sets.shift()! }, { schedule: c.schedule, copies: () => true });
+    const loading = s.load();
+    await settle();
+    if (s.state().kind === "loading") await c.tick();
+    await loading;
+    const state = s.state();
+    assert.equal(state.kind, kind, name);
+    assert.deepEqual(state.kind === "signed_out" ? state.people : null, people, name);
+  }
+  // Con la ventana abierta, el 401 de una organización conserva a la persona que sigue en la cookie.
+  let closed = false;
+  const s = edgeSession({ me: async () => { if (closed) throw new EdgeError(401, null); return ANA; }, logout: async () => {}, people: async () => ["user_A"] });
+  await s.load();
+  closed = true;
+  assert.equal(await s.recheck(), true);
+  assert.equal(s.state().kind, "signed_in");
+});
+
+test("volver a la página o el aviso de otra pestaña: decide el conjunto de la cookie, no la respuesta de me", async () => {
+  const BETO: EdgePerson = { ...ANA, id: "user_B" };
+  const cases: [string, (string[] | null)[], EdgePerson, string, string | null][] = [
+    ["terminó", [[], []], ANA, "signed_out", null],
+    ["401 pasajero", [[], ["user_A"]], ANA, "signed_in", "user_A"],
+    ["401 y luego un 503", [[], null], ANA, "signed_in", "user_A"],
+    ["503", [null], ANA, "signed_in", "user_A"],
+    ["me contesta otra cuenta, pero la persona sigue", [["user_A", "user_B"]], BETO, "signed_in", "user_A"],
+    ["la persona salió y queda otra", [["user_B"]], BETO, "signed_in", "user_B"],
+  ];
+  for (const [name, sets, later, kind, id] of cases) {
+    const c = clock();
+    let me = ANA;
+    const s = edgeSession({ me: async () => me, logout: async () => {}, people: async () => sets.shift()! }, { schedule: c.schedule, copies: () => true });
+    await s.load();
+    me = later;
+    const checked = s.check();
+    await settle();
+    await c.tick();
+    await checked;
+    const state = s.state();
+    assert.equal(state.kind, kind, name);
+    assert.equal(state.kind === "signed_in" ? state.person.id : null, id, name);
+  }
+});
+
 test("un logout que el borde no confirma no se presenta como hecho: la persona sigue dentro y puede reintentar", async () => {
   let fail = true;
-  const s = edgeSession({ me: async () => ANA, logout: async () => { if (fail) throw new EdgeError(503, null); } }, { schedule: clock().schedule });
+  const s = edgeSession({ me: async () => ANA, logout: async () => { if (fail) throw new EdgeError(503, null); }, people: async () => [] }, { schedule: clock().schedule });
   await s.load();
   assert.equal(await s.signOut(), false);
   assert.deepEqual(s.state(), { kind: "signed_in", person: ANA });
@@ -65,7 +120,7 @@ test("un logout que el borde no confirma no se presenta como hecho: la persona s
 });
 
 test("ya sin sesión, otra confirmación no vuelve a avisar", async () => {
-  const s = edgeSession({ me: async () => { throw new EdgeError(401, null); }, logout: async () => {} }, { schedule: clock().schedule });
+  const s = edgeSession({ me: async () => { throw new EdgeError(401, null); }, logout: async () => {}, people: async () => [] }, { schedule: clock().schedule });
   let changes = 0;
   s.subscribe(() => changes++);
   await s.load();

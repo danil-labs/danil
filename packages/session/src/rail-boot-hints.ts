@@ -1,3 +1,5 @@
+import { writeSessionCopy } from "../../ui/src/lib/session-copies.ts";
+
 export const BOOT_WORKSPACES_KEY = "harness.layout.rail.workspaces";
 export const BOOT_PROJECTS_KEY = "harness.layout.rail.projects";
 export const BOOT_AGENTS_KEY = "harness.layout.rail.agents";
@@ -59,7 +61,7 @@ function readJson(key: string): unknown {
 function writeJson(key: string, value: unknown): void {
   try {
     if (typeof localStorage === "undefined") return;
-    localStorage.setItem(key, JSON.stringify(value));
+    writeSessionCopy(key, JSON.stringify(value));
   } catch {
     // Ignore storage quota or sandbox access errors; boot hints are best-effort.
   }
@@ -391,7 +393,7 @@ export function writeBootCredits(scope: string, credits: number | null): void {
   try {
     const serialized = JSON.stringify(next);
     if (localStorage.getItem(BOOT_USAGE_KEY) === serialized) return;
-    localStorage.setItem(BOOT_USAGE_KEY, serialized);
+    writeSessionCopy(BOOT_USAGE_KEY, serialized);
   } catch {
     // Ignore storage quota or sandbox access errors; boot hints are best-effort.
   }
@@ -429,7 +431,7 @@ export function writeBootUsageSnapshot(
   try {
     const serialized = JSON.stringify(next);
     if (localStorage.getItem(BOOT_USAGE_KEY) === serialized) return;
-    localStorage.setItem(BOOT_USAGE_KEY, serialized);
+    writeSessionCopy(BOOT_USAGE_KEY, serialized);
   } catch {
     // Ignore storage quota or sandbox access errors; boot hints are best-effort.
   }

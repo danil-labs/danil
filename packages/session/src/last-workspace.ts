@@ -3,7 +3,7 @@ import { capabilities } from "../../host/src/platform.ts";
 /**
  * Último workspace abierto en este cliente (plan web varias sesiones § 6 P4): guarda solo
  * `{ workspace, org, account }` y nunca `context_id`, que vence y se resuelve de nuevo contra
- * las sesiones vivas al arrancar. En la web vive bajo `danil.web.` para borrarse en `clearWebCaches`.
+ * las sesiones vivas al arrancar. En la web vive bajo `danil.web.` para borrarse en `clearSessionCopies`.
  */
 export type LastWorkspace = { workspace: string; org: string; account: string };
 
@@ -11,7 +11,7 @@ export const WEB_LAST_WORKSPACE_KEY = "danil.web.last-workspace";
 const DESK_LAST_WORKSPACE_KEY = "harness.layout.workspaces.last_active";
 /**
  * Última organización de WorkOS usada en este navegador para saltar el selector de AuthKit al volver
- * a iniciar sesión. Vive fuera de `danil.web.` para sobrevivir a `clearWebCaches`, guarda solo el id
+ * a iniciar sesión. Vive fuera de `danil.web.` para sobrevivir a `clearSessionCopies`, guarda solo el id
  * de organización (`org_…`) sin datos privados, y se borra si el usuario elige otra organización o si
  * el login vuelve con `?error=`.
  */

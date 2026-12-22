@@ -8,6 +8,8 @@ export type EdgeContext = { id: string; org: string; personal: boolean };
 export type EdgeSessionSet = {
   defaultContext: string | null;
   contexts: EdgeContext[];
+  /** El `sub` de cada cuenta de la cookie. */
+  people: string[];
 };
 
 const record = (value: unknown): Record<string, unknown> | null =>
@@ -17,8 +19,10 @@ const record = (value: unknown): Record<string, unknown> | null =>
 export function sessionSetOf(body: unknown): EdgeSessionSet {
   const raw = record(body);
   const contexts: EdgeContext[] = [];
+  const people: string[] = [];
   for (const item of Array.isArray(raw?.items) ? raw.items : []) {
     const family = record(item);
+    if (typeof family?.sub === "string" && family.sub) people.push(family.sub);
     for (const entry of Array.isArray(family?.contexts) ? family.contexts : []) {
       const context = record(entry);
       const id = typeof context?.context_id === "string" ? context.context_id : "";
@@ -28,7 +32,7 @@ export function sessionSetOf(body: unknown): EdgeSessionSet {
     }
   }
   const named = typeof raw?.default_context === "string" ? raw.default_context : null;
-  return { defaultContext: named && contexts.some((context) => context.id === named) ? named : null, contexts };
+  return { defaultContext: named && contexts.some((context) => context.id === named) ? named : null, contexts, people };
 }
 
 /**

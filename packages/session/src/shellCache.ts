@@ -1,3 +1,4 @@
+import { writeSessionCopy } from "../../ui/src/lib/session-copies.ts";
 import type { SessionRow } from "../../ui/src/lib/session-row.ts";
 import { contextSnapshotKey, contextualSnapshot, createSnapshotWriter, snapshotMatchesContext, snapshotStorageKey } from "./context-snapshot.ts";
 import type { Project } from "../../ui/src/lib/model";
@@ -105,7 +106,7 @@ export function writeShellCache(snapshot: ShellSnapshot, now = Date.now()) {
     .slice(0, WORKSPACES);
   value.workspaces = Object.fromEntries(kept);
   try {
-    localStorage.setItem(key, JSON.stringify(value));
+    writeSessionCopy(key, JSON.stringify(value));
   } catch {
     // Sin espacio se pierde la foto, no el trabajo: el siguiente arranque espera al motor.
     try {
@@ -122,7 +123,7 @@ export function forgetShellCache(workspaces: readonly string[]) {
   if (!value || !workspaces.some((w) => w in value.workspaces)) return;
   for (const w of workspaces) delete value.workspaces[w];
   try {
-    localStorage.setItem(contextSnapshotKey(KEY), JSON.stringify(value));
+    writeSessionCopy(contextSnapshotKey(KEY), JSON.stringify(value));
   } catch {
     // Sin almacenamiento no hay nada que borrar.
   }

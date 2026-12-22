@@ -167,7 +167,8 @@ for (const status of [401, 403, 503]) test(`identity HTTP ${status} stays distin
   assert.ok(calls.includes('/v1/capabilities'));
   assert.ok(calls.includes('/v1/identity/me'));
   assert.equal(app.w.localStorage.getItem('danil.web.previous.11.tasks'), status === 401 ? null : 'private');
-  if (status === 401) assert.deepEqual([...calls].sort(), ['/v1/capabilities', '/v1/identity/me']);
+  // identity contesta dos veces antes de dar la sesión por terminada.
+  if (status === 401) assert.deepEqual([...calls].sort(), ['/v1/capabilities', '/v1/identity/me', '/v1/identity/me']);
   else {
     // 403/503 en el primer montaje no son fatales: sigue la carga y se reintenta solo.
     assert.equal(app.w.document.querySelector('[role="alert"]'), null);
@@ -446,11 +447,16 @@ for (const end of ['logout', '401']) test(`${end} revokes the mounted person's c
     if (url.pathname === '/v1/identity/me') return expired ? new Response(null, { status: 401 }) : Response.json({ id: 'user_A', name: 'Operator', workspace: '11', organizations: [] });
     if (url.pathname === '/v1/workspaces') return Response.json({ items: [{ id: '11', org: 'org_A', name: 'Alpha', role: 'owner' }], next_cursor: null });
     if (url.pathname === '/v1/identity/csrf') return Response.json({ csrf_token: 'bound' });
-    if (url.pathname === '/v1/identity/logout') { assert.equal(init.headers['X-CSRF-Token'], 'bound'); return new Response(null, { status: 204 }); }
+    if (url.pathname === '/v1/identity/logout') { assert.equal(new Headers(init.headers).get('X-CSRF-Token'), 'bound'); return new Response(null, { status: 204 }); }
     throw new Error(`Unexpected request ${url.pathname}`);
   };
   fetcher.__jsdomApp = true;
   globalThis.fetch = fetcher;
+  // El BroadcastChannel de Node no acepta los eventos de JSDOM.
+  const tabs = new Set();
+  const NodeChannel = globalThis.BroadcastChannel;
+  globalThis.BroadcastChannel = class { onmessage = null; constructor() { tabs.add(this); } postMessage() {} close() { tabs.delete(this); } };
+  t.after(() => { globalThis.BroadcastChannel = NodeChannel; });
   const app = await open(t, 'listo', `cache-${end}`, {}, undefined, {
     'danil.web.user_A.11.tasks': 'private', 'danil.web.user_A.12.tasks': 'other workspace',
     'danil.web.user_B.11.tasks': 'another person',
@@ -463,13 +469,15 @@ for (const end of ['logout', '401']) test(`${end} revokes the mounted person's c
     doc.querySelector('[data-sign-out]').click();
   } else {
     expired = true;
-    doc.querySelector('button[aria-label="Configuración"]').click();
+    // Otra pestaña cerró la sesión: esta lo confirma con identity y se cierra.
+    for (const tab of tabs) tab.onmessage?.({ data: 'ended' });
   }
   await until(() => doc.querySelector('a[href*="/v1/identity/login"]'));
   assert.equal(doc.querySelector('[data-sidebar-header]'), null);
   assert.equal(app.w.localStorage.getItem('danil.web.user_A.11.tasks'), null);
   assert.equal(app.w.localStorage.getItem('danil.web.user_A.12.tasks'), null);
-  assert.equal(app.w.localStorage.getItem('danil.web.user_B.11.tasks'), 'another person');
+  // La cookie es de todas las cuentas del navegador: al terminar, no queda lo de ninguna.
+  assert.equal(app.w.localStorage.getItem('danil.web.user_B.11.tasks'), null);
   assert.ok(!calls.some(path => path.startsWith('/v1/compute')));
   assert.deepEqual(app.failures, []);
 });
@@ -525,10 +533,11 @@ for (const end of ['pagehide', '401']) test(`${end} during startup cannot mount 
   fetcher.__jsdomApp = true; globalThis.fetch = fetcher;
   const app = await open(t, 'listo', `late-startup-${end}`, {}, undefined, {}, { web: true });
   if (end === 'pagehide') app.w.dispatchEvent(new app.w.Event('pagehide'));
-  resolveProfile(Response.json({ id: 'user_A', name: 'A', workspace: '11', organizations: [] }));
+  // El 401 de otra ruta no basta: identity lo confirma con dos respuestas.
+  resolveProfile(end === '401' ? new Response(null, { status: 401 }) : Response.json({ id: 'user_A', name: 'A', workspace: '11', organizations: [] }));
   for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve));
   assert.ok(signals.every(signal => signal.aborted));
-  assert.deepEqual([...calls].sort(), ['/v1/capabilities', '/v1/identity/me']);
+  assert.deepEqual([...calls].sort(), end === '401' ? ['/v1/capabilities', '/v1/identity/me', '/v1/identity/me'] : ['/v1/capabilities', '/v1/identity/me']);
   assert.equal(app.w.document.querySelector('[data-sidebar-header]'), null);
   assert.deepEqual(app.failures, []);
 });
