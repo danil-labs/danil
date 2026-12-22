@@ -1,5 +1,5 @@
 import { createEffect, createMemo, For, Show } from "solid-js";
-import { AgentAvatar } from "../../../features/projects/src/screens/AgentAvatar";
+import { AgentAvatar } from "../../../ui/src/AgentAvatar";
 import { readBootAgentsCount, writeBootAgentsCount } from "../../../session/src/rail-boot-hints";
 import { t } from "../../../ui/src/lib/i18n";
 import { KeyedList } from "../../../ui/src/KeyedList";

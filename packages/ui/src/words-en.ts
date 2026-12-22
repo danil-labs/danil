@@ -50,6 +50,7 @@ export const en: Record<WordKey, Word> = {
   "chat.narration.done.web_query": "Searched the web for “{target}”",
   "shell.organization.title": "Organization",
   "shell.organization.error": "Could not switch organization. Try again.",
+  "web.auth.signin": "Sign in",
   "web.platform.unavailable": "The request could not be completed. Try again.",
   "common.brand_name": "Danil",
   "shell.sidebar.view.trigger": "Filter and group",

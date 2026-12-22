@@ -7,7 +7,7 @@ import { t } from "../../../../ui/src/lib/i18n";
 import { Button } from "../../../../ui/src/Button";
 import { EmptyState } from "../../../../ui/src/EmptyState";
 import { Panel } from "../../../../ui/src/Panel";
-import { AgentAvatar } from "./AgentAvatar";
+import { AgentAvatar } from "../../../../ui/src/AgentAvatar";
 import { displayName } from "../queries/profiles";
 // Solo al crear un encargado: fuera de la carga inicial.
 import { LazyPart, retryableLazy } from "../../../../ui/src/LazyPart";

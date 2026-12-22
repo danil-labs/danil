@@ -8,6 +8,7 @@ import Link2 from "lucide-solid/icons/link-2";
 import Sparkles from "lucide-solid/icons/sparkles";
 import TriangleAlert from "lucide-solid/icons/triangle-alert";
 import { AGENT_MARKS, type AgentMark, agentMarkId } from "./agentMarks";
+import { DANIL_WORDMARK, DANIL_WORDMARK_RATIO } from "./entry";
 import { MarcaServicio } from "./marcas";
 
 export { ChevronDown, CircleCheck, KeyRound, Link2, Sparkles, TriangleAlert };
@@ -128,9 +129,9 @@ function NotionMark(props: { size?: number }) {
  * `null` es `currentColor`; una marca con variante oscura lleva dos `<svg>` y
  * el tema elige.
  */
-function MarcaDeDatos(props: { mark: AgentMark; size?: number }) {
+function MarcaDeDatos(props: { mark: AgentMark; size?: number; width?: number }) {
   const caja = (paths: AgentMark["paths"], clase: string) => (
-    <svg class={clase} width={props.size ?? 14} height={props.size ?? 14} viewBox={props.mark.viewBox} fill="currentColor" aria-hidden="true">
+    <svg class={clase} width={props.width ?? props.size ?? 14} height={props.size ?? 14} viewBox={props.mark.viewBox} fill="currentColor" aria-hidden="true">
       {/* Sin `transform`, sin `<g>`: la marca se pinta en cada fila y cada nodo cuenta. */}
       <Show when={props.mark.transform} fallback={<For each={paths}>{(p) => <path d={p.d} fill={p.fill ?? undefined} />}</For>}>
         {(transform) => (
@@ -146,6 +147,11 @@ function MarcaDeDatos(props: { mark: AgentMark; size?: number }) {
       {(dark) => <>{caja(props.mark.paths, "block shrink-0 dark:hidden")}{caja(dark(), "hidden shrink-0 dark:block")}</>}
     </Show>
   );
+}
+
+/** @layer atom — «Danil.» en letras, del color del texto; `height` en px. */
+export function DanilWordmark(props: { height: number }) {
+  return <MarcaDeDatos mark={DANIL_WORDMARK} size={props.height} width={props.height * DANIL_WORDMARK_RATIO} />;
 }
 
 /**
