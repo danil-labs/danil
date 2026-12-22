@@ -1,3 +1,4 @@
+import { writeSessionCopy } from "../../../../packages/ui/src/lib/session-copies.ts";
 import type { Frase, ProviderInfo, ProviderModels } from "@danil/protocol";
 import type { Surface } from "@danil/tasks";
 
@@ -44,7 +45,7 @@ function writeStore(next: Record<string, CachedComposerCatalog>) {
   for (const [key, value] of entries.slice(0, MAX_ENTRIES)) bounded[key] = value;
   memory = bounded;
   try {
-    if (typeof localStorage !== "undefined") localStorage.setItem(STORAGE_KEY, JSON.stringify(bounded));
+    if (typeof localStorage !== "undefined") writeSessionCopy(STORAGE_KEY, JSON.stringify(bounded));
   } catch {
     // Best-effort en almacenamiento del navegador.
   }

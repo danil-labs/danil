@@ -8,12 +8,15 @@ import { EdgeError, type EdgePerson } from "../../../../packages/platform-client
 export type EdgeSessionState =
   | { kind: "loading" }
   | { kind: "signed_in"; person: EdgePerson }
-  | { kind: "signed_out" }
+  /** `people`: quién sigue en la cookie; vacío, la sesión terminó. Se sabe antes de publicarlo: el login se abre enseguida. */
+  | { kind: "signed_out"; people: string[] }
   /** Identity no contestó y no hay persona confirmada: se reintenta con espera creciente. */
   | { kind: "unavailable" };
 
-type Identity = { me(): Promise<EdgePerson>; logout(): Promise<void> };
-type Options = { schedule?: (run: () => void, ms: number) => () => void; first?: number; max?: number };
+type Identity = { me(): Promise<EdgePerson>; logout(): Promise<void>; people(): Promise<string[] | null> };
+/** Lo que se espera antes de la segunda pregunta si cerrar borraría algo: un tropiezo del borde no saca a nadie. */
+const CONFIRM_MS = 2_000;
+type Options = { schedule?: (run: () => void, ms: number) => () => void; first?: number; max?: number; copies?: () => boolean };
 
 const FIRST_MS = 2_000;
 const MAX_MS = 60_000;
@@ -45,6 +48,15 @@ export function edgeSession(identity: Identity, options: Options = {}) {
     if (before.kind !== "signed_in" || before.person.id !== person.id) set({ kind: "signed_in", person });
   };
 
+  /** Quién sigue en la cookie; `[]` (terminó) solo tras dos 401 y `null` si no se sabe. */
+  async function people(): Promise<string[] | null> {
+    const who = await identity.people();
+    if (!who || who.length || stopped) return who;
+    if (options.copies?.()) await new Promise<void>((resolve) => void schedule(resolve, CONFIRM_MS));
+    return identity.people();
+  }
+
+  let checking = false;
   async function load(): Promise<void> {
     cancel?.();
     cancel = null;
@@ -56,9 +68,15 @@ export function edgeSession(identity: Identity, options: Options = {}) {
       wait = first;
     } catch (error) {
       if (stopped || mine !== epoch) return;
-      if (unauthorized(error)) {
+      const who = unauthorized(error) ? await people() : null;
+      if (stopped || mine !== epoch) return;
+      if (who) {
         wait = first;
-        set({ kind: "signed_out" });
+        // Con otras cuentas vivas, el 401 de `me` pudo ser un tropiezo: se pregunta otra vez.
+        const person = who.length ? await identity.me().catch(() => null) : null;
+        if (stopped || mine !== epoch) return;
+        if (person) signedIn(person);
+        else set({ kind: "signed_out", people: who });
         return;
       }
       if (state.kind !== "signed_in") set({ kind: "unavailable" });
@@ -71,6 +89,21 @@ export function edgeSession(identity: Identity, options: Options = {}) {
   return {
     state: () => state,
     load,
+    people,
+    /** Otra pestaña avisó o la página volvió a verse: mira si la persona sigue en la cookie, sin cambiar a otra que esté viva. */
+    async check(): Promise<void> {
+      if (checking || state.kind !== "signed_in") return;
+      checking = true;
+      const mine = epoch;
+      try {
+        const who = await people();
+        if (!who || stopped || mine !== epoch || state.kind !== "signed_in" || who.includes(state.person.id)) return;
+        if (who.length) await load();
+        else set({ kind: "signed_out", people: who });
+      } finally {
+        checking = false;
+      }
+    },
     /** Tras un 401 de otra llamada: `false` si la sesión ya no existe; una caída la conserva. */
     recheck(): Promise<boolean> {
       // Un solo vuelo: varios rechazos a la vez son una sola pregunta.
@@ -84,7 +117,11 @@ export function edgeSession(identity: Identity, options: Options = {}) {
         } catch (error) {
           if (mine !== epoch) return state.kind === "signed_in";
           if (!unauthorized(error)) return true;
-          set({ kind: "signed_out" });
+          const who = await people();
+          if (mine !== epoch) return state.kind === "signed_in";
+          // Sin saberlo, o si la persona sigue y solo se cerró una organización, no se saca a nadie.
+          if (!who || stopped || (state.kind === "signed_in" && who.includes(state.person.id))) return true;
+          set({ kind: "signed_out", people: who });
           return false;
         } finally {
           if (mine === epoch) asking = null;
@@ -103,7 +140,7 @@ export function edgeSession(identity: Identity, options: Options = {}) {
       asking = null;
       cancel?.();
       cancel = null;
-      set({ kind: "signed_out" });
+      set({ kind: "signed_out", people: [] });
       return true;
     },
     subscribe(listener: () => void) {
