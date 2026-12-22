@@ -28,6 +28,29 @@ test("question permission and an injected user never create a turn boundary", ()
   const activities = model.project("A", "s", rows);
   assert.equal(activities.length, 1); assert.equal(activities[0].anchor, first); assert.deepEqual(activities[0].messages, rows);
 });
+test("a message sent while the turn only waits for a background child gets its own row below it", () => {
+  const model = createActivityProjection();
+  const first = message("first prompt", { role: "user", turno: "u1" });
+  model.begin("A", "s", 1_000, [first], true, "u1");
+  const tool = message("ssh", { role: "system", meta: "usó" });
+  model.observe("A", "s", [first], [first, tool]);
+  assert.equal(model.continueWith("A", "s", 5_000, [first, tool], "u2"), true);
+  const second = message("second prompt", { role: "user", turno: "u2" });
+  model.observe("A", "s", [first, tool], [first, tool, second]);
+  // The engine is still in the same turn: its next `started` and `done` name the first input.
+  model.begin("A", "s", 1_000, null, true, "u1");
+  const rows = [first, tool, second];
+  let [before, now] = model.project("A", "s", rows);
+  assert.equal(before.active, false); assert.equal(before.anchorIndex, 1); assert.deepEqual(before.messages, [tool]);
+  assert.equal(now.active, true); assert.equal(now.anchorIndex, 3); assert.equal(now.startedAt, 5_000);
+  const answer = message("answer", { turno: "a2", duration_ms: 900 });
+  model.observe("A", "s", rows, [...rows, answer]);
+  model.finish("A", "s", "done", { agentTurnId: "a2", inputTurnId: "u1" });
+  [before, now] = model.project("A", "s", [...rows, answer]);
+  assert.equal(now.active, false); assert.equal(now.anchorIndex, 3); assert.ok(now.messages.includes(answer));
+  assert.equal(before.anchorIndex, 1);
+  assert.equal(model.continueWith("A", "s", 6_000, rows, "u3"), false, "a closed turn has nothing to continue");
+});
 test("an active turn keeps the rows it already showed when a re-read cannot bind them", () => {
   const model = createActivityProjection();
   model.begin("A", "s", 1_000, []);
