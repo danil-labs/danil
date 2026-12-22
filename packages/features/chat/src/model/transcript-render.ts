@@ -1,4 +1,5 @@
 /** La transcripción guardada convertida en los mensajes del hilo. */
+import { answeredPieces } from "./answerEnds.ts";
 import { isQuestionFile } from "../../../../ui/src/lib/chat/steps.ts";
 import { mcpCallFromName } from "../../../../ui/src/lib/chat/tools.ts";
 import { pasoDe } from "../../../../ui/src/lib/steps.ts";
@@ -252,8 +253,10 @@ function entrelazado(
   // Sin texto no hay dónde colocar el orden: el turno se pinta como antes.
   if (ultimoTexto < 0) return null;
   // La respuesta es lo dicho tras la última herramienta, como `orchestration::mensaje_final`.
+  // Una respuesta que ya había terminado antes no se junta con la del cierre.
+  const respondidas = answeredPieces(piezas, t.answer_ends);
   let primeroFinal = ultimoTexto;
-  while (primeroFinal > 0 && "text" in piezas[primeroFinal - 1]) primeroFinal--;
+  while (primeroFinal > 0 && "text" in piezas[primeroFinal - 1] && !t.answer_ends?.includes(primeroFinal)) primeroFinal--;
   const respuesta = piezas
     .slice(primeroFinal, ultimoTexto + 1)
     .map((p) => ("text" in p ? p.text.trim() : ""))
@@ -296,6 +299,7 @@ function entrelazado(
       role: "agent",
       text: pieza.text,
       avanceDe: t.id ?? undefined,
+      ...(respondidas.has(i) ? { respondido: true } : {}),
       author: t.author ?? undefined,
       agent: t.author?.kind !== "person" ? t.author?.kind : undefined,
       razonamiento: porPieza.get(i),
