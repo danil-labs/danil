@@ -70,6 +70,8 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
     if (!bloqueada || !props.onConectar) return null;
     return { label: bloqueada.label, tooltip: bloqueada.tooltip, onConnect: props.onConectar };
   });
+  /** Se está escribiendo un `!`, trabaje o no el agente. Al responderle a un comando abierto, el botón sigue siendo el de detener. */
+  const escribeComando = () => modoTerminal() && !(props.busy && entradaActiva());
   const BarraDeLaCaja = () => (
         <div class="flex min-h-[34px] min-w-0 items-center gap-1.5 px-1">
           {/* Botón `+` unificado: mismo alto (`34px`) y tono de superficie que la píldora de modelo y enviar. */}
@@ -158,19 +160,20 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
 
             {/* Un solo sitio y un solo acto posible por estado: enviar cuando
                 está libre, detener cuando el agente trabaja. */}
-            <Show when={modoTerminal() && !props.busy}>
+            <Show when={escribeComando()}>
               <Button
                 type="submit"
                 variant="terminal"
                 size="sm"
                 class="h-[34px] shrink-0 gap-1.5 rounded-full px-3 font-mono text-xs font-semibold"
                 disabled={!listo() || !props.input.slice(1).trim()}
+                title={t("chat.composer.run")}
               >
                 <CornerDownLeft size={14} aria-hidden="true" />
-                {t("chat.composer.run")}
+                Enter
               </Button>
             </Show>
-            <Show when={!modoTerminal() || props.busy}>
+            <Show when={!escribeComando()}>
             <ComposerAction
               busy={props.busy || Boolean(props.handoff && props.stopping)}
               stopping={props.stopping}
@@ -215,10 +218,9 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
       <PlanNotice workspace={props.workspaceId} />
 
       <div
+        data-terminal={modoTerminal() ? "" : undefined}
         class={cn(
           "composer-shell flex min-w-0 flex-col rounded-[var(--radius-composer)] border border-border bg-surface-muted p-1.25",
-          // Terminal: el marco entero se vuelve una ventana de terminal; los fondos no cambian (`global.css`).
-          modoTerminal() && "composer-terminal",
           !props.permission && preguntaPendiente() && !preguntaPlegada() && "h-full",
         )}
       >
@@ -253,7 +255,6 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
             : cn(
                 "grid min-w-0 gap-1.5 rounded-[var(--radius-composer-sheet)] border border-border bg-surface-raised px-2.5 pt-1.5 pb-2 shadow-sm",
                 presentation().composer,
-                // Se ve antes de mandar que esto no va al modelo: la ventana de terminal lo dice.
               ),
         )}
         onSubmit={(e) => {
