@@ -108,14 +108,13 @@ test("las lecturas pedidas con una en marcha se juntan en una sola, que empieza 
 /** La tarea abierta: cada lectura tarda y trae la respuesta solo si el motor ya la guardó. */
 function openTask() {
   let live: readonly LivePiece[] = [];
-  let known: readonly Turn[] = [user("u")];
-  let disk = known;
+  let disk: readonly Turn[] = [user("u")];
   const waiting: ((ok: boolean) => void)[] = [];
-  const read = liveReader(async (saved) => {
+  const read = liveReader(async () => {
     const before = live;
     if (!(await new Promise<boolean>((resolve) => waiting.push(resolve)))) throw new Error("sin red");
-    live = liveAfterRead(live, before, { running: true, resync: saved || savedSegment(known, disk), saved: disk });
-    known = disk;
+    const turns = disk;
+    return { task: "t", turns, put: (resync) => { live = liveAfterRead(live, before, { running: true, resync, saved: turns }); } };
   });
   return {
     read,
@@ -162,10 +161,16 @@ test("reconectar a media respuesta no la borra; si en el corte se guardó un tra
   void task.read();
   await task.settle();
   assert.equal(task.seen(), "", "el tramo guardado ya se ve en la conversación");
+  task.say("Ahora las pruebas.");
+  void task.read();
+  await task.settle();
+  assert.equal(task.seen(), "Ahora las pruebas.", "un tramo ya leído no vuelve a contar como nuevo");
 });
 
 test("si falla la lectura que siguió a guardar un tramo, la siguiente lo retira", async () => {
   const task = openTask();
+  void task.read();
+  await task.settle();
   task.say("Miro el código.");
   task.save("a", "Miro el código.");
   const failed = assert.rejects(task.read(savesLive("chat", "segment_saved")));

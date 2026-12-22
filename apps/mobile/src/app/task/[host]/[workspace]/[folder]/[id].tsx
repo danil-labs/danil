@@ -17,6 +17,7 @@ import {
   chatBackgroundOf,
   createTask,
   injectIntoTask,
+  type TaskRead,
   liveReader,
   loadTask,
   loadTurns,
@@ -34,7 +35,7 @@ import {
 } from "../../../../../lib/engine";
 import { HostError } from "../../../../../lib/hosts";
 import { keepAnswered, rememberAnswered } from "../../../../../lib/answerEnds";
-import { type ChatLine, type Line, type LivePiece, type WorkLine, applyLive, lineMatches, liveAfterRead, runClock, savedSegment, savesLive, workRuns } from "../../../../../lib/steps";
+import { type ChatLine, type Line, type LivePiece, type WorkLine, applyLive, lineMatches, liveAfterRead, runClock, savesLive, workRuns } from "../../../../../lib/steps";
 import { nextConcreteCaption, presentMobileActivity } from "../../../../../lib/activityLabels";
 import { failureSentence, failureStatus, mobileErrorStatus, retryTarget } from "../../../../../lib/failureNotice";
 import { StatusNote } from "../../../../../ui/StatusNote";
@@ -290,26 +291,32 @@ export default function TaskScreen() {
     liveNow.current = next;
     setLive(next);
   };
-  // `saved`: el motor ya guardó lo vivo que había al empezar (ver `liveReader`). Leer nunca enciende la máquina.
-  const load = async (saved: boolean) => {
-    if (!host) return;
+  // Lo que se retira de lo vivo lo decide `liveReader`. Leer nunca enciende la máquina.
+  const load = async (): Promise<TaskRead | null> => {
+    if (!host) return null;
     const asked = `${host.id}/${id}`;
     const before = liveNow.current;
     const window = pagerNow();
-    const known = window.loaded?.turns;
     const hadView = Boolean(window.loaded);
     const next = await loadTask(host, workspace, folder, id, hadView);
-    if (keyNow.current !== asked) return;
-    window.accept(next.session.turns, next.session.history, { reading: !follow.current.following });
-    setView(next);
-    setNote((cur) => (!hadView || (cur && cur.clase !== "error") ? null : cur));
-    setOptimisticSend((cur) => settleOptimisticSend(cur, window.loaded?.turns ?? next.session.turns));
-    putLive(liveAfterRead(liveNow.current, before, { running: next.running, resync: saved || savedSegment(known, next.session.turns), saved: next.session.turns }));
+    if (keyNow.current !== asked) return null;
+    const turns = next.session.turns;
+    return {
+      task: asked,
+      turns,
+      put: (resync) => {
+        window.accept(turns, next.session.history, { reading: !follow.current.following });
+        setView(next);
+        setNote((cur) => (!hadView || (cur && cur.clase !== "error") ? null : cur));
+        setOptimisticSend((cur) => settleOptimisticSend(cur, window.loaded?.turns ?? turns));
+        putLive(liveAfterRead(liveNow.current, before, { running: next.running, resync, saved: turns }));
+      },
+    };
   };
   const loadNow = useRef(load);
   loadNow.current = load;
   // Una sola lectura a la vez: las que piden el foco, volver al frente, la máquina y los eventos se juntan.
-  const reader = useRef(liveReader((saved) => loadNow.current(saved)));
+  const reader = useRef(liveReader(() => loadNow.current()));
   const refresh = useCallback((saved?: boolean) => reader.current(saved), [host, workspace, folder, id]);
 
   // Otra tarea empieza de cero. Solo al cambiar de tarea: que la máquina cambie de objeto (la lista de
