@@ -266,6 +266,8 @@ export type Turn = {
   attachments?: string[] | null;
   /** El turno en su orden: lo que el agente dijo, con las herramientas (`tool` indexa `tools`) donde las usó. */
   pieces?: TurnPiece[] | null;
+  /** Dónde terminó de contestar el agente: índices en `pieces`, cada uno justo detrás de esa respuesta. Ausente: no se registró. */
+  answer_ends?: number[] | null;
   /** Un `!`: el comando va en `text`. */
   shell?: { cwd: string; output: string; exit_code: number | null; duration_ms: number; truncated: boolean } | null;
   /** El encargado que escribió este input, si no fue la persona (`Turn::agent`). */
