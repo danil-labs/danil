@@ -9,7 +9,7 @@ import FolderChip from "./FolderChip";
 import { gitAppearance, RailPull, sessionGitDescription } from "./SessionGit";
 import { WithTaskHoverCard } from "./TaskHoverCardTrigger";
 import { iconoDeAgente, MachineChip } from "../model/ports";
-import { AgentAvatar } from "./AgentAvatar";
+import { AgentAvatar } from "../../../../ui/src/AgentAvatar";
 import { displayName } from "../queries/profiles";
 import EtapaDeTarea from "./TaskStage";
 import EstadoDeTarea from "./TaskStatus";

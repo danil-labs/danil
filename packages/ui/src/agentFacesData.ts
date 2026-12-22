@@ -1,7 +1,7 @@
 /**
  * Los trazos de las caras de la librería de íconos, aparte de `agentFaces.ts`
  * porque son ~80 KB: el avatar los pide al pintar la primera cara
- * (`packages/features/projects/src/screens/AgentAvatar.tsx`) y el arranque de
+ * (`packages/ui/src/AgentAvatar.tsx`) y el arranque de
  * la ventana no los carga. `/m` los importa directo
  * (`@danil/design/agentFacesData`).
  */

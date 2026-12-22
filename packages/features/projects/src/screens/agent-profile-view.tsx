@@ -11,7 +11,7 @@ import { Button } from "../../../../ui/src/Button";
 import { Dialog, DialogContent, DialogTitle } from "../../../../ui/src/Dialog";
 import { Input } from "../../../../ui/src/Input";
 import { Textarea } from "../../../../ui/src/Textarea";
-import { AgentAvatar } from "./AgentAvatar";
+import { AgentAvatar } from "../../../../ui/src/AgentAvatar";
 import { IconPicker } from "../components/IconPicker";
 import { TelegramSection } from "./TelegramSection";
 import { LazyPart, retryableLazy } from "../../../../ui/src/LazyPart";

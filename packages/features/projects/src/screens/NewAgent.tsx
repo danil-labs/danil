@@ -19,7 +19,7 @@ import { Textarea } from "../../../../ui/src/Textarea";
 import { SelectorDeModelo } from "../model/ports";
 import type { CreateFreeRouterConsent } from "../../../../ui/src/lib/freeRouterConsent.ts";
 import { GovernedNotice } from "../../../../ui/src/Governed";
-import { AgentAvatar } from "./AgentAvatar";
+import { AgentAvatar } from "../../../../ui/src/AgentAvatar";
 import type { AgentIconId } from "../../../../ui/src/agentIcons";
 import { agentId } from "../model/agentId";
 import { IconPicker } from "../components/IconPicker";

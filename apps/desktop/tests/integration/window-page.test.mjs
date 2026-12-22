@@ -180,7 +180,7 @@ for (const status of [401, 403, 503]) test(`identity HTTP ${status} stays distin
   assert.deepEqual(app.failures, []);
 });
 
-test('a window without a session shows the original WorkOS sign-in screen and its button goes to /v1/identity/login', async t => {
+test('a window without a session shows the sign-in screen and its button goes to /v1/identity/login', async t => {
   const fetcher = async input => {
     const url = new URL(String(input));
     if (url.origin === 'http://localhost' && url.pathname.includes('/assets/')) return new Response('');
@@ -193,17 +193,18 @@ test('a window without a session shows the original WorkOS sign-in screen and it
   const doc = app.w.document;
   await until(() => doc.querySelector('[data-web-auth="workos"]'));
   const screen = doc.querySelector('[data-web-auth="workos"]');
-  assert.equal(screen.querySelector('h1').textContent, 'Danil');
-  assert.equal(screen.querySelector('h2').textContent, 'Inicia sesión en Danil');
-  assert.ok(screen.textContent.includes('Entra con tu cuenta de Danil.'));
-  // P6: cualquiera puede darse de alta; nada de pedir acceso. El aviso del código y la contraseña se queda.
+  assert.equal(screen.querySelector('h1').getAttribute('aria-label'), 'Danil');
+  // Solo marca y botón: crear cuenta y recuperar el acceso están en AuthKit.
+  assert.ok(!screen.textContent.includes('Microsoft'), screen.textContent);
+  // El ejemplo es una ilustración: nada suyo recibe el foco ni llega al lector de pantalla.
+  assert.ok(screen.querySelector('[data-entry-example]').hasAttribute('inert'));
+  // P6: cualquiera puede darse de alta; nada de pedir acceso.
   assert.equal(screen.querySelector('[data-access-request]'), null);
   assert.ok(!screen.textContent.includes('Solicitar acceso'), screen.textContent);
   assert.ok(!screen.textContent.includes('hola@danil.ai'), screen.textContent);
-  assert.ok(screen.textContent.includes('Puedes entrar con un código que te enviamos por correo.'), 'the password hint stays (product-lead, 2026-11-19)');
   assert.equal(screen.querySelector('[aria-busy]'), null);
-  const go = [...screen.querySelectorAll('a')].find(a => a.textContent === 'Continuar con tu correo');
-  assert.ok(go, 'the original «Continuar con tu correo» button');
+  const go = [...screen.querySelectorAll('a')].find(a => a.textContent === 'Iniciar sesión');
+  assert.ok(go, 'the «Iniciar sesión» button');
   const target = new URL(go.href);
   assert.equal(`${target.origin}${target.pathname}`, `${origin}/v1/identity/login`);
   assert.equal(new URL(target.searchParams.get('return_to')).origin, app.w.location.origin);
@@ -387,7 +388,7 @@ test('remembered WorkOS organization is forwarded on login, offers an escape hat
   assert.equal(app.w.localStorage.getItem('danil.web.previous.11.tasks'), null, 'session caches still clear on 401');
   assert.equal(app.w.localStorage.getItem('danil.login.last-org'), 'org_danil', 'login org hint survives 401 cache wipe');
 
-  const go = [...screen.querySelectorAll('a')].find(a => a.textContent === 'Continuar con tu correo');
+  const go = [...screen.querySelectorAll('a')].find(a => a.textContent === 'Iniciar sesión');
   assert.ok(go, 'primary login button exists');
   assert.equal(new URL(go.href).searchParams.get('organization_id'), 'org_danil', 'primary login forwards remembered WorkOS org');
 
@@ -405,7 +406,7 @@ test('remembered WorkOS organization is forwarded on login, offers an escape hat
   const edoc = errored.w.document;
   await until(() => edoc.querySelector('[data-web-auth="workos"] [role="alert"]'));
   assert.equal(errored.w.localStorage.getItem('danil.login.last-org'), null, 'sign-in error clears stale org hint');
-  const retry = [...edoc.querySelectorAll('[data-web-auth="workos"] a')].find(a => a.textContent === 'Continuar con tu correo');
+  const retry = [...edoc.querySelectorAll('[data-web-auth="workos"] a')].find(a => a.textContent === 'Iniciar sesión');
   assert.equal(new URL(retry.href).searchParams.get('organization_id'), null, 'retry after error omits stale organization_id');
   assert.equal(edoc.querySelector('[data-web-auth-other-org]'), null, 'no other-org button when hint is cleared');
 
@@ -431,7 +432,7 @@ test('remembered WorkOS organization is forwarded on login, offers an escape hat
   sdoc.querySelector('[data-web-loading] [data-web-sign-out]').click();
   await until(() => sdoc.querySelector('[data-web-auth="workos"] a[href*="/v1/identity/login"]'));
   assert.equal(signedOutApp.w.localStorage.getItem('danil.login.last-org'), null, 'voluntary sign-out forgets the remembered organization');
-  const freshLogin = [...sdoc.querySelectorAll('[data-web-auth="workos"] a')].find(a => a.textContent === 'Continuar con tu correo');
+  const freshLogin = [...sdoc.querySelectorAll('[data-web-auth="workos"] a')].find(a => a.textContent === 'Iniciar sesión');
   assert.equal(new URL(freshLogin.href).searchParams.get('organization_id'), null, 'after voluntary sign-out login omits organization_id');
   assert.equal(sdoc.querySelector('[data-web-auth-other-org]'), null, 'no other-org escape hatch after voluntary sign-out');
 });

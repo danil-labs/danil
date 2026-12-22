@@ -13,7 +13,7 @@ import { sessionRailState } from "../shell/session-groups";
 import { organizationLogo } from "../shell/organization-logo";
 import { resolveActivePlatformContext } from "../shell/session-groups";
 import { MarcaDeWorkspace } from "../shell/WorkspaceMarks";
-import { AgentAvatar } from "../../../features/projects/src/screens/AgentAvatar";
+import { AgentAvatar } from "../../../ui/src/AgentAvatar";
 import NewAgent from "../../../features/projects/src/screens/NewAgent";
 import { displayName, notifyProfiles } from "../../../features/projects/src/queries/profiles";
 import { createDanilCreditsBalance } from "../../../features/chat/src/queries/store";

@@ -58,7 +58,7 @@ Antes de crear un componente, busca aquí por necesidad. Si existe, úsalo sin p
 | `body` | 14 |
 | `lead` | 15 |
 
-## Átomos (41)
+## Átomos (42)
 
 Un elemento con variantes, sin dominio ni red.
 
@@ -75,6 +75,7 @@ Un elemento con variantes, sin dominio ni red.
 | `CodeFallback` | `chat/CodeFallback.tsx:9` | Texto de un diagrama cuando no se puede dibujar. | `text` | 2 |
 | `ContactAvatar` | `InboxParts.tsx:22` | Avatar de un contacto con sus iniciales y el punto de su canal. | `row`, `size?` | 1 |
 | `CountBadge` | `list.tsx:187` | Un número en una píldora: | `count`, `color?`, `variant?` | 4 |
+| `DanilWordmark` | `BrandMark.tsx:55` | «Danil.» en letras, la de la web; `height` en px. | `height`, `color` | 1 |
 | `Dot` | `components.tsx:75` | Un punto de estado de color (máquina encendida, canal, aviso); `size` en px, 8 por omisión. | `color`, `size?` | 8 |
 | `FolderIcon` | `FolderIcon.tsx:10` | Icono del tipo de carpeta de trabajo. | `folder?`, `size?` | 8 |
 | `GroupFooter` | `list.tsx:151` | La nota debajo de un grupo. | `children` | 22 |
@@ -102,7 +103,7 @@ Un elemento con variantes, sin dominio ni red.
 | `Tap` | `list.tsx:30` | Un `Pressable` con la respuesta de cada plataforma. | `style?`, `pressedColor?` | 31 |
 | `TaskMark` | `TaskStatus.tsx:55` | Marca de estado de una tarea o de un grupo plegado. | `state`, `delivered?`, `size?`, `identity?` | 2 |
 | `TaskOrbit` | `TaskOrbit.tsx:8` | Indicador orbital de una tarea que trabaja. | `children?`, `size?` | 3 |
-| `ToolBrandMark` | `BrandMark.tsx:60` | Marca del servicio de una herramienta, o baldosa con su inicial. | `server`, `size?`, `color` | 4 |
+| `ToolBrandMark` | `BrandMark.tsx:69` | Marca del servicio de una herramienta, o baldosa con su inicial. | `server`, `size?`, `color` | 4 |
 | `WebFrame` | `chat/WebFrame.tsx:16` | `iframe` aislado de una visualización en el navegador. | `html`, `minHeight?`, `maxHeight?`, `inset?`, `onError?`, `onReady?` | 2 |
 | `WorkspaceAvatar` | `WorkspaceAvatar.tsx:11` | Ficha de un workspace: su logo o su inicial. | `id`, `name`, `size?` | 2 |
 
@@ -151,7 +152,7 @@ Un elemento con variantes, sin dominio ni red.
 | `UpdateNotice` | `UpdateNotice.tsx:14` | Aviso de una versión nueva de la web del teléfono. | — | 1 |
 | `WorkRow` | `chat/WorkRow.tsx:51` | Un paso de la actividad del turno. | `row`, `id`, `open`, `full`, `needle`, `onToggle`, `onLayout`, `theme` … | 2 |
 
-## Organismos (18)
+## Organismos (19)
 
 Sección con layout propio que recibe datos por props.
 
@@ -161,6 +162,7 @@ Sección con layout propio que recibe datos por props.
 | `ApprovalLink` | `ApprovalLink.tsx:20` | Hoja con las aprobaciones que abre un enlace; va una vez, en la raíz de la app. | — | 1 |
 | `ChatVisual` | `chat/Embeds.tsx:46` | Visualización HTML del agente, aislada y a su alto. | `file`, `title` | 1 |
 | `Composer` | `Composer.tsx:164` | Cuadro de escribir de una tarea con adjuntar, texto, modelo y enviar. | `host`, `workspace`, `folder`, `session`, `providers`, `provider`, `model`, `permissionMode?` … | 5 |
+| `EntryScreen` | `EntryScreen.tsx:11` | Pantalla de entrada sin sesión. | `onEnter` | 1 |
 | `FreeConsentSheet` | `FreeModels.tsx:128` | Hoja del sí explícito a los modelos gratuitos. | `row`, `theme`, `onClose`, `onSaved` | 2 |
 | `ImageLightbox` | `ImageLightbox.tsx:21` | Visor de imagen a pantalla completa con descarga opcional. | `uri`, `alt?`, `visible`, `onClose`, `download?` | 2 |
 | `Markdown` | `chat/Markdown.tsx:31` | Markdown de un mensaje con tablas, código, diagramas e imágenes. | `text`, `streaming?`, `size?` | 4 |
