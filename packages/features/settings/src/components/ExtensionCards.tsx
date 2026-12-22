@@ -245,9 +245,9 @@ export function InstalledExtensionCard(props: {
         </div>
       </div>
 
-      <div class="grid min-w-0 gap-1">
+      <div class="grid min-w-0 grid-cols-1 gap-1">
         <div class="flex items-baseline gap-2">
-          <h4 class="m-0 truncate text-lead font-semibold text-neutral-950">{props.name}</h4>
+          <h4 class="m-0 min-w-0 break-words text-lead font-semibold text-neutral-950">{props.name}</h4>
           <span class="shrink-0 font-mono text-caption text-neutral-500">v{props.item.version}</span>
         </div>
         <p class="m-0 text-ui leading-relaxed text-neutral-500">{props.summary}</p>
@@ -368,8 +368,8 @@ export function AvailableExtensionCard(props: {
         <Badge forma="dato" tone="neutral">v{props.item.version}</Badge>
       </div>
 
-      <div class="grid min-w-0 gap-1">
-        <h4 class="m-0 truncate text-lead font-semibold text-neutral-950">{props.name}</h4>
+      <div class="grid min-w-0 grid-cols-1 gap-1">
+        <h4 class="m-0 min-w-0 break-words text-lead font-semibold text-neutral-950">{props.name}</h4>
         <p class="m-0 text-ui leading-relaxed text-neutral-500">{props.summary}</p>
       </div>
 
