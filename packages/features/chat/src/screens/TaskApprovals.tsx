@@ -75,10 +75,10 @@ export default function TaskApprovals(props: {
     if (props.msgs.some((msg) => msg.paso?.mcpApp)) void load();
   }, { defer: true }));
 
-  /** `task` es la de la tarjeta: `send` escribe en la abierta, y la persona pudo cambiar mientras se decidía. */
-  async function tell(task: string, decision: ApprovalDecision, approval: Approval): Promise<boolean> {
+  /** `task` y `scope` son los de la tarjeta: `send` escribe en la abierta, y la persona pudo cambiar mientras se decidía. */
+  async function tell(task: string, scope: string, decision: ApprovalDecision, approval: Approval): Promise<boolean> {
     const id = approval.approval_id;
-    if (decision !== "continue") notices.keep(scopeOf(task), id, decision);
+    if (decision !== "continue") notices.keep(scope, id, decision);
     if (gone || task !== props.taskId) return false;
     const notice = noticeOf(approval, decision === "continue" ? untold().get(id) : decision, again);
     const sent = await props.send(approvalMessage(id, notice.rejected, t), notice.id);
@@ -100,8 +100,9 @@ export default function TaskApprovals(props: {
     <For each={open()}>
       {(approval) => {
         const task = untrack(() => props.taskId);
+        const scope = untrack(() => scopeOf(task));
         return <ApprovalRequest approval={approval} options={props.options} now={now()} quiet={props.busy || told().has(approval.approval_id)}
-          untold={untold().has(approval.approval_id) && !told().has(approval.approval_id)} onDecided={(decision, item) => tell(task, decision, item)}
+          untold={untold().has(approval.approval_id) && !told().has(approval.approval_id)} onDecided={(decision, item) => tell(task, scope, decision, item)}
           onChanged={() => { if (!gone && task === props.taskId) changed(approval.approval_id); }} />;
       }}
     </For>
