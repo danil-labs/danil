@@ -35,22 +35,22 @@ const CHAT_ROOM = 320;
 /** Compact panels (search, subtasks list, usage) keep at least 300 px so their headers never cramp. */
 const COMPACT_PANEL_MIN = 300;
 
-/** Width of the docked right pane (shared by the animated spacer and the right panel wrapper). */
-const taskFilesWidth = (splitWidth: boolean, fraction: number, treePx: number) =>
-  `min(${splitWidth ? `${fraction * 100}%` : `${treePx}px`}, calc(100% - ${CHAT_ROOM}px))`;
-
-/** Width of any docked right panel, giving compact panels (search/subtasks/usage) at least 300 px. */
-export const taskSideWidth = (layout: TaskSideLayout, splitWidth: boolean, fraction: number, treePx: number) => {
-  const px = layout === "panel-split" ? Math.max(COMPACT_PANEL_MIN, treePx) : treePx;
-  return taskFilesWidth(splitWidth, fraction, px);
-};
-
 /** Shared fluid push-drawer easing curve so the chat spacer and side panel always move in lockstep. */
 const PANEL_SLIDE_TRANSITION = "transition-[width] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none";
 /** Same duration as the slide: the two cards stay apart until the closing panel is gone. */
 const CARDS_LINGER_MS = 240;
 /** The gap between the chat card and the panel card, as wide as the window frame's own margin. */
 export const CARD_GAP_PX = 12;
+
+/**
+ * Width of any docked right panel (shared by the animated spacer and the panel wrapper). The fraction
+ * shares out what the gap leaves, so 0.5 is two equal cards; compact panels keep at least 300 px.
+ */
+export const taskSideWidth = (layout: TaskSideLayout, splitWidth: boolean, fraction: number, treePx: number) => {
+  const gap = layout === "files-split" ? CARD_GAP_PX : 0;
+  const px = layout === "panel-split" ? Math.max(COMPACT_PANEL_MIN, treePx) : treePx;
+  return `min(${splitWidth ? `calc((100% - ${gap}px) * ${fraction})` : `${px}px`}, calc(100% - ${CHAT_ROOM}px))`;
+};
 
 /**
  * Beside the tool panel the surface splits in two sibling cards on the window frame: the row marks
@@ -135,7 +135,9 @@ export default function TaskFilesRow(props: {
     if (!box || box.width === 0) return;
     const most = Math.max(0, box.width - CHAT_ROOM);
     if (props.splitWidth) {
-      props.onWidth(Math.min(0.7, most / box.width, Math.max(0.32, (box.right - clientX) / box.width)));
+      const gap = chatCard() ? CARD_GAP_PX : 0;
+      const shared = box.width - gap;
+      props.onWidth(Math.min(0.7, most / shared, Math.max(0.32, (box.right - clientX - gap / 2) / shared)));
     } else {
       props.onTreeWidth(Math.min(Math.min(560, most), Math.max(220, box.right - clientX)));
     }

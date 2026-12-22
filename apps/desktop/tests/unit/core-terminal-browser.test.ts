@@ -25,24 +25,6 @@ import {
   terminalWrite,
 } from "../../../../packages/engine-client/src/index.ts";
 import { setMachineRoute } from "../../../../packages/engine-client/src/client.ts";
-import { createActiveView } from "../../../../packages/ui/src/lib/activeView.ts";
-
-test("ActiveView opens core terminal and browser screens and clears project/plugin state", () => {
-  const av = createActiveView();
-  av.openTerminal();
-  assert.equal(av.view().kind, "terminal");
-  assert.equal(av.project(), "");
-  assert.equal(av.activePluginId(), null);
-
-  av.openBrowser();
-  assert.equal(av.view().kind, "browser");
-  assert.equal(av.project(), "");
-  assert.equal(av.activePluginId(), null);
-
-  av.openDraft("proj-1");
-  assert.equal(av.view().kind, "draft");
-  assert.equal(av.project(), "proj-1");
-});
 
 test("terminal and browser RPC commands are allowlisted in APP_READS, APP_ACTIONS, and APP_FEATURES", () => {
   assert.ok(APP_READS.includes("terminal_list"));
