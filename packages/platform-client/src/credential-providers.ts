@@ -1,8 +1,9 @@
 /**
  * Las conexiones OAuth de la persona con un proveedor (WorkOS Pipes en el
  * servicio `credentials`, rutas genéricas `/v1/credentials/providers*` del
- * borde): qué proveedores ofrece la cuenta, iniciar la conexión y desconectar.
- * La primera consumidora es Cloudflare en Configuración › Conectores.
+ * borde): qué proveedores ofrece la cuenta (menú de herramientas) y el cierre del flujo OAuth web.
+ * Configuración › Plugins no elige estas rutas: conecta con lo que da
+ * `GET /v1/extensions/{id}/connections` (`extension-connections.ts`).
  *
  * El contrato vendorizado (`contract/openapi.json`) solo fija el mínimo
  * tolerante: `items[].provider`, `enabled` y una `connection` que puede ser
@@ -138,16 +139,6 @@ export function credentialProvidersOf(raw: unknown): CredentialProvider[] {
   });
 }
 
-/** La página de autorización de la respuesta de conectar; solo `https`. */
-export function authorizeUrlOf(raw: unknown): string | null {
-  if (!isObj(raw)) return null;
-  for (const key of ["authorize_url", "authorization_url", "redirect_url", "url"]) {
-    const value = str(raw[key]);
-    if (value && /^https:\/\//i.test(value)) return value;
-  }
-  return null;
-}
-
 async function call<T>(transport: ProvidersTransport, method: "GET" | "POST" | "DELETE", path: string, read: (body: unknown) => T, body?: unknown): Promise<ProviderAnswer<T>> {
   const reply = await transport.send(method, path, body);
   const code = codeOf(reply.body);
@@ -162,23 +153,8 @@ async function call<T>(transport: ProvidersTransport, method: "GET" | "POST" | "
   }
 }
 
-const providerPath = (provider: string) => `/v1/credentials/providers/${encodeURIComponent(provider)}/connections`;
-
 export function listCredentialProviders(transport: ProvidersTransport) {
   return call(transport, "GET", "/v1/credentials/providers", credentialProvidersOf);
-}
-
-/** Inicia la conexión; devuelve la página de autorización que hay que abrir. */
-export function connectCredentialProvider(transport: ProvidersTransport, provider: string, returnTo?: string) {
-  return call(transport, "POST", providerPath(provider), (body) => {
-    const url = authorizeUrlOf(body);
-    if (!url) throw new Error("bad_connect");
-    return url;
-  }, returnTo ? { return_to: returnTo } : {});
-}
-
-export function disconnectCredentialProvider(transport: ProvidersTransport, provider: string) {
-  return call(transport, "DELETE", `${providerPath(provider)}/me`, () => null);
 }
 
 function providerOAuthCompletionOf(raw: unknown): ProviderOAuthCompletion {
