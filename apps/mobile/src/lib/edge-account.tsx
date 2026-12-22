@@ -28,6 +28,7 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
   const contextRef = useRef<string | null>(null);
   const orgRef = useRef<string | null>(null);
   const [contextId, setContextId] = useState<string | null>(null);
+  const [contexts, setContexts] = useState<readonly string[]>([]);
   const [sessionsReady, setSessionsReady] = useState(false);
   const reportSelection = useRef<() => void>(() => {});
   contextRef.current = contextId;
@@ -118,6 +119,7 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
       contextRef.current = null;
       orgRef.current = null;
       setContextId(null);
+      setContexts([]);
       setSessionsReady(false);
       return;
     }
@@ -129,6 +131,7 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
       contextRef.current = next;
       orgRef.current = next && set ? (set.contexts.find((context) => context.id === next)?.org ?? null) : null;
       setContextId(next);
+      setContexts([...new Set([next, ...(set?.contexts.map((context) => context.id) ?? [])])].filter((id) => id !== null));
       setSessionsReady(true);
     });
     return () => {
@@ -150,6 +153,7 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
       retry,
       email: person?.email ?? null,
       name: person?.name ?? null,
+      contexts,
       plane,
       organizations,
       loginUrl: edge.identity.loginUrl,
@@ -157,7 +161,7 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
       getToken,
       unauthorized,
     }),
-    [state, sessionsReady, accountSession, retry, person, plane, organizations, edge, signOut, getToken, unauthorized],
+    [state, sessionsReady, accountSession, retry, person, contexts, plane, organizations, edge, signOut, getToken, unauthorized],
   );
   return <Provided.Provider value={value}>{children}</Provided.Provider>;
 }

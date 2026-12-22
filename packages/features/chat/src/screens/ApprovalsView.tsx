@@ -4,8 +4,8 @@
  * que vuelva a ella, y allí la tarjeta ofrece «Continuar».
  */
 import { createSignal, For, onCleanup, onMount, Show } from "solid-js";
-import { type Approval, getApproval, listApprovals } from "../../../../platform-client/src/extension-approvals.ts";
-import { ExtensionsApiError, type ExtensionsCallOptions } from "../../../../platform-client/src/extensions.ts";
+import { type Approval, findApproval, getApproval, listApprovals } from "../../../../platform-client/src/extension-approvals.ts";
+import type { ExtensionsCallOptions } from "../../../../platform-client/src/extensions.ts";
 import { Button } from "../../../../ui/src/Button";
 import { Dialog, DialogContent, DialogTitle } from "../../../../ui/src/Dialog";
 import { asFailure, statusFromFailure } from "../../../../ui/src/Failure";
@@ -24,7 +24,7 @@ const rowOf = (first: Approval, options: ExtensionsCallOptions): Row => {
 export default function ApprovalsView(props: {
   /** `""`: todas las pendientes. */
   id: string;
-  /** La organización abierta primero; el enlace no dice de cuál es, así que un 404 se busca en las demás. */
+  /** La organización abierta primero; el enlace no dice de cuál es y se busca también en las demás. */
   scopes: () => ExtensionsCallOptions[];
   onClose: () => void;
 }) {
@@ -36,16 +36,6 @@ export default function ApprovalsView(props: {
   onCleanup(() => flight.abort());
 
   const notice = (what: string) => statusFromFailure({ what, detail: "" }, "notice");
-  const missing = (error: unknown) => error instanceof ExtensionsApiError && (error.status === 404 || error.code === "approval_not_found");
-
-  async function find(id: string): Promise<Row | null> {
-    for (const scope of props.scopes()) {
-      const options = { ...scope, signal: flight.signal };
-      try { return rowOf(await getApproval(id, options), options); }
-      catch (error) { if (!missing(error)) throw error; }
-    }
-    return null;
-  }
 
   async function load() {
     if (busy()) return;
@@ -53,8 +43,8 @@ export default function ApprovalsView(props: {
     setStatus(null);
     try {
       if (props.id) {
-        const found = await find(props.id);
-        setRows(found ? [found] : []);
+        const found = await findApproval(props.id, props.scopes().map((scope) => ({ ...scope, signal: flight.signal })));
+        setRows(found ? [rowOf(found.approval, found.scope)] : []);
         if (!found) setStatus(notice(t("chat.approval.error.approval_not_found")));
       } else {
         const options = { ...props.scopes()[0], signal: flight.signal };

@@ -216,7 +216,7 @@ export function createPrincipal(deps: PrincipalDeps) {
           onClose={() => setDeleteTarget(null)} />
       )}</Show>
 
-      <Show when={workspaceActivo() ? approvalAsked() : undefined} keyed>{link => (
+      <Show when={approvalScopes()[0].context ? approvalAsked() : undefined} keyed>{link => (
         <Suspense fallback={null}><ApprovalsView id={link.id} scopes={approvalScopes} onClose={() => setApprovalAsked(undefined)} /></Suspense>
       )}</Show>
 

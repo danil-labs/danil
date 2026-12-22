@@ -158,7 +158,7 @@ Sección con layout propio que recibe datos por props.
 | Componente | Dónde | Cuándo usarlo | Variantes o props | Usos |
 |---|---|---|---|---:|
 | `AddFolderSheets` | `AddFolder.tsx:42` | Hojas «Nueva carpeta» y «Clonar repo» de una tarea nueva. | `mode`, `host`, `workspace`, `onClose`, `onDone` | 3 |
-| `ApprovalLink` | `ApprovalLink.tsx:21` | Hoja con las aprobaciones que abre un enlace; va una vez, en la raíz de la app. | — | 1 |
+| `ApprovalLink` | `ApprovalLink.tsx:20` | Hoja con las aprobaciones que abre un enlace; va una vez, en la raíz de la app. | — | 1 |
 | `ChatVisual` | `chat/Embeds.tsx:46` | Visualización HTML del agente, aislada y a su alto. | `file`, `title` | 1 |
 | `Composer` | `Composer.tsx:164` | Cuadro de escribir de una tarea con adjuntar, texto, modelo y enviar. | `host`, `workspace`, `folder`, `session`, `providers`, `provider`, `model`, `permissionMode?` … | 5 |
 | `FreeConsentSheet` | `FreeModels.tsx:128` | Hoja del sí explícito a los modelos gratuitos. | `row`, `theme`, `onClose`, `onSaved` | 2 |

@@ -20,8 +20,8 @@ export type Approval = {
     where: LocalizedOrPlain | null;
     loses: LocalizedOrPlain | null;
     quantity: number | null;
-    /** Ya escrito por el servidor (`$150.00 MXN`): `value` viene en la unidad mínima y aquí no se convierte. */
-    amount: string | null;
+    /** `value` en la unidad mínima (centavos); `display`, ya escrito por el servidor, es opcional. */
+    amount: { value: number; currency: string; display: string | null } | null;
     environment: string | null;
   };
   /** Lo que el autor del plugin no puede suavizar: lo arma el servidor y se muestra siempre. */
@@ -51,7 +51,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof
 /** Texto de una línea: sin saltos ni caracteres de control o de dirección, que servirían para disfrazar un nombre. */
 const line = (v: unknown): string | null => {
   if (typeof v !== "string") return null;
-  const clean = v.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]+/g, " ").replace(/\s+/g, " ").trim();
+  const clean = v.replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, " ").replace(/\s+/g, " ").trim();
   return clean ? (clean.length > MAX_TEXT ? `${clean.slice(0, MAX_TEXT - 1)}…` : clean) : null;
 };
 const localized = (v: unknown): LocalizedOrPlain | null => {
@@ -61,6 +61,10 @@ const localized = (v: unknown): LocalizedOrPlain | null => {
   if (!es) return en;
   return en ? { es, en } : { es };
 };
+const amountOf = (v: unknown): Approval["summary"]["amount"] =>
+  isObj(v) && typeof v.value === "number" && typeof v.currency === "string" && /^[A-Z]{3}$/.test(v.currency)
+    ? { value: v.value, currency: v.currency, display: line(v.display) }
+    : null;
 const date = (v: unknown): string | null => (typeof v === "string" && Number.isFinite(Date.parse(v)) ? v : null);
 
 export const isApprovalId = (value: unknown): value is string => typeof value === "string" && APPROVAL_ID_RE.test(value);
@@ -86,7 +90,7 @@ export function approvalOf(raw: unknown): Approval | null {
       where: localized(summary.where),
       loses: localized(summary.loses),
       quantity: typeof summary.quantity === "number" && Number.isFinite(summary.quantity) ? summary.quantity : null,
-      amount: isObj(summary.amount) ? line(summary.amount.display) : null,
+      amount: amountOf(summary.amount),
       environment: line(summary.environment),
     },
     facts: {
@@ -115,7 +119,8 @@ export type ApprovalView = "decide" | "continue" | "waiting_admin" | "waiting_ot
 /** Qué ofrece la tarjeta ahora. El reloj solo quita botones: quien hace cumplir los plazos es el servidor. */
 export function approvalView(approval: Pick<Approval, "status" | "can_approve" | "requires_admin" | "decide_by" | "use_by">, now: number): ApprovalView {
   const past = (at: string | null) => at !== null && Date.parse(at) <= now;
-  if (approval.status === "approved") return past(approval.use_by) ? "expired" : approval.can_approve ? "continue" : "approved";
+  // `can_approve` es falso en todo lo ya decidido: continuar solo repite la llamada, y la compuerta vuelve a comprobarla.
+  if (approval.status === "approved") return past(approval.use_by) ? "expired" : approval.use_by ? "continue" : "approved";
   if (approval.status !== "pending") return approval.status;
   if (past(approval.decide_by)) return "expired";
   if (approval.can_approve) return "decide";
@@ -148,6 +153,29 @@ const readOne = (raw: unknown): Approval => {
 /** `GET /v1/extensions/approvals/{id}`. */
 export async function getApproval(id: string, options: ExtensionsCallOptions = {}, deps: ExtensionsTransportDeps = {}): Promise<Approval> {
   return readOne(await sendExtensionsRequest<unknown>("GET", approvalPath(id), undefined, options, deps));
+}
+
+/** Lo que pide la tarea más las de `keep` que ya no salen en la lista (decididas o vencidas), para que la tarjeta diga en qué quedaron. */
+export async function taskApprovals(taskId: string, keep: readonly string[], options: ExtensionsCallOptions = {}, deps: ExtensionsTransportDeps = {}): Promise<Approval[]> {
+  const listed = await listApprovals({ taskId }, options, deps);
+  const missing = keep.filter((id) => !listed.some((item) => item.approval_id === id));
+  const kept = await Promise.all(missing.map((id) => getApproval(id, options, deps).catch(() => null)));
+  return [...listed, ...kept.filter((item) => item !== null)];
+}
+
+/** No está en esta organización: el servidor dice 404, o 403 si es de otra. */
+const elsewhere = (error: unknown) => {
+  const { status, code } = (error ?? {}) as { status?: unknown; code?: unknown };
+  return status === 404 || code === "approval_not_found" || code === "organization_access_denied";
+};
+
+/** El enlace no dice de qué organización es: se busca en la activa y luego en las demás abiertas. */
+export async function findApproval<Scope extends ExtensionsCallOptions>(id: string, scopes: readonly Scope[], deps: ExtensionsTransportDeps = {}): Promise<{ approval: Approval; scope: Scope } | null> {
+  for (const scope of scopes) {
+    try { return { approval: await getApproval(id, scope, deps), scope }; }
+    catch (error) { if (!elsewhere(error)) throw error; }
+  }
+  return null;
 }
 
 /** `POST …/{id}:approve` o `:reject`. No devuelve la aprobación: quien pinta la relee, y así un cuerpo distinto no se toma por fallo. */

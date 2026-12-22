@@ -3,10 +3,10 @@
  * herramienta responde `approval_required` y al terminar un turno que usó herramientas MCP (no todos los
  * proveedores entregan el resultado). No hay sondeo. Al decidir se relee.
  */
-import { createEffect, createMemo, createSignal, For, on, onCleanup } from "solid-js";
+import { createEffect, createMemo, createSignal, For, on, onCleanup, untrack } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import { approvalMessage } from "../../../../platform-client/src/approval-text.ts";
-import { type Approval, listApprovals } from "../../../../platform-client/src/extension-approvals.ts";
+import { type Approval, taskApprovals } from "../../../../platform-client/src/extension-approvals.ts";
 import type { ExtensionsCallOptions } from "../../../../platform-client/src/extensions.ts";
 import { t } from "../../../../ui/src/lib/i18n";
 import { isOpenApproval, requiredApprovalIds } from "../model/approvals";
@@ -34,7 +34,8 @@ export default function TaskApprovals(props: {
   const [now, setNow] = createSignal(Date.now());
   const clock = setInterval(() => { if (state.items.length) setNow(Date.now()); }, TICK_MS);
   let flight: AbortController | null = null;
-  onCleanup(() => { clearInterval(clock); flight?.abort(); });
+  let gone = false;
+  onCleanup(() => { gone = true; clearInterval(clock); flight?.abort(); });
 
   const asked = createMemo(() => requiredApprovalIds(props.msgs).join(","));
 
@@ -42,7 +43,7 @@ export default function TaskApprovals(props: {
     flight?.abort();
     const mine = (flight = new AbortController());
     try {
-      const items = await listApprovals({ taskId: props.taskId }, { ...props.options, signal: mine.signal });
+      const items = await taskApprovals(props.taskId, [...touched()].filter((id) => !told().has(id)), { ...props.options, signal: mine.signal });
       if (mine.signal.aborted) return;
       setNow(Date.now());
       setItems(items);
@@ -56,7 +57,9 @@ export default function TaskApprovals(props: {
 
   createEffect(on(() => props.busy, (busy, before) => { if (before && !busy && props.msgs.some((msg) => msg.paso?.mcpApp)) void load(); }, { defer: true }));
 
-  async function tell(decision: ApprovalDecision, approval: Approval): Promise<boolean> {
+  /** `task` es la de la tarjeta: `send` escribe en la abierta, y la persona pudo cambiar mientras se decidía. */
+  async function tell(task: string, decision: ApprovalDecision, approval: Approval): Promise<boolean> {
+    if (gone || task !== props.taskId) return false;
     const sent = await props.send(approvalMessage(approval.approval_id, decision === "reject", t));
     if (sent) setTold((ids) => new Set([...ids, approval.approval_id]));
     return sent;
@@ -70,7 +73,11 @@ export default function TaskApprovals(props: {
   const open = () => state.items.filter((item) => !told().has(item.approval_id) && (touched().has(item.approval_id) || isOpenApproval(item, now())));
   return (
     <For each={open()}>
-      {(approval) => <ApprovalRequest approval={approval} options={props.options} now={now()} onDecided={tell} onChanged={() => changed(approval.approval_id)} />}
+      {(approval) => {
+        const task = untrack(() => props.taskId);
+        return <ApprovalRequest approval={approval} options={props.options} now={now()} onDecided={(decision, item) => tell(task, decision, item)}
+          onChanged={() => { if (!gone && task === props.taskId) changed(approval.approval_id); }} />;
+      }}
     </For>
   );
 }

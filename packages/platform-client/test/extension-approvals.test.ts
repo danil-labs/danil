@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { approvalOf, approvalView, decideApproval, getApproval, listApprovals } from "../src/extension-approvals.ts";
+import { approvalOf, approvalView, decideApproval, findApproval, getApproval, listApprovals, taskApprovals } from "../src/extension-approvals.ts";
 
 const ID = "0b9f3c1e-6a52-4c0e-9d1b-3f6f0a7f2c11";
 const base = {
@@ -45,9 +45,9 @@ test("un kind desconocido se conserva como genérico y can_approve nunca se supo
 });
 
 test("un nombre no puede traer saltos, caracteres de dirección ni largo sin tope", () => {
-  const object = { ...base.facts.object, name: `Ventas\n\u202eodarbob ${"x".repeat(900)}` };
+  const object = { ...base.facts.object, name: `Ventas\n\u202eodarbob\u061c\u{e0041} ${"x".repeat(900)}` };
   const name = approvalOf({ ...base, facts: { ...base.facts, object } })!.facts.object!.name!;
-  assert.doesNotMatch(name, /[\n\u202e]/);
+  assert.doesNotMatch(name, /[\n\u202e\u061c\u{e0041}]/u);
   assert.equal(name.length, 280);
 });
 
@@ -57,7 +57,7 @@ test("qué ofrece la tarjeta según estado, permiso y plazos", () => {
   assert.equal(view({ decide_by: "2026-12-22T11:59:59Z" }), "expired");
   assert.equal(view({ can_approve: false }), "waiting_other");
   assert.equal(view({ can_approve: false, requires_admin: true }), "waiting_admin");
-  assert.equal(view({ status: "approved", use_by: "2026-12-22T12:05:00Z" }), "continue");
+  assert.equal(view({ status: "approved", can_approve: false, use_by: "2026-12-22T12:05:00Z" }), "continue");
   assert.equal(view({ status: "approved", use_by: "2026-12-22T11:00:00Z" }), "expired");
   assert.equal(view({ status: "consumed" }), "consumed");
   assert.equal(view({ status: "rejected" }), "rejected");
@@ -80,10 +80,40 @@ test("lista por tarea y descarta lo ilegible", async () => {
   assert.deepEqual(items.map((item) => item.approval_id), [ID]);
 });
 
-test("el importe es el que escribió el servidor: los centavos no se muestran como pesos", () => {
+test("lee el importe con su moneda; sin moneda válida no hay importe", () => {
   const amount = (value: object) => approvalOf({ ...base, summary: { ...base.summary, amount: value } })!.summary.amount;
-  assert.equal(amount({ value: 15000, currency: "MXN", display: "$150.00 MXN" }), "$150.00 MXN");
-  assert.equal(amount({ value: 15000, currency: "MXN" }), null);
+  assert.deepEqual(amount({ value: 15000, currency: "MXN", display: "$150.00 MXN" }), { value: 15000, currency: "MXN", display: "$150.00 MXN" });
+  assert.deepEqual(amount({ value: 15000, currency: "MXN" }), { value: 15000, currency: "MXN", display: null });
+  assert.equal(amount({ value: 15000, currency: "pesos" }), null);
+});
+
+/** Un servidor por contexto: `answers` da la respuesta de cada `X-Danil-Session` o ruta. */
+function edge(answer: (path: string, session: string | null) => [number, unknown]) {
+  const calls: string[] = [];
+  const fetcher = async (input: string, init: RequestInit) => {
+    const url = new URL(input);
+    const session = new Headers(init.headers).get("X-Danil-Session");
+    calls.push(`${session ?? "-"} ${url.pathname}${url.search}`);
+    const [status, body] = answer(url.pathname, session);
+    return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  };
+  return { calls, deps: { origin: "https://edge.example", fetcher } as never };
+}
+
+test("el enlace de otra organización se busca en las demás: ni 403 ni 404 cortan la búsqueda", async () => {
+  const { calls, deps } = edge((_, session) => session === "ctx_uno" ? [403, { code: "organization_access_denied" }] : session === "ctx_dos" ? [404, { code: "approval_not_found" }] : [200, base]);
+  const found = await findApproval(ID, [{ context: "ctx_uno" }, { context: "ctx_dos" }, { context: "ctx_tres" }], deps);
+  assert.equal(found?.scope.context, "ctx_tres");
+  assert.equal(calls.length, 3);
+  assert.equal(await findApproval(ID, [{ context: "ctx_uno" }], deps), null);
+  await assert.rejects(findApproval(ID, [{ context: "ctx_x" }], edge(() => [503, { code: "unavailable" }]).deps));
+});
+
+test("una decidida ya no sale en la lista: se lee aparte para decir en qué quedó", async () => {
+  const { calls, deps } = edge((path) => path.endsWith("/approvals") ? [200, { items: [] }] : [200, { ...base, status: "rejected", can_approve: false }]);
+  assert.deepEqual((await taskApprovals("task1234", [ID], {}, deps)).map((item) => item.status), ["rejected"]);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(await taskApprovals("task1234", [], {}, deps), []);
 });
 
 test("decidir manda :approve o :reject con Idempotency-Key, y un id ajeno a la forma no sale a la red", async () => {

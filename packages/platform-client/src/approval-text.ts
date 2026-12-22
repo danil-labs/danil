@@ -19,6 +19,13 @@ function objectText(approval: Approval, say: ApprovalSay): string | null {
   return say("chat.approval.object_unverified", { id: object.id ?? object.type });
 }
 
+/** El importe que escribió el servidor o, si no lo mandó, los centavos según la moneda. */
+function amountText(amount: NonNullable<Approval["summary"]["amount"]>, locale: string): string {
+  if (amount.display) return amount.display;
+  const money = new Intl.NumberFormat(locale, { style: "currency", currency: amount.currency, currencyDisplay: "code" });
+  return money.format(amount.value / 10 ** (money.resolvedOptions().maximumFractionDigits ?? 2));
+}
+
 export function approvalText(approval: Approval, say: ApprovalSay, locale: string): { title: string; effect: string | null; rows: ApprovalRow[] } {
   const { summary, facts } = approval;
   const where = plain(summary.where, locale);
@@ -32,11 +39,14 @@ export function approvalText(approval: Approval, say: ApprovalSay, locale: strin
       ...(where ? [row("where", where)] : []),
       ...(object ? [row("object", object)] : []),
       ...(summary.quantity !== null ? [row("quantity", String(summary.quantity))] : []),
-      ...(summary.amount ? [row("amount", summary.amount)] : []),
+      ...(summary.amount ? [row("amount", amountText(summary.amount, locale))] : []),
+      ...(summary.environment === "test" ? [row("mode", say("chat.approval.mode_test"))] : []),
       row("plugin", `${facts.plugin.name} · ${say(`chat.approval.tier.${facts.plugin.tier ?? "unknown"}`)}`),
       row("tool", facts.tool, true),
-      // Sin objeto comprobado, los argumentos son lo único que dice sobre qué actúa.
-      ...(facts.object?.name_verified ? [] : facts.arguments_preview.map((arg) => ({ label: arg.name, value: arg.value }))),
+      // Siempre: el título lo escribe el autor del plugin. Marcados, para que un nombre no imite un hecho del servidor.
+      ...facts.arguments_preview
+        .filter((arg) => !(facts.object?.name_verified && arg.value === facts.object.id))
+        .map((arg) => ({ label: say("chat.approval.fact.argument", { name: arg.name }), value: arg.value, code: true })),
       ...(approval.agent_note ? [row("agent_says", approval.agent_note)] : []),
     ],
   };

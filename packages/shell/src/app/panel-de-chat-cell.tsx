@@ -81,7 +81,8 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
     };
     const folderLocked = () => Boolean(encargadoDeLaCelda()) && !isWorkspaceAgent();
     const copia = () => (pp.sesion ? threads.offlineCopies()[pp.sesion] : undefined);
-    const platform = () => resolveActivePlatformContext(visualWorkspace, activeWorkspaceContext() ?? displayWorkspaceContext());
+    const platform = createMemo(() => resolveActivePlatformContext(visualWorkspace, activeWorkspaceContext() ?? displayWorkspaceContext()), undefined,
+      { equals: (a, b) => a?.contextId === b.contextId && a.orgId === b.orgId && a.workspaceId === b.workspaceId });
     const actividades = createMemo(() => threads.activities(claveDelHilo(), mensajes()));
     const chatElement = (
     <FileBytesSource.Provider value={chatFileBytes(() => pp.proyecto, () => pp.sesion)}>
