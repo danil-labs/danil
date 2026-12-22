@@ -8,7 +8,8 @@ import { EdgeError, type EdgePerson } from "../../../../packages/platform-client
 export type EdgeSessionState =
   | { kind: "loading" }
   | { kind: "signed_in"; person: EdgePerson }
-  | { kind: "signed_out" }
+  /** `people`: quién sigue en la cookie; vacío, la sesión terminó. Se sabe antes de publicarlo: el login se abre enseguida. */
+  | { kind: "signed_out"; people: string[] }
   /** Identity no contestó y no hay persona confirmada: se reintenta con espera creciente. */
   | { kind: "unavailable" };
 
@@ -47,17 +48,6 @@ export function edgeSession(identity: Identity, options: Options = {}) {
     if (before.kind !== "signed_in" || before.person.id !== person.id) set({ kind: "signed_in", person });
   };
 
-  /** Cerrar borra lo guardado en el equipo: un 401 de identity se pregunta otra vez antes de creerlo. */
-  async function confirmed(): Promise<EdgePerson> {
-    try {
-      return await identity.me();
-    } catch (error) {
-      if (!unauthorized(error) || stopped) throw error;
-      if (state.kind === "signed_in" || options.copies?.()) await new Promise<void>((resolve) => void schedule(resolve, CONFIRM_MS));
-      return identity.me();
-    }
-  }
-
   /** Quién sigue en la cookie; `[]` (terminó) solo tras dos 401 y `null` si no se sabe. */
   async function people(): Promise<string[] | null> {
     const who = await identity.people();
@@ -72,15 +62,21 @@ export function edgeSession(identity: Identity, options: Options = {}) {
     cancel = null;
     const mine = epoch;
     try {
-      const person = await confirmed();
+      const person = await identity.me();
       if (mine !== epoch) return;
       signedIn(person);
       wait = first;
     } catch (error) {
       if (stopped || mine !== epoch) return;
-      if (unauthorized(error)) {
+      const who = unauthorized(error) ? await people() : null;
+      if (stopped || mine !== epoch) return;
+      if (who) {
         wait = first;
-        set({ kind: "signed_out" });
+        // Con otras cuentas vivas, el 401 de `me` pudo ser un tropiezo: se pregunta otra vez.
+        const person = who.length ? await identity.me().catch(() => null) : null;
+        if (stopped || mine !== epoch) return;
+        if (person) signedIn(person);
+        else set({ kind: "signed_out", people: who });
         return;
       }
       if (state.kind !== "signed_in") set({ kind: "unavailable" });
@@ -103,7 +99,7 @@ export function edgeSession(identity: Identity, options: Options = {}) {
         const who = await people();
         if (!who || stopped || mine !== epoch || state.kind !== "signed_in" || who.includes(state.person.id)) return;
         if (who.length) await load();
-        else set({ kind: "signed_out" });
+        else set({ kind: "signed_out", people: who });
       } finally {
         checking = false;
       }
@@ -114,14 +110,18 @@ export function edgeSession(identity: Identity, options: Options = {}) {
       asking ??= (async () => {
         const mine = epoch;
         try {
-          const person = await confirmed();
+          const person = await identity.me();
           if (mine !== epoch) return state.kind === "signed_in";
           signedIn(person);
           return true;
         } catch (error) {
           if (mine !== epoch) return state.kind === "signed_in";
           if (!unauthorized(error)) return true;
-          set({ kind: "signed_out" });
+          const who = await people();
+          if (mine !== epoch) return state.kind === "signed_in";
+          // Sin saberlo, o si la persona sigue y solo se cerró una organización, no se saca a nadie.
+          if (!who || stopped || (state.kind === "signed_in" && who.includes(state.person.id))) return true;
+          set({ kind: "signed_out", people: who });
           return false;
         } finally {
           if (mine === epoch) asking = null;
@@ -140,7 +140,7 @@ export function edgeSession(identity: Identity, options: Options = {}) {
       asking = null;
       cancel?.();
       cancel = null;
-      set({ kind: "signed_out" });
+      set({ kind: "signed_out", people: [] });
       return true;
     },
     subscribe(listener: () => void) {

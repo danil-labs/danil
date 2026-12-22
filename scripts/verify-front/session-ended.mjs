@@ -3,6 +3,7 @@
 // 1. Revocada: las dos pestañas abiertas vuelven al login y en el equipo no queda nada de la persona.
 // 2. Un 401 pasajero de identity, un 503 suyo o un 401 de una sola organización no cierran nada ni borran nada.
 // 3. «Cerrar sesión» deja el equipo igual de limpio que la sesión revocada.
+// 5. `/m/` borra antes de irse al login.
 // 4. Con la ventana abierta entra otra persona: se borra lo de la primera, se conserva lo de la segunda y la página abre con ella.
 import http from "node:http";
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
@@ -19,13 +20,17 @@ const POLL_AND_CONFIRM_MS = 40_000;
 let chromium;
 try { ({ chromium } = createRequire(join(PARITY, "package.json"))("playwright")); }
 catch { console.log("falta Playwright: npm ci en scripts/verify-parity"); process.exit(SKIPPED); }
+if (!existsSync(join(DIST, "m/index.html"))) { console.log("falta /m/ compilada: pnpm -C apps/desktop web:phone"); process.exit(SKIPPED); }
 if (!existsSync(join(DIST, "index.html"))) { console.log("falta la web compilada: pnpm -C apps/desktop web:build"); process.exit(SKIPPED); }
 const { attachFixtures, handleEdgeRoute } = await import(join(PARITY, "edge-fixtures.mjs"));
 
 const MIME = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".wasm": "application/wasm" };
 const server = http.createServer((req, res) => {
+  // Una página vacía del mismo origen, para mirar el almacén sin abrir la app (que también borra).
+  if (req.url === "/__vacia") { res.writeHead(200, { "content-type": "text/html" }); res.end("<!doctype html>"); return; }
+  const phone = /^\/m(\/|$)/.test(req.url.split("?")[0]);
   const wanted = normalize(join(DIST, decodeURIComponent(req.url.split("?")[0])));
-  const file = wanted.startsWith(DIST) && existsSync(wanted) && statSync(wanted).isFile() ? wanted : join(DIST, "index.html");
+  const file = wanted.startsWith(DIST) && existsSync(wanted) && statSync(wanted).isFile() ? wanted : join(DIST, phone ? "m/index.html" : "index.html");
   res.writeHead(200, { "content-type": MIME[extname(file)] ?? "application/octet-stream" });
   createReadStream(file).pipe(res);
 });
@@ -35,10 +40,10 @@ const browser = await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM ? { execut
 
 const problem = (status, code) => ({ status, headers: { "content-type": "application/problem+json", "access-control-allow-origin": local, "access-control-allow-credentials": "true" }, body: JSON.stringify({ code }) });
 /** Un navegador aparte, con su borde simulado; `edge.fail(ruta, contexto)` decide qué petición falla y con qué. */
-async function visit() {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "es-MX" });
+async function visit(device = { viewport: { width: 1280, height: 800 } }) {
+  const context = await browser.newContext({ ...device, locale: "es-MX" });
   const edge = { fail: () => null, asked: 0, as: null };
-  const open = async () => {
+  const open = async (path = "/", ready = "[data-workspace-column]") => {
     const page = await context.newPage();
     await page.routeWebSocket(/.*/, (ws) => ws.close());
     await attachFixtures(page);
@@ -53,8 +58,8 @@ async function visit() {
       if (edge.as && pathname.startsWith("/v1/identity/")) return handleEdgeRoute({ request: () => req, abort: (why) => route.abort(why), continue: () => route.continue(), fulfill: (sent) => route.fulfill({ ...sent, body: typeof sent.body === "string" ? sent.body.replaceAll(edge.as.from, edge.as.to) : sent.body }) });
       return handleEdgeRoute(route);
     });
-    await page.goto(local, { waitUntil: "domcontentloaded" });
-    await page.waitForSelector("[data-workspace-column]", { timeout: 30_000 });
+    await page.goto(local + path, { waitUntil: "domcontentloaded" });
+    await page.waitForSelector(ready, { timeout: 30_000 });
     return page;
   };
   return { context, edge, open };
@@ -130,6 +135,23 @@ async function replaced() {
   check("entró otra persona: se borra lo de la primera y sigue la segunda", again && state.open && !state.login && !own.length && state.other === "ajeno", { again, own, ...state });
   await context.close();
 }
+/** `/m/` se va al login en cuanto se queda sin sesión: lo que no se borró antes, se queda. */
+async function phone() {
+  const { context, edge, open } = await visit({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const page = await open("/m/", "textarea");
+  await settle(3_000);
+  await seed(page);
+  const gone = page.waitForURL(/\/v1\/identity\/login/, { timeout: 20_000 }).then(() => true, () => false);
+  edge.fail = () => problem(401, "session_expired");
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  const login = await gone;
+  const blank = await context.newPage();
+  await blank.goto(`${local}/__vacia`);
+  await settle(1_000);
+  const state = await blank.evaluate(async () => ({ keys: Object.keys(localStorage).filter((k) => /^(danil\.web\.|harness:(shell-cache|roster:)|danil\.(workspace_projects|fleet\.slices|taskQueue))/.test(k)), copies: (await indexedDB.databases()).some((db) => db.name === "danil-offline-copies") }));
+  check("/m/ revocada: va al login y no deja nada", login && !state.keys.length && !state.copies, { login, ...state });
+  await context.close();
+}
 async function survives(name, arm) {
   const { context, edge, open } = await visit();
   const page = await open();
@@ -165,6 +187,7 @@ try {
     survives("un 401 de una organización o de su máquina no cierra ni borra", (edge) => { edge.fail = (path, context) => (context && /^\/v1\/(machines|workspaces|credits)/.test(path) ? problem(401, "session_expired") : null); }),
     signedOut(),
     replaced(),
+    phone(),
   ]);
 } finally {
   await browser.close();

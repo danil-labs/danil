@@ -192,8 +192,11 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       const live = new Set(status.sessions.flatMap((f) => f.contexts.map((c) => c.context_id)));
       // La ventana guarda todo a nombre de quien la montó: lo que es de una cuenta que sigue pasa a ella.
       const unsent = parseEntries(leerPref('chat.outbox', [])).filter((entry) => entry.context !== null && live.has(entry.context));
-      if (live.has(activeWorkspaceContext() ?? '')) saveBeforeReload();
-      const drafts = live.has(activeWorkspaceContext() ?? '') ? sessionStorage.getItem(DRAFTS_KEPT_KEY) : null;
+      let drafts: string | null = null;
+      if (live.has(activeWorkspaceContext() ?? '')) {
+        saveBeforeReload();
+        try { drafts = sessionStorage.getItem(DRAFTS_KEPT_KEY); } catch { /* sin almacenamiento no se guardaron */ }
+      }
       stopped = true;
       sealSessionCopies(true);
       wipe(mountedPerson);

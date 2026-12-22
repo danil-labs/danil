@@ -24,7 +24,6 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
   const [state, setState] = useState<EdgeSessionState>({ kind: "loading" });
   const [session, setSession] = useState<EdgeSession | null>(null);
   const current = useRef<EdgeSession | null>(null);
-  const announceEnded = useRef<() => void>(() => {});
   current.current = session;
   const contextRef = useRef<string | null>(null);
   const orgRef = useRef<string | null>(null);
@@ -48,16 +47,33 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
 
   useEffect(() => {
     const made = edgeSession({ ...edge.identity, people: edge.people }, { copies: hasSessionCopies });
+    // La sesión pudo terminar en otra pestaña o con la página oculta: al avisar o al volver, se pregunta.
+    const ended = sessionEndedChannel(() => void made.check());
+    let before: string | null = null;
+    // Se borra aquí, antes de publicar el estado: con él, `/signin` se va al login y la página se descarga.
+    const forget = (who: string[] | null, person: string | null) => {
+      if (who && !who.length) clearSessionCopies();
+      else if (who && person && !who.includes(person)) clearSessionCopies(person);
+    };
     const off = made.subscribe(() => {
       const next = made.state();
-      if (next.kind === "signed_in") removeCompatStorage(window.sessionStorage, SIGNED_OUT);
+      const person = next.kind === "signed_in" ? next.person.id : null;
+      if (next.kind === "signed_out" || (person && before && before !== person)) {
+        clearMobileGithubCache();
+        if (next.kind === "signed_out") forget(next.people, before);
+        // `me` pudo pasar a otra cuenta con la anterior viva: solo se borra lo de quien ya no está.
+        else { const gone = before; void made.people().then((who) => forget(who, gone)); }
+        if (before) ended.announce();
+      }
+      if (person) {
+        removeCompatStorage(window.sessionStorage, SIGNED_OUT);
+        sealSessionCopies(false);
+      }
+      before = person;
       setState(next);
     });
     setSession(made);
     void made.load();
-    // La sesión pudo terminar en otra pestaña o con la página oculta: al avisar o al volver, se pregunta.
-    const ended = sessionEndedChannel(() => void made.check());
-    announceEnded.current = ended.announce;
     const onVisible = () => { if (document.visibilityState === "visible") void made.check(); };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
@@ -73,28 +89,11 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
   const retry = useCallback(() => void session?.load(), [session]);
   const signOut = useCallback(async () => {
     if (!session || !(await session.signOut())) throw new Error("sign_out_unconfirmed");
-    clearSessionCopies();
-    clearMobileGithubCache();
     writeCompatStorage(window.sessionStorage, SIGNED_OUT, "1");
   }, [session]);
 
   // El selector compartido con la web y Desk: con una sola organización la elige; al cambiar, la página se relee entera.
   const personId = person?.id ?? null;
-  const prevPersonRef = useRef<string | null>(null);
-  useEffect(() => {
-    const before = prevPersonRef.current;
-    if (state.kind === "signed_out" || (state.kind === "signed_in" && before && before !== personId)) {
-      clearMobileGithubCache();
-      // `me` cambia de persona o da 401 con otras cuentas vivas: solo se borra lo de quien ya no está en la cookie.
-      void session?.people().then((who) => {
-        if (who && !who.length) clearSessionCopies();
-        else if (who && before && !who.includes(before)) clearSessionCopies(before);
-      });
-      if (before) announceEnded.current();
-    }
-    if (state.kind === "signed_in") sealSessionCopies(false);
-    prevPersonRef.current = personId;
-  }, [personId, session, state.kind]);
   const selection = useMemo(
     () => (personId ? createOrganizationSelection(edge.organizations, { onSelected: () => window.location.reload() }) : null),
     [edge, personId],
