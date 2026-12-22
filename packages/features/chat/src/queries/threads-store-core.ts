@@ -9,6 +9,7 @@ import { type ActivityTurnBinding, createActivityProjection, type TurnOutcome } 
 import { createAssistantHistory, idsDeTurnos } from "../model/assistant-history.ts";
 import { createOptimisticHistory, hasUnsettledPrefix, type OptimisticHistoryState } from "../model/optimistic-history.ts";
 import { type TranscriptMetadata, transcriptEvent } from "../model/transcript-events.ts";
+import { markAnswered } from "../model/answerEnds.ts";
 import { sealLiveIntoBase } from "../model/turnSeal.ts";
 import { MAX_CACHED_HIDDEN } from "../model/threadLru.ts";
 import { createThreadCache } from "./thread-cache.ts";
@@ -309,11 +310,11 @@ export function createThreadsCore(deps: {
     if (!disposed && !cache.blocks(session, workspace)) anexar(session, before => assistantHistory.replay(session, before, workspace, replayId, pending), workspace);
   }
   function finishSteps(session: string) {
-    if (!disposed && !cache.blocks(session, deps.scope.workspace())) anexar(session, before => before.some(row => row.paso?.corriendo)
-      ? before.map(row => row.paso?.corriendo ? { ...row, paso: { ...row.paso, corriendo: false } } : row) : before);
+    if (!disposed && !cache.blocks(session, deps.scope.workspace())) anexar(session, before => markAnswered(before.some(row => row.paso?.corriendo)
+      ? before.map(row => row.paso?.corriendo ? { ...row, paso: { ...row.paso, corriendo: false } } : row) : before));
   }
   function event(payload: ChatEvent, metadata: TranscriptMetadata) {
-    if (disposed || !["delta", "reasoning", "image", "tool", "tool_done", "notice", "task_launched", "segment_saved", "command_output", "command_running"].includes(payload.kind)) return;
+    if (disposed || !["delta", "reasoning", "image", "tool", "tool_done", "notice", "task_launched", "segment_saved", "background", "command_output", "command_running"].includes(payload.kind)) return;
     if (payload.kind === "task_launched" && (!payload.task || !payload.id)) return;
     const workspace = payload.workspace ?? deps.scope.workspace();
     if (cache.blocks(payload.session, workspace)) return;
@@ -327,7 +328,7 @@ export function createThreadsCore(deps: {
     } else if (payload.kind === "reasoning") {
       deltasPorCuadro.meter(payload.session, workspace ?? undefined, { kind: "reasoning", text: payload.text, messageId: payload.message_id, segmentId: payload.segment_id,
         author: metadata.author });
-    } else if (payload.kind !== "task_launched" && payload.kind !== "segment_saved") {
+    } else if (!["task_launched", "segment_saved", "background"].includes(payload.kind)) {
       deltasPorCuadro.meter(payload.session, workspace ?? undefined, { kind: "transform", apply: (before) => transcriptEvent(before, payload, metadata) });
     } else batch(() => {
       anexar(payload.session, before => transcriptEvent(before, payload, metadata), workspace);
