@@ -356,9 +356,6 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
               onArchiveWorkspaceProject={onArchiveWorkspaceProject}
               editingWorkspaceProject={editingWorkspaceProject()}
               onCloseEditWorkspaceProject={onCloseEditWorkspaceProject}
-              activeCoreView={activeView.view().kind === "terminal" ? "terminal" : activeView.view().kind === "browser" ? "browser" : null}
-              onOpenTerminal={() => activeView.openTerminal()}
-              onOpenBrowser={() => activeView.openBrowser()}
             />
             </div>
             <Show when={!sidebar.colapsado()}>

@@ -156,22 +156,6 @@ export function createCeldasDeContenido(deps: CeldasDeContenidoDeps) {
           </div>
         </Show>
 
-        <Show when={activeView.view().kind === "terminal"}>
-          <div class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col overflow-hidden" data-active-view="terminal">
-            <Suspense fallback={<div class="flex flex-1 items-center justify-center text-xs text-neutral-500" role="status">{t("shell.plugin.loading_view")}</div>}>
-              <TerminalScreen workspace={workspaceActivo()} />
-            </Suspense>
-          </div>
-        </Show>
-
-        <Show when={activeView.view().kind === "browser"}>
-          <div class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col overflow-hidden" data-active-view="browser">
-            <Suspense fallback={<div class="flex flex-1 items-center justify-center text-xs text-neutral-500" role="status">{t("shell.plugin.loading_view")}</div>}>
-              <BrowserScreen workspace={workspaceActivo()} />
-            </Suspense>
-          </div>
-        </Show>
-
         {/* Pantallas de plugins (declaradas o iframe revisado con puente único). */}
         <Show
           when={
