@@ -177,21 +177,7 @@ export function createContextSource(deps: Deps) {
   function elegirProyecto(name: string) {
     const prevProject = project();
     batch(() => {
-      // Conservar texto, adjuntos y menciones del borrador al cambiar la carpeta
-      // destino en un chat nuevo (evita que parezca que el contenido se borró).
-      if (!sessionId() && prevProject !== name) {
-        const fromKey = prevProject ? `borrador:${prevProject}` : "";
-        const toKey = name ? `borrador:${name}` : "";
-        if (fromKey !== toKey) {
-          const prevDraft = drafts.peek(fromKey);
-          if (
-            prevDraft &&
-            (prevDraft.input.trim() !== "" || prevDraft.archivos.length > 0 || prevDraft.sourceIds.length > 0)
-          ) {
-            drafts.promote(fromKey, toKey);
-          }
-        }
-      }
+      if (!sessionId()) drafts.carry(prevProject ? `borrador:${prevProject}` : "", name ? `borrador:${name}` : "");
       drafts.replaceAttached([]);
       const talking = activeView.talkingTo();
       activeView.openDraft(name, talking?.name ?? null);
