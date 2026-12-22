@@ -27,6 +27,7 @@ export {
   statusPresentation,
   type PhraseLookup,
 } from "./format.ts";
+export { plainSentence } from "./plain.ts";
 export {
   classifyLazyError,
   codeOf,

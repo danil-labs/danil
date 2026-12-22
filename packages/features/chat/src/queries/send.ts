@@ -129,6 +129,8 @@ export function createSend(deps: SendDeps) {
     llevar?: (claveBorrador: string) => Promise<CarriedBase | null>,
     /** El `clientMessageId` de lo que sale de la cola; uno nuevo en un envío directo. */
     deLaCola?: string,
+    /** Un aviso a la tarea: si está ocupada espera en la salida en vez de fallar. */
+    waitsTurn?: boolean,
   ): Promise<boolean> {
     if (!destination && sourceIds().some((id) => !taskSources()?.some((source) => source.id === id))) {
       setError(t("projects.context.task_unavailable"));
@@ -424,7 +426,7 @@ export function createSend(deps: SendDeps) {
     } catch (e) {
       return handleSendFailure(
         { activeView, agents, conversationScope, handoff, marcarQuieta, retirarNaciendo, sessionId, setArrancando, taskQueues, threads, workspaceContext },
-        { error: e, carryStopped: CARRY_STOPPED, outboxAhead: OUTBOX_AHEAD, intento, abierta, provisional, dormida, naceDormida, enviado, generation, initialWorkspace, initialContext, proyecto, clave, turnoPropio, entrando, m, clientMessageId, respuestas: Boolean(respuestas), deLaCola, destination },
+        { error: e, carryStopped: CARRY_STOPPED, outboxAhead: OUTBOX_AHEAD, intento, abierta, provisional, dormida, naceDormida, enviado, generation, initialWorkspace, initialContext, proyecto, clave, turnoPropio, entrando, m, clientMessageId, respuestas: Boolean(respuestas), deLaCola, waitsTurn, destination },
       );
     } finally {
       if (!enviado && abierta && pendingStarts.get(abierta) === start) pendingStarts.delete(abierta);

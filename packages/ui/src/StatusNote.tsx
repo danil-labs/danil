@@ -1,10 +1,12 @@
 import { For, type JSX, Show } from "solid-js";
+import { createCopied } from "../../host/src/clipboard.ts";
 import { manifiesto, t } from "./lib/i18n";
 import { reloadForNewVersion } from "./lib/new-version";
 import { prosa } from "./lib/prose";
 import {
   ACTION_LABEL_KEY,
   formatStatusPhrase,
+  plainSentence,
   type Status,
   type StatusAction,
   statusPresentation,
@@ -46,7 +48,7 @@ function toneClass(clase: Status["clase"]): string {
 
 /**
  * Componente único por clase de estado para Desk y Web (`row` en el hilo, `block` en pantallas/paneles, `toast`).
- * Solo `clase === "error"` lleva rojo, «Hubo un error:», `role="alert"` y «Detalle para reportarlo».
+ * Solo `clase === "error"` lleva rojo, «Hubo un error:», `role="alert"` y «Copiar detalle»: el detalle nunca se pinta.
  * @layer molecule — Estado o error de una operación en fila, bloque o toast; el único aviso de estado.
  */
 export function StatusNote(props: StatusNoteProps) {
@@ -56,8 +58,11 @@ export function StatusNote(props: StatusNoteProps) {
   const lang = (): "es" | "en" => (manifiesto().codigo.startsWith("en") ? "en" : "es");
   const locale = () => manifiesto().formato;
 
+  const { copied, copy } = createCopied();
+
   const message = () => {
-    if (props.text !== undefined) return props.text;
+    const given = props.text === undefined ? null : plainSentence(props.text);
+    if (given) return given;
     const st = props.status;
     if (typeof st.what !== "string" && st.resumesAt === undefined && !st.retries) {
       return prosa(st.what);
@@ -93,9 +98,10 @@ export function StatusNote(props: StatusNoteProps) {
   };
 
   const detailText = () => {
-    if (!ui().showDetail) return "";
-    const d = props.status.detail.trim();
-    return d && d !== message() ? d : "";
+    if (props.status.clase !== "error") return "";
+    const raw = [props.text, props.status.what].find((text) => typeof text === "string" && text.trim() && !plainSentence(text));
+    const d = props.status.detail.trim() || (raw as string | undefined) || "";
+    return d !== message() ? d : "";
   };
 
   const showSpinner = () => ui().icon === "spinner" && !resolvedActions().some((item) => item.action === "retry");
@@ -135,10 +141,9 @@ export function StatusNote(props: StatusNoteProps) {
       </span>
       <Show when={detailText()}>
         {(detail) => (
-          <details class="text-neutral-500" data-status-detail="">
-            <summary class="cursor-pointer font-sans text-caption">{t("common.failure.detail")}</summary>
-            <p class="m-0 mt-1 font-mono text-[0.7rem] break-all whitespace-pre-wrap">{detail()}</p>
-          </details>
+          <Pressable class="cursor-pointer font-sans text-caption text-neutral-500 underline underline-offset-2" data-status-detail="" onClick={() => void copy(detail())}>
+            {t(copied() ? "chat.actions.copied" : "common.failure.detail")}
+          </Pressable>
         )}
       </Show>
     </span>

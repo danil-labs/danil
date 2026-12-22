@@ -233,3 +233,16 @@ test("regresión real i18n: t() cae a WORDS y a la clave desconocida sin lanzar,
     }
   }
 });
+
+test("/m/ no enseña JSON, pilas ni códigos: una frase, y lo crudo al detalle", async () => {
+  const { mobileErrorStatus } = await import("../src/lib/failureNotice.ts");
+  const opts = { hasKey: () => false, translate: (key: string, vars?: Record<string, string | number>) => `${key}|${vars?.detail ?? ""}` };
+  const thrown = Object.assign(new Error('nuevo_codigo: {"trace":"x"}'), { code: "nuevo_codigo", detail: "executor_other_thing" });
+  const status = mobileErrorStatus(thrown, { lang: "es" }, opts);
+  assert.doesNotMatch(formatStatusPhrase(status, "es"), /[{}]|executor_|nuevo_codigo/);
+  assert.match(status.detail, /executor_other_thing/);
+  assert.equal(mobileErrorStatus(new Error("No hay red en este momento"), { lang: "es" }, opts).what, "task.error|No hay red en este momento");
+  const line = failureStatus({ text: '{"code":"x"}', meta: "fallo" })!;
+  assert.doesNotMatch(formatStatusPhrase(line, "es"), /[{}]/);
+  assert.equal(line.detail, '{"code":"x"}');
+});

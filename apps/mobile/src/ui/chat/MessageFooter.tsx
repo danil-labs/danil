@@ -1,30 +1,13 @@
 import { RADIUS, TEXT } from "@danil/design";
 import { stripNextSteps } from "@danil/chat";
-import * as Clipboard from "expo-clipboard";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { copyText } from "../../lib/copyText";
 import { lang, t } from "../../lib/i18n";
 import { formatTurnTimestamp, messageProviderMeta } from "../../lib/messageMeta";
 import { BrandMark } from "../BrandMark";
 import { Icon } from "../Icon";
 import { useTheme } from "../theme";
-
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await Clipboard.setStringAsync(text);
-    return true;
-  } catch {
-    if (Platform.OS === "web" && typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-      try {
-        await navigator.clipboard.writeText(text);
-        return true;
-      } catch {
-        return false;
-      }
-    }
-    return false;
-  }
-}
 
 /**
  * Pie discreto debajo de cada mensaje (paridad con `MessageDecorations.tsx` en web):

@@ -6,6 +6,7 @@ import {
   isStatusClass,
   normalizeStatusAction,
 } from "./catalog.ts";
+import { plainSentence } from "./plain.ts";
 import type { Status, StatusAction, StatusClass, StatusContext, StatusPhrase, TurnFailureInput } from "./types.ts";
 
 const isRecord = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === "object";
@@ -133,8 +134,9 @@ export function codeOf(error: unknown, depth = 0): string | null {
     const byKey = normalizeCodeString(error.message_key);
     if (byKey) return byKey;
   }
-  if (isRecord(error.what) && typeof error.what.clave === "string") {
-    const byWhat = normalizeCodeString(error.what.clave);
+  const what = isRecord(error.what) ? error.what.clave : error.what;
+  if (typeof what === "string") {
+    const byWhat = normalizeCodeString(what);
     if (byWhat) return byWhat;
   }
   if (rawCode) return rawCode;
@@ -277,9 +279,8 @@ export function statusOf(error: unknown, ctx: StatusContext = {}): Status {
   const needsName = MACHINE_NAME_KEYS.has(messageKey);
 
   let what: StatusPhrase = needsName ? { clave: messageKey, datos: { name: machineName } } : { clave: messageKey };
-  if (!knownCode && !meta.statusClass && ctx.rawText && !/\[object \w+\]/.test(ctx.rawText)) {
-    what = ctx.rawText;
-  }
+  const sentence = !knownCode && !meta.statusClass ? plainSentence(ctx.rawText) : null;
+  if (sentence) what = sentence;
 
   const reportable = clase === "error";
   const detail = code === "chunk_stale" || code === "nueva_version" ? "" : extractDiagnostic(error);

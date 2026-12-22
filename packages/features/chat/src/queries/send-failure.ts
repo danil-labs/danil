@@ -67,11 +67,13 @@ export function handleSendFailure(
     clientMessageId: string;
     respuestas: boolean;
     deLaCola: string | undefined;
+    /** Un aviso que puede esperar: si otro turno ocupa la tarea, sale después por la salida. */
+    waitsTurn?: boolean;
     destination: { session: string; project: string } | undefined;
   },
 ): boolean {
   const { activeView, agents, conversationScope, handoff, marcarQuieta, retirarNaciendo, sessionId, setArrancando, taskQueues, threads, workspaceContext } = deps;
-  const { error: e, carryStopped, outboxAhead, intento, abierta, provisional, dormida, naceDormida, enviado, generation, proyecto, clave, turnoPropio, entrando, m, clientMessageId, respuestas, deLaCola, destination } = state;
+  const { error: e, carryStopped, outboxAhead, intento, abierta, provisional, dormida, naceDormida, enviado, generation, proyecto, clave, turnoPropio, entrando, m, clientMessageId, respuestas, deLaCola, waitsTurn, destination } = state;
 
   if (abierta && dormida) threads.markMachineWait(abierta, null);
   if (provisional && naceDormida) threads.markMachineWait(provisional, null);
@@ -101,7 +103,7 @@ export function handleSendFailure(
     });
     return false;
   }
-  if (destination && claveDe(e) === "history.error.busy") {
+  if (destination && !waitsTurn && claveDe(e) === "history.error.busy") {
     batch(() => {
       retirarProvisional();
       threads.rejectOptimistic(clave, [turnoPropio, ...entrando]);
@@ -110,7 +112,7 @@ export function handleSendFailure(
     throw e;
   }
   // La máquina de la tarea no contesta: el mensaje espera en la salida, con su clave, y sale al volver.
-  if (queueUnsent({ threads, marcarQuieta }, { error: e, outboxAhead, intento, abierta, respuestas, enviado, clientMessageId, proyecto, clave, text: m.text, turnoPropio, entrando })) return true;
+  if (queueUnsent({ threads, marcarQuieta }, { error: e, outboxAhead, intento, abierta, respuestas, enviado, waitsTurn, clientMessageId, proyecto, clave, text: m.text, turnoPropio, entrando })) return true;
   // Lo escrito para una tarea que otro turno ocupa espera en su cola, con la misma identidad.
   if (!respuestas && !deLaCola && claveDe(e) === "history.error.busy" && abierta === sessionId()) {
     batch(() => {

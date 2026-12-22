@@ -1,5 +1,20 @@
 import { For, Show, type JSX } from "solid-js";
 
+type Fact = { label: string; value: JSX.Element };
+
+const Facts = (props: { items: readonly Fact[] }) => (
+  <dl class="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-caption">
+    <For each={props.items}>
+      {(fact) => (
+        <>
+          <dt class="text-neutral-500">{fact.label}</dt>
+          <dd class="m-0 min-w-0 break-words text-neutral-950">{fact.value}</dd>
+        </>
+      )}
+    </For>
+  </dl>
+);
+
 /**
  * @layer molecule — Tarjeta de aprobación en el chat: algo que pidió un agente y que una persona
  * aprueba o rechaza (borrar un canal, lanzar una campaña). Recibe datos y acciones; no pide nada a la red.
@@ -12,8 +27,10 @@ export function ApprovalCard(props: {
   subtitle?: JSX.Element;
   /** Qué pasa si se aprueba, en una frase. */
   detail?: JSX.Element;
-  /** Los hechos que siempre se muestran, por renglón: qué herramienta, de quién y sobre qué. */
-  facts?: readonly { label: string; value: JSX.Element }[];
+  /** Lo que hace falta para decidir, por renglón: sobre qué y dónde. */
+  facts?: readonly Fact[];
+  /** Lo técnico, cerrado hasta que alguien lo abra: identificadores, herramienta y argumentos. */
+  more?: { label: string; facts: readonly Fact[] };
   /** Estado actual: insignia o aviso breve. */
   status?: JSX.Element;
   /** Aviso bajo el cuerpo (plan, error): un `StatusNote`. */
@@ -44,16 +61,15 @@ export function ApprovalCard(props: {
         <p class="m-0 text-ui break-words text-neutral-700">{props.detail}</p>
       </Show>
       <Show when={props.facts?.length}>
-        <dl class="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-caption">
-          <For each={props.facts}>
-            {(fact) => (
-              <>
-                <dt class="text-neutral-500">{fact.label}</dt>
-                <dd class="m-0 min-w-0 break-words text-neutral-950">{fact.value}</dd>
-              </>
-            )}
-          </For>
-        </dl>
+        <Facts items={props.facts ?? []} />
+      </Show>
+      <Show when={props.more?.facts.length ? props.more : null}>
+        {(more) => (
+          <details data-approval-more="">
+            <summary class="w-fit cursor-pointer text-caption text-neutral-500">{more().label}</summary>
+            <div class="mt-2"><Facts items={more().facts} /></div>
+          </details>
+        )}
       </Show>
       {props.notice}
       <Show when={props.actions}>

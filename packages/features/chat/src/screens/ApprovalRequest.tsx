@@ -1,10 +1,11 @@
 /**
  * Una aprobación que espera a una persona, en el chat y en la vista `?approval`. El título lo escribe el
- * autor del plugin; los hechos (herramienta, plugin y objeto) los pone el servidor y se muestran siempre.
+ * autor del plugin; los hechos los pone el servidor: el objeto y dónde, a la vista; lo técnico, en «Ver detalle».
+ * Decidida, se ve resuelta: el aviso a la tarea sale solo y no se le pide nada más a la persona.
  */
 import ShieldAlert from "lucide-solid/icons/shield-alert";
 import { createSignal, Show } from "solid-js";
-import { approvalNoticeKey, approvalText } from "../../../../platform-client/src/approval-text.ts";
+import { type ApprovalRow, approvalNoticeKey, approvalText } from "../../../../platform-client/src/approval-text.ts";
 import { type Approval, approvalView, decideApproval } from "../../../../platform-client/src/extension-approvals.ts";
 import type { ExtensionsCallOptions } from "../../../../platform-client/src/extensions.ts";
 import { ApprovalCard } from "../../../../ui/src/ApprovalCard";
@@ -22,12 +23,20 @@ export default function ApprovalRequest(props: {
   now: number;
   /** Ya decidida: avisa a la tarea. `false` si no se le pudo avisar. Sin él, la vista no tiene tarea a la que escribir. */
   onDecided?: (decision: ApprovalDecision, approval: Approval) => Promise<boolean>;
+  /** La tarea ya lo sabe o está trabajando: no hay nada que avisarle. */
+  quiet?: boolean;
   /** Tras decidir, o si el servidor dice que ya no estaba pendiente: hay que releer. */
   onChanged: () => void;
 }) {
   const [busy, setBusy] = createSignal<ApprovalDecision | null>(null);
   const [failure, setFailure] = createSignal<{ failure: Failure; notice: boolean } | null>(null);
-  const view = () => approvalView(props.approval, props.now);
+  /** Lo que decidió aquí la persona: manda hasta que la lectura del servidor lo confirme. */
+  const [decided, setDecided] = createSignal<"approve" | "reject" | null>(null);
+  const [untold, setUntold] = createSignal(false);
+  const view = () => {
+    const read = approvalView(props.approval, props.now);
+    return read === "decide" && decided() ? (decided() === "reject" ? "rejected" : "continue") : read;
+  };
   const text = () => approvalText(props.approval, t, lengua());
 
   async function run(decision: ApprovalDecision) {
@@ -35,9 +44,13 @@ export default function ApprovalRequest(props: {
     setBusy(decision);
     setFailure(null);
     try {
-      if (decision !== "continue") await decideApproval(props.approval.approval_id, decision, props.options);
-      // Decidir ya valió: si el aviso no sale, queda «Continuar» y no se pierde la decisión.
-      const told = (await props.onDecided?.(decision, props.approval).catch(() => false)) ?? true;
+      if (decision !== "continue") {
+        await decideApproval(props.approval.approval_id, decision, props.options);
+        setDecided(decision);
+      }
+      // Decidir ya valió. El aviso espera en la cola si la tarea está ocupada; solo si ni eso se pudo queda un botón.
+      const told = (await props.onDecided?.(decided() ?? decision, props.approval).catch(() => false)) ?? true;
+      setUntold(!told);
       if (!told) setFailure({ failure: { what: t("chat.approval.not_told"), detail: "" }, notice: true });
       props.onChanged();
     } catch (error) {
@@ -51,8 +64,10 @@ export default function ApprovalRequest(props: {
     }
   }
 
-  /** En la vista del enlace no hay «Continuar»: una aprobada sin usar ya está decidida. */
-  const state = () => (view() === "continue" && !props.onDecided ? "approved" : view());
+  /** Aprobada sin usar ya está decidida, aunque la tarea no la haya repetido todavía. */
+  const state = () => (view() === "continue" ? "approved" : view());
+  const canTell = () => Boolean(props.onDecided) && !busy() && (untold() || (view() === "continue" && !props.quiet));
+  const facts = (rows: ApprovalRow[]) => rows.map((row) => ({ label: row.label, value: row.code ? <code class="font-mono">{row.value}</code> : row.value }));
   const settled = () => ["approved", "rejected", "expired", "consumed"].includes(state());
   return (
     <ApprovalCard
@@ -61,8 +76,9 @@ export default function ApprovalRequest(props: {
       title={text().title}
       subtitle={settled() ? undefined : t("chat.approval.needed")}
       status={<Show when={settled()}><Badge tone={state() === "approved" || state() === "consumed" ? "success" : "neutral"}>{t(`chat.approval.state.${state()}`)}</Badge></Show>}
-      detail={text().effect ?? undefined}
-      facts={text().rows.map((row) => ({ label: row.label, value: row.code ? <code class="font-mono">{row.value}</code> : row.value }))}
+      detail={settled() ? undefined : text().effect ?? undefined}
+      facts={settled() ? undefined : facts(text().rows)}
+      more={{ label: t("chat.approval.details"), facts: facts(settled() ? [...text().rows, ...text().details] : text().details) }}
       notice={
         <>
           <Show when={view() === "waiting_admin" || view() === "waiting_other"}>
@@ -71,17 +87,15 @@ export default function ApprovalRequest(props: {
           <Show when={failure()}>{(f) => <StatusNote status={statusFromFailure(f().failure, f().notice ? "notice" : undefined)} />}</Show>
         </>
       }
-      actions={
-        <Show when={view() === "decide" || (view() === "continue" && props.onDecided)}>
+      actions={view() === "decide" || canTell() ? (
           <Show
             when={view() === "decide"}
-            fallback={<Button size="sm" disabled={Boolean(busy())} onClick={() => void run("continue")}>{t("chat.approval.continue")}</Button>}
+            fallback={<Button variant="secondary" size="sm" onClick={() => void run("continue")}>{t("chat.approval.continue")}</Button>}
           >
             <Button variant="secondary" size="sm" disabled={Boolean(busy())} onClick={() => void run("reject")}>{t("chat.approval.reject")}</Button>
             <Button size="sm" disabled={Boolean(busy())} onClick={() => void run("approve")}>{t("chat.approval.approve")}</Button>
           </Show>
-        </Show>
-      }
+      ) : undefined}
     />
   );
 }

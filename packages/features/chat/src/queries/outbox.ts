@@ -2,7 +2,7 @@ import { createSignal } from "solid-js";
 import { escribirPref, leerPref } from "../../../../session/src/prefs.ts";
 import { prosaDe } from "../../../../ui/src/lib/failure.ts";
 import { errorCode } from "../../../../ui/src/lib/errorCode.ts";
-import { ambiguous, errorKey, unreachable } from "../model/offline-copy.ts";
+import { ambiguous, errorKey, taskBusy, unreachable } from "../model/offline-copy.ts";
 import { deliveredIn, nextFor, nextSeq, type OutboxEntry, parseEntries, recover } from "../model/outbox.ts";
 import type { Session } from "../model/transcript-types.ts";
 
@@ -127,7 +127,8 @@ export function createOutbox(deps: {
         delivered(entry);
         return true;
       }
-      if (unreachable(error) || errorKey(error) === "history.error.busy") {
+      // `in_progress`: el intento anterior sigue esperando su turno en el motor.
+      if (unreachable(error) || taskBusy(error) || errorKey(error) === "history.error.busy" || errorKey(error) === "chat.error.client_message_in_progress") {
         update(entry.id, { state: ambiguous(error) ? "unconfirmed" : "queued", sendingAt: null });
         pause(entry.machine);
         return false;
