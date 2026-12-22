@@ -42,10 +42,12 @@ If `core.hooksPath` already points somewhere else, `pnpm install` leaves it and
 says so; `pnpm hooks:install --force` or
 `git config core.hooksPath .githooks` switches it.
 
-The chain runs locally, on every platform the change touches, before a merge.
-GitHub Actions is not the gate. `pnpm verify --remote` is a queue on Danil's
-team machine and needs access to its tailnet; outside contributors verify
-locally. A maintainer may run your pull request there after reading it.
+GitHub Actions runs `front-gate.yml` (`pnpm verify --no-cargo`), `requests-gate.yml`
+and `rust-gate.yml` (Linux and Windows) on every pull request to `dev` and `main`, plus
+`typing-lag-gate.yml` (informational) on pull requests to `dev`. Also run the chain
+locally on every platform the change touches (especially macOS) before a merge.
+`pnpm verify --remote` is a queue on Danil's team machine and needs access to its tailnet;
+outside contributors verify locally. A maintainer may run your pull request there after reading it.
 
 ## Developer Certificate of Origin (DCO)
 

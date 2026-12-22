@@ -13,7 +13,7 @@ import { locateGit } from "./git.mjs";
 
 const DESKTOP = "apps/desktop/";
 const RUST = /^apps\/desktop\/(?:src-tauri\/|danil-engine\.lock$)/;
-const FULL = /(?:^|\/)(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$|^apps\/desktop\/tests\/helpers\/|^apps\/desktop\/scripts\/(?:verify|verify-scope|git)\.mjs$/;
+const FULL = /(?:^|\/)(?:package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml)$|^apps\/desktop\/tests\/helpers\/|^apps\/desktop\/scripts\/(?:verify|verify-scope|pending-repair|git)\.mjs$|^apps\/desktop\/scripts\/verify-pending-repair\.json$/;
 const OUTSIDE_CHAIN = /\.md$|^\.github\/|^apps\/mobile\/|^apps\/desktop\/(?:docs|release-notes|tests\/release|tests\/security)\//;
 const MAPPED_CODE = /^apps\/desktop\/(?:src|scripts|alpha-entry)\//;
 const MAPPED_TESTS = /^apps\/desktop\/tests\/(?:unit|perf)\//;
