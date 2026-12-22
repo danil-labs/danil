@@ -48,26 +48,3 @@ export type SesionesDeAjustes = {
     context: string | null,
   ) => { contextId: string | null; orgId: string | null; workspaceId: string | null };
 };
-
-/**
- * El grupo del riel activo para un workspace y un contexto: el del contexto pedido, el del contexto
- * que resuelve la plataforma, el que lista el workspace o, si solo hay uno, ese.
- */
-export function activeRailGroup(
-  groups: readonly GrupoDelRiel[],
-  workspace: string | null,
-  context: string | null,
-  resolvedContextId: string | null,
-): GrupoDelRiel | undefined {
-  return (
-    (context ? groups.find((g) => g.context_id === context) : undefined) ??
-    (resolvedContextId ? groups.find((g) => g.context_id === resolvedContextId) : undefined) ??
-    (workspace ? groups.find((g) => g.available?.some((w) => w.id === workspace)) : undefined) ??
-    (groups.length === 1 ? groups[0] : undefined)
-  );
-}
-
-/** La persona (`sub`) de un grupo del riel; en la web, la cuenta activa si el grupo no la trae. */
-export function railPersonId(group: GrupoDelRiel | undefined, webUserId: string | null | undefined): string | null {
-  return group?.person?.trim() || group?.sub?.trim() || webUserId?.trim() || null;
-}

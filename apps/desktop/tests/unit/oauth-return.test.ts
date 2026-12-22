@@ -26,7 +26,6 @@ test("parseOAuthReturn extrae state, connect_code, error y error_description sol
     connectCode: "cc_1",
     error: null,
     errorDescription: null,
-    connection: null,
   });
   assert.deepEqual(
     parseOAuthReturn("/oauth/return", "?error=invalid_scope&error_description=The+requested+scope+is+invalid"),
@@ -35,14 +34,8 @@ test("parseOAuthReturn extrae state, connect_code, error y error_description sol
       connectCode: null,
       error: "invalid_scope",
       errorDescription: "The requested scope is invalid",
-      connection: null,
     },
   );
-  // La vuelta de la conexión de un plugin (`POST /v1/extensions/{id}/connections/{connection_id}`).
-  assert.deepEqual(parseOAuthReturn("/oauth/return", "?connection_status=connected")?.connection, { status: "connected", error: null });
-  assert.deepEqual(parseOAuthReturn("/oauth/return", "?connection_status=error&connection_error=invalid_grant")?.connection, { status: "error", error: "invalid_grant" });
-  assert.deepEqual(parseOAuthReturn("/oauth/return", "?connection_status=cancelled&connection_error=<b>")?.connection, { status: "cancelled", error: null });
-  assert.equal(parseOAuthReturn("/oauth/return", "?connection_status=otro")?.connection, null);
   assert.equal(parseOAuthReturn("/billing", "?state=abc&connect_code=123"), null);
 });
 
@@ -58,11 +51,4 @@ test("readPendingOAuthContext valida contexto y vigencia, y clearPendingOAuthCon
   store.setItem(OAUTH_PENDING_CONTEXT_KEY, JSON.stringify({ context: "ctx_valid", expires: 10_000 }));
   clearPendingOAuthContext(store);
   assert.equal(readPendingOAuthContext(store, () => 5_000), null);
-});
-
-test("openExternalHttpsUrl (authorize_url) solo abre https://; el abridor nativo no filtra", async () => {
-  const { openExternalHttpsUrl } = await import("../../../../packages/host/src/file-preview.ts");
-  for (const bad of ["http://idp.example/a", "javascript:alert(1)", "file:///etc/passwd", "/v1/extensions/x", "danil://x", ""]) {
-    await assert.rejects(openExternalHttpsUrl(bad), /unsafe_external_url/);
-  }
 });

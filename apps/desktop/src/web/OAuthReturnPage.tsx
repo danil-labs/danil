@@ -59,17 +59,6 @@ function OAuthReturnPage(props: { options: WebSessionDeployment }) {
   const [errorCode, setErrorCode] = createSignal<string | null>(null);
   const [errorDetail, setErrorDetail] = createSignal<string | null>(null);
 
-  function showConnected() {
-    setState("connected");
-    closeTimer = setTimeout(() => {
-      try {
-        window.close();
-      } catch {
-        // El navegador puede bloquear cerrar la pestaña si no se abrió por script.
-      }
-    }, 1200);
-  }
-
   async function completeFlow() {
     try {
       window.history.replaceState(null, "", window.location.pathname);
@@ -81,17 +70,6 @@ function OAuthReturnPage(props: { options: WebSessionDeployment }) {
       clearPendingOAuthContext();
       setErrorCode(params.error);
       setErrorDetail(params.errorDescription);
-      setState("failed");
-      return;
-    }
-    // La conexión de un plugin vuelve ya cerrada por el servidor: solo se dice cómo terminó.
-    if (params?.connection) {
-      clearPendingOAuthContext();
-      if (params.connection.status === "connected") {
-        showConnected();
-        return;
-      }
-      setErrorCode(params.connection.error ?? params.connection.status);
       setState("failed");
       return;
     }
@@ -134,7 +112,14 @@ function OAuthReturnPage(props: { options: WebSessionDeployment }) {
 
     clearPendingOAuthContext();
     if (answer.kind === "ok" && answer.value.outcome === "connected") {
-      showConnected();
+      setState("connected");
+      closeTimer = setTimeout(() => {
+        try {
+          window.close();
+        } catch {
+          // El navegador puede bloquear cerrar la pestaña si no se abrió por script.
+        }
+      }, 1200);
       return;
     }
 

@@ -1,10 +1,12 @@
 /**
- * Lectura de las conexiones OAuth personales de `credentials` (`/v1/credentials/providers`) para el
- * menú de herramientas, y el `return_to` de un flujo OAuth iniciado desde la app.
+ * Conexiones OAuth personales por WorkOS Pipes (`/v1/credentials/providers`)
+ * usadas en Configuración › Conectores.
  */
 import { activeEdgeContextId, edgeFetch, platformFetch } from "../../../../platform-client/src/client.ts";
 import {
+  connectCredentialProvider,
   deskProvidersTransport,
+  disconnectCredentialProvider,
   listCredentialProviders,
   type ProvidersTransport,
   webProvidersTransport,
@@ -27,8 +29,7 @@ const NO_TRANSPORT = { kind: "unavailable", code: "no_edge" } as const;
 const PENDING_RETURN_CONTEXT_KEY = "danil.oauth.pending_context";
 const RETURN_CONTEXT_TTL_MS = 10 * 60_000;
 
-/** A dónde vuelve el navegador al terminar un flujo OAuth: el esquema de Desk o `/oauth/return` en la web. */
-export function currentReturnTo(): string | undefined {
+function currentReturnTo(): string | undefined {
   if (capabilities().nativeWindow) return `${LEGACY_TASK_LINK_SCHEME}://integrations/connected`;
   if (typeof window !== "undefined" && window.location?.href) {
     try {
@@ -41,8 +42,7 @@ export function currentReturnTo(): string | undefined {
   return undefined;
 }
 
-/** Web: recuerda la organización activa para que `/oauth/return` vuelva a ella. */
-export function rememberPendingOAuthContext(): void {
+function rememberPendingOAuthContext(): void {
   if (capabilities().nativeWindow || typeof localStorage === "undefined") return;
   const activeGroupId = activeEdgeContextId();
   if (!activeGroupId) return;
@@ -59,4 +59,16 @@ export function rememberPendingOAuthContext(): void {
 export function readProviders() {
   const transport = currentTransport();
   return transport ? listCredentialProviders(transport) : Promise.resolve(NO_TRANSPORT);
+}
+
+export function startProviderConnection(provider: string) {
+  const transport = currentTransport();
+  if (!transport) return Promise.resolve(NO_TRANSPORT);
+  rememberPendingOAuthContext();
+  return connectCredentialProvider(transport, provider, currentReturnTo());
+}
+
+export function disconnectProviderConnection(provider: string) {
+  const transport = currentTransport();
+  return transport ? disconnectCredentialProvider(transport, provider) : Promise.resolve(NO_TRANSPORT);
 }

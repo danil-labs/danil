@@ -501,9 +501,9 @@ const steps = [
     root,
   ],
   [
-    "Connectors lists Cloudflare and Drive, reads provider connections tolerantly, takes plugin account connections from the server and keeps Zotero only for saved keys",
+    "Connectors lists Cloudflare and Drive, reads provider connections tolerantly and keeps Zotero only for saved keys",
     process.execPath,
-    ["--test", "--experimental-strip-types", join(root, "tests/unit/connectors-model.test.ts"), join(root, "tests/unit/custom-mcp.test.ts"), join(root, "../../packages/platform-client/test/credential-providers.test.ts"), join(root, "../../packages/platform-client/test/extension-connections.test.ts")],
+    ["--test", "--experimental-strip-types", join(root, "tests/unit/connectors-model.test.ts"), join(root, "tests/unit/custom-mcp.test.ts"), join(root, "../../packages/platform-client/test/credential-providers.test.ts")],
     root,
   ],
   [

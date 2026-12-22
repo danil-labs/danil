@@ -25,7 +25,7 @@ import type { SurfacesState } from "../model/ai-providers-view";
 import type { ComputerUseDeAjustes } from "../model/computer-use-port";
 import type { PiezasDeAjustes } from "../model/features-port";
 import type { MaquinasDeAjustes } from "../model/machines-port";
-import { activeRailGroup, railPersonId, type SesionesDeAjustes } from "../model/sessions-port";
+import type { SesionesDeAjustes } from "../model/sessions-port";
 import { SETTINGS_ENTRIES, type SettingsEntryId } from "../model/settings-entries";
 
 // Chunks aparte: solo los carga quien abre la sección.
@@ -91,12 +91,6 @@ export const pestanasDe = (
 ): Record<string, Pestana | undefined> => {
   const cuenta = capabilities().danilAccount || capabilities().accountProfile;
   const tab = (id: string, name: () => string, panel: Pestana["panel"]): Pestana => ({ id, get name() { return name(); }, panel });
-  /** La persona de la organización activa, para «Usar mi cuenta para los canales» en Plugins. */
-  const extensionsPersonId = () => {
-    const resolved = sesiones.resolvePlatformContext?.(workspace(), context());
-    const group = activeRailGroup(sesiones.sessionRailState()?.groups() ?? [], workspace(), context(), resolved?.contextId ?? null);
-    return railPersonId(group, !capabilities().nativeWindow ? capabilities().webAccounts?.current?.user_id : null);
-  };
   return {
     "cuenta-danil": cuenta ? tab("cuenta-danil", () => t("settings.nav.danil_account"), () => <Suspense fallback={null}><SessionAccounts workspace={workspace()} context={context()} sesiones={sesiones} /></Suspense>) : undefined,
     security: tab("security", () => t("settings.tab.security"), () => <LoginSecurity />),
@@ -126,7 +120,6 @@ export const pestanasDe = (
             workspace={workspace()}
             context={context()}
             resolvePlatformContext={sesiones.resolvePlatformContext}
-            personId={extensionsPersonId()}
             onOpenChannels={conexiones?.onOpenChannels()}
             onOpenConnectors={conexiones?.onOpenConnectors()}
           />

@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  authorizeUrlOf,
   completeCredentialProviderOAuth,
+  connectCredentialProvider,
   credentialProvidersOf,
   deskProvidersTransport,
+  disconnectCredentialProvider,
   listCredentialProviders,
   providerConnectionOf,
   type ProvidersTransport,
@@ -52,6 +55,13 @@ test("la lista de proveedores tolera campos que faltan y descarta lo que no tien
   assert.deepEqual(credentialProvidersOf(null), []);
 });
 
+test("solo una página https sirve para autorizar", () => {
+  assert.equal(authorizeUrlOf({ authorize_url: "https://dash.cloudflare.com/oauth2/auth?x=1" }), "https://dash.cloudflare.com/oauth2/auth?x=1");
+  assert.equal(authorizeUrlOf({ url: "javascript:alert(1)" }), null);
+  assert.equal(authorizeUrlOf({ url: "http://insecure.example" }), null);
+  assert.equal(authorizeUrlOf(null), null);
+});
+
 test("una ruta que la ventana o el borde aún no sirven es `unavailable`, no un fallo", async () => {
   const desk = deskProvidersTransport(async () => {
     throw { code: "invalid_request" };
@@ -60,6 +70,15 @@ test("una ruta que la ventana o el borde aún no sirven es `unavailable`, no un 
   assert.equal((await listCredentialProviders(fixed(501, null))).kind, "unavailable");
   assert.equal((await listCredentialProviders(fixed(404, null))).kind, "unavailable");
   assert.deepEqual(await listCredentialProviders(fixed(403, { code: "forbidden" })), { kind: "failed", status: 403, code: "forbidden" });
+  assert.deepEqual(await connectCredentialProvider(fixed(200, {}), "cloudflare"), { kind: "failed", status: 200, code: "bad_response" });
+});
+
+test("connectCredentialProvider envía {} sin returnTo y { return_to } cuando se especifica", async () => {
+  const seen: { method: string; path: string; body?: unknown }[] = [];
+  await connectCredentialProvider(fixed(201, { authorize_url: "https://a.example" }, seen), "cloudflare");
+  await connectCredentialProvider(fixed(201, { authorize_url: "https://a.example" }, seen), "cloudflare", "https://alfa.danil.ai/");
+  assert.deepEqual(seen[0]?.body, {});
+  assert.deepEqual(seen[1]?.body, { return_to: "https://alfa.danil.ai/" });
 });
 
 test("webProvidersTransport envía CSRF e Idempotency-Key distintos en POST y DELETE, y no en GET", async () => {
@@ -83,8 +102,8 @@ test("webProvidersTransport envía CSRF e Idempotency-Key distintos en POST y DE
 
   const transport = webProvidersTransport(edgeTransport({ origin: "https://edge.test", timeoutMs: 5_000 }, mockFetch));
   assert.deepEqual(await listCredentialProviders(transport), { kind: "ok", value: [] });
-  assert.deepEqual(await transport.send("POST", "/v1/credentials/oauth/complete", { return_to: "https://alfa.danil.ai/" }), { status: 201, body: { authorize_url: "https://a.example" } });
-  assert.deepEqual(await transport.send("DELETE", "/v1/credentials/providers/cloudflare/connections/me"), { status: 204, body: null });
+  assert.deepEqual(await connectCredentialProvider(transport, "cloudflare", "https://alfa.danil.ai/"), { kind: "ok", value: "https://a.example" });
+  assert.deepEqual(await disconnectCredentialProvider(transport, "cloudflare"), { kind: "ok", value: null });
 
   assert.equal(calls.length, 3);
   assert.equal(calls[0]?.method, "GET");
@@ -110,8 +129,8 @@ test("deskProvidersTransport pasa idempotencyKey distinto en POST y DELETE, y un
   });
 
   await listCredentialProviders(desk);
-  await desk.send("POST", "/v1/credentials/oauth/complete", { return_to: "danil://integrations/connected" });
-  await desk.send("DELETE", "/v1/credentials/providers/cloudflare/connections/me");
+  await connectCredentialProvider(desk, "cloudflare", "danil://integrations/connected");
+  await disconnectCredentialProvider(desk, "cloudflare");
 
   assert.equal(seen.length, 3);
   assert.equal(seen[0]?.idempotencyKey, undefined);
