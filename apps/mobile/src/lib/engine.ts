@@ -59,10 +59,11 @@ import {
   isUnknownCommand,
 } from "@danil/protocol";
 import { carpetaFaltanteEnDisco, type TaskActivity } from "@danil/design";
-import { canonicalAgentId, chipModel, defaultSurfaceModel, FREE_ROUTER_OPENCODE, type FlatRow, isFreeRouterAgent, flattenTasks, launcherOf, type RemoteScope, remoteLauncherOf, type Surface } from "@danil/tasks";
+import { canonicalAgentId, chipModel, defaultSurfaceModel, FREE_ROUTER_MODEL_PREFIX, FREE_ROUTER_OPENCODE, type FlatRow, isDanilFreeRouterModel, isFreeRouterAgent, flattenTasks, launcherOf, type RemoteScope, remoteLauncherOf, type Surface } from "@danil/tasks";
 import { AUTO_MODE, resolveProvider, resolveSurfaceModel } from "./composer.ts";
 import { readComposerCatalog, rememberComposerModels, rememberComposerProviders, rememberComposerSurfaces } from "./composer-cache.ts";
 import { type Host, HostError } from "./hosts.ts";
+import { savedSegment } from "./steps.ts";
 
 /** Una tarea de la lista, con la máquina y la carpeta de donde viene. */
 export type Task = SessionRow & {
@@ -600,6 +601,27 @@ export function coalesced<T>(run: (arg: T) => Promise<void>, merge: (a: T, b: T)
   };
 }
 
+/** Una lectura de la tarea abierta: su cola guardada y cómo se pone en pantalla; `resync` retira lo vivo ya guardado. */
+export type TaskRead = { task: string; turns: readonly Turn[]; put: (resync: boolean) => void };
+
+/**
+ * Las relecturas de la tarea abierta. `saved` dice que el motor ya guardó lo que llegó en vivo, y entonces la lectura
+ * lo reemplaza (`liveAfterRead`). El motor solo guarda al preguntar, al cerrar un tramo o al terminar (`savesLive`).
+ * Enviar, aprobar, volver a la pestaña o reconectar no guardan nada: por omisión, lo que se está escribiendo se queda a
+ * la vista, y si se guardó sin que llegara el aviso lo dice la cola frente a la de la lectura anterior (`savedSegment`).
+ */
+export function liveReader(run: () => Promise<TaskRead | null>): (saved?: boolean) => Promise<void> {
+  let last: TaskRead | null = null;
+  const read = coalesced(async (saved: boolean) => {
+    const next = await run();
+    if (!next) return;
+    const known = last?.task === next.task ? last.turns : undefined;
+    last = next;
+    next.put(saved || savedSegment(known, next.turns));
+  }, (a, b) => a || b);
+  return (saved = false) => read(saved);
+}
+
 /** Clave de idempotencia del cliente para `send_message` (`chat_queue_v1`, `[A-Za-z0-9_-]`, 1..128). */
 export function newClientMessageId(): string {
   const randomUUID = globalThis.crypto?.randomUUID;
@@ -1009,8 +1031,7 @@ export function subscribeFreeCatalog(listener: (host: string, workspace: string)
   freeCatalogListeners.add(listener);
   return () => { freeCatalogListeners.delete(listener); };
 }
-export const FREE_BEAM_MODEL = "danil-free/reflection/beam-free";
-export type FreeModels = { provider: string; label: string; text: ConsentText; accepted: boolean; usable: boolean; policy?: FreeModelPolicy };
+export type FreeModels = { provider: string; label: string; modelId?: string | null; text: ConsentText; accepted: boolean; usable: boolean; policy?: FreeModelPolicy };
 
 /** Una ruta por máquina. Aceptación y disponibilidad son estados independientes. */
 export async function freeModelsOf(host: Host, workspace: string): Promise<FreeModels[]> {
@@ -1019,13 +1040,15 @@ export async function freeModelsOf(host: Host, workspace: string): Promise<FreeM
   const policy = await freePolicyOf(host, workspace, true);
   if (!policy) return [];
   const { value: surfaces, cachedAt } = await host.call<Surface<Frase>[]>("list_surfaces", workspace, {}).catch(() => ({ value: [], cachedAt: null }));
-  const surface = cachedAt === null && Array.isArray(surfaces) ? surfaces.find((s) => s.catalogo === "gratuitos" && isFreeRouterAgent(canonicalAgentId(s.provider, FREE_BEAM_MODEL))) : undefined;
-  let usable = false;
+  const surface = cachedAt === null && Array.isArray(surfaces) ? surfaces.find((s) => s.catalogo === "gratuitos" && isFreeRouterAgent(canonicalAgentId(s.provider, FREE_ROUTER_MODEL_PREFIX))) : undefined;
+  let freeModel: { id: string; label?: string } | null = null;
   if (policy.enabled && policy.accepted && surface?.usable) {
     const { value, cachedAt: modelsCachedAt } = await host.call<ProviderModels>("list_models", workspace, { provider: surface.provider }).catch(() => ({ value: null, cachedAt: null }));
-    usable = modelsCachedAt === null && value?.fallback !== true && value?.models?.some((m) => m.id === FREE_BEAM_MODEL && m.gratis === true) === true;
+    if (modelsCachedAt === null && value?.fallback !== true) {
+      freeModel = value?.models?.find((m) => isDanilFreeRouterModel(m.id) && m.gratis === true) ?? null;
+    }
   }
-  return [{ provider: surface?.provider ?? FREE_ROUTER_OPENCODE, label: "Danil", text: { lines: policy.lines, version: policy.version }, accepted: policy.accepted, usable, policy: { ...policy, destination_host: host.id } }];
+  return [{ provider: surface?.provider ?? FREE_ROUTER_OPENCODE, label: freeModel?.label || "Danil", modelId: freeModel?.id ?? null, text: { lines: policy.lines, version: policy.version }, accepted: policy.accepted, usable: freeModel !== null, policy: { ...policy, destination_host: host.id } }];
 }
 
 /** Revalida el texto mostrado antes de guardar; consulta el catálogo después. */

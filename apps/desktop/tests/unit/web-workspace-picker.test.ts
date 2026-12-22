@@ -17,7 +17,7 @@ function fixture() {
   const writes: { path: string; context: string | null }[] = [];
   const prefs = new Map<string, Set<string>>();
   const store = new Map<string, string>();
-  let mismatch = false, deny = false, connections = 0;
+  let mismatch = false, deny = false, connections = 0, added = 0;
   const headers = (context: string) => ({ "X-Danil-Session-Applied": mismatch ? "other" : context, "X-Danil-Session-Applied-Org": "org_" + context });
   const picker = webWorkspacePicker({
     async call(path, init) {
@@ -44,8 +44,8 @@ function fixture() {
       return new Response(null, { status: 204, headers: headers(c) });
     },
   }, { store: { getItem: (k: string) => store.get(k), setItem: (k: string, v: string) => store.set(k,v), removeItem: (k: string) => store.delete(k) } as Storage,
-    connect: async () => { connections++; } });
-  return { picker, writes, families, mismatch: () => { mismatch = true; }, deny: () => { deny = true; }, connections: () => connections };
+    connect: async () => { connections++; }, added: () => { added++; } });
+  return { picker, writes, families, mismatch: () => { mismatch = true; }, deny: () => { deny = true; }, connections: () => connections, added: () => added };
 }
 
 test("two signed-in identities and three organizations share a read-only picker", async () => {
@@ -58,6 +58,7 @@ test("two signed-in identities and three organizations share a read-only picker"
   assert.deepEqual(f.writes, []);
   const applied: string[] = [];
   await f.picker.add(rows[3], async row => { applied.push(`${row.context}:${row.engine_workspace_id}`); });
+  assert.equal(f.added(), 1, "an add link is spent once its workspace is added");
   assert.deepEqual(applied, ["C:engine4"], "the rail adds it to its own context");
   assert.deepEqual(f.writes, [], "the picker writes nothing global: no workspaces/select");
 });
@@ -71,6 +72,7 @@ test("revocation after display and a refused add never confirm a pin", async () 
   const other = (await f.picker.catalog()).rows[0];
   let confirmed = 0; f.picker.subscribe(() => { confirmed++; });
   await assert.rejects(f.picker.add(other, async () => { throw new Error("revoked"); }), /revoked/);
+  assert.equal(f.added(), 0, "a failed add keeps the link for another sign-in");
   assert.equal(confirmed, 0);
   assert.deepEqual(f.writes, []);
 });

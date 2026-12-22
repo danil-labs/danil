@@ -30,6 +30,8 @@ export function createBrowserInput(deps: {
   disabled: () => boolean;
   stage: () => HTMLElement | undefined;
   image: () => HTMLElement | undefined;
+  /** Cada entrada que sí sale hacia el motor. */
+  onSend: () => void;
   onError: (err: unknown) => void;
 }) {
   let dragging = false;
@@ -45,6 +47,7 @@ export function createBrowserInput(deps: {
   const sendInput = (input: Parameters<typeof browserInput>[0]["input"]) => {
     const cur = deps.session();
     if (!cur || deps.disabled()) return;
+    deps.onSend();
     void browserInput({ sessionId: cur.session_id, input }).catch(deps.onError);
   };
 

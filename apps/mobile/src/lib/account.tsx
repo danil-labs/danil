@@ -25,6 +25,8 @@ export type Account = {
   email: string | null;
   /** El nombre de la persona, si el servicio de identidad lo dice. */
   name: string | null;
+  /** Los contextos (`X-Danil-Session`) de sus organizaciones, el activo primero; vacío sin el borde. */
+  contexts: readonly string[];
   /** De dónde salen sus máquinas (`controlPlane.ts`). */
   plane: ControlPlane;
   /** Sus organizaciones (`identity`) y elegir la activa, solo por el borde; `null` sin él. */
@@ -61,6 +63,7 @@ const SIGNED_OUT_ACCOUNT: Account = {
   retry: () => {},
   email: null,
   name: null,
+  contexts: [],
   plane: {
     computers: async () => ({ kind: "ok", value: [] }),
     workspaces: async () => null,

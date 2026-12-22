@@ -24,6 +24,8 @@ export const VisorDeArchivo = lazy(() => import("../../../features/code/src/scre
 export const DeleteTaskDialog = lazy(() => import("../../../features/projects/src/screens/DeleteTaskDialog"));
 export const HandoverDialog = lazy(() => import("../../../features/chat/src/screens/HandoverDialog"));
 export const TaskFilesCard = lazy(() => import("../../../features/code/src/screens/TaskFiles"));
+// El panel con pestañas de la tarea (Subtareas, Cambios, Archivos, Terminal, Navegador) y su lanzador.
+export const TaskToolDock = lazy(() => import("../../../features/code/src/screens/TaskToolDock"));
 // Chunk aparte: el perfil completo de un agente solo se carga al abrirlo.
 export const AgentProfile = retryableLazy(() => import("../../../features/projects/src/screens/AgentProfile"));
 // El alta solo se abre sin workspace o al agregar otro: no entra en la carga inicial.
@@ -82,6 +84,8 @@ export const TranscriptSource = sharedLazy(() => import("../../../features/chat/
 export const ResumeTask = sharedLazy(async () => ({ default: (await import("../../../features/projects/src/screens/ResumeTask")).ResumeTask }));
 export const DelegatedPanel = sharedLazy(async () => ({ default: (await import("../../../features/projects/src/screens/DelegatedTasks")).DelegatedPanel }));
 export const DelegatedLaunch = sharedLazy(async () => ({ default: (await import("../../../features/projects/src/screens/DelegatedTasks")).DelegatedLaunch }));
+export const ApprovalsView = sharedLazy(() => import("../../../features/chat/src/screens/ApprovalsView"));
+export const TaskApprovals = sharedLazy(() => import("../../../features/chat/src/screens/TaskApprovals"));
 export const EmptyContext = sharedLazy(async () => ({ default: (await import("../../../features/projects/src/screens/Projects")).EmptyContext }));
 export const ProjectPicker = sharedLazy(
   async () => ({ default: (await import("../../../features/projects/src/screens/Projects")).ProjectPicker }),

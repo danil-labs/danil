@@ -330,8 +330,8 @@ export function SessionLoading(props: { onSignOut?: () => void; minimal?: boolea
           </div>
 
           <div class="flex flex-1 flex-col items-center justify-center px-4">
-            <div class="w-full max-w-[740px] rounded-[24px] border border-border bg-surface-muted p-[5px] shadow-md">
-              <div class="grid gap-1.5 rounded-[19px] border border-border bg-surface-raised px-2.5 pt-1.5 pb-2 shadow-sm">
+            <div class="w-full max-w-[740px] rounded-[var(--radius-composer)] border border-border bg-surface-muted p-1.25 shadow-md">
+              <div class="grid gap-1.5 rounded-[var(--radius-composer-sheet)] border border-border bg-surface-raised px-2.5 pt-1.5 pb-2 shadow-sm">
                 <div class="min-h-10" />
                 <div class="flex min-h-[34px] items-center justify-between gap-1.5 px-1">
                   <span class="grid size-[34px] place-items-center rounded-full border border-border bg-neutral-100 text-neutral-500">

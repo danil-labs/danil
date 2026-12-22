@@ -3,8 +3,7 @@ import Square from "lucide-solid/icons/square";
 import TriangleAlert from "lucide-solid/icons/triangle-alert";
 import { Show } from "solid-js";
 import { t } from "../../../../../ui/src/lib/i18n";
-import { cn } from "../../../../../ui/src/lib/utils";
-import { Pressable } from "../../../../../ui/src/Pressable";
+import { Button } from "../../../../../ui/src/Button";
 import { RETARDO_TOOLTIP, TooltipContent, TooltipRoot, TooltipTrigger } from "../../../../../ui/src/Tooltip";
 
 export type ComposerConnectAction = {
@@ -28,19 +27,11 @@ export function ComposerAction(props: {
   return (
     <TooltipRoot openDelay={RETARDO_TOOLTIP} placement="top-end" gutter={10}>
     <TooltipTrigger as="span" class="relative inline-flex shrink-0">
-      <Pressable
+      <Button
         type={stop() || connect() ? "button" : "submit"}
-        class={cn(
-          "group inline-flex h-[34px] shrink-0 items-center justify-center rounded-full border outline-none transition-[max-width,padding,background-color,border-color,color,transform,box-shadow] duration-250 ease-spring focus-visible:outline-solid focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-border-strong motion-reduce:transition-none",
-          connect()
-            ? "cursor-pointer gap-1.5 border-warning/35 bg-warning/12 px-3 text-xs font-semibold whitespace-nowrap text-warning-strong hover:bg-warning/20 active:scale-[0.98]"
-            : cn(
-                "w-[34px]",
-                disabled()
-                  ? "cursor-default border-border bg-neutral-100 text-neutral-500 opacity-75"
-                  : "cursor-pointer border-neutral-950 bg-neutral-950 text-neutral-50 shadow-sm hover:-translate-y-px hover:scale-[1.03] active:scale-95",
-              ),
-        )}
+        variant={connect() ? "attention" : "send"}
+        size={connect() ? "composer" : "composerIcon"}
+        class="group"
         disabled={disabled()}
         aria-label={
           stop()
@@ -88,7 +79,7 @@ export function ComposerAction(props: {
         >
           <Square size={10} fill="currentColor" stroke-width={2} />
         </Show>
-      </Pressable>
+      </Button>
     </TooltipTrigger>
     <Show when={connect()?.tooltip}>
       {(tip) => <TooltipContent class="font-medium">{tip()}</TooltipContent>}

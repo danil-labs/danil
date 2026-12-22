@@ -12,7 +12,7 @@ import {
   type SlashMenu,
 } from "@danil/protocol";
 import { replaceSlash, slashAt } from "@danil/chat";
-import { canonicalAgentId, creditsBalanceState, DANIL_CREDITS_MODEL, danilServiceOf, FREE_ROUTER_MODEL, isDanilCreditsModel, isFreeRouterAgent, menuSurfaces, modelName, modelPresentation, previewLabel, type CreditsBalanceState, type RouterOfferState, type Surface, surfaceHas, surfaceOf } from "@danil/tasks";
+import { canonicalAgentId, creditsBalanceState, DANIL_CREDITS_MODEL, danilServiceOf, FREE_ROUTER_MODEL_PREFIX, isDanilCreditsModel, isDanilFreeRouterModel, isFreeRouterAgent, menuSurfaces, modelName, modelPresentation, previewLabel, type CreditsBalanceState, type RouterOfferState, type Surface, surfaceHas, surfaceOf } from "@danil/tasks";
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
@@ -436,7 +436,7 @@ export function Composer({
   const serviceLabels = { credits: t("services.label"), router: t("composer.free_models") };
   const modelText = sentModel ? modelLabel(sentModel, serviceLabels, models) : previewLabel(lang, "default_model");
   // El Router y Danil Credits viven en la sección Danil: ni su superficie ni sus modelos se repiten abajo.
-  const isRouterSurface = (s: Surface<Frase>) => s.catalogo === "gratuitos" && isFreeRouterAgent(canonicalAgentId(s.provider, FREE_ROUTER_MODEL));
+  const isRouterSurface = (s: Surface<Frase>) => s.catalogo === "gratuitos" && isFreeRouterAgent(canonicalAgentId(s.provider, FREE_ROUTER_MODEL_PREFIX));
   // Solo el agente propio del Router; `opencode-zen` sigue siendo OpenCode de pago aunque también sirva el Router.
   const isRouterProvider = (id: string) => isFreeRouterAgent(id);
   const routerSurface = surfaces.find((s) => isRouterSurface(s) && s.usable);
@@ -485,7 +485,7 @@ export function Composer({
       // El traspaso de una tarea abierta se confirma antes; el modelo elegido se aplica al confirmar.
       if (session && canHandoff && provider !== initialProvider) return;
     }
-    if (provider === routerSurface?.provider && id === FREE_ROUTER_MODEL) setSurface(routerSurface.id);
+    if (provider === routerSurface?.provider && isDanilFreeRouterModel(id)) setSurface(routerSurface.id);
     else if (isDanilCreditsModel(id) && creditsSurface?.provider === provider) setSurface(creditsSurface.id);
     setModel(id);
     setEffort(null);
@@ -975,7 +975,9 @@ export function Composer({
           const creditsProvider = creditsSurface?.provider ?? (creditsOption ? current : null);
           const creditsModel = (creditsProvider === current ? creditsOption?.id : undefined) ?? DANIL_CREDITS_MODEL;
           const creditsReady = !disabled && !!creditsProvider && !(locked && creditsProvider !== current);
-          const routerReady = !disabled && routerState === "ready" && !!routerProvider && !(locked && routerProvider !== current);
+          const routerRow = routerRows?.find((r) => isFreeRouterAgent(canonicalAgentId(r.provider, FREE_ROUTER_MODEL_PREFIX)));
+          const routerModelId = routerRow?.modelId ?? models?.models.find((m) => isDanilFreeRouterModel(m.id) && m.gratis === true)?.id ?? null;
+          const routerReady = !disabled && routerState === "ready" && !!routerProvider && !!routerModelId && !(locked && routerProvider !== current);
           return (
             <>
               <SheetSection>{w("chat.model.providers")}</SheetSection>
@@ -1019,10 +1021,10 @@ export function Composer({
                   router={{
                     state: routerState,
                     ready: routerReady,
-                    selected: sentModel === FREE_ROUTER_MODEL,
-                    onUse: () => pickService(FREE_ROUTER_MODEL, routerProvider),
+                    selected: isDanilFreeRouterModel(sentModel),
+                    onUse: () => { if (routerModelId) pickService(routerModelId, routerProvider); },
                     onActivate: () => {
-                      const row = routerRows?.find((r) => isFreeRouterAgent(canonicalAgentId(r.provider, "danil-free/")));
+                      const row = routerRows?.find((r) => isFreeRouterAgent(canonicalAgentId(r.provider, FREE_ROUTER_MODEL_PREFIX)));
                       if (!row || !host || !workspace) return;
                       setSheet(null);
                       setRouterAsking({ ...row, host, workspace });
@@ -1032,7 +1034,8 @@ export function Composer({
               ) : null}
               <SheetSection>{w("chat.model.listbox")}</SheetSection>
               {!models ? <Text style={[styles.hint, { color: theme.textMuted, paddingHorizontal: 18 }]}>{t("composer.loading")}</Text> : null}
-              {models && !surfaceModels.length ? <Text style={[styles.hint, { color: theme.textMuted, paddingHorizontal: 18 }]}>{w("chat.model.empty")}</Text> : null}
+              {models && models.fallback && surfaceModels.length > 0 ? <Text style={[styles.hint, { color: theme.textMuted, paddingHorizontal: 18 }]}>{w("chat.model.stale_hint")}</Text> : null}
+              {models && !surfaceModels.length ? <Text style={[styles.hint, { color: theme.textMuted, paddingHorizontal: 18 }]}>{models.fallback ? w("chat.model.unavailable") : w("chat.model.empty")}</Text> : null}
               {models && surfaceModels.length > 0 && !shownModels.length ? <NoMatch /> : null}
               {shownModels.map((m) => (
                 <SheetOption

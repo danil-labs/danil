@@ -1,4 +1,4 @@
-import { RADIUS, TEXT, formatStatusPhrase, storageNotice, type Status } from "@danil/design";
+import { RADIUS, TEXT, formatStatusPhrase, storageNotice, type Status, type WordKey } from "@danil/design";
 import * as Crypto from "expo-crypto";
 import { AgentAvatar } from "../../../../../ui/AgentAvatar";
 import { SendButton } from "../../../../../ui/SendButton";
@@ -15,9 +15,10 @@ import {
   type TaskView,
   answerQuestion,
   chatBackgroundOf,
-  coalesced,
   createTask,
   injectIntoTask,
+  type TaskRead,
+  liveReader,
   loadTask,
   loadTurns,
   markSeen,
@@ -33,6 +34,7 @@ import {
   taskDefaults,
 } from "../../../../../lib/engine";
 import { HostError } from "../../../../../lib/hosts";
+import { keepAnswered, rememberAnswered } from "../../../../../lib/answerEnds";
 import { type ChatLine, type Line, type LivePiece, type WorkLine, applyLive, lineMatches, liveAfterRead, runClock, savesLive, workRuns } from "../../../../../lib/steps";
 import { nextConcreteCaption, presentMobileActivity } from "../../../../../lib/activityLabels";
 import { failureSentence, failureStatus, mobileErrorStatus, retryTarget } from "../../../../../lib/failureNotice";
@@ -63,7 +65,9 @@ import { RADIUS_FULL, SHADOW_COLOR, type Theme, useTheme } from "../../../../../
 import { Icon } from "../../../../../ui/Icon";
 import { openTask } from "../../../../../ui/components";
 import { KeyboardScreen } from "../../../../../ui/KeyboardScreen";
+import { ApprovalCard } from "../../../../../ui/ApprovalCard";
 import { PermissionCard } from "../../../../../ui/PermissionCard";
+import { useTaskApprovals } from "../../../../../lib/approvals";
 import { marksOf } from "../../../../../lib/cards";
 import { HeaderToolsDial } from "../../../../../ui/HeaderToolsDial";
 import { MobileDrawer } from "../../../../../ui/MobileDrawer";
@@ -72,6 +76,8 @@ import { TaskSubtasksSheet } from "../../../../../ui/TaskSubtasksSheet";
 import { BrandMark } from "../../../../../ui/BrandMark";
 import { SlideIn } from "../../../../../ui/SlideIn";
 
+/** Kinds that write or mark what streams in (`applyLive`). */
+const LIVE = new Set(["delta", "reasoning", "tool", "tool_done", "background", "done"]);
 /** Kinds that change what the task reports: pending requests or whether it runs. */
 const REFRESH = new Set(["permission", "permission_resolved", "started", "done", "presence", "segment_saved"]);
 const TAIL_PAGE_SIZE = 20;
@@ -97,6 +103,8 @@ const keepSame = (lines: ChatLine[], previous: ReadonlyMap<string, ChatLine>) =>
  * preguntas, escribir y detener. Con la VM apagada se ve la copia del relay y
  * escribir la enciende; una máquina propia apagada lo dice y no se intenta.
  */
+const sayWord = (key: string, vars?: Record<string, string>) => w(key as WordKey, vars);
+
 export default function TaskScreen() {
   const theme = useTheme();
   const params = useLocalSearchParams<{ host: string; workspace: string; folder: string; id: string }>();
@@ -276,30 +284,40 @@ export default function TaskScreen() {
   keyNow.current = key;
   // Lo vivo al momento, sin esperar al render: un evento y la lectura que provoca llegan en el mismo lote.
   const liveNow = useRef<readonly LivePiece[]>([]);
+  // Lo que se vio contestado en vivo, para el motor que aún no guarda `answer_ends`.
+  const answeredNow = useRef<ReadonlySet<string>>(new Set());
   const putLive = (next: readonly LivePiece[]) => {
+    answeredNow.current = rememberAnswered(answeredNow.current, next);
     liveNow.current = next;
     setLive(next);
   };
-  // `resync`: lo vivo que había al empezar ya está guardado (ver `liveAfterRead`). Leer nunca enciende la máquina.
-  const load = async (resync: boolean) => {
-    if (!host) return;
+  // Lo que se retira de lo vivo lo decide `liveReader`. Leer nunca enciende la máquina.
+  const load = async (): Promise<TaskRead | null> => {
+    if (!host) return null;
     const asked = `${host.id}/${id}`;
     const before = liveNow.current;
     const window = pagerNow();
     const hadView = Boolean(window.loaded);
     const next = await loadTask(host, workspace, folder, id, hadView);
-    if (keyNow.current !== asked) return;
-    window.accept(next.session.turns, next.session.history, { reading: !follow.current.following });
-    setView(next);
-    setNote((cur) => (!hadView || (cur && cur.clase !== "error") ? null : cur));
-    setOptimisticSend((cur) => settleOptimisticSend(cur, window.loaded?.turns ?? next.session.turns));
-    putLive(liveAfterRead(liveNow.current, before, { running: next.running, resync, saved: next.session.turns }));
+    if (keyNow.current !== asked) return null;
+    const turns = next.session.turns;
+    return {
+      task: asked,
+      turns,
+      put: (resync) => {
+        window.accept(turns, next.session.history, { reading: !follow.current.following });
+        setView(next);
+        setNote((cur) => (!hadView || (cur && cur.clase !== "error") ? null : cur));
+        setOptimisticSend((cur) => settleOptimisticSend(cur, window.loaded?.turns ?? turns));
+        putLive(liveAfterRead(liveNow.current, before, { running: next.running, resync, saved: turns }));
+      },
+    };
   };
   const loadNow = useRef(load);
   loadNow.current = load;
   // Una sola lectura a la vez: las que piden el foco, volver al frente, la máquina y los eventos se juntan.
-  const reader = useRef(coalesced((resync: boolean) => loadNow.current(resync), (a, b) => a || b));
-  const refresh = useCallback((resync = true) => reader.current(resync), [host, workspace, folder, id]);
+  const reader = useRef(liveReader(() => loadNow.current()));
+  const refresh = useCallback((saved?: boolean) => reader.current(saved), [host, workspace, folder, id]);
 
   // Otra tarea empieza de cero. Solo al cambiar de tarea: que la máquina cambie de objeto (la lista de
   // computadoras se releyó) no vacía la conversación, solo la relee.
@@ -319,6 +337,7 @@ export default function TaskScreen() {
     forkEpochRef.current += 1;
     setPendingHandover(null);
     putLive([]);
+    answeredNow.current = new Set();
     setReasoning(new Set());
     setRetainedCaption(null);
     follow.current = OPENED;
@@ -362,17 +381,12 @@ export default function TaskScreen() {
   // relay (con su aviso). El enlace que se reabre también avisa aquí: se relee por si algo pasó sin verse.
   useEffect(() => {
     if (!host) return;
-    let power = host.power();
-    return host.onChange(() => {
-      const changed = host.power() !== power;
-      power = host.power();
-      void refresh(changed).catch(fail);
-    });
+    return host.onChange(() => void refresh().catch(fail));
   }, [host, refresh, fail]);
 
   // Al volver a la app o a esta pantalla (desde otra de la pila) se relee: lo que terminó mientras no se veía.
-  const reread = useRef((_resync: boolean) => {});
-  reread.current = (resync) => void refresh(resync).catch(fail);
+  const reread = useRef(() => {});
+  reread.current = () => void refresh().catch(fail);
   const focused = useRef(false);
   // Volver de la hoja no relee: bajo ella siguen llegando los eventos.
   const sheetOpened = useRef(false);
@@ -380,7 +394,7 @@ export default function TaskScreen() {
     useCallback(() => {
       screenFocusedRef.current = true;
       // El primer foco es la apertura, que ya lee arriba.
-      if (focused.current && !sheetOpened.current) reread.current(false);
+      if (focused.current && !sheetOpened.current) reread.current();
       focused.current = true;
       sheetOpened.current = false;
       return () => {
@@ -393,14 +407,14 @@ export default function TaskScreen() {
     }, []),
   );
   useEffect(() => {
-    const sub = AppState.addEventListener("change", (state) => state === "active" && reread.current(true));
+    const sub = AppState.addEventListener("change", (state) => state === "active" && reread.current());
     if (Platform.OS !== "web" || typeof document === "undefined" || typeof window === "undefined") {
       return () => sub.remove();
     }
     const onVisible = () => {
-      if (document.visibilityState === "visible") reread.current(true);
+      if (document.visibilityState === "visible") reread.current();
     };
-    const onOnline = () => reread.current(true);
+    const onOnline = () => reread.current();
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("online", onOnline);
     return () => {
@@ -424,9 +438,9 @@ export default function TaskScreen() {
             void refresh(savesLive(event.name)).catch(fail);
             continue;
           }
-          if (chat.kind === "delta" || chat.kind === "reasoning" || chat.kind === "tool" || chat.kind === "tool_done") putLive(applyLive(liveNow.current, chat));
+          if (LIVE.has(chat.kind)) putLive(applyLive(liveNow.current, chat));
           if (chat.kind === "done") {
-            void refresh()
+            void refresh(true)
               .then(() => host && markSeen(host, workspace, id))
               .catch(fail);
           } else if (REFRESH.has(chat.kind)) void refresh(savesLive(event.name, chat.kind)).catch(fail);
@@ -645,7 +659,7 @@ export default function TaskScreen() {
   const questions = view?.questions ?? [];
   useEffect(() => { if (!questions.length) setQuestionsCollapsed(false); }, [questions.length]);
   const asleep = host?.canAct() === "asleep" || host?.canAct() === "outdated";
-  const turns = history?.turns ?? NO_TURNS;
+  const turns = useMemo(() => keepAnswered(history?.turns ?? NO_TURNS, answeredNow.current), [history?.turns]);
   const base = history?.start ?? 0;
   const thread = useMemo(() => workRuns(turns, live, running, imagesOfTurn, base), [turns, live, running, base]);
   const recentGap = history ? hasRecentGap(history) : false;
@@ -758,6 +772,7 @@ export default function TaskScreen() {
       attachments: [],
     });
   }, []);
+  const approvals = useTaskApprovals(id, hostContext, Boolean(host), running, quickReply, sayWord);
 
   const marks = useMemo(
     () => marksOf(attention, current?.members, snapshot?.live ?? new Set()),
@@ -929,7 +944,7 @@ export default function TaskScreen() {
     try {
       await host.wake();
       if (keyNow.current !== askedKey) return;
-      await refresh(true);
+      await refresh();
       if (keyNow.current === askedKey) void markSeen(host, workspace, id);
     } catch (error) {
       if (keyNow.current === askedKey) fail(error);
@@ -943,7 +958,7 @@ export default function TaskScreen() {
     setNote(null);
     setRetryingOpen(true);
     try {
-      await refresh(true);
+      await refresh();
       if (keyNow.current === askedKey) void markSeen(host, workspace, id);
     } catch (error) {
       if (keyNow.current === askedKey) fail(error);
@@ -1194,6 +1209,11 @@ export default function TaskScreen() {
         </Pressable>
       ) : null}
       </View>
+      {approvals.approvals.length ? (
+        <ScrollView style={styles.pending} contentContainerStyle={styles.footer}>
+          {approvals.approvals.map((approval) => <ApprovalCard key={approval.approval_id} approval={approval} now={approvals.now} onDecide={approvals.decide} />)}
+        </ScrollView>
+      ) : null}
       {permissions.length ? (
         <ScrollView style={styles.pending} contentContainerStyle={styles.footer}>
           {permissions.map((p) => (
@@ -1225,7 +1245,7 @@ export default function TaskScreen() {
             actions={{
               retry: () => {
                 setNote(null);
-                void refresh(true).catch(fail);
+                void refresh().catch(fail);
               },
               switch_account: () => router.push("/accounts"),
               reauth: () => router.push("/accounts"),

@@ -25,24 +25,6 @@ import {
   terminalWrite,
 } from "../../../../packages/engine-client/src/index.ts";
 import { setMachineRoute } from "../../../../packages/engine-client/src/client.ts";
-import { createActiveView } from "../../../../packages/ui/src/lib/activeView.ts";
-
-test("ActiveView opens core terminal and browser screens and clears project/plugin state", () => {
-  const av = createActiveView();
-  av.openTerminal();
-  assert.equal(av.view().kind, "terminal");
-  assert.equal(av.project(), "");
-  assert.equal(av.activePluginId(), null);
-
-  av.openBrowser();
-  assert.equal(av.view().kind, "browser");
-  assert.equal(av.project(), "");
-  assert.equal(av.activePluginId(), null);
-
-  av.openDraft("proj-1");
-  assert.equal(av.view().kind, "draft");
-  assert.equal(av.project(), "proj-1");
-});
 
 test("terminal and browser RPC commands are allowlisted in APP_READS, APP_ACTIONS, and APP_FEATURES", () => {
   assert.ok(APP_READS.includes("terminal_list"));
@@ -62,11 +44,12 @@ test("terminal and browser RPC commands are allowlisted in APP_READS, APP_ACTION
     "browser_stop_agent",
     "browser_approve_domain",
     "browser_deny_domain",
+    "browser_viewer",
   ] as const) {
     assert.ok(APP_ACTIONS.includes(action), `missing action ${action}`);
   }
   assert.equal(APP_FEATURES.terminal.length, 5);
-  assert.equal(APP_FEATURES.browser.length, 11);
+  assert.equal(APP_FEATURES.browser.length, 12);
 });
 
 test("sessions.ts wrappers serialize exact camelCase RPC1 payloads matching terminal_v1 and browser_v1", async () => {

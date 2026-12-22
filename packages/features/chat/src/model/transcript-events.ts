@@ -1,4 +1,5 @@
 import { anexarImagen, anexarRazonamiento, mcpCallFromName, tramoGuardado, type ChatEvent } from "./transcript.ts";
+import { markAnswered } from "./answerEnds.ts";
 import type { Msg } from "../screens/Chat.tsx";
 import { type Paso, pasoDe } from "../../../../ui/src/lib/steps.ts";
 import { clavesConocidas, t } from "../../../../ui/src/lib/i18n.ts";
@@ -16,6 +17,7 @@ export function transcriptEvent(messages: Msg[], event: ChatEvent, metadata: Tra
         return result;
       }
 
+      if (kind === "background") return markAnswered(messages);
       if (kind === "segment_saved") {
         if (id) append((messages) => tramoGuardado(messages, id));
         return result;

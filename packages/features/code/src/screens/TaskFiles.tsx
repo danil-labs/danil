@@ -1,30 +1,16 @@
-import { For, Show, Suspense, createResource, createSignal, lazy, onCleanup, onMount } from "solid-js";
+import { type Accessor, For, Show, Suspense, createSignal, lazy, onCleanup, onMount } from "solid-js";
+import { Portal } from "solid-js/web";
 import { SignalDot } from "../../../../ui/src/SignalDot";
-import Ellipsis from "lucide-solid/icons/ellipsis";
 import GitCompare from "lucide-solid/icons/git-compare";
 import Globe from "lucide-solid/icons/globe";
 import ListTree from "lucide-solid/icons/list-tree";
-import Maximize2 from "lucide-solid/icons/maximize-2";
-import MessageSquare from "lucide-solid/icons/message-square";
-import Minimize2 from "lucide-solid/icons/minimize-2";
 import X from "lucide-solid/icons/x";
-import { capabilities } from "../../../../host/src/platform";
-import { arbolesDe } from "../queries/treeKind";
 import { Button } from "../../../../ui/src/Button";
-import { ITEM_DE_MENU, Popover, PopoverContent, PopoverTrigger } from "../../../../ui/src/Popover";
 import { t } from "../../../../ui/src/lib/i18n";
-import {
-  listTaskTrees,
-  openExternal,
-  openTreeExternal,
-  treeChanges,
-} from "../queries";
-import { copyText } from "../../../../host/src/clipboard";
+import { createTaskChanges } from "../queries/taskChanges";
 import { cn } from "../../../../ui/src/lib/utils";
 import { HEADER_HEIGHT } from "../../../../host/src/window";
 import { isPreviewTab, type TaskFiles } from "../../../../ui/src/lib/taskFiles";
-import { machineOf } from "../../../../host/src/machine";
-import type { Cambios } from "../components/Changes";
 import Codigo from "./Code";
 import KnIntegrate from "./KnIntegrate";
 import VistaPreviaDeTarea from "./TaskPreview";
@@ -32,7 +18,6 @@ import VisorDeArchivo, { type Visores } from "./FileViewer";
 
 const PreviewTab = lazy(() => import("../components/PreviewTab"));
 import { IconoDeArchivo } from "../../../../ui/src/FileIcon";
-import { alMoverseElArbol } from "../queries/refresh";
 import { Pressable } from "../../../../ui/src/Pressable";
 
 const nameOf = (path: string) => path.split("/").pop() ?? path;
@@ -50,21 +35,18 @@ export default function TaskFilesCard(props: {
   files: TaskFiles;
   visible: boolean;
   readOnly?: boolean;
-  /** In a split view or a narrow window the panel only exists expanded. */
-  expandedOnly: boolean;
   onSaved: () => void;
-  /** Writes the conversation as a file of the task and opens it; the caller says what failed. */
-  onExportChat: () => Promise<void>;
+  /** The place in the panel's tab row for what this card can save. */
+  actionsMount: Accessor<HTMLElement | undefined>;
   onMoved: (session: string, tree: string, from: string, to: string) => void;
   onRemoved: (session: string, tree: string, path: string) => void;
   visores: Visores;
 }) {
   const key = () => props.panelKey ?? props.session;
-  // Guardar va junto a las pestañas y no en el buscador, que así se lee entero.
+  // Guardar va en la fila de pestañas del panel y no en el buscador, que así se lee entero.
   const [porGuardar, setPorGuardar] = createSignal<number | null>(0);
   const panel = () => props.files.panel(key());
   const hasTabs = () => panel().tabs.length > 0;
-  const expanded = () => panel().expanded || (props.expandedOnly && hasTabs());
   // Narrow, the card shows the tree or the viewer, never both side by side.
   let root: HTMLDivElement | undefined;
   const [narrow, setNarrow] = createSignal(false);
@@ -82,7 +64,8 @@ export default function TaskFilesCard(props: {
   const toggleTree = () => (narrow()
     ? setNarrowView((view) => (view === "tree" ? "viewer" : "tree"))
     : props.files.setTree(key(), !panel().tree));
-  const [menu, setMenu] = createSignal(false);
+  // A narrow card on the tree keeps the open files' row on top: it is the way back to them.
+  const stacked = () => hasTabs() && !showViewer();
   const [toolbarMount, setToolbarMount] = createSignal<HTMLDivElement>();
 
   const open = (tree: string, path: string, changes: boolean, pinned = false, changed = changes) => {
@@ -90,101 +73,18 @@ export default function TaskFilesCard(props: {
     if (narrow()) setNarrowView("viewer");
   };
 
-  // The file is on this computer: it can be opened or shown here, and downloading it makes no sense.
-  const here = () => capabilities().nativeWindow && !machineOf(props.session);
   const activeTab = () => panel().tabs.find((tab) => tab.id === panel().active);
-  const absolute = async (tab: { tree: string; path: string }) => {
-    const tree = (await arbolesDe(props.project, props.session)).find((item) => item.key === tab.tree);
-    if (!tree) return null;
-    const sep = tree.path.includes("\\") ? "\\" : "/";
-    return `${tree.path.replace(/[\\/]$/, "")}${sep}${tab.path.split("/").join(sep)}`;
-  };
-  const openOutside = async () => {
-    const tab = activeTab();
-    if (!tab || isPreviewTab(tab)) return;
-    await openTreeExternal({ project: props.project, session: props.session, tree: tab.tree, path: tab.path }, machineOf(props.session)).catch(() => {});
-  };
-  const showInFolder = async () => {
-    const tab = activeTab();
-    if (!tab || isPreviewTab(tab)) return;
-    const path = await absolute(tab);
-    if (!path) return;
-    const folder = path.slice(0, Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")));
-    await openExternal(folder).catch(() => {});
-  };
-  const treeRoot = async () => (await arbolesDe(props.project, props.session))[0]?.path ?? null;
-  const openTaskFolder = async () => {
-    const path = await treeRoot();
-    if (path) await openExternal(path).catch(() => {});
-  };
-  const copyTaskPath = async () => {
-    const path = await treeRoot();
-    if (path) await copyText(path).catch(() => {});
-  };
-  const [exporting, setExporting] = createSignal(false);
-  const exportChat = async () => {
-    setMenu(false);
-    setExporting(true);
-    try { await props.onExportChat(); } finally { setExporting(false); }
-  };
-  const tool = "size-6 shrink-0 p-0 text-neutral-500";
-  const tools = (withViewerControls = false) => (
-    <div class="relative z-10 ml-auto flex min-w-0 max-w-[calc(100%-64px)] items-center self-center gap-1.5 pr-1.5">
-      <Show when={withViewerControls}>
-        <div ref={setToolbarMount} class="min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" />
-      </Show>
-      <Show when={hasTabs()}>
-        <Button variant={treePressed() ? "secondary" : "ghost"} size="iconCompact" class={tool}
-          title={t("code.panel.tree")} aria-label={t("code.panel.tree")} aria-pressed={treePressed()}
-          onClick={toggleTree}><ListTree size={15} /></Button>
-      </Show>
-      <Popover open={menu()} onOpenChange={setMenu} placement="bottom-end">
-        <PopoverTrigger as={(trigger: object) => <Button {...trigger} type="button" variant="ghost" size="iconCompact" class={tool}
-          title={t("code.panel.more")} aria-label={t("code.panel.more")}><Ellipsis size={15} /></Button>} />
-        <PopoverContent class="w-56 p-1">
-          <Show when={here() && !props.preview}>
-            <Pressable class={ITEM_DE_MENU} onClick={() => { setMenu(false); void openTaskFolder(); }}>{t("shell.folder.open")}</Pressable>
-            <Pressable class={ITEM_DE_MENU} onClick={() => { setMenu(false); void copyTaskPath(); }}>{t("shell.folder.copy")}</Pressable>
-          </Show>
-          <Show when={!props.preview}>
-            <Pressable class={ITEM_DE_MENU} disabled={exporting()} onClick={() => void exportChat()}>
-              {exporting() ? t("code.panel.export_chat.busy") : t("code.panel.export_chat")}
-            </Pressable>
-            <div class="my-1 h-px bg-border" />
-          </Show>
-          <Show when={activeTab() && !isPreviewTab(activeTab()) && here()}>
-            <Pressable class={ITEM_DE_MENU} onClick={() => { setMenu(false); void openOutside(); }}>{t("code.file.open_external")}</Pressable>
-            <Pressable class={ITEM_DE_MENU} onClick={() => { setMenu(false); void showInFolder(); }}>{t("code.panel.show_in_folder")}</Pressable>
-            <div class="my-1 h-px bg-border" />
-          </Show>
-          <Pressable class={ITEM_DE_MENU} disabled={!hasTabs()}
-            onClick={() => { props.files.close(key(), panel().tabs.map((tab) => tab.id)); setMenu(false); }}>
-            {t("code.panel.close_all")}
-          </Pressable>
-        </PopoverContent>
-      </Popover>
-      <Show when={hasTabs() && !props.expandedOnly}>
-        <Button variant="ghost" size="iconCompact" class={tool}
-          title={expanded() ? t("code.panel.collapse") : t("code.panel.expand")} aria-label={expanded() ? t("code.panel.collapse") : t("code.panel.expand")}
-          onClick={() => props.files.setExpanded(key(), !expanded())}>
-          <Show when={expanded()} fallback={<Maximize2 size={15} />}><Minimize2 size={15} /></Show>
-        </Button>
-      </Show>
-      <Show when={props.expandedOnly}>
-        <Button variant="ghost" size="iconCompact" class={tool} title={t("code.panel.collapse")} aria-label={t("code.panel.collapse")}
-          onClick={() => props.files.setOpen(key(), false)}><MessageSquare size={15} /></Button>
-      </Show>
-      <Show when={!props.expandedOnly}>
-        <Button variant="ghost" size="iconCompact" class={tool} title={t("chat.delegation.close_panel")} aria-label={t("chat.delegation.close_panel")}
-          onClick={() => props.files.setOpen(key(), false)}><X size={15} /></Button>
-      </Show>
-    </div>
-  );
-
   return (
-    <div ref={root} class="relative flex h-full min-h-0 min-w-0 flex-1 overflow-hidden">
+    <div ref={root} class="relative flex h-full min-h-0 min-w-0 flex-1 overflow-hidden" classList={{ "flex-col": stacked() }}>
+      <Show when={porGuardar() !== 0 && !props.preview && props.actionsMount()}>
+        {(mount) => (
+          <Portal mount={mount()}>
+            <KnIntegrate project={props.project} session={props.session} changed={porGuardar()} corto />
+          </Portal>
+        )}
+      </Show>
       <Show when={hasTabs()}>
-        <div class="@container flex min-w-0 flex-1 flex-col" classList={{ hidden: !showViewer() }}>
+        <div class="@container flex min-w-0 flex-col" classList={{ "flex-1": !stacked(), "shrink-0": stacked() }}>
           <div class={cn("relative flex shrink-0 items-end bg-surface-muted", HEADER_HEIGHT)}>
             <span aria-hidden="true" class="pointer-events-none absolute inset-x-0 bottom-0 z-0 h-px bg-border" />
             <div class="flex h-full min-w-0 flex-1 items-end gap-0.5 overflow-x-auto overflow-y-hidden px-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist">
@@ -196,7 +96,7 @@ export default function TaskFilesCard(props: {
                   <div role="tab" aria-selected={active()} title={previewTab()?.title ?? tab.path}
                     class={cn("group relative z-10 flex h-full max-w-[200px] shrink-0 cursor-default items-center gap-1.5 pr-1 pl-2 font-mono text-label select-none",
                       active() ? "tab-join font-semibold text-neutral-950" : "font-medium text-neutral-500 hover:bg-neutral-950/5 hover:text-neutral-950")}
-                    onClick={() => props.files.activate(key(), tab.id)}
+                    onClick={() => { props.files.activate(key(), tab.id); setNarrowView("viewer"); }}
                     onDblClick={() => props.files.pin(key(), tab.id)}
                     onAuxClick={() => props.files.close(key(), [tab.id])}>
                     <Show
@@ -221,9 +121,14 @@ export default function TaskFilesCard(props: {
                 );
               }}</For>
             </div>
-            {tools(true)}
+            <div class="relative z-10 ml-auto flex min-w-0 max-w-[calc(100%-64px)] items-center self-center gap-1.5 pr-1.5">
+              <div ref={setToolbarMount} class="min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" classList={{ hidden: stacked() }} />
+              <Button variant={treePressed() ? "secondary" : "ghost"} size="iconCompact" class="size-6 shrink-0 p-0 text-neutral-500"
+                title={t("code.panel.tree")} aria-label={t("code.panel.tree")} aria-pressed={treePressed()}
+                onClick={toggleTree}><ListTree size={15} /></Button>
+            </div>
           </div>
-          <div class="relative min-h-0 flex-1">
+          <div class="relative min-h-0 flex-1" classList={{ hidden: stacked() }}>
             <Suspense fallback={null}>
             <For each={panel().tabs}>{(tab) => (
               <div class="absolute inset-0 flex flex-col" classList={{ hidden: panel().active !== tab.id }}>
@@ -268,22 +173,6 @@ export default function TaskFilesCard(props: {
 
         <aside class="flex min-h-0 flex-col"
           classList={{ hidden: !showTree(), "w-56 shrink-0 border-l border-border": showViewer(), "@4xl:w-64": showViewer(), "flex-1": !showViewer() }}>
-          <div class={cn("relative flex shrink-0 items-end gap-0.5 bg-surface-muted pl-1.5", HEADER_HEIGHT)}>
-            <span aria-hidden="true" class="pointer-events-none absolute inset-x-0 bottom-0 z-0 h-px bg-border" />
-            <For each={(props.preview ? ["files"] : ["files", "changes"]) as ("files" | "changes")[]}>{(side) => (
-              <Pressable onClick={() => props.files.setSide(key(), side)}
-                class={cn("relative z-10 flex h-full items-center gap-1.5 px-2 text-xs",
-                  panel().side === side ? "tab-join font-semibold text-neutral-950" : "font-medium text-neutral-500 hover:bg-neutral-950/5 hover:text-neutral-950")}>
-                {side === "files" ? t("code.panel.side.files") : t("code.panel.side.changes")}
-              </Pressable>
-            )}</For>
-            <Show when={porGuardar() !== 0 && !props.preview}>
-              <div class="relative z-10 ml-auto flex shrink-0 items-center self-center pl-1">
-                <KnIntegrate project={props.project} session={props.session} changed={porGuardar()} corto />
-              </div>
-            </Show>
-            <Show when={!showViewer()}>{tools()}</Show>
-          </div>
           <div class="min-h-0 flex-1" classList={{ hidden: panel().side !== "files" }}>
             <Suspense fallback={null}>
             <Show when={props.preview} fallback={
@@ -316,16 +205,8 @@ function ChangesList(props: {
   active?: { tree: string; path: string; changes: boolean };
   onOpen: (tree: string, path: string) => void;
 }) {
-  const [rows, { refetch }] = createResource(() => [props.project, props.session] as const, async ([project, session]) => {
-    const trees = await listTaskTrees(project, session, machineOf(session));
-    const all = await Promise.all(trees.map(async (tree) => {
-      const changes = await treeChanges<Cambios>({ project, session, tree: tree.key }, machineOf(session));
-      return changes.files.map((file) => ({ ...file, tree: tree.key }));
-    }));
-    return { files: all.flat(), dirtyBefore: trees.reduce((n, tree) => n + (tree.dirty_before ?? 0), 0) };
-  });
+  const rows = createTaskChanges(() => props.project, () => props.session, () => props.visible);
   const files = () => rows.latest?.files ?? [];
-  alMoverseElArbol(() => props.session, () => props.visible, () => void refetch(), true);
   return (
     <div class="min-h-0 flex-1 overflow-y-auto py-1">
       <div class="px-3 pt-1 pb-2 text-caption text-neutral-500">{t("code.panel.changes.pending")}</div>

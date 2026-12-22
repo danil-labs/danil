@@ -157,7 +157,6 @@
   "code.typst.error.export": "No se pudo exportar el documento con Typst.",
   "code.typst.error.live": "No se pudo abrir la vista en vivo de Typst.",
   "code.typst.error.no_main": "Esta tarea no tiene el documento principal que elegiste. Elige otro con el ojo del árbol de archivos.",
-  "code.panel.toggle": "Archivos de la tarea",
   "code.panel.export_chat": "Exportar chat",
   "code.panel.export_chat.busy": "Exportando…",
   "code.panel.resize": "Ancho del panel de archivos",
@@ -165,8 +164,7 @@
   "code.panel.collapse": "Volver al chat",
   "code.panel.tree": "Mostrar el árbol",
   "code.panel.more": "Más",
-  "code.panel.close_all": "Cerrar todas las pestañas",
-  "code.panel.side.files": "Archivos",
+  "code.panel.close_files": "Cerrar archivos abiertos",
   "code.panel.side.changes": "Cambios",
   "code.panel.changes.pending": "Sin guardar en la carpeta en vivo",
   "code.panel.changes.none": "La tarea no ha cambiado nada todavía",
@@ -181,5 +179,28 @@
   "code.preview.closed": "Este servidor ya no está activo.",
   "code.preview.retry": "Reintentar",
   "code.preview.reload": "Recargar vista previa",
-  "code.preview.open_outside": "Abrir en el navegador"
+  "code.preview.open_outside": "Abrir en el navegador",
+  "code.tools.label": "Herramientas del panel",
+  "code.tools.panel": "Panel de la tarea",
+  "code.tools.subtasks": "Subtareas",
+  "code.tools.changes": "Cambios",
+  "code.tools.files": "Archivos",
+  "code.tools.terminal": "Terminal",
+  "code.tools.browser": "Navegador",
+  "code.tools.new_tab": "Nueva pestaña",
+  "code.tools.close_tab": "Cerrar pestaña",
+  "code.tools.working": "{count} trabajando",
+  "code.tools.changed": {
+    "one": "{count} archivo",
+    "other": "{count} archivos"
+  },
+  "code.tools.from_task": "De esta tarea",
+  "code.tools.recent": "Recientes",
+  "code.tools.back": "Subtareas",
+  "code.tools.no_subtasks": "Esta tarea todavía no ha creado subtareas.",
+  "code.tools.subtasks_button": "Subtareas",
+  "code.tools.subtasks_working": {
+    "one": "Subtareas · {count} trabajando",
+    "other": "Subtareas · {count} trabajando"
+  }
 }

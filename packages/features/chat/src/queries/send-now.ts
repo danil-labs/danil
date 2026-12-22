@@ -188,6 +188,8 @@ export function createSendNow(deps: SendNowDeps) {
     // Quién contesta el turno vivo: la fila de la tarea, no el agente con que se
     // escribió lo encolado — el mensaje entra en el turno que corre, no en otro.
     const proveedor = filaDe(abierta)?.provider ?? m.provider;
+    // Se mira antes de mandar: el primer evento de la respuesta lo apaga.
+    const soloEsperabaFondo = enFondo().includes(abierta);
     setInjecting((items) => [...items, { session: abierta, id }]);
     // Lo último del disco antes de meterlo: con un motor que no devuelve el turno,
     // lo guardado después con su texto es él (`mensajesDelHilo`).
@@ -210,6 +212,7 @@ export function createSendNow(deps: SendNowDeps) {
       // Solo si ya había reloj: apuntarlo aquí encendería una fila quieta.
       setDesdeDeTurno((d) => (abierta in d ? { ...d, [abierta]: Date.now() } : d));
       taskQueues.remove(id, abierta);
+      if (soloEsperabaFondo) threads.continueActivity(abierta, Date.now(), guardado?.id ?? null);
       // Con su `turno`: la relectura de la tarea a mitad del turno ya lo trae de disco, y sin id salía dos veces.
       threads.appendLive(abierta, [{
                 role: "user",

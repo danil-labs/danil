@@ -5,6 +5,7 @@
  */
 import { bareCommand, classify, fileName, isQuestionFile, type StepKind, commandSource, type CommandSource } from "@danil/chat";
 import { stepOf, groupSteps, linesOfLive, overlaySavedActivity, type LivePiece, type Step, type StepRow } from "./activityStream.ts";
+import { answeredPieces } from "./answerEnds.ts";
 export { stepOf, groupSteps, applyLive, liveAfterRead, linesOfLive, type LivePiece, type Step, type StepRow } from "./activityStream.ts";
 import type { HistoryRef, Turn, TurnTool } from "@danil/protocol";
 import { quotaResolves, type QuotaChange, type TurnFailure } from "./failureNotice.ts";
@@ -187,7 +188,9 @@ export function linesOfTurn(
   }
   const lastText = pieces.reduce((at, p, i) => ("text" in p ? i : at), -1);
   let firstFinal = lastText;
-  while (firstFinal > 0 && "text" in pieces[firstFinal - 1]) firstFinal--;
+  // Una respuesta que ya había terminado antes no se junta con la del cierre.
+  while (firstFinal > 0 && "text" in pieces[firstFinal - 1] && !turn.answer_ends?.includes(firstFinal)) firstFinal--;
+  const answered = answeredPieces(pieces, turn.answer_ends);
   const answer = pieces
     .slice(firstFinal, lastText + 1)
     .map((p) => ("text" in p ? p.text.trim() : ""))
@@ -217,7 +220,9 @@ export function linesOfTurn(
     if (i >= firstFinal && i !== lastText) return;
     flush(i);
     if (i === lastText) out.push(message(answer || turn.text || ""));
-    else if (piece.text.trim()) out.push({ key: `${key}:p${i}`, kind: "progress", text: piece.text.trim() });
+    else if (!piece.text.trim()) return;
+    else if (answered.has(i)) out.push({ key: `${key}:p${i}`, kind: "message", role: turn.role, text: piece.text.trim(), images: [], attachments: [] });
+    else out.push({ key: `${key}:p${i}`, kind: "progress", text: piece.text.trim() });
   });
   thought(pieces.length);
   flush(pieces.length);
@@ -227,6 +232,16 @@ export function linesOfTurn(
 
 /** Si tras este evento lo que llegó en vivo ya está guardado: la lectura lo reemplaza (`liveAfterRead`). */
 export const savesLive = (name: string, kind?: string) => name === "question" || (name === "chat" && (kind === "done" || kind === "segment_saved"));
+
+/**
+ * Si el motor guardó un tramo entre dos lecturas: hay un turno del agente que antes no estaba. Cubre el aviso que no se
+ * vio (`gap`, una lectura que falló) sin suponerlo: la flota manda `gap` en cada reconexión, casi siempre sin nada guardado.
+ */
+export function savedSegment(known: readonly Turn[] | undefined, saved: readonly Turn[]): boolean {
+  if (!known) return false;
+  const ids = new Set(known.map((turn) => turn.id));
+  return saved.some((turn) => turn.id && isSegment(turn) && !ids.has(turn.id));
+}
 
 /** Una entrada de la hoja, en su orden. `id` sobrevive a que la fila cambie de posición al guardarse. */
 export type WorkItem = { kind: "note"; id: string; at: number; text: string } | { kind: "row"; id: string; at: number; row: StepRow };
@@ -415,9 +430,9 @@ function deriveRun(stretch: Stretch, pieces: readonly LivePiece[], open: boolean
   }
   if (pieces.length) target = tail;
   for (const line of linesOfLive(pieces)) {
-    if (line.key === "live") {
+    if (line.kind === "message") {
       seal();
-      tail.push(line as ChatLine);
+      tail.push(line);
     } else if (line.kind === "reasoning") {
       const prefix = line.segmentId ?? "live";
       let idx = line.segmentId ? (savedReasoningBySegment.get(line.segmentId) ?? 0) : 0;

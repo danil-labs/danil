@@ -5,6 +5,9 @@
  */
 import type { EdgeDeployment } from "../../../../packages/platform-client/src/edge.ts";
 import { createOrganizationSelection, type OrganizationState } from "../../../../packages/platform-client/src/organizations.ts";
+import { sessionEndedChannel } from "../../../../packages/session/src/session-ended.ts";
+import { clearSessionCopies, hasSessionCopies } from "../../../../packages/session/src/session-storage.ts";
+import { sealSessionCopies } from "../../../../packages/ui/src/lib/session-copies.ts";
 import { removeCompatStorage, writeCompatStorage } from "../../../../packages/ui/src/lib/legacyCompat.ts";
 import { useCallback, useEffect, useMemo, useRef, useState, type Context, type ReactNode } from "react";
 import type { Account, AccountSession } from "./account";
@@ -25,6 +28,7 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
   const contextRef = useRef<string | null>(null);
   const orgRef = useRef<string | null>(null);
   const [contextId, setContextId] = useState<string | null>(null);
+  const [contexts, setContexts] = useState<readonly string[]>([]);
   const [sessionsReady, setSessionsReady] = useState(false);
   const reportSelection = useRef<() => void>(() => {});
   contextRef.current = contextId;
@@ -43,15 +47,39 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
   const plane = useMemo(() => edgeMachinesPlane(edge, contextId), [edge, contextId]);
 
   useEffect(() => {
-    const made = edgeSession(edge.identity);
+    const made = edgeSession({ ...edge.identity, people: edge.people }, { copies: hasSessionCopies });
+    // La sesión pudo terminar en otra pestaña o con la página oculta: al avisar o al volver, se pregunta.
+    const ended = sessionEndedChannel(() => void made.check());
+    let before: string | null = null;
+    // Se borra aquí, antes de publicar el estado: con él, `/signin` se va al login y la página se descarga.
+    const forget = (who: string[] | null, person: string | null) => {
+      if (who && !who.length) clearSessionCopies();
+      else if (who && person && !who.includes(person)) clearSessionCopies(person);
+    };
     const off = made.subscribe(() => {
       const next = made.state();
-      if (next.kind === "signed_in") removeCompatStorage(window.sessionStorage, SIGNED_OUT);
+      const person = next.kind === "signed_in" ? next.person.id : null;
+      if (next.kind === "signed_out" || (person && before && before !== person)) {
+        clearMobileGithubCache();
+        if (next.kind === "signed_out") forget(next.people, before);
+        // `me` pudo pasar a otra cuenta con la anterior viva: solo se borra lo de quien ya no está.
+        else { const gone = before; void made.people().then((who) => forget(who, gone)); }
+        if (before) ended.announce();
+      }
+      if (person) {
+        removeCompatStorage(window.sessionStorage, SIGNED_OUT);
+        sealSessionCopies(false);
+      }
+      before = person;
       setState(next);
     });
     setSession(made);
     void made.load();
+    const onVisible = () => { if (document.visibilityState === "visible") void made.check(); };
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      ended.close();
       off();
       made.stop();
     };
@@ -62,19 +90,11 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
   const retry = useCallback(() => void session?.load(), [session]);
   const signOut = useCallback(async () => {
     if (!session || !(await session.signOut())) throw new Error("sign_out_unconfirmed");
-    clearMobileGithubCache();
     writeCompatStorage(window.sessionStorage, SIGNED_OUT, "1");
   }, [session]);
 
   // El selector compartido con la web y Desk: con una sola organización la elige; al cambiar, la página se relee entera.
   const personId = person?.id ?? null;
-  const prevPersonRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (state.kind === "signed_out" || (prevPersonRef.current && prevPersonRef.current !== personId)) {
-      clearMobileGithubCache();
-    }
-    prevPersonRef.current = personId;
-  }, [personId, state.kind]);
   const selection = useMemo(
     () => (personId ? createOrganizationSelection(edge.organizations, { onSelected: () => window.location.reload() }) : null),
     [edge, personId],
@@ -99,6 +119,7 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
       contextRef.current = null;
       orgRef.current = null;
       setContextId(null);
+      setContexts([]);
       setSessionsReady(false);
       return;
     }
@@ -110,6 +131,7 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
       contextRef.current = next;
       orgRef.current = next && set ? (set.contexts.find((context) => context.id === next)?.org ?? null) : null;
       setContextId(next);
+      setContexts([...new Set([next, ...(set?.contexts.map((context) => context.id) ?? [])])].filter((id) => id !== null));
       setSessionsReady(true);
     });
     return () => {
@@ -131,6 +153,7 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
       retry,
       email: person?.email ?? null,
       name: person?.name ?? null,
+      contexts,
       plane,
       organizations,
       loginUrl: edge.identity.loginUrl,
@@ -138,7 +161,7 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
       getToken,
       unauthorized,
     }),
-    [state, sessionsReady, accountSession, retry, person, plane, organizations, edge, signOut, getToken, unauthorized],
+    [state, sessionsReady, accountSession, retry, person, contexts, plane, organizations, edge, signOut, getToken, unauthorized],
   );
   return <Provided.Provider value={value}>{children}</Provided.Provider>;
 }

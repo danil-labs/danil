@@ -2,7 +2,7 @@ import { enfocar } from "../../../../ui/src/lib/focus";
 import { isNoMachines } from "../../../../host/src/platform";
 import { sendInterceptor } from "../../../../host/src/send-guard";
 import { t } from "../../../../ui/src/lib/i18n";
-import { modelBrand } from "../../../../ui/src/lib/models";
+import { modelBrand, proveedoresSinModelos } from "../../../../ui/src/lib/models";
 import { prosa } from "../../../../ui/src/lib/prose";
 import { cn } from "../../../../ui/src/lib/utils";
 import { Button } from "../../../../ui/src/Button";
@@ -43,10 +43,15 @@ export type ChatComposerDeps = { CampoDeLaCaja: ReturnType<typeof createChatComp
 export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
   const { CampoDeLaCaja, MenuDeSugerencias, PermisoDeLaCaja, PreguntaDeLaCaja, actual, attachmentFailure, bloqueoDeSuperficie, cambiarModo, composerBuffer, efforts, elegido, elegirArchivos, entradaActiva, faltaUnanime, listo, mandar, modoAlMargen, modoTerminal, mostrarProyecto, opciones, preguntaPendiente, preguntaPlegada, presentation, setSoltadoDe, cajasVisibles, cancelarCaja, ordenesOcultas } = deps;
   const hasMessage = createMemo(() => composerBuffer.hasText() || props.adjuntos.length > 0);
+  const sinModelos = createMemo(() => proveedoresSinModelos(props.superficies ?? [], props.catalogos));
+  // Una cuenta que contestó sin modelos ya no está cargando: el selector se abre y lo dice.
   const cargandoModelo = createMemo(
     () =>
       props.superficies == null ||
-      (!props.model && !props.nativeSubagent && props.superficies.some((s) => s.usable)),
+      (!props.model &&
+        !props.nativeSubagent &&
+        props.superficies.some((s) => s.usable) &&
+        !sinModelos().some((p) => p.logo === props.agent)),
   );
   const sinCuentasUsables = createMemo(
     () => !isNoMachines() && props.surfacesConfirmed !== false && props.superficies != null && !props.superficies.some((s) => s.usable),
@@ -65,20 +70,24 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
     if (!bloqueada || !props.onConectar) return null;
     return { label: bloqueada.label, tooltip: bloqueada.tooltip, onConnect: props.onConectar };
   });
+  /** Se está escribiendo un `!`, trabaje o no el agente. Al responderle a un comando abierto, el botón sigue siendo el de detener. */
+  const escribeComando = () => modoTerminal() && !(props.busy && entradaActiva());
   const BarraDeLaCaja = () => (
         <div class="flex min-h-[34px] min-w-0 items-center gap-1.5 px-1">
           {/* Botón `+` unificado: mismo alto (`34px`) y tono de superficie que la píldora de modelo y enviar. */}
           <Show when={!modoTerminal()}>
-            <Pressable
+            <Button
               type="button"
-              class="inline-flex size-[34px] shrink-0 items-center justify-center rounded-full border border-border bg-neutral-100 text-neutral-700 outline-none transition-[background-color,border-color,color,transform] duration-150 hover:border-border-strong hover:bg-neutral-200 hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-border-strong active:scale-95 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none"
+              variant="soft"
+              size="composerIcon"
+              class="text-neutral-700"
               disabled={!listo()}
               title={t("chat.attachments.add")}
               aria-label={t("chat.attachments.add")}
               onClick={() => void elegirArchivos()}
             >
               <Plus size={16} stroke-width={2.2} />
-            </Pressable>
+            </Button>
           </Show>
 
           {/* Con qué responde y permisos dentro del mismo panel de modelos, alineados a la derecha. */}
@@ -126,6 +135,7 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
                   invokeOptions={props.modelOptions}
                   marca={props.model ? modelBrand(actual()?.provider ?? props.agent, props.model) : undefined}
                   models={opciones()}
+                  unavailableProviders={sinModelos()}
                   superficie={props.superficie}
                   model={props.model}
                   missingModelLabel={props.nativeSubagent ? t("chat.model.unreported") : undefined}
@@ -150,19 +160,20 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
 
             {/* Un solo sitio y un solo acto posible por estado: enviar cuando
                 está libre, detener cuando el agente trabaja. */}
-            <Show when={modoTerminal() && !props.busy}>
+            <Show when={escribeComando()}>
               <Button
                 type="submit"
                 variant="terminal"
                 size="sm"
                 class="h-[34px] shrink-0 gap-1.5 rounded-full px-3 font-mono text-xs font-semibold"
                 disabled={!listo() || !props.input.slice(1).trim()}
+                title={t("chat.composer.run")}
               >
                 <CornerDownLeft size={14} aria-hidden="true" />
-                {t("chat.composer.run")}
+                Enter
               </Button>
             </Show>
-            <Show when={!modoTerminal() || props.busy}>
+            <Show when={!escribeComando()}>
             <ComposerAction
               busy={props.busy || Boolean(props.handoff && props.stopping)}
               stopping={props.stopping}
@@ -201,15 +212,15 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
           La pregunta es una decisión de producto; el permiso ejecuta algo y
           exige un acto separado, con el literal que Rust conserva. */}
       <PermisoDeLaCaja />
+      {props.approvals}
 
       {/* El aviso de vencimiento según plan y rol: solo avisa, el envío no cambia. */}
       <PlanNotice workspace={props.workspaceId} />
 
       <div
+        data-terminal={modoTerminal() ? "" : undefined}
         class={cn(
-          "composer-shell flex min-w-0 flex-col rounded-[24px] border border-border bg-surface-muted p-[5px]",
-          // Terminal: el marco entero se vuelve una ventana de terminal; los fondos no cambian (`global.css`).
-          modoTerminal() && "composer-terminal",
+          "composer-shell flex min-w-0 flex-col rounded-[var(--radius-composer)] border border-border bg-surface-muted p-1.25",
           !props.permission && preguntaPendiente() && !preguntaPlegada() && "h-full",
         )}
       >
@@ -238,13 +249,12 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
         class={cn(
           !props.permission && preguntaPendiente()
             ? cn(
-                "grid max-h-full min-w-0 flex-1 grid-rows-[minmax(0,1fr)] overflow-hidden rounded-[19px] border border-border bg-surface-raised shadow-sm",
+                "grid max-h-full min-w-0 flex-1 grid-rows-[minmax(0,1fr)] overflow-hidden rounded-[var(--radius-composer-sheet)] border border-border bg-surface-raised shadow-sm",
                 !preguntaPlegada() && "h-full",
               )
             : cn(
-                "grid min-w-0 gap-1.5 rounded-[19px] border border-border bg-surface-raised px-2.5 pt-1.5 pb-2 shadow-sm",
+                "grid min-w-0 gap-1.5 rounded-[var(--radius-composer-sheet)] border border-border bg-surface-raised px-2.5 pt-1.5 pb-2 shadow-sm",
                 presentation().composer,
-                // Se ve antes de mandar que esto no va al modelo: la ventana de terminal lo dice.
               ),
         )}
         onSubmit={(e) => {

@@ -106,7 +106,7 @@ export function effortSlotSpec(
   const recommended = recIndex >= 0 && index === recIndex;
   if (!tier) {
     return recommended
-      ? { kind: "info", fit: [{ star: true, key: "chat.effort.recommended" }, { star: true, key: null }], tipKeys: ["chat.effort.recommended_tip"] }
+      ? { kind: "info", fit: [{ star: true, key: "chat.effort.level.text.recommended" }, { star: true, key: null }], tipKeys: ["chat.effort.level.tip.recommended"] }
       : null;
   }
   const warn = tier === "more" || tier === "high" || tier === "max";
@@ -117,6 +117,6 @@ export function effortSlotSpec(
       { star: recommended, key: `chat.effort.level.text.${tier}` },
       ...(recommended ? [{ star: true, key: null }] : []),
     ],
-    tipKeys: recommended ? ["chat.effort.recommended_tip", tipKey] : [tipKey],
+    tipKeys: recommended ? ["chat.effort.level.tip.recommended", tipKey] : [tipKey],
   };
 }

@@ -1,7 +1,7 @@
 import { lazy } from "solid-js";
 import type { HandlerStatus } from "../../../ui/src/lib/model";
 import WorkdirIcon from "../../../ui/src/WorkdirIcon";
-import { AgentAvatar } from "../../../features/projects/src/screens/AgentAvatar";
+import { AgentAvatar } from "../../../ui/src/AgentAvatar";
 import { createFreeRouterConsent } from "../../../features/settings/src/components/free-router-consent";
 
 /** Baja al abrirse: `pdfjs-dist` no entra en el arranque de la ventana. */

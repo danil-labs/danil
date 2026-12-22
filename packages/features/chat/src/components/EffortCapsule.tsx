@@ -287,7 +287,7 @@ export function EffortCapsule(props: {
         <span
           ref={(el) => (measureEl = el)}
           aria-hidden="true"
-          class="pointer-events-none invisible fixed -left-[9999px] text-[10.5px] font-semibold tracking-[0.01em] whitespace-nowrap"
+          class="pointer-events-none invisible fixed top-0 left-0 text-2xs font-semibold tracking-[0.01em] whitespace-nowrap"
         />
         <div class="absolute inset-0 overflow-hidden rounded-full">
           <For each={props.levels}>
@@ -320,12 +320,12 @@ export function EffortCapsule(props: {
             )}
             style={{ width: fillWidthStyle() }}
           >
-            <span class={cn("effort-capsule-dots effort-dots-1 absolute inset-y-0 right-[26px]", dotRows() === 1 ? "opacity-100" : "opacity-0")} style={{ left: `${shownSlot().dotsLeft}px` }} />
-            <span class={cn("effort-capsule-dots effort-dots-2 absolute inset-y-0 right-[26px]", dotRows() === 2 ? "opacity-100" : "opacity-0")} style={{ left: `${shownSlot().dotsLeft}px` }} />
-            <span class={cn("effort-capsule-dots effort-dots-3 absolute inset-y-0 right-[26px]", dotRows() === 3 ? "opacity-100" : "opacity-0")} style={{ left: `${shownSlot().dotsLeft}px` }} />
+            <span class={cn("effort-capsule-dots effort-dots-1 absolute inset-y-0 right-6.5", dotRows() === 1 ? "opacity-100" : "opacity-0")} style={{ left: `${shownSlot().dotsLeft}px` }} />
+            <span class={cn("effort-capsule-dots effort-dots-2 absolute inset-y-0 right-6.5", dotRows() === 2 ? "opacity-100" : "opacity-0")} style={{ left: `${shownSlot().dotsLeft}px` }} />
+            <span class={cn("effort-capsule-dots effort-dots-3 absolute inset-y-0 right-6.5", dotRows() === 3 ? "opacity-100" : "opacity-0")} style={{ left: `${shownSlot().dotsLeft}px` }} />
             <span
               class={cn(
-                "effort-slot effort-fade absolute inset-y-0 left-[11px] inline-flex items-center gap-1 text-[10.5px] font-semibold tracking-[0.01em] whitespace-nowrap",
+                "effort-slot effort-fade absolute inset-y-0 left-2.75 inline-flex items-center gap-1 text-2xs font-semibold tracking-[0.01em] whitespace-nowrap",
                 shownSlot().kind === "warn" && "effort-slot-warn",
                 shownSlot().kind === "info" && "effort-slot-info",
                 slotOut() && "effort-fade-out",
@@ -338,7 +338,7 @@ export function EffortCapsule(props: {
                 <span>{shownSlot().text}</span>
               </Show>
             </span>
-            <span ref={(el) => (thumbEl = el)} class="effort-capsule-thumb absolute top-1/2 right-[3px] size-5 rounded-full" />
+            <span ref={(el) => (thumbEl = el)} class="effort-capsule-thumb absolute top-1/2 right-0.75 size-5 rounded-full" />
           </div>
         </div>
       </div>

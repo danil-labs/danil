@@ -4,10 +4,10 @@
     "non-token-color-class": 10,
     "off-scale-radius": 21,
     "raw-shadow": 13,
-    "raw-font-size": 92,
-    "arbitrary-spacing": 65,
-    "raw-button": 59,
-    "button-restyle": 66,
+    "raw-font-size": 89,
+    "arbitrary-spacing": 62,
+    "raw-button": 58,
+    "button-restyle": 56,
     "feature-component-name": 61
   },
   "files": {
@@ -28,9 +28,6 @@
       "raw-font-size": 2
     },
     "apps/mobile/src/app/project/[workspace]/[id].tsx": {
-      "raw-font-size": 1
-    },
-    "apps/mobile/src/app/signin.tsx": {
       "raw-font-size": 1
     },
     "apps/mobile/src/app/task/[host]/[workspace]/[folder]/[id].tsx": {
@@ -132,17 +129,11 @@
       "arbitrary-spacing": 1,
       "raw-button": 1
     },
-    "packages/features/chat/src/components/Suggestions.tsx": {
-      "raw-font-size": 1
-    },
     "packages/features/chat/src/components/Timeline.tsx": {
       "raw-button": 1
     },
     "packages/features/chat/src/components/YourMessages.tsx": {
       "raw-button": 1
-    },
-    "packages/features/chat/src/components/composer/ComposerAction.tsx": {
-      "button-restyle": 1
     },
     "packages/features/chat/src/components/questions-view.tsx": {
       "raw-button": 2,
@@ -176,9 +167,9 @@
       "button-restyle": 1
     },
     "packages/features/chat/src/screens/chat-composer.tsx": {
-      "arbitrary-spacing": 3,
+      "arbitrary-spacing": 2,
       "raw-button": 1,
-      "button-restyle": 2
+      "button-restyle": 1
     },
     "packages/features/chat/src/screens/chat-thread-markers.tsx": {
       "arbitrary-spacing": 2
@@ -189,8 +180,7 @@
     },
     "packages/features/chat/src/screens/chat-view-parts.tsx": {
       "raw-font-size": 1,
-      "arbitrary-spacing": 1,
-      "button-restyle": 1
+      "arbitrary-spacing": 1
     },
     "packages/features/chat/src/screens/chat-view.tsx": {
       "non-token-color-class": 1,
@@ -210,8 +200,8 @@
       "button-restyle": 2
     },
     "packages/features/code/src/screens/TaskFiles.tsx": {
-      "raw-button": 2,
-      "button-restyle": 5,
+      "raw-button": 1,
+      "button-restyle": 1,
       "feature-component-name": 1
     },
     "packages/features/code/src/screens/TaskFilesRow.tsx": {
@@ -301,10 +291,6 @@
     "packages/features/projects/src/screens/DelegatedTasks.tsx": {
       "button-restyle": 3,
       "feature-component-name": 1
-    },
-    "packages/features/projects/src/screens/DelegatedToolbar.tsx": {
-      "raw-font-size": 1,
-      "button-restyle": 2
     },
     "packages/features/projects/src/screens/DeleteTaskDialog.tsx": {
       "feature-component-name": 1
@@ -439,14 +425,11 @@
       "arbitrary-spacing": 1
     },
     "packages/session/src/auth/workos.tsx": {
-      "button-restyle": 2
+      "button-restyle": 1
     },
     "packages/shell/src/app/SubtaskSidePanel.tsx": {
       "button-restyle": 1,
       "feature-component-name": 1
-    },
-    "packages/shell/src/app/conversation-tasks.tsx": {
-      "arbitrary-spacing": 1
     },
     "packages/shell/src/app/lazy-screens.tsx": {
       "feature-component-name": 9
@@ -491,9 +474,6 @@
       "non-token-color-class": 1,
       "raw-button": 2,
       "feature-component-name": 1
-    },
-    "packages/shell/src/shell/OrganizationWorkspaceTile.tsx": {
-      "arbitrary-spacing": 1
     },
     "packages/shell/src/shell/OrganizationWorkspaceTooltip.tsx": {
       "feature-component-name": 1

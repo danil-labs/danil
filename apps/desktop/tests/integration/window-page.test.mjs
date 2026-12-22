@@ -167,7 +167,8 @@ for (const status of [401, 403, 503]) test(`identity HTTP ${status} stays distin
   assert.ok(calls.includes('/v1/capabilities'));
   assert.ok(calls.includes('/v1/identity/me'));
   assert.equal(app.w.localStorage.getItem('danil.web.previous.11.tasks'), status === 401 ? null : 'private');
-  if (status === 401) assert.deepEqual([...calls].sort(), ['/v1/capabilities', '/v1/identity/me']);
+  // identity contesta dos veces antes de dar la sesión por terminada.
+  if (status === 401) assert.deepEqual([...calls].sort(), ['/v1/capabilities', '/v1/identity/me', '/v1/identity/me']);
   else {
     // 403/503 en el primer montaje no son fatales: sigue la carga y se reintenta solo.
     assert.equal(app.w.document.querySelector('[role="alert"]'), null);
@@ -179,7 +180,7 @@ for (const status of [401, 403, 503]) test(`identity HTTP ${status} stays distin
   assert.deepEqual(app.failures, []);
 });
 
-test('a window without a session shows the original WorkOS sign-in screen and its button goes to /v1/identity/login', async t => {
+test('a window without a session shows the sign-in screen and its button goes to /v1/identity/login', async t => {
   const fetcher = async input => {
     const url = new URL(String(input));
     if (url.origin === 'http://localhost' && url.pathname.includes('/assets/')) return new Response('');
@@ -192,17 +193,18 @@ test('a window without a session shows the original WorkOS sign-in screen and it
   const doc = app.w.document;
   await until(() => doc.querySelector('[data-web-auth="workos"]'));
   const screen = doc.querySelector('[data-web-auth="workos"]');
-  assert.equal(screen.querySelector('h1').textContent, 'Danil');
-  assert.equal(screen.querySelector('h2').textContent, 'Inicia sesión en Danil');
-  assert.ok(screen.textContent.includes('Entra con tu cuenta de Danil.'));
-  // P6: cualquiera puede darse de alta; nada de pedir acceso. El aviso del código y la contraseña se queda.
+  assert.equal(screen.querySelector('h1').getAttribute('aria-label'), 'Danil');
+  // Solo marca y botón: crear cuenta y recuperar el acceso están en AuthKit.
+  assert.ok(!screen.textContent.includes('Microsoft'), screen.textContent);
+  // El ejemplo es una ilustración: nada suyo recibe el foco ni llega al lector de pantalla.
+  assert.ok(screen.querySelector('[data-entry-example]').hasAttribute('inert'));
+  // P6: cualquiera puede darse de alta; nada de pedir acceso.
   assert.equal(screen.querySelector('[data-access-request]'), null);
   assert.ok(!screen.textContent.includes('Solicitar acceso'), screen.textContent);
   assert.ok(!screen.textContent.includes('hola@danil.ai'), screen.textContent);
-  assert.ok(screen.textContent.includes('Puedes entrar con un código que te enviamos por correo.'), 'the password hint stays (product-lead, 2026-11-19)');
   assert.equal(screen.querySelector('[aria-busy]'), null);
-  const go = [...screen.querySelectorAll('a')].find(a => a.textContent === 'Continuar con tu correo');
-  assert.ok(go, 'the original «Continuar con tu correo» button');
+  const go = [...screen.querySelectorAll('a')].find(a => a.textContent === 'Iniciar sesión');
+  assert.ok(go, 'the «Iniciar sesión» button');
   const target = new URL(go.href);
   assert.equal(`${target.origin}${target.pathname}`, `${origin}/v1/identity/login`);
   assert.equal(new URL(target.searchParams.get('return_to')).origin, app.w.location.origin);
@@ -366,6 +368,41 @@ test('a sign-in return error stays visible with its button active while the sess
   assert.equal(doc.querySelector('[data-web-loading]'), null);
 });
 
+test('an add-workspace link signs in with an exact return_to and waits in the tab', async t => {
+  const fetcher = async input => new Response(null, { status: new URL(String(input)).pathname === '/v1/identity/me' ? 401 : 404 });
+  fetcher.__jsdomApp = true; globalThis.fetch = fetcher;
+  const search = 'add_workspace=42&org=org_acme&workspace=ws_1';
+  const app = await open(t, 'listo', 'add-link-signin', {}, undefined, {}, { web: true, beforeImport(w) { w.history.replaceState(null, '', `/?${search}`); } });
+  const doc = app.w.document;
+  await until(() => doc.querySelector('[data-web-auth="workos"]'));
+  const go = [...doc.querySelectorAll('[data-web-auth="workos"] a')].find(a => a.textContent === 'Iniciar sesión');
+  assert.equal(new URL(go.href).searchParams.get('return_to'), returnTo, 'identity only accepts its exact return URLs');
+  assert.equal(new URL(go.href).searchParams.get('organization_id'), 'org_acme');
+  go.addEventListener('click', event => event.preventDefault());
+  go.click();
+  assert.equal(app.w.sessionStorage.getItem('danil.web.add-link'), search);
+});
+
+test('signing out forgets the add-workspace link: the next person in the tab does not inherit it', async t => {
+  const fetcher = async input => {
+    const { pathname } = new URL(String(input));
+    if (pathname === '/v1/identity/me') return new Response(null, { status: 503 });
+    if (pathname === '/v1/identity/csrf') return Response.json({ csrf_token: 'bound' });
+    return new Response(null, { status: pathname === '/v1/identity/logout' ? 204 : 404 });
+  };
+  fetcher.__jsdomApp = true; globalThis.fetch = fetcher;
+  const app = await open(t, 'listo', 'add-link-signout', {}, undefined, {}, { web: true, beforeImport(w) { w.history.replaceState(null, '', '/?add_workspace=42&org=org_acme'); } });
+  const doc = app.w.document;
+  await until(() => doc.querySelector('[data-web-sign-out]'));
+  doc.querySelector('[data-web-sign-out]').click();
+  await until(() => doc.querySelector('[data-web-auth="workos"]'));
+  const go = [...doc.querySelectorAll('[data-web-auth="workos"] a')].find(a => a.textContent === 'Iniciar sesión');
+  assert.equal(new URL(go.href).searchParams.get('organization_id'), null);
+  go.addEventListener('click', event => event.preventDefault());
+  go.click();
+  assert.equal(app.w.sessionStorage.getItem('danil.web.add-link'), null);
+});
+
 test('remembered WorkOS organization is forwarded on login, offers an escape hatch, and clears on sign-in error', async t => {
   const fetcher = async input => {
     const url = new URL(String(input));
@@ -386,7 +423,7 @@ test('remembered WorkOS organization is forwarded on login, offers an escape hat
   assert.equal(app.w.localStorage.getItem('danil.web.previous.11.tasks'), null, 'session caches still clear on 401');
   assert.equal(app.w.localStorage.getItem('danil.login.last-org'), 'org_danil', 'login org hint survives 401 cache wipe');
 
-  const go = [...screen.querySelectorAll('a')].find(a => a.textContent === 'Continuar con tu correo');
+  const go = [...screen.querySelectorAll('a')].find(a => a.textContent === 'Iniciar sesión');
   assert.ok(go, 'primary login button exists');
   assert.equal(new URL(go.href).searchParams.get('organization_id'), 'org_danil', 'primary login forwards remembered WorkOS org');
 
@@ -404,7 +441,7 @@ test('remembered WorkOS organization is forwarded on login, offers an escape hat
   const edoc = errored.w.document;
   await until(() => edoc.querySelector('[data-web-auth="workos"] [role="alert"]'));
   assert.equal(errored.w.localStorage.getItem('danil.login.last-org'), null, 'sign-in error clears stale org hint');
-  const retry = [...edoc.querySelectorAll('[data-web-auth="workos"] a')].find(a => a.textContent === 'Continuar con tu correo');
+  const retry = [...edoc.querySelectorAll('[data-web-auth="workos"] a')].find(a => a.textContent === 'Iniciar sesión');
   assert.equal(new URL(retry.href).searchParams.get('organization_id'), null, 'retry after error omits stale organization_id');
   assert.equal(edoc.querySelector('[data-web-auth-other-org]'), null, 'no other-org button when hint is cleared');
 
@@ -430,7 +467,7 @@ test('remembered WorkOS organization is forwarded on login, offers an escape hat
   sdoc.querySelector('[data-web-loading] [data-web-sign-out]').click();
   await until(() => sdoc.querySelector('[data-web-auth="workos"] a[href*="/v1/identity/login"]'));
   assert.equal(signedOutApp.w.localStorage.getItem('danil.login.last-org'), null, 'voluntary sign-out forgets the remembered organization');
-  const freshLogin = [...sdoc.querySelectorAll('[data-web-auth="workos"] a')].find(a => a.textContent === 'Continuar con tu correo');
+  const freshLogin = [...sdoc.querySelectorAll('[data-web-auth="workos"] a')].find(a => a.textContent === 'Iniciar sesión');
   assert.equal(new URL(freshLogin.href).searchParams.get('organization_id'), null, 'after voluntary sign-out login omits organization_id');
   assert.equal(sdoc.querySelector('[data-web-auth-other-org]'), null, 'no other-org escape hatch after voluntary sign-out');
 });
@@ -446,11 +483,16 @@ for (const end of ['logout', '401']) test(`${end} revokes the mounted person's c
     if (url.pathname === '/v1/identity/me') return expired ? new Response(null, { status: 401 }) : Response.json({ id: 'user_A', name: 'Operator', workspace: '11', organizations: [] });
     if (url.pathname === '/v1/workspaces') return Response.json({ items: [{ id: '11', org: 'org_A', name: 'Alpha', role: 'owner' }], next_cursor: null });
     if (url.pathname === '/v1/identity/csrf') return Response.json({ csrf_token: 'bound' });
-    if (url.pathname === '/v1/identity/logout') { assert.equal(init.headers['X-CSRF-Token'], 'bound'); return new Response(null, { status: 204 }); }
+    if (url.pathname === '/v1/identity/logout') { assert.equal(new Headers(init.headers).get('X-CSRF-Token'), 'bound'); return new Response(null, { status: 204 }); }
     throw new Error(`Unexpected request ${url.pathname}`);
   };
   fetcher.__jsdomApp = true;
   globalThis.fetch = fetcher;
+  // El BroadcastChannel de Node no acepta los eventos de JSDOM.
+  const tabs = new Set();
+  const NodeChannel = globalThis.BroadcastChannel;
+  globalThis.BroadcastChannel = class { onmessage = null; constructor() { tabs.add(this); } postMessage() {} close() { tabs.delete(this); } };
+  t.after(() => { globalThis.BroadcastChannel = NodeChannel; });
   const app = await open(t, 'listo', `cache-${end}`, {}, undefined, {
     'danil.web.user_A.11.tasks': 'private', 'danil.web.user_A.12.tasks': 'other workspace',
     'danil.web.user_B.11.tasks': 'another person',
@@ -463,13 +505,15 @@ for (const end of ['logout', '401']) test(`${end} revokes the mounted person's c
     doc.querySelector('[data-sign-out]').click();
   } else {
     expired = true;
-    doc.querySelector('button[aria-label="Configuración"]').click();
+    // Otra pestaña cerró la sesión: esta lo confirma con identity y se cierra.
+    for (const tab of tabs) tab.onmessage?.({ data: 'ended' });
   }
   await until(() => doc.querySelector('a[href*="/v1/identity/login"]'));
   assert.equal(doc.querySelector('[data-sidebar-header]'), null);
   assert.equal(app.w.localStorage.getItem('danil.web.user_A.11.tasks'), null);
   assert.equal(app.w.localStorage.getItem('danil.web.user_A.12.tasks'), null);
-  assert.equal(app.w.localStorage.getItem('danil.web.user_B.11.tasks'), 'another person');
+  // La cookie es de todas las cuentas del navegador: al terminar, no queda lo de ninguna.
+  assert.equal(app.w.localStorage.getItem('danil.web.user_B.11.tasks'), null);
   assert.ok(!calls.some(path => path.startsWith('/v1/compute')));
   assert.deepEqual(app.failures, []);
 });
@@ -525,10 +569,11 @@ for (const end of ['pagehide', '401']) test(`${end} during startup cannot mount 
   fetcher.__jsdomApp = true; globalThis.fetch = fetcher;
   const app = await open(t, 'listo', `late-startup-${end}`, {}, undefined, {}, { web: true });
   if (end === 'pagehide') app.w.dispatchEvent(new app.w.Event('pagehide'));
-  resolveProfile(Response.json({ id: 'user_A', name: 'A', workspace: '11', organizations: [] }));
+  // El 401 de otra ruta no basta: identity lo confirma con dos respuestas.
+  resolveProfile(end === '401' ? new Response(null, { status: 401 }) : Response.json({ id: 'user_A', name: 'A', workspace: '11', organizations: [] }));
   for (let i = 0; i < 20; i++) await new Promise(resolve => setImmediate(resolve));
   assert.ok(signals.every(signal => signal.aborted));
-  assert.deepEqual([...calls].sort(), ['/v1/capabilities', '/v1/identity/me']);
+  assert.deepEqual([...calls].sort(), end === '401' ? ['/v1/capabilities', '/v1/identity/me', '/v1/identity/me'] : ['/v1/capabilities', '/v1/identity/me']);
   assert.equal(app.w.document.querySelector('[data-sidebar-header]'), null);
   assert.deepEqual(app.failures, []);
 });

@@ -9,7 +9,7 @@ import { carpetaDeTrabajo, carpetaFaltanteEnDisco, type Project } from "../../..
 import { cn } from "../../../ui/src/lib/utils";
 import { MarcaAgente } from "../../../ui/src/icons";
 import { type ClonEnCurso, faseDeClon } from "../../../features/projects/src/screens/add-workdir-model";
-import { AgentAvatar } from "../../../features/projects/src/screens/AgentAvatar";
+import { AgentAvatar } from "../../../ui/src/AgentAvatar";
 import type { ModelChoices } from "../../../features/projects/src/screens/NewAgent";
 import type { CreateFreeRouterConsent } from "../../../ui/src/lib/freeRouterConsent.ts";
 import Sessions, { type SessionRow } from "../../../features/projects/src/screens/Sessions";
@@ -127,9 +127,6 @@ export type SidebarProps = {
   onArchiveWorkspaceProject?: (id: string) => void | Promise<void>;
   editingWorkspaceProject?: WorkspaceProjectItem | null;
   onCloseEditWorkspaceProject?: () => void;
-  activeCoreView?: "terminal" | "browser" | null;
-  onOpenTerminal?: () => void;
-  onOpenBrowser?: () => void;
 };
 
 /** Las filas del riel: los tramos de tareas, su rótulo, el clon en curso y cada grupo. */

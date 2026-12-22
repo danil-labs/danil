@@ -283,3 +283,17 @@ export function loopbackPort(v: unknown): number | null {
   const port = url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80;
   return Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : null;
 }
+
+const LINK_IN_TEXT_RE = /\b(?:danil:\/\/preview|https?:\/\/)[^\s<>"'`)\]]+/gi;
+
+/** Walks back from the end: a `[…]+$` regex retries from every mark and takes quadratic time on a long run of them. */
+function withoutTrailingMarks(link: string): string {
+  let end = link.length;
+  while (end > 0 && ".,;:!?".includes(link[end - 1])) end--;
+  return link.slice(0, end);
+}
+
+/** The links a message's text mentions, in order (`danil://preview…` and `http(s)://…`), trailing punctuation off. */
+export function linksInText(text: string): string[] {
+  return [...text.matchAll(LINK_IN_TEXT_RE)].map((match) => withoutTrailingMarks(match[0]));
+}

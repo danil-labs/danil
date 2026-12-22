@@ -1,25 +1,24 @@
 import { For, Show, Suspense, createEffect, createMemo, createSignal, type Accessor, type JSX, type Setter } from "solid-js";
 import { type ActiveViewStore } from "../../../ui/src/lib/activeView.ts";
+import { panelAddressSuggestions } from "../../../ui/src/lib/taskLinks.ts";
 import { type DragPoint } from "../../../ui/src/lib/pointer-drag.ts";
-import { moviendoHueco } from "../../../ui/src/lib/sites";
-import { taskSideLayout, taskSideUsesSplitWidth, type TaskFiles } from "../../../ui/src/lib/taskFiles.ts";
-import { cn } from "../../../ui/src/lib/utils";
-import { type DelegatedPanelModel } from "../../../features/projects/src/screens/DelegatedToolbar";
+import { filesTabActive, taskSideLayout, taskSideUsesSplitWidth, type TaskFiles } from "../../../ui/src/lib/taskFiles.ts";
+import { type DelegatedPanelModel, workingSubtasks } from "../../../features/projects/src/screens/DelegatedToolbar";
 import { type SearchSurface } from "../../../features/chat/src/screens/ThreadSearch.tsx";
 import { taskSideWidth } from "../../../features/code/src/screens/TaskFilesRow";
-import { createDockMotion, isCompactDock, TaskSideShell } from "../../../features/code/src/screens/TaskSide";
+import { createDockMotion, isCompactDock, TaskSideDrawer, TaskSideShell } from "../../../features/code/src/screens/TaskSide";
 import { type SessionRow } from "../../../features/projects/src/screens/Sessions.tsx";
-import { BELOW_LOCATION } from "../../../host/src/window";
 import { visoresDeCodigo } from "../featureSlots";
 import type { createUsage } from "../shell/usage";
-import { ArtifactDrawer, DelegatedPanel, SearchPanel, SubtaskSidePanel, TaskFilesCard, UsagePanel } from "./lazy-screens";
+import { ArtifactDrawer, BrowserScreen, DelegatedPanel, SearchPanel, SubtaskSidePanel, TaskFilesCard, TaskToolDock, TerminalScreen, UsagePanel } from "./lazy-screens";
 
 export type CeldasDeTareasDeps = {
   PanelDeChat: (pp: { sesion: string | null; proyecto?: string | null; soloLectura?: boolean; inline?: boolean }) => JSX.Element;
   activeView: ActiveViewStore;
+  /** «Pregúntale al agente» from the Browser: the text goes to the task's composer, unsent. */
+  askAgent: (text: string) => void;
   agent: Accessor<string>;
   anchoDeArchivos: Accessor<number>;
-  anchoDeSubtarea: Accessor<number>;
   anchoDelArbol: Accessor<number>;
   archivoBorrado: (session: string, arbol: string, ruta: string) => void;
   archivoMovido: (session: string, arbol: string, desde: string, hasta: string) => void;
@@ -32,6 +31,8 @@ export type CeldasDeTareasDeps = {
   editorDeletionLocked: (id: string) => boolean;
   exportarChat: (id: string, proyecto: string) => Promise<void>;
   filaDe: (id: string) => SessionRow | undefined;
+  /** Links the chat of a task mentioned, for the launcher of its panel. */
+  linksOf: (id: string) => string[];
   searchSurfaces: Accessor<Map<string, SearchSurface>>;
   setSettings: Setter<string | null>;
   tituloArrastrado: (id: string) => string;
@@ -40,7 +41,7 @@ export type CeldasDeTareasDeps = {
 };
 
 export function createCeldasDeTareas(deps: CeldasDeTareasDeps) {
-  const { PanelDeChat, activeView, agent, anchoDeArchivos, anchoDeSubtarea, anchoDelArbol, archivoBorrado, archivoMovido, archivosDeTarea, arrastrando, compacta, consumo, cursor, delegatedPanels, editorDeletionLocked, exportarChat, filaDe, searchSurfaces, setSettings, tituloArrastrado, vivas, workspaceActivo } = deps;
+  const { PanelDeChat, activeView, askAgent, agent, anchoDeArchivos, anchoDelArbol, archivoBorrado, archivoMovido, archivosDeTarea, arrastrando, compacta, consumo, cursor, delegatedPanels, editorDeletionLocked, exportarChat, filaDe, linksOf, searchSurfaces, setSettings, tituloArrastrado, vivas, workspaceActivo } = deps;
 
   const activeTaskId = createMemo(() => {
     const current = activeView.view();
@@ -73,8 +74,9 @@ export function createCeldasDeTareas(deps: CeldasDeTareasDeps) {
         )}
       </Show>
 
-      {/* Unified docked side panel of each recently visited task, below the fixed top bar: it smoothly
-          pushes the main chat (zero overlays), is lazy-mounted when first opened and hidden while inactive. */}
+      {/* Docked side panel of each recently visited task, below the fixed top bar: the tabbed tool panel
+          (or search, usage, an artifact) smoothly pushes the main chat (zero overlays), is lazy-mounted
+          when first opened and hidden while inactive. */}
       <For each={activeView.recentTasks()}>
         {(entry) => {
           const panel = () => archivosDeTarea.panel(entry.id);
@@ -85,54 +87,23 @@ export function createCeldasDeTareas(deps: CeldasDeTareasDeps) {
           const tabVisible = () => activeTaskId() === entry.id;
           const visible = () => layout() !== "closed" && tabVisible();
           const renderedDock = createDockMotion(() => panel().dock, visible);
-          const isSubtask = () => renderedDock() === "subtask";
           const isCompact = () => isCompactDock(renderedDock());
-          const isFullWidth = () => layout() === "files-expanded" || layout() === "subtask-full" || layout() === "panel-full";
+          const isFullWidth = () => layout() === "files-expanded" || layout() === "panel-full";
           const ancho = () => {
             if (!visible()) return "0px";
             if (isFullWidth()) return "100%";
-            const fraction = isSubtask() ? anchoDeSubtarea() : anchoDeArchivos();
-            return taskSideWidth(layout(), taskSideUsesSplitWidth(panel()), fraction, anchoDelArbol());
+            return taskSideWidth(layout(), taskSideUsesSplitWidth(panel()), anchoDeArchivos(), anchoDelArbol());
           };
           const delegatedModel = () => delegatedPanels().get(`${workspaceActivo()}/${entry.id}`)?.();
           const projectOf = () => activeView.taskProject(entry.id) ?? "";
           return (
-            <div
-              data-task-side-drawer=""
-              data-open={visible() ? "true" : "false"}
-              aria-hidden={!visible() ? "true" : undefined}
-              class={cn(
-                "col-start-1 row-start-1 pointer-events-none z-10 flex min-h-0 min-w-0 justify-self-end overflow-hidden",
-                isSubtask() ? "pt-[38px]" : BELOW_LOCATION,
-                isCompact() && "items-start",
-                visible() ? "translate-x-0 opacity-100 *:pointer-events-auto" : "translate-x-3 opacity-0",
-                !tabVisible() && "hidden",
-                !moviendoHueco() && "transition-[width,opacity,transform] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
-              )}
-              style={{ width: ancho() }}
-            >
+            <TaskSideDrawer visible={visible()} layout={layout()} tabVisible={tabVisible()} compact={isCompact()} width={ancho()}>
               <Show when={usado()}>
                 <TaskSideShell
                   dock={renderedDock()}
                   layout={layout()}
                   onDismiss={() => archivosDeTarea.closeDock(entry.id)}
-                  subtaskSlot={
-                    <SubtaskSidePanel
-                      model={delegatedModel}
-                      subtask={panel().subtask}
-                      live={vivas()}
-                      filaDe={filaDe}
-                      onClose={() => archivosDeTarea.closeDock(entry.id)}
-                      renderThread={(target) => <PanelDeChat sesion={target.session} proyecto={target.project} inline />}
-                    />
-                  }
                   searchSlot={searchSurfaces().get(entry.id) ? <SearchPanel surface={searchSurfaces().get(entry.id)!} /> : undefined}
-                  delegatedSlot={
-                    <DelegatedPanel
-                      model={delegatedModel}
-                      onOpenSubtask={(folder, id) => archivosDeTarea.openSubtask(entry.id, { project: folder, session: id })}
-                    />
-                  }
                   usageSlot={
                     <UsagePanel
                       usage={consumo}
@@ -157,23 +128,67 @@ export function createCeldasDeTareas(deps: CeldasDeTareasDeps) {
                   }
                 >
                   <Suspense fallback={null}>
-                    <TaskFilesCard
-                      visores={visoresDeCodigo}
+                    <TaskToolDock
+                      files={archivosDeTarea}
+                      panelKey={entry.id}
                       project={projectOf()}
                       session={entry.id}
-                      files={archivosDeTarea}
                       visible={visible() && panel().dock === "files"}
-                      readOnly={editorDeletionLocked(entry.id)}
-                      expandedOnly={narrow()}
-                      onSaved={() => window.dispatchEvent(new CustomEvent("harness:copia"))}
+                      narrow={narrow()}
+                      working={workingSubtasks(delegatedModel())}
+                      links={() => linksOf(entry.id)}
                       onExportChat={() => exportarChat(entry.id, projectOf())}
-                      onMoved={archivoMovido}
-                      onRemoved={archivoBorrado}
+                      filesCard={(actionsMount) => (
+                        <Suspense fallback={null}>
+                          <TaskFilesCard
+                            actionsMount={actionsMount}
+                            visores={visoresDeCodigo}
+                            project={projectOf()}
+                            session={entry.id}
+                            files={archivosDeTarea}
+                            visible={visible() && panel().dock === "files" && filesTabActive(panel())}
+                            readOnly={editorDeletionLocked(entry.id)}
+                            onSaved={() => window.dispatchEvent(new CustomEvent("harness:copia"))}
+                            onMoved={archivoMovido}
+                            onRemoved={archivoBorrado}
+                          />
+                        </Suspense>
+                      )}
+                      subtasks={
+                        <Show
+                          when={panel().subtask}
+                          fallback={
+                            <DelegatedPanel
+                              model={delegatedModel}
+                              embedded
+                              onOpenSubtask={(folder, id) => archivosDeTarea.openSubtask(entry.id, { project: folder, session: id })}
+                            />
+                          }
+                        >
+                          <SubtaskSidePanel
+                            model={delegatedModel}
+                            subtask={panel().subtask}
+                            live={vivas()}
+                            filaDe={filaDe}
+                            onBack={() => archivosDeTarea.clearSubtask(entry.id)}
+                            renderThread={(target) => <PanelDeChat sesion={target.session} proyecto={target.project} inline />}
+                          />
+                        </Show>
+                      }
+                      terminal={() => <TerminalScreen workspace={workspaceActivo()} />}
+                      browser={() => (
+                      <BrowserScreen
+                        workspace={workspaceActivo()}
+                        suggestions={(typed) => panelAddressSuggestions(typed, panel(), linksOf(entry.id))}
+                        onAskAgent={askAgent}
+                        onVisit={(url) => archivosDeTarea.rememberPage(entry.id, url)}
+                      />
+                    )}
                     />
                   </Suspense>
                 </TaskSideShell>
               </Show>
-            </div>
+            </TaskSideDrawer>
           );
         }}
       </For>

@@ -20,7 +20,7 @@ import { leerPref } from "../../../session/src/prefs";
 import { createWebTransport } from "../../../session/src/transport";
 import { noticeStaleChunk } from "../../../session/src/update-state";
 import { UpdateNotice } from "../../../session/src/UpdateNotice";
-import { browser, takeSettingsParam } from "../../../session/src/window-browser";
+import { browser, takeApprovalLink, takeSettingsParam } from "../../../session/src/window-browser";
 import { type ContextRow, definitiveMachinesRefusal, transientMachinesFailure, windowContext } from "../../../session/src/window-context";
 import { activeWorkspaceContext } from "../../../session/src/workspace-context";
 import type { AccountProfileSource } from "../../../ui/src/lib/account-profile";
@@ -306,6 +306,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
     ...base.services,
     organizations: base.organizations,
     initialSettings: takeSettingsParam(),
+    initialApproval: takeApprovalLink(),
     machineAvailability: availability,
     activePlan: () => (revision(), base.active.current()?.plan ?? null),
     machineName: id => id === "local" ? (missing() ? t("web.machines.unavailable") : "") : fleet.name(id, scope.current()?.context),

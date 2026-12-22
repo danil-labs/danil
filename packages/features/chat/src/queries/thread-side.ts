@@ -1,7 +1,8 @@
 import { carpetaDeTrabajo } from "../../../../ui/src/lib/model";
 import { type Project } from "../../../../ui/src/lib/model.ts";
 import { listen } from "../../../../host/src/serviceEvents.ts";
-import { accionDeAtajo } from "../../../../ui/src/lib/shortcuts";
+import { accionDeAtajo, type AccionDeAtajo } from "../../../../ui/src/lib/shortcuts";
+import type { TaskTool } from "../../../../ui/src/lib/taskTools";
 import { capabilities } from "../../../../host/src/platform";
 import { type ActivityEvent } from "../../../../engine-client/src/index.ts";
 import { createEffect, createSignal, on, onCleanup, onMount, type Accessor, type Setter } from "solid-js";
@@ -27,9 +28,17 @@ export function createThreadSide(deps: ThreadSideDeps) {
   const carpetaDelProyecto = () =>
     carpetaDeTrabajo(projectList().find((p) => p.id === project()) ?? {});
   // Los archivos viven dentro de la tarea (`archivosDeTarea`); sin tarea no hay nada que enseñar.
+  const panelKey = () => sessionId() ?? (carpetaDelProyecto() ? llaveDeBorrador(project()) : "");
   const alternarElArbol = () => {
-    const id = sessionId() ?? (carpetaDelProyecto() ? llaveDeBorrador(project()) : "");
+    const id = panelKey();
     if (id) archivosDeTarea.toggle(id);
+  };
+  const HERRAMIENTA: Partial<Record<AccionDeAtajo, TaskTool>> = {
+    panelSubtasks: "subtasks",
+    panelChanges: "changes",
+    panelFiles: "files",
+    panelTerminal: "terminal",
+    panelBrowser: "browser",
   };
 
   onMount(() => {
@@ -42,7 +51,12 @@ export function createThreadSide(deps: ThreadSideDeps) {
       if (accion === "newTask") nuevaSesion();
       else if (accion === "sidebar") sidebar.alternar();
       else if (accion === "search") setBuscando((b) => (b === null ? "all" : null));
-      else alternarElArbol();
+      else if (accion === "workTree") alternarElArbol();
+      else {
+        const tool = HERRAMIENTA[accion];
+        const id = panelKey();
+        if (tool && id) archivosDeTarea.showTool(id, tool);
+      }
     };
     window.addEventListener("keydown", alTeclear);
     onCleanup(() => window.removeEventListener("keydown", alTeclear));

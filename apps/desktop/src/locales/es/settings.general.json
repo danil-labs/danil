@@ -26,5 +26,11 @@
   "settings.general.notify.hint": "Cuándo te avisa Danil de una tarea que no tienes delante: con la ventana en segundo plano sale un aviso del sistema.",
   "settings.general.notify.all": "Al terminar o necesitarte",
   "settings.general.notify.needs_you": "Solo cuando me necesita",
-  "settings.general.notify.off": "Nunca"
+  "settings.general.notify.off": "Nunca",
+  "settings.general.section.browser": "Navegador",
+  "settings.general.search_engine.title": "Buscador",
+  "settings.general.search_engine.hint": "Lo que escribes en la barra del Navegador y no es una dirección se busca aquí.",
+  "settings.general.search_engine.google": "Google",
+  "settings.general.search_engine.duckduckgo": "DuckDuckGo",
+  "settings.general.search_engine.bing": "Bing"
 }

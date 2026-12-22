@@ -15,7 +15,7 @@ import type { AgentModels, AgentProfile, HandlerStatus } from "../../../../ui/sr
 import { nombreDeModelo, providerMark } from "../../../../ui/src/lib/models";
 import { MarcaAgente } from "../../../../ui/src/icons";
 import { iconoDeAgente, machineName, machineSystem, machines } from "../model/ports";
-import { AgentAvatar } from "./AgentAvatar";
+import { AgentAvatar } from "../../../../ui/src/AgentAvatar";
 import { workLabel } from "../../../../ui/src/lib/workLabel.ts";
 import { displayName } from "../queries/profiles";
 import { type SessionRow, threadTitle } from "./Sessions";

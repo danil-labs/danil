@@ -86,7 +86,7 @@ function organizationName(org: string, name: string | null | undefined) {
   return name && name !== org ? name : "";
 }
 
-export function webWorkspacePicker(transport: EdgeTransport, options: { details?: OrganizationDetails; store: Storage; takeHarnessWorkspace?: () => WorkspaceAddLink | null; connect?: () => Promise<void>; signIn?: (organization: string) => void }) {
+export function webWorkspacePicker(transport: EdgeTransport, options: { details?: OrganizationDetails; store: Storage; takeHarnessWorkspace?: () => WorkspaceAddLink | null; connect?: () => Promise<void>; signIn?: (organization: string) => void; added?: () => void }) {
   const subscribers = new Set<() => void>();
   async function catalog() {
     const body = directory.parse(await (await transport.call("identity/sessions/catalog")).json());
@@ -194,6 +194,7 @@ export function webWorkspacePicker(transport: EdgeTransport, options: { details?
     async add(chosen: PickerRow, apply: (row: PickerRow) => Promise<void>) {
       const row = await admitted(chosen);
       await apply(row);
+      options.added?.();
       for (const fn of subscribers) fn();
     },
   };

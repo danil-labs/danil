@@ -6,8 +6,9 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useAccount } from "../lib/account";
 import { WEB_BASE } from "../lib/alpha-mode";
 import { SIGNED_OUT } from "../lib/edge-account";
-import { t, w } from "../lib/i18n";
+import { w } from "../lib/i18n";
 import { useTheme } from "../ui/theme";
+import { EntryScreen } from "../ui/EntryScreen";
 import { MobileLoginUnavailable } from "../ui/MobileLoginUnavailable";
 
 /**
@@ -40,19 +41,11 @@ export default function SignIn() {
   }
   if (!loginUrl) return <MobileLoginUnavailable />;
   if (!signedOut) return null;
-  return (
-    <View style={[styles.page, { backgroundColor: theme.bg }]}>
-      <Text style={[styles.title, { color: theme.text }]}>{t("signin.title")}</Text>
-      <Pressable testID="signin-submit" onPress={enter} style={[styles.button, { backgroundColor: theme.primary }]}>
-        <Text style={[styles.buttonText, { color: theme.onPrimary }]}>{t("signin.submit")}</Text>
-      </Pressable>
-    </View>
-  );
+  return <EntryScreen onEnter={enter} />;
 }
 
 const styles = StyleSheet.create({
   page: { flexGrow: 1, padding: 24, paddingTop: 96, gap: 10 },
-  title: { fontSize: 28, fontWeight: "800" },
   hint: { fontSize: TEXT.lead, lineHeight: 21, marginBottom: 8 },
   button: { borderRadius: RADIUS.lg, paddingVertical: 13, alignItems: "center" },
   buttonText: { fontSize: TEXT.lead, fontWeight: "600" },

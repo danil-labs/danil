@@ -1,0 +1,111 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { approvalMessage, approvalNoticeKey, type ApprovalSay } from "../../../../packages/platform-client/src/approval-text.ts";
+import { type Approval, approvalView, decideApproval, findApproval, listApprovals, taskApprovals } from "../../../../packages/platform-client/src/extension-approvals.ts";
+import { messagingEdgeOrigin } from "./messagingFrame";
+
+const EDGE_ORIGIN = messagingEdgeOrigin({ EXPO_PUBLIC_DANIL_EDGE_ORIGIN: process.env.EXPO_PUBLIC_DANIL_EDGE_ORIGIN });
+const TICK_MS = 30_000;
+const OPEN = new Set(["decide", "continue", "waiting_admin", "waiting_other"]);
+
+export type ApprovalDecision = "approve" | "reject" | "continue";
+/** `error`: el servidor no pudo; `notice`: ya no estaba pendiente o falta avisar a la tarea. */
+export type ApprovalOutcome = { notice: string } | { error: unknown } | null;
+
+/** Decide en el servidor, sin avisar a ninguna tarea. */
+export async function decideLinked(approval: Approval, decision: ApprovalDecision, context?: string): Promise<ApprovalOutcome> {
+  try {
+    if (decision !== "continue") await decideApproval(approval.approval_id, decision, { context }, { origin: EDGE_ORIGIN });
+    return null;
+  } catch (error) {
+    const known = approvalNoticeKey(error);
+    return known ? { notice: known } : { error };
+  }
+}
+
+export type LinkedApproval = { approval: Approval; context: string };
+
+/** La del enlace, en la organización que la tenga, o, sin id, las pendientes de la activa (`contexts[0]`). */
+export async function readLinked(id: string, contexts: readonly string[], cursor?: string): Promise<{ items: LinkedApproval[]; nextCursor: string | null }> {
+  const deps = { origin: EDGE_ORIGIN };
+  if (!id) {
+    const page = await listApprovals({ status: "pending", cursor }, { context: contexts[0] }, deps);
+    return { items: page.items.map((approval) => ({ approval, context: contexts[0] })), nextCursor: page.nextCursor };
+  }
+  const found = await findApproval(id, contexts.map((context) => ({ context })), deps);
+  return { items: found ? [{ approval: found.approval, context: found.scope.context }] : [], nextCursor: null };
+}
+
+/**
+ * Las aprobaciones que espera la tarea abierta. Se leen al abrirla, al terminar cada turno y tras decidir; no hay
+ * sondeo. `context` es el de la organización de la tarea, no el de la activa. Decidir no enciende la máquina: el
+ * aviso a la tarea sale por `send`, como un mensaje escrito.
+ */
+export function useTaskApprovals(task: string, context: string | undefined, enabled: boolean, running: boolean, send: (text: string) => Promise<boolean>, say: ApprovalSay) {
+  const [items, setItems] = useState<readonly Approval[]>([]);
+  const [told, setTold] = useState<ReadonlySet<string>>(new Set());
+  const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
+  const [now, setNow] = useState(Date.now);
+  const flight = useRef<AbortController | null>(null);
+  /** La tarea a la vista y las tarjetas que la persona tocó, al momento: lo que vuelve tarde no cae en otra tarea. */
+  const shown = useRef(task);
+  shown.current = task;
+  const keep = useRef(new Set<string>());
+  const mark = (id: string) => { keep.current.add(id); setTouched(new Set(keep.current)); };
+
+  const load = useCallback(async () => {
+    flight.current?.abort();
+    const mine = new AbortController();
+    flight.current = mine;
+    try {
+      const found = await taskApprovals(task, [...keep.current], { context, signal: mine.signal }, { origin: EDGE_ORIGIN });
+      if (mine.signal.aborted) return;
+      setNow(Date.now());
+      setItems(found);
+    } catch {
+      // Lo ya pintado se queda; el agente también da el enlace `approve_url`.
+    }
+  }, [task, context]);
+
+  useEffect(() => {
+    setItems([]);
+    setTold(new Set());
+    keep.current = new Set();
+    setTouched(new Set());
+    return () => flight.current?.abort();
+  }, [task, context]);
+  // Al abrir, aunque haya un turno en marcha, y al terminar cada turno.
+  useEffect(() => { if (enabled) void load(); }, [load, enabled]);
+  const ran = useRef(false);
+  useEffect(() => {
+    if (ran.current && !running && enabled) void load();
+    ran.current = running;
+  }, [load, enabled, running]);
+  useEffect(() => {
+    if (!items.length) return;
+    const clock = setInterval(() => setNow(Date.now()), TICK_MS);
+    return () => clearInterval(clock);
+  }, [items.length]);
+
+  const decide = useCallback(async (approval: Approval, decision: ApprovalDecision): Promise<ApprovalOutcome> => {
+    const id = approval.approval_id;
+    const refused = await decideLinked(approval, decision, context);
+    if (refused && "error" in refused) return refused;
+    if (shown.current !== task) return refused;
+    mark(id);
+    if (refused) {
+      void load();
+      return refused;
+    }
+    // Decidir ya valió: si el aviso no sale, queda «Continuar» y no se pierde la decisión.
+    const sent = await send(approvalMessage(id, decision === "reject", say)).catch(() => false);
+    if (sent) {
+      keep.current.delete(id);
+      setTold((ids) => new Set([...ids, id]));
+    }
+    void load();
+    return sent ? null : { notice: "chat.approval.not_told" };
+  }, [context, load, say, send, task]);
+
+  const open = items.filter((item) => !told.has(item.approval_id) && (touched.has(item.approval_id) || OPEN.has(approvalView(item, now))));
+  return { approvals: open, now, decide };
+}

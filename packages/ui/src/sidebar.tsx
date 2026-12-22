@@ -85,7 +85,7 @@ export type SidebarMenuButtonProps =
   };
 
 /**
- * La fila de una entrada del riel (Nueva tarea, Terminal, Navegador, plugins,
+ * La fila de una entrada del riel (Nueva tarea, plugins,
  * secciones): 36 px, icono de 16 px, etiqueta y un hueco al final para insignia.
  */
 export const RAIL_ITEM_CLASS =

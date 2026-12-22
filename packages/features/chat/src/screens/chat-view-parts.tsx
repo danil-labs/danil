@@ -238,9 +238,11 @@ export function createChatViewParts(props: ChatProps, deps: ChatViewPartsDeps) {
                             <Popover open={roleOpen()} onOpenChange={setRoleOpen} placement="bottom-end" gutter={8}>
                               <PopoverTrigger
                                 as={(p: object) => (
-                                  <Pressable
+                                  <Button
                                     {...p}
-                                    class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-border bg-neutral-100 px-3 text-xs font-medium text-neutral-950 outline-none transition-[background-color,border-color,transform] duration-150 hover:border-border-strong hover:bg-neutral-200 focus-visible:outline-solid focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-border-strong active:scale-[0.98] data-[expanded]:border-border-strong data-[expanded]:bg-neutral-200"
+                                    type="button"
+                                    variant="soft"
+                                    size="pill"
                                   >
                                     <Info size={13} class="shrink-0 text-neutral-500" aria-hidden="true" />
                                     <span>{t("chat.agent.role_trigger")}</span>
@@ -252,7 +254,7 @@ export function createChatViewParts(props: ChatProps, deps: ChatViewPartsDeps) {
                                       )}
                                       aria-hidden="true"
                                     />
-                                  </Pressable>
+                                  </Button>
                                 )}
                               />
                               <PopoverContent class="flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2.5 p-4">
@@ -263,26 +265,32 @@ export function createChatViewParts(props: ChatProps, deps: ChatViewPartsDeps) {
                                   {desc()}
                                 </p>
                                 <div class="flex justify-end border-t border-border pt-2">
-                                  <Pressable
-                                    class="rounded-md px-2.5 py-1 text-xs font-medium text-neutral-500 outline-none transition-colors duration-150 hover:bg-surface-muted hover:text-neutral-950"
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="compact"
+                                    muted
                                     onClick={() => setRoleOpen(false)}
                                   >
                                     {t("chat.agent.role_close")}
-                                  </Pressable>
+                                  </Button>
                                 </div>
                               </PopoverContent>
                             </Popover>
                           )}
                         </Show>
                         <Show when={props.onOpenProfile}>
-                          <Pressable
-                            class="inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-border bg-neutral-100 text-neutral-500 outline-none transition-[background-color,border-color,color,transform] duration-150 hover:border-border-strong hover:bg-neutral-200 hover:text-neutral-950 focus-visible:outline-solid focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-border-strong active:scale-95"
+                          <Button
+                            type="button"
+                            variant="soft"
+                            size="pillIcon"
+                            muted
                             aria-label={t("projects.agents.profile_open")}
                             title={t("projects.agents.profile_open")}
                             onClick={() => props.onOpenProfile?.()}
                           >
                             <Pencil size={14} />
-                          </Pressable>
+                          </Button>
                         </Show>
                       </div>
                     </header>
