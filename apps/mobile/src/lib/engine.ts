@@ -600,6 +600,17 @@ export function coalesced<T>(run: (arg: T) => Promise<void>, merge: (a: T, b: T)
   };
 }
 
+/**
+ * Las relecturas de la tarea abierta. `saved` dice que el motor ya guardó lo que llegó en vivo, y entonces la lectura
+ * lo reemplaza (`liveAfterRead`). El motor solo guarda al preguntar, al cerrar un tramo o al terminar (`savesLive`), o
+ * pudo hacerlo sin que se viera (`gap`). Enviar, aprobar o volver a la pestaña no guardan nada: por omisión, lo que se
+ * está escribiendo se queda a la vista.
+ */
+export function liveReader(run: (saved: boolean) => Promise<void>): (saved?: boolean) => Promise<void> {
+  const read = coalesced(run, (a, b) => a || b);
+  return (saved = false) => read(saved);
+}
+
 /** Clave de idempotencia del cliente para `send_message` (`chat_queue_v1`, `[A-Za-z0-9_-]`, 1..128). */
 export function newClientMessageId(): string {
   const randomUUID = globalThis.crypto?.randomUUID;

@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Turn } from "@danil/protocol";
-import { coalesced } from "../src/lib/engine.ts";
+import { coalesced, liveReader } from "../src/lib/engine.ts";
 import { type LivePiece, type WorkLine, applyLive, bareCommand, elapsed, hitOf, lineMatches, linesOfLive, linesOfTurn, liveAfterRead, runClock, runningStep, savesLive, stepOf, workFocus, workRuns } from "../src/lib/steps.ts";
 
 test("con el orden registrado: avance, pasos y la respuesta al final", () => {
@@ -103,6 +103,47 @@ test("las lecturas pedidas con una en marcha se juntan en una sola, que empieza 
   void read(false);
   assert.deepEqual(runs, [false, true, false], "terminada, la siguiente corre al momento");
   release();
+});
+
+/** La tarea abierta: cada lectura tarda y trae la respuesta solo si el motor ya la guardó. */
+function openTask() {
+  let live: readonly LivePiece[] = [];
+  const waiting: (() => void)[] = [];
+  const read = liveReader(async (saved) => {
+    const before = live;
+    await new Promise<void>((resolve) => waiting.push(resolve));
+    live = liveAfterRead(live, before, { running: true, resync: saved, saved: [] });
+  });
+  return {
+    read,
+    say: (text: string) => { live = applyLive(live, { kind: "delta", text }); },
+    seen: () => live.map((piece) => ("text" in piece ? piece.text : "")).join(""),
+    /** Contesta las lecturas pendientes, también la que se juntó mientras tanto. */
+    settle: async () => { while (waiting.length) { waiting.shift()!(); await new Promise((r) => setTimeout(r, 0)); } },
+  };
+}
+
+test("la respuesta que se escribe sigue a la vista cuando enviar, aprobar o volver a la pestaña releen", async () => {
+  const task = openTask();
+  // El motor contesta antes de que acabe la lectura de `started`, y la de después de enviar sale con el texto ya en vivo.
+  void task.read(savesLive("chat", "started"));
+  void task.read();
+  task.say("Hola, Ana. ");
+  await task.settle();
+  assert.equal(task.seen(), "Hola, Ana. ");
+  task.say("Ya revisé la tarea.");
+  void task.read();
+  await task.settle();
+  assert.equal(task.seen(), "Hola, Ana. Ya revisé la tarea.");
+});
+
+test("al guardarse un tramo o perderse eventos, lo vivo que ya está guardado sí sale", async () => {
+  const task = openTask();
+  task.say("Miro el código.");
+  void task.read(savesLive("chat", "segment_saved"));
+  task.say(" Listo.");
+  await task.settle();
+  assert.equal(task.seen(), " Listo.");
 });
 
 const user = (id: string, at?: number): Turn => ({ id, role: "user", text: `pide ${id}`, at });

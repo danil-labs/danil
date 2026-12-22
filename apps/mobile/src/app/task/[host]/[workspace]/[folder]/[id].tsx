@@ -15,9 +15,9 @@ import {
   type TaskView,
   answerQuestion,
   chatBackgroundOf,
-  coalesced,
   createTask,
   injectIntoTask,
+  liveReader,
   loadTask,
   loadTurns,
   markSeen,
@@ -290,8 +290,8 @@ export default function TaskScreen() {
     liveNow.current = next;
     setLive(next);
   };
-  // `resync`: lo vivo que había al empezar ya está guardado (ver `liveAfterRead`). Leer nunca enciende la máquina.
-  const load = async (resync: boolean) => {
+  // `saved`: el motor ya guardó lo vivo que había al empezar (ver `liveReader`). Leer nunca enciende la máquina.
+  const load = async (saved: boolean) => {
     if (!host) return;
     const asked = `${host.id}/${id}`;
     const before = liveNow.current;
@@ -303,13 +303,13 @@ export default function TaskScreen() {
     setView(next);
     setNote((cur) => (!hadView || (cur && cur.clase !== "error") ? null : cur));
     setOptimisticSend((cur) => settleOptimisticSend(cur, window.loaded?.turns ?? next.session.turns));
-    putLive(liveAfterRead(liveNow.current, before, { running: next.running, resync, saved: next.session.turns }));
+    putLive(liveAfterRead(liveNow.current, before, { running: next.running, resync: saved, saved: next.session.turns }));
   };
   const loadNow = useRef(load);
   loadNow.current = load;
   // Una sola lectura a la vez: las que piden el foco, volver al frente, la máquina y los eventos se juntan.
-  const reader = useRef(coalesced((resync: boolean) => loadNow.current(resync), (a, b) => a || b));
-  const refresh = useCallback((resync = true) => reader.current(resync), [host, workspace, folder, id]);
+  const reader = useRef(liveReader((saved) => loadNow.current(saved)));
+  const refresh = useCallback((saved?: boolean) => reader.current(saved), [host, workspace, folder, id]);
 
   // Otra tarea empieza de cero. Solo al cambiar de tarea: que la máquina cambie de objeto (la lista de
   // computadoras se releyó) no vacía la conversación, solo la relee.
@@ -373,17 +373,12 @@ export default function TaskScreen() {
   // relay (con su aviso). El enlace que se reabre también avisa aquí: se relee por si algo pasó sin verse.
   useEffect(() => {
     if (!host) return;
-    let power = host.power();
-    return host.onChange(() => {
-      const changed = host.power() !== power;
-      power = host.power();
-      void refresh(changed).catch(fail);
-    });
+    return host.onChange(() => void refresh().catch(fail));
   }, [host, refresh, fail]);
 
   // Al volver a la app o a esta pantalla (desde otra de la pila) se relee: lo que terminó mientras no se veía.
-  const reread = useRef((_resync: boolean) => {});
-  reread.current = (resync) => void refresh(resync).catch(fail);
+  const reread = useRef(() => {});
+  reread.current = () => void refresh().catch(fail);
   const focused = useRef(false);
   // Volver de la hoja no relee: bajo ella siguen llegando los eventos.
   const sheetOpened = useRef(false);
@@ -391,7 +386,7 @@ export default function TaskScreen() {
     useCallback(() => {
       screenFocusedRef.current = true;
       // El primer foco es la apertura, que ya lee arriba.
-      if (focused.current && !sheetOpened.current) reread.current(false);
+      if (focused.current && !sheetOpened.current) reread.current();
       focused.current = true;
       sheetOpened.current = false;
       return () => {
@@ -404,14 +399,14 @@ export default function TaskScreen() {
     }, []),
   );
   useEffect(() => {
-    const sub = AppState.addEventListener("change", (state) => state === "active" && reread.current(true));
+    const sub = AppState.addEventListener("change", (state) => state === "active" && reread.current());
     if (Platform.OS !== "web" || typeof document === "undefined" || typeof window === "undefined") {
       return () => sub.remove();
     }
     const onVisible = () => {
-      if (document.visibilityState === "visible") reread.current(true);
+      if (document.visibilityState === "visible") reread.current();
     };
-    const onOnline = () => reread.current(true);
+    const onOnline = () => reread.current();
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("online", onOnline);
     return () => {
@@ -426,7 +421,7 @@ export default function TaskScreen() {
       subscribe((from, events, gap, context) => {
         // La misma máquina en otra organización es otro enlace: solo cuenta el de esta tarea (SEC-3).
         if (from !== params.host || (context ?? undefined) !== (hostContext ?? undefined)) return;
-        if (gap) return void refresh().catch(fail);
+        if (gap) return void refresh(true).catch(fail);
         for (const event of events) {
           if (event.name !== "chat" && event.name !== "question" && event.name !== "session") continue;
           const chat = event.payload as ChatEvent;
@@ -437,7 +432,7 @@ export default function TaskScreen() {
           }
           if (LIVE.has(chat.kind)) putLive(applyLive(liveNow.current, chat));
           if (chat.kind === "done") {
-            void refresh()
+            void refresh(true)
               .then(() => host && markSeen(host, workspace, id))
               .catch(fail);
           } else if (REFRESH.has(chat.kind)) void refresh(savesLive(event.name, chat.kind)).catch(fail);
@@ -941,7 +936,7 @@ export default function TaskScreen() {
     try {
       await host.wake();
       if (keyNow.current !== askedKey) return;
-      await refresh(true);
+      await refresh();
       if (keyNow.current === askedKey) void markSeen(host, workspace, id);
     } catch (error) {
       if (keyNow.current === askedKey) fail(error);
@@ -955,7 +950,7 @@ export default function TaskScreen() {
     setNote(null);
     setRetryingOpen(true);
     try {
-      await refresh(true);
+      await refresh();
       if (keyNow.current === askedKey) void markSeen(host, workspace, id);
     } catch (error) {
       if (keyNow.current === askedKey) fail(error);
@@ -1242,7 +1237,7 @@ export default function TaskScreen() {
             actions={{
               retry: () => {
                 setNote(null);
-                void refresh(true).catch(fail);
+                void refresh().catch(fail);
               },
               switch_account: () => router.push("/accounts"),
               reauth: () => router.push("/accounts"),
