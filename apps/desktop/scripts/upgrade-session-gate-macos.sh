@@ -72,12 +72,28 @@ cleanup() {
 }
 trap cleanup EXIT
 
+run_timed() {
+  local secs="$1"
+  shift
+  python3 - "$secs" "$@" << 'PY'
+import subprocess, sys
+secs = float(sys.argv[1])
+cmd = sys.argv[2:]
+try:
+    p = subprocess.run(cmd, timeout=secs)
+    sys.exit(p.returncode)
+except subprocess.TimeoutExpired:
+    print(f"::error::Command timed out after {secs}s: {' '.join(cmd)}", file=sys.stderr)
+    sys.exit(124)
+PY
+}
+
 # Create and activate an isolated ephemeral macOS keychain so real keychains are never touched.
-security create-keychain -p "$KC_PASS" "$KC_PATH"
-security set-keychain-settings -t 3600 -u "$KC_PATH"
-security unlock-keychain -p "$KC_PASS" "$KC_PATH"
-security list-keychains -d user -s "$KC_PATH"
-security default-keychain -d user -s "$KC_PATH"
+run_timed 30 security create-keychain -p "$KC_PASS" "$KC_PATH"
+run_timed 30 security set-keychain-settings -t 3600 -u "$KC_PATH"
+run_timed 30 security unlock-keychain -p "$KC_PASS" "$KC_PATH"
+run_timed 30 security list-keychains -d user -s "$KC_PATH"
+run_timed 30 security default-keychain -d user -s "$KC_PATH"
 
 if [ -n "$LEGACY_BASELINE" ]; then
   mkdir -p "$WORK/baseline"
@@ -118,7 +134,7 @@ security add-generic-password -U -A -s "$SERVICE" -a "sessions-index" -w "$INDEX
 security add-generic-password -U -A -s "$SERVICE" -a "session:${FAMILY_ID}" -w "$STORED_JSON" "$KC_PATH"
 
 OUT1="$WORK/probe1.json"
-"$PROBE_BIN" --check-desk-session "$OUT1"
+run_timed 45 "$PROBE_BIN" --check-desk-session "$OUT1"
 cat "$OUT1"
 python3 - "$OUT1" "$SERVICE" "$FAMILY_ID" "$SYNTH_REFRESH" "$SYNTH_SID" << 'PY'
 import json, sys
@@ -142,7 +158,7 @@ SINGLE_JSON="{\"version\":1,\"refresh_token\":\"${SINGLE_REFRESH}\",\"sid\":\"${
 security add-generic-password -U -A -s "$SERVICE" -a "danil" -w "$SINGLE_JSON" "$KC_PATH"
 
 OUT2="$WORK/probe2.json"
-"$PROBE_BIN" --check-desk-session "$OUT2"
+run_timed 45 "$PROBE_BIN" --check-desk-session "$OUT2"
 cat "$OUT2"
 SINGLE_FAM=$(python3 - "$OUT2" "$SERVICE" "$SINGLE_REFRESH" "$SINGLE_SID" << 'PY'
 import json, sys
@@ -171,7 +187,7 @@ security add-generic-password -U -A -s "$LEGACY_SERVICE" -a "sessions-index" -w 
 security add-generic-password -U -A -s "$LEGACY_SERVICE" -a "session:${LEGACY_FAM_ID}" -w "$LEG_STORED" "$KC_PATH"
 
 OUT3="$WORK/probe3.json"
-"$PROBE_BIN" --check-desk-session "$OUT3"
+run_timed 45 "$PROBE_BIN" --check-desk-session "$OUT3"
 cat "$OUT3"
 python3 - "$OUT3" "$SERVICE" "$LEGACY_FAM_ID" "$LEGACY_REFRESH" "$LEGACY_SID" << 'PY'
 import json, sys
@@ -184,10 +200,24 @@ assert data["default_family"] == fam_id, data
 assert data["has_stored_session"] is True, data
 assert any(f["family"] == fam_id and f["has_stored_session"] is True for f in data["families"]), data
 PY
-migrated=$(security find-generic-password -s "$SERVICE" -a "session:${LEGACY_FAM_ID}" -w "$KC_PATH")
-[ "$migrated" = "$LEG_STORED" ] || { echo "::error::Migrated credential missing from target service $SERVICE"; exit 1; }
-if security find-generic-password -s "$LEGACY_SERVICE" -a "session:${LEGACY_FAM_ID}" -w "$KC_PATH" >/dev/null 2>&1; then
+# Metadata-only checks (never pass `-w` to `security` for items written by `danil-desktop`,
+# which would trigger a headless macOS Keychain ACL prompt).
+run_timed 30 security find-generic-password -s "$SERVICE" -a "session:${LEGACY_FAM_ID}" "$KC_PATH" >/dev/null
+if run_timed 30 security find-generic-password -s "$LEGACY_SERVICE" -a "session:${LEGACY_FAM_ID}" "$KC_PATH" >/dev/null 2>&1; then
   echo "::error::Legacy credential was not deleted after migration from $LEGACY_SERVICE"
   exit 1
 fi
-echo "PASS Case C (0.3.7 -> candidate): macOS legacy keychain migrated byte-for-byte and cleaned up."
+# Re-run the candidate probe now that the legacy service is empty to prove target readback works.
+OUT4="$WORK/probe4.json"
+run_timed 45 "$PROBE_BIN" --check-desk-session "$OUT4"
+cat "$OUT4"
+python3 - "$OUT4" "$SERVICE" "$LEGACY_FAM_ID" "$LEGACY_REFRESH" "$LEGACY_SID" << 'PY'
+import json, sys
+raw = open(sys.argv[1], encoding="utf-8").read()
+service, fam_id, secret, sid = sys.argv[2:6]
+assert secret not in raw and sid not in raw, "SECURITY VIOLATION"
+data = json.loads(raw)
+assert data["service"] == service and data["default_family"] == fam_id and data["has_stored_session"] is True, data
+assert any(f["family"] == fam_id and f["has_stored_session"] is True for f in data["families"]), data
+PY
+echo "PASS Case C (0.3.7 -> candidate): macOS legacy keychain migrated, legacy deleted, and target readback verified."
