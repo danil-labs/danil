@@ -259,6 +259,12 @@ mod tests {
             "browser_input",
             "browser_resize",
             "browser_close",
+            "browser_take_control",
+            "browser_release_control",
+            "browser_stop_agent",
+            "browser_approve_domain",
+            "browser_deny_domain",
+            "browser_viewer",
         ] {
             assert!(
                 commands.iter().any(|c| c["name"] == expected),

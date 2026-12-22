@@ -32,7 +32,6 @@ export type {
   ExtensionCatalogItem,
   ExtensionProposal,
   ExtensionsCallOptions,
-  ExtensionsCatalogResponse,
   ExtensionsTransportDeps,
   ExtensionWorkspaceOption,
   InstallExtensionPayload,

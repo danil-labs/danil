@@ -5,7 +5,7 @@ import { isChunkLoadError } from "./new-version.ts";
 import { statusOf, type Status, type StatusClass } from "./status/index.ts";
 
 /** A chunk this tab names is gone: a newer deploy is out. Said in words, never the browser's `TypeError`. */
-export const NEW_VERSION_KEY = "common.failure.new_version";
+const NEW_VERSION_KEY = "common.failure.new_version";
 
 export type Failure = {
   what: Prosa;

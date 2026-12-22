@@ -1,7 +1,7 @@
 {
   "version": 1,
   "name": "browser_v1",
-  "description": "Sesión interactiva del navegador del agente en la VM o computadora (browser_open, browser_navigate, browser_input, browser_resize, browser_close, browser_status y evento browser). Usa Chromium con perfil persistente en disco y CDP loopback compartido con el agente (Page.startScreencast + Input.dispatch*). El motor solo gestiona el proceso y la sesión CDP; cero lógica de UI. Aditivo fuera de FROZEN_CONTRACT.",
+  "description": "Sesión interactiva del navegador del agente en la VM o computadora (browser_open, browser_navigate, browser_input, browser_resize, browser_close, browser_status, browser_take_control, browser_release_control, browser_stop_agent, browser_approve_domain, browser_deny_domain y evento browser con state.controller/agent_connected/paused_by_person y approval_needed). Usa Chromium con perfil persistente en disco y proxy CDP autenticado bajo demanda. El motor solo gestiona el proceso, el proxy y la política; cero lógica de UI. Aditivo fuera de FROZEN_CONTRACT.",
   "features": [
     "browser_v1"
   ],
@@ -157,6 +157,147 @@
         }
       ],
       "path": "browser_session::browser_close",
+      "scope": "workspace",
+      "relay": true,
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
+    },
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "browser_take_control",
+      "output": "-> Result < BrowserSessionInfo , Failure >",
+      "parameters": [
+        {
+          "key": "sessionId",
+          "name": "session_id",
+          "type": "String"
+        }
+      ],
+      "path": "browser_session::browser_take_control",
+      "scope": "workspace",
+      "relay": true,
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
+    },
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "browser_release_control",
+      "output": "-> Result < BrowserSessionInfo , Failure >",
+      "parameters": [
+        {
+          "key": "sessionId",
+          "name": "session_id",
+          "type": "String"
+        }
+      ],
+      "path": "browser_session::browser_release_control",
+      "scope": "workspace",
+      "relay": true,
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
+    },
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "browser_stop_agent",
+      "output": "-> Result < BrowserSessionInfo , Failure >",
+      "parameters": [
+        {
+          "key": "sessionId",
+          "name": "session_id",
+          "type": "String"
+        }
+      ],
+      "path": "browser_session::browser_stop_agent",
+      "scope": "workspace",
+      "relay": true,
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
+    },
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "browser_approve_domain",
+      "output": "-> Result < bool , Failure >",
+      "parameters": [
+        {
+          "key": "sessionId",
+          "name": "session_id",
+          "type": "String"
+        },
+        {
+          "key": "domain",
+          "name": "domain",
+          "type": "String"
+        }
+      ],
+      "path": "browser_session::browser_approve_domain",
+      "scope": "workspace",
+      "relay": true,
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
+    },
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "browser_deny_domain",
+      "output": "-> Result < bool , Failure >",
+      "parameters": [
+        {
+          "key": "sessionId",
+          "name": "session_id",
+          "type": "String"
+        },
+        {
+          "key": "domain",
+          "name": "domain",
+          "type": "String"
+        }
+      ],
+      "path": "browser_session::browser_deny_domain",
+      "scope": "workspace",
+      "relay": true,
+      "audience": "window",
+      "authority": "admin",
+      "durable": false,
+      "enforcement": "server"
+    },
+    {
+      "async": false,
+      "channel": null,
+      "kind": "invoke",
+      "name": "browser_viewer",
+      "output": "-> Result < bool , Failure >",
+      "parameters": [
+        {
+          "key": "sessionId",
+          "name": "session_id",
+          "type": "String"
+        },
+        {
+          "key": "active",
+          "name": "active",
+          "type": "bool"
+        }
+      ],
+      "path": "browser_session::browser_viewer",
       "scope": "workspace",
       "relay": true,
       "audience": "window",

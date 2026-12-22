@@ -22,12 +22,8 @@ export {
   DEFAULT_SIDEBAR_VIEW,
   GROUPINGS,
   SORTS,
-  agentOptions,
   applySidebarView,
   groupKey,
-  nonDefaultCount,
-  providerDisplayLabel,
-  sameAgent,
 } from "./tasks/index.ts";
 
 /** La vista se guarda por workspace. */

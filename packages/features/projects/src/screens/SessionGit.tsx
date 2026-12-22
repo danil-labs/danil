@@ -13,7 +13,7 @@ import GitPullRequestClosed from "lucide-solid/icons/git-pull-request-closed";
 import GitPullRequestDraft from "lucide-solid/icons/git-pull-request-draft";
 import MessageSquareWarning from "lucide-solid/icons/message-square-warning";
 import UserCheck from "lucide-solid/icons/user-check";
-import { type JSX, Match, Show, Switch } from "solid-js";
+import { Match, Show, Switch } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { t } from "../../../../ui/src/lib/i18n";
 import { cn } from "../../../../ui/src/lib/utils";
@@ -47,34 +47,6 @@ function reviewLabel(state: ReviewState) {
     case "approved": return t("projects.git.review_approved");
     case "changes_requested": return t("projects.git.review_changes_requested");
   }
-}
-
-function ReviewSignals(props: { status?: GitStatus; size: number }) {
-  const signals = () => gitReviewSignals(props.status);
-  const label = (text: string) => props.status?.stale ? `${t("projects.git.stale")} · ${text}` : text;
-  const check = () => {
-    switch (signals()?.checks) {
-      case "success": return { icon: CircleCheck, color: "text-success-strong" };
-      case "failure": return { icon: CircleX, color: "text-error-strong" };
-      case "pending": return { icon: CircleDashed, color: "text-warning-strong" };
-      default: return null;
-    }
-  };
-  const review = () => {
-    switch (signals()?.review) {
-      case "approved": return { icon: UserCheck, color: "text-success-strong" };
-      case "changes_requested": return { icon: MessageSquareWarning, color: "text-warning-strong" };
-      default: return null;
-    }
-  };
-  return <>
-    <Show when={check()}>{value => <span data-git-checks={signals()?.checks} class={`inline-flex shrink-0 ${props.status?.stale ? "text-neutral-500" : value().color}`} data-git-stale={props.status?.stale || undefined} title={label(checkLabel(signals()?.checks ?? "unknown", props.status?.pull?.git_host))} aria-label={label(checkLabel(signals()?.checks ?? "unknown", props.status?.pull?.git_host))}>
-      <Dynamic component={value().icon} size={props.size} aria-hidden="true" />
-    </span>}</Show>
-    <Show when={review()}>{value => <span data-git-review={signals()?.review} class={`inline-flex shrink-0 ${props.status?.stale ? "text-neutral-500" : value().color}`} data-git-stale={props.status?.stale || undefined} title={label(reviewLabel(signals()?.review ?? "unknown"))} aria-label={label(reviewLabel(signals()?.review ?? "unknown"))}>
-      <Dynamic component={value().icon} size={props.size} aria-hidden="true" />
-    </span>}</Show>
-  </>;
 }
 
 function etiquetasGit(status: GitStatus | undefined, shared: boolean) {
@@ -216,45 +188,3 @@ export function sessionGitDescription(status?: GitStatus) {
   return compactGitKind(status) ? etiquetasGit(status, !!status?.shared_with).summary() : "";
 }
 
-export default function SessionGit(props: { status?: GitStatus; compact?: boolean; shared?: boolean; lead?: JSX.Element; hasLead?: boolean }) {
-  const shared = () => !!props.shared || !!props.status?.shared_with;
-  const labels = () => etiquetasGit(props.status, shared());
-  const branch = () => labels().branch();
-  const summary = () => labels().summary();
-  const appearance = () => {
-    const value = gitAppearance(props.status);
-    return props.status?.stale ? { ...value, color: "text-neutral-500" } : value;
-  };
-  const lineaVisible = () =>
-    !!props.status && !shared() && !!(props.status.branch || props.status.kind === "detached" || props.status.kind === "kn");
-  return <Show when={props.compact} fallback={
-    // `lead` abre la línea (la pastilla del agente): sin git, la línea queda solo con ella.
-    <Show when={lineaVisible() || props.hasLead}>
-      {/* Git, checks y PR al final: misma columna que el estado del modelo. */}
-      <div data-session-git={lineaVisible() ? "" : undefined} class="mt-1 flex min-w-0 items-center gap-1.5 text-caption font-normal leading-tight text-neutral-500">
-        <Show when={props.hasLead}>{props.lead}</Show>
-        <Show when={lineaVisible()}>
-          {/* Un punto por debajo del resto de la línea: la rama se lee entera y queda como dato secundario. */}
-          <span class="min-w-0 flex-1 truncate text-2xs" title={summary()}>{branch()}</span>
-          <span class="inline-flex shrink-0 items-center gap-1">
-            <span class={`inline-flex shrink-0 ${appearance().color}`} aria-label={summary()}>
-              <Dynamic component={appearance().icon} size={13} aria-hidden="true" />
-            </span>
-            <ReviewSignals status={props.status} size={13} />
-            <Show when={props.status?.pull}>
-              {/* Del color del estado del PR, como su icono. */}
-              {(pull) => <span class={`shrink-0 ${appearance().color}`}>{changeNumber(pull().git_host, pull().number)}</span>}
-            </Show>
-          </span>
-        </Show>
-      </div>
-    </Show>
-  }>
-    <Show when={props.status && compactGitKind(props.status)}>
-      <span class="inline-flex shrink-0 items-center gap-1" title={summary()} aria-label={summary()}>
-        <span class={`inline-flex ${appearance().color}`}><Dynamic component={appearance().icon} size={12} aria-hidden="true" /></span>
-        <ReviewSignals status={props.status} size={12} />
-      </span>
-    </Show>
-  </Show>;
-}

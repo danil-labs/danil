@@ -344,3 +344,7 @@ them answers that the command is unknown, and only that feature turns off.
   SHA-256 `6e13ca78f685db33cfa5e9f7cfccc19e0a59aeda233d0d5d7626f52b1b9ef991`.
 - `local_extensions_v1.json`: `local_extension_list`, `local_extension_install`, `local_extension_uninstall` and `local_extension_sync` (danil-engine#750, #751), copied from danil-engine dev `33745465`,
   SHA-256 `630972003a56de70bf8e1313632f8b39cdfbbdb5eadfa7673a6ba81c92d3f7a5`.
+- `browser_v1.json`: adds `browser_take_control`, `browser_release_control`, `browser_stop_agent`, `browser_approve_domain` and `browser_deny_domain`, and the `controller`, `agent_connected` and `approval_needed` fields of the `browser` event (danil-engine#771), copied from danil-engine dev `ddf92ffe`,
+  SHA-256 `67a6e463497317e70608f5d469f47d505c7077abcf2442ff16170e27c8c958c8`.
+- `browser_v1.json`: adds `browser_viewer(sessionId, active)` (danil-engine#776): the window turns the live screencast off when it hides and on when it shows again, copied from danil-engine dev `bd6f2fa6`,
+  SHA-256 `82baa7ed59503b280032f1b21ea31149226a42c7b67dc589a1d80d984692b7a6`.

@@ -1,6 +1,6 @@
 import { danilServiceOf } from "../../../../ui/src/lib/tasks/index.ts";
 import { t } from "../../../../ui/src/lib/i18n";
-import { agruparModelos, type OpcionDeModelo } from "../../../../ui/src/lib/models";
+import { agruparModelos, type GrupoDeModelos, type OpcionDeModelo, type ProveedorSinModelos } from "../../../../ui/src/lib/models";
 import type { CreateFreeRouterConsent } from "../../../../ui/src/lib/freeRouterConsent.ts";
 
 /** Solo los dos ids de `danilServiceOf` se presentan como servicios de Danil; otros gratuitos siguen en la lista. */
@@ -11,13 +11,27 @@ function nombreDeServicio(id: string | undefined) {
   if (servicio === "router") return t("surfaces.label.free");
   return null;
 }
-const gruposDeModelos = (models: OpcionDeModelo[], query: string) =>
-  agruparModelos(models.filter((opcion) => !esServicio(opcion)), query);
+const gruposDeModelos = (
+  models: OpcionDeModelo[],
+  query: string,
+  unavailableProviders: readonly ProveedorSinModelos[] = [],
+): GrupoDeModelos[] => {
+  const grupos = agruparModelos(models.filter((opcion) => !esServicio(opcion)), query);
+  if (query.trim().length === 0 && unavailableProviders.length > 0) {
+    for (const p of unavailableProviders) {
+      if (!grupos.some((g) => g.id === p.id)) {
+        grupos.push({ ...p, models: [], unavailable: true });
+      }
+    }
+  }
+  return grupos;
+};
 
 type SelectorDeModeloProps = {
   createFreeRouterConsent: CreateFreeRouterConsent;
   invokeOptions?: { headers: Record<string, string> };
   models: OpcionDeModelo[];
+  unavailableProviders?: readonly ProveedorSinModelos[];
   superficie: string;
   model: string;
   missingModelLabel?: string;

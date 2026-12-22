@@ -33,6 +33,11 @@ export type BrowserSessionInfo = {
   title: string;
   width: number;
   height: number;
+  /** Quién maneja la pestaña visible. Ausentes en motores sin control por agentes. */
+  controller?: "agent" | "person";
+  agent_connected?: boolean;
+  /** Dominio sensible que espera la decisión de la persona, haya o no agente conectado. */
+  pending_approval_domain?: string | null;
 };
 
 export type BrowserEventPayload =
@@ -45,8 +50,22 @@ export type BrowserEventPayload =
       height: number;
       url?: string;
       title?: string;
+      controller?: "agent" | "person";
+      agent_connected?: boolean;
     }
-  | { kind: "state"; session_id: string; workspace?: string; url: string; title?: string; loading?: boolean }
+  | {
+      kind: "state";
+      session_id: string;
+      workspace?: string;
+      url: string;
+      title?: string;
+      loading?: boolean;
+      controller?: "agent" | "person";
+      agent_connected?: boolean;
+      pending_approval_domain?: string | null;
+    }
+  /** El agente quiere actuar en un dominio sensible y espera la decisión de la persona. */
+  | { kind: "approval_needed"; session_id: string; workspace?: string; domain: string }
   | { kind: "closed"; session_id: string; workspace?: string; reason?: string };
 
 export type BrowserInputArgs =
@@ -156,6 +175,38 @@ export function browserNavigate(
     },
     options,
   );
+}
+
+/**
+ * Prende o apaga la vista en vivo de la ventana: apagada, el motor deja de mandar fotogramas al
+ * instante (sin esperar sus 120 s). Un motor sin `browser_viewer` lo ignora.
+ */
+export function browserViewer(args: { sessionId: string; active: boolean }, options?: InvokeOptions): Promise<boolean> {
+  return callEngine<boolean>("browser_viewer", args, options);
+}
+
+/** Pausa al agente: la persona maneja la pestaña hasta `browserReleaseControl`. */
+export function browserTakeControl(sessionId: string, options?: InvokeOptions): Promise<BrowserSessionInfo> {
+  return callEngine<BrowserSessionInfo>("browser_take_control", { sessionId }, options);
+}
+
+export function browserReleaseControl(sessionId: string, options?: InvokeOptions): Promise<BrowserSessionInfo> {
+  return callEngine<BrowserSessionInfo>("browser_release_control", { sessionId }, options);
+}
+
+/** Corta las conexiones del agente con el navegador; la sesión de la persona sigue abierta. */
+export function browserStopAgent(sessionId: string, options?: InvokeOptions): Promise<BrowserSessionInfo> {
+  return callEngine<BrowserSessionInfo>("browser_stop_agent", { sessionId }, options);
+}
+
+export function browserDecideDomain(
+  args: { sessionId: string; domain: string; allow: boolean },
+  options?: InvokeOptions,
+): Promise<boolean> {
+  const payload = { sessionId: args.sessionId, domain: args.domain };
+  return args.allow
+    ? callEngine<boolean>("browser_approve_domain", payload, options)
+    : callEngine<boolean>("browser_deny_domain", payload, options);
 }
 
 export function browserInput(

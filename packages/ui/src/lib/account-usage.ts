@@ -18,7 +18,7 @@ export type AccountRowLike = {
 };
 
 /** Una máquina donde la cuenta tiene sesión: su id local allí y si está encendida. */
-export type AccountMember = { machine: string; id: string; on: boolean };
+type AccountMember = { machine: string; id: string; on: boolean };
 
 export type AccountGroup<R extends AccountRowLike = AccountRowLike> = {
   /** Proveedor, correo y grupo o tipo conocido; sin grupo, máquina e id local. */

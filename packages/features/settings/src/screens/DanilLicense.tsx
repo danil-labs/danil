@@ -7,7 +7,7 @@ import { ACCESS_CONTACT } from "../../../../ui/src/index";
 import { t } from "../../../../ui/src/lib/i18n";
 import { Button } from "../../../../ui/src/Button";
 
-export { LICENSE_REQUIRED, requestAccessInBrowser, requestAccessInPage } from "../queries/license-access";
+export { requestAccessInBrowser, requestAccessInPage } from "../queries/license-access";
 
 export function DanilLicense(props: { onRequest: () => void; onRetry: () => void; busy?: boolean; compact?: boolean }) {
   return (

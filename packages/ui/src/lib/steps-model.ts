@@ -92,7 +92,7 @@ export const origenDeFila = (fila: { pasos: Paso[] }): Origen | null =>
 export const CLASE: Record<StepKind, Clase> = { read: "leer", search: "buscar", edit: "editar", run: "ejecutar", web: "web", plan: "plan", other: "otro" };
 
 /** De qué clase es una herramienta; la tabla es la misma en todos los clientes. */
-export const clasificar = (nombre: string): Clase => CLASE[classify(nombre)];
+const clasificar = (nombre: string): Clase => CLASE[classify(nombre)];
 
 /** Un paso recién abierto. Es la puerta por la que entra todo. */
 export function pasoDe(

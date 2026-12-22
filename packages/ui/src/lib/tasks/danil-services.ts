@@ -1,4 +1,4 @@
-import { FREE_ROUTER_MODEL } from "./agents.ts";
+import { isDanilFreeRouterModel } from "./agents.ts";
 
 /** Niveles canónicos del catálogo de inferencia de Danil Credits (`GET /v1/credits/inference/v1/models`). */
 /** Orden de presentación de menor a mayor capacidad; el predeterminado sigue siendo `DANIL_CREDITS_MODEL`. */
@@ -45,7 +45,7 @@ export type DanilService = "credits" | "router";
  */
 export function danilServiceOf(modelId: string | null | undefined): DanilService | null {
   if (isDanilCreditsModel(modelId)) return "credits";
-  if (modelId === FREE_ROUTER_MODEL) return "router";
+  if (isDanilFreeRouterModel(modelId)) return "router";
   return null;
 }
 

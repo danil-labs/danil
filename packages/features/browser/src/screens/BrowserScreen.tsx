@@ -9,13 +9,19 @@ import {
   browserClose,
   browserNavigate,
   browserOpen,
+  browserReleaseControl,
   browserResize,
   browserStatus,
+  browserStopAgent,
+  browserTakeControl,
   isUnknownCommand,
   type BrowserEventPayload,
   type BrowserSessionInfo,
 } from "../../../../engine-client/src/index.ts";
+import { BrowserAgentNotices } from "./BrowserAgentNotices";
 import { createBrowserInput } from "./browser-input";
+import { createBrowserAgent } from "./browser-agent";
+import { createBrowserViewer } from "./browser-viewer";
 import { subscribeServiceEvent } from "../../../../host/src/serviceEvents.ts";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
@@ -75,6 +81,7 @@ export default function BrowserScreen(props: { workspace: string | null }) {
       const info = existing ?? (await browserOpen({ ...stageSize, url: urlInput() }));
       if (disposed || gen !== bootGeneration) return;
       setSession(info);
+      syncAgent(info);
       setUrlInput(info.url || "https://danil.ai");
       setViewport({ width: info.width || stageSize.width, height: info.height || stageSize.height });
       setStatus("ready");
@@ -105,6 +112,7 @@ export default function BrowserScreen(props: { workspace: string | null }) {
       .then((info) => {
         if (disposed || session()?.session_id !== sid) return;
         setSession(info);
+        syncAgent(info);
       })
       .catch((err) => {
         if (disposed || session()?.session_id !== sid) return;
@@ -124,12 +132,28 @@ export default function BrowserScreen(props: { workspace: string | null }) {
       .then((info) => {
         if (disposed || session()?.session_id !== sid) return;
         setSession(info);
+        syncAgent(info);
       })
       .catch((err) => {
         if (disposed || session()?.session_id !== sid) return;
         setBannerError(asFailure(err));
       });
   };
+
+  /** Una orden de control sobre la sesión viva; el estado nuevo llega por el evento `state`. */
+  const control = (run: (sessionId: string) => Promise<unknown>, onFailure?: () => void) => {
+    const cur = session();
+    if (!cur) return;
+    const sid = cur.session_id;
+    setBannerError(null);
+    void run(sid).catch((err) => {
+      if (disposed || session()?.session_id !== sid) return;
+      onFailure?.();
+      setBannerError(asFailure(err));
+    });
+  };
+
+  const { agent, approvalDomain, resetAgent, syncAgent, decideDomain, askApproval } = createBrowserAgent(control);
 
   const closeCurrent = () => {
     const cur = session();
@@ -141,6 +165,7 @@ export default function BrowserScreen(props: { workspace: string | null }) {
         if (disposed || session()?.session_id !== sid) return;
         setSession(null);
         setFrameSrc(null);
+        resetAgent();
         setStatus("closed");
       })
       .catch((err) => {
@@ -158,6 +183,8 @@ export default function BrowserScreen(props: { workspace: string | null }) {
     onError: (err) => setBannerError(asFailure(err)),
   });
 
+  createBrowserViewer(session);
+
   onMount(() => {
     unlisten = subscribeServiceEvent<BrowserEventPayload>(
       "browser",
@@ -168,6 +195,7 @@ export default function BrowserScreen(props: { workspace: string | null }) {
         if (!cur || p.session_id !== cur.session_id) return;
 
         if (p.kind === "frame" && typeof p.data_b64 === "string") {
+          syncAgent(p);
           setFrameSrc(`data:image/jpeg;base64,${p.data_b64}`);
           if (p.width > 0 && p.height > 0) setViewport({ width: p.width, height: p.height });
           if (p.url && document.activeElement?.tagName !== "INPUT") setUrlInput(p.url);
@@ -179,15 +207,19 @@ export default function BrowserScreen(props: { workspace: string | null }) {
             );
           }
         } else if (p.kind === "state") {
+          syncAgent(p);
           if (p.url && document.activeElement?.tagName !== "INPUT") setUrlInput(p.url);
           setSession((prev) =>
             prev && prev.session_id === p.session_id
               ? { ...prev, url: p.url || prev.url, title: p.title ?? prev.title }
               : prev,
           );
+        } else if (p.kind === "approval_needed") {
+          askApproval(p.domain);
         } else if (p.kind === "closed") {
           setSession(null);
           setFrameSrc(null);
+          resetAgent();
           setStatus("closed");
         }
       },
@@ -229,6 +261,7 @@ export default function BrowserScreen(props: { workspace: string | null }) {
         if (prev !== undefined && ws !== prev) {
           setFrameSrc(null);
           setSession(null);
+          resetAgent();
           void attachOrOpen();
         }
       },
@@ -268,6 +301,17 @@ export default function BrowserScreen(props: { workspace: string | null }) {
       </ScreenBar>
 
       <InlineErrorBanner failure={bannerError()} onDismiss={() => setBannerError(null)} />
+
+      <Show when={status() === "ready"}>
+        <BrowserAgentNotices
+          agent={agent()}
+          approvalDomain={approvalDomain()}
+          onTakeControl={() => control(browserTakeControl)}
+          onReleaseControl={() => control(browserReleaseControl)}
+          onStopAgent={() => control(browserStopAgent)}
+          onDecideDomain={decideDomain}
+        />
+      </Show>
 
       <Show when={status() === "unsupported"}>
         <ScreenState>{t("shell.browser.unsupported")}</ScreenState>

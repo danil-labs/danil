@@ -137,7 +137,7 @@ function machineOf(raw: unknown): CredentialMachine | null {
 }
 
 /** Lee una credencial del Worker o del motor; null si no trae lo mínimo. */
-export function credentialOf(raw: unknown): Credential | null {
+function credentialOf(raw: unknown): Credential | null {
   const id = str(isObj(raw) ? (raw.credential_id ?? raw.id) : null);
   if (!isObj(raw) || !id || !str(raw.kind) || !str(raw.slot)) return null;
   return {

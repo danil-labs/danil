@@ -1,5 +1,5 @@
 import type { Component } from "solid-js";
-import type { OpcionDeModelo } from "../../../../ui/src/lib/models";
+import type { OpcionDeModelo, ProveedorSinModelos } from "../../../../ui/src/lib/models";
 import type { CreateFreeRouterConsent } from "../../../../ui/src/lib/freeRouterConsent.ts";
 import type { EstadoLocal, MarcaLocal } from "../../../../ui/src/lib/localStatus";
 import type { Machine } from "../../../../ui/src/lib/machine";
@@ -9,6 +9,7 @@ import type { HandlerDefinition } from "../../../../ui/src/lib/model";
 type SelectorDeModeloProps = {
   createFreeRouterConsent: CreateFreeRouterConsent;
   models: OpcionDeModelo[];
+  unavailableProviders?: ProveedorSinModelos[];
   superficie: string;
   model: string;
   onChange: (model: OpcionDeModelo) => void;
@@ -52,8 +53,5 @@ export const machineSystem = (id: string) => puertos.machineSystem(id);
 export const bringHereLabel = () => puertos.bringHereLabel();
 export const canBringHere = () => puertos.canBringHere();
 export const MachineChip: PuertosDeProyectos["MachineChip"] = (props) => puertos.MachineChip(props);
-export const localDe: PuertosDeProyectos["localDe"] = (project, session, arbol, ruta) => puertos.localDe(project, session, arbol, ruta);
-export const colorDeMarca = (marca: MarcaLocal) => puertos.colorDeMarca(marca);
-export const describirEstado = (estado: EstadoLocal) => puertos.describirEstado(estado);
 export const iconoDeAgente: PuertosDeProyectos["iconoDeAgente"] = (name, engineIcon, project, definition) => puertos.iconoDeAgente(name, engineIcon, project, definition);
 export const SelectorDeModelo: PuertosDeProyectos["SelectorDeModelo"] = (props) => puertos.SelectorDeModelo(props);

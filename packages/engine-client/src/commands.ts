@@ -187,6 +187,12 @@ export const APP_ACTIONS = [
   "browser_input",
   "browser_resize",
   "browser_close",
+  "browser_take_control",
+  "browser_release_control",
+  "browser_stop_agent",
+  "browser_approve_domain",
+  "browser_deny_domain",
+  "browser_viewer",
 ] as const;
 
 export const APP_COMMANDS: readonly AppCommand[] = [...APP_READS, ...APP_ACTIONS];
@@ -211,7 +217,20 @@ export const APP_FEATURES = {
   keep_awake: ["keep_awake_status", "set_keep_awake"],
   port_tunnels: ["port_tunnel_list", "port_tunnel_open", "port_tunnel_close"],
   terminal: ["terminal_list", "terminal_open", "terminal_write", "terminal_resize", "terminal_close"],
-  browser: ["browser_status", "browser_open", "browser_navigate", "browser_input", "browser_resize", "browser_close"],
+  browser: [
+    "browser_status",
+    "browser_open",
+    "browser_navigate",
+    "browser_input",
+    "browser_resize",
+    "browser_close",
+    "browser_take_control",
+    "browser_release_control",
+    "browser_stop_agent",
+    "browser_approve_domain",
+    "browser_deny_domain",
+    "browser_viewer",
+  ],
   archived: ["archived_tasks"],
 } as const satisfies Record<string, readonly AppCommand[]>;
 

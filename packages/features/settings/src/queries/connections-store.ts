@@ -103,7 +103,7 @@ type Slot = {
 const EMPTY_SNAPSHOT: MessagingConnectorsSnapshot = { channels: [], httpConnectors: [] };
 
 /** La clave del alcance, o `null` si en la web todavía no hay contexto resuelto. */
-export function connectionsScopeKey(scope: ConnectionsScope | null | undefined, nativeWindow: boolean): string | null {
+function connectionsScopeKey(scope: ConnectionsScope | null | undefined, nativeWindow: boolean): string | null {
   const contextId = scope?.contextId ?? null;
   if (!nativeWindow && !contextId) return null;
   return `${contextId ?? ""}|${scope?.workspaceId ?? ""}`;
@@ -296,7 +296,7 @@ export function createConnectionsStore(deps: ConnectionsDeps) {
 
 export type ConnectionsStore = ReturnType<typeof createConnectionsStore>;
 
-export async function readMessagingConnectorsSnapshot(options: {
+async function readMessagingConnectorsSnapshot(options: {
   context: string | null;
   workspaceId: string | null;
   signal?: AbortSignal;

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AccountWorkspace } from "../../../packages/platform-client/src/api.ts";
 import type { PermissionModeOption, ProviderInfo } from "@danil/protocol";
-import { DANIL_CREDITS_MODEL, FREE_ROUTER_MODEL, type Surface } from "@danil/tasks";
+import { DANIL_CREDITS_MODEL, type Surface } from "@danil/tasks";
 import { commitModeSelection, creditsSurfaceOf, effectiveMode, enterAction, hasSomethingToSend, initialMode, resolveProvider, resolveSurfaceModel } from "../src/lib/composer.ts";
 import { answerQuestion, createTask, sendToTask, workspaceEntries } from "../src/lib/engine.ts";
 import type { Host } from "../src/lib/hosts.ts";
@@ -100,7 +100,12 @@ test("completa el modelo canónico de Danil Credits y Free Router y respeta cuen
   assert.equal(resolveSurfaceModel(creditsClaude, null, []), DANIL_CREDITS_MODEL, "Danil Credits nunca manda model null");
   assert.equal(resolveSurfaceModel(creditsClaude, "claude-sonnet-4-5", []), DANIL_CREDITS_MODEL, "si el modelo no es de Credits, cambia a Equilibrado");
   assert.equal(resolveSurfaceModel(creditsClaude, "danil-credits/danil/avanzado", []), "danil-credits/danil/avanzado", "conserva otro nivel válido de Credits");
-  assert.equal(resolveSurfaceModel(router, null, []), FREE_ROUTER_MODEL, "Free Router completa su ruta gratuita");
+  assert.equal(resolveSurfaceModel(router, null, []), null, "Free Router no inventa un id fijo sin catálogo vivo");
+  assert.equal(
+    resolveSurfaceModel(router, null, [{ id: "danil-free/reflection/beam-contributor", gratis: true }]),
+    "danil-free/reflection/beam-contributor",
+    "Free Router toma el id vivo del catálogo",
+  );
   assert.equal(resolveSurfaceModel(personalClaude, null, []), null, "una cuenta personal sin modelo deja elegir al CLI");
   assert.equal(resolveSurfaceModel(personalClaude, DANIL_CREDITS_MODEL, [{ id: "claude-sonnet-4-5" }]), "claude-sonnet-4-5", "al salir de Credits no conserva su modelo");
 });

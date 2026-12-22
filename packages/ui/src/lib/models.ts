@@ -16,6 +16,8 @@ export type OpcionDeModelo = {
   usable: boolean;
   proveedor: { id: string; label: string; logo: string };
   model: ModelOption;
+  /** `true` si la lista es la última copia guardada en disco sin confirmar en vivo. */
+  stale?: boolean;
 };
 
 export type GrupoDeModelos = {
@@ -23,6 +25,14 @@ export type GrupoDeModelos = {
   label: string;
   logo: string;
   models: OpcionDeModelo[];
+  stale?: boolean;
+  unavailable?: boolean;
+};
+
+export type ProveedorSinModelos = {
+  id: string;
+  label: string;
+  logo: string;
 };
 
 /**
@@ -43,7 +53,7 @@ export function favoritosDeModelos(
 }
 
 /** El proveedor que sirve el modelo puede ser distinto de quien lo fabricó. */
-export function proveedorDe(
+function proveedorDe(
   superficie: Superficie,
   model: ModelOption,
 ) {
@@ -77,8 +87,10 @@ export function opcionesDeModelos(
   catalogos: CatalogosDeModelos,
 ): OpcionDeModelo[] {
   return superficies
-    .flatMap((superficie) =>
-      (catalogos[superficie.provider]?.models ?? [])
+    .flatMap((superficie) => {
+      const catalogo = catalogos[superficie.provider];
+      const stale = catalogo?.fallback === true;
+      return (catalogo?.models ?? [])
         .filter((model) => esDe(superficie, model))
         .map((model) => ({
           key: `${superficie.id}\u0000${model.id}`,
@@ -87,8 +99,39 @@ export function opcionesDeModelos(
           usable: superficie.usable,
           proveedor: proveedorDe(superficie, model),
           model,
-        })),
-    );
+          ...(stale ? { stale: true } : {}),
+        }));
+    });
+}
+
+/**
+ * Proveedores conectados cuyo catálogo falló sin copia previa en disco
+ * (`fallback: true` y 0 modelos), para mostrar un aviso claro en lugar de
+ * desaparecerlos en silencio.
+ */
+export function proveedoresSinModelos(
+  superficies: Superficie[],
+  catalogos: CatalogosDeModelos,
+): ProveedorSinModelos[] {
+  const vistos = new Set<string>();
+  const salida: ProveedorSinModelos[] = [];
+  for (const superficie of superficies) {
+    if (!superficie.usable) continue;
+    if (isFreeRouterAgent(superficie.provider) || superficie.catalogo === "gratuitos" || isDanilCreditsSurface(superficie.id)) continue;
+    const catalogo = catalogos[superficie.provider];
+    if (!catalogo || !catalogo.fallback) continue;
+    const propios = catalogo.models.filter((m) => esDe(superficie, m) && !isDanilCreditsModel(m.id));
+    if (propios.length > 0) continue;
+    const id = canonicalAgentId(superficie.provider) === OPENCODE ? OPENCODE : superficie.id;
+    if (vistos.has(id)) continue;
+    vistos.add(id);
+    salida.push({
+      id,
+      label: id === OPENCODE ? "OpenCode" : superficie.label,
+      logo: superficie.provider,
+    });
+  }
+  return salida;
 }
 
 /**
@@ -154,6 +197,7 @@ export function agruparModelos(
         ? { id: OPENCODE, label: "OpenCode", logo: proveedor.logo }
         : proveedor;
     const grupo = grupos.get(visual.id) ?? { ...visual, models: [] };
+    if (opcion.stale) grupo.stale = true;
     grupo.models.push(opcion);
     grupos.set(visual.id, grupo);
   }

@@ -36,7 +36,7 @@ const CHAT_ROOM = 320;
 const COMPACT_PANEL_MIN = 300;
 
 /** Width of the docked right pane (shared by the animated spacer and the right panel wrapper). */
-export const taskFilesWidth = (splitWidth: boolean, fraction: number, treePx: number) =>
+const taskFilesWidth = (splitWidth: boolean, fraction: number, treePx: number) =>
   `min(${splitWidth ? `${fraction * 100}%` : `${treePx}px`}, calc(100% - ${CHAT_ROOM}px))`;
 
 /** Width of any docked right panel, giving compact panels (search/subtasks/usage) at least 300 px. */
