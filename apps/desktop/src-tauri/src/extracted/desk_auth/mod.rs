@@ -169,10 +169,12 @@ fn compiled_bundle_identifier() -> String {
         .expect("tauri.conf.json must declare a bundle identifier")
 }
 
-/// `--check-desk-session [archivo]`: verifica fuera de línea que el binario
-/// compilado lee la sesión del llavero con su `identifier` real (incluyendo la
-/// migración heredada `#1661`), sin red ni tokens. Devuelve 0 si leyó al menos
-/// una sesión válida, 2 si no hay sesión, 1 si falló escribir el informe.
+/// `--check-desk-session [archivo]`: ejecuta las migraciones de arranque del
+/// llavero (`migrate_legacy_desk_session` + `Families::new`) contra el
+/// `identifier` real de `tauri.conf.json` y comprueba fuera de línea que el
+/// binario lee la sesión, sin llamadas de red, correos ni tokens. No ejecutar
+/// en paralelo con una ventana abierta. Devuelve 0 si leyó al menos una sesión
+/// válida, 2 si no hay sesión, 1 si falló escribir el informe.
 pub(super) fn check_desk_session(out_path: Option<&std::ffi::OsStr>) -> i32 {
     let identifier = compiled_bundle_identifier();
     let service = format!("{identifier}.desk-session");
@@ -1085,6 +1087,7 @@ mod legacy_keychain_migration_tests {
         assert_eq!(summary["families"][0]["has_stored_session"], true);
         assert!(!serialized.contains(secret));
         assert!(!serialized.contains("sid_upgrade_1"));
+        assert!(!serialized.contains("prueba@acme.example"));
     }
 }
 

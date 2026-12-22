@@ -73,9 +73,11 @@ export XDG_RUNTIME_DIR="$WORK/run"
 mkdir -p "$HOME" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_RUNTIME_DIR" "$WORK/app"
 chmod 0700 "$XDG_RUNTIME_DIR"
 
+unset GNOME_KEYRING_CONTROL GNOME_KEYRING_PID DBUS_SESSION_BUS_ADDRESS || true
 export BASELINE LEGACY_BASELINE CANDIDATE_APPIMAGE CANDIDATE_BINARY LEGACY_SERVICE WORK
 
 dbus-run-session -- bash -euo pipefail -c '
+  unset GNOME_KEYRING_CONTROL GNOME_KEYRING_PID || true
   SERVICE="ai.danil.desktop.desk-session"
   FAMILY_ID="fam_upgrade_gate_linux"
   SYNTH_REFRESH="synthetic-upgrade-gate-linux-refresh-0001"

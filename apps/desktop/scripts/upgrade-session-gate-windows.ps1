@@ -1,21 +1,13 @@
-﻿# Automated Gate 2 (Windows): verify upgrading Danil Desk from baseline
+﻿# Automated Gate 2 (Windows, CI-only): verify upgrading Danil Desk from baseline
 # releases (0.3.8 -> candidate AND 0.3.7 -> candidate with legacy #1661 keyring
 # migration) preserves/migrates the Windows Credential Manager session in the
 # exact service and record format used by `desk_auth`, without real credentials
 # or network calls.
 #
-# Usage:
-#   # Full real-installer upgrade (used by promote-update.yml):
-#   pwsh -File apps/desktop/scripts/upgrade-session-gate-windows.ps1 `
-#     -BaselineInstaller .\Danil_0.3.8_x64-setup.exe `
-#     -LegacyBaselineInstaller .\Danil_0.3.7_x64-setup.exe `
-#     -CandidateInstaller .\Danil_0.3.9_x64-setup.exe
-#
-#   # PR smoke with freshly compiled candidate binary over real 0.3.8 & 0.3.7 installs:
-#   pwsh -File apps/desktop/scripts/upgrade-session-gate-windows.ps1 `
-#     -BaselineInstaller .\Danil_0.3.8_x64-setup.exe `
-#     -LegacyBaselineInstaller .\Danil_0.3.7_x64-setup.exe `
-#     -CandidateBinary .\apps\desktop\src-tauri\target\debug\danil-desktop.exe
+# WARNING: Destructive (installs baseline/candidate over %LOCALAPPDATA%\Danil
+# and writes/deletes synthetic entries in Windows Credential Manager). Refuses
+# to run outside GitHub Actions ($env:GITHUB_ACTIONS -eq 'true') or if real
+# Desk credentials already exist in the Credential Manager.
 
 [CmdletBinding()]
 param(
@@ -29,6 +21,10 @@ param(
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
+
+if ($env:GITHUB_ACTIONS -ne "true") {
+    throw "Refusing to run destructive Windows Credential Manager gate outside GitHub Actions (GITHUB_ACTIONS != 'true')."
+}
 
 if ([string]::IsNullOrWhiteSpace($CandidateInstaller) -and [string]::IsNullOrWhiteSpace($CandidateBinary)) {
     throw "Provide either -CandidateInstaller or -CandidateBinary."
@@ -184,8 +180,17 @@ $out1 = Join-Path $env:TEMP "danil-upgrade-probe-1.json"
 $out2 = Join-Path $env:TEMP "danil-upgrade-probe-2.json"
 $out3 = Join-Path $env:TEMP "danil-upgrade-probe-3.json"
 
+$seededAny = $false
 try {
-    Clear-TestCredentials
+    # Fail closed if any pre-existing Desk session exists in Credential Manager.
+    foreach ($svc in @($Service, $LegacyService)) {
+        foreach ($acc in @("sessions-index", "danil")) {
+            if ($null -ne [DanilCredVault]::ReadKeyringEntry($svc, $acc)) {
+                throw "Pre-existing credential found for $acc in $svc; refusing to overwrite or delete."
+            }
+        }
+    }
+    $seededAny = $true
 
     # ── Case A: 0.3.8 -> candidate (current service preserved) ───────────────
     Invoke-SilentInstaller -InstallerPath $BaselineInstaller -Label "baseline-0.3.8"
@@ -322,7 +327,9 @@ try {
     Write-Host "PASS Case C (0.3.7 -> candidate): Legacy keychain migrated byte-for-byte and cleaned up."
 }
 finally {
-    Clear-TestCredentials -ExtraFamilies $createdFamilies
+    if ($seededAny) {
+        Clear-TestCredentials -ExtraFamilies $createdFamilies
+    }
     foreach ($f in @($out1, $out2, $out3)) {
         if (Test-Path $f) { Remove-Item -Force $f }
     }

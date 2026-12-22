@@ -171,7 +171,7 @@ impl<V: FamilyVault> Families<V> {
             mutations: Mutex::new(()),
         }
     }
-    /// Resumen local de las familias presentes en el llavero, sin red ni tokens.
+    /// Resumen local de las familias presentes en el llavero, sin red, correos ni tokens.
     pub(super) fn stored_summary(&self) -> Value {
         let set = lock(&self.set);
         let families: Vec<Value> = set
@@ -180,7 +180,6 @@ impl<V: FamilyVault> Families<V> {
             .map(|f| {
                 json!({
                     "family": f.metadata.family,
-                    "email": f.metadata.email,
                     "has_stored_session": f.desk.has_stored_session(),
                 })
             })

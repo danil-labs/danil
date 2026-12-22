@@ -1,12 +1,12 @@
 # Automated Rust + OS keyring upgrade-session gate on PRs touching Desk Rust
-# or the upgrade gate itself (Linux ubuntu-22.04 and Windows windows-latest).
+# or the upgrade gate itself (Linux ubuntu-22.04, Windows windows-latest, macOS macos-latest).
 #
 # Runs:
 #   1. cargo fmt --check (Linux), cargo clippy --locked --all-targets, cargo test --locked
-#   2. Compiles `danil-desktop`, installs real v0.3.8 baseline, seeds a synthetic
-#      OS keyring session (Windows Credential Manager / Xvfb + gnome-keyring) in
-#      the exact format of `desk_auth`, and verifies the candidate binary reads it
-#      without real credentials or network calls.
+#   2. Compiles `danil-desktop`, verifies real v0.3.8 & v0.3.7 baselines, seeds synthetic
+#      OS keyring sessions (Windows Credential Manager / Xvfb + gnome-keyring / isolated
+#      macOS Keychain) in the exact format of `desk_auth`, and verifies the candidate binary
+#      reads & migrates them without real credentials or network calls.
 #
 # Safe for forks: `pull_request` (never `pull_request_target`), read-only token,
 # SHA-pinned actions.
@@ -37,7 +37,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, windows-latest]
+        os: [ubuntu-22.04, windows-latest, macos-latest]
     defaults:
       run:
         shell: bash
@@ -125,4 +125,16 @@ jobs:
           bash apps/desktop/scripts/upgrade-session-gate-linux.sh \
             --baseline "$RUNNER_TEMP/upgrade-gate/Danil_0.3.8_amd64.AppImage" \
             --legacy-baseline "$RUNNER_TEMP/upgrade-gate/Danil_0.3.7_amd64.AppImage" \
+            --candidate-binary "apps/desktop/src-tauri/target/debug/danil-desktop"
+
+      - name: Verify 0.3.7 -> candidate OS Keychain session (macOS)
+        if: ${{ runner.os == 'macOS' && !cancelled() && steps.sidecar.outcome == 'success' }}
+        working-directory: .
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/upgrade-gate"
+          curl -fsSL "https://github.com/danil-labs/danil/releases/download/v0.3.7/Danil.app.tar.gz" \
+            -o "$RUNNER_TEMP/upgrade-gate/Danil-0.3.7.app.tar.gz"
+          bash apps/desktop/scripts/upgrade-session-gate-macos.sh \
+            --legacy-baseline "$RUNNER_TEMP/upgrade-gate/Danil-0.3.7.app.tar.gz" \
             --candidate-binary "apps/desktop/src-tauri/target/debug/danil-desktop"
