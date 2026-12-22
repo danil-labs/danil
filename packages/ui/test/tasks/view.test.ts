@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFAULT_SIDEBAR_VIEW, GROUPINGS, agentOptions, applySidebarView, groupKey, groupLabel, groupingLabel, providerDisplayLabel, sanitizeSidebarView, scopeLabel } from "../../src/lib/tasks/index.ts";
-import { DANIL_CREDITS_MODEL, DANIL_CREDITS_TIERS, FREE_ROUTER_MODEL, creditsBalanceState, danilCreditsTierLabel, danilServiceOf, formatCreditsCount, formatCreditsInteger, isDanilCreditsModel } from "../../src/lib/tasks/index.ts";
+import { DANIL_CREDITS_MODEL, DANIL_CREDITS_TIERS, creditsBalanceState, danilCreditsTierLabel, danilServiceOf, formatCreditsCount, formatCreditsInteger, isDanilCreditsModel, isDanilFreeRouterModel } from "../../src/lib/tasks/index.ts";
 import { delegatedAttention, delegatedFamilies, delegatedOf, flattenTasks, launcherOf, withFamilyActivity } from "../../src/lib/tasks/index.ts";
-import { modelPresentation, routerDiscovery, routerAvailable, routerOfferState } from "../../src/lib/tasks/model-presentation.ts";
+import { modelPresentation, routerAvailable, routerOfferState } from "../../src/lib/tasks/model-presentation.ts";
 import { modelName } from "../../src/lib/tasks/preview.ts";
 import { modelName as m4_modelName, previewLabel, taskPreview, taskTitle } from "../../src/lib/tasks/index.ts";
 import { chipModel, defaultSurfaceModel, menuSurfaces, type Surface, surfaceHas, surfaceOf } from "../../src/lib/tasks/index.ts";
@@ -166,7 +166,10 @@ test("only the canonical Danil Credits tiers and Free Router are presented as se
   }
   assert.equal(isDanilCreditsModel("danil-credits/deepseek/deepseek-v4.1-flash"), false, "retired pilot id is rejected");
   assert.equal(danilServiceOf("danil-credits/deepseek/deepseek-v4.1-flash"), null);
-  assert.equal(danilServiceOf(FREE_ROUTER_MODEL), "router");
+  assert.equal(danilServiceOf("danil-free/reflection/beam-free"), "router", "compatible con motor viejo");
+  assert.equal(danilServiceOf("danil-free/reflection/beam-contributor"), "router", "acepta cualquier modelo vivo del router");
+  assert.equal(isDanilFreeRouterModel("danil-free/"), false, "prefijo vacío no es modelo válido");
+  assert.equal(danilServiceOf("danil-free/"), null);
   assert.equal(danilServiceOf("reflection/beam-free"), null, "a bare upstream id is not the router route");
   assert.equal(danilServiceOf("opencode-go/kimi"), null);
   assert.equal(danilServiceOf(null), null);
@@ -249,19 +252,25 @@ test("la entrada visible carga la aprobación de su receptor escondido, sin mezc
 // Merged from model-presentation.test.ts
 {
 
-test("a machine-provided Beam replaces the discovery offer without mutating its catalog", () => {
-  const ids = Object.freeze(["danil-free/reflection/beam-free"]);
-  assert.equal(routerDiscovery(ids), null);
-  assert.deepEqual(ids, ["danil-free/reflection/beam-free"]);
-  assert.deepEqual(routerDiscovery(["reflection/beam-free"]), { label: "Beam", creator: "Reflection" });
+test("modelPresentation displays the live catalog label without hardcoded overrides", () => {
+  assert.deepEqual(modelPresentation("danil-free/reflection/beam-contributor", "Reflection: Beam 1.0 Contributor"), {
+    label: "Reflection: Beam 1.0 Contributor",
+    creator: null,
+  });
+  assert.deepEqual(modelPresentation("danil-free/reflection/beam-free"), {
+    label: "danil-free/reflection/beam-free",
+    creator: null,
+  });
 });
 
-test("consent cannot manufacture availability when the exact upstream model disappears", () => {
+test("consent cannot manufacture availability when no live danil-free route is present", () => {
   assert.equal(routerAvailable([]), false);
   assert.equal(routerAvailable([{ id: "reflection/beam-1.0-501b-a23b", gratis: true }]), false);
+  assert.equal(routerAvailable([{ id: "danil-free/", gratis: true }]), false);
   assert.equal(routerAvailable([{ id: "danil-free/reflection/beam-free", gratis: false }]), false);
   assert.equal(routerAvailable([{ id: "danil-free/reflection/beam-free" }]), false);
   assert.equal(routerAvailable([{ id: "danil-free/reflection/beam-free", gratis: true }]), true);
+  assert.equal(routerAvailable([{ id: "danil-free/reflection/beam-contributor", gratis: true }]), true);
 });
 
 test("la fila del Router dice una sola cosa según política, sí y ruta", () => {
@@ -317,6 +326,14 @@ test("títulos y modelos como en el escritorio", () => {
   assert.equal(m4_modelName("claude-opus-4-1[1m]"), "Claude Opus 4.1");
   assert.equal(m4_modelName("gpt-5.6", { models: [{ id: "gpt-5.6", label: "GPT-5.6" }] }), "GPT-5.6");
   assert.equal(m4_modelName("gpt-5.6"), "gpt-5.6");
+  assert.equal(m4_modelName("danil-free/reflection/beam-free", undefined, "es"), "Router IA gratis");
+  assert.equal(m4_modelName("danil-free/reflection/beam-free", undefined, "en"), "Free AI Router");
+  assert.equal(
+    m4_modelName("danil-free/reflection/beam-contributor", {
+      models: [{ id: "danil-free/reflection/beam-contributor", label: "Reflection: Beam 1.0 Contributor" }],
+    }),
+    "Reflection: Beam 1.0 Contributor",
+  );
 });
 }
 

@@ -1,4 +1,4 @@
-import { FREE_ROUTER_MODEL, FREE_ROUTER_OPENCODE, OPENCODE } from "../../../../ui/src/lib/tasks/index.ts";
+import { FREE_ROUTER_OPENCODE, isDanilFreeRouterModel, OPENCODE } from "../../../../ui/src/lib/tasks/index.ts";
 import { routerOfferState } from "../../../../ui/src/lib/tasks/index.ts";
 import { createMemo, createSignal } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
@@ -32,7 +32,7 @@ export function createSelectorDeModelo(props: SelectorDeModeloProps, deps: { cam
       (opcion) =>
         opcion.superficie === props.superficie && opcion.model.id === props.model,
     );
-  const todosLosGrupos = createMemo(() => gruposDeModelos(props.models, busqueda()));
+  const todosLosGrupos = createMemo(() => gruposDeModelos(props.models, busqueda(), props.unavailableProviders));
   const bloqueado = (opcion: OpcionDeModelo) =>
     !!props.lockedAgent && opcion.agent !== props.lockedAgent;
   const disponible = (opcion: OpcionDeModelo) => opcion.usable && !bloqueado(opcion);
@@ -70,7 +70,7 @@ export function createSelectorDeModelo(props: SelectorDeModeloProps, deps: { cam
     );
   };
   const routerModel = () => {
-    const router = props.models.filter((option) => option.model.id === FREE_ROUTER_MODEL);
+    const router = props.models.filter((option) => isDanilFreeRouterModel(option.model.id));
     return router.find(disponible) ?? router[0];
   };
   const servicio = (opcion: OpcionDeModelo | undefined) => ({

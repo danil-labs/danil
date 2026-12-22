@@ -7,15 +7,20 @@
 export const OPENCODE = "opencode";
 export const FREE_ROUTER_PREFIX = "free-router-";
 export const FREE_ROUTER_OPENCODE = `${FREE_ROUTER_PREFIX}opencode`;
-export const FREE_ROUTER_MODEL = "danil-free/reflection/beam-free";
+export const FREE_ROUTER_MODEL_PREFIX = "danil-free/";
 
 /** Ids retirados: la tarea conserva su historia, pero no se puede continuar con ellos. */
 export const RETIRED_AGENTS: readonly string[] = ["opencode-local"];
 
+/** Modelo servido por el Free AI Router de Danil (el id concreto sale del catálogo vivo). */
+export function isDanilFreeRouterModel(model: string | null | undefined): boolean {
+  return typeof model === "string" && model.startsWith(FREE_ROUTER_MODEL_PREFIX) && model.length > FREE_ROUTER_MODEL_PREFIX.length;
+}
+
 /** Un modelo que corre por el Free Router (o uno gratuito de OpenCode de antes). */
 export function isFreeRouterModel(model: string | null | undefined): boolean {
   if (!model) return false;
-  return model.startsWith("danil-free/") || (model.startsWith("opencode/") && model.endsWith("-free"));
+  return model.startsWith(FREE_ROUTER_MODEL_PREFIX) || (model.startsWith("opencode/") && model.endsWith("-free"));
 }
 
 /** Si la fila es del Free Router: no tiene cuenta y no sale entre las conexiones. */

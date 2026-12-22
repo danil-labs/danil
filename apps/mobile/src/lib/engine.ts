@@ -59,7 +59,7 @@ import {
   isUnknownCommand,
 } from "@danil/protocol";
 import { carpetaFaltanteEnDisco, type TaskActivity } from "@danil/design";
-import { canonicalAgentId, chipModel, defaultSurfaceModel, FREE_ROUTER_OPENCODE, type FlatRow, isFreeRouterAgent, flattenTasks, launcherOf, type RemoteScope, remoteLauncherOf, type Surface } from "@danil/tasks";
+import { canonicalAgentId, chipModel, defaultSurfaceModel, FREE_ROUTER_MODEL_PREFIX, FREE_ROUTER_OPENCODE, type FlatRow, isDanilFreeRouterModel, isFreeRouterAgent, flattenTasks, launcherOf, type RemoteScope, remoteLauncherOf, type Surface } from "@danil/tasks";
 import { AUTO_MODE, resolveProvider, resolveSurfaceModel } from "./composer.ts";
 import { readComposerCatalog, rememberComposerModels, rememberComposerProviders, rememberComposerSurfaces } from "./composer-cache.ts";
 import { type Host, HostError } from "./hosts.ts";
@@ -1009,8 +1009,7 @@ export function subscribeFreeCatalog(listener: (host: string, workspace: string)
   freeCatalogListeners.add(listener);
   return () => { freeCatalogListeners.delete(listener); };
 }
-export const FREE_BEAM_MODEL = "danil-free/reflection/beam-free";
-export type FreeModels = { provider: string; label: string; text: ConsentText; accepted: boolean; usable: boolean; policy?: FreeModelPolicy };
+export type FreeModels = { provider: string; label: string; modelId?: string | null; text: ConsentText; accepted: boolean; usable: boolean; policy?: FreeModelPolicy };
 
 /** Una ruta por máquina. Aceptación y disponibilidad son estados independientes. */
 export async function freeModelsOf(host: Host, workspace: string): Promise<FreeModels[]> {
@@ -1019,13 +1018,15 @@ export async function freeModelsOf(host: Host, workspace: string): Promise<FreeM
   const policy = await freePolicyOf(host, workspace, true);
   if (!policy) return [];
   const { value: surfaces, cachedAt } = await host.call<Surface<Frase>[]>("list_surfaces", workspace, {}).catch(() => ({ value: [], cachedAt: null }));
-  const surface = cachedAt === null && Array.isArray(surfaces) ? surfaces.find((s) => s.catalogo === "gratuitos" && isFreeRouterAgent(canonicalAgentId(s.provider, FREE_BEAM_MODEL))) : undefined;
-  let usable = false;
+  const surface = cachedAt === null && Array.isArray(surfaces) ? surfaces.find((s) => s.catalogo === "gratuitos" && isFreeRouterAgent(canonicalAgentId(s.provider, FREE_ROUTER_MODEL_PREFIX))) : undefined;
+  let freeModel: { id: string; label?: string } | null = null;
   if (policy.enabled && policy.accepted && surface?.usable) {
     const { value, cachedAt: modelsCachedAt } = await host.call<ProviderModels>("list_models", workspace, { provider: surface.provider }).catch(() => ({ value: null, cachedAt: null }));
-    usable = modelsCachedAt === null && value?.fallback !== true && value?.models?.some((m) => m.id === FREE_BEAM_MODEL && m.gratis === true) === true;
+    if (modelsCachedAt === null && value?.fallback !== true) {
+      freeModel = value?.models?.find((m) => isDanilFreeRouterModel(m.id) && m.gratis === true) ?? null;
+    }
   }
-  return [{ provider: surface?.provider ?? FREE_ROUTER_OPENCODE, label: "Danil", text: { lines: policy.lines, version: policy.version }, accepted: policy.accepted, usable, policy: { ...policy, destination_host: host.id } }];
+  return [{ provider: surface?.provider ?? FREE_ROUTER_OPENCODE, label: freeModel?.label || "Danil", modelId: freeModel?.id ?? null, text: { lines: policy.lines, version: policy.version }, accepted: policy.accepted, usable: freeModel !== null, policy: { ...policy, destination_host: host.id } }];
 }
 
 /** Revalida el texto mostrado antes de guardar; consulta el catálogo después. */
