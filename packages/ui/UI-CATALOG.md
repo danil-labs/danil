@@ -134,7 +134,7 @@ Un elemento con variantes, sin dominio ni red.
 | `BarButton` | `BarButton.tsx:11` | El conmutador de una barra con texto (visor, sesiones de terminal): | `pressed`, `title?`, `onClick`, `disabled?`, `class?`, `role?`, `children` | 5 |
 | `BitbucketMark` | `icons.tsx:110` | Marca de Bitbucket. | `size?` | 1 |
 | `BordeDeColumna` | `MarkdownTable.tsx:170` | Borde arrastrable de una columna de `MarkdownTable`. | — | 1 |
-| `Button` | `Button.tsx:117` | Toda acción con aspecto de botón; elige `variant`, `size` y `muted`, nunca pises su aspecto con `class`. | `variant`: **primary**, secondary, outline, ghost, chrome, danger, terminal, soft, attention, send; `size`: xs, compact, sm, **md**, lg, iconCompact, iconBar, icon, iconMini, pill, pillIcon, composer, composerIcon; `muted`: true | 577 |
+| `Button` | `Button.tsx:117` | Toda acción con aspecto de botón; elige `variant`, `size` y `muted`, nunca pises su aspecto con `class`. | `variant`: **primary**, secondary, outline, ghost, chrome, danger, terminal, soft, attention, send; `size`: xs, compact, sm, **md**, lg, iconCompact, iconBar, icon, iconMini, pill, pillIcon, composer, composerIcon; `muted`: true | 578 |
 | `CancelButton` | `IconAction.tsx:10` | Botón circular «×» para cancelar lo que está en curso. | `label`, `onClick`, `disabled?`, `class?` | 2 |
 | `CarouselContent` | `Carousel.tsx:159` | Pista del `Carousel` que contiene los elementos. | `ComponentProps` | 1 |
 | `CarouselItem` | `Carousel.tsx:173` | Una diapositiva dentro de `CarouselContent`. | `ComponentProps` | 1 |
@@ -156,7 +156,7 @@ Un elemento con variantes, sin dominio ni red.
 | `DropdownMenuItem` | `DropdownMenu.tsx:31` | Renglón accionable de un `DropdownMenu`. | — | 8 |
 | `DropdownMenuSeparator` | `DropdownMenu.tsx:45` | Raya entre grupos de un `DropdownMenu`. | — | 3 |
 | `DropdownMenuTrigger` | `DropdownMenu.tsx:15` | Botón que abre un `DropdownMenu`. | = `Kobalte.Trigger` | 5 |
-| `ExternalLink` | `ExternalLink.tsx:10` | Enlace que abre fuera de la app con su estilo de enlace. | `url`, `class?`, `children` | 2 |
+| `ExternalLink` | `ExternalLink.tsx:10` | Enlace que abre fuera de la app con su estilo de enlace. | `url`, `class?`, `children` | 3 |
 | `Formula` | `markdown-widgets.tsx:165` | Fórmula matemática del Markdown. | `tex`, `bloque` | 2 |
 | `GitHubMark` | `icons.tsx:94` | Marca de GitHub. | `size?` | 2 |
 | `GitMark` | `icons.tsx:101` | Marca de git. | `size?` | 1 |
@@ -229,7 +229,7 @@ Un elemento con variantes, sin dominio ni red.
 | `ApprovalCard` | `ApprovalCard.tsx:23` | Tarjeta de aprobación en el chat: algo que pidió un agente y que una persona | `icon`, `title`, `subtitle?`, `detail?`, `facts?`, `abra`, `more?`, `actual` … | 1 |
 | `BloqueDeCodigo` | `markdown-widgets.tsx:84` | Bloque de código del Markdown con copiar y resaltado. | `texto`, `children` | 2 |
 | `BotonConAtajo` | `Shortcut.tsx:41` | Botón con su atajo de teclado a la derecha. | `Omit` | 5 |
-| `Callout` | `Callout.tsx:55` | Aviso en recuadro de una sección o encima del composer: tono, icono, título, texto y acciones. | `tone`: **neutral**, raised, warning, error; `layout`: **inline**, stacked | 17 |
+| `Callout` | `Callout.tsx:55` | Aviso en recuadro de una sección o encima del composer: tono, icono, título, texto y acciones. | `tone`: **neutral**, raised, warning, error; `layout`: **inline**, stacked | 18 |
 | `Carousel` | `Carousel.tsx:53` | Carrusel horizontal con flechas; envuelve `CarouselContent` e `CarouselItem`. | `options?`, `plugins?`, `orientation?`, `setApi?` | 2 |
 | `ContextMenu` | `ContextMenu.tsx:11` | Menú de clic derecho; compón con `ContextMenuTrigger`, `ContextMenuContent` y `ContextMenuItem`. | = `Kobalte` | 1 |
 | `DeclaredActions` | `DeclaredViewParts.tsx:31` | Botones de acción declarados por un plugin. | `actions`, `locale`, `busyId`, `onRun` | 2 |

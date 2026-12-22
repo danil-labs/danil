@@ -12,6 +12,16 @@
 
 export type ExtensionConnectionStatus = "connected" | "needs_reconnect" | "not_connected" | "not_offered";
 
+/**
+ * Lo que alguien tiene que dejar listo en el proveedor antes de «Conectar» (`connections[].prerequisite` del
+ * manifiesto, también en cada conexión resuelta): una frase, un valor que copiar y una guía.
+ */
+export type ExtensionConnectionPrerequisite = {
+  summary: { es: string; en?: string };
+  copy_value: string | null;
+  guide_url: { es: string; en?: string } | null;
+};
+
 export type ExtensionConnection = {
   id: string;
   /** Ya localizado por el servidor o `{ es, en? }`; lo resuelve quien lo pinta. */
@@ -25,6 +35,7 @@ export type ExtensionConnection = {
   can_connect: boolean;
   /** Hay una conexión de quien consulta que se puede quitar con `DELETE …/connections/{id}`. */
   can_disconnect: boolean;
+  prerequisite: ExtensionConnectionPrerequisite | null;
 };
 
 /** La respuesta de `POST /v1/extensions/{id}/connections/{connection_id}`: la página del proveedor. */
@@ -67,6 +78,32 @@ function titleOf(v: unknown): ExtensionConnection["title"] {
   return null;
 }
 
+/** Texto del contrato: ASCII imprimible sin espacios, 1..256. */
+const COPY_VALUE_RE = /^[\x21-\x7e]{1,256}$/;
+
+/** Una página `https` sin credenciales en la dirección. */
+function guideOf(v: unknown): string | null {
+  const url = str(v);
+  if (!url || !URL.canParse(url)) return null;
+  const { protocol, username, password } = new URL(url);
+  return protocol === "https:" && !username && !password ? url : null;
+}
+
+/** El requisito previo de una conexión (manifiesto o conexión resuelta); sin frase no hay aviso, y lo que no cumple el contrato no se pinta. */
+export function connectionPrerequisiteOf(raw: unknown): ExtensionConnectionPrerequisite | null {
+  if (!isObj(raw)) return null;
+  const summary = titleOf(raw.summary);
+  if (!summary || typeof summary === "string") return null;
+  const guide = isObj(raw.guide_url) ? raw.guide_url : {};
+  const es = guideOf(guide.es);
+  const en = guideOf(guide.en);
+  return {
+    summary,
+    copy_value: typeof raw.copy_value === "string" && COPY_VALUE_RE.test(raw.copy_value) ? raw.copy_value : null,
+    guide_url: es ? { es, ...(en ? { en } : {}) } : null,
+  };
+}
+
 /**
  * El cuerpo de `GET /v1/extensions/{id}/connections` (`{ connections: [...] }`). Una entrada sin `id`
  * válido se descarta (su `id` va en la ruta de conectar y desconectar).
@@ -90,6 +127,7 @@ export function extensionConnectionsOf(raw: unknown): ExtensionConnection[] {
         missing_scopes: strings(item.missing_scopes),
         can_connect: status !== "not_offered" && item.can_connect === true,
         can_disconnect: item.can_disconnect === true,
+        prerequisite: connectionPrerequisiteOf(item.prerequisite),
       },
     ];
   });

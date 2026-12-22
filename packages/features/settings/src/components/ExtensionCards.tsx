@@ -16,12 +16,14 @@ import { t } from "../../../../ui/src/lib/i18n";
 import { toolMarkId } from "../../../../ui/src/toolMarkNames";
 import { MarcaConector } from "../../../../ui/src/toolMarks";
 import type { ExtensionConnection } from "../../../../platform-client/src/extension-connections.ts";
+import { ConnectionPrerequisite } from "./ConnectionPrerequisite";
 import { ExtensionAgentConnection, type ExtensionAgentConnectionProps } from "./ExtensionAgentConnection";
 import {
   extensionFaces,
   extensionInstallable,
   extensionHasMessagingChannels,
   extensionIsLocalStdio,
+  extensionOAuthConnections,
   extensionRequiresSecretConnection,
   extensionHasWorkspaceScope,
   extensionWorkspaceScopeSummary,
@@ -183,6 +185,11 @@ export function InstalledExtensionCard(props: {
       : oauthConnected()
         ? t("settings.connectors.manage")
         : t("settings.extensions.action.connect");
+  // El servidor manda; mientras no responde, el manifiesto. Con la cuenta conectada ya no hace falta.
+  const prerequisite = () =>
+    props.onConnectOAuth && !oauthConnected()
+      ? props.oauthConnection?.prerequisite ?? extensionOAuthConnections(props.item)[0]?.prerequisite
+      : null;
   const showFooter = () =>
     props.item.removable || Boolean(props.onConnectOAuth) || hasChannels() || (props.isAdmin && hasSecretAuth());
 
@@ -263,6 +270,8 @@ export function InstalledExtensionCard(props: {
       </Show>
 
       <Show when={props.agentConnection}>{(agent) => <ExtensionAgentConnection {...agent()} busy={props.busy} />}</Show>
+
+      <Show when={prerequisite()}>{(p) => <ConnectionPrerequisite prerequisite={p()} />}</Show>
 
       <Show when={showFooter()}>
         <div class="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
@@ -374,6 +383,10 @@ export function AvailableExtensionCard(props: {
         <p class="m-0 rounded-md border border-border bg-surface-muted px-3 py-2 text-xs text-neutral-700" data-extension-plan-notice="">
           {t("settings.extensions.plan_required_pro")}
         </p>
+      </Show>
+
+      <Show when={!props.planLocked && extensionOAuthConnections(props.item)[0]?.prerequisite}>
+        {(p) => <ConnectionPrerequisite prerequisite={p()} />}
       </Show>
 
       <div class="mt-auto flex items-center justify-between gap-3 border-t border-border pt-3">
