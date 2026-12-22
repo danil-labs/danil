@@ -73,12 +73,17 @@ function desk(status: number, body: unknown) {
   return { calls, deps: { origin: "", deskFetch } as never };
 }
 
-test("lista por tarea, descarta lo ilegible y respeta el tope de página", async () => {
-  const { calls, deps } = desk(200, { items: [base, { approval_id: "x" }], next_cursor: "c2" });
-  const page = await listApprovals({ taskId: "task1234", limit: 500 }, {}, deps);
-  assert.equal(calls[0].path, "/v1/extensions/approvals?task_id=task1234&limit=50");
-  assert.equal(page.items.length, 1);
-  assert.equal(page.next_cursor, "c2");
+test("lista por tarea y descarta lo ilegible", async () => {
+  const { calls, deps } = desk(200, { items: [base, { approval_id: "x" }] });
+  const items = await listApprovals({ taskId: "task1234" }, {}, deps);
+  assert.equal(calls[0].path, "/v1/extensions/approvals?task_id=task1234");
+  assert.deepEqual(items.map((item) => item.approval_id), [ID]);
+});
+
+test("el importe es el que escribió el servidor: los centavos no se muestran como pesos", () => {
+  const amount = (value: object) => approvalOf({ ...base, summary: { ...base.summary, amount: value } })!.summary.amount;
+  assert.equal(amount({ value: 15000, currency: "MXN", display: "$150.00 MXN" }), "$150.00 MXN");
+  assert.equal(amount({ value: 15000, currency: "MXN" }), null);
 });
 
 test("decidir manda :approve o :reject con Idempotency-Key, y un id ajeno a la forma no sale a la red", async () => {

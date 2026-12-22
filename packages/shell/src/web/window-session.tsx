@@ -19,6 +19,7 @@ import { parseEntries } from '../../../features/chat/src/model/outbox';
 import { retryWait, sessionExit, workspaceCache } from '../../../session/src/session-wait';
 import { setShellCacheScope } from '../../../session/src/shellCache';
 import { UpdateNotice } from '../../../session/src/UpdateNotice';
+import { keepApprovalLink } from "../../../session/src/approval-link";
 import { parseWorkspaceAddLink } from "../../../session/src/workspace-add-link";
 import { webEdgeWorkspaceAssets } from '../../../session/src/workspace-assets';
 import { webWorkspacePicker } from '../../../session/src/workspace-picker';
@@ -111,6 +112,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         if (value) loginReturn.searchParams.set(key, value);
       }
     }
+    keepApprovalLink();
     const permits = (name: string) => supports(caps(), name);
     const gone = () => stopped || signedOut() || exit.leaving();
     const sessions = webSessionCommands(raw, { expired: () => expired(), changed: (status) => replaced(status), queries: queryClient });

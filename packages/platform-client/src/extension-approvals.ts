@@ -20,7 +20,8 @@ export type Approval = {
     where: LocalizedOrPlain | null;
     loses: LocalizedOrPlain | null;
     quantity: number | null;
-    amount: { value: string; currency: string | null } | null;
+    /** Ya escrito por el servidor (`$150.00 MXN`): `value` viene en la unidad mínima y aquí no se convierte. */
+    amount: string | null;
     environment: string | null;
   };
   /** Lo que el autor del plugin no puede suavizar: lo arma el servidor y se muestra siempre. */
@@ -38,8 +39,6 @@ export type Approval = {
   use_by: string | null;
   created_at: string | null;
 };
-
-export type ApprovalPage = { items: Approval[]; next_cursor: string | null };
 
 const STATUSES = new Set<string>(["pending", "approved", "rejected", "expired", "consumed"]);
 const KINDS = new Set<string>(["delete", "send", "money", "install_plugin"]);
@@ -76,8 +75,6 @@ export function approvalOf(raw: unknown): Approval | null {
   // Sin saber qué herramienta de qué plugin es, no se ofrece aprobar nada.
   if (!tool || !pluginId) return null;
   const summary = isObj(raw.summary) ? raw.summary : {};
-  const amount = isObj(summary.amount) ? summary.amount : null;
-  const amountValue = amount ? line(typeof amount.value === "number" ? String(amount.value) : amount.value) : null;
   const object = isObj(facts.object) ? facts.object : null;
   const origin = isObj(raw.origin) ? raw.origin : {};
   return {
@@ -89,7 +86,7 @@ export function approvalOf(raw: unknown): Approval | null {
       where: localized(summary.where),
       loses: localized(summary.loses),
       quantity: typeof summary.quantity === "number" && Number.isFinite(summary.quantity) ? summary.quantity : null,
-      amount: amountValue ? { value: amountValue, currency: line(amount!.currency) } : null,
+      amount: isObj(summary.amount) ? line(summary.amount.display) : null,
       environment: line(summary.environment),
     },
     facts: {
@@ -125,19 +122,17 @@ export function approvalView(approval: Pick<Approval, "status" | "can_approve" |
   return approval.requires_admin ? "waiting_admin" : "waiting_other";
 }
 
-export type ApprovalQuery = { taskId?: string; status?: "pending" | "approved"; cursor?: string; limit?: number };
+export type ApprovalQuery = { taskId?: string; status?: "pending" | "approved" };
 
-/** `GET /v1/extensions/approvals`: las de una tarea o, sin `taskId`, las que quien consulta puede ver. */
-export async function listApprovals(query: ApprovalQuery, options: ExtensionsCallOptions = {}, deps: ExtensionsTransportDeps = {}): Promise<ApprovalPage> {
+/** `GET /v1/extensions/approvals`: las de una tarea o, sin `taskId`, las que quien consulta puede ver. Sin `status`, pendientes y aprobadas sin usar. */
+export async function listApprovals(query: ApprovalQuery, options: ExtensionsCallOptions = {}, deps: ExtensionsTransportDeps = {}): Promise<Approval[]> {
   const params = new URLSearchParams();
   if (query.taskId) params.set("task_id", query.taskId);
   if (query.status) params.set("status", query.status);
-  if (query.cursor) params.set("cursor", query.cursor);
-  if (query.limit) params.set("limit", String(Math.min(50, Math.max(1, Math.trunc(query.limit)))));
   const search = params.toString();
   const raw = await sendExtensionsRequest<unknown>("GET", `/v1/extensions/approvals${search ? `?${search}` : ""}`, undefined, options, deps);
   if (!isObj(raw) || !Array.isArray(raw.items)) throw new Error("bad_approvals");
-  return { items: raw.items.flatMap((item) => approvalOf(item) ?? []), next_cursor: line(raw.next_cursor) };
+  return raw.items.flatMap((item) => approvalOf(item) ?? []);
 }
 
 const approvalPath = (id: string, action = "") => {
@@ -157,5 +152,5 @@ export async function getApproval(id: string, options: ExtensionsCallOptions = {
 
 /** `POST …/{id}:approve` o `:reject`. No devuelve la aprobación: quien pinta la relee, y así un cuerpo distinto no se toma por fallo. */
 export async function decideApproval(id: string, decision: "approve" | "reject", options: ExtensionsCallOptions = {}, deps: ExtensionsTransportDeps = {}): Promise<void> {
-  await sendExtensionsRequest<unknown>("POST", approvalPath(id, `:${decision}`), {}, options, deps);
+  await sendExtensionsRequest<unknown>("POST", approvalPath(id, `:${decision}`), undefined, options, deps);
 }
