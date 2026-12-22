@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Turn } from "@danil/protocol";
 import { coalesced, liveReader } from "../src/lib/engine.ts";
-import { type LivePiece, type WorkLine, applyLive, bareCommand, elapsed, hitOf, lineMatches, linesOfLive, linesOfTurn, liveAfterRead, runClock, runningStep, savesLive, stepOf, workFocus, workRuns } from "../src/lib/steps.ts";
+import { type LivePiece, type WorkLine, applyLive, bareCommand, elapsed, hitOf, lineMatches, linesOfLive, linesOfTurn, liveAfterRead, runClock, runningStep, savedSegment, savesLive, stepOf, workFocus, workRuns } from "../src/lib/steps.ts";
 
 test("con el orden registrado: avance, pasos y la respuesta al final", () => {
   const turn: Turn = {
@@ -108,18 +108,23 @@ test("las lecturas pedidas con una en marcha se juntan en una sola, que empieza 
 /** La tarea abierta: cada lectura tarda y trae la respuesta solo si el motor ya la guardó. */
 function openTask() {
   let live: readonly LivePiece[] = [];
-  const waiting: (() => void)[] = [];
+  let known: readonly Turn[] = [user("u")];
+  let disk = known;
+  const waiting: ((ok: boolean) => void)[] = [];
   const read = liveReader(async (saved) => {
     const before = live;
-    await new Promise<void>((resolve) => waiting.push(resolve));
-    live = liveAfterRead(live, before, { running: true, resync: saved, saved: [] });
+    if (!(await new Promise<boolean>((resolve) => waiting.push(resolve)))) throw new Error("sin red");
+    live = liveAfterRead(live, before, { running: true, resync: saved || savedSegment(known, disk), saved: disk });
+    known = disk;
   });
   return {
     read,
     say: (text: string) => { live = applyLive(live, { kind: "delta", text }); },
+    /** El motor guarda un tramo: un turno nuevo del agente. */
+    save: (id: string, text: string) => { disk = [...disk, agent(id, [], text)]; },
     seen: () => live.map((piece) => ("text" in piece ? piece.text : "")).join(""),
     /** Contesta las lecturas pendientes, también la que se juntó mientras tanto. */
-    settle: async () => { while (waiting.length) { waiting.shift()!(); await new Promise((r) => setTimeout(r, 0)); } },
+    settle: async (ok = true) => { while (waiting.length) { waiting.shift()!(ok); await new Promise((r) => setTimeout(r, 0)); } },
   };
 }
 
@@ -137,13 +142,45 @@ test("la respuesta que se escribe sigue a la vista cuando enviar, aprobar o volv
   assert.equal(task.seen(), "Hola, Ana. Ya revisé la tarea.");
 });
 
-test("al guardarse un tramo o perderse eventos, lo vivo que ya está guardado sí sale", async () => {
+test("al guardarse un tramo, lo vivo que ya está guardado sí sale", async () => {
   const task = openTask();
   task.say("Miro el código.");
+  task.save("a", "Miro el código.");
   void task.read(savesLive("chat", "segment_saved"));
   task.say(" Listo.");
   await task.settle();
   assert.equal(task.seen(), " Listo.");
+});
+
+test("reconectar a media respuesta no la borra; si en el corte se guardó un tramo, no se ve dos veces", async () => {
+  const task = openTask();
+  task.say("Miro el código.");
+  void task.read();
+  await task.settle();
+  assert.equal(task.seen(), "Miro el código.", "la reconexión sin nada guardado la deja a la vista");
+  task.save("a", "Miro el código.");
+  void task.read();
+  await task.settle();
+  assert.equal(task.seen(), "", "el tramo guardado ya se ve en la conversación");
+});
+
+test("si falla la lectura que siguió a guardar un tramo, la siguiente lo retira", async () => {
+  const task = openTask();
+  task.say("Miro el código.");
+  task.save("a", "Miro el código.");
+  const failed = assert.rejects(task.read(savesLive("chat", "segment_saved")));
+  await task.settle(false);
+  await failed;
+  void task.read();
+  await task.settle();
+  assert.equal(task.seen(), "");
+});
+
+test("un mensaje de la persona o un aviso del sistema guardados no cuentan como tramo", () => {
+  const known = [user("u")];
+  assert.equal(savedSegment(known, [...known, user("v"), { id: "s", role: "system", text: "Ahora responde a otra tarea." }]), false);
+  assert.equal(savedSegment(known, [...known, agent("a", [], "Miro.")]), true);
+  assert.equal(savedSegment(undefined, [agent("a", [], "Miro.")]), false, "la primera lectura no tiene con qué comparar");
 });
 
 const user = (id: string, at?: number): Turn => ({ id, role: "user", text: `pide ${id}`, at });

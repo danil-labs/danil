@@ -34,7 +34,7 @@ import {
 } from "../../../../../lib/engine";
 import { HostError } from "../../../../../lib/hosts";
 import { keepAnswered, rememberAnswered } from "../../../../../lib/answerEnds";
-import { type ChatLine, type Line, type LivePiece, type WorkLine, applyLive, lineMatches, liveAfterRead, runClock, savesLive, workRuns } from "../../../../../lib/steps";
+import { type ChatLine, type Line, type LivePiece, type WorkLine, applyLive, lineMatches, liveAfterRead, runClock, savedSegment, savesLive, workRuns } from "../../../../../lib/steps";
 import { nextConcreteCaption, presentMobileActivity } from "../../../../../lib/activityLabels";
 import { failureSentence, failureStatus, mobileErrorStatus, retryTarget } from "../../../../../lib/failureNotice";
 import { StatusNote } from "../../../../../ui/StatusNote";
@@ -296,6 +296,7 @@ export default function TaskScreen() {
     const asked = `${host.id}/${id}`;
     const before = liveNow.current;
     const window = pagerNow();
+    const known = window.loaded?.turns;
     const hadView = Boolean(window.loaded);
     const next = await loadTask(host, workspace, folder, id, hadView);
     if (keyNow.current !== asked) return;
@@ -303,7 +304,7 @@ export default function TaskScreen() {
     setView(next);
     setNote((cur) => (!hadView || (cur && cur.clase !== "error") ? null : cur));
     setOptimisticSend((cur) => settleOptimisticSend(cur, window.loaded?.turns ?? next.session.turns));
-    putLive(liveAfterRead(liveNow.current, before, { running: next.running, resync: saved, saved: next.session.turns }));
+    putLive(liveAfterRead(liveNow.current, before, { running: next.running, resync: saved || savedSegment(known, next.session.turns), saved: next.session.turns }));
   };
   const loadNow = useRef(load);
   loadNow.current = load;
@@ -421,7 +422,7 @@ export default function TaskScreen() {
       subscribe((from, events, gap, context) => {
         // La misma máquina en otra organización es otro enlace: solo cuenta el de esta tarea (SEC-3).
         if (from !== params.host || (context ?? undefined) !== (hostContext ?? undefined)) return;
-        if (gap) return void refresh(true).catch(fail);
+        if (gap) return void refresh().catch(fail);
         for (const event of events) {
           if (event.name !== "chat" && event.name !== "question" && event.name !== "session") continue;
           const chat = event.payload as ChatEvent;
