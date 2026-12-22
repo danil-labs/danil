@@ -62,6 +62,8 @@ export type Msg = {
   paso?: Paso;
   /** Id del turno cerrado del que este mensaje es avance, no respuesta. */
   avanceDe?: string;
+  /** El agente terminó de contestar aquí aunque el turno siga: no se esconde como narración. Ver `answerEnds.ts`. */
+  respondido?: boolean;
   shell?: {
     cwd: string;
     output: string;
