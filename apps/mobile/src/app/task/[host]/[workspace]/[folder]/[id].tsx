@@ -33,6 +33,7 @@ import {
   taskDefaults,
 } from "../../../../../lib/engine";
 import { HostError } from "../../../../../lib/hosts";
+import { keepAnswered, rememberAnswered } from "../../../../../lib/answerEnds";
 import { type ChatLine, type Line, type LivePiece, type WorkLine, applyLive, lineMatches, liveAfterRead, runClock, savesLive, workRuns } from "../../../../../lib/steps";
 import { nextConcreteCaption, presentMobileActivity } from "../../../../../lib/activityLabels";
 import { failureSentence, failureStatus, mobileErrorStatus, retryTarget } from "../../../../../lib/failureNotice";
@@ -72,6 +73,8 @@ import { TaskSubtasksSheet } from "../../../../../ui/TaskSubtasksSheet";
 import { BrandMark } from "../../../../../ui/BrandMark";
 import { SlideIn } from "../../../../../ui/SlideIn";
 
+/** Kinds that write or mark what streams in (`applyLive`). */
+const LIVE = new Set(["delta", "reasoning", "tool", "tool_done", "background", "done"]);
 /** Kinds that change what the task reports: pending requests or whether it runs. */
 const REFRESH = new Set(["permission", "permission_resolved", "started", "done", "presence", "segment_saved"]);
 const TAIL_PAGE_SIZE = 20;
@@ -276,7 +279,10 @@ export default function TaskScreen() {
   keyNow.current = key;
   // Lo vivo al momento, sin esperar al render: un evento y la lectura que provoca llegan en el mismo lote.
   const liveNow = useRef<readonly LivePiece[]>([]);
+  // Lo que se vio contestado en vivo, para el motor que aún no guarda `answer_ends`.
+  const answeredNow = useRef<ReadonlySet<string>>(new Set());
   const putLive = (next: readonly LivePiece[]) => {
+    answeredNow.current = rememberAnswered(answeredNow.current, next);
     liveNow.current = next;
     setLive(next);
   };
@@ -319,6 +325,7 @@ export default function TaskScreen() {
     forkEpochRef.current += 1;
     setPendingHandover(null);
     putLive([]);
+    answeredNow.current = new Set();
     setReasoning(new Set());
     setRetainedCaption(null);
     follow.current = OPENED;
@@ -424,7 +431,7 @@ export default function TaskScreen() {
             void refresh(savesLive(event.name)).catch(fail);
             continue;
           }
-          if (chat.kind === "delta" || chat.kind === "reasoning" || chat.kind === "tool" || chat.kind === "tool_done") putLive(applyLive(liveNow.current, chat));
+          if (LIVE.has(chat.kind)) putLive(applyLive(liveNow.current, chat));
           if (chat.kind === "done") {
             void refresh()
               .then(() => host && markSeen(host, workspace, id))
@@ -645,7 +652,7 @@ export default function TaskScreen() {
   const questions = view?.questions ?? [];
   useEffect(() => { if (!questions.length) setQuestionsCollapsed(false); }, [questions.length]);
   const asleep = host?.canAct() === "asleep" || host?.canAct() === "outdated";
-  const turns = history?.turns ?? NO_TURNS;
+  const turns = useMemo(() => keepAnswered(history?.turns ?? NO_TURNS, answeredNow.current), [history?.turns]);
   const base = history?.start ?? 0;
   const thread = useMemo(() => workRuns(turns, live, running, imagesOfTurn, base), [turns, live, running, base]);
   const recentGap = history ? hasRecentGap(history) : false;
