@@ -249,9 +249,11 @@ export function createCeldasDeContenido(deps: CeldasDeContenidoDeps) {
                     narrow={narrow()}
                     working={0}
                     links={() => []}
-                    filesCard={
+                    onExportChat={async () => {}}
+                    filesCard={(actionsMount) => (
                       <Suspense fallback={null}>
                         <TaskFilesCard
+                          actionsMount={actionsMount}
                           visores={visoresDeCodigo}
                           project={proyecto()}
                           session=""
@@ -260,12 +262,11 @@ export function createCeldasDeContenido(deps: CeldasDeContenidoDeps) {
                           files={archivosDeTarea}
                           visible={visible() && panel().dock === "files" && filesTabActive(panel())}
                           onSaved={() => {}}
-                          onExportChat={async () => {}}
                           onMoved={() => {}}
                           onRemoved={() => {}}
                         />
                       </Suspense>
-                    }
+                    )}
                     subtasks={<p class="m-0 px-4 py-4 text-xs text-neutral-500">{t("code.tools.no_subtasks")}</p>}
                     terminal={() => <TerminalScreen workspace={workspaceActivo()} />}
                     browser={() => (
