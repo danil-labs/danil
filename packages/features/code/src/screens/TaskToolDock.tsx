@@ -1,4 +1,4 @@
-import { type Accessor, createEffect, createSignal, For, Show, type JSX } from "solid-js";
+import { type Accessor, createEffect, createSignal, For, onCleanup, onMount, Show, type JSX } from "solid-js";
 import Maximize2 from "lucide-solid/icons/maximize-2";
 import Minimize2 from "lucide-solid/icons/minimize-2";
 import Plus from "lucide-solid/icons/plus";
@@ -42,22 +42,29 @@ export default function TaskToolDock(props: {
   const active = () => activeToolOf(panel());
   const filesInFront = () => active() === "files" || active() === "changes";
   const [actionsMount, setActionsMount] = createSignal<HTMLElement>();
+  // In a narrow panel the row scrolls: the tab in front is never left cut off, also when the row gets narrower.
+  let row: HTMLDivElement | undefined;
+  const reveal = () => row?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  createEffect(() => { void panel().tool; void active(); queueMicrotask(reveal); });
+  onMount(() => {
+    if (!row || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(row);
+    onCleanup(() => observer.disconnect());
+  });
   const has = (tool: TaskTool) => panel().tools.some((tab) => tab.tool === tool);
   return (
     <div data-task-tool-panel="" class="flex min-h-0 min-w-0 flex-1 flex-col">
       {/* The card's own top bar: centred on the chat card's bar, with the same air above and below the tabs. */}
       <div data-task-tool-tabs="" class="flex h-12 shrink-0 items-center gap-1 border-b border-border px-2">
-        <div role="tablist" aria-label={t("code.tools.label")}
+        <div ref={row} role="tablist" aria-label={t("code.tools.label")}
           class="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <For each={panel().tools}>{(tab) => {
             const on = () => panel().tool === tab.id;
-            // In a narrow panel the row scrolls: the tab in front is never left cut off.
-            let element: HTMLDivElement | undefined;
-            createEffect(() => { if (on()) queueMicrotask(() => element?.scrollIntoView?.({ block: "nearest", inline: "nearest" })); });
             const name = () => (tab.tool === "launcher" ? t("code.tools.new_tab") : toolName(tab.tool));
             const Icon = () => (tab.tool === "launcher" ? null : TOOL_ICON[tab.tool]({ size: 14, class: "shrink-0" }));
             return (
-              <div ref={element} role="tab" aria-selected={on()} data-tool-tab={tab.tool}
+              <div role="tab" aria-selected={on()} data-tool-tab={tab.tool}
                 class={cn(
                   "group flex h-8 shrink-0 cursor-default items-center gap-2 rounded-md border pr-1.5 pl-3 text-ui select-none",
                   on() ? "border-border bg-surface-muted font-semibold text-neutral-950"
