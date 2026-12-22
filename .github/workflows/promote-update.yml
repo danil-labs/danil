@@ -192,9 +192,10 @@ jobs:
           $ErrorActionPreference = "Stop"
           $dir = "$env:RUNNER_TEMP\upgrade-gate"
           New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $candAsset = "Danil_$($env:CAND_V)_x64-setup.exe"
           Invoke-WebRequest -Uri "https://github.com/$env:REPO/releases/download/v$env:BASE_V/Danil_$($env:BASE_V)_x64-setup.exe" -OutFile "$dir\baseline.exe"
           Invoke-WebRequest -Uri "https://github.com/$env:REPO/releases/download/v0.3.7/Danil_0.3.7_x64-setup.exe" -OutFile "$dir\legacy-0.3.7.exe"
-          Invoke-WebRequest -Uri "https://github.com/$env:REPO/releases/download/v$env:CAND_V/Danil_$($env:CAND_V)_x64-setup.exe" -OutFile "$dir\candidate.exe"
+          Invoke-WebRequest -Uri "https://github.com/$env:REPO/releases/download/v$env:CAND_V/$candAsset" -OutFile "$dir\$candAsset"
           Invoke-WebRequest -Uri "https://github.com/$env:REPO/releases/download/v$env:CAND_V/latest-windows.json" -OutFile "$dir\latest-windows.json"
           node apps/desktop/scripts/release-manifest.mjs verify `
             --manifest "$dir\latest-windows.json" `
@@ -202,15 +203,17 @@ jobs:
             --version "$env:CAND_V" `
             --repo "$env:REPO" `
             --pubkey "$env:PUBLIC_KEY" `
-            --asset "$dir\candidate.exe"
+            --asset "$dir\$candAsset"
 
       - name: Comprobar conservación y migración de sesión del llavero al actualizar (Windows)
         shell: pwsh
+        env:
+          CAND_V: ${{ needs.prepare.outputs.version }}
         run: |
           pwsh -NoProfile -ExecutionPolicy Bypass -File apps/desktop/scripts/upgrade-session-gate-windows.ps1 `
             -BaselineInstaller "$env:RUNNER_TEMP\upgrade-gate\baseline.exe" `
             -LegacyBaselineInstaller "$env:RUNNER_TEMP\upgrade-gate\legacy-0.3.7.exe" `
-            -CandidateInstaller "$env:RUNNER_TEMP\upgrade-gate\candidate.exe"
+            -CandidateInstaller "$env:RUNNER_TEMP\upgrade-gate\Danil_$($env:CAND_V)_x64-setup.exe"
 
   # Compuerta obligatoria previa a promover updater-stable en Linux (solo upgrades).
   upgrade-session-linux:
@@ -242,9 +245,10 @@ jobs:
           set -euo pipefail
           DIR="$RUNNER_TEMP/upgrade-gate"
           mkdir -p "$DIR"
+          CAND_ASSET="Danil_${CAND_V}_amd64.AppImage"
           curl -fsSL "https://github.com/$REPO/releases/download/v${BASE_V}/Danil_${BASE_V}_amd64.AppImage" -o "$DIR/baseline.AppImage"
           curl -fsSL "https://github.com/$REPO/releases/download/v0.3.7/Danil_0.3.7_amd64.AppImage" -o "$DIR/legacy-0.3.7.AppImage"
-          curl -fsSL "https://github.com/$REPO/releases/download/v${CAND_V}/Danil_${CAND_V}_amd64.AppImage" -o "$DIR/candidate.AppImage"
+          curl -fsSL "https://github.com/$REPO/releases/download/v${CAND_V}/${CAND_ASSET}" -o "$DIR/${CAND_ASSET}"
           curl -fsSL "https://github.com/$REPO/releases/download/v${CAND_V}/latest-linux.json" -o "$DIR/latest-linux.json"
           node apps/desktop/scripts/release-manifest.mjs verify \
             --manifest "$DIR/latest-linux.json" \
@@ -252,14 +256,16 @@ jobs:
             --version "$CAND_V" \
             --repo "$REPO" \
             --pubkey "$PUBLIC_KEY" \
-            --asset "$DIR/candidate.AppImage"
+            --asset "$DIR/${CAND_ASSET}"
 
       - name: Comprobar conservación y migración de sesión del llavero al actualizar (Linux)
+        env:
+          CAND_V: ${{ needs.prepare.outputs.version }}
         run: |
           bash apps/desktop/scripts/upgrade-session-gate-linux.sh \
             --baseline "$RUNNER_TEMP/upgrade-gate/baseline.AppImage" \
             --legacy-baseline "$RUNNER_TEMP/upgrade-gate/legacy-0.3.7.AppImage" \
-            --candidate-appimage "$RUNNER_TEMP/upgrade-gate/candidate.AppImage"
+            --candidate-appimage "$RUNNER_TEMP/upgrade-gate/Danil_${CAND_V}_amd64.AppImage"
 
   # Compuerta obligatoria previa a promover updater-stable en macOS (solo upgrades).
   upgrade-session-macos:
@@ -286,7 +292,7 @@ jobs:
           DIR="$RUNNER_TEMP/upgrade-gate"
           mkdir -p "$DIR"
           curl -fsSL "https://github.com/$REPO/releases/download/v0.3.7/Danil.app.tar.gz" -o "$DIR/legacy-0.3.7.app.tar.gz"
-          curl -fsSL "https://github.com/$REPO/releases/download/v${CAND_V}/Danil.app.tar.gz" -o "$DIR/candidate.app.tar.gz"
+          curl -fsSL "https://github.com/$REPO/releases/download/v${CAND_V}/Danil.app.tar.gz" -o "$DIR/Danil.app.tar.gz"
           curl -fsSL "https://github.com/$REPO/releases/download/v${CAND_V}/latest-darwin.json" -o "$DIR/latest-darwin.json"
           node apps/desktop/scripts/release-manifest.mjs verify \
             --manifest "$DIR/latest-darwin.json" \
@@ -294,13 +300,13 @@ jobs:
             --version "$CAND_V" \
             --repo "$REPO" \
             --pubkey "$PUBLIC_KEY" \
-            --asset "$DIR/candidate.app.tar.gz"
+            --asset "$DIR/Danil.app.tar.gz"
 
       - name: Comprobar conservación y migración de sesión del llavero al actualizar (macOS)
         run: |
           bash apps/desktop/scripts/upgrade-session-gate-macos.sh \
             --legacy-baseline "$RUNNER_TEMP/upgrade-gate/legacy-0.3.7.app.tar.gz" \
-            --candidate-tarball "$RUNNER_TEMP/upgrade-gate/candidate.app.tar.gz"
+            --candidate-tarball "$RUNNER_TEMP/upgrade-gate/Danil.app.tar.gz"
 
   promote:
     needs: [prepare, upgrade-session-windows, upgrade-session-linux, upgrade-session-macos]
