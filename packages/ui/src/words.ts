@@ -61,6 +61,7 @@ const es = {
   "common.brand_name": "Danil",
   "shell.organization.title": "Organización",
   "shell.organization.error": "No se pudo cambiar de organización. Inténtalo de nuevo.",
+  "web.auth.signin": "Iniciar sesión",
   "web.platform.unavailable": "No se pudo completar la solicitud. Vuelve a intentarlo.",
   "shell.sidebar.view.trigger": "Filtrar y agrupar",
   "shell.sidebar.view.folders": "Carpetas",

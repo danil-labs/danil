@@ -2,7 +2,7 @@ import { For, Show } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { cn } from "../../../../ui/src/lib/utils";
 import { AGENT_ICONS, agentIconId, type AgentIconId } from "../../../../ui/src/agentIcons";
-import { AgentAvatar } from "../screens/AgentAvatar";
+import { AgentAvatar } from "../../../../ui/src/AgentAvatar";
 import { Pressable } from "../../../../ui/src/Pressable";
 
 /**

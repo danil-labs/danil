@@ -6,7 +6,7 @@ import { createPref } from "../../../../session/src/prefs";
 import { cn } from "../../../../ui/src/lib/utils";
 import { KeyedList } from "../../../../ui/src/KeyedList";
 import { createRowWindow } from "../../../../ui/src/lib/row-window.ts";
-import { AgentAvatar } from "./AgentAvatar";
+import { AgentAvatar } from "../../../../ui/src/AgentAvatar";
 import { displayName } from "../queries/profiles";
 import EstadoDeTarea from "./TaskStatus";
 import { authorKey, authorKeys } from "../model/taskAuthors";

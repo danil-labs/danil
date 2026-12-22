@@ -4,10 +4,10 @@
     "non-token-color-class": 10,
     "off-scale-radius": 21,
     "raw-shadow": 13,
-    "raw-font-size": 90,
+    "raw-font-size": 89,
     "arbitrary-spacing": 62,
     "raw-button": 58,
-    "button-restyle": 58,
+    "button-restyle": 57,
     "feature-component-name": 61
   },
   "files": {
@@ -28,9 +28,6 @@
       "raw-font-size": 2
     },
     "apps/mobile/src/app/project/[workspace]/[id].tsx": {
-      "raw-font-size": 1
-    },
-    "apps/mobile/src/app/signin.tsx": {
       "raw-font-size": 1
     },
     "apps/mobile/src/app/task/[host]/[workspace]/[folder]/[id].tsx": {
@@ -428,7 +425,7 @@
       "arbitrary-spacing": 1
     },
     "packages/session/src/auth/workos.tsx": {
-      "button-restyle": 2
+      "button-restyle": 1
     },
     "packages/shell/src/app/SubtaskSidePanel.tsx": {
       "button-restyle": 1,

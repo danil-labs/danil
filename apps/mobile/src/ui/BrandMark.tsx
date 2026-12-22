@@ -1,5 +1,5 @@
 import { useTheme } from "./theme";
-import { AGENT_MARKS, agentMarkId, toolMarkId, toolMonogram } from "@danil/design";
+import { AGENT_MARKS, DANIL_WORDMARK, DANIL_WORDMARK_RATIO, agentMarkId, toolMarkId, toolMonogram } from "@danil/design";
 import { TOOL_MARKS } from "@danil/design/toolMarksData";
 import { useId } from "react";
 import Svg, { Defs, FeGaussianBlur, Filter, G, Mask, Path, Rect, Text as SvgText } from "react-native-svg";
@@ -47,6 +47,15 @@ export function BrandMark({ id, size = 14, color }: { id: string | null | undefi
           <Path key={i} d={p.d} fill={p.fill ?? color} />
         ))}
       </G>
+    </Svg>
+  );
+}
+
+/** @layer atom — «Danil.» en letras, la de la web; `height` en px. */
+export function DanilWordmark({ height, color }: { height: number; color: string }) {
+  return (
+    <Svg width={height * DANIL_WORDMARK_RATIO} height={height} viewBox={DANIL_WORDMARK.viewBox} accessibilityRole="image" accessibilityLabel="Danil">
+      {DANIL_WORDMARK.paths.map((p, i) => <Path key={i} d={p.d} fill={color} />)}
     </Svg>
   );
 }
