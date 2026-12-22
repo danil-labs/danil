@@ -55,7 +55,7 @@ async function visit(device = { viewport: { width: 1280, height: 800 } }) {
       const answer = edge.fail(pathname, req.headers()["x-danil-session"] ?? null);
       if (answer) return route.fulfill(answer);
       // Otra persona en la cookie: las mismas respuestas del borde, con su id.
-      if (edge.as && pathname.startsWith("/v1/identity/")) return handleEdgeRoute({ request: () => req, abort: (why) => route.abort(why), continue: () => route.continue(), fulfill: (sent) => route.fulfill({ ...sent, body: typeof sent.body === "string" ? sent.body.replaceAll(edge.as.from, edge.as.to) : sent.body }) });
+      if (edge.as && pathname.startsWith("/v1/identity/")) return handleEdgeRoute({ request: () => req, abort: (why) => route.abort(why), continue: () => route.continue(), fulfill: (sent) => route.fulfill({ ...sent, body: typeof sent.body === "string" ? Object.entries(edge.as).reduce((body, [from, to]) => body.replaceAll(from, to), sent.body) : sent.body }) });
       return handleEdgeRoute(route);
     });
     await page.goto(local + path, { waitUntil: "domcontentloaded" });
@@ -117,13 +117,17 @@ async function revoked() {
   check("revocada: pocas preguntas a identity", edge.asked - asked <= 8, { asked: edge.asked - asked });
   await context.close();
 }
-async function replaced() {
+async function replaced(shared) {
   const { context, edge, open } = await visit();
   const page = await open();
   const person = await seed(page);
   const entry = (id, context) => ({ id, seq: 1, context, workspace: "w", machine: "m", project: "p", task: "t", text: id, args: {}, afterTurn: null, createdAt: Date.now(), state: "queued", attempts: 0, sendingAt: null, error: null });
   await page.evaluate(([who, entries]) => localStorage.setItem(`danil.web.${who}.preferences.chat.outbox`, JSON.stringify(entries)), [person, [entry("de-quien-sigue", "ctx_danil"), entry("de-quien-salio", "ctx_cerrado")]]);
-  edge.as = { from: person, to: "user_otra" };
+  await page.click("[data-welcome-skip]", { timeout: 3_000 }).catch(() => {});
+  await page.locator("textarea").first().fill("borrador a medias");
+  await settle(500);
+  // La cuenta que sigue conserva la organización abierta (`shared`), o tiene otra y la de la primera se cerró.
+  edge.as = shared ? { [person]: "user_otra" } : { [person]: "user_otra", ctx_danil: "ctx_otra" };
   const reloaded = page.waitForEvent("load", { timeout: POLL_AND_CONFIRM_MS }).then(() => true, () => false);
   const again = await reloaded;
   await page.waitForSelector("[data-workspace-column]", { timeout: 20_000 }).catch(() => {});
@@ -131,8 +135,11 @@ async function replaced() {
   const state = await left(page, person);
   const own = state.keys.filter((k) => k.startsWith(`danil.web.${person}.`));
   const outbox = await page.evaluate(() => localStorage.getItem("danil.web.user_otra.preferences.chat.outbox") ?? "");
-  check("entró otra persona: los mensajes sin enviar de una organización que sigue pasan con ella; los demás se borran", outbox.includes("de-quien-sigue") && !outbox.includes("de-quien-salio"), { outbox });
-  check("entró otra persona: se borra lo de la primera y sigue la segunda", again && state.open && !state.login && !own.length && state.other === "ajeno", { again, own, ...state });
+  const draft = await page.evaluate(() => [...document.querySelectorAll("textarea")].some((box) => box.value.includes("borrador a medias")) || (sessionStorage.getItem("danil.web.drafts-kept") ?? "").includes("borrador a medias"));
+  check(shared ? "entró otra persona: el borrador de una organización que sigue vuelve al recargar" : "entró otra persona: el borrador de una organización cerrada no queda", again && draft === shared, { draft });
+  if (shared) check("entró otra persona: los mensajes sin enviar de una organización que sigue pasan con ella; los demás se borran", outbox.includes("de-quien-sigue") && !outbox.includes("de-quien-salio"), { outbox });
+  else check("entró otra persona: con su organización cerrada, tampoco quedan mensajes sin enviar", !outbox, { outbox });
+  check(`entró otra persona (${shared ? "misma organización" : "otra organización"}): se borra lo de la primera y sigue la segunda`, again && state.open && !state.login && !own.length && state.other === "ajeno", { again, own, ...state });
   await context.close();
 }
 /** `/m/` se va al login en cuanto se queda sin sesión: lo que no se borró antes, se queda. */
@@ -186,7 +193,8 @@ try {
     survives("un 503 de identity no cierra ni borra", (edge) => { edge.fail = (path) => (path === "/v1/identity/sessions" ? problem(503, "unavailable") : null); }),
     survives("un 401 de una organización o de su máquina no cierra ni borra", (edge) => { edge.fail = (path, context) => (context && /^\/v1\/(machines|workspaces|credits)/.test(path) ? problem(401, "session_expired") : null); }),
     signedOut(),
-    replaced(),
+    replaced(true),
+    replaced(false),
     phone(),
   ]);
 } finally {
