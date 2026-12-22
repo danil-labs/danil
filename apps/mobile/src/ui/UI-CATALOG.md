@@ -106,13 +106,14 @@ Un elemento con variantes, sin dominio ni red.
 | `WebFrame` | `chat/WebFrame.tsx:16` | `iframe` aislado de una visualización en el navegador. | `html`, `minHeight?`, `maxHeight?`, `inset?`, `onError?`, `onReady?` | 2 |
 | `WorkspaceAvatar` | `WorkspaceAvatar.tsx:11` | Ficha de un workspace: su logo o su inicial. | `id`, `name`, `size?` | 2 |
 
-## Moléculas (37)
+## Moléculas (38)
 
 Átomos combinados con un propósito.
 
 | Componente | Dónde | Cuándo usarlo | Variantes o props | Usos |
 |---|---|---|---|---:|
 | `ActivityNotice` | `ActivityNotice.tsx:13` | Aviso de la pila de arriba con la actividad en curso. | — | 1 |
+| `ApprovalCard` | `ApprovalCard.tsx:20` | Aprobación de una persona en el chat del teléfono: hechos, plazos y botones. | `approval`, `now`, `enlace`, `linked?`, `onDecide` | 2 |
 | `Attachments` | `chat/Message.tsx:77` | Adjuntos de un mensaje leídos de la máquina. | `paths` | 1 |
 | `Broadcasts` | `Broadcasts.tsx:7` | Avisos generales de la plataforma en la pila de arriba. | — | 1 |
 | `ChatHeroStage` | `ChatHeroStage.tsx:12` | Escenario centrado de inicio de una tarea o un agente: emblema, título y texto. | `testID?`, `badge`, `title`, `subtitle?`, `onSubtitlePress?`, `description?`, `onDescriptionPress?`, `compact?` … | 3 |
@@ -141,7 +142,7 @@ Un elemento con variantes, sin dominio ni red.
 | `SearchField` | `Search.tsx:20` | Buscador de una lista: lupa, campo y borrar. | `value`, `onChange`, `placeholder`, `testID?` | 2 |
 | `SheetOption` | `Sheet.tsx:131` | Opción de una `Sheet`: icono, rótulo, detalle y si está elegida. | `label`, `tag?`, `detail?`, `icon?`, `left?`, `selected?`, `disabled?`, `onPress` … | 50 |
 | `SidebarCard` | `SidebarCard.tsx:12` | Shared card primitive for the mobile navigation drawer (Projects, Agents, Tasks). | `leading?`, `title`, `subtitle?`, `trailing?`, `active?`, `onPress?`, `onLongPress?`, `accessibilityLabel?` … | 2 |
-| `StatusNote` | `StatusNote.tsx:46` | Estado o error de una operación; el único aviso de estado de Móvil. | `status`, `variant?`, `text?`, `allowRetry?`, `actions?`, `onAction?`, `style?`, `testID?` | 7 |
+| `StatusNote` | `StatusNote.tsx:46` | Estado o error de una operación; el único aviso de estado de Móvil. | `status`, `variant?`, `text?`, `allowRetry?`, `actions?`, `onAction?`, `style?`, `testID?` | 10 |
 | `StorageNotice` | `StorageNotice.tsx:26` | Aviso de disco casi lleno en la pila de arriba. | — | 1 |
 | `TaskActions` | `TaskActions.tsx:16` | Acciones de una tarea desde la conversación o la pulsación larga. | `host`, `task`, `running`, `onRemoved`, `onChanged` | 1 |
 | `TaskFinishConfirmation` | `TaskFinishConfirmation.tsx:13` | Confirmación de terminar una tarea. | `host`, `workspace`, `folder`, `id`, `shared`, `ready`, `onBlocked`, `onFinished` | 1 |
@@ -150,13 +151,14 @@ Un elemento con variantes, sin dominio ni red.
 | `UpdateNotice` | `UpdateNotice.tsx:14` | Aviso de una versión nueva de la web del teléfono. | — | 1 |
 | `WorkRow` | `chat/WorkRow.tsx:51` | Un paso de la actividad del turno. | `row`, `id`, `open`, `full`, `needle`, `onToggle`, `onLayout`, `theme` … | 2 |
 
-## Organismos (17)
+## Organismos (18)
 
 Sección con layout propio que recibe datos por props.
 
 | Componente | Dónde | Cuándo usarlo | Variantes o props | Usos |
 |---|---|---|---|---:|
 | `AddFolderSheets` | `AddFolder.tsx:42` | Hojas «Nueva carpeta» y «Clonar repo» de una tarea nueva. | `mode`, `host`, `workspace`, `onClose`, `onDone` | 3 |
+| `ApprovalLink` | `ApprovalLink.tsx:20` | Hoja con las aprobaciones que abre un enlace; va una vez, en la raíz de la app. | — | 1 |
 | `ChatVisual` | `chat/Embeds.tsx:46` | Visualización HTML del agente, aislada y a su alto. | `file`, `title` | 1 |
 | `Composer` | `Composer.tsx:164` | Cuadro de escribir de una tarea con adjuntar, texto, modelo y enviar. | `host`, `workspace`, `folder`, `session`, `providers`, `provider`, `model`, `permissionMode?` … | 5 |
 | `FreeConsentSheet` | `FreeModels.tsx:128` | Hoja del sí explícito a los modelos gratuitos. | `row`, `theme`, `onClose`, `onSaved` | 2 |
@@ -167,7 +169,7 @@ Sección con layout propio que recibe datos por props.
 | `NewProjectSheet` | `NewProjectSheet.tsx:26` | Hoja para crear o editar un proyecto del workspace. | `visible`, `folders`, `hosts?`, `defaultHostId?`, `project?`, `onClose`, `onSave?`, `onCreate?` … | 2 |
 | `NewTaskSheet` | `NewTaskSheet.tsx:17` | Hoja «Nueva tarea» con sus orígenes. | `visible`, `folders`, `machineLabelOf?`, `multipleMachines?`, `canAddFolder`, `hasGitHub`, `onClose`, `onNewChat` … | 1 |
 | `PdfView` | `files/PdfView.tsx:46` | PDF de una tarea dibujado página a página. | `base64?`, `bytes?`, `onPage?` | 3 |
-| `Sheet` | `Sheet.tsx:28` | Hoja desde abajo para los selectores; compón con `SheetSection` y `SheetOption`. | `visible`, `title?`, `search?`, `detents?`, `onClose`, `onHidden?`, `children` | 26 |
+| `Sheet` | `Sheet.tsx:28` | Hoja desde abajo para los selectores; compón con `SheetSection` y `SheetOption`. | `visible`, `title?`, `search?`, `detents?`, `onClose`, `onHidden?`, `children` | 27 |
 | `TaskCard` | `TaskCard.tsx:119` | Tarjeta de una tarea en la lista, con su agente, título y estado. | `task`, `card`, `git?`, `folderOf`, `onPress`, `onLongPress?`, `onFinish?`, `online` … | 6 |
 | `TaskSubtasksSheet` | `TaskSubtasksSheet.tsx:19` | Hoja con las subtareas delegadas por la tarea actual. | `visible`, `subtasks`, `marks`, `folders`, `machineLabelOf`, `onClose` | 2 |
 | `TunnelSheet` | `chat/TunnelSheet.tsx:20` | Hoja de un `localhost` de una tarea que corre en su máquina. | `scope`, `port`, `onClose` | 1 |

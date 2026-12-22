@@ -71,7 +71,8 @@ async function readCsrfToken(origin: string, fetcher: typeof fetch): Promise<str
   return parsed.csrf_token;
 }
 
-async function sendExtensionsRequest<T>(
+/** El transporte de `/v1/extensions/*` (Web con CSRF, Desk por `danil_edge_fetch`); lo usan los módulos hermanos del cliente. */
+export async function sendExtensionsRequest<T>(
   method: EdgeMethod,
   path: string,
   body: unknown,

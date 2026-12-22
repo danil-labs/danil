@@ -22,7 +22,9 @@ import AvisoDeCarpeta from "../shell/FolderNotice";
 import AvisoDeDisco from "../shell/StorageNotice";
 import AvisoDeMaterial from "../shell/MaterialNotice";
 import TaskNotifier from "../shell/TaskNotifier";
-import { AnadirCarpeta, AvisoDeVersion, CarrySheet, CloseGuard, DeleteTaskDialog, HandoverDialog, Integraciones, onceTrue, Settings, WelcomeTour } from "./lazy-screens";
+import { platformScopes } from "../shell/platform-scopes";
+import { activeWorkspaceContext, displayWorkspaceContext } from "../../../session/src/workspace-context";
+import { AnadirCarpeta, ApprovalsView, AvisoDeVersion, CarrySheet, CloseGuard, DeleteTaskDialog, HandoverDialog, Integraciones, onceTrue, Settings, WelcomeTour } from "./lazy-screens";
 import { Show, Suspense, batch, createSignal, type Accessor, type JSX, type Setter } from "solid-js";
 import { afterIdle } from "../../../ui/src/lib/idle";
 
@@ -93,6 +95,9 @@ export function createPrincipal(deps: PrincipalDeps) {
   const anadioAlgunaVez = onceTrue(anadiendoCarpeta);
   // La bienvenida (su trozo y su lectura de identity) no sale con el arranque: espera al reposo tras el primer pintado.
   const [trasElArranque, setTrasElArranque] = createSignal(false);
+  const asked = capabilities().initialApproval;
+  const [approvalAsked, setApprovalAsked] = createSignal(asked === undefined ? undefined : { id: asked });
+  const approvalScopes = () => platformScopes(workspaceActivo(), activeWorkspaceContext() ?? displayWorkspaceContext());
   void afterIdle().then(() => setTrasElArranque(true));
   const Principal = () => (
     // UNA superficie continua, no tres tarjetas flotando: las columnas
@@ -209,6 +214,10 @@ export function createPrincipal(deps: PrincipalDeps) {
           lock={ids => setDeletingEditors(ids.length ? { workspace: target().workspace, ids } : null)}
           onDeleted={members => { if (target().workspace === workspaceActivo()) deletedTaskMembers(members); }}
           onClose={() => setDeleteTarget(null)} />
+      )}</Show>
+
+      <Show when={approvalScopes()[0].context ? approvalAsked() : undefined} keyed>{link => (
+        <Suspense fallback={null}><ApprovalsView id={link.id} scopes={approvalScopes} onClose={() => setApprovalAsked(undefined)} /></Suspense>
       )}</Show>
 
       {/* Una vez por persona (identity), en web, `/m` y Desk: con un workspace abierto, tras el primer pintado y en reposo. */}

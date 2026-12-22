@@ -508,6 +508,12 @@ const steps = [
     root,
   ],
   [
+    "Chat approvals: server facts always shown, only a tool result asks for one, decide/reject, ?approval link",
+    process.execPath,
+    ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/chat-approvals.test.ts"), join(root, "../../packages/platform-client/test/extension-approvals.test.ts"), join(root, "../../packages/platform-client/test/approval-text.test.ts")],
+    root,
+  ],
+  [
     "Extensions client caches 24h, degrades safely and gates Inventory on the rail (P10/I6)",
     process.execPath,
     ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/extensions-client-and-gate.test.ts")],

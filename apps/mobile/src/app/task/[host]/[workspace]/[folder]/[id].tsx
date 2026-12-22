@@ -1,4 +1,4 @@
-import { RADIUS, TEXT, formatStatusPhrase, storageNotice, type Status } from "@danil/design";
+import { RADIUS, TEXT, formatStatusPhrase, storageNotice, type Status, type WordKey } from "@danil/design";
 import * as Crypto from "expo-crypto";
 import { AgentAvatar } from "../../../../../ui/AgentAvatar";
 import { SendButton } from "../../../../../ui/SendButton";
@@ -64,7 +64,9 @@ import { RADIUS_FULL, SHADOW_COLOR, type Theme, useTheme } from "../../../../../
 import { Icon } from "../../../../../ui/Icon";
 import { openTask } from "../../../../../ui/components";
 import { KeyboardScreen } from "../../../../../ui/KeyboardScreen";
+import { ApprovalCard } from "../../../../../ui/ApprovalCard";
 import { PermissionCard } from "../../../../../ui/PermissionCard";
+import { useTaskApprovals } from "../../../../../lib/approvals";
 import { marksOf } from "../../../../../lib/cards";
 import { HeaderToolsDial } from "../../../../../ui/HeaderToolsDial";
 import { MobileDrawer } from "../../../../../ui/MobileDrawer";
@@ -100,6 +102,8 @@ const keepSame = (lines: ChatLine[], previous: ReadonlyMap<string, ChatLine>) =>
  * preguntas, escribir y detener. Con la VM apagada se ve la copia del relay y
  * escribir la enciende; una máquina propia apagada lo dice y no se intenta.
  */
+const sayWord = (key: string, vars?: Record<string, string>) => w(key as WordKey, vars);
+
 export default function TaskScreen() {
   const theme = useTheme();
   const params = useLocalSearchParams<{ host: string; workspace: string; folder: string; id: string }>();
@@ -765,6 +769,7 @@ export default function TaskScreen() {
       attachments: [],
     });
   }, []);
+  const approvals = useTaskApprovals(id, hostContext, Boolean(host), running, quickReply, sayWord);
 
   const marks = useMemo(
     () => marksOf(attention, current?.members, snapshot?.live ?? new Set()),
@@ -1201,6 +1206,11 @@ export default function TaskScreen() {
         </Pressable>
       ) : null}
       </View>
+      {approvals.approvals.length ? (
+        <ScrollView style={styles.pending} contentContainerStyle={styles.footer}>
+          {approvals.approvals.map((approval) => <ApprovalCard key={approval.approval_id} approval={approval} now={approvals.now} onDecide={approvals.decide} />)}
+        </ScrollView>
+      ) : null}
       {permissions.length ? (
         <ScrollView style={styles.pending} contentContainerStyle={styles.footer}>
           {permissions.map((p) => (
