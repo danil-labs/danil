@@ -197,8 +197,8 @@ Un elemento con variantes, sin dominio ni red.
 | `SidebarContent` | `sidebar.tsx:43` | Cuerpo desplazable del `Sidebar`. | `JSX.HTMLAttributes` | 2 |
 | `SidebarHeader` | `sidebar.tsx:37` | Cabecera del `Sidebar`. | `JSX.HTMLAttributes` | 1 |
 | `SidebarMenu` | `sidebar.tsx:57` | Lista de entradas del `Sidebar`. | `JSX.HTMLAttributes` | 5 |
-| `SidebarMenuButton` | `sidebar.tsx:95` | Botón de una entrada del riel con su globo cuando está plegado. | `type?`, `as?`, `isActive?`, `selectionMark?`, `tooltip?` | 8 |
-| `SidebarMenuItem` | `sidebar.tsx:68` | Una entrada de `SidebarMenu`. | `JSX.HTMLAttributes` | 6 |
+| `SidebarMenuButton` | `sidebar.tsx:95` | Botón de una entrada del riel con su globo cuando está plegado. | `type?`, `as?`, `isActive?`, `selectionMark?`, `tooltip?` | 7 |
+| `SidebarMenuItem` | `sidebar.tsx:68` | Una entrada de `SidebarMenu`. | `JSX.HTMLAttributes` | 5 |
 | `SignalDot` | `SignalDot.tsx:12` | Punto de señal de estado con su tono. | `tone`, `pulse?`, `class?`, `title?` | 27 |
 | `Skeleton` | `Skeleton.tsx:19` | Bloque que late mientras llega un contenido de forma conocida. | `class?`, `tone?`, `filas?`, `live?` | 24 |
 | `Spinner` | `Spinner.tsx:14` | El loader de toda la app. | `size?`, `class?`, `label?`, `speed?` | 50 |
