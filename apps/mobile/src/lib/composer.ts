@@ -4,8 +4,9 @@ import {
   DANIL_CREDITS_CLAUDE_SURFACE,
   DANIL_CREDITS_MODEL,
   defaultSurfaceModel,
-  FREE_ROUTER_MODEL,
+  FREE_ROUTER_MODEL_PREFIX,
   isDanilCreditsSurface,
+  isDanilFreeRouterModel,
   isFreeRouterAgent,
   type Surface,
   surfaceHas,
@@ -139,14 +140,13 @@ export function creditsSurfaceOf<S extends Pick<Surface, "id" | "provider" | "us
 }
 
 const isRouterSurfaceLike = (s: Pick<Surface, "provider" | "catalogo">) =>
-  s.catalogo === "gratuitos" && isFreeRouterAgent(canonicalAgentId(s.provider, FREE_ROUTER_MODEL));
+  s.catalogo === "gratuitos" && isFreeRouterAgent(canonicalAgentId(s.provider, FREE_ROUTER_MODEL_PREFIX));
 
 /**
  * El modelo que realmente viaja para `surface`:
  * - Mantiene `model` si sigue perteneciendo a la superficie activa.
- * - En Danil Credits o Free Router, completa su modelo canónico (`Equilibrado` o
- *   la ruta gratuita) incluso antes de que termine de cargar el catálogo, para
- *   no mandar `model: null` y caer en una cuenta personal inexistente.
+ * - En Danil Credits, completa su nivel canónico (`Equilibrado`) incluso antes
+ *   de cargar el catálogo; en Free Router usa el id vivo del catálogo.
  * - En una superficie normal, si el modelo anterior era de otra superficie
  *   (por ejemplo al cambiar desde Credits o Free Router), elige el predeterminado
  *   de la superficie o `null` para que el CLI use el suyo.
@@ -161,14 +161,14 @@ export function resolveSurfaceModel<M extends SurfaceModel>(
   if (model) {
     const known =
       models.find((m) => m.id === model) ??
-      { id: model, gratis: model === FREE_ROUTER_MODEL ? true : undefined };
+      { id: model, gratis: isDanilFreeRouterModel(model) ? true : undefined };
     if (surfaceHas(surface, known)) return model;
   }
   if (isDanilCreditsSurface(surface.id)) {
     return defaultSurfaceModel(surface, surfaceModels)?.id ?? DANIL_CREDITS_MODEL;
   }
   if (isRouterSurfaceLike(surface)) {
-    return defaultSurfaceModel(surface, surfaceModels)?.id ?? FREE_ROUTER_MODEL;
+    return defaultSurfaceModel(surface, surfaceModels)?.id ?? null;
   }
   return model ? (defaultSurfaceModel(surface, surfaceModels)?.id ?? null) : null;
 }

@@ -8,6 +8,7 @@
  * Cada cliente pinta esto a su manera; qué entra y con qué palabras sale de
  * aquí. Lo que solo el escritorio sabe (rama, PR, etapa) lo añade él.
  */
+import { isDanilFreeRouterModel } from "./agents.ts";
 import { modelPresentation } from "./model-presentation.ts";
 import { word } from "../../index.ts";
 import { type CardOptions, type CardTask, taskCard } from "./card.ts";
@@ -36,7 +37,7 @@ export type ModelCatalog = { models: readonly { id: string; label: string }[] } 
  * (`claude-opus-5-5` → «Claude Opus 5.5»); los demás con el rótulo del
  * catálogo, y sin catálogo, su id. Es `nombreDeModelo` del escritorio.
  */
-export function modelName(id: string, catalog?: ModelCatalog): string {
+export function modelName(id: string, catalog?: ModelCatalog, lang?: Lang): string {
   const clean = id.split("[")[0];
   const claude = /^claude-([a-z]+)((?:-\d{1,2})*)(?:-\d{8})?$/.exec(clean);
   if (claude) {
@@ -44,7 +45,11 @@ export function modelName(id: string, catalog?: ModelCatalog): string {
     const name = `Claude ${family[0].toUpperCase()}${family.slice(1)}`;
     return version ? `${name} ${version.slice(1).replaceAll("-", ".")}` : name;
   }
-  return modelPresentation(clean, catalog?.models.find((m) => m.id === clean)?.label).label;
+  const catalogLabel = catalog?.models.find((m) => m.id === clean)?.label;
+  if (!catalogLabel && isDanilFreeRouterModel(clean)) {
+    return word(lang ?? "es", "surfaces.label.free");
+  }
+  return modelPresentation(clean, catalogLabel).label;
 }
 
 export type PreviewTask = CardTask & TitledTask & {
@@ -88,7 +93,7 @@ export function taskPreview<T extends PreviewTask>(
     agent: task.agent ?? null,
     provider: task.provider || null,
     mark: card.mark,
-    model: task.model ? modelName(task.model, options.catalog) : null,
+    model: task.model ? modelName(task.model, options.catalog, lang) : null,
     machine: card.machine,
     pinned,
     actions: ["open", pinned ? "unpin" : "pin", ...(task.archived ? [] : (["archive"] as const))],

@@ -50,6 +50,9 @@ jobs:
       - name: Hand-written UI values and buttons only decrease (ui-ratchet)
         run: pnpm ui:ratchet && node --test apps/desktop/tests/unit/ui-ratchet.test.mjs
 
+      - name: No hard-coded AI models in front-end sources
+        run: node scripts/check-no-hardcoded-models.mjs && node --test scripts/check-no-hardcoded-models.test.mjs
+
       - name: Build Danil Web
         run: pnpm -C apps/desktop web:build
         env:

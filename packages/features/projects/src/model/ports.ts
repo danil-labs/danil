@@ -1,5 +1,5 @@
 import type { Component } from "solid-js";
-import type { OpcionDeModelo } from "../../../../ui/src/lib/models";
+import type { OpcionDeModelo, ProveedorSinModelos } from "../../../../ui/src/lib/models";
 import type { CreateFreeRouterConsent } from "../../../../ui/src/lib/freeRouterConsent.ts";
 import type { EstadoLocal, MarcaLocal } from "../../../../ui/src/lib/localStatus";
 import type { Machine } from "../../../../ui/src/lib/machine";
@@ -9,6 +9,7 @@ import type { HandlerDefinition } from "../../../../ui/src/lib/model";
 type SelectorDeModeloProps = {
   createFreeRouterConsent: CreateFreeRouterConsent;
   models: OpcionDeModelo[];
+  unavailableProviders?: ProveedorSinModelos[];
   superficie: string;
   model: string;
   onChange: (model: OpcionDeModelo) => void;

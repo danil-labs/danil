@@ -8,6 +8,7 @@ import {
   effortValue,
   type OpcionDeModelo,
   opcionesDeModelos,
+  proveedoresSinModelos,
 } from "../../../../ui/src/lib/models";
 import { Button } from "../../../../ui/src/Button";
 import { Dialog, DialogContent, DialogTitle } from "../../../../ui/src/Dialog";
@@ -75,6 +76,9 @@ export default function NewAgent(props: {
   const id = () => agentId(name());
   const opciones = createMemo(() =>
     opcionesDeModelos(props.modelos.superficies, props.modelos.catalogos),
+  );
+  const sinModelos = createMemo(() =>
+    proveedoresSinModelos(props.modelos.superficies, props.modelos.catalogos),
   );
   const efforts = () => modelo()?.model.efforts ?? [];
   const defaultEffort = () => modelo()?.model.default_effort ?? null;
@@ -252,6 +256,7 @@ export default function NewAgent(props: {
                   <SelectorDeModelo
                     createFreeRouterConsent={props.createFreeRouterConsent}
                     models={opciones()}
+                    unavailableProviders={sinModelos()}
                     superficie={modelo()?.superficie ?? ""}
                     model={modelo()?.model.id ?? ""}
                     onChange={(opcion) => {

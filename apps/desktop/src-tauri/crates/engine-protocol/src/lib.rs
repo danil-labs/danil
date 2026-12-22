@@ -264,6 +264,7 @@ mod tests {
             "browser_stop_agent",
             "browser_approve_domain",
             "browser_deny_domain",
+            "browser_viewer",
         ] {
             assert!(
                 commands.iter().any(|c| c["name"] == expected),
