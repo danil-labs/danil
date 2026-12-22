@@ -11,7 +11,7 @@ function withoutWrapper(text: string): string {
   for (;;) {
     const at = text.indexOf(":");
     const head = text.slice(0, Math.max(at, 0));
-    if (head !== "Error" && !(/_(?:failed|error)$/.test(head) && TOKEN.test(head))) return text;
+    if (head !== "Error" && !(/^executor_|_(?:failed|error)$/.test(head) && TOKEN.test(head))) return text;
     text = text.slice(at + 1).trim();
   }
 }
