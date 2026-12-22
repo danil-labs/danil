@@ -1,5 +1,6 @@
 import { classify, isMcpTool, joinSteps, joinableStep, type StepKind } from "@danil/chat";
 import type { ChatEvent, Turn } from "@danil/protocol";
+import { markAnswered } from "./answerEnds.ts";
 
 /** Una herramienta, o una decisión de permiso: negar no es fallar, por eso `allowed` va aparte de `ok`. */
 export type Step = {
@@ -19,7 +20,8 @@ export type StepRow = { kind: Step["kind"]; steps: Step[] };
 
 /** Renglones que puede emitir el stream vivo (subtipo estricto de `Line`). */
 export type LiveLine =
-  | { key: "live"; kind: "message"; role: "agent"; text: string; images: string[]; attachments: string[] }
+  /** `live` es lo que se escribe ahora; otra clave es una respuesta ya terminada con el turno abierto. */
+  | { key: string; kind: "message"; role: "agent"; text: string; images: string[]; attachments: string[] }
   | { key: string; kind: "progress"; text: string }
   | { key: string; kind: "steps"; rows: StepRow[] }
   | { key: string; kind: "reasoning"; text: string; durationMs: null; live: true; segmentId?: string };
@@ -48,6 +50,8 @@ type Scope = {
   savedAt?: SavedSlot;
   /** Ocurrencias ya guardadas en `turn.tools` que pertenecen a llamadas anteriores del mismo `(segmentId, name, target)`. */
   savedBefore?: number;
+  /** El agente terminó de contestar aquí aunque el turno siga (`answerEnds.ts`). */
+  answered?: boolean;
 };
 
 export type LivePiece = Scope & ({ text: string } | { step: Step } | { reasoning: { key: string; text: string } });
@@ -86,6 +90,8 @@ export function applyLive(
     order: nextOrder(live),
   };
 
+  if (event.kind === "background" || event.kind === "done") return carryClaimed(live, markAnswered(live));
+
   if (event.kind === "delta" || event.kind === "reasoning") {
     const isReasoning = event.kind === "reasoning";
     // Solo `message_id` permite volver atrás sobre otras piezas; `segment_id` delimita el turno, no la ráfaga.
@@ -94,6 +100,7 @@ export function applyLive(
       ? -1
       : live.findLastIndex(
           (piece, i) =>
+            !piece.answered &&
             sameScope(piece, event) &&
             (identified || i === live.length - 1) &&
             (isReasoning ? "reasoning" in piece : "text" in piece),
@@ -358,9 +365,10 @@ export function linesOfLive(live: readonly LivePiece[]): LiveLine[] {
     const text = piece.text.slice(piece.consumed ?? 0);
     if (!text.trim()) return;
     const key = piece.segmentId ? `${piece.segmentId}:message:${piece.messageId ?? i}` : `live:p${i}`;
+    const writing = i === lastText && i === live.length - 1;
     out.push(
-      i === lastText && i === live.length - 1
-        ? { key: "live", kind: "message", role: "agent", text, images: [], attachments: [] }
+      writing || piece.answered
+        ? { key: writing ? "live" : key, kind: "message", role: "agent", text, images: [], attachments: [] }
         : { key, kind: "progress", text: text.trim() },
     );
   });
