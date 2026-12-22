@@ -84,9 +84,7 @@ pub fn sweep() {
         .spawn(move || {
             for _ in 0..10 {
                 let own_clean = remove_set_aside(&dir);
-                let legacy_clean = legacy_dir
-                    .as_deref()
-                    .is_none_or(sweep_legacy_install_dir);
+                let legacy_clean = legacy_dir.as_deref().is_none_or(sweep_legacy_install_dir);
                 if own_clean && legacy_clean {
                     return;
                 }
@@ -198,7 +196,9 @@ fn read_install_location_in(
         return None;
     }
     let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
-    let raw = OsString::from_wide(&buf[..len]).to_string_lossy().into_owned();
+    let raw = OsString::from_wide(&buf[..len])
+        .to_string_lossy()
+        .into_owned();
     let cleaned = raw.trim().trim_matches('"').trim_end_matches(['\\', '/']);
     (!cleaned.is_empty()).then(|| PathBuf::from(cleaned))
 }
@@ -777,7 +777,8 @@ mod tests {
         let home = tempfile::tempdir().expect("home");
         let launch_agents = home.path().join("Library/LaunchAgents");
         std::fs::create_dir_all(&launch_agents).expect("launch agents");
-        let old_bg = launch_agents.join(format!("{}.background-host.plist", super::LEGACY_IDENTITY));
+        let old_bg =
+            launch_agents.join(format!("{}.background-host.plist", super::LEGACY_IDENTITY));
         let standalone_host = launch_agents.join("ai.danil.host.standalone.plist");
         let current_bg = launch_agents.join("ai.danil.desktop.background-host.plist");
         std::fs::write(&old_bg, b"<plist/>").expect("old bg");

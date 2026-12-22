@@ -811,6 +811,7 @@ fn show_toast(app_id: &str, xml: &str) -> windows::core::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use super::payload_has_active_cua_sessions;
     use super::{
         build_windows_toast_xml, hide_plan, is_notice, notice_key, notice_scheme_registry_entries,
         unchanged, valid_notice_key, HidePlan, Item, Labels, LeaveStep, LeaveWatch, BLIND_HIDE_MS,

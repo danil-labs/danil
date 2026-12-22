@@ -142,8 +142,7 @@ fn migrate_legacy_desk_session(target_service: &str) {
             .ok()
     };
     let write = |service: &str, account: &str, secret: &str| -> bool {
-        keyring::Entry::new(service, account)
-            .is_ok_and(|e| e.set_password(secret).is_ok())
+        keyring::Entry::new(service, account).is_ok_and(|e| e.set_password(secret).is_ok())
     };
     let delete = |service: &str, account: &str| {
         if let Ok(entry) = keyring::Entry::new(service, account) {
@@ -855,8 +854,14 @@ mod legacy_keychain_migration_tests {
         );
 
         assert!(legacy.borrow().is_empty());
-        assert_eq!(target.borrow().get("session:fam1").map(String::as_str), Some("tok-fam1"));
-        assert_eq!(target.borrow().get("danil").map(String::as_str), Some("tok-default"));
+        assert_eq!(
+            target.borrow().get("session:fam1").map(String::as_str),
+            Some("tok-fam1")
+        );
+        assert_eq!(
+            target.borrow().get("danil").map(String::as_str),
+            Some("tok-default")
+        );
         assert!(target.borrow().contains_key("sessions-index"));
     }
 
@@ -898,12 +903,8 @@ mod legacy_keychain_migration_tests {
 
     #[test]
     fn skips_migration_when_target_already_has_session() {
-        let legacy = RefCell::new(BTreeMap::from([
-            ("danil".to_owned(), "tok-old".to_owned()),
-        ]));
-        let target = RefCell::new(BTreeMap::from([
-            ("danil".to_owned(), "tok-new".to_owned()),
-        ]));
+        let legacy = RefCell::new(BTreeMap::from([("danil".to_owned(), "tok-old".to_owned())]));
+        let target = RefCell::new(BTreeMap::from([("danil".to_owned(), "tok-new".to_owned())]));
 
         migrate_legacy_keychain_entries(
             |acc| legacy.borrow().get(acc).cloned(),
@@ -920,8 +921,33 @@ mod legacy_keychain_migration_tests {
             },
         );
 
-        assert_eq!(target.borrow().get("danil").map(String::as_str), Some("tok-new"));
-        assert_eq!(legacy.borrow().get("danil").map(String::as_str), Some("tok-old"));
+        assert_eq!(
+            target.borrow().get("danil").map(String::as_str),
+            Some("tok-new")
+        );
+        assert_eq!(
+            legacy.borrow().get("danil").map(String::as_str),
+            Some("tok-old")
+        );
+    }
+
+    #[test]
+    fn forgetting_the_legacy_session_removes_families_single_entry_and_index() {
+        let index = r#"{"items":[{"family":"f1"},{"family":"f2"}]}"#;
+        let legacy = RefCell::new(BTreeMap::from([
+            ("sessions-index".to_owned(), index.to_owned()),
+            ("session:f1".to_owned(), "a".to_owned()),
+            ("session:f2".to_owned(), "b".to_owned()),
+            ("danil".to_owned(), "tok".to_owned()),
+            ("otra-cosa".to_owned(), "ajena".to_owned()),
+        ]));
+        forget_legacy_desk_entries(
+            |acc| legacy.borrow().get(acc).cloned(),
+            |acc| {
+                legacy.borrow_mut().remove(acc);
+            },
+        );
+        assert_eq!(legacy.borrow().keys().collect::<Vec<_>>(), ["otra-cosa"]);
     }
 }
 
@@ -1124,24 +1150,5 @@ mod sign_in_tests {
         .unwrap_err();
         assert_eq!(err["detail"], "browser");
         assert_eq!(browser.fallbacks, 1);
-    }
-
-    #[test]
-    fn forgetting_the_legacy_session_removes_families_single_entry_and_index() {
-        let index = r#"{"items":[{"family":"f1"},{"family":"f2"}]}"#;
-        let legacy = RefCell::new(BTreeMap::from([
-            ("sessions-index".to_owned(), index.to_owned()),
-            ("session:f1".to_owned(), "a".to_owned()),
-            ("session:f2".to_owned(), "b".to_owned()),
-            ("danil".to_owned(), "tok".to_owned()),
-            ("otra-cosa".to_owned(), "ajena".to_owned()),
-        ]));
-        forget_legacy_desk_entries(
-            |acc| legacy.borrow().get(acc).cloned(),
-            |acc| {
-                legacy.borrow_mut().remove(acc);
-            },
-        );
-        assert_eq!(legacy.borrow().keys().collect::<Vec<_>>(), ["otra-cosa"]);
     }
 }
