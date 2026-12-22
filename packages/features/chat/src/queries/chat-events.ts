@@ -1,13 +1,13 @@
-import { type createThreadStream as T_createThreadStream } from "./thread-stream.ts";
-import { t } from "../../../../ui/src/lib/i18n";
-import { type Encolado } from "../../../../ui/src/lib/queue.ts";
+import type { createThreadStream as T_createThreadStream } from "./thread-stream.ts";
+import { t } from "../../../../ui/src/lib/i18n.ts";
+import type { Encolado } from "../../../../ui/src/lib/queue.ts";
 import { doneOutcome } from "../model/failures.ts";
-import { type Author } from "../model/messageTypes.ts";
-import { type ChatEvent } from "../model/transcript";
-import { type PermissionRequest } from "../screens/Chat.tsx";
+import type { Author } from "../model/messageTypes.ts";
+import type { ChatEvent } from "../model/transcript";
+import type { PermissionRequest } from "../screens/Chat.tsx";
 import type { ComposerPort, ConversationScope, SessionRow, createThreadsStore } from "./types.ts";
-import { type EventCallback } from "../../../../host/src/native.ts";
-import { type Accessor, type Setter } from "solid-js";
+import type { EventCallback } from "../../../../host/src/native.ts";
+import type { Accessor, Setter } from "solid-js";
 
 
 const DEFERRED_PAINT_KINDS = new Set(["delta", "reasoning", "tool", "tool_done", "segment_saved", "command_output", "command_running", "notice", "image"]);
@@ -141,7 +141,7 @@ export function createChatEvents(deps: ChatEventsDeps) {
 
       const esGate = kind === "permission" || kind === "permission_resolved";
       const retainedStream = Boolean(workspace && liveThreads.has(liveThreadKey(workspace, session))) &&
-        ["delta", "reasoning", "image", "tool", "tool_done", "notice", "task_launched", "segment_saved", "command_output", "command_running"].includes(kind);
+        ["delta", "reasoning", "image", "tool", "tool_done", "notice", "task_launched", "segment_saved", "background", "command_output", "command_running"].includes(kind);
       if (!esGate && !esDelWorkspaceAbierto(workspace) && !retainedStream) return;
 
       if (kind === "started") { const scope = conversationScope(session); handoff.observe({ kind: "started", scope }); turnStarted(scope); return; }
@@ -195,6 +195,9 @@ export function createChatEvents(deps: ChatEventsDeps) {
       if (reintento()?.session === session) setReintento(null);
 
       if (kind === "background") {
+        // Lo dicho hasta aquí es respuesta: se marca antes de que entre un mensaje de la cola.
+        paintTranscript();
+        if (!esDelWorkspaceAbierto(workspace)) return;
         setEnFondo((ids) => (ids.includes(session) ? ids : [...ids, session]));
         const primero = session === sessionId() && !editando() ? cola()[0] : undefined;
         if (primero) void mandarAhora(primero.id);
