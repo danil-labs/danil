@@ -36,6 +36,10 @@ export function approvalText(approval: Approval, say: ApprovalSay, locale: strin
   const object = objectText(approval, say);
   const objectId = facts.object ? facts.object.id ?? facts.object.type : null;
   const row = (key: string, value: string, code?: boolean): ApprovalRow => ({ label: say(`chat.approval.fact.${key}`), value, ...(code ? { code } : {}) });
+  // Los argumentos van marcados, para que un nombre no imite un hecho del servidor.
+  const call = [row("tool", facts.tool, true), ...facts.arguments_preview.map((arg) => ({ label: say("chat.approval.fact.argument", { name: arg.name }), value: arg.value, code: true }))];
+  // Sin objeto ni lugar, la llamada es lo único que el servidor puede afirmar: no se esconde.
+  const blind = !object && !where;
   const plugin = row("plugin", `${facts.plugin.name} · ${say(`chat.approval.tier.${facts.plugin.tier ?? "unknown"}`)}`);
   // «Real» solo cambia la decisión cuando hay dinero; una prueba se dice siempre.
   const mode = summary.environment === "test" || summary.environment === "live" ? [row("mode", say(`chat.approval.mode_${summary.environment}`))] : [];
@@ -51,15 +55,13 @@ export function approvalText(approval: Approval, say: ApprovalSay, locale: strin
       ...(summary.amount ? [row("amount", amountText(summary.amount, locale))] : []),
       ...(modeMatters ? mode : []),
       ...(known ? [] : [plugin]),
+      ...(blind ? call : []),
     ],
     details: [
       ...(modeMatters ? [] : mode),
       ...(known ? [plugin] : []),
-      row("tool", facts.tool, true),
       ...(objectId ? [row("object_id", objectId, true)] : []),
-      // Siempre: el título lo escribe el autor del plugin. Marcados, para que un nombre no imite un hecho del servidor.
-      ...facts.arguments_preview
-        .map((arg) => ({ label: say("chat.approval.fact.argument", { name: arg.name }), value: arg.value, code: true })),
+      ...(blind ? [] : call),
       ...(approval.agent_note ? [row("agent_says", approval.agent_note)] : []),
     ],
   };
@@ -76,6 +78,19 @@ export function approvalNoticeKey(error: unknown): string | null {
 
 /** La clave del aviso de una decisión: la misma en cada intento, para que el motor no lo mande dos veces. */
 export const approvalNoticeId = (id: string, rejected: boolean) => `approval-${id}-${rejected ? "reject" : "approve"}`;
+
+/**
+ * Qué avisar y con qué clave. `mine` es lo que la persona decidió aquí: repetirlo lleva la misma decisión y
+ * la misma clave. Si se decidió en otro lado manda el servidor, con una clave propia guardada en `again`.
+ */
+export function noticeOf(approval: Pick<Approval, "approval_id" | "status">, mine: "approve" | "reject" | undefined, again: Map<string, string>): { id: string; rejected: boolean } {
+  const id = approval.approval_id;
+  const rejected = mine ? mine === "reject" : approval.status === "rejected";
+  if (mine) return { id: approvalNoticeId(id, rejected), rejected };
+  const own = again.get(id) ?? `${approvalNoticeId(id, rejected)}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+  again.set(id, own);
+  return { id: own, rejected };
+}
 
 /** El aviso a la tarea tras decidir. Solo la despierta: quien autoriza es el servidor, no este texto. */
 export const approvalMessage = (id: string, rejected: boolean, say: ApprovalSay) =>

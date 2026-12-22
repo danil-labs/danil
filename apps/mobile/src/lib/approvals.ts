@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { approvalMessage, approvalNoticeId, approvalNoticeKey, type ApprovalSay } from "../../../../packages/platform-client/src/approval-text.ts";
+import { approvalMessage, approvalNoticeKey, type ApprovalSay, noticeOf } from "../../../../packages/platform-client/src/approval-text.ts";
 import { type Approval, approvalView, decideApproval, findApproval, listApprovals, taskApprovals } from "../../../../packages/platform-client/src/extension-approvals.ts";
-import { newClientMessageId } from "./engine";
 import { messagingEdgeOrigin } from "./messagingFrame";
 
 const EDGE_ORIGIN = messagingEdgeOrigin({ EXPO_PUBLIC_DANIL_EDGE_ORIGIN: process.env.EXPO_PUBLIC_DANIL_EDGE_ORIGIN });
@@ -50,6 +49,8 @@ export function useTaskApprovals(task: string, context: string | undefined, enab
   toldNow.current = told;
   /** La clave del aviso de una aprobada en otro lado: no es la de la decisión, que pudo haber salido ya. */
   const again = useRef(new Map<string, string>());
+  /** Lo que decidió aquí la persona: volver a avisar repite esa decisión, nunca la contraria. */
+  const mine = useRef(new Map<string, "approve" | "reject">());
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
   const [now, setNow] = useState(Date.now);
   const flight = useRef<AbortController | null>(null);
@@ -78,6 +79,7 @@ export function useTaskApprovals(task: string, context: string | undefined, enab
     setTold(new Set());
     setClosed(new Set());
     again.current = new Map();
+    mine.current = new Map();
     keep.current = new Set();
     setTouched(new Set());
     return () => flight.current?.abort();
@@ -110,9 +112,9 @@ export function useTaskApprovals(task: string, context: string | undefined, enab
       return refused;
     }
     // Decidir ya valió. El aviso espera en la cola si la tarea está ocupada; solo si ni eso se pudo queda un botón.
-    const rejected = decision === "reject";
-    if (decision === "continue" && !again.current.has(id)) again.current.set(id, newClientMessageId());
-    const sent = await send(approvalMessage(id, rejected, say), again.current.get(id) ?? approvalNoticeId(id, rejected)).catch(() => false);
+    if (decision !== "continue") mine.current.set(id, decision);
+    const notice = noticeOf(approval, mine.current.get(id), again.current);
+    const sent = await send(approvalMessage(id, notice.rejected, say), notice.id).catch(() => false);
     if (sent) setTold((ids) => new Set([...ids, id]));
     void load();
     return sent ? null : { notice: "chat.approval.not_told" };

@@ -5,7 +5,7 @@
  */
 import { createEffect, createMemo, createSignal, For, on, onCleanup, untrack } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
-import { approvalMessage, approvalNoticeId } from "../../../../platform-client/src/approval-text.ts";
+import { approvalMessage, noticeOf } from "../../../../platform-client/src/approval-text.ts";
 import { type Approval, taskApprovals } from "../../../../platform-client/src/extension-approvals.ts";
 import type { ExtensionsCallOptions } from "../../../../platform-client/src/extensions.ts";
 import { t } from "../../../../ui/src/lib/i18n";
@@ -69,9 +69,8 @@ export default function TaskApprovals(props: {
   /** `task` es la de la tarjeta: `send` escribe en la abierta, y la persona pudo cambiar mientras se decidía. */
   async function tell(task: string, decision: ApprovalDecision, approval: Approval): Promise<boolean> {
     if (gone || task !== props.taskId) return false;
-    const id = approval.approval_id, rejected = decision === "reject";
-    if (decision === "continue" && !again.has(id)) again.set(id, `${approvalNoticeId(id, false)}-${crypto.randomUUID()}`);
-    const sent = await props.send(approvalMessage(id, rejected, t), decision === "continue" ? again.get(id)! : approvalNoticeId(id, rejected));
+    const notice = noticeOf(approval, decision === "continue" ? undefined : decision, again);
+    const sent = await props.send(approvalMessage(approval.approval_id, notice.rejected, t), notice.id);
     if (sent) setTold((ids) => new Set([...ids, approval.approval_id]));
     return sent;
   }

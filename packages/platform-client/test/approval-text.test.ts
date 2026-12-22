@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { approvalMessage, approvalNoticeId, approvalNoticeKey, approvalText } from "../src/approval-text.ts";
+import { approvalMessage, approvalNoticeId, approvalNoticeKey, approvalText, noticeOf } from "../src/approval-text.ts";
 import { approvalOf } from "../src/extension-approvals.ts";
 
 const ID = "0b0f7c1e-3f59-4a53-9c1f-2f7a4d1f0a11";
@@ -24,8 +24,8 @@ test("a la vista queda qué se toca; identificador, herramienta y argumentos van
   ]);
   assert.deepEqual(text.details, [
     { label: "fact.plugin", value: "Mensajería · tier.first_party" },
-    { label: "fact.tool", value: "messaging_channel_delete", code: true },
     { label: "fact.object_id", value: "42", code: true },
+    { label: "fact.tool", value: "messaging_channel_delete", code: true },
     { label: "fact.argument|channel_id", value: "42", code: true },
   ]);
 });
@@ -49,7 +49,7 @@ test("un nombre sin comprobar no se muestra: se dice, y el detalle lleva el iden
 test("los argumentos se ven aunque el objeto esté comprobado, y ninguno imita un hecho del servidor", () => {
   const args = [{ name: "channel_id", value: "42" }, { name: "purge", value: "true" }, { name: "Plugin", value: "de Danil" }];
   const labels = approvalText(approval({ facts: { arguments_preview: args } }), say, "es").details.map((row) => row.label);
-  assert.deepEqual(labels, ["fact.plugin", "fact.tool", "fact.object_id", "fact.argument|channel_id", "fact.argument|purge", "fact.argument|Plugin"]);
+  assert.deepEqual(labels, ["fact.plugin", "fact.object_id", "fact.tool", "fact.argument|channel_id", "fact.argument|purge", "fact.argument|Plugin"]);
 });
 
 test("el importe nunca desaparece ni confunde centavos con pesos; el modo se dice", () => {
@@ -90,4 +90,23 @@ test("«Real» va en el detalle salvo con dinero; «Prueba», siempre a la vista
   const has = (kind: string, environment: string) => approvalText(approval({ kind, summary: { environment } }), say, "es").rows.some((row) => row.label === "fact.mode");
   assert.deepEqual([has("delete", "live"), has("delete", "test"), has("money", "live")], [false, true, true]);
   assert.ok(approvalText(approval({ summary: { environment: "live" } }), say, "es").details.some((row) => row.value === "mode_live"));
+});
+
+test("volver a avisar repite la decisión de la persona, con la misma clave: un rechazo nunca sale como aprobado", () => {
+  const again = new Map<string, string>();
+  const pending = { approval_id: ID, status: "pending" as const };
+  assert.deepEqual(noticeOf(pending, "reject", again), { id: approvalNoticeId(ID, true), rejected: true });
+  assert.deepEqual(noticeOf(pending, "approve", again), { id: approvalNoticeId(ID, false), rejected: false });
+  const elsewhere = noticeOf({ approval_id: ID, status: "approved" }, undefined, again);
+  assert.equal(elsewhere.rejected, false);
+  assert.notEqual(elsewhere.id, approvalNoticeId(ID, false), "la de la decisión pudo haber salido ya");
+  assert.equal(noticeOf({ approval_id: ID, status: "approved" }, undefined, again).id, elsewhere.id, "y se repite en cada intento");
+  assert.equal(noticeOf({ approval_id: ID, status: "rejected" }, undefined, new Map()).rejected, true);
+  assert.match(elsewhere.id, /^[A-Za-z0-9_-]{1,128}$/);
+});
+
+test("sin objeto ni lugar, la herramienta y sus argumentos quedan a la vista", () => {
+  const text = approvalText(approval({ facts: { object: null } }), say, "es");
+  assert.deepEqual(text.rows.map((row) => row.label), ["fact.tool", "fact.argument|channel_id"]);
+  assert.ok(!text.details.some((row) => row.label === "fact.tool"));
 });

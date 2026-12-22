@@ -183,6 +183,17 @@ test("a task the engine finds busy is not a failure: the message waits and leave
   }
 });
 
+test("a busy task does not hold back the others of its machine", async () => {
+  const h = harness({ send: (args) => { if (args.session === "t1") throw "executor_session_admission_busy"; return "ok"; } });
+  h.outbox.enqueue(entry("m1", "t1"));
+  h.outbox.enqueue(entry("m2", "t2"));
+  await h.outbox.pump("mac");
+  assert.deepEqual(h.delivered, ["m2"]);
+  h.outbox.reachable("mac");
+  await h.outbox.pump("mac");
+  assert.equal(h.sent.length, 2, "and it is not hammered while it waits");
+});
+
 test("after a restart the queue is still there, and what was on its way is checked before it goes again", async () => {
   const storage = memory();
   const first = harness({ storage });

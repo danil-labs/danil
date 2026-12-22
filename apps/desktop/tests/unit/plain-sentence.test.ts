@@ -15,8 +15,9 @@ const raw = [
 test("lo crudo no es una frase; una frase se conserva, sin sus códigos", () => {
   for (const text of raw) assert.equal(plainSentence(text), null, text);
   assert.equal(plainSentence(BUSY), "El proceso residente del agente sigue ocupado. Vuelve a enviar tu mensaje cuando termine.");
+  assert.equal(plainSentence("Está ocupada (executor_busy), espera."), "Está ocupada, espera.");
   assert.equal(plainSentence("command_failed: No hay espacio en el disco."), "No hay espacio en el disco.");
-  for (const text of ["Claude no terminó este turno — salió con código 1: boom", "api.ejemplo.com: no responde", "Se retoma a las 10:30:05 de hoy.", "Interrumpido."]) assert.equal(plainSentence(text), text);
+  for (const text of ["Claude no terminó este turno — salió con código 1: boom", "api.ejemplo.com: no responde", "Se retoma a las 10:30:05 de hoy.", "Interrumpido.", "Wi-Fi", "max_tokens: must be positive", "Falta la llave (OPENAI_API_KEY)"]) assert.equal(plainSentence(text), text);
 });
 
 test("cualquier rechazo crudo se pinta con la frase del catálogo y guarda lo crudo en el detalle", () => {

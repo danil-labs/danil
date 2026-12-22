@@ -327,7 +327,8 @@ export function createSend(deps: SendDeps) {
         send: () => {
           const target = opciones?.headers?.["x-danil-machine"] ?? dormida ?? naceDormida ?? undefined;
           intento = { args: sendArgs, machine: target ?? "local" };
-          if (retenida || (abierta && threads.outboxHas(abierta))) return Promise.reject(OUTBOX_AHEAD);
+          // Una respuesta la espera el turno en marcha: no va detrás de lo pendiente.
+          if (retenida || (abierta && !respuestas && threads.outboxHas(abierta))) return Promise.reject(OUTBOX_AHEAD);
           const machine = target ? machines().find((row) => row.id === target) : undefined;
           const wakingTarget = dormida || naceDormida || (machine && !machine.local && !machine.on);
           const connectingTarget = !wakingTarget && machine && !machine.local && machine.on && machine.connection === "unknown";
