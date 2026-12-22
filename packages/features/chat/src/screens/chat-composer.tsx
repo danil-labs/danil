@@ -209,6 +209,7 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
           La pregunta es una decisión de producto; el permiso ejecuta algo y
           exige un acto separado, con el literal que Rust conserva. */}
       <PermisoDeLaCaja />
+      {props.approvals}
 
       {/* El aviso de vencimiento según plan y rol: solo avisa, el envío no cambia. */}
       <PlanNotice workspace={props.workspaceId} />

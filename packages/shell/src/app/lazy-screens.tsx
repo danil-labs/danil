@@ -84,6 +84,7 @@ export const TranscriptSource = sharedLazy(() => import("../../../features/chat/
 export const ResumeTask = sharedLazy(async () => ({ default: (await import("../../../features/projects/src/screens/ResumeTask")).ResumeTask }));
 export const DelegatedPanel = sharedLazy(async () => ({ default: (await import("../../../features/projects/src/screens/DelegatedTasks")).DelegatedPanel }));
 export const DelegatedLaunch = sharedLazy(async () => ({ default: (await import("../../../features/projects/src/screens/DelegatedTasks")).DelegatedLaunch }));
+export const TaskApprovals = sharedLazy(() => import("../../../features/chat/src/screens/TaskApprovals"));
 export const EmptyContext = sharedLazy(async () => ({ default: (await import("../../../features/projects/src/screens/Projects")).EmptyContext }));
 export const ProjectPicker = sharedLazy(
   async () => ({ default: (await import("../../../features/projects/src/screens/Projects")).ProjectPicker }),
