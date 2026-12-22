@@ -1,0 +1,64 @@
+{
+  "approval_id": "a1000003-0000-4000-8000-000000000003",
+  "kind": "money",
+  "status": "pending",
+  "summary": {
+    "title": "Ejecutar POST /v1/refunds en Stripe",
+    "where": "Stripe de Acme",
+    "loses": "Mueve dinero real en modo live",
+    "quantity": 1,
+    "amount": {
+      "value": 15000,
+      "currency": "MXN",
+      "display": "$150.00 MXN"
+    },
+    "environment": "live"
+  },
+  "summary_source": "manifest",
+  "facts": {
+    "tool": "stripe_api",
+    "plugin": {
+      "id": "ai.danil.stripe",
+      "name": "Stripe",
+      "tier": "first_party"
+    },
+    "object": {
+      "type": "charge",
+      "id": "ch_acme_0001",
+      "name": "Pedido Acme #1042",
+      "name_verified": true
+    },
+    "arguments_preview": [
+      {
+        "name": "method",
+        "value": "POST"
+      },
+      {
+        "name": "path",
+        "value": "/v1/refunds"
+      },
+      {
+        "name": "amount",
+        "value": "15000"
+      },
+      {
+        "name": "currency",
+        "value": "MXN"
+      }
+    ]
+  },
+  "agent_note": "Reembolso parcial acordado con el cliente del pedido Acme #1042.",
+  "origin": {
+    "machine_id": "mch_01ACME000000000000000001",
+    "task_id": "task_01ACME0003",
+    "workspace_id": "101"
+  },
+  "requested_by": "user_01ACMEALICE000000000000",
+  "can_approve": true,
+  "requires_admin": false,
+  "created_at": "2026-12-22T15:10:00Z",
+  "decide_by": "2026-12-23T15:10:00Z",
+  "use_by": null,
+  "decided_by": null,
+  "decided_at": null
+}

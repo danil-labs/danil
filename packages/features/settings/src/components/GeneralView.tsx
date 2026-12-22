@@ -18,6 +18,7 @@ import ComputerUse from "./ComputerUse";
 import { DefaultPermissions } from "../screens/DefaultPermissions";
 import { Lengua } from "./Language";
 import { NotifyBehavior } from "./NotifyBehavior";
+import { SearchEngineSetting } from "./SearchEngineSetting";
 import { MachineOfflineBanner } from "./MachineOfflineBanner";
 import { MachineRequiredNotice } from "./MachineRequiredNotice";
 import { isCalmMachineFailure } from "../model/settings-machine-state";
@@ -222,6 +223,10 @@ export default function General(props: {
       <SettingsSection title={t("settings.general.section.language")}>
         <Lengua row maquinas={props.maquinas} />
         <SalidaDelAgente maquinas={props.maquinas} />
+      </SettingsSection>
+
+      <SettingsSection title={t("settings.general.section.browser")}>
+        <SearchEngineSetting />
       </SettingsSection>
 
       <Show when={capabilities().nativeWindow}>

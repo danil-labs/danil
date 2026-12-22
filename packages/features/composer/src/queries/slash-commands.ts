@@ -36,13 +36,14 @@ export function createSlashCommandsLoader(deps: {
 
   const load = (a: string, fresh = false) => {
     if (deps.isDisposed()) return;
-    loadedKey = keyOf(a);
-    if (isNoMachines()) {
+    if (!a || isNoMachines()) {
+      loadedKey = null;
       deps.setCliCommands([]);
       deps.setSkills([]);
       deps.setSideCommand(null);
       return;
     }
+    loadedKey = keyOf(a);
     const revision = deps.revision();
     const machine = deps.machine();
     const workspace = deps.workspace();

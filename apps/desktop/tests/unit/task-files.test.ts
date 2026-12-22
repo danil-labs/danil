@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 {
-const { createTaskFiles, isPreviewTab, isTaskToolActive, taskFileTabId, taskPreviewTabId, taskSideLayout, taskSidePanelKind, taskSideUsesSplitWidth } = await import("../../src/lib/taskFiles.ts");
+const { activeToolOf, createTaskFiles, isPreviewTab, isTaskToolActive, taskFileTabId, taskPreviewTabId, taskSideLayout, taskSidePanelKind, taskSideUsesSplitWidth } = await import("../../src/lib/taskFiles.ts");
 
 const ids = (files: ReturnType<typeof createTaskFiles>, task: string) => files.panel(task).tabs.map((tab) => tab.path);
 
@@ -65,8 +65,9 @@ test("todos los paneles de tarea se acoplan junto al chat (sin popovers sobre el
   assert.equal(files.panel("t").open, false);
 
   files.present("t", "delegated");
-  assert.equal(files.panel("t").dock, "subtasks");
-  assert.equal(taskSideLayout(files.panel("t"), false), "panel-split");
+  assert.equal(files.panel("t").dock, "files");
+  assert.equal(activeToolOf(files.panel("t")), "subtasks");
+  assert.equal(taskSideLayout(files.panel("t"), false), "files-split");
   assert.equal(isTaskToolActive(files.panel("t"), "delegated"), true);
 
   // Abrir un archivo acopla Archivos a la derecha sustituyendo el panel anterior.
@@ -91,7 +92,7 @@ test("todos los paneles de tarea se acoplan junto al chat (sin popovers sobre el
   assert.deepEqual(ids(files, "t"), ["App.tsx"]);
 });
 
-test("archivos, buscador, lista de subtareas y subhilo se acoplan todos empujando el chat", () => {
+test("el panel con pestañas: Subtareas, su conversación y Archivos viven en el mismo dock", () => {
   const files = createTaskFiles();
   assert.equal(taskSidePanelKind("files"), "files-search");
   assert.equal(taskSidePanelKind("search"), "files-search");
@@ -100,39 +101,67 @@ test("archivos, buscador, lista de subtareas y subhilo se acoplan todos empujand
 
   // Archivos abre junto al chat (files-split), y solo pasa a files-expanded al expandir.
   files.open("t", { tree: "a", path: "App.tsx", changes: false, pinned: true });
+  assert.equal(activeToolOf(files.panel("t")), "files");
   assert.equal(taskSideLayout(files.panel("t"), false), "files-split");
   assert.equal(taskSideUsesSplitWidth(files.panel("t")), true);
   files.setExpanded("t", true);
   assert.equal(taskSideLayout(files.panel("t"), false), "files-expanded");
 
-  // Subtareas abre acoplado empujando el chat (panel-split); elegir una pasa a subtask-split.
+  // El botón de Subtareas abre su pestaña junto a la de Archivos, sin cerrarla.
   files.present("t", "delegated");
-  assert.equal(files.panel("t").dock, "subtasks");
-  assert.equal(taskSideLayout(files.panel("t"), false), "panel-split");
-  files.openSubtask("t", { project: "p1", session: "sub-1" });
-  assert.equal(files.panel("t").dock, "subtask");
+  assert.deepEqual(files.panel("t").tools.map((tab) => tab.tool), ["files", "subtasks"]);
   assert.equal(files.panel("t").expanded, false);
+  files.openSubtask("t", { project: "p1", session: "sub-1" });
+  assert.equal(files.panel("t").dock, "files");
+  assert.equal(activeToolOf(files.panel("t")), "subtasks");
   assert.deepEqual(files.panel("t").subtask, { project: "p1", session: "sub-1" });
-  assert.equal(taskSideLayout(files.panel("t"), false), "subtask-split");
-  assert.equal(taskSideLayout(files.panel("t"), true), "subtask-full");
-  assert.equal(taskSideUsesSplitWidth(files.panel("t")), true);
   assert.deepEqual(files.activeSubtasks(), ["sub-1"]);
 
-  // El botón de rama vuelve a la lista de subtareas en el mismo dock.
-  files.present("t", "delegated");
-  assert.equal(files.panel("t").dock, "subtasks");
-  assert.equal(taskSideLayout(files.panel("t"), false), "panel-split");
+  // «‹ Subtareas» vuelve a la lista en la misma pestaña.
+  files.clearSubtask("t");
+  assert.equal(activeToolOf(files.panel("t")), "subtasks");
   assert.deepEqual(files.activeSubtasks(), []);
 
-  // Abrir Archivos sustituye en el dock y conserva sus pestañas.
+  // El botón del panel lo cierra y lo vuelve a abrir con sus pestañas intactas.
   files.present("t", "files");
-  assert.equal(files.panel("t").dock, "files");
-  assert.equal(taskSideLayout(files.panel("t"), false), "files-split");
-  assert.deepEqual(ids(files, "t"), ["App.tsx"]);
-
-  // Cerrar el dock deja el chat a ancho completo.
-  files.closeDock("t");
+  assert.equal(files.panel("t").dock, "none");
   assert.equal(taskSideLayout(files.panel("t"), false), "closed");
+  files.toggle("t");
+  assert.deepEqual(files.panel("t").tools.map((tab) => tab.tool), ["files", "subtasks"]);
+  assert.deepEqual(ids(files, "t"), ["App.tsx"]);
+});
+
+test("pestaña nueva: el lanzador se convierte en la herramienta elegida y cerrar la última deja un lanzador", () => {
+  const files = createTaskFiles();
+  files.setOpen("t", true);
+  assert.deepEqual(files.panel("t").tools.map((tab) => tab.tool), ["launcher"]);
+  files.showTool("t", "terminal");
+  assert.deepEqual(files.panel("t").tools.map((tab) => tab.tool), ["terminal"]);
+  files.addTab("t");
+  files.showTool("t", "changes");
+  assert.deepEqual(files.panel("t").tools.map((tab) => tab.tool), ["terminal", "changes"]);
+  assert.equal(files.panel("t").side, "changes");
+
+  // Elegir en el lanzador una herramienta ya abierta va a su pestaña y quita el lanzador.
+  files.addTab("t");
+  files.showTool("t", "terminal");
+  assert.deepEqual(files.panel("t").tools.map((tab) => tab.tool), ["terminal", "changes"]);
+  assert.equal(activeToolOf(files.panel("t")), "terminal");
+
+  for (const tab of [...files.panel("t").tools]) files.closeTool("t", tab.id);
+  assert.deepEqual(files.panel("t").tools.map((tab) => tab.tool), ["launcher"]);
+  assert.equal(files.panel("t").dock, "files");
+});
+
+test("abrir un diff desde Cambios se queda en Cambios y los archivos abiertos van a Recientes", () => {
+  const files = createTaskFiles();
+  files.showTool("t", "changes");
+  files.open("t", { tree: "a", path: "src/app.ts", changes: true });
+  assert.equal(activeToolOf(files.panel("t")), "changes");
+  files.open("t", { tree: "a", path: "README.md", changes: false });
+  files.open("t", { tree: "a", path: "src/app.ts", changes: false });
+  files.open("t", { tree: "a", path: "README.md", changes: false });
+  assert.deepEqual(files.panel("t").recent.map((item) => item.kind === "file" && item.path), ["README.md", "src/app.ts"]);
 });
 
 test("abrir y cerrar un artefacto en el panel lateral mantiene la tarea y limpia al cerrar", () => {

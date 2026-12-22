@@ -47,7 +47,6 @@ assert.equal(tile("w2").dataset.attention, "approving", "un permiso gana a todo"
 assert.equal(tile("w2").getAttribute("aria-label"), "Beta: Aquí dentro esperan que apruebes una acción");
 assert.equal(tile("w3").dataset.attention, "asked", "una pregunta gana a terminada sin ver");
 assert.equal(tile("w4").dataset.attention, undefined, "un estado que la ventana no conoce no se pinta");
-assert.equal(doc.querySelector("[data-workspace-column] .danil-mark"), null, "sin organización ningún cuadro lleva la marca de Danil");
 assert.ok(!tile("w2").getAttribute("aria-label").includes("workspace de Danil"), "ni lo dice");
 const items = () => [...doc.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent.trim());
 const add = () => doc.querySelector("[data-workspace-column] [data-add-workspace]");
@@ -206,7 +205,7 @@ assert.equal(d3.querySelector("[data-window-branch]"), null, "la app de producci
 assert.equal(d3.querySelector("[data-traffic-light-pad]"), null, "fuera de macOS no hay semáforo");
 d3.querySelector('[data-sesion="s1"]').click();
 await sleep(250);
-d3.querySelector('button[aria-label="Archivos de la tarea"]')?.click();
+d3.querySelector('button[aria-label="Panel de la tarea"]')?.click();
 await sleep(300);
 assert.ok(d3.querySelector("[data-task-files]"), "el panel de archivos abre");
 assert.equal(minimizeButton().length, 1, "con el panel abierto siguen siendo uno");

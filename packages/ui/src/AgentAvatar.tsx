@@ -1,9 +1,9 @@
 import { Show, createMemo, createSignal, createUniqueId } from "solid-js";
-import { ASTRO_SHAPES, agentIcon, agentMosaicCells, agentMosaicId, astroBody, ensureAgentMosaic, isAgentFace, type AgentFaceId, type AgentFaceShape, type AgentIconId, type AstroBody } from "../../../../ui/src/index";
-import { AstroShape } from "../../../../ui/src/AstroShape";
-import type { HandlerStatus } from "../../../../ui/src/lib/model";
-import { cn } from "../../../../ui/src/lib/utils";
-import { afterIdle } from "../../../../ui/src/lib/idle";
+import { ASTRO_SHAPES, agentIcon, agentMosaicCells, agentMosaicId, astroBody, ensureAgentMosaic, isAgentFace, type AgentFaceId, type AgentFaceShape, type AgentIconId, type AstroBody } from "./index.ts";
+import { AstroShape } from "./AstroShape";
+import type { HandlerStatus } from "./lib/model";
+import { cn } from "./lib/utils";
+import { afterIdle } from "./lib/idle";
 
 /** La clase que lleva los dos tonos del astro. Literal para que se encuentre
  * desde `global.css` con `grep`: compuesta con plantilla, no la ve nadie. */
@@ -49,7 +49,7 @@ function pedirCaras() {
   if (tabla || pedido) return;
   pedido = true;
   // Tras el primer pintado y en reposo (7b.6): las caras del riel no compiten con el arranque.
-  void afterIdle().then(() => import("../../../../ui/src/agentFacesData.ts")).then(
+  void afterIdle().then(() => import("./agentFacesData.ts")).then(
     (m) => {
       tabla = m.AGENT_FACE_SHAPES;
       setCaras(tabla);
@@ -119,12 +119,14 @@ function Cara(props: Pintura & { id: AgentFaceId; respaldo: AstroBody }) {
             <clipPath id={ids.clip}>
               <path d={shape().body.d} transform={shape().body.transform} />
             </clipPath>
-            <filter id={ids.blur} x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
-              <feGaussianBlur stdDeviation="12" />
-            </filter>
+            <Show when={props.size > 28}>
+              <filter id={ids.blur} x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
+                <feGaussianBlur stdDeviation="12" />
+              </filter>
+            </Show>
           </defs>
           <g clip-path={`url(#${ids.clip})`}>
-            <g filter={`url(#${ids.blur})`}>
+            <g filter={props.size > 28 ? `url(#${ids.blur})` : undefined}>
               <Show
                 when={ensureAgentMosaic(props.id, shape().mosaic)}
                 fallback={agentMosaicCells(shape().mosaic).map((cell) => (
@@ -159,6 +161,7 @@ function Icono(props: Pintura & { id: AgentIconId; name: string }) {
  * `agent.json`) o, sin él, el respaldo por su nombre (`agentIcon`). La misma
  * presentación para todos: lo único que cambia es el ícono. Tres estados —
  * «pensando» no existe, el backend no lo puede dar (`docs/agents.md` § Interfaz).
+ * @layer atom — Avatar de un agente por su icono o su respaldo.
  */
 export function AgentAvatar(props: {
   name: string;

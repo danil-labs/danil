@@ -175,7 +175,9 @@ export function createContextSource(deps: Deps) {
   }
 
   function elegirProyecto(name: string) {
+    const prevProject = project();
     batch(() => {
+      if (!sessionId()) drafts.carry(prevProject ? `borrador:${prevProject}` : "", name ? `borrador:${name}` : "");
       drafts.replaceAttached([]);
       const talking = activeView.talkingTo();
       activeView.openDraft(name, talking?.name ?? null);

@@ -1,6 +1,7 @@
 // Pantallas en lazy del shell: movidas tal cual del nivel de módulo de App.tsx (tarea 2.5).
 import Plug from "lucide-solid/icons/plug";
 import { type Component, createMemo, lazy } from "solid-js";
+import TaskLocation from "../../../features/chat/src/screens/TaskLocation";
 import { capabilities } from "../../../host/src/platform";
 import { LazyPart, retryableLazy } from "../../../ui/src/LazyPart";
 import { sharedLazy } from "../../../ui/src/lib/sharedLazy";
@@ -23,11 +24,14 @@ export const VisorDeArchivo = lazy(() => import("../../../features/code/src/scre
 export const DeleteTaskDialog = lazy(() => import("../../../features/projects/src/screens/DeleteTaskDialog"));
 export const HandoverDialog = lazy(() => import("../../../features/chat/src/screens/HandoverDialog"));
 export const TaskFilesCard = lazy(() => import("../../../features/code/src/screens/TaskFiles"));
+// El panel con pestañas de la tarea (Subtareas, Cambios, Archivos, Terminal, Navegador) y su lanzador.
+export const TaskToolDock = lazy(() => import("../../../features/code/src/screens/TaskToolDock"));
 // Chunk aparte: el perfil completo de un agente solo se carga al abrirlo.
 export const AgentProfile = retryableLazy(() => import("../../../features/projects/src/screens/AgentProfile"));
 // El alta solo se abre sin workspace o al agregar otro: no entra en la carga inicial.
 export const Onboarding = lazy(() => withOnboardingPorts(() => import("../../../features/onboarding/src/screens/Onboarding"))), Integraciones = lazy(() => withOnboardingPorts(() => import("../../../features/onboarding/src/components/ToolCards").then((m) => ({ default: m.Integraciones }))));
-export const TaskLocation = lazy(() => import("../../../features/chat/src/screens/TaskLocation"));
+// Eager: vive siempre en la bandeja inferior del composer y evita un segundo skeleton al montar el chat.
+export { TaskLocation };
 export const Screen = lazy(() => import("../../../features/screen/src/screens/Screen"));
 export const TerminalScreen = retryableLazy(() => import("../../../features/terminal/src/screens/TerminalScreen"));
 export const BrowserScreen = retryableLazy(() => import("../../../features/browser/src/screens/BrowserScreen"));
@@ -80,6 +84,8 @@ export const TranscriptSource = sharedLazy(() => import("../../../features/chat/
 export const ResumeTask = sharedLazy(async () => ({ default: (await import("../../../features/projects/src/screens/ResumeTask")).ResumeTask }));
 export const DelegatedPanel = sharedLazy(async () => ({ default: (await import("../../../features/projects/src/screens/DelegatedTasks")).DelegatedPanel }));
 export const DelegatedLaunch = sharedLazy(async () => ({ default: (await import("../../../features/projects/src/screens/DelegatedTasks")).DelegatedLaunch }));
+export const ApprovalsView = sharedLazy(() => import("../../../features/chat/src/screens/ApprovalsView"));
+export const TaskApprovals = sharedLazy(() => import("../../../features/chat/src/screens/TaskApprovals"));
 export const EmptyContext = sharedLazy(async () => ({ default: (await import("../../../features/projects/src/screens/Projects")).EmptyContext }));
 export const ProjectPicker = sharedLazy(
   async () => ({ default: (await import("../../../features/projects/src/screens/Projects")).ProjectPicker }),

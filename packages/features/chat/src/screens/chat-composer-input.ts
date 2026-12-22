@@ -21,6 +21,71 @@ export function createChatComposerInput(props: ChatProps, deps: ChatComposerInpu
   const bloqueDeLectura: ChatComposerInputDeps["bloqueDeLectura"] = (...a) => deps.bloqueDeLectura(...a);
   const origen: ChatComposerInputDeps["origen"] = (...a) => deps.origen(...a);
   const shownFrom: ChatComposerInputDeps["shownFrom"] = (...a) => deps.shownFrom(...a);
+  const mentionQuery = createMemo(() => {
+    const d = trigger();
+    return d?.kind === "@" ? d.query : null;
+  });
+
+  // Memo separado para encargados: cuando `refreshTaskCandidates()` actualiza tareas 100 ms después
+  // de abrir `@`, los objetos de encargados conservan identidad y `<For>` no reconstruye sus filas ni avatares.
+  const handlerSuggestions = createMemo<Suggestion[]>(() => {
+    const query = mentionQuery();
+    if (query === null) return [];
+    const grupos = groupRecipients(props.recipientCandidates ?? [], query);
+    const fila = (c: RecipientCandidate, group: string, groupHint?: string): Suggestion => ({
+      value: recipientId(c.name),
+      title: c.name,
+      detail: c.description || undefined,
+      label: t("chat.mentions.handler"),
+      group,
+      groupHint,
+      avatar: { name: c.name, status: c.status ?? ("awake" as const), icon: props.iconOf?.(c.name) },
+    });
+    const delRepositorio = props.recipientFolder
+      ? t("chat.mentions.group_repository", { folder: props.recipientFolder })
+      : t("chat.mentions.group_repository_unnamed");
+    return [
+      ...grupos.repository.map(c => fila(c, delRepositorio, t("chat.mentions.via_pr"))),
+      ...grupos.own.map(c => fila(c, t("chat.mentions.group_own"))),
+    ];
+  });
+
+  const mentionResult = createMemo<{ items: Suggestion[]; truncated: boolean }>(() => {
+    const query = mentionQuery();
+    if (query === null) return { items: [], truncated: false };
+    const handlers = handlerSuggestions();
+    const material = handlers.length ? t("chat.mentions.group_material") : undefined;
+    const matchedTasks = searchTasks(props.taskCandidates ?? [], query, props.mentionProject ?? "", props.mentionSession);
+    const taskCap = query ? 40 : 15;
+    const tasks = matchedTasks.slice(0, taskCap).map(task => ({
+      value: referenceId(task.target),
+      title: task.title || workLabel(task.branch, task.alias) || task.target.sessionId,
+      detail: [workLabel(task.branch, task.alias), task.projectName, task.machine && props.mentionMachineName?.(task.machine)].filter(Boolean).join(" · "),
+      label: task.available ? (task.archived ? t("chat.mentions.archived_task") : t("chat.mentions.task")) : t("chat.mentions.no_worktree"),
+      group: material,
+    }));
+    const places = searchPlaces(props.placeCandidates ?? [], query).map(place => ({
+      value: referenceId(place.target),
+      title: place.name,
+      detail: place.detail || undefined,
+      label: t("chat.mentions.folder"),
+      group: material,
+    }));
+    const allSources = filterMentionSources(props.mentionSources?.fuentes ?? [], query);
+    const sourceCap = query ? allSources.length : 20;
+    const sources = allSources.slice(0, sourceCap).map((f) => ({
+      value: f.ruta,
+      title: f.ruta,
+      detail: f.fuente || undefined,
+      label: f.tipo,
+      group: material,
+    }));
+    return {
+      items: [...handlers, ...tasks, ...places, ...sources],
+      truncated: Boolean(props.mentionSources?.truncado) || matchedTasks.length > taskCap || allSources.length > sourceCap,
+    };
+  });
+
   const suggestions = createMemo<Suggestion[]>(() => {
     const d = trigger();
     if (!d) return [];
@@ -35,57 +100,10 @@ export function createChatComposerInput(props: ChatProps, deps: ChatComposerInpu
         detail: s.description ?? undefined,
       }));
     }
-    // Primero los encargados, y no por jerarquía: los llama un nombre corto,
-    // que es el que choca con el de un archivo. Quien busca material tiene
-    // una barra o una extensión a mano para distinguirlo.
-    // Los del repositorio primero y con candado: se cambian con un PR, no aquí.
-    const grupos = groupRecipients(props.recipientCandidates ?? [], d.query);
-    const fila = (c: RecipientCandidate, group: string, groupHint?: string): Suggestion => ({
-      value: recipientId(c.name),
-      title: c.name,
-      detail: c.description || undefined,
-      label: t("chat.mentions.handler"),
-      group,
-      groupHint,
-      // Despierto mientras no se sepa: la presencia ayuda cuando está, y una
-      // cara dormida por falta de dato diría que no está quien sí está.
-      avatar: { name: c.name, status: c.status ?? ("awake" as const), icon: props.iconOf?.(c.name) },
-    });
-    const delRepositorio = props.recipientFolder
-      ? t("chat.mentions.group_repository", { folder: props.recipientFolder })
-      : t("chat.mentions.group_repository_unnamed");
-    const handlers = [
-      ...grupos.repository.map(c => fila(c, delRepositorio, t("chat.mentions.via_pr"))),
-      ...grupos.own.map(c => fila(c, t("chat.mentions.group_own"))),
-    ];
-    // Con cabeceras arriba, el material lleva la suya: si no, se leería como
-    // parte del último grupo de encargados.
-    const material = handlers.length ? t("chat.mentions.group_material") : undefined;
-    const tasks = searchTasks(props.taskCandidates ?? [], d.query, props.mentionProject ?? "", props.mentionSession)
-      .slice(0, 40).map(task => ({
-        value: referenceId(task.target),
-        title: task.title || workLabel(task.branch, task.alias) || task.target.sessionId,
-        detail: [workLabel(task.branch, task.alias), task.projectName, task.machine && props.mentionMachineName?.(task.machine)].filter(Boolean).join(" · "),
-        label: task.available ? (task.archived ? t("chat.mentions.archived_task") : t("chat.mentions.task")) : t("chat.mentions.no_worktree"),
-        group: material,
-      }));
-    const places = searchPlaces(props.placeCandidates ?? [], d.query).map(place => ({
-      value: referenceId(place.target),
-      title: place.name,
-      detail: place.detail || undefined,
-      label: t("chat.mentions.folder"),
-      group: material,
-    }));
-    return [...handlers, ...tasks, ...places, ...filterMentionSources(props.mentionSources?.fuentes ?? [], d.query).map((f) => ({
-      value: f.ruta,
-      title: f.ruta,
-      // Solo las fuentes extra traen `fuente`: la carpeta de trabajo ya está
-      // implícita y una columna `tree` no dice de cuál archivo se trata.
-      detail: f.fuente || undefined,
-      label: f.tipo,
-      group: material,
-    }))];
+    return mentionResult().items;
   });
+
+  const suggestionsTruncated = () => trigger()?.kind === "@" && mentionResult().truncated;
 
   // Con la barra empieza en el nombre escrito entero: el grupo del agente va
   // primero, y Tab cambiaría una skill exacta por el comando que la precede.
@@ -293,5 +311,5 @@ export function createChatComposerInput(props: ChatProps, deps: ChatComposerInpu
       }),
     ),
   );
-  return { habilitada, insertSuggestion, mensajesNuevos, menuOpen, picked, suggestions };
+  return { habilitada, insertSuggestion, mensajesNuevos, menuOpen, picked, suggestions, suggestionsTruncated };
 }

@@ -75,6 +75,8 @@ export type ChatProps = {
   coordinator?: JSX.Element;
   /** Lo que espera a que vuelva la máquina de la tarea, encima de la caja. */
   outbox?: JSX.Element;
+  /** Las aprobaciones que espera la tarea abierta, sobre la caja. Las compone quien conoce la tarea. */
+  approvals?: JSX.Element;
   /** The task's files panel is open beside the chat: the composer loses its right margin. */
   besideFiles?: boolean;
   /** La máquina de la tarea si no es la de la ventana: los archivos del chat se leen allí. */
@@ -394,4 +396,6 @@ export type ChatProps = {
   workspaceId?: string | null;
   /** Contexto de sesión de plataforma (opcional, para proxy MCP en Desk). */
   contextId?: string | null;
+  /** Contexto compacto (máquina, carpeta y rama) mostrado en la bandeja inferior tras iniciar la tarea. */
+  ubicacion?: JSX.Element;
 };

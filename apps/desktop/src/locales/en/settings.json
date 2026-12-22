@@ -567,21 +567,5 @@
   "settings.extensions.private.error_empty": "Paste a JSON manifest before continuing.",
   "settings.extensions.private.error_json": "Input must be a valid JSON object.",
   "settings.extensions.private.error_fields": "The manifest must include id, version, display, and at least one server.",
-  "settings.extensions.private.error_runtime": "Use a server with runtime remote_mcp or http_template.",
-  "settings.extensions.badge.coming_soon": "Coming soon",
-  "settings.extensions.scope.openid": "Know which account you connected",
-  "settings.extensions.scope.email": "See the account's email",
-  "settings.extensions.scope.profile": "See your name and profile picture",
-  "settings.extensions.scope.missing": "Missing",
-  "settings.extensions.connection.loading": "Checking the connection…",
-  "settings.extensions.connection.load_failed": "Couldn't check the connection. Try again.",
-  "settings.extensions.connection.scopes_title": "What {name} will ask of your account",
-  "settings.extensions.connection.missing_scopes_badge": "Missing permissions",
-  "settings.extensions.connection.missing_scopes_body": "Your account is missing permissions {name} needs. Reconnect it to grant them.",
-  "settings.extensions.agent_connection.title": "Account for channels",
-  "settings.extensions.agent_connection.none": "No account chosen: channel agents can't use this plugin.",
-  "settings.extensions.agent_connection.me": "Channel agents use your account.",
-  "settings.extensions.agent_connection.other": "Channel agents use another person's account in your organization.",
-  "settings.extensions.agent_connection.use_mine": "Use my account for channels",
-  "settings.extensions.agent_connection.clear": "Stop using it"
+  "settings.extensions.private.error_runtime": "Use a server with runtime remote_mcp or http_template."
 }

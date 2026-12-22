@@ -55,31 +55,38 @@ export default function Suggestions(props: {
 
   // Con el teclado, la fila elegida tiene que estar a la vista: sin esto la
   // selección se va por debajo del borde y el menú parece no responder.
+  // `defer: true` evita forzar un layout síncrono en el frame 0 del fade-in.
   createEffect(
     on(
       () => props.index,
       (i) => list?.children[i]?.scrollIntoView({ block: "nearest" }),
+      { defer: true },
     ),
   );
 
   return (
-    <div class="absolute bottom-full left-0 z-50 mb-2 w-full overflow-hidden rounded-lg border border-border bg-surface-raised shadow-lg">
+    <div class="suggestions-panel absolute bottom-full left-0 z-50 mb-2.5 w-full origin-bottom overflow-hidden rounded-[var(--radius-menu)] border border-border bg-surface-muted">
       <Show
         when={props.items.length > 0}
         fallback={
-          <p class="m-0 px-3 py-2 text-xs text-neutral-500">{props.empty}</p>
+          <p class="m-0 px-3.5 py-3 text-xs text-neutral-500">{props.empty}</p>
         }
       >
-        <ul ref={list} class="m-0 max-h-64 list-none overflow-y-auto p-1">
+        <ul ref={list} class="scroll-visible m-0 flex max-h-72 list-none flex-col gap-0.5 overflow-y-auto p-1.5 [scrollbar-gutter:stable]">
           <For each={props.items}>
             {(s, i) => (
               <li>
                 <Show when={s.group && s.group !== props.items[i() - 1]?.group}>
-                  <p class="m-0 flex items-center gap-2 px-2.5 pt-1.5 pb-0.5 text-caption font-semibold tracking-[0.3px] text-neutral-500 uppercase">
+                  <p
+                    class={cn(
+                      "m-0 flex items-center gap-2 px-2.5 pb-1 text-caption font-medium text-neutral-500",
+                      i() > 0 ? "mt-1 border-t border-border pt-2" : "pt-1",
+                    )}
+                  >
                     <span class="min-w-0 truncate">{s.group}</span>
                     <Show when={s.groupHint}>
                       {(hint) => (
-                        <span class="ml-auto flex shrink-0 items-center gap-1 font-medium tracking-normal normal-case">
+                        <span class="ml-auto flex shrink-0 items-center gap-1 font-normal text-neutral-500">
                           <Lock size={10} aria-hidden="true" />
                           {hint()}
                         </span>
@@ -97,43 +104,48 @@ export default function Suggestions(props: {
                   }}
                   aria-selected={i() === props.index}
                   class={cn(
-                    "flex w-full items-baseline gap-2 rounded-md px-2 py-1.5 text-left",
-                    s.disabled && "cursor-default opacity-60",
-                    s.mark && "h-[34px] items-center gap-2.5 px-2.5 py-0",
+                    "flex min-h-[34px] w-full items-center gap-2.5 rounded-[var(--radius-tile)] px-2.5 py-1.5 text-left outline-none transition-colors duration-100",
+                    s.disabled && "cursor-default opacity-50",
                     i() === props.index
-                      ? s.mark ? "bg-primary/[0.08]" : "bg-surface-muted"
-                      : "hover:bg-surface-muted/60",
+                      ? "bg-surface-raised text-neutral-950"
+                      : "hover:bg-surface-raised/60",
                   )}
                 >
                   <Show when={s.mark}>
                     {(m) => (
-                      <span class="flex size-[18px] shrink-0 items-center justify-center self-center text-neutral-950">
-                        <Show when={m() !== "skill"} fallback={<Sparkles size={15} class="text-neutral-500" />}>
-                          <MarcaAgente id={(m() as { agent: string }).agent} size={15} />
+                      <span class="flex size-6 shrink-0 items-center justify-center rounded-lg bg-surface-raised text-neutral-950">
+                        <Show when={m() !== "skill"} fallback={<Sparkles size={13} class="text-neutral-500" />}>
+                          <MarcaAgente id={(m() as { agent: string }).agent} size={14} />
                         </Show>
                       </span>
                     )}
                   </Show>
                   <Show when={s.avatar}>
                     {(a) => (
-                      <span class="shrink-0 self-center">
-                        {props.renderAvatar({ name: a().name, status: a().status, icon: a().icon, size: 18 })}
+                      <span class="flex size-5 shrink-0 items-center justify-center">
+                        {props.renderAvatar({ name: a().name, status: a().status, icon: a().icon, size: 20 })}
                       </span>
                     )}
                   </Show>
-                  <span class={cn("min-w-0 flex-1 truncate font-mono text-xs text-neutral-950", s.mark && "text-ui font-medium")}>
+                  <span
+                    class={cn(
+                      "min-w-0 truncate text-xs text-neutral-950",
+                      s.detail ? "max-w-[44%] shrink-0" : "flex-1",
+                      s.mark ? "font-mono font-semibold" : "font-medium",
+                    )}
+                  >
                     {s.title}
                   </span>
                   <Show when={s.detail}>
                     {(d) => (
-                      <span class={cn("min-w-0 flex-[2] truncate text-xs text-neutral-500", s.mark && "text-neutral-700")}>
+                      <span class="min-w-0 flex-1 truncate text-xs text-neutral-500">
                         {d()}
                       </span>
                     )}
                   </Show>
                   <Show when={s.label}>
                     {(e) => (
-                      <span class="shrink-0 rounded-sm bg-surface-muted px-1.5 py-0.5 text-[0.62rem] font-semibold tracking-wide text-neutral-700 uppercase">
+                      <span class="ml-auto shrink-0 rounded-full border border-border/70 bg-surface-raised/70 px-2 py-0.5 text-caption font-medium text-neutral-500">
                         {e()}
                       </span>
                     )}
@@ -142,12 +154,14 @@ export default function Suggestions(props: {
               </li>
             )}
           </For>
+          <Show when={props.truncated}>
+            <li aria-hidden="true">
+              <p class="m-0 mt-1 border-t border-border/70 px-2.5 pt-2 pb-1 text-caption text-neutral-500">
+                {t("chat.suggestions.truncated")}
+              </p>
+            </li>
+          </Show>
         </ul>
-      </Show>
-      <Show when={props.truncated}>
-        <p class="m-0 border-t border-border px-3 py-1.5 text-caption text-neutral-500">
-          {t("chat.suggestions.truncated")}
-        </p>
       </Show>
     </div>
   );

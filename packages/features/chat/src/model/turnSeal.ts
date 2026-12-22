@@ -1,4 +1,5 @@
 import { savedActivityTurn } from "./activityAnchor.ts";
+import { keepAnswered } from "./answerEnds.ts";
 import { mergeMcpApp } from "./activityBlocks.ts";
 import type { Msg, Razonamiento } from "./messageTypes.ts";
 
@@ -29,7 +30,7 @@ export function sealLiveIntoBase(
   if (tailStart >= incomingBase.length) return [...incomingBase];
 
   const prefix = incomingBase.slice(0, tailStart);
-  let tail = incomingBase.slice(tailStart);
+  let tail = keepAnswered(previousLive, incomingBase.slice(tailStart));
 
   // 1. Conservar `detalle` (stdout/diffs) y `mcpApp` rico de los pasos vivos.
   const liveSteps = previousLive.filter((m) => Boolean(m.paso && (m.paso.detalle || m.paso.mcpApp)));

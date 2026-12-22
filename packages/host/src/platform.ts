@@ -90,6 +90,8 @@ export type Capabilities = import("../../session/src/group-account").GroupAccoun
   accountProfile?: AccountProfileSource;
   /** El panel de Configuración que la página pidió abrir al cargar (`?settings=`). */
   initialSettings?: string;
+  /** La aprobación que la página pidió abrir al cargar (`?approval=<id>`); `""`, todas las pendientes. */
+  initialApproval?: string;
   /** El selector de organización (`identity.organizations`); sin esto, o sin la ruta en el servidor, no sale. */
   organizations?: () => Promise<import("../../platform-client/src/organizations.ts").OrganizationSelection>;
   /** Lo de una cuenta personal. */

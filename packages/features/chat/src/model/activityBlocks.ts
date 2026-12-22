@@ -21,6 +21,7 @@ type LiveMessage = {
   respuestas?: unknown[];
   shell?: unknown;
   inyectado?: unknown;
+  respondido?: boolean;
 };
 export type ActivityChunk<M> = { pasos: Paso[]; msg: M; outside?: true };
 export type ActivityBlock<M> =
@@ -313,7 +314,8 @@ function hasNonTextAnswer<M extends LiveMessage>(message: M): boolean {
 
 /**
  * The turn's answer is its last visible agent text. While the turn runs, a text that work
- * already followed is narration too: the answer has not been written yet.
+ * already followed is narration too: the answer has not been written yet. Texts the engine
+ * reported as answered (`respondido`) stay visible besides this one.
  */
 function pickAnswer<M extends LiveMessage>(
   candidates: readonly AnswerCandidate<M>[],
@@ -357,7 +359,7 @@ function narrateBatches<M extends LiveMessage>(
         changed = true;
         continue;
       }
-      if (!isSameAnswer(message, answer) && message.role === "agent" && message.text?.trim()) {
+      if (!message.respondido && !isSameAnswer(message, answer) && message.role === "agent" && message.text?.trim()) {
         changed = true;
         const narration = narrationMessage<M>(message.text)!;
         out.push({ ...message, text: "", razonamiento: [...(message.razonamiento ?? []), ...(narration.razonamiento ?? [])] });
@@ -508,10 +510,11 @@ export function consolidateTurnActivities<M extends LiveMessage>(
     const isLiveTail = Boolean(options?.liveTail && isTrailingSegment && spanHasAgentOrWork && extraDurationMs === null);
     const spanLive = isLiveTail || observedRecords.some((record) => record.active);
     const answer = pickAnswer(candidates, observedRecords, stepsSeen, spanLive);
-    const droppedNarrations = new Set<M>(answer?.narration ? [answer.narration] : []);
+    const visible = candidates.filter((candidate) => candidate === answer || candidate.msg.respondido);
+    const droppedNarrations = new Set<M>(visible.flatMap(({ narration }) => narration ? [narration] : []));
     const removedRows = new Set<PresentedActivityBlock<M>>();
     for (const candidate of candidates) {
-      if (candidate === answer) continue;
+      if (visible.includes(candidate)) continue;
       if (hasNonTextAnswer(candidate.msg)) candidate.row.msg = { ...candidate.msg, text: "" };
       else removedRows.add(candidate.row);
     }

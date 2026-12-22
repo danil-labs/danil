@@ -222,8 +222,6 @@
   --color-surface: #ffffff;
   --color-surface-raised: #ffffff;
   /* El borde de un workspace de Danil en el riel: reemplaza al normal, nunca se suma. */
-  --color-danil-mark-from: #6539f5;
-  --color-danil-mark-to: #8f5ff8;
   /* El globo de la persona lleva un tinte de marca y el de un agente se queda
      en `surface-raised`, pegado al fondo: lo que escribe la persona es lo que
      tiene que saltar al recorrer el hilo. Cada tema mezcla su propio primario
@@ -256,6 +254,14 @@
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 8px;
+  /* Superficies que envuelven a otras: cuanto más grande la caja, más redonda. Se usan como `rounded-[var(--radius-…)]`. */
+  --radius-tile: 12px;
+  --radius-surface: 14px;
+  --radius-popover: 16px;
+  --radius-menu: 20px;
+  /* La caja del chat: el marco y, 5 px adentro, la hoja donde se escribe. */
+  --radius-composer: 24px;
+  --radius-composer-sheet: 19px;
 
   /* La escala de texto que comparten los clientes (`packages/design/src/scale.ts`).
      Sin `--line-height` a propósito: cada átomo decide su interlineado. */
@@ -318,10 +324,33 @@
   /* La línea de una descarga que no reporta cuánto lleva. */
   --animate-barrido: barrido 1.5s steps(18) infinite;
   /* Lo que aparece en su sitio: sube poco y se enciende. */
+  --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
   --animate-entrar: entrar 0.35s ease both;
   --animate-fade-in: danil-fade-in 0.22s ease-out both;
+  --animate-pop-in: danil-pop-in 175ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-tile-in: danil-tile-in 210ms cubic-bezier(0.16, 1, 0.3, 1) both;
   /* Lo que falló tiembla de lado a lado una vez. */
   --animate-sacudir: sacudir 0.45s ease-in-out both;
+  @keyframes danil-pop-in {
+    from {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.97);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+  @keyframes danil-tile-in {
+    from {
+      opacity: 0;
+      transform: scale(0.86) translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+    }
+  }
   @keyframes sacudir {
     0%, 100% { transform: translateX(0); }
     20%, 60% { transform: translateX(-6px); }
@@ -516,8 +545,6 @@
   --color-bg: #070b1c;
   --color-surface: #1a2240;
   --color-surface-raised: #242e54;
-  --color-danil-mark-from: #8b6cff;
-  --color-danil-mark-to: #c9a8ff;
   --color-surface-muted: #101630;
   /* Riel de Configuración: 1,18:1 contra `surface`; el gris secundario da 6,31:1. */
   --color-rail: #0d132b;
@@ -914,6 +941,28 @@
   backdrop-filter: none;
 }
 
+/* Con el panel de la tarea abierto, la superficie se parte en dos tarjetas hermanas sobre el marco:
+   la de la izquierda (historial y chat, que lleva su propio fondo) y la del panel. La superficie deja
+   de pintar; el historial pinta su tono sobre la superficie por su cuenta. Lo marca `TaskFilesRow`. */
+[data-surface][data-split-cards] {
+  background: transparent;
+}
+[data-surface][data-split-cards] > [data-conversacion] {
+  background: none;
+}
+[data-surface][data-split-cards] > [data-side-column="left"] {
+  background:
+    linear-gradient(color-mix(in srgb, var(--color-bg) calc(var(--panel-veil, 0.4) * 100%), transparent) 0 0),
+    var(--color-surface);
+}
+:root:not([data-theme="dark"]) [data-surface][data-split-cards] > .sidebar-tone {
+  background: var(--color-surface-muted);
+}
+/* Expandido, el panel es la tarjeta entera y su fila de pestañas es la única barra. */
+[data-task-side-full] [data-task-toolbar] {
+  display: none;
+}
+
 /* La tarjeta fijada del riel: el borde lo dibuja ::after para abrirle arriba
    al centro un hueco redondo, donde va el alfiler sin fondo. Una clase y no
    ocho utilidades `after:` porque la carga inicial va al límite de su techo. */
@@ -928,18 +977,6 @@
   mask: radial-gradient(circle 9px at 50% 0, transparent 8.5px, #000 9px);
 }
 .tarjeta-fijada-alfiler { rotate: 35deg; }
-
-/* Un workspace de Danil en el riel: un solo borde de 1 px con degradado en lugar del normal.
-   El relleno va en una variable para que el hover y el activo sigan pintando su superficie. */
-.danil-mark {
-  --danil-mark-fill: var(--color-surface);
-  border-color: transparent;
-  background:
-    linear-gradient(var(--danil-mark-fill), var(--danil-mark-fill)) padding-box,
-    linear-gradient(135deg, var(--color-danil-mark-from), var(--color-danil-mark-to)) border-box;
-}
-.group:hover .danil-mark { --danil-mark-fill: var(--color-neutral-200); }
-.danil-mark[data-active] { --danil-mark-fill: var(--color-surface-raised); }
 
 /* Nace en la tobera del icono de 15 px centrado en 20 px, sobre el eje del
    cohete (x + y = 20); arriba-centro de la llama queda en (6, 14). */
@@ -1244,4 +1281,211 @@
 [data-chat-thread] > * {
   content-visibility: auto;
   contain-intrinsic-size: auto 120px;
+}
+
+/* Sombra ambiental tipo Gemini al enfocar el composer: solo difuminado suave, sin borde.
+   Casi centrada (3 px hacia abajo) para que quepa en el `pb-5` de la capa inferior, que recorta. */
+.composer-shell {
+  box-shadow: 0 2px 10px rgb(10 13 35 / 0.05);
+  transition: box-shadow 260ms var(--ease-spring), border-color 420ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.composer-shell > form { transition: border-radius 420ms cubic-bezier(0.22, 1, 0.36, 1); }
+/* Modo terminal (A · Ventana): el marco se vuelve ventana de terminal. Los fondos son los del chat;
+   cambian el borde (color del texto: negro en claro, blanco en oscuro), las esquinas y la letra. */
+.composer-shell.composer-terminal,
+.composer-shell.composer-terminal:focus-within {
+  border-radius: 16px;
+  border-color: color-mix(in srgb, var(--color-neutral-950) 50%, transparent);
+  box-shadow: 0 8px 28px -12px rgb(10 13 35 / 0.28);
+}
+[data-theme="dark"] .composer-shell.composer-terminal,
+[data-theme="dark"] .composer-shell.composer-terminal:focus-within {
+  box-shadow: 0 8px 28px -12px rgb(0 0 0 / 0.6);
+}
+.composer-shell.composer-terminal > form { border-radius: 11px; }
+.composer-terminal-bar { animation: composer-terminal-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes composer-terminal-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+.composer-terminal-tray { font-family: var(--font-mono); }
+@media (prefers-reduced-motion: reduce) {
+  .composer-shell, .composer-shell > form { transition: none; }
+  .composer-terminal-bar { animation: none; }
+}
+.composer-shell:focus-within {
+  border-color: var(--color-border);
+  box-shadow:
+    0 3px 20px -6px rgb(10 13 35 / 0.16),
+    0 1px 8px -2px rgb(10 13 35 / 0.08);
+}
+[data-theme="dark"] .composer-shell {
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.34);
+}
+[data-theme="dark"] .composer-shell:focus-within {
+  border-color: transparent;
+  box-shadow:
+    0 3px 22px -6px rgb(0 0 0 / 0.78),
+    0 0 22px -4px color-mix(in srgb, var(--color-primary) 18%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .composer-shell { transition: none; }
+}
+
+/* Panel de sugerencias (@ y /): misma familia profunda que la carcasa del composer y fade-in fluido en GPU.
+   Sin `contain: paint`: los avatares de agentes usan `<use href="#agente-...-mosaico">` externo en `document.body`. */
+.suggestions-panel {
+  will-change: opacity, transform;
+  box-shadow:
+    0 12px 32px -6px rgb(10 13 35 / 0.16),
+    0 4px 12px -2px rgb(10 13 35 / 0.08);
+  animation: suggestions-fade-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+[data-theme="dark"] .suggestions-panel {
+  box-shadow:
+    0 18px 44px -8px rgb(0 0 0 / 0.72),
+    0 4px 14px -2px rgb(0 0 0 / 0.45);
+}
+@keyframes suggestions-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .suggestions-panel {
+    animation: none;
+    will-change: auto;
+  }
+}
+
+/* Deslizador de razonamiento en cápsula con matriz de puntos creciente (1 → 2 → 3 filas), texto interno con fundido y arrastre propio. */
+.effort-capsule {
+  cursor: grab;
+  touch-action: pan-y;
+  outline: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.effort-capsule.effort-dragging {
+  cursor: grabbing;
+}
+.effort-capsule:focus,
+.effort-capsule:focus-visible,
+.effort-chip:focus {
+  outline: none;
+  box-shadow: none;
+}
+.effort-rec-mark {
+  border: 1.5px solid color-mix(in srgb, var(--color-primary) 80%, transparent);
+  background: transparent;
+}
+.effort-capsule-fill {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--color-primary) 16%, var(--color-surface-raised)) 0%,
+    color-mix(in srgb, var(--color-primary) 36%, var(--color-surface-raised)) 100%
+  );
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-primary) 30%, transparent);
+  /* El salto entre puntos se desliza suave (también al arrastrar): 380 ms con salida lenta. */
+  transition: width 380ms cubic-bezier(0.22, 1, 0.36, 1), background 300ms ease, box-shadow 300ms ease;
+}
+.effort-capsule-fill.effort-warm {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--color-warning-strong) 14%, var(--color-surface-raised)) 0%,
+    color-mix(in srgb, var(--color-warning-strong) 38%, var(--color-surface-raised)) 100%
+  );
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-warning-strong) 42%, transparent);
+}
+.effort-capsule-dots {
+  color: color-mix(in srgb, var(--color-primary) 85%, #ffffff);
+  mask-image: linear-gradient(to right, transparent 0%, rgb(0 0 0 / 0.4) 30%, #000 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, rgb(0 0 0 / 0.4) 30%, #000 100%);
+  transition: opacity 200ms ease, color 220ms ease, left 260ms var(--ease-spring);
+}
+.effort-capsule-fill.effort-warm .effort-capsule-dots {
+  color: color-mix(in srgb, var(--color-warning-strong) 80%, #ffffff);
+}
+.effort-dots-1 {
+  background-image: radial-gradient(circle at 3px 12px, currentColor 1.15px, transparent 1.45px);
+  background-size: 6px 24px;
+  background-position: right top;
+  background-repeat: repeat-x;
+}
+.effort-dots-2 {
+  background-image:
+    radial-gradient(circle at 3px 8.5px, currentColor 1.1px, transparent 1.4px),
+    radial-gradient(circle at 3px 15.5px, currentColor 1.1px, transparent 1.4px);
+  background-size: 6px 24px;
+  background-position: right top;
+  background-repeat: repeat-x;
+}
+.effort-dots-3 {
+  background-image:
+    radial-gradient(circle at 3px 6.5px, currentColor 1.05px, transparent 1.35px),
+    radial-gradient(circle at 3px 12px, currentColor 1.05px, transparent 1.35px),
+    radial-gradient(circle at 3px 17.5px, currentColor 1.05px, transparent 1.35px);
+  background-size: 6px 24px;
+  background-position: right top;
+  background-repeat: repeat-x;
+}
+.effort-capsule-thumb {
+  --effort-s: 1;
+  background: #ffffff;
+  transform: translateY(-50%) scale(var(--effort-s));
+  box-shadow: 0 1px 5px rgb(0 0 0 / 0.32);
+  transition: background-color 220ms ease, transform 180ms var(--ease-spring), box-shadow 180ms ease;
+}
+.effort-capsule.effort-dragging .effort-capsule-thumb {
+  --effort-s: 1.08;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.38);
+}
+.effort-capsule-fill.effort-warm .effort-capsule-thumb {
+  background: color-mix(in srgb, var(--color-warning-strong) 18%, #ffffff);
+}
+/* Sin borde al usarlo con el mouse. Solo si se llega con el teclado, un halo suave en el círculo. */
+.effort-capsule.effort-capsule-kbd .effort-capsule-thumb {
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--color-primary) 22%, transparent),
+    0 1px 5px rgb(0 0 0 / 0.32);
+}
+.effort-capsule-thumb.effort-thumb-pop {
+  animation: effort-thumb-pop 280ms var(--ease-spring);
+}
+@keyframes effort-thumb-pop {
+  0% { transform: translateY(-50%) scale(calc(var(--effort-s) * 1.14)); }
+  100% { transform: translateY(-50%) scale(var(--effort-s)); }
+}
+.effort-slot {
+  color: color-mix(in srgb, var(--color-primary) 92%, var(--color-neutral-950));
+}
+.effort-slot.effort-slot-warn {
+  color: var(--color-warning-strong);
+}
+.effort-slot.effort-slot-info {
+  color: var(--color-neutral-700);
+}
+/* Fundido de entrada y salida para el texto de la cápsula y del nivel: sale en 120 ms, entra en 180 ms. */
+.effort-fade {
+  opacity: 1;
+  transform: none;
+  transition: opacity 180ms ease, transform 240ms var(--ease-spring);
+}
+.effort-fade.effort-fade-out {
+  opacity: 0;
+  transform: translateY(2px);
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .effort-capsule-fill,
+  .effort-capsule-dots,
+  .effort-capsule-thumb,
+  .effort-fade,
+  .effort-fade.effort-fade-out {
+    transition: none;
+    animation: none;
+    transform: none;
+  }
 }

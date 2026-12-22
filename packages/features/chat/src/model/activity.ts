@@ -109,6 +109,18 @@ export function createActivityProjection() {
     activity.projected = undefined;
     return true;
   }
+  /**
+   * The turn was only waiting for a background child and the composer was free: the
+   * message the person sent reads as a new turn, so the previous row closes with its
+   * own work and this one starts below the message.
+   */
+  function continueWith(workspace: string | null, session: string, startedAt: number | null, before: readonly Msg[] | null, inputTurnId: string | null) {
+    if (!current(workspace, session)?.active) return false;
+    finish(workspace, session);
+    begin(workspace, session, startedAt, before, true);
+    current(workspace, session)?.anchor.pinInputTurn(inputTurnId);
+    return true;
+  }
   function reconcile(workspace: string | null, session: string, _before: readonly Msg[], after: readonly Msg[], closed: boolean, prepend = false) {
     const latest = current(workspace, session);
     if (latest) latest.projected = undefined;
@@ -214,7 +226,7 @@ export function createActivityProjection() {
     } else records.set(scopeKey(workspace, to), draft?.active || !running?.active ? [...existing, ...previous] : [...previous, ...existing]);
     records.delete(scopeKey(workspace, from));
   }
-  return { begin, observe, finish, reconcile, project, adopt,
+  return { begin, observe, finish, continueWith, reconcile, project, adopt,
     drop: (workspace: string | null, session: string) => records.delete(scopeKey(workspace, session)),
     clear: () => records.clear() };
 }

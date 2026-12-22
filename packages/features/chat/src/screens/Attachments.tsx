@@ -8,7 +8,6 @@ import { cn } from "../../../../ui/src/lib/utils";
 import { extensionDe, nombreDe } from "../../../../ui/src/lib/steps";
 import type { Preview } from "../../../../ui/src/lib/preview.ts";
 import { Pressable } from "../../../../ui/src/Pressable";
-import { ProgressBar } from "../../../../ui/src/ProgressBar";
 import { type ProgresoDeCaja } from "../model/attachmentSlots";
 import { mayHaveImageThumbnail } from "../../../../ui/src/lib/attachment-mime";
 import { DownloadButton } from "../../../../ui/src/DownloadButton";
@@ -51,11 +50,11 @@ function esperaCuadrada(rel: string) {
   return mayHaveImageThumbnail(rel);
 }
 
-/** La caja vacía, siempre cuadrada (`size-14`) igual que todos los adjuntos. */
+/** La caja vacía mientras se recupera la miniatura: skeleton limpio cuadrado (`size-14`), sin spinners. */
 export function EsqueletoDeAdjunto(_props?: { forma?: "imagen" | "archivo" }) {
   return (
     <div
-      class="size-14 rounded-md border border-border bg-neutral-100 motion-safe:animate-skeleton"
+      class="relative size-14 shrink-0 overflow-hidden rounded-[var(--radius-tile)] border border-border bg-surface-muted motion-safe:animate-skeleton"
       aria-busy="true"
       data-attachment-skeleton=""
     />
@@ -153,7 +152,7 @@ function Adjunto(props: {
             <img
               src={src()}
               alt={nombreDe(props.rel)}
-              class="size-14 rounded-md border border-border object-cover"
+              class="size-14 rounded-[var(--radius-tile)] border border-border object-cover motion-safe:animate-tile-in"
             />
           )}
         </Show>
@@ -262,31 +261,42 @@ export function FilaDeAdjuntos(props: {
 }
 
 /**
- * Un archivo grande en camino: mismo cuadro de `size-14` que los demás adjuntos,
- * con el porcentaje debajo del ícono y una barra fina al pie. Primero sube y
- * después la máquina de la tarea lo trae («Llevando a la máquina…»).
+ * Un archivo en subida: mismo cuadro de `size-14` que los demás adjuntos,
+ * con un solo anillo circular de progreso que se llena y muestra el porcentaje en el centro.
  */
 function TarjetaEnCamino(props: { progreso: ProgresoDeCaja }) {
   const pct = () => (props.progreso.total > 0 ? Math.min(100, Math.floor((props.progreso.hecho / props.progreso.total) * 100)) : 0);
   const fase = () => (props.progreso.fase === "llevando" ? t("chat.attachments.fetching", { pct: pct() }) : t("chat.attachments.uploading", { pct: pct() }));
+  const radio = 16;
+  const circunferencia = 2 * Math.PI * radio;
+  const offset = () => circunferencia - (pct() / 100) * circunferencia;
   return (
     <div
-      class="relative flex size-14 flex-col items-center justify-center gap-1 overflow-hidden rounded-md border border-border bg-neutral-100 px-1.5 text-center"
+      class="relative flex size-14 items-center justify-center overflow-hidden rounded-[var(--radius-tile)] border border-border bg-surface-muted motion-safe:animate-tile-in"
       title={`${props.progreso.nombre} — ${fase()}`}
       aria-label={`${props.progreso.nombre}: ${fase()}`}
       aria-busy="true"
       data-attachment-uploading=""
     >
-      <FileText size={18} class="shrink-0 text-neutral-500" aria-hidden="true" />
-      <span class="max-w-full truncate text-2xs leading-none font-medium tabular-nums text-neutral-700">
+      <svg viewBox="0 0 40 40" class="size-10 shrink-0 text-primary" aria-hidden="true">
+        <circle cx="20" cy="20" r={radio} fill="none" stroke="currentColor" stroke-opacity="0.16" stroke-width="2.5" />
+        <circle
+          cx="20"
+          cy="20"
+          r={radio}
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.5"
+          stroke-linecap="round"
+          stroke-dasharray={circunferencia.toFixed(1)}
+          stroke-dashoffset={offset().toFixed(1)}
+          transform="rotate(-90 20 20)"
+          class="transition-[stroke-dashoffset] duration-200 ease-out"
+        />
+      </svg>
+      <span class="pointer-events-none absolute text-2xs leading-none font-semibold tabular-nums text-neutral-950">
         {`${pct()}%`}
       </span>
-      <ProgressBar
-        class="absolute inset-x-0 bottom-0 h-0.5 rounded-none"
-        value={props.progreso.hecho}
-        max={props.progreso.total}
-        label={fase()}
-      />
     </div>
   );
 }
@@ -295,7 +305,7 @@ function TarjetaEnCamino(props: { progreso: ProgresoDeCaja }) {
 function Tarjeta(props: { rel: string }) {
   return (
     <div
-      class="flex size-14 flex-col items-center justify-center gap-1 overflow-hidden rounded-md border border-border bg-neutral-100 px-1.5 text-center"
+      class="flex size-14 flex-col items-center justify-center gap-1 overflow-hidden rounded-[var(--radius-tile)] border border-border bg-neutral-100 px-1.5 text-center motion-safe:animate-tile-in"
       title={nombreDe(props.rel)}
       data-attachment-card=""
     >

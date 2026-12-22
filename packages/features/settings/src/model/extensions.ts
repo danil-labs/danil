@@ -8,7 +8,7 @@ import type {
   ExtensionLocalizedText,
   ExtensionProposal,
 } from "../../../../platform-client/src/extensions.ts";
-import type { ExtensionConnectionStatus } from "../../../../platform-client/src/extension-connections.ts";
+import type { OAuthProviderStatus } from "./connectors.ts";
 
 export type PlatformScopeResolver = (
   workspace: string | null,
@@ -44,94 +44,44 @@ export function extensionRequiresSecretConnection(item: ExtensionCatalogItem): b
   return auth.some((entry) => entry.kind === "secret");
 }
 
-/** Una conexión de cuenta OAuth que declara el manifiesto (`connections[].kind = "oauth_account"`) con los scopes de su `auth[]`. */
-export type ExtensionOAuthConnection = {
-  id: string;
-  title: ExtensionLocalizedText | null;
-  providers: string[];
-  scopes: string[];
-};
+const PROVIDER_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 
-/** Las conexiones `oauth_account` del manifiesto, con los scopes que pide su `auth[]` (`kind: "oauth2"`). */
-export function extensionOAuthConnections(item: ExtensionCatalogItem): ExtensionOAuthConnection[] {
-  const auth = item.manifest?.auth ?? [];
-  const out: ExtensionOAuthConnection[] = [];
-  for (const conn of item.manifest?.connections ?? []) {
-    if (conn.kind !== "oauth_account" || typeof conn.id !== "string") continue;
-    const method = auth.find((entry) => entry.id === conn.auth && entry.kind === "oauth2");
-    out.push({
-      id: conn.id,
-      title: conn.title ?? null,
-      providers: (conn.providers ?? []).filter((p): p is string => typeof p === "string" && p.trim().length > 0),
-      scopes: (method?.scopes ?? []).filter((s): s is string => typeof s === "string" && s.trim().length > 0),
-    });
+/**
+ * Proveedor OAuth personal (WorkOS Pipes) que declara el manifiesto del plugin: su `auth[]` de
+ * `kind: "oauth2"` (o una conexión `oauth_account`). Lo que el front sabe del proveedor sale del
+ * manifiesto; si `credentials` lo ofrece lo dice `/v1/credentials/providers`.
+ */
+export function extensionOAuthProvider(item: ExtensionCatalogItem): string | null {
+  for (const entry of item.manifest?.auth ?? []) {
+    if (entry.kind === "oauth2" && typeof entry.provider === "string" && PROVIDER_RE.test(entry.provider)) {
+      return entry.provider;
+    }
   }
-  return out;
+  for (const conn of item.manifest?.connections ?? []) {
+    if (conn.kind !== "oauth_account" && conn.kind !== "oauth") continue;
+    const provider = (conn.providers ?? []).find((p) => typeof p === "string" && PROVIDER_RE.test(p));
+    if (provider) return provider;
+  }
+  return null;
 }
-
-/** Lo mínimo del estado de una conexión que deciden estas reglas (de `GET /v1/extensions/{id}/connections`). */
-type ConnectionLike = { status: ExtensionConnectionStatus };
 
 export type ExtensionConnectMode = "oauth" | "secret" | null;
 
 /**
- * Cómo se conecta la cuenta del plugin. OAuth si el manifiesto declara una conexión `oauth_account`,
- * salvo que el servidor diga que ninguna se ofrece (`not_offered`) y el plugin tenga token: entonces el
- * token sellado. Un plugin solo OAuth siempre abre su diálogo, que explica por qué no está disponible.
+ * Cómo se conecta la cuenta del plugin. OAuth si el manifiesto lo declara, salvo que `credentials`
+ * no lo ofrezca (`not_offered`/`unavailable`) y el plugin tenga token: entonces el token sellado. Un
+ * plugin solo OAuth siempre abre su diálogo, que explica por qué no está disponible.
  */
 export function extensionConnectMode(
   item: ExtensionCatalogItem,
-  connections: readonly ConnectionLike[] | null,
+  oauthStatus: OAuthProviderStatus | null,
 ): ExtensionConnectMode {
   const hasSecret = extensionRequiresSecretConnection(item);
-  if (extensionOAuthConnections(item).length > 0) {
-    const offered = !connections || connections.length === 0 || connections.some((c) => c.status !== "not_offered");
+  if (extensionOAuthProvider(item) !== null) {
+    const offered = oauthStatus?.kind !== "not_offered" && oauthStatus?.kind !== "unavailable";
     if (offered || !hasSecret) return "oauth";
   }
   return hasSecret ? "secret" : null;
-}
-
-/** `false` solo si el servidor dice que el plugin todavía no se puede instalar (`installable: false`). */
-export function extensionInstallable(item: ExtensionCatalogItem): boolean {
-  return item.installable !== false;
-}
-
-/**
- * «Usar mi cuenta para los canales» aplica a un plugin con herramientas de Canal
- * (`agent_connector.tools` no vacío) y `auth` `oauth2`.
- */
-export function extensionUsesAgentConnection(item: ExtensionCatalogItem): boolean {
-  const tools = item.manifest?.agent_connector?.tools;
-  return Array.isArray(tools) && tools.length > 0 && (item.manifest?.auth ?? []).some((entry) => entry.kind === "oauth2");
-}
-
-export type AgentConnectionView = { kind: "none" } | { kind: "me" } | { kind: "other" };
-
-/** Quién está designado para la cara Canal, visto por quien consulta (`personId` = su `sub`). */
-export function agentConnectionView(item: ExtensionCatalogItem, personId: string | null): AgentConnectionView {
-  const subject = typeof item.agent_oauth_subject === "string" ? item.agent_oauth_subject.trim() : "";
-  if (!subject) return { kind: "none" };
-  return personId && subject === personId ? { kind: "me" } : { kind: "other" };
-}
-
-/** Scopes estándar de OpenID Connect: no son de ningún proveedor. */
-const OIDC_SCOPES: Record<string, string> = {
-  openid: "settings.extensions.scope.openid",
-  email: "settings.extensions.scope.email",
-  profile: "settings.extensions.scope.profile",
-};
-
-/**
- * Un scope en palabras: los de OpenID Connect con su frase y el resto con su última parte legible
- * (`https://…/auth/calendar.events` → «calendar events», `account:read` → «account read»).
- */
-export function scopeWords(scope: string): { key: string } | { text: string } {
-  const trimmed = scope.trim();
-  const oidc = OIDC_SCOPES[trimmed.toLowerCase()];
-  if (oidc) return { key: oidc };
-  const tail = trimmed.replace(/\/+$/, "").split("/").pop() ?? trimmed;
-  const text = tail.replace(/[._:-]+/g, " ").replace(/\s+/g, " ").trim();
-  return { text: text || trimmed };
 }
 
 /** `true` si la extensión declara conexión de canales de mensajería (WhatsApp/Instagram/Web). */
@@ -149,7 +99,7 @@ export function findExtensionByIntent(
   if (!target) return null;
   for (const item of items) {
     if (item.id.toLowerCase() === target || item.slug.toLowerCase() === target) return item;
-    if (extensionOAuthConnections(item).some((conn) => conn.providers.some((p) => p.toLowerCase() === target))) return item;
+    if (extensionOAuthProvider(item) === target) return item;
     if (extensionConnectionProvider(item).toLowerCase() === target) return item;
   }
   return null;

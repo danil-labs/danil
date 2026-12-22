@@ -30,7 +30,7 @@ export type Tool = {
  * Un trozo de lo que el agente produjo, en el orden en que lo produjo.
  * `tool` indexa `Turn.tools`. Ver `sessions::Piece`.
  */
-type Piece = { text: string } | { tool: number };
+export type Piece = { text: string } | { tool: number };
 
 /** Lo que el agente dejó preguntado al cerrar un turno. */
 export type PreguntaEvent = {
@@ -129,6 +129,12 @@ export type Turn = {
    * del texto como siempre.
    */
   pieces?: Piece[] | null;
+  /**
+   * Dónde terminó de contestar el agente con el turno aún abierto: índices en
+   * `pieces`, cada uno justo detrás de la última pieza de esa respuesta.
+   * Ausente es «no se registró», y solo el último texto cuenta como respuesta.
+   */
+  answer_ends?: number[] | null;
   /**
    * Lo que el agente pensó, en bloques. Va aparte de `pieces`: no es algo que
    * dijera ni hiciera, y no entra en copiar, buscar ni exportar.

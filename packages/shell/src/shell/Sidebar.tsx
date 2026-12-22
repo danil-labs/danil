@@ -28,7 +28,6 @@ import type { CreateWorkspaceProjectInput, WorkspaceProjectItem } from "./Projec
 import { DEFAULT_PROJECT_COLOR, DEFAULT_PROJECT_ICON, normalizeProjectColor, normalizeProjectIcon, normalizeProjectIconImage } from "../../../ui/src/projectIcons";
 import { readBootProjectsCount } from "../../../session/src/rail-boot-hints";
 import { CORE_RAIL_SECTION_IDS, resolvedRailSections, setRailSectionCollapsed } from "./rail-layout";
-import { CoreRailEntries } from "./CoreRailEntries";
 import { createDockDelRiel } from "./sidebar-dock";
 import { createTareasDelRiel } from "./sidebar-groups";
 import { createFilas, type SidebarProps } from "./sidebar-rows";
@@ -329,7 +328,7 @@ export default function Sidebar(props: SidebarProps) {
                     <SidebarMenuButton
                       data-sidebar-new-task=""
                       selectionMark={false}
-                      class={cn(RAIL_ITEM_CLASS, "group/new-task min-w-0 flex-1 bg-surface-muted hover:bg-neutral-200")}
+                      class={cn(RAIL_ITEM_CLASS, "group/new-task min-w-0 flex-1")}
                       aria-keyshortcuts={ariaDeAtajo("newTask")}
                       aria-label={t("shell.sidebar.new_task")}
                       onClick={nuevaTarea}
@@ -342,7 +341,6 @@ export default function Sidebar(props: SidebarProps) {
                       />
                     </SidebarMenuButton>
                   </SidebarMenuItem>
-                  <CoreRailEntries active={props.activeCoreView ?? null} onOpenTerminal={props.onOpenTerminal} onOpenBrowser={props.onOpenBrowser} />
                 </SidebarMenu>
               </div>
               <SidebarSections

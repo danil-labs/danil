@@ -6,4 +6,5 @@ export const browser: BrowserHost = {
   writeText: text => navigator.clipboard.writeText(text), readText: () => navigator.clipboard.readText(),
 };
 
+export { takeApprovalLink } from "./approval-link";
 export { takeSettingsParam } from "./settings-link";

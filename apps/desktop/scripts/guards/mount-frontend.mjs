@@ -126,10 +126,10 @@ if (!broken) {
   showButton.click();
   await sleep(50);
 
-  // Abre el panel de archivos de la tarea para ejecutar también su render.
-  const treeButton = normal.w.document.querySelector('button[aria-label="Archivos de la tarea"]');
+  // Abre el panel de la tarea (pestañas) para ejecutar también su render.
+  const treeButton = normal.w.document.querySelector('button[aria-label="Panel de la tarea"]');
   if (!treeButton) {
-    console.error("Con una tarea abierta no aparece el botón de sus archivos.");
+    console.error("Con una tarea abierta no aparece el botón de su panel.");
     process.exit(1);
   }
   treeButton.click();
@@ -144,6 +144,20 @@ if (!broken) {
     }
     process.exit(1);
   }
+  // El panel nace con la pestaña nueva (el lanzador); elegir una herramienta la convierte en ella.
+  const doc = normal.w.document;
+  assert.ok(doc.querySelector("[data-task-tool-panel] [data-tool-tab=\"launcher\"]"), "el panel abre con una pestaña nueva");
+  doc.querySelector('[data-task-tool-launcher] [data-launch-tool="changes"]')?.click();
+  await sleep(150);
+  assert.ok(doc.querySelector('[data-tool-tab="changes"][aria-selected="true"]'), "el lanzador abre Cambios en su pestaña");
+  assert.equal(doc.querySelector('[data-tool-tab="launcher"]'), null, "el lanzador se convierte en la herramienta");
+  // Subtareas siempre está a la vista junto al botón del panel y abre su pestaña, aunque no haya ninguna.
+  const subtasks = doc.querySelector('[data-delegated-trigger="toolbar"]');
+  assert.ok(subtasks && !subtasks.disabled, "el botón de Subtareas está a la vista y activo");
+  subtasks.click();
+  await sleep(150);
+  assert.ok(doc.querySelector('[data-tool-tab="subtasks"][aria-selected="true"]'), "Subtareas abre su pestaña");
+  assert.ok(doc.querySelector('[data-tool-tab="changes"]'), "y Cambios sigue abierta");
 
   /**
    * El semáforo de Windows lo traen dos cabeceras —la del chasis y la del
@@ -174,7 +188,7 @@ if (!broken) {
   assert.equal(trafficLights(), 1, "con la columna cerrada el semáforo es el del chasis");
   trafficLight.w.document.querySelector('[data-sesion="s1"]').click();
   await sleep(150);
-  trafficLight.w.document.querySelector('[aria-label="Archivos de la tarea"]').click();
+  trafficLight.w.document.querySelector('[aria-label="Panel de la tarea"]').click();
   await sleep(300);
   assert.equal(columnOpen(), true, "el conmutador tiene que abrir el panel de archivos");
   assert.equal(trafficLights(), 1, "con la columna abierta el semáforo no se duplica");
@@ -215,6 +229,7 @@ if (!broken) {
     },
     tree_git_status: [],
     tree_summary: { base: "HEAD", files: [], added: 0, removed: 0 },
+    tree_changes: { base: "HEAD", files: [] },
   };
   const treeApp = await boot("listo", "tree-persistence", treeResponses);
   const treeDocument = treeApp.w.document;
@@ -222,6 +237,16 @@ if (!broken) {
     const element = treeDocument.querySelector(selector);
     assert.ok(element, selector);
     element.click();
+  };
+  // El botón del panel abre o cierra las pestañas; una pestaña nueva elige Archivos en el lanzador.
+  const openFilesTab = async () => {
+    clickTree('[aria-label="Panel de la tarea"]');
+    await sleep(300);
+    const launch = [...treeDocument.querySelectorAll('[data-launch-tool="files"]')].find((el) => !el.closest(".hidden, [aria-hidden=\"true\"]"));
+    if (launch) {
+      launch.click();
+      await sleep(300);
+    }
   };
   clickTree('[data-sesion="s1"]');
   await sleep(150);
@@ -236,8 +261,7 @@ if (!broken) {
   await sleep(150);
   assert.equal(treeDocument.querySelector("textarea").value, "borrador de la vista temporal", "cambiar de tarea conserva el borrador");
 
-  clickTree('[aria-label="Archivos de la tarea"]');
-  await sleep(300);
+  await openFilesTab();
   const venv = () => [...treeDocument.querySelectorAll('button[aria-expanded]')].find((button) => button.textContent.trim() === ".venv");
   assert.ok(venv(), "a heavy ignored folder shows folded");
   const inVenv = () => [...treeDocument.querySelectorAll("button[data-ruta]")].filter((b) => b.dataset.ruta.startsWith(".venv/")).length;
@@ -260,16 +284,15 @@ if (!broken) {
   assert.deepEqual(treeReads, ["s1"]);
   clickTree('[data-sesion="s2"]');
   await sleep(150);
-  clickTree('[aria-label="Archivos de la tarea"]');
-  await sleep(300);
+  await openFilesTab();
   clickTree('[data-sesion="s1"]');
   await sleep(150);
   assert.deepEqual(treeReads, ["s1", "s2"], "switching tasks via sidebar must reuse the loaded tree");
   assert.equal(directory.isConnected, true);
   assert.equal(directory.getAttribute("aria-expanded"), "true");
-  clickTree('[aria-label="Archivos de la tarea"]');
+  clickTree('[aria-label="Panel de la tarea"]');
   await sleep(50);
-  clickTree('[aria-label="Archivos de la tarea"]');
+  clickTree('[aria-label="Panel de la tarea"]');
   await sleep(150);
   assert.deepEqual(treeReads, ["s1", "s2"], "reopening the column must reuse the tree");
   treeApp.w.dispatchEvent(new treeApp.w.CustomEvent("harness:arboles", { detail: { session: "s2" } }));

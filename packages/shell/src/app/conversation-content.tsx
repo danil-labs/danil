@@ -3,19 +3,17 @@ import { t } from "../../../ui/src/lib/i18n";
 import { type ActiveViewStore } from "../../../ui/src/lib/activeView.ts";
 import { type Agent, type Project, type Source } from "../../../ui/src/lib/model.ts";
 import { type CatalogosDeModelos } from "../../../ui/src/lib/models.ts";
-import { moviendoHueco } from "../../../ui/src/lib/sites";
 import { type Superficie } from "../../../ui/src/lib/surfaces.ts";
-import { taskSideLayout, taskSideUsesSplitWidth, type TaskFiles } from "../../../ui/src/lib/taskFiles.ts";
-import { cn } from "../../../ui/src/lib/utils";
+import { panelAddressSuggestions } from "../../../ui/src/lib/taskLinks.ts";
+import { filesTabActive, taskSideLayout, taskSideUsesSplitWidth, type TaskFiles } from "../../../ui/src/lib/taskFiles.ts";
 import { invokeExtensionTool, pluginFrameBaseKey } from "../../../platform-client/src/extensions.ts";
 import { DeclaredPluginView } from "../../../ui/src/DeclaredPluginView";
 import { manifiesto } from "../../../ui/src/lib/i18n";
 import { type PermissionRequest } from "../../../features/chat/src/screens/Chat.tsx";
 import { taskSideWidth } from "../../../features/code/src/screens/TaskFilesRow";
-import { createDockMotion, isCompactDock, TaskSideShell } from "../../../features/code/src/screens/TaskSide";
+import { createDockMotion, isCompactDock, TaskSideDrawer, TaskSideShell } from "../../../features/code/src/screens/TaskSide";
 import { type createSessionMutations as T_createSessionMutations } from "../../../features/projects/src";
 import { type SessionRow } from "../../../features/projects/src/screens/Sessions.tsx";
-import { BELOW_LOCATION } from "../../../host/src/window";
 import { activeWorkspaceContext, displayWorkspaceContext } from "../../../session/src/workspace-context";
 import { materialDeProyecto, visoresDeCodigo } from "../featureSlots";
 import type { ChannelsPlanState } from "../shell/business-channels";
@@ -23,13 +21,15 @@ import { resolveActiveBridgeOrgContext } from "../shell/organization-label";
 import { resolveActivePlatformContext } from "../shell/session-groups";
 import type { createUsage } from "../shell/usage";
 import { createFreeRouterConsent } from "./chatSlots";
-import { BrowserScreen, PluginFrame, TaskFilesCard, TerminalScreen, UsagePanel, VistaDeProyecto } from "./lazy-screens";
+import { BrowserScreen, PluginFrame, TaskFilesCard, TaskToolDock, TerminalScreen, UsagePanel, VistaDeProyecto } from "./lazy-screens";
 
 
 export type CeldasDeContenidoDeps = {
   PanelDeChat: (pp: { sesion: string | null; proyecto?: string | null; soloLectura?: boolean; inline?: boolean }) => JSX.Element;
   abrirSesion: (proyecto: string, id: string, propagateError?: boolean) => Promise<void>;
   activeView: ActiveViewStore;
+  /** «Pregúntale al agente» from the Browser: the text goes to the open composer, unsent. */
+  askAgent: (text: string) => void;
   adjuntarAlProyecto: (id: string, source: string) => Promise<void>;
   agent: Accessor<string>;
   agents: Accessor<Agent[]>;
@@ -70,7 +70,7 @@ export type CeldasDeContenidoDeps = {
 };
 
 export function createCeldasDeContenido(deps: CeldasDeContenidoDeps) {
-  const { PanelDeChat, abrirSesion, activeView, adjuntarAlProyecto, agent, agents, anchoDeArchivos, anchoDelArbol, archivosDeTarea, carpetaDelProyecto, carpetaEditable, channelsPlan, claveAbierta, compacta, consumo, deleteTask, draftBases, etaparSesion, fijarSesion, hablarConEncargado, llaveDeBorrador, materialPedido, modelosParaAgentes, moverSesion, nuevaSesion, permissions, project, projectList, proyectoDeLaVista, quitarDelProyecto, renombrarSesion, sesionesConEstado, sessionId, setMaterialPedido, setSettings, sources, vivas, workspaceActivo } = deps;
+  const { PanelDeChat, abrirSesion, activeView, askAgent, adjuntarAlProyecto, agent, agents, anchoDeArchivos, anchoDelArbol, archivosDeTarea, carpetaDelProyecto, carpetaEditable, channelsPlan, claveAbierta, compacta, consumo, deleteTask, draftBases, etaparSesion, fijarSesion, hablarConEncargado, llaveDeBorrador, materialPedido, modelosParaAgentes, moverSesion, nuevaSesion, permissions, project, projectList, proyectoDeLaVista, quitarDelProyecto, renombrarSesion, sesionesConEstado, sessionId, setMaterialPedido, setSettings, sources, vivas, workspaceActivo } = deps;
 
   const CeldasDeContenido = () => {
     const showingDraft = () => {
@@ -83,7 +83,8 @@ export function createCeldasDeContenido(deps: CeldasDeContenidoDeps) {
     createEffect(() => { if (llave() && panel().dock !== "none") setUsado(true); });
     const narrow = () => compacta();
     const layout = () => (llave() ? taskSideLayout(panel(), narrow()) : "closed");
-    const tabVisible = () => activeView.view().kind === "draft" && !activeView.isAgentPage();
+    // El chat con un agente es un borrador más: su barra abre el mismo panel de archivos.
+    const tabVisible = () => activeView.view().kind === "draft";
     const visible = () => layout() !== "closed" && tabVisible();
     const renderedDock = createDockMotion(() => panel().dock, visible);
     const isCompact = () => isCompactDock(renderedDock());
@@ -155,22 +156,6 @@ export function createCeldasDeContenido(deps: CeldasDeContenidoDeps) {
           </div>
         </Show>
 
-        <Show when={activeView.view().kind === "terminal"}>
-          <div class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col overflow-hidden" data-active-view="terminal">
-            <Suspense fallback={<div class="flex flex-1 items-center justify-center text-xs text-neutral-500" role="status">{t("shell.plugin.loading_view")}</div>}>
-              <TerminalScreen workspace={workspaceActivo()} />
-            </Suspense>
-          </div>
-        </Show>
-
-        <Show when={activeView.view().kind === "browser"}>
-          <div class="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col overflow-hidden" data-active-view="browser">
-            <Suspense fallback={<div class="flex flex-1 items-center justify-center text-xs text-neutral-500" role="status">{t("shell.plugin.loading_view")}</div>}>
-              <BrowserScreen workspace={workspaceActivo()} />
-            </Suspense>
-          </div>
-        </Show>
-
         {/* Pantallas de plugins (declaradas o iframe revisado con puente único). */}
         <Show
           when={
@@ -238,28 +223,13 @@ export function createCeldasDeContenido(deps: CeldasDeContenidoDeps) {
         </Show>
 
         {/* Los archivos base de la carpeta, antes de que exista la tarea: el mismo panel acoplado con animación fluida. */}
-        <div
-          data-task-side-drawer=""
-          data-open={visible() ? "true" : "false"}
-          aria-hidden={!visible() ? "true" : undefined}
-          class={cn(
-            "col-start-1 row-start-1 pointer-events-none z-10 flex min-h-0 min-w-0 justify-self-end overflow-hidden",
-            BELOW_LOCATION,
-            isCompact() && "items-start",
-            visible() ? "translate-x-0 opacity-100 *:pointer-events-auto" : "translate-x-3 opacity-0",
-            !tabVisible() && "hidden",
-            !moviendoHueco() && "transition-[width,opacity,transform] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
-          )}
-          style={{ width: ancho() }}
-        >
+        <TaskSideDrawer visible={visible()} layout={layout()} tabVisible={tabVisible()} compact={isCompact()} width={ancho()}>
           <Show when={usado() && project()}>
             {(proyecto) => (
               <TaskSideShell
                 dock={renderedDock()}
                 layout={layout()}
                 onDismiss={() => { if (llave()) archivosDeTarea.closeDock(llave()); }}
-                subtaskSlot={null}
-                delegatedSlot={<p class="m-0 px-3 py-3 text-xs text-neutral-500">{t("chat.delegation.none")}</p>}
                 usageSlot={
                   <UsagePanel
                     usage={consumo}
@@ -270,25 +240,48 @@ export function createCeldasDeContenido(deps: CeldasDeContenidoDeps) {
                 }
               >
                 <Suspense fallback={null}>
-                  <TaskFilesCard
-                    visores={visoresDeCodigo}
+                  <TaskToolDock
+                    files={archivosDeTarea}
+                    panelKey={llave()}
                     project={proyecto()}
                     session=""
-                    panelKey={llave()}
-                    preview={{ baseRef: draftBases()[claveAbierta()] }}
-                    files={archivosDeTarea}
                     visible={visible() && panel().dock === "files"}
-                    expandedOnly={narrow()}
-                    onSaved={() => {}}
-                    onExportChat={async () => {}}
-                    onMoved={() => {}}
-                    onRemoved={() => {}}
+                    narrow={narrow()}
+                    working={0}
+                    links={() => []}
+                    filesCard={
+                      <Suspense fallback={null}>
+                        <TaskFilesCard
+                          visores={visoresDeCodigo}
+                          project={proyecto()}
+                          session=""
+                          panelKey={llave()}
+                          preview={{ baseRef: draftBases()[claveAbierta()] }}
+                          files={archivosDeTarea}
+                          visible={visible() && panel().dock === "files" && filesTabActive(panel())}
+                          onSaved={() => {}}
+                          onExportChat={async () => {}}
+                          onMoved={() => {}}
+                          onRemoved={() => {}}
+                        />
+                      </Suspense>
+                    }
+                    subtasks={<p class="m-0 px-4 py-4 text-xs text-neutral-500">{t("code.tools.no_subtasks")}</p>}
+                    terminal={() => <TerminalScreen workspace={workspaceActivo()} />}
+                    browser={() => (
+                      <BrowserScreen
+                        workspace={workspaceActivo()}
+                        suggestions={(typed) => panelAddressSuggestions(typed, panel(), [])}
+                        onAskAgent={askAgent}
+                        onVisit={(url) => { if (llave()) archivosDeTarea.rememberPage(llave(), url); }}
+                      />
+                    )}
                   />
                 </Suspense>
               </TaskSideShell>
             )}
           </Show>
-        </div>
+        </TaskSideDrawer>
       </>
     );
   };

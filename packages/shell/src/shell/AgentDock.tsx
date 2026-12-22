@@ -3,7 +3,7 @@ import ChevronRight from "lucide-solid/icons/chevron-right";
 import Plus from "lucide-solid/icons/plus";
 import { createMemo, createSignal, Show } from "solid-js";
 import { describeAlsoIn, packageMarkKey } from "../../../features/settings/src/agent-packages.ts";
-import { AgentAvatar } from "../../../features/projects/src/screens/AgentAvatar";
+import { AgentAvatar } from "../../../ui/src/AgentAvatar";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "../../../ui/src/ContextMenu";
 import { KeyedList } from "../../../ui/src/KeyedList";
 import { SidebarCard } from "../../../ui/src/SidebarCard";

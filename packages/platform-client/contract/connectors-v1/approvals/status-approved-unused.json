@@ -1,0 +1,52 @@
+{
+  "approval_id": "a3000005-0000-4000-8000-000000000005",
+  "kind": "send",
+  "status": "approved",
+  "summary": {
+    "title": "Iniciar la campaña Promo Invierno Acme",
+    "where": "Mensajería de Acme Ventas",
+    "loses": "Envía mensajes a la audiencia de la campaña sin poder deshacerlo",
+    "quantity": 180,
+    "amount": null,
+    "environment": "live"
+  },
+  "summary_source": "manifest",
+  "facts": {
+    "tool": "messaging_campaign_start",
+    "plugin": {
+      "id": "ai.danil.messaging",
+      "name": "Mensajería",
+      "tier": "first_party"
+    },
+    "object": {
+      "type": "campaign",
+      "id": "cmp_acme_invierno_02",
+      "name": "Promo Invierno Acme",
+      "name_verified": true
+    },
+    "arguments_preview": [
+      {
+        "name": "campaign_id",
+        "value": "cmp_acme_invierno_02"
+      },
+      {
+        "name": "audience_count",
+        "value": "180"
+      }
+    ]
+  },
+  "agent_note": "Aprobada y vigente dentro de la ventana de uso de 10 minutos; lista para ofrecer Continuar.",
+  "origin": {
+    "machine_id": "mch_01ACME000000000000000001",
+    "task_id": "task_01ACME0009",
+    "workspace_id": "101"
+  },
+  "requested_by": "user_01ACMEALICE000000000000",
+  "can_approve": false,
+  "requires_admin": false,
+  "created_at": "2026-12-22T15:00:00Z",
+  "decide_by": "2026-12-23T15:00:00Z",
+  "use_by": "2026-12-22T15:20:00Z",
+  "decided_by": "user_01ACMEALICE000000000000",
+  "decided_at": "2026-12-22T15:10:00Z"
+}

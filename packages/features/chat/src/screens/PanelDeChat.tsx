@@ -5,7 +5,7 @@ import { BotonConAtajo } from "../../../../ui/src/Shortcut";
 import { type Lectura } from "../model/threadWindow";
 import { type VistaDeLaConversacion, vistaNueva } from "./Chat";
 import { type SearchSurface, type ThreadSearchTarget } from "./ThreadSearch";
-import FolderOpen from "lucide-solid/icons/folder-open";
+import PanelRight from "lucide-solid/icons/panel-right";
 import { Show, Suspense, createSignal, type Accessor, type JSX, type Setter } from "solid-js";
 import type { ContextSourcePort, CreateUsagePort, MachinePickerPort, PickedAt, ProjectPickerPort } from "../queries/types.ts";
 import type { createTaskFiles } from "../../../../ui/src/lib/taskFiles.ts";
@@ -93,7 +93,7 @@ export function createPanelDeChat<Usage, Delegated>(deps: PanelDeChatDeps<Usage>
       when={!props.projectMode}
       fallback={
         <Show when={props.nueva && !props.locked}>
-          <div class="flex w-full max-w-[860px] flex-wrap items-center gap-x-2 gap-y-1 px-4 pt-1.5" data-project-machine-picker="">
+          <div class="flex w-full max-w-[740px] flex-wrap items-center gap-x-1 gap-y-1 px-1.5 py-0.5" data-project-machine-picker="">
             <Suspense fallback={null}>
               <MachinePicker
                 workspace={workspaceActivo()}
@@ -105,7 +105,7 @@ export function createPanelDeChat<Usage, Delegated>(deps: PanelDeChatDeps<Usage>
         </Show>
       }
     >
-      <div class="grid w-full max-w-[860px] gap-1" data-project-picker="">
+      <div class="grid w-full max-w-[740px] gap-1" data-project-picker="">
         <ProjectPicker
           branch={props.branch}
           locked={props.locked}
@@ -151,6 +151,7 @@ export function createPanelDeChat<Usage, Delegated>(deps: PanelDeChatDeps<Usage>
     const panel = archivosDeTarea.panel(id);
     return !!id && isTaskToolActive(panel, mode);
   };
+  /** El botón del panel de la tarea (rectángulo dividido): abre o cierra el panel con pestañas. */
   const botonDeArchivos = (sesion: () => string) => (
     <BotonConAtajo
       variant={muestra(sesion(), "files") ? "secondary" : "ghost"}
@@ -158,11 +159,11 @@ export function createPanelDeChat<Usage, Delegated>(deps: PanelDeChatDeps<Usage>
       class="relative size-[30px] shrink-0 text-neutral-500"
       onClick={() => archivosDeTarea.present(sesion(), "files")}
       aria-pressed={muestra(sesion(), "files")}
-      aria-label={t("code.panel.toggle")}
+      aria-label={t("code.tools.panel")}
       accion="workTree"
-      etiqueta={t("code.panel.toggle")}
+      etiqueta={t("code.tools.panel")}
     >
-      <FolderOpen size={16} />
+      <PanelRight size={16} />
     </BotonConAtajo>
   );
   const botonDelArbol = () => {
@@ -175,11 +176,11 @@ export function createPanelDeChat<Usage, Delegated>(deps: PanelDeChatDeps<Usage>
         disabled={!llave()}
         onClick={() => archivosDeTarea.present(llave(), "files")}
         aria-pressed={muestra(llave(), "files")}
-        aria-label={t("code.panel.toggle")}
+        aria-label={t("code.tools.panel")}
         accion="workTree"
-        etiqueta={llave() ? t("code.panel.toggle") : t("shell.work_tree.no_session")}
+        etiqueta={llave() ? t("code.tools.panel") : t("shell.work_tree.no_session")}
       >
-        <FolderOpen size={16} />
+        <PanelRight size={16} />
       </BotonConAtajo>
     );
   };

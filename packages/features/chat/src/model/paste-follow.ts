@@ -216,7 +216,8 @@ export function seguirElFondo(_enTurno: () => boolean = () => true): Pegado {
       }
 
       if (ahora < previo) soltar();
-      if (ahora > previo) ponEscapado(false);
+      // Bajar unas líneas mientras se lee arriba no cancela el escape; solo llegar cerca del fondo.
+      if (ahora > previo && estaCerca()) ponEscapado(false);
       if (!escapado() && estaCerca()) {
         ponSigue(true);
         // Llegar al final a mano es haberlos visto: el aviso de que entró algo
@@ -241,6 +242,7 @@ export function seguirElFondo(_enTurno: () => boolean = () => true): Pegado {
     if (sigue() || !escapado()) {
       ponEscapado(true);
       ponSigue(false);
+      tomarAncla();
     }
   };
 
