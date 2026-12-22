@@ -4,7 +4,7 @@
     "non-token-color-class": 10,
     "off-scale-radius": 21,
     "raw-shadow": 13,
-    "raw-font-size": 89,
+    "raw-font-size": 88,
     "arbitrary-spacing": 62,
     "raw-button": 58,
     "button-restyle": 56,
@@ -605,7 +605,6 @@
       "arbitrary-spacing": 1
     },
     "packages/ui/src/StatusNote.tsx": {
-      "raw-font-size": 1,
       "arbitrary-spacing": 2
     },
     "packages/ui/src/Textarea.tsx": {

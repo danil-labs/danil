@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { HostError } from "../src/lib/hosts.ts";
-import { ACCEPTANCE_UNKNOWN, QueueMemory, SteerMemory, promote, steerNotice, steerRefusal } from "../src/lib/steer.ts";
+import { ACCEPTANCE_UNKNOWN, QueueMemory, SteerMemory, promote, steerNotice, steerRefusal, taskBusy } from "../src/lib/steer.ts";
 
 const failure = (what: unknown, detail?: string) => new HostError("command_failed", { what, detail });
 
@@ -66,4 +66,31 @@ test("«Detener y enviar» pone el elegido primero y el resto conserva su orden"
   const items = [{ id: "a", text: "1", attachments: [] }, { id: "b", text: "2", attachments: [] }, { id: "c", text: "3", attachments: [] }];
   assert.deepEqual(promote(items, "c").map((q) => q.id), ["c", "a", "b"]);
   assert.deepEqual(promote(items, "zz").map((q) => q.id), ["a", "b", "c"]);
+});
+
+test("la tarea ocupada no es un fallo: el mensaje espera en la cola", () => {
+  const busy = "executor_session_admission_busy";
+  assert.equal(taskBusy(new HostError("command_failed", busy)), true);
+  assert.equal(taskBusy(failure(busy)), true);
+  assert.equal(taskBusy(failure({ clave: "history.error.busy" })), true);
+  assert.equal(taskBusy(failure({ clave: "chat.error.client_message_in_progress" })), true);
+  assert.equal(taskBusy(new HostError("machine_timeout", "VM")), false);
+  assert.equal(taskBusy(new Error("boom")), false);
+});
+
+test("un aviso entra desde fuera al cuadro montado, detrás de lo que había, y una sola vez", () => {
+  const memory = new QueueMemory();
+  const key = QueueMemory.key("mac", "w1", "t1");
+  const seen: string[][] = [];
+  memory.set(key, [{ id: "a", text: "uno", attachments: [] }]);
+  const stop = memory.watch(key, (items) => seen.push(items.map((item) => item.id)));
+  const notice = { id: "approval-1-approve", text: "aprobé", attachments: [] };
+  assert.equal(memory.push(key, notice), true);
+  assert.equal(memory.push(key, notice), true);
+  assert.deepEqual(seen, [["a", "approval-1-approve"]]);
+  stop();
+  memory.push(key, { ...notice, id: "otra" });
+  assert.equal(seen.length, 1);
+  assert.deepEqual(memory.get(key).map((item) => item.id), ["a", "approval-1-approve", "otra"], "sin cuadro, queda guardado para cuando vuelva");
+  assert.equal(memory.push(null, notice), false);
 });

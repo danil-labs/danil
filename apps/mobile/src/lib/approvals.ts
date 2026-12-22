@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { approvalMessage, approvalNoticeKey, type ApprovalSay } from "../../../../packages/platform-client/src/approval-text.ts";
+import { approvalMessage, approvalNoticeKey, type ApprovalSay, noticeOf } from "../../../../packages/platform-client/src/approval-text.ts";
 import { type Approval, approvalView, decideApproval, findApproval, listApprovals, taskApprovals } from "../../../../packages/platform-client/src/extension-approvals.ts";
 import { messagingEdgeOrigin } from "./messagingFrame";
 
@@ -38,11 +38,19 @@ export async function readLinked(id: string, contexts: readonly string[], cursor
 /**
  * Las aprobaciones que espera la tarea abierta. Se leen al abrirla, al terminar cada turno y tras decidir; no hay
  * sondeo. `context` es el de la organización de la tarea, no el de la activa. Decidir no enciende la máquina: el
- * aviso a la tarea sale por `send`, como un mensaje escrito.
+ * aviso a la tarea sale por `send`, como un mensaje escrito: si está ocupada espera en su cola, con la misma clave.
  */
-export function useTaskApprovals(task: string, context: string | undefined, enabled: boolean, running: boolean, send: (text: string) => Promise<boolean>, say: ApprovalSay) {
+export function useTaskApprovals(task: string, context: string | undefined, enabled: boolean, running: boolean, send: (text: string, id: string) => Promise<boolean>, say: ApprovalSay) {
   const [items, setItems] = useState<readonly Approval[]>([]);
   const [told, setTold] = useState<ReadonlySet<string>>(new Set());
+  /** Avisadas y con un turno ya cerrado: la tarjeta se retira. */
+  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
+  const toldNow = useRef(told);
+  toldNow.current = told;
+  /** La clave del aviso de una aprobada en otro lado: no es la de la decisión, que pudo haber salido ya. */
+  const again = useRef(new Map<string, string>());
+  /** Lo que decidió aquí la persona: volver a avisar repite esa decisión, nunca la contraria. */
+  const mine = useRef(new Map<string, "approve" | "reject">());
   const [touched, setTouched] = useState<ReadonlySet<string>>(new Set());
   const [now, setNow] = useState(Date.now);
   const flight = useRef<AbortController | null>(null);
@@ -69,6 +77,9 @@ export function useTaskApprovals(task: string, context: string | undefined, enab
   useEffect(() => {
     setItems([]);
     setTold(new Set());
+    setClosed(new Set());
+    again.current = new Map();
+    mine.current = new Map();
     keep.current = new Set();
     setTouched(new Set());
     return () => flight.current?.abort();
@@ -77,7 +88,11 @@ export function useTaskApprovals(task: string, context: string | undefined, enab
   useEffect(() => { if (enabled) void load(); }, [load, enabled]);
   const ran = useRef(false);
   useEffect(() => {
-    if (ran.current && !running && enabled) void load();
+    if (ran.current && !running && enabled) {
+      setClosed(toldNow.current);
+      for (const id of toldNow.current) keep.current.delete(id);
+      void load();
+    }
     ran.current = running;
   }, [load, enabled, running]);
   useEffect(() => {
@@ -96,16 +111,15 @@ export function useTaskApprovals(task: string, context: string | undefined, enab
       void load();
       return refused;
     }
-    // Decidir ya valió: si el aviso no sale, queda «Continuar» y no se pierde la decisión.
-    const sent = await send(approvalMessage(id, decision === "reject", say)).catch(() => false);
-    if (sent) {
-      keep.current.delete(id);
-      setTold((ids) => new Set([...ids, id]));
-    }
+    // Decidir ya valió. El aviso espera en la cola si la tarea está ocupada; solo si ni eso se pudo queda un botón.
+    if (decision !== "continue") mine.current.set(id, decision);
+    const notice = noticeOf(approval, mine.current.get(id), again.current);
+    const sent = await send(approvalMessage(id, notice.rejected, say), notice.id).catch(() => false);
+    if (sent) setTold((ids) => new Set([...ids, id]));
     void load();
     return sent ? null : { notice: "chat.approval.not_told" };
   }, [context, load, say, send, task]);
 
-  const open = items.filter((item) => !told.has(item.approval_id) && (touched.has(item.approval_id) || OPEN.has(approvalView(item, now))));
-  return { approvals: open, now, decide };
+  const open = items.filter((item) => !closed.has(item.approval_id) && (touched.has(item.approval_id) || OPEN.has(approvalView(item, now))));
+  return { approvals: open, told, now, decide };
 }

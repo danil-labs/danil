@@ -161,6 +161,39 @@ test("a reused key means it already arrived; a busy task keeps it queued", async
   assert.deepEqual(h.storage.saved().map((row) => row.state), ["queued"]);
 });
 
+test("a task the engine finds busy is not a failure: the message waits and leaves with the same key", async () => {
+  const refusals: unknown[] = [
+    "executor_session_admission_busy",
+    { code: "command_failed", detail: "executor_session_admission_busy" },
+    { what: "executor_session_admission_busy", detail: "" },
+    { what: { clave: "chat.error.client_message_in_progress" }, detail: "" },
+  ];
+  for (const refusal of refusals) {
+    let busy = true;
+    const h = harness({ send: () => { if (busy) throw refusal; return "ok"; } });
+    h.outbox.enqueue(entry("m1"));
+    await h.outbox.pump("mac");
+    assert.equal(h.outbox.of("t1")[0]?.state, "queued", JSON.stringify(refusal));
+    assert.equal(h.outbox.of("t1")[0]?.error, null);
+    busy = false;
+    h.advance(60_000);
+    await h.outbox.pump("mac");
+    assert.deepEqual(h.sent.map((call) => call.args.clientMessageId), ["m1", "m1"]);
+    assert.equal(h.outbox.has("t1"), false);
+  }
+});
+
+test("a busy task does not hold back the others of its machine", async () => {
+  const h = harness({ send: (args) => { if (args.session === "t1") throw "executor_session_admission_busy"; return "ok"; } });
+  h.outbox.enqueue(entry("m1", "t1"));
+  h.outbox.enqueue(entry("m2", "t2"));
+  await h.outbox.pump("mac");
+  assert.deepEqual(h.delivered, ["m2"]);
+  h.outbox.reachable("mac");
+  await h.outbox.pump("mac");
+  assert.equal(h.sent.length, 2, "and it is not hammered while it waits");
+});
+
 test("after a restart the queue is still there, and what was on its way is checked before it goes again", async () => {
   const storage = memory();
   const first = harness({ storage });

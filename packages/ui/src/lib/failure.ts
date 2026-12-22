@@ -2,7 +2,7 @@ import { esClave, t } from "./i18n.ts";
 import { prosa, type Prosa } from "./prose.ts";
 import { STORAGE_NOTICE_KEYS, isDiskFull } from "./disk-space.ts";
 import { isChunkLoadError } from "./new-version.ts";
-import { statusOf, type Status, type StatusClass } from "./status/index.ts";
+import { plainSentence, statusOf, type Status, type StatusClass } from "./status/index.ts";
 
 /** A chunk this tab names is gone: a newer deploy is out. Said in words, never the browser's `TypeError`. */
 const NEW_VERSION_KEY = "common.failure.new_version";
@@ -31,8 +31,11 @@ const whatOf = (e: unknown): unknown => {
   return e;
 };
 
-/** Texto para personas: con espacios, no una clave (`cli.error.x`) ni un código. */
-const humano = (v: unknown): v is string => readable(v) && /\s/.test(v.trim());
+/** Texto para personas: con espacios, sin claves, códigos, JSON ni pilas. */
+const humano = (v: unknown): string | null => {
+  const text = plainSentence(v);
+  return text && /\s/.test(text) ? text : null;
+};
 
 /**
  * El motivo del rechazo del motor (`detail.reason`, `detail.recovery`, o `message` de una ficha plana),
@@ -48,7 +51,8 @@ export function explicacionDelMotor(e: unknown): string | null {
   const primero = (campo: string, plano = false) => {
     for (const n of niveles) {
       if (plano && n instanceof Error) continue;
-      if (humano(n[campo])) return (n[campo] as string).trim();
+      const text = humano(n[campo]);
+      if (text) return text;
     }
     return null;
   };
@@ -86,7 +90,7 @@ function diagnostic(e: unknown): string {
 
 function phrase(e: unknown, datos?: Data): Prosa | null {
   const clave = claveDe(e);
-  if (!clave) return readable(e) ? e : null;
+  if (!clave) return plainSentence(e);
   const supplied = record(e) && record(e.datos)
     ? Object.fromEntries(Object.entries(e.datos).filter(([, v]) =>
         typeof v === "string" || typeof v === "number",
@@ -120,7 +124,7 @@ export function prosaDe(e: unknown, datos?: Data): string {
   const what = phrase(whatOf(e), datos);
   if (what) return prosa(conExplicacion(what, e));
   const fallback = t("common.failure.generic");
-  const extra = explicacionDelMotor(e) ?? (record(e) && readable(e.message) ? e.message : null);
+  const extra = explicacionDelMotor(e) ?? (record(e) ? plainSentence(e.message) : null);
   return extra ? `${extra}\n${fallback}` : fallback;
 }
 

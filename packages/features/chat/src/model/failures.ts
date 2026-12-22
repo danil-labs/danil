@@ -12,6 +12,7 @@ import {
   formatStatusPhrase,
   isInterruptionText,
   isStatusClass,
+  plainSentence,
   STATUS_CATALOG,
   type Status,
   type StatusClass,
@@ -233,13 +234,9 @@ export function statusDelHilo(msg: ConFallo): Status {
     // Cuando la fila viene de un rechazo con datos interpolados o explicación del motor (p. ej. máquina por nombre,
     // comando o `handler_limit_unenforceable`), conserva `msg.text` ya contextualizado si no es crudo ni `[object Object]`.
     const knownTurnPhrase = esClave(`chat.failure.${f.clase}`) || f.clase === NEW_VERSION_CLASS;
-    const keepContextualText =
-      !knownTurnPhrase &&
-      Boolean(msg.text) &&
-      !/\[object \w+\]/.test(msg.text) &&
-      !Object.hasOwn(STATUS_CATALOG, msg.text);
-    const what = keepContextualText
-      ? msg.text
+    const contextual = knownTurnPhrase || Object.hasOwn(STATUS_CATALOG, msg.text) ? null : plainSentence(msg.text);
+    const what = contextual
+      ? contextual
       : st.code === "unknown"
         ? prosaDe(msg.text)
         : st.what;

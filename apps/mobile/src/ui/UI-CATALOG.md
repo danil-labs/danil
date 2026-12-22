@@ -94,7 +94,7 @@ Un elemento con variantes, sin dominio ni red.
 | `SandboxedPage` | `chat/Page.tsx:7` | Página HTML de la máquina en un `iframe` aislado. | `html` | 1 |
 | `SectionTitle` | `components.tsx:30` |  | `children` | 3 |
 | `Segmented` | `list.tsx:262` | El control segmentado (Tema, Mantener despierta). | `options`, `value`, `onChange`, `testID?`, `style?` | 2 |
-| `SelectorChip` | `Composer.tsx:1136` | Selector compacto sobre el cuadro de una tarea nueva: icono, rótulo y valor. | `icon?`, `left?`, `label?`, `value`, `onPress?`, `testID?`, `muted?` | 8 |
+| `SelectorChip` | `Composer.tsx:1151` | Selector compacto sobre el cuadro de una tarea nueva: icono, rótulo y valor. | `icon?`, `left?`, `label?`, `value`, `onPress?`, `testID?`, `muted?` | 8 |
 | `SendButton` | `SendButton.tsx:11` | El botón redondo de mandar del cuadro de escribir; con `stop`, el de detener el turno (cuadro sobre el color del texto). | `disabled?`, `onPress`, `label`, `testID?`, `stop?` | 3 |
 | `SheetSection` | `Sheet.tsx:122` | Encabezado de grupo dentro de una `Sheet`. | `children` | 6 |
 | `SheetTitle` | `components.tsx:23` | El título de una hoja (`formSheet`). | `children` | 3 |
@@ -114,7 +114,7 @@ Un elemento con variantes, sin dominio ni red.
 | Componente | Dónde | Cuándo usarlo | Variantes o props | Usos |
 |---|---|---|---|---:|
 | `ActivityNotice` | `ActivityNotice.tsx:13` | Aviso de la pila de arriba con la actividad en curso. | — | 1 |
-| `ApprovalCard` | `ApprovalCard.tsx:20` | Aprobación de una persona en el chat del teléfono: hechos, plazos y botones. | `approval`, `now`, `enlace`, `linked?`, `onDecide` | 2 |
+| `ApprovalCard` | `ApprovalCard.tsx:20` | Aprobación de una persona en el chat del teléfono: qué, dónde y botones; decidida, se ve resuelta. | `approval`, `now`, `enlace`, `linked?`, `trabajando`, `quiet?`, `onDecide` | 2 |
 | `Attachments` | `chat/Message.tsx:77` | Adjuntos de un mensaje leídos de la máquina. | `paths` | 1 |
 | `Broadcasts` | `Broadcasts.tsx:7` | Avisos generales de la plataforma en la pila de arriba. | — | 1 |
 | `ChatHeroStage` | `ChatHeroStage.tsx:12` | Escenario centrado de inicio de una tarea o un agente: emblema, título y texto. | `testID?`, `badge`, `title`, `subtitle?`, `onSubtitlePress?`, `description?`, `onDescriptionPress?`, `compact?` … | 3 |
@@ -129,7 +129,7 @@ Un elemento con variantes, sin dominio ni red.
 | `MachineStorage` | `MachineStorage.tsx:15` | Uso de disco de una máquina. | `hosts`, `workspace`, `theme` | 1 |
 | `MermaidDiagram` | `chat/Mermaid.tsx:50` | Diagrama Mermaid dibujado a partir de su texto. | `definition` | 1 |
 | `MessageBody` | `chat/Message.tsx:16` | Cuerpo de un mensaje con su Markdown y respuestas rápidas. | `text`, `streaming?`, `images?`, `onQuickReply?` | 2 |
-| `MessageFooter` | `chat/MessageFooter.tsx:35` | Pie de un mensaje con copiar, bifurcar, fecha y modelo. | `role`, `text`, `at?`, `turnId?`, `authorProvider?`, `sessionProvider?`, `vendor?`, `model?` … | 3 |
+| `MessageFooter` | `chat/MessageFooter.tsx:18` | Pie de un mensaje con copiar, bifurcar, fecha y modelo. | `role`, `text`, `at?`, `turnId?`, `authorProvider?`, `sessionProvider?`, `vendor?`, `model?` … | 3 |
 | `MobileLoginUnavailable` | `MobileLoginUnavailable.tsx:6` | Pantalla de inicio de sesión no disponible. | — | 1 |
 | `MobileScreenHeader` | `MobileScreenHeader.tsx:14` | Cabecera mínima de dos botones de Inicio, tarea y agente. | `testID?`, `leftTestID?`, `leftIcon?`, `leftLabel`, `onLeftPress`, `right?` | 4 |
 | `NavBar` | `list.tsx:83` | La cabecera de una pantalla apilada: atrás, un título centrado opcional y lo de la derecha. | `back?`, `title?`, `subtitle?`, `right?` | 12 |
@@ -143,7 +143,7 @@ Un elemento con variantes, sin dominio ni red.
 | `SearchField` | `Search.tsx:20` | Buscador de una lista: lupa, campo y borrar. | `value`, `onChange`, `placeholder`, `testID?` | 2 |
 | `SheetOption` | `Sheet.tsx:131` | Opción de una `Sheet`: icono, rótulo, detalle y si está elegida. | `label`, `tag?`, `detail?`, `icon?`, `left?`, `selected?`, `disabled?`, `onPress` … | 50 |
 | `SidebarCard` | `SidebarCard.tsx:12` | Shared card primitive for the mobile navigation drawer (Projects, Agents, Tasks). | `leading?`, `title`, `subtitle?`, `trailing?`, `active?`, `onPress?`, `onLongPress?`, `accessibilityLabel?` … | 2 |
-| `StatusNote` | `StatusNote.tsx:46` | Estado o error de una operación; el único aviso de estado de Móvil. | `status`, `variant?`, `text?`, `allowRetry?`, `actions?`, `onAction?`, `style?`, `testID?` | 10 |
+| `StatusNote` | `StatusNote.tsx:48` | Estado o error de una operación; el único aviso de estado de Móvil. | `status`, `variant?`, `text?`, `allowRetry?`, `actions?`, `onAction?`, `style?`, `testID?` | 10 |
 | `StorageNotice` | `StorageNotice.tsx:26` | Aviso de disco casi lleno en la pila de arriba. | — | 1 |
 | `TaskActions` | `TaskActions.tsx:16` | Acciones de una tarea desde la conversación o la pulsación larga. | `host`, `task`, `running`, `onRemoved`, `onChanged` | 1 |
 | `TaskFinishConfirmation` | `TaskFinishConfirmation.tsx:13` | Confirmación de terminar una tarea. | `host`, `workspace`, `folder`, `id`, `shared`, `ready`, `onBlocked`, `onFinished` | 1 |
@@ -161,7 +161,7 @@ Sección con layout propio que recibe datos por props.
 | `AddFolderSheets` | `AddFolder.tsx:42` | Hojas «Nueva carpeta» y «Clonar repo» de una tarea nueva. | `mode`, `host`, `workspace`, `onClose`, `onDone` | 3 |
 | `ApprovalLink` | `ApprovalLink.tsx:20` | Hoja con las aprobaciones que abre un enlace; va una vez, en la raíz de la app. | — | 1 |
 | `ChatVisual` | `chat/Embeds.tsx:46` | Visualización HTML del agente, aislada y a su alto. | `file`, `title` | 1 |
-| `Composer` | `Composer.tsx:164` | Cuadro de escribir de una tarea con adjuntar, texto, modelo y enviar. | `host`, `workspace`, `folder`, `session`, `providers`, `provider`, `model`, `permissionMode?` … | 5 |
+| `Composer` | `Composer.tsx:165` | Cuadro de escribir de una tarea con adjuntar, texto, modelo y enviar. | `host`, `workspace`, `folder`, `session`, `providers`, `provider`, `model`, `permissionMode?` … | 5 |
 | `EntryScreen` | `EntryScreen.tsx:11` | Pantalla de entrada sin sesión. | `onEnter` | 1 |
 | `FreeConsentSheet` | `FreeModels.tsx:128` | Hoja del sí explícito a los modelos gratuitos. | `row`, `theme`, `onClose`, `onSaved` | 2 |
 | `ImageLightbox` | `ImageLightbox.tsx:21` | Visor de imagen a pantalla completa con descarga opcional. | `uri`, `alt?`, `visible`, `onClose`, `download?` | 2 |

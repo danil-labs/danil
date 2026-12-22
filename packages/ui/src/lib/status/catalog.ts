@@ -220,6 +220,8 @@ export const CLIENT_ONLY_STATUS_CODES: Readonly<Record<string, StatusEntry>> = /
   cancelled: mk("info", "chat.failure.interrupted"),
   stop_failed: mk("error", "common.failure.generic"),
   turn_unsaved: mk("error", "chat.turn.unsaved"),
+  // El motor esperó su turno y lo rechazó antes de guardar nada: el mismo envío se puede repetir.
+  executor_session_admission_busy: mk("transient", "shell.service.busy", { autoRetry: "backoff", refused: true, retryable: true }),
   unknown: mk("error", "common.failure.generic", { action: "retry", retryable: true }),
   machine_off: mk("info", "web.machines.stopped_wakes", { reachable: false, refused: true }),
   machine_asleep: mk("action_required", "web.machines.off_action", { action: "open_desktop", reachable: false, refused: true }),

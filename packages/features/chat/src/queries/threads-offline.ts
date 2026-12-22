@@ -184,6 +184,12 @@ export function createOfflineThreads(deps: Pick<CoreDeps, "scope" | "route" | "i
       outboxHas: outbox.has,
       outboxCancel: outbox.cancel,
       outboxRetry: outbox.retry,
+      /** Si ese texto ya espera en la salida de la tarea, no se escribe otra vez; si había fallado, sale de nuevo. */
+      outboxRepeat: (task: string | null, text: string) => {
+        const waiting = task ? outbox.of(task).find((entry) => entry.text === text) : undefined;
+        if (waiting) outbox.retry(waiting.id);
+        return Boolean(waiting);
+      },
       outboxEnqueue: (entry: Omit<NewOutboxEntry, "context" | "workspace">) => {
         const workspace = deps.scope.workspace();
         if (!workspace) return null;
