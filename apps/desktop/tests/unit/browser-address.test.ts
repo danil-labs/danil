@@ -1,3 +1,4 @@
+import { linksInText } from "../../../../packages/ui/src/lib/chat/links.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -90,4 +91,11 @@ test("«De esta tarea» descarta ejemplos y muestra la búsqueda", () => {
   const links = taskLinks(["http://localhost:PUERTO/…", "https://…", "http://…", "https://duckduckgo.com/?q=ballena", "https://danil.ai/precios"]);
   assert.deepEqual(links.map(({ target }) => linkText(target)), ["danil.ai/precios", "ballena"]);
   assert.equal(links[1].target.kind === "web" && links[1].target.query, "ballena");
+});
+
+test("los enlaces de un texto salen sin la puntuación final, también con una ristra larga", () => {
+  assert.deepEqual(linksInText("Mira https://example.com/a, y https://example.com/b?x=1!!"), ["https://example.com/a", "https://example.com/b?x=1"]);
+  const started = performance.now();
+  assert.deepEqual(linksInText(`https://example.com/${"!".repeat(100_000)}a`).length, 1);
+  assert.ok(performance.now() - started < 500, "una ristra de signos no bloquea la ventana");
 });
