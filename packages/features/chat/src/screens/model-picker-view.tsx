@@ -137,7 +137,7 @@ export default function SelectorDeModelo(props: SelectorDeModeloProps) {
           <div class="scroll-visible min-h-0 overflow-y-auto p-1" role={seccion() === "danil" ? undefined : "listbox"} aria-label={t("chat.model.listbox")}>
           <Show when={seccion() === "danil"} fallback={
           <Show
-            when={grupos().some((grupo) => grupo.models.length > 0)}
+            when={grupos().some((grupo) => grupo.models.length > 0 || grupo.unavailable)}
             fallback={
               <p class="m-0 px-2 py-3 text-sm text-neutral-500">
                 {t("chat.model.empty")}
@@ -159,7 +159,27 @@ export default function SelectorDeModelo(props: SelectorDeModeloProps) {
                         })}
                       </span>
                     </Show>
+                    <Show when={grupo.stale}>
+                      <span
+                        class={cn(
+                          "truncate font-normal text-warning-strong",
+                          !(grupo.models.some((opcion) => opcion.proveedor.id === "opencode-go") && cupoGo()?.mode === "read") && "ml-auto",
+                        )}
+                      >
+                        {t("chat.model.stale")}
+                      </span>
+                    </Show>
                   </div>
+                  <Show when={grupo.stale}>
+                    <p class="m-0 px-2 pb-1 text-xs text-warning-strong">
+                      {t("chat.model.stale_hint")}
+                    </p>
+                  </Show>
+                  <Show when={grupo.unavailable && grupo.models.length === 0}>
+                    <p class="m-0 px-2 py-2 text-xs text-neutral-500">
+                      {t("chat.model.unavailable")}
+                    </p>
+                  </Show>
                   <For each={grupo.models}>
                     {(opcion) => (
                       <div

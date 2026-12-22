@@ -76,14 +76,15 @@ export {
   isDanilCreditsModel,
   isDanilCreditsSurface,
 } from "./danil-services.ts";
-export { modelPresentation, providerMark, routerDiscovery, routerAvailable, routerOfferState, type RouterOfferState } from "./model-presentation.ts";
+export { modelPresentation, providerMark, routerAvailable, routerOfferState, type RouterOfferState } from "./model-presentation.ts";
 export {
-  FREE_ROUTER_MODEL,
+  FREE_ROUTER_MODEL_PREFIX,
   FREE_ROUTER_OPENCODE,
   FREE_ROUTER_PREFIX,
   OPENCODE,
   RETIRED_AGENTS,
   canonicalAgentId,
+  isDanilFreeRouterModel,
   isFreeRouterAgent,
   isFreeRouterModel,
   isRetiredAgent,

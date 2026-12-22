@@ -52,6 +52,11 @@ jobs:
       - name: Client-data guard
         run: node scripts/check-no-client-data.mjs
 
+      - name: Hardcoded-models guard
+        run: |
+          node scripts/check-no-hardcoded-models.mjs
+          node --test scripts/check-no-hardcoded-models.test.mjs
+
       - run: pnpm verify --no-cargo
 
   rust:

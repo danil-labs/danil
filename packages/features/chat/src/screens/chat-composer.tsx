@@ -2,7 +2,7 @@ import { enfocar } from "../../../../ui/src/lib/focus";
 import { isNoMachines } from "../../../../host/src/platform";
 import { sendInterceptor } from "../../../../host/src/send-guard";
 import { t } from "../../../../ui/src/lib/i18n";
-import { modelBrand } from "../../../../ui/src/lib/models";
+import { modelBrand, proveedoresSinModelos } from "../../../../ui/src/lib/models";
 import { prosa } from "../../../../ui/src/lib/prose";
 import { cn } from "../../../../ui/src/lib/utils";
 import { Badge } from "../../../../ui/src/Badge";
@@ -142,6 +142,7 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
                 invokeOptions={props.modelOptions}
                 marca={modelBrand(actual()?.provider ?? props.agent, props.model)}
                 models={opciones()}
+                unavailableProviders={proveedoresSinModelos(props.superficies ?? [], props.catalogos)}
                 superficie={props.superficie}
                 model={props.model}
                 missingModelLabel={props.nativeSubagent ? t("chat.model.unreported") : undefined}

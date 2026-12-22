@@ -1,4 +1,4 @@
-import { canonicalAgentId, OPENCODE } from "./agents.ts";
+import { canonicalAgentId, isDanilFreeRouterModel, OPENCODE } from "./agents.ts";
 import { DANIL_CREDITS_MODEL, isDanilCreditsModel, isDanilCreditsSurface } from "./danil-services.ts";
 
 /**
@@ -49,7 +49,7 @@ export function surfaceHas(s: Surface | undefined, m: SurfaceModel): boolean {
   if (m.id.startsWith("danil-credits/")) return false;
   if (s && canonicalAgentId(s.provider) === OPENCODE && s.catalogo !== "gratuitos" && m.id.startsWith("opencode/")) return false;
   if (!s || s.catalogo === "todo") return true;
-  return s.catalogo === "gratuitos" ? m.gratis === true && m.id === "danil-free/reflection/beam-free" : m.gratis !== true;
+  return s.catalogo === "gratuitos" ? m.gratis === true && isDanilFreeRouterModel(m.id) : m.gratis !== true;
 }
 
 /**
@@ -87,7 +87,7 @@ export function surfaceOf(
   const chosen =
     catalog.find((m) => m.id === model) ??
     (model
-      ? { id: model, gratis: model === "danil-free/reflection/beam-free" ? true : undefined }
+      ? { id: model, gratis: isDanilFreeRouterModel(model) ? true : undefined }
       : undefined);
   const serves = (s: Surface) => !chosen || surfaceHas(s, chosen);
 
