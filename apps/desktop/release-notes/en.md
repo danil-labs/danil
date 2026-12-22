@@ -1,6 +1,6 @@
-Danil 0.3.6 makes automatic permissions the default for new tasks, allows tasks to register workspace projects, and speeds up startup.
+Danil 0.3.9 restores the Free AI Router with live model discovery, queries each connected account's actual available models, hardens Browser security and controls, and automatically resumes quota-limited tasks.
 
-- **Automatic permissions by default.** New tasks start in automatic mode without extra confirmation steps. Split panes and mobile views now stay aligned with each task's effective permission mode.
-- **Register projects from tasks.** Tasks running in automatic mode can register projects in your workspace with `danil project add`, with strict workspace and path boundaries.
-- **Faster startup, fewer requests.** Danil loads only the active organization, keeps credits and workspace reads in cache, and renders your agent catalog immediately.
-- **Updated bundled engine.** Bundles the latest local engine (`seldon-runtime`, `danil`, and `kn`) with improved temp-directory handling on macOS and `KN_HOME` propagation for isolated task processes.
+- **Dynamic Free AI Router and live account models.** Available models for every connected provider and the Free AI Router now come directly from each live catalog (with a clearly marked cached fallback if unavailable), preventing breakage when upstream models rotate.
+- **Safer, lighter Browser.** Isolates browser automation behind an authenticated proxy without exposed debugging ports, shows when an agent is using the browser with takeover and sensitive-domain approvals, and pauses live streaming when hidden to save memory and CPU.
+- **Automatic quota recovery.** When an account hits a rate limit, the engine automatically switches to another connected account for that provider with available quota or schedules resumption at reset time.
+- **Verified session upgrades.** Automatically verifies OS keyring session preservation and migration across upgrades on Windows and Linux.

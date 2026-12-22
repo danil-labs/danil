@@ -2,7 +2,7 @@
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Danil",
   "mainBinaryName": "danil-desktop",
-  "version": "0.3.6",
+  "version": "0.3.9",
   "identifier": "ai.danil.desktop",
   "build": {
     "frontendDist": "../dist",
