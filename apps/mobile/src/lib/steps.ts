@@ -233,6 +233,16 @@ export function linesOfTurn(
 /** Si tras este evento lo que llegó en vivo ya está guardado: la lectura lo reemplaza (`liveAfterRead`). */
 export const savesLive = (name: string, kind?: string) => name === "question" || (name === "chat" && (kind === "done" || kind === "segment_saved"));
 
+/**
+ * Si el motor guardó un tramo entre dos lecturas: hay un turno del agente que antes no estaba. Cubre el aviso que no se
+ * vio (`gap`, una lectura que falló) sin suponerlo: la flota manda `gap` en cada reconexión, casi siempre sin nada guardado.
+ */
+export function savedSegment(known: readonly Turn[] | undefined, saved: readonly Turn[]): boolean {
+  if (!known) return false;
+  const ids = new Set(known.map((turn) => turn.id));
+  return saved.some((turn) => turn.id && isSegment(turn) && !ids.has(turn.id));
+}
+
 /** Una entrada de la hoja, en su orden. `id` sobrevive a que la fila cambie de posición al guardarse. */
 export type WorkItem = { kind: "note"; id: string; at: number; text: string } | { kind: "row"; id: string; at: number; row: StepRow };
 
