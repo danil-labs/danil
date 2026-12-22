@@ -1,5 +1,4 @@
 .organization-stack-mark {
-  margin-bottom: 6px;
   box-shadow: 0 3px 0 -1px var(--color-bg), 0 3px 0 0 var(--color-border-strong), 0 6px 0 -2px var(--color-bg), 0 6px 0 -1px var(--color-border-strong);
 }
 .organization-stack-row {
