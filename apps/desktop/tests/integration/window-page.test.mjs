@@ -383,6 +383,26 @@ test('an add-workspace link signs in with an exact return_to and waits in the ta
   assert.equal(app.w.sessionStorage.getItem('danil.web.add-link'), search);
 });
 
+test('signing out forgets the add-workspace link: the next person in the tab does not inherit it', async t => {
+  const fetcher = async input => {
+    const { pathname } = new URL(String(input));
+    if (pathname === '/v1/identity/me') return new Response(null, { status: 503 });
+    if (pathname === '/v1/identity/csrf') return Response.json({ csrf_token: 'bound' });
+    return new Response(null, { status: pathname === '/v1/identity/logout' ? 204 : 404 });
+  };
+  fetcher.__jsdomApp = true; globalThis.fetch = fetcher;
+  const app = await open(t, 'listo', 'add-link-signout', {}, undefined, {}, { web: true, beforeImport(w) { w.history.replaceState(null, '', '/?add_workspace=42&org=org_acme'); } });
+  const doc = app.w.document;
+  await until(() => doc.querySelector('[data-web-sign-out]'));
+  doc.querySelector('[data-web-sign-out]').click();
+  await until(() => doc.querySelector('[data-web-auth="workos"]'));
+  const go = [...doc.querySelectorAll('[data-web-auth="workos"] a')].find(a => a.textContent === 'Iniciar sesión');
+  assert.equal(new URL(go.href).searchParams.get('organization_id'), null);
+  go.addEventListener('click', event => event.preventDefault());
+  go.click();
+  assert.equal(app.w.sessionStorage.getItem('danil.web.add-link'), null);
+});
+
 test('remembered WorkOS organization is forwarded on login, offers an escape hatch, and clears on sign-in error', async t => {
   const fetcher = async input => {
     const url = new URL(String(input));

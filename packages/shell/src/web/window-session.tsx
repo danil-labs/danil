@@ -103,7 +103,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     /** El catálogo del riel pedido en `load`: la primera vuelta tras montar lo reutiliza en vez de pedirlo otra vez. */
     let bootRail: Promise<void> | null = null;
     const home = new URL(import.meta.env.BASE_URL, window.location.origin).href;
-    const addLink = openWorkspaceAddLink();
+    let addLink = openWorkspaceAddLink();
     const keepLink = () => keepWorkspaceAddLink(addLink);
     const returnSearch = new URLSearchParams(window.location.search);
     let harnessWorkspace = addLink;
@@ -288,7 +288,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       stopPolling = () => { for (const stop of stops.splice(0)) stop(); };
     }
     const exit = sessionExit({
-      closed: () => stopped || signedOut(), cancel: () => clearTimeout(timer), logout: async () => { await signOutPlatform().catch(() => {}); await api.logout(); }, signedOut: () => { writeLastLoginOrg(null); expired(); },
+      closed: () => stopped || signedOut(), cancel: () => clearTimeout(timer), logout: async () => { await signOutPlatform().catch(() => {}); await api.logout(); }, signedOut: () => { writeLastLoginOrg(null); addLink = null; returnSearch.delete('org'); expired(); },
       unavailable: () => { if (!gone()) { setPreparing(false); setError('web.platform.unavailable'); gate(); } },
     });
     /** La persona según el conjunto de sesiones: monta sin esperar `me`, que solo trae nombre y correo. */
@@ -372,6 +372,8 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         details: (session, org) => sessionRailState()?.groups()?.find((g) => g.family === session && g.org === org),
         store: window.sessionStorage,
         takeHarnessWorkspace: () => { const link = harnessWorkspace; harnessWorkspace = null; return link; },
+        // Usado, un login posterior desde esta página ya no lo repite.
+        added: () => { addLink = null; },
         signIn: organization => { keepLink(); window.location.assign(api.loginUrl(home, organization, undefined, "add")); },
         connect: () => {
           keepLink();
