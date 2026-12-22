@@ -9,7 +9,14 @@ import { forgetMachineNames } from '../../../session/src/known-machine-names';
 import { contextMachines, type PlatformProfile, PlatformSessionError, platformSession, platformTransport } from '../../../session/src/platform-session';
 import { type CapabilitiesSnapshot, readCapabilities, supports } from '../../../session/src/service-capabilities';
 import type { WebSessionDeployment } from '../../../session/src/session-config';
-import { clearWebCaches, retryWait, sessionExit, workspaceCache } from '../../../session/src/session-wait';
+import { sessionEndedChannel } from '../../../session/src/session-ended';
+import { clearSessionCopies, DRAFTS_KEPT_KEY } from '../../../session/src/session-storage';
+import { leerPref } from '../../../session/src/prefs';
+import { activeWorkspaceContext } from '../../../session/src/workspace-context';
+import { saveBeforeReload } from '../../../ui/src/lib/new-version';
+import { sealSessionCopies } from '../../../ui/src/lib/session-copies';
+import { parseEntries } from '../../../features/chat/src/model/outbox';
+import { retryWait, sessionExit, workspaceCache } from '../../../session/src/session-wait';
 import { setShellCacheScope } from '../../../session/src/shellCache';
 import { UpdateNotice } from '../../../session/src/UpdateNotice';
 import { parseWorkspaceAddLink } from "../../../session/src/workspace-add-link";
@@ -31,7 +38,7 @@ import { setFreeRouterHost, signOutPlatform } from '../../../features/settings/s
 import { clearGithubAccountCache } from '../../../features/settings/src/model/github-account-cache';
 import { billingHref, reactivateHref } from '../../../platform-client/src/billing-route';
 import { platformFetch, setEdgeContext } from '../../../platform-client/src/client';
-import { warmEdgeCsrf } from '../../../platform-client/src/edge';
+import { EdgeError, warmEdgeCsrf } from '../../../platform-client/src/edge';
 import { freeModelScope } from '../../../session/src/free-model-policy';
 import { isWorkosOrganizationId, readLastLoginOrg, readLastWorkspace, requestedWorkspaceFromSearch, writeLastLoginOrg } from '../../../session/src/last-workspace';
 import { DEFAULT_RAIL_RETRY_DELAYS_MS, webRailCatalog } from '../../../session/src/web-rail-catalog';
@@ -80,6 +87,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     const returnError = signInError(window.location.search);
     if (returnError) writeLastLoginOrg(null);
     let windowApp: ReturnType<typeof mountWindow> | undefined;
+    let mountedPerson: string | null = null;
     let unsubscribePicker: (() => void) | undefined;
     let disposeGate: (() => void) | undefined;
     let cache: ReturnType<typeof workspaceCache> | undefined;
@@ -105,7 +113,18 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     }
     const permits = (name: string) => supports(caps(), name);
     const gone = () => stopped || signedOut() || exit.leaving();
-    const sessions = webSessionCommands(raw, { expired: () => expired(), queries: queryClient });
+    const sessions = webSessionCommands(raw, { expired: () => expired(), changed: (status) => replaced(status), queries: queryClient });
+    let asking = false;
+    /**
+     * Alguien vio un 401 sin contexto: identity dice si la sesión terminó (`status` lo confirma y llama a `expired`). Un
+     * solo vuelo: su propia lectura también avisa a los observadores del sondeo.
+     */
+    const recheck = (fresh = true) => {
+      if (asking || gone()) return;
+      asking = true;
+      void sessions.handle('danil_session_status', { fresh }).catch(() => {}).finally(() => { asking = false; });
+    };
+    const tabs = sessionEndedChannel(() => recheck());
     const active = windowActiveContext(sessions, {
       preferred: () => requestedWorkspaceFromSearch(window.location.search) ?? readLastWorkspace(),
       linked: () => requestedWorkspaceFromSearch(window.location.search) !== null,
@@ -119,7 +138,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     const guarded = (send: typeof raw.call): typeof raw.call => async (path, init) => {
       try { return await send(path, init); }
       catch (cause) {
-        if (cause instanceof PlatformSessionError && cause.status === 401 && !new Headers(init?.headers).has('X-Danil-Session')) expired();
+        if (cause instanceof PlatformSessionError && cause.status === 401 && !new Headers(init?.headers).has('X-Danil-Session')) recheck();
         throw cause;
       }
     };
@@ -154,11 +173,43 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         <Button variant="ghost" data-web-sign-out="" onClick={() => void exit.leave()}>{t('web.platform.sign_out')}</Button>
       </main></Show>, gateHost);
     }
-    function expired() {
-      if (stopped || signedOut()) return;
+    /** Cierra la ventana y borra sus copias, en ese orden: lo que tenía por guardar no vuelve a dejarlas. */
+    function wipe(person?: string) {
       stopServices();
       clearCsrfCache(options.origin); clearGithubAccountCache(); clearEngineQueries(queryClient);
-      if (cache) cache.clear(); else clearWebCaches(localStorage);
+      windowApp?.close();
+      windowApp = undefined;
+      forgetMachineNames();
+      cache?.clear();
+      clearSessionCopies(person);
+      tabs.announce();
+      tabs.close();
+    }
+    /** La persona de esta ventana ya no está en la cookie y hay otra: se borra lo suyo y la página abre con quien está. */
+    function replaced(status: WebSessionStatus) {
+      if (!mountedPerson || gone() || !status.sessions.length || status.sessions.some((f) => f.sub === mountedPerson)) return;
+      const next = person(status).id;
+      const live = new Set(status.sessions.flatMap((f) => f.contexts.map((c) => c.context_id)));
+      // La ventana guarda todo a nombre de quien la montó: lo que es de una cuenta que sigue pasa a ella.
+      const unsent = parseEntries(leerPref('chat.outbox', [])).filter((entry) => entry.context !== null && live.has(entry.context));
+      let drafts: string | null = null;
+      if (live.has(activeWorkspaceContext() ?? '')) {
+        saveBeforeReload();
+        try { drafts = sessionStorage.getItem(DRAFTS_KEPT_KEY); } catch { /* sin almacenamiento no se guardaron */ }
+      }
+      stopped = true;
+      sealSessionCopies(true);
+      wipe(mountedPerson);
+      try {
+        const outbox = `danil.web.${next}.preferences.chat.outbox`;
+        if (unsent.length) localStorage.setItem(outbox, JSON.stringify([...parseEntries(JSON.parse(localStorage.getItem(outbox) ?? '[]')), ...unsent]));
+        if (drafts) sessionStorage.setItem(DRAFTS_KEPT_KEY, drafts);
+      } catch { /* Sin almacenamiento no hay dónde pasarlos. */ }
+      window.location.reload();
+    }
+    function expired() {
+      if (stopped || signedOut()) return;
+      wipe();
       setSignedOut(true);
       setPreparing(false);
       setError('');
@@ -183,6 +234,8 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     function onVisibility() {
       if (document.visibilityState !== 'visible' || gone()) return;
       rail.onVisible();
+      // La sesión pudo terminar, o cambiar de persona, con la página oculta.
+      if (mounted) recheck(false);
       if (waitingForVisible) { waitingForVisible = false; arm(Math.max(0, VISIBLE_MIN_GAP_MS - (Date.now() - lastPoll))); }
     }
     document.addEventListener('visibilitychange', onVisibility);
@@ -218,6 +271,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         const observer = new QueryObserver(queryClient, { ...options, refetchInterval: every, refetchIntervalInBackground: false, refetchOnMount: false });
         let seen = observer.getCurrentResult().data;
         stops.push(observer.subscribe((result) => {
+          if (result.fetchStatus === 'idle' && result.error instanceof EdgeError && result.error.status === 401) { recheck(); return; }
           if (result.data === undefined || result.data === seen) return;
           seen = result.data;
           changed(result.data);
@@ -237,7 +291,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       stopPolling = () => { for (const stop of stops.splice(0)) stop(); };
     }
     const exit = sessionExit({
-      closed: () => stopped || signedOut(), cancel: () => clearTimeout(timer), logout: async () => { await signOutPlatform().catch(() => {}); await api.logout(); }, signedOut: () => { forgetMachineNames(); writeLastLoginOrg(null); expired(); },
+      closed: () => stopped || signedOut(), cancel: () => clearTimeout(timer), logout: async () => { await signOutPlatform().catch(() => {}); await api.logout(); }, signedOut: () => { writeLastLoginOrg(null); expired(); },
       unavailable: () => { if (!gone()) { setPreparing(false); setError('web.platform.unavailable'); gate(); } },
     });
     /** La persona según el conjunto de sesiones: monta sin esperar `me`, que solo trae nombre y correo. */
@@ -312,6 +366,8 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         if (storedOrg && !active.groups().some((g) => !g.personal && g.org === storedOrg)) writeLastLoginOrg(null);
       }
       const [account, setAccount] = createSignal({ user_id: profile.id, name: profile.name, email: typeof profile.email === 'string' ? profile.email : null, extra: false });
+      mountedPerson = profile.id;
+      sealSessionCopies(false);
       cache = workspaceCache(localStorage, profile.id, 'contexts');
       setShellCacheScope({ mine: () => false, prefer: null });
       const picker = webWorkspacePicker(plain, {
@@ -386,7 +442,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     }
     const expiredGroup = () => sessionRailState()?.groups()?.find(g => g.empty_reason === 'session_expired') ?? null;
     function stopServices() { stopPolling?.(); stopPolling = null; unsubscribePicker?.(); unsubscribePicker = undefined; clearTimeout(timer); waitingForVisible = false; document.removeEventListener('visibilitychange', onVisibility); lifetime.abort(); }
-    const close = () => { window.removeEventListener('pagehide', onPageHide); stopped = true; stopServices(); setEdgeContext(null); windowApp?.close(); disposeGate?.(); dispose(); };
+    const close = () => { window.removeEventListener('pagehide', onPageHide); stopped = true; tabs.close(); stopServices(); setEdgeContext(null); windowApp?.close(); disposeGate?.(); dispose(); };
     // Al bfcache (`persisted`) la página vuelve tal cual: `window.tsx` solo suelta y reabre sus sockets.
     const onPageHide = (event: PageTransitionEvent) => { if (!event.persisted) close(); };
     window.addEventListener('pagehide', onPageHide);

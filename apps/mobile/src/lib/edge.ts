@@ -136,6 +136,15 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
     organizations,
     /** Adonde abre el canal de datos; la URL exacta la trae cada ticket. */
     relayOrigin,
+    /** Quién sigue en la cookie: `[]` si la sesión terminó (401) y `null` si no se sabe. `me` no sirve: es solo el contexto por omisión. */
+    async people(): Promise<string[] | null> {
+      try {
+        const { people } = sessionSetOf(await (await raw.call("identity/sessions")).json());
+        return people.length ? people : null;
+      } catch (error) {
+        return error instanceof EdgeError && error.status === 401 ? [] : null;
+      }
+    },
     /** El conjunto de la cookie, sin contexto: de aquí sale la organización de las demás llamadas. */
     async sessions(): Promise<EdgeSessionSet | null> {
       try {

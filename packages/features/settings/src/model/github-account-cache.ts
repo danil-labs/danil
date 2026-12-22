@@ -5,7 +5,7 @@
  * Only sanitized display metadata (`GithubStatus` + `GithubInstallations` via
  * `githubStatusOf` / `githubInstallationsOf`) is stored—never tokens or secrets,
  * and never under a global or workspace-only key.
- * Persisted keys share the `danil.web.` prefix so `clearWebCaches` removes them.
+ * Persisted keys share the `danil.web.` prefix so `clearSessionCopies` removes them.
  */
 import {
   type GithubInstallations,

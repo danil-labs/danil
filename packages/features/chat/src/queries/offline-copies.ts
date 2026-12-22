@@ -1,5 +1,7 @@
 import { COPY_LIMITS, copyKey, copyText, type CopyLimits, type CopyMeta, type CopyScope, findCopy, overflow, replacedBy, type StoredCopy } from "../model/offline-copy.ts";
 import type { Session } from "../model/transcript-types.ts";
+import { OFFLINE_COPIES_DB } from "../../../../session/src/session-storage.ts";
+import { sessionCopiesSealed } from "../../../../ui/src/lib/session-copies.ts";
 
 /** Dónde viven las copias: IndexedDB en la ventana y en la web, memoria si no hay. */
 export type CopyBackend = {
@@ -19,7 +21,6 @@ export function memoryBackend(): CopyBackend {
   };
 }
 
-const DB = "danil-offline-copies";
 const STORE = "copies";
 
 function done<T>(request: IDBRequest<T>) {
@@ -35,11 +36,15 @@ export function indexedDbBackend(factory: IDBFactory | undefined = globalThis.in
   let db: Promise<IDBDatabase> | null = null;
   const open = () => {
     db ??= new Promise<IDBDatabase>((resolve, reject) => {
-      const request = factory.open(DB, 1);
+      const request = factory.open(OFFLINE_COPIES_DB, 1);
       request.onupgradeneeded = () => {
         if (!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE, { keyPath: "key" });
       };
-      request.onsuccess = () => resolve(request.result);
+      request.onsuccess = () => {
+        // Cerrar sesión, aquí o en otra pestaña, borra la base: soltarla lo deja terminar; si la sesión sigue, se reabre.
+        request.result.onversionchange = () => { request.result.close(); db = null; };
+        resolve(request.result);
+      };
       request.onerror = () => reject(request.error);
     });
     return db;
@@ -48,7 +53,7 @@ export function indexedDbBackend(factory: IDBFactory | undefined = globalThis.in
   return {
     all: async () => (await done((await store("readonly")).getAll())) as StoredCopy[],
     get: async (key) => ((await done((await store("readonly")).get(key))) as StoredCopy | undefined) ?? null,
-    put: async (copy) => { await done((await store("readwrite")).put(copy)); },
+    put: async (copy) => { if (sessionCopiesSealed()) return; await done((await store("readwrite")).put(copy)); },
     remove: async (keys) => {
       if (!keys.length) return;
       const target = await store("readwrite");

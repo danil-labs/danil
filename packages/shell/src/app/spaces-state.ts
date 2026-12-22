@@ -44,7 +44,11 @@ export function createSpacesState(deps: SpacesStateDeps) {
     guardarCache.save({ ...snapshot, workspace });
   });
   window.addEventListener("pagehide", guardarCache.flush);
-  onCleanup(() => window.removeEventListener("pagehide", guardarCache.flush));
+  onCleanup(() => {
+    window.removeEventListener("pagehide", guardarCache.flush);
+    // Se escribe al desmontar, no después: al cerrar sesión, lo tardío volvería tras el borrado.
+    guardarCache.flush();
+  });
   const pintadoDesde = new Set<string>();
   createEffect(() => {
     const source = enCache() ? "cache" : "engine";

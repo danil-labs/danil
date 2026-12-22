@@ -9,7 +9,7 @@ import {
   writeGithubAccountCache,
 } from "../../../../packages/features/settings/src/model/github-account-cache.ts";
 import type { GithubInstallations, GithubStatus } from "../../../../packages/platform-client/src/github.ts";
-import { clearWebCaches } from "../../../../packages/session/src/session-storage.ts";
+import { clearSessionCopies } from "../../../../packages/session/src/session-storage.ts";
 
 function memoryStorage() {
   const entries = new Map<string, string>();
@@ -194,7 +194,7 @@ test("safe when storage is unavailable, throws, or contains corrupt JSON", () =>
   assert.equal(readGithubAccountCache(SCOPE_B, corrupt), null);
 });
 
-test("clearWebCaches removes both persisted danil.web.* entries and the in-memory cache", () => {
+test("clearSessionCopies removes both persisted danil.web.* entries and the in-memory cache", () => {
   const store = memoryStorage();
   const prev = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
   Object.defineProperty(globalThis, "localStorage", { value: store, configurable: true, writable: true });
@@ -206,7 +206,7 @@ test("clearWebCaches removes both persisted danil.web.* entries and the in-memor
     assert.ok(store.entries.has(keyA));
     assert.equal(readGithubAccountCache(SCOPE_A)?.status.login, "corp-dev");
 
-    clearWebCaches(store);
+    clearSessionCopies();
 
     assert.equal(store.entries.has(keyA), false);
     assert.equal(store.entries.has("danil.web.github-account.v1.legacy_ws"), false);

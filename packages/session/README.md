@@ -6,7 +6,7 @@ Administra cookies de sesión HttpOnly en web, tokens de sesión del motor en De
 
 ## Qué expone
 Exporta desde sus módulos en `src/`:
-- Identidad y sesión: `PlatformProfile`, `bridgePersonSession`, `clearWebCaches`, `completeSignIn` en `platform-session.ts` y `person-session.ts`.
+- Identidad y sesión: `PlatformProfile`, `bridgePersonSession`, `clearSessionCopies`, `completeSignIn` en `platform-session.ts` y `person-session.ts`.
 - Puentes RPC del shell: `callShellEngine` en `shell-queries.ts` y `callShellViewEngine` en `shell-view-queries.ts` (encapsulan `invoke` de `@danil/engine-client` para `packages/shell`).
 - Sesión de ventana y organizaciones: `organization-session.ts` y las piezas que el arranque web de `packages/shell/src/web/` compone (`window-context.ts`, `window-billing.tsx`, `window-active-context.ts`, `web-session-contexts.ts`).
   - `windowContext.inventory` (`window-context.ts`) guarda el rechazo definitivo de cada contexto (licencia o `403` de `isDefinitiveWorkspace403`, nunca un `401`) junto con su `suppressionKey` (en la web: sus workspaces y el abierto). Mientras la clave no cambie, no vuelve a pedir `/v1/machines` ni avisa `onContextState`. `force`, `clearSuppressed(context?)` o una clave nueva lo vuelven a pedir; `allSuppressed()` dice si todos los contextos están así.
