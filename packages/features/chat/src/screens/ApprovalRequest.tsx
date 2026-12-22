@@ -11,7 +11,7 @@ import type { ExtensionsCallOptions } from "../../../../platform-client/src/exte
 import { ApprovalCard } from "../../../../ui/src/ApprovalCard";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
-import { asFailure, detalleDe, statusFromFailure, type Failure } from "../../../../ui/src/Failure";
+import { asFailure, statusFromFailure, type Failure } from "../../../../ui/src/Failure";
 import { lengua, t } from "../../../../ui/src/lib/i18n";
 import { StatusNote } from "../../../../ui/src/StatusNote";
 
@@ -51,10 +51,9 @@ export default function ApprovalRequest(props: {
         setDecided(decision);
       }
       // Decidir ya valió. El aviso espera en la cola si la tarea está ocupada; solo si ni eso se pudo queda un botón.
-      let why: unknown = null;
-      const told = (await props.onDecided?.(decided() ?? decision, props.approval).catch((error) => { why = error; return false; })) ?? true;
+      const told = (await props.onDecided?.(decided() ?? decision, props.approval).catch(() => false)) ?? true;
       setUntold(!told);
-      if (!told) setFailure({ failure: { what: t("chat.approval.not_told"), detail: why ? detalleDe(why) : "" }, notice: true });
+      if (!told) setFailure({ failure: { what: t("chat.approval.not_told"), detail: "" }, notice: true });
       props.onChanged();
     } catch (error) {
       const known = approvalNoticeKey(error);
