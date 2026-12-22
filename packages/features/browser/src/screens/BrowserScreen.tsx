@@ -96,9 +96,7 @@ export default function BrowserScreen(props: {
       setStatus("ready");
       if (existing) {
         void browserResize({ sessionId: existing.session_id, ...stageSize }).catch((err) => {
-          if (!disposed && session()?.session_id === existing.session_id) {
-            setBannerError(asFailure(err));
-          }
+          if (!disposed && session()?.session_id === existing.session_id) setBannerError(asFailure(err));
         });
       }
     } catch (err) {
@@ -230,9 +228,7 @@ export default function BrowserScreen(props: {
           onClosed();
         }
       },
-      (err) => {
-        setBannerError(asFailure(err));
-      },
+      (err) => setBannerError(asFailure(err)),
     );
 
     const ro = new ResizeObserver(() => {

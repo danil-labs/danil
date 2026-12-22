@@ -10,7 +10,7 @@ import { createDockMotion, isCompactDock, TaskSideDrawer, TaskSideShell } from "
 import { type SessionRow } from "../../../features/projects/src/screens/Sessions.tsx";
 import { visoresDeCodigo } from "../featureSlots";
 import type { createUsage } from "../shell/usage";
-import { ArtifactDrawer, BrowserScreen, DelegatedPanel, SearchPanel, SubtaskSidePanel, TaskFilesCard, TaskToolPanel, TerminalScreen, UsagePanel } from "./lazy-screens";
+import { ArtifactDrawer, BrowserScreen, DelegatedPanel, SearchPanel, SubtaskSidePanel, TaskFilesCard, TaskToolDock, TerminalScreen, UsagePanel } from "./lazy-screens";
 
 export type CeldasDeTareasDeps = {
   PanelDeChat: (pp: { sesion: string | null; proyecto?: string | null; soloLectura?: boolean; inline?: boolean }) => JSX.Element;
@@ -128,7 +128,7 @@ export function createCeldasDeTareas(deps: CeldasDeTareasDeps) {
                   }
                 >
                   <Suspense fallback={null}>
-                    <TaskToolPanel
+                    <TaskToolDock
                       files={archivosDeTarea}
                       panelKey={entry.id}
                       project={projectOf()}

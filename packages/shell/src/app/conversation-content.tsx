@@ -21,7 +21,7 @@ import { resolveActiveBridgeOrgContext } from "../shell/organization-label";
 import { resolveActivePlatformContext } from "../shell/session-groups";
 import type { createUsage } from "../shell/usage";
 import { createFreeRouterConsent } from "./chatSlots";
-import { BrowserScreen, PluginFrame, TaskFilesCard, TaskToolPanel, TerminalScreen, UsagePanel, VistaDeProyecto } from "./lazy-screens";
+import { BrowserScreen, PluginFrame, TaskFilesCard, TaskToolDock, TerminalScreen, UsagePanel, VistaDeProyecto } from "./lazy-screens";
 
 
 export type CeldasDeContenidoDeps = {
@@ -256,7 +256,7 @@ export function createCeldasDeContenido(deps: CeldasDeContenidoDeps) {
                 }
               >
                 <Suspense fallback={null}>
-                  <TaskToolPanel
+                  <TaskToolDock
                     files={archivosDeTarea}
                     panelKey={llave()}
                     project={proyecto()}

@@ -4,7 +4,7 @@ import Minimize2 from "lucide-solid/icons/minimize-2";
 import Plus from "lucide-solid/icons/plus";
 import X from "lucide-solid/icons/x";
 import { Button } from "../../../../ui/src/Button";
-import { Pressable } from "../../../../ui/src/Pressable";
+import { IconButton } from "../../../../ui/src/IconButton";
 import { t } from "../../../../ui/src/lib/i18n";
 import { activeToolOf, type TaskFiles, type TaskTool } from "../../../../ui/src/lib/taskFiles";
 import { cn } from "../../../../ui/src/lib/utils";
@@ -17,7 +17,7 @@ import { TOOL_ICON, toolName } from "./task-tool-meta";
  * Browser), «+» for a new tab that starts as the launcher, and «×» on each tab. The state is
  * `taskTools.ts` (through `TaskFiles`); the shell hands in what each tool shows.
  */
-export default function TaskToolPanel(props: {
+export default function TaskToolDock(props: {
   files: TaskFiles;
   panelKey: string;
   project: string;
@@ -39,7 +39,6 @@ export default function TaskToolPanel(props: {
   const panel = () => props.files.panel(props.panelKey);
   const active = () => activeToolOf(panel());
   const has = (tool: TaskTool) => panel().tools.some((tab) => tab.tool === tool);
-  const tool = "size-6 shrink-0 p-0 text-neutral-500";
   return (
     <div data-task-tool-panel="" class="flex min-h-0 min-w-0 flex-1 flex-col">
       {/* The card's own top bar: as tall as the chat card's and centred like it, so both bars line up across the gap. */}
@@ -61,26 +60,22 @@ export default function TaskToolPanel(props: {
                 onAuxClick={() => props.files.closeTool(props.panelKey, tab.id)}>
                 <Icon />
                 <span class="max-w-[140px] truncate">{name()}</span>
-                <Pressable aria-label={t("code.tools.close_tab")} title={t("code.tools.close_tab")}
-                  class={cn("grid size-4 shrink-0 place-items-center rounded-sm text-neutral-500 hover:bg-neutral-950/10 hover:text-neutral-950",
-                    !on() && "opacity-60 group-hover:opacity-100")}
+                <Button type="button" variant="chrome" size="iconMini" muted aria-label={t("code.tools.close_tab")} title={t("code.tools.close_tab")}
+                  class={cn(!on() && "opacity-60 group-hover:opacity-100")}
                   onClick={(event) => { event.stopPropagation(); props.files.closeTool(props.panelKey, tab.id); }}>
                   <X size={11} />
-                </Pressable>
+                </Button>
               </div>
             );
           }}</For>
         </div>
-        <Button variant="ghost" size="iconCompact" class={tool} title={t("code.tools.new_tab")} aria-label={t("code.tools.new_tab")}
-          onClick={() => props.files.addTab(props.panelKey)}><Plus size={14} /></Button>
+        <IconButton label={t("code.tools.new_tab")} onClick={() => props.files.addTab(props.panelKey)}><Plus size={14} /></IconButton>
         <span class="flex-1" />
         <Show when={!props.narrow}>
-          <Button variant="ghost" size="iconCompact" class={tool}
-            title={panel().expanded ? t("code.panel.collapse") : t("code.panel.expand")}
-            aria-label={panel().expanded ? t("code.panel.collapse") : t("code.panel.expand")}
+          <IconButton label={panel().expanded ? t("code.panel.collapse") : t("code.panel.expand")}
             onClick={() => props.files.setExpanded(props.panelKey, !panel().expanded)}>
             <Show when={panel().expanded} fallback={<Maximize2 size={14} />}><Minimize2 size={14} /></Show>
-          </Button>
+          </IconButton>
         </Show>
         {/* Room for the panel button, which stays in the window's corner and closes the panel from here. */}
         <span aria-hidden="true" data-panel-button-room="" class="w-[38px] shrink-0" />

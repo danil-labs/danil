@@ -114,8 +114,8 @@
   "chat.effort.title": "Cuánto piensa antes de responder",
   "chat.effort.unconfirmed": "No se pudo confirmar el cambio de razonamiento. El turno sigue con el nivel con el que empezó.",
   "chat.effort.unsupported": "Este agente no cambia de razonamiento con un turno en marcha. El nivel elegido corre a partir del siguiente.",
-  "chat.effort.recommended": "Recomendado",
-  "chat.effort.recommended_tip": "Recomendado para este modelo.",
+  "chat.effort.level.text.recommended": "Recomendado",
+  "chat.effort.level.tip.recommended": "Recomendado para este modelo.",
   "chat.failure.back_at": "Vuelve a las {time}.",
   "chat.failure.back_day": "Vuelve el {day} a las {time}.",
   "chat.failure.back_today": "Vuelve a las {time}.",
@@ -416,10 +416,6 @@
   "chat.side.error.timeout": "La pregunta al margen tardó demasiado y se canceló. Vuelve a hacerla.",
   "chat.side.error.failed": "No se pudo contestar la pregunta al margen. El detalle dice qué pasó.",
   "chat.delegation.heading": "Trabajo delegado",
-  "chat.delegation.open": {
-    "one": "Ver {count} tarea delegada",
-    "other": "Ver {count} tareas delegadas"
-  },
   "chat.delegation.total": {
     "one": "{count} tarea delegada",
     "other": "{count} tareas delegadas"
@@ -433,7 +429,6 @@
   "chat.delegation.loading": "Leyendo tareas…",
   "chat.delegation.failed": "No se pudo consultar el estado de la tarea.",
   "chat.delegation.back": "Volver a {title}",
-  "chat.delegation.none": "Aún no hay tareas delegadas",
   "chat.delegation.retry": "Volver a consultar",
   "chat.delegation.close_panel": "Cerrar panel",
   "chat.location.label": "Dónde corre esta tarea",

@@ -4,7 +4,7 @@ import { type TaskFiles, type TaskSideMode } from "../../../ui/src/lib/taskFiles
 import { sharedLazy } from "../../../ui/src/lib/sharedLazy";
 import { Button } from "../../../ui/src/Button";
 import { type SessionRow } from "../../../features/projects/src/screens/Sessions.tsx";
-import { type DelegatedPanelModel, SubtasksButton, workingSubtasks } from "../../../features/projects/src/screens/DelegatedToolbar";
+import { type DelegatedPanelModel, SubtasksTrigger, workingSubtasks } from "../../../features/projects/src/screens/DelegatedToolbar";
 import type { SearchSurface, ThreadSearchTarget } from "../../../features/chat/src/screens/ThreadSearch";
 import type { createUsage } from "../shell/usage";
 
@@ -80,7 +80,7 @@ export function createTaskToolbar(deps: TaskToolbarDeps) {
         onSurface={setSurface}
         tools={
           <>
-            <SubtasksButton
+            <SubtasksTrigger
               working={workingSubtasks(delegatedPanels().get(`${workspaceActivo()}/${session()}`)?.())}
               pressed={muestra(session(), "delegated")}
               onClick={() => { const id = session(); if (id) archivosDeTarea.present(id, "delegated"); }}
@@ -110,7 +110,7 @@ export function createTaskToolbar(deps: TaskToolbarDeps) {
         onSurface={setSurface}
         tools={
           <>
-            <SubtasksButton
+            <SubtasksTrigger
               working={0}
               disabled={!llaveDelBorrador()}
               pressed={muestra(llaveDelBorrador(), "delegated")}

@@ -243,7 +243,7 @@ export default function TaskFilesCard(props: {
           classList={{ hidden: !showTree(), "w-56 shrink-0 border-l border-border": showViewer(), "@4xl:w-64": showViewer(), "flex-1": !showViewer() }}>
           <div class={cn("relative flex shrink-0 items-end gap-0.5 bg-surface-muted pl-1.5", HEADER_HEIGHT)}>
             <span aria-hidden="true" class="pointer-events-none absolute inset-x-0 bottom-0 z-0 h-px bg-border" />
-            {/* Files and Changes are tool tabs of the panel (`TaskToolPanel`); here only the name of the side. */}
+            {/* Files and Changes are tool tabs of the panel (`TaskToolDock`); here only the name of the side. */}
             <span class="relative z-10 flex h-full items-center px-2 text-xs font-semibold text-neutral-950">
               {panel().side === "files" ? t("code.panel.side.files") : t("code.panel.side.changes")}
             </span>

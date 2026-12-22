@@ -25,7 +25,7 @@ export const DeleteTaskDialog = lazy(() => import("../../../features/projects/sr
 export const HandoverDialog = lazy(() => import("../../../features/chat/src/screens/HandoverDialog"));
 export const TaskFilesCard = lazy(() => import("../../../features/code/src/screens/TaskFiles"));
 // El panel con pestañas de la tarea (Subtareas, Cambios, Archivos, Terminal, Navegador) y su lanzador.
-export const TaskToolPanel = lazy(() => import("../../../features/code/src/screens/TaskToolPanel"));
+export const TaskToolDock = lazy(() => import("../../../features/code/src/screens/TaskToolDock"));
 // Chunk aparte: el perfil completo de un agente solo se carga al abrirlo.
 export const AgentProfile = retryableLazy(() => import("../../../features/projects/src/screens/AgentProfile"));
 // El alta solo se abre sin workspace o al agregar otro: no entra en la carga inicial.

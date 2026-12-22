@@ -114,8 +114,8 @@
   "chat.effort.title": "How much it thinks before answering",
   "chat.effort.unconfirmed": "The reasoning change could not be confirmed. This turn keeps the level it started with.",
   "chat.effort.unsupported": "This agent cannot change reasoning mid-turn. The level you chose applies from the next one.",
-  "chat.effort.recommended": "Recommended",
-  "chat.effort.recommended_tip": "Recommended for this model.",
+  "chat.effort.level.text.recommended": "Recommended",
+  "chat.effort.level.tip.recommended": "Recommended for this model.",
   "chat.failure.back_at": "It comes back at {time}.",
   "chat.failure.back_day": "Comes back on {day} at {time}.",
   "chat.failure.back_today": "Comes back at {time}.",
@@ -416,10 +416,6 @@
   "chat.side.error.timeout": "The side question took too long and was cancelled. Ask it again.",
   "chat.side.error.failed": "The side question couldn't be answered. The detail says what happened.",
   "chat.delegation.heading": "Delegated work",
-  "chat.delegation.open": {
-    "one": "View {count} delegated task",
-    "other": "View {count} delegated tasks"
-  },
   "chat.delegation.total": {
     "one": "{count} delegated task",
     "other": "{count} delegated tasks"
@@ -433,7 +429,6 @@
   "chat.delegation.loading": "Loading tasks…",
   "chat.delegation.failed": "Could not load the task status.",
   "chat.delegation.back": "Back to {title}",
-  "chat.delegation.none": "No delegated tasks yet",
   "chat.delegation.retry": "Retry",
   "chat.delegation.close_panel": "Close panel",
   "chat.location.label": "Where this task runs",

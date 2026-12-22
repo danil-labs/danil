@@ -52,7 +52,7 @@ export const isCompactDock = (dock: TaskDockMode): dock is "search" | "usage" =>
  * it fills the surface. Neither is a card inside a card: no border, no shadow, no margins.
  */
 function cardClass(layout: TaskSideLayout) {
-  return layout === "files-expanded" ? "border-l border-border bg-surface" : "rounded-[14px] bg-surface";
+  return layout === "files-expanded" ? "border-l border-border bg-surface" : "rounded-[var(--radius-surface)] bg-surface";
 }
 
 /** The tabbed tool panel's card (kept mounted while hidden so open tabs survive panel switches). */
@@ -141,7 +141,7 @@ function TaskCompactPanel(props: {
 
 /**
  * Orchestrates each docked right-hand panel in its own dedicated component inside the fluid push-drawer:
- * - Tool panel (`children`, the tabs of `TaskToolPanel`): `TaskFilesFrame`, preserved across switches.
+ * - Tool panel (`children`, the tabs of `TaskToolDock`): `TaskFilesFrame`, preserved across switches.
  * - Artifact: `TaskArtifactFrame` (full-height card with the artifact drawer).
  * - Search, Usage: `TaskCompactPanel` (compact content-height card, never full-height).
  */

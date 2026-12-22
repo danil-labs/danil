@@ -256,6 +256,14 @@
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 8px;
+  /* Superficies que envuelven a otras: cuanto más grande la caja, más redonda. Se usan como `rounded-[var(--radius-…)]`. */
+  --radius-tile: 12px;
+  --radius-surface: 14px;
+  --radius-popover: 16px;
+  --radius-menu: 20px;
+  /* La caja del chat: el marco y, 5 px adentro, la hoja donde se escribe. */
+  --radius-composer: 24px;
+  --radius-composer-sheet: 19px;
 
   /* La escala de texto que comparten los clientes (`packages/design/src/scale.ts`).
      Sin `--line-height` a propósito: cada átomo decide su interlineado. */

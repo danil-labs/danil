@@ -14,18 +14,23 @@ export const closedByIdle = (lastUsedAt: number, now: number, agentConnected: bo
 /** Where to reopen: the page it was on. The engine only opens `http(s)`, so anything else goes home. */
 export const reopenUrl = (url: string | undefined, home: string) => (url && /^https?:\/\//i.test(url) ? url : home);
 
-type Presence = Pick<Document, "visibilityState" | "addEventListener" | "removeEventListener">;
+/** The part of `document` that tells who is looking. */
+export type Presence = {
+  readonly visibilityState: DocumentVisibilityState;
+  addEventListener: (type: "visibilitychange", listener: () => void) => void;
+  removeEventListener: (type: "visibilitychange", listener: () => void) => void;
+};
 
 /** Like `document`'s visibility, but of `el`: hidden too in another tab of the panel or with the panel closed. */
 export function watchPresence(el: HTMLElement): Presence {
-  const listeners = new EventTarget();
+  const listeners = new Set<() => void>();
   let onScreen = true;
   const now = (): DocumentVisibilityState => (onScreen && document.visibilityState !== "hidden" ? "visible" : "hidden");
   let seen = now();
   const update = () => {
     if (now() === seen) return;
     seen = now();
-    listeners.dispatchEvent(new Event("visibilitychange"));
+    for (const notify of [...listeners]) notify();
   };
   const observer = new IntersectionObserver((entries) => {
     const last = entries.at(-1);
@@ -41,7 +46,7 @@ export function watchPresence(el: HTMLElement): Presence {
   });
   return {
     get visibilityState() { return seen; },
-    addEventListener: listeners.addEventListener.bind(listeners),
-    removeEventListener: listeners.removeEventListener.bind(listeners),
+    addEventListener: (_type: "visibilitychange", listener: () => void) => { listeners.add(listener); },
+    removeEventListener: (_type: "visibilitychange", listener: () => void) => { listeners.delete(listener); },
   };
 }

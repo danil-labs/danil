@@ -192,6 +192,14 @@ export function createComposerStore(deps: {
     catalogosEnVuelo.set(flightKey, pedido);
     return pedido;
   }
+  /** La primera cuenta utilizable decide el agente; sin ninguna, el composer queda sin modelo. */
+  function usarPrimera(primera: Superficie | undefined, actual: string) {
+    setSuperficie(primera?.id ?? "");
+    if (primera?.provider === actual) return;
+    if (primera) setAgent(primera.provider);
+    setModel("");
+    setEffort("");
+  }
   function cargarSuperficies(inicial: boolean, fresh = !inicial, workspaceOverride?: string | null): Promise<void> {
     if (disposed) return Promise.resolve();
     syncScope();
@@ -244,15 +252,7 @@ export function createComposerStore(deps: {
       batch(() => {
         setSuperficies(s);
         if (!entry.inicial || sessionId()) return;
-        setSuperficie(primera?.id ?? "");
-        if (!primera) {
-          setModel("");
-          setEffort("");
-        } else if (primera.provider !== agent()) {
-          setAgent(primera.provider);
-          setModel("");
-          setEffort("");
-        }
+        usarPrimera(primera, agent());
       });
       if (!isNoMachines() && connected() && (workspace ?? workspaceActivo())) creditsRetry.schedule(s, revision);
       const agentes = new Set(
@@ -409,19 +409,7 @@ export function createComposerStore(deps: {
             return;
           }
           const primera = sups.find((s) => s.usable);
-          batch(() => {
-            setSuperficie(primera?.id ?? "");
-            if (primera) {
-              if (primera.provider !== a) {
-                setAgent(primera.provider);
-                setModel("");
-                setEffort("");
-              }
-            } else {
-              setModel("");
-              setEffort("");
-            }
-          });
+          batch(() => usarPrimera(primera, a));
           return;
         }
         const id = superficieDe(sups, a, m, cat?.models ?? [], superficie());

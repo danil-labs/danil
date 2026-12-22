@@ -1,4 +1,4 @@
-import { createResource } from "solid-js";
+import { createMemo, createResource } from "solid-js";
 import { machineOf } from "../../../../host/src/machine";
 import type { Cambios } from "../components/Changes";
 import { alMoverseElArbol } from "./refresh";
@@ -11,8 +11,11 @@ export type TaskChangedFile = Cambios["files"][number] & { tree: string };
  * Shared by the Changes list of the panel and the count its launcher shows. Without a task, nothing.
  */
 export function createTaskChanges(project: () => string, session: () => string, visible: () => boolean) {
+  const key = createMemo(() => (session() ? ([project(), session()] as const) : false), undefined, {
+    equals: (a, b) => a === b || (!!a && !!b && a[0] === b[0] && a[1] === b[1]),
+  });
   const [rows, { refetch }] = createResource(
-    () => (session() ? ([project(), session()] as const) : false),
+    key,
     async ([project, session]) => {
       const trees = await listTaskTrees(project, session, machineOf(session));
       const all = await Promise.all(trees.map(async (tree) => {

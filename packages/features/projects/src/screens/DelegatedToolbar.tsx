@@ -35,10 +35,10 @@ export function workingSubtasks(model: DelegatedPanelModel | undefined): number 
  * El botón de Subtareas de la barra de la tarea, siempre visible junto al del panel: el número dice
  * cuántas subtareas trabajan ahora (sin número si ninguna) y abre la pestaña Subtareas del panel.
  */
-export function SubtasksButton(props: { working: number; pressed: boolean; disabled?: boolean; onClick: () => void }) {
+export function SubtasksTrigger(props: { working: number; pressed: boolean; disabled?: boolean; onClick: () => void }) {
   const label = () => (props.working > 0 ? t("code.tools.subtasks_working", { count: props.working }) : t("code.tools.subtasks_button"));
   return <BotonConAtajo type="button" variant={props.pressed ? "secondary" : "chrome"} size="compact"
-    class="relative h-[30px] min-w-[30px] gap-1 px-[7px] text-neutral-500"
+    class="relative h-[30px] min-w-[30px] gap-1 px-1.75 text-neutral-500"
     data-delegated-trigger="toolbar"
     disabled={props.disabled}
     aria-pressed={props.pressed}
@@ -48,7 +48,7 @@ export function SubtasksButton(props: { working: number; pressed: boolean; disab
     onClick={props.onClick}>
     <GitBranch size={14} aria-hidden="true" />
     <Show when={props.working > 0}>
-      <span data-subtasks-working="" class="grid h-4 min-w-4 place-items-center rounded-full bg-neutral-950 px-1 font-mono text-[10px] leading-none font-semibold text-surface tabular-nums">
+      <span data-subtasks-working="" class="grid h-4 min-w-4 place-items-center rounded-full bg-neutral-950 px-1 font-mono text-2xs leading-none font-semibold text-surface tabular-nums">
         {props.working}
       </span>
     </Show>

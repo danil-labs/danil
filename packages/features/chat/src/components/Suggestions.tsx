@@ -65,7 +65,7 @@ export default function Suggestions(props: {
   );
 
   return (
-    <div class="suggestions-panel absolute bottom-full left-0 z-50 mb-2.5 w-full origin-bottom overflow-hidden rounded-[20px] border border-border bg-surface-muted">
+    <div class="suggestions-panel absolute bottom-full left-0 z-50 mb-2.5 w-full origin-bottom overflow-hidden rounded-[var(--radius-menu)] border border-border bg-surface-muted">
       <Show
         when={props.items.length > 0}
         fallback={
@@ -104,7 +104,7 @@ export default function Suggestions(props: {
                   }}
                   aria-selected={i() === props.index}
                   class={cn(
-                    "flex min-h-[34px] w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left outline-none transition-colors duration-100",
+                    "flex min-h-[34px] w-full items-center gap-2.5 rounded-[var(--radius-tile)] px-2.5 py-1.5 text-left outline-none transition-colors duration-100",
                     s.disabled && "cursor-default opacity-50",
                     i() === props.index
                       ? "bg-surface-raised text-neutral-950"

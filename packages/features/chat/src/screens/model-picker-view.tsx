@@ -336,13 +336,13 @@ export default function SelectorDeModelo(props: SelectorDeModeloProps) {
                 <div
                   role="radiogroup"
                   aria-label={t("chat.mode.listbox")}
-                  class="relative flex items-center rounded-[9px] border border-border bg-surface-muted p-0.5"
+                  class="relative flex items-center rounded-lg border border-border bg-surface-muted p-0.5"
                 >
                   <Show when={modoPill()}>
                     {(pill) => (
                       <span
                         aria-hidden="true"
-                        class="pointer-events-none absolute top-0.5 bottom-0.5 left-0 rounded-[7px] bg-surface-raised shadow-sm transition-[transform,width] duration-200 ease-spring motion-reduce:transition-none"
+                        class="pointer-events-none absolute top-0.5 bottom-0.5 left-0 rounded-md bg-surface-raised shadow-sm transition-[transform,width] duration-200 ease-spring motion-reduce:transition-none"
                         style={{
                           width: `${pill().width}px`,
                           transform: `translateX(${pill().left}px)`,
@@ -365,7 +365,7 @@ export default function SelectorDeModelo(props: SelectorDeModeloProps) {
                           disabled={deshabilitado()}
                           title={m.falta ? prosa(m.falta) : prosa(m.label)}
                           class={cn(
-                            "relative z-[1] flex h-6 shrink-0 items-center justify-center rounded-[7px] px-2 text-caption font-medium whitespace-nowrap outline-none transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45",
+                            "relative z-[1] flex h-6 shrink-0 items-center justify-center rounded-md px-2 text-caption font-medium whitespace-nowrap outline-none transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-45",
                             elegidoModo()
                               ? "font-semibold text-neutral-950"
                               : "text-neutral-500 hover:text-neutral-950",
@@ -382,7 +382,7 @@ export default function SelectorDeModelo(props: SelectorDeModeloProps) {
                 </div>
               </div>
               <Show when={props.modoLimite && modoLimiteEtiqueta()}>
-                <p class="mt-1 mb-0 rounded-xl bg-surface-muted px-3.5 py-2.5 text-caption leading-relaxed text-neutral-500">
+                <p class="mt-1 mb-0 rounded-[var(--radius-tile)] bg-surface-muted px-3.5 py-2.5 text-caption leading-relaxed text-neutral-500">
                   {t(modeLimitKey(props.modoLimite!.source), { mode: modoLimiteEtiqueta()! })}
                 </p>
               </Show>

@@ -7,12 +7,13 @@
  */
 import { onCleanup } from "solid-js";
 import { browserViewer, type BrowserSessionInfo } from "../../../../engine-client/src/index.ts";
+import type { Presence } from "./browser-lifecycle.ts";
 
 /** Cada cuánto se repite `active: true` con la vista visible (la mitad del corte del motor). */
 export const VIEWER_HEARTBEAT_MS = 60_000;
 
 type ViewerDeps = {
-  doc: Pick<Document, "visibilityState" | "addEventListener" | "removeEventListener">;
+  doc: Presence;
   send: (args: { sessionId: string; active: boolean }) => Promise<unknown>;
   every: (fn: () => void, ms: number) => unknown;
   stop: (handle: unknown) => void;

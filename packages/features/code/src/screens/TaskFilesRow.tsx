@@ -149,7 +149,7 @@ export default function TaskFilesRow(props: {
           class={cn(
             "flex min-h-0 min-w-0 flex-1 flex-col",
             // Its own top bar (the toolbar of the shell floats over it) and the surface's own background.
-            cards() && "work-background overflow-hidden rounded-r-[14px]",
+            cards() && "work-background overflow-hidden rounded-r-[var(--radius-surface)]",
           )}
           classList={{ hidden: replacing() }}>
           <Show when={cards()}>{props.location?.()}</Show>

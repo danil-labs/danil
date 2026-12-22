@@ -54,7 +54,7 @@ function esperaCuadrada(rel: string) {
 export function EsqueletoDeAdjunto(_props?: { forma?: "imagen" | "archivo" }) {
   return (
     <div
-      class="relative size-14 shrink-0 overflow-hidden rounded-xl border border-border bg-surface-muted motion-safe:animate-skeleton"
+      class="relative size-14 shrink-0 overflow-hidden rounded-[var(--radius-tile)] border border-border bg-surface-muted motion-safe:animate-skeleton"
       aria-busy="true"
       data-attachment-skeleton=""
     />
@@ -152,7 +152,7 @@ function Adjunto(props: {
             <img
               src={src()}
               alt={nombreDe(props.rel)}
-              class="size-14 rounded-xl border border-border object-cover motion-safe:animate-tile-in"
+              class="size-14 rounded-[var(--radius-tile)] border border-border object-cover motion-safe:animate-tile-in"
             />
           )}
         </Show>
@@ -272,7 +272,7 @@ function TarjetaEnCamino(props: { progreso: ProgresoDeCaja }) {
   const offset = () => circunferencia - (pct() / 100) * circunferencia;
   return (
     <div
-      class="relative flex size-14 items-center justify-center overflow-hidden rounded-xl border border-border bg-surface-muted motion-safe:animate-tile-in"
+      class="relative flex size-14 items-center justify-center overflow-hidden rounded-[var(--radius-tile)] border border-border bg-surface-muted motion-safe:animate-tile-in"
       title={`${props.progreso.nombre} — ${fase()}`}
       aria-label={`${props.progreso.nombre}: ${fase()}`}
       aria-busy="true"
@@ -305,7 +305,7 @@ function TarjetaEnCamino(props: { progreso: ProgresoDeCaja }) {
 function Tarjeta(props: { rel: string }) {
   return (
     <div
-      class="flex size-14 flex-col items-center justify-center gap-1 overflow-hidden rounded-xl border border-border bg-neutral-100 px-1.5 text-center motion-safe:animate-tile-in"
+      class="flex size-14 flex-col items-center justify-center gap-1 overflow-hidden rounded-[var(--radius-tile)] border border-border bg-neutral-100 px-1.5 text-center motion-safe:animate-tile-in"
       title={nombreDe(props.rel)}
       data-attachment-card=""
     >
