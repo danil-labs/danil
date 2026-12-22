@@ -116,6 +116,8 @@ async function replaced() {
   const { context, edge, open } = await visit();
   const page = await open();
   const person = await seed(page);
+  const entry = (id, context) => ({ id, seq: 1, context, workspace: "w", machine: "m", project: "p", task: "t", text: id, args: {}, afterTurn: null, createdAt: Date.now(), state: "queued", attempts: 0, sendingAt: null, error: null });
+  await page.evaluate(([who, entries]) => localStorage.setItem(`danil.web.${who}.preferences.chat.outbox`, JSON.stringify(entries)), [person, [entry("de-quien-sigue", "ctx_danil"), entry("de-quien-salio", "ctx_cerrado")]]);
   edge.as = { from: person, to: "user_otra" };
   const reloaded = page.waitForEvent("load", { timeout: POLL_AND_CONFIRM_MS }).then(() => true, () => false);
   const again = await reloaded;
@@ -123,7 +125,9 @@ async function replaced() {
   await settle(3_000);
   const state = await left(page, person);
   const own = state.keys.filter((k) => k.startsWith(`danil.web.${person}.`));
-  check("entró otra persona: se borra lo de la primera y sigue la segunda", again && state.open && !state.login && !own.length && !state.drafts && state.other === "ajeno", { again, own, ...state });
+  const outbox = await page.evaluate(() => localStorage.getItem("danil.web.user_otra.preferences.chat.outbox") ?? "");
+  check("entró otra persona: los mensajes sin enviar de una organización que sigue pasan con ella; los demás se borran", outbox.includes("de-quien-sigue") && !outbox.includes("de-quien-salio"), { outbox });
+  check("entró otra persona: se borra lo de la primera y sigue la segunda", again && state.open && !state.login && !own.length && state.other === "ajeno", { again, own, ...state });
   await context.close();
 }
 async function survives(name, arm) {

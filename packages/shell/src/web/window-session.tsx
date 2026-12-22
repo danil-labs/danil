@@ -10,8 +10,12 @@ import { contextMachines, type PlatformProfile, PlatformSessionError, platformSe
 import { type CapabilitiesSnapshot, readCapabilities, supports } from '../../../session/src/service-capabilities';
 import type { WebSessionDeployment } from '../../../session/src/session-config';
 import { sessionEndedChannel } from '../../../session/src/session-ended';
-import { clearSessionCopies } from '../../../session/src/session-storage';
+import { clearSessionCopies, DRAFTS_KEPT_KEY } from '../../../session/src/session-storage';
+import { leerPref } from '../../../session/src/prefs';
+import { activeWorkspaceContext } from '../../../session/src/workspace-context';
+import { saveBeforeReload } from '../../../ui/src/lib/new-version';
 import { sealSessionCopies } from '../../../ui/src/lib/session-copies';
+import { parseEntries } from '../../../features/chat/src/model/outbox';
 import { retryWait, sessionExit, workspaceCache } from '../../../session/src/session-wait';
 import { setShellCacheScope } from '../../../session/src/shellCache';
 import { UpdateNotice } from '../../../session/src/UpdateNotice';
@@ -184,9 +188,20 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     /** La persona de esta ventana ya no está en la cookie y hay otra: se borra lo suyo y la página abre con quien está. */
     function replaced(status: WebSessionStatus) {
       if (!mountedPerson || gone() || !status.sessions.length || status.sessions.some((f) => f.sub === mountedPerson)) return;
+      const next = person(status).id;
+      const live = new Set(status.sessions.flatMap((f) => f.contexts.map((c) => c.context_id)));
+      // La ventana guarda todo a nombre de quien la montó: lo que es de una cuenta que sigue pasa a ella.
+      const unsent = parseEntries(leerPref('chat.outbox', [])).filter((entry) => entry.context !== null && live.has(entry.context));
+      if (live.has(activeWorkspaceContext() ?? '')) saveBeforeReload();
+      const drafts = live.has(activeWorkspaceContext() ?? '') ? sessionStorage.getItem(DRAFTS_KEPT_KEY) : null;
       stopped = true;
       sealSessionCopies(true);
       wipe(mountedPerson);
+      try {
+        const outbox = `danil.web.${next}.preferences.chat.outbox`;
+        if (unsent.length) localStorage.setItem(outbox, JSON.stringify([...parseEntries(JSON.parse(localStorage.getItem(outbox) ?? '[]')), ...unsent]));
+        if (drafts) sessionStorage.setItem(DRAFTS_KEPT_KEY, drafts);
+      } catch { /* Sin almacenamiento no hay dónde pasarlos. */ }
       window.location.reload();
     }
     function expired() {

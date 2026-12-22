@@ -1,3 +1,4 @@
+import { sessionCopiesSealed } from "../../../../packages/ui/src/lib/session-copies.ts";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { deleteTask, finishTask, archiveTask, type Task } from "./engine";
 import { HostError, type Host } from "./hosts";
@@ -43,7 +44,7 @@ export type QueueState = {
 const STORAGE_KEY = "danil.taskQueue";
 const compatAsyncStore = {
   get: (key: string) => AsyncStorage.getItem(key),
-  set: (key: string, value: string) => AsyncStorage.setItem(key, value),
+  set: async (key: string, value: string) => { if (!sessionCopiesSealed()) await AsyncStorage.setItem(key, value); },
   remove: (key: string) => AsyncStorage.removeItem(key),
 };
 /** Una acción que la máquina rechaza por regla no se reintenta. */

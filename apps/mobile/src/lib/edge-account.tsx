@@ -47,8 +47,7 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
   const plane = useMemo(() => edgeMachinesPlane(edge, contextId), [edge, contextId]);
 
   useEffect(() => {
-    const made = edgeSession(edge.identity, { copies: hasSessionCopies });
-    const check = () => { if (made.state().kind === "signed_in") void made.recheck(); };
+    const made = edgeSession({ ...edge.identity, people: edge.people }, { copies: hasSessionCopies });
     const off = made.subscribe(() => {
       const next = made.state();
       if (next.kind === "signed_in") removeCompatStorage(window.sessionStorage, SIGNED_OUT);
@@ -57,9 +56,9 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
     setSession(made);
     void made.load();
     // La sesión pudo terminar en otra pestaña o con la página oculta: al avisar o al volver, se pregunta.
-    const ended = sessionEndedChannel(check);
+    const ended = sessionEndedChannel(() => void made.check());
     announceEnded.current = ended.announce;
-    const onVisible = () => { if (document.visibilityState === "visible") check(); };
+    const onVisible = () => { if (document.visibilityState === "visible") void made.check(); };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
@@ -74,6 +73,7 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
   const retry = useCallback(() => void session?.load(), [session]);
   const signOut = useCallback(async () => {
     if (!session || !(await session.signOut())) throw new Error("sign_out_unconfirmed");
+    clearSessionCopies();
     clearMobileGithubCache();
     writeCompatStorage(window.sessionStorage, SIGNED_OUT, "1");
   }, [session]);
@@ -85,13 +85,16 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
     const before = prevPersonRef.current;
     if (state.kind === "signed_out" || (state.kind === "signed_in" && before && before !== personId)) {
       clearMobileGithubCache();
-      // Entró otra persona: lo suyo se queda, también en sus pestañas web.
-      clearSessionCopies(state.kind === "signed_in" && before ? before : undefined);
+      // `me` cambia de persona o da 401 con otras cuentas vivas: solo se borra lo de quien ya no está en la cookie.
+      void session?.people().then((who) => {
+        if (who && !who.length) clearSessionCopies();
+        else if (who && before && !who.includes(before)) clearSessionCopies(before);
+      });
       if (before) announceEnded.current();
     }
     if (state.kind === "signed_in") sealSessionCopies(false);
     prevPersonRef.current = personId;
-  }, [personId, state.kind]);
+  }, [personId, session, state.kind]);
   const selection = useMemo(
     () => (personId ? createOrganizationSelection(edge.organizations, { onSelected: () => window.location.reload() }) : null),
     [edge, personId],

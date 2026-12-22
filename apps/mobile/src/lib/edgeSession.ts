@@ -12,7 +12,7 @@ export type EdgeSessionState =
   /** Identity no contestó y no hay persona confirmada: se reintenta con espera creciente. */
   | { kind: "unavailable" };
 
-type Identity = { me(): Promise<EdgePerson>; logout(): Promise<void> };
+type Identity = { me(): Promise<EdgePerson>; logout(): Promise<void>; people(): Promise<string[] | null> };
 /** Lo que se espera antes de la segunda pregunta si cerrar borraría algo: un tropiezo del borde no saca a nadie. */
 const CONFIRM_MS = 2_000;
 type Options = { schedule?: (run: () => void, ms: number) => () => void; first?: number; max?: number; copies?: () => boolean };
@@ -58,6 +58,15 @@ export function edgeSession(identity: Identity, options: Options = {}) {
     }
   }
 
+  /** Quién sigue en la cookie; `[]` (terminó) solo tras dos 401 y `null` si no se sabe. */
+  async function people(): Promise<string[] | null> {
+    const who = await identity.people();
+    if (!who || who.length || stopped) return who;
+    if (options.copies?.()) await new Promise<void>((resolve) => void schedule(resolve, CONFIRM_MS));
+    return identity.people();
+  }
+
+  let checking = false;
   async function load(): Promise<void> {
     cancel?.();
     cancel = null;
@@ -84,7 +93,22 @@ export function edgeSession(identity: Identity, options: Options = {}) {
   return {
     state: () => state,
     load,
-    /** Tras un 401 de otra llamada, el aviso de otra pestaña o volver a la página: `false` si la sesión ya no existe; una caída la conserva. */
+    people,
+    /** Otra pestaña avisó o la página volvió a verse: mira si la persona sigue en la cookie, sin cambiar a otra que esté viva. */
+    async check(): Promise<void> {
+      if (checking || state.kind !== "signed_in") return;
+      checking = true;
+      const mine = epoch;
+      try {
+        const who = await people();
+        if (!who || stopped || mine !== epoch || state.kind !== "signed_in" || who.includes(state.person.id)) return;
+        if (who.length) await load();
+        else set({ kind: "signed_out" });
+      } finally {
+        checking = false;
+      }
+    },
+    /** Tras un 401 de otra llamada: `false` si la sesión ya no existe; una caída la conserva. */
     recheck(): Promise<boolean> {
       // Un solo vuelo: varios rechazos a la vez son una sola pregunta.
       asking ??= (async () => {
