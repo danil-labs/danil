@@ -34,6 +34,9 @@
   "mcp.session.cli_has_none": "its CLI doesn't offer one",
   "mcp.task.sign_in": "Sign in",
   "mcp.task.sign_in_again": "Try again",
+  "mcp.error.sign_in_no_agent": "I don't know which agent to sign in to {service} with. Send a message in the task and try again.",
+  "mcp.error.sign_in_not_completed": "The sign-in to {service} wasn't completed. Try again.",
+  "mcp.error.sign_in_no_answer": "No answer came back from {service}. This sign-in only finishes when the agent works on the same computer where you opened the page.",
   "mcp.error.login_not_needed": "That server has no OAuth sign-in.",
   "mcp.error.oauth_discovery": "I couldn't work out how to authorize {service}.",
   "mcp.error.oauth_register": "{service} didn't accept Danil as an app to authorize."

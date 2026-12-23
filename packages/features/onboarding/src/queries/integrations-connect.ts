@@ -1,5 +1,6 @@
 import { listen } from "../../../../host/src/serviceEvents.ts";
 import { onCleanup, onMount } from "solid-js";
+import type { McpLoginEnded } from "../../../../engine-client/src/mcpLoginWaits.ts";
 import { t } from "../../../../ui/src/lib/i18n";
 import { borrarPref, leerPref } from "../../../../session/src/prefs";
 import { explicar } from "./connect-store";
@@ -8,7 +9,6 @@ import {
   cancelInstall,
   checkGoogleDrive,
   connectKnownMcp,
-  disconnectKnownMcp,
   finishGoogleDriveLogin,
   getGoogleDriveDesktopStatus,
   getGoogleDriveStatus,
@@ -21,7 +21,6 @@ import {
   listGitHosts,
   listKnownMcp,
   listMcpProviders,
-  mcpLogin,
   openExternal,
   openGoogleDriveDesktop,
   openZotero,
@@ -41,10 +40,11 @@ import {
 } from "../model/tool-cards";
 import type { EstadoDeIntegraciones } from "./integrations-state";
 import { createGithubConnector, readGithubAccount } from "./integrations-github";
+import { createMcpConnector } from "./integrations-mcp";
 
 /** Cargar, escuchar al motor, conectar y cancelar: lo que comparte los intentos y vigías de cada tarjeta. */
 export function createConexiones(props: IntegracionesProps, estado: EstadoDeIntegraciones) {
-  const { integraciones, setProveedores, setGithub, setConocidos, setAgentesMcp, estados, setEstados, setErrores, setBorradores, setMotivos, setFalloDeCarga, drive, setDrive, escritorio, setEscritorio, setZotero, setBibs, oficial, scope, agenteDeSesion, proveedor, conocido, descargaDeDrive, viva, unidad, guardado, abrirFormulario, usarUnidad, segunZotero } = estado;
+  const { integraciones, setProveedores, setGithub, setConocidos, setAgentesMcp, estados, setEstados, setErrores, setBorradores, setMotivos, setFalloDeCarga, drive, setDrive, escritorio, setEscritorio, setZotero, setBibs, oficial, scope, proveedor, conocido, descargaDeDrive, viva, unidad, guardado, abrirFormulario, usarUnidad, segunZotero } = estado;
   let intentoDeZotero = 0;
   let finDeZotero: ((a: InstalacionDeDrive) => void) | null = null;
   let vigiaDeZotero: ReturnType<typeof setTimeout> | undefined;
@@ -53,10 +53,10 @@ export function createConexiones(props: IntegracionesProps, estado: EstadoDeInte
   let finDeInstalacion: ((a: InstalacionDeDrive) => void) | null = null;
   let vigiaDeSesion: ReturnType<typeof setTimeout> | undefined;
   let finDeDescarga: ((a: AvanceDeDrive) => void) | null = null;
-  let esperandoMcp: string | null = null;
   let incluidas = false;
   let cerrada = false;
   const githubConexion = createGithubConnector(estado, { cerrada: () => cerrada, cargar, explicar });
+  const mcpConexion = createMcpConnector(estado, { cerrada: () => cerrada, cargar, explicar });
 
   async function cargar() {
     try {
@@ -115,9 +115,8 @@ export function createConexiones(props: IntegracionesProps, estado: EstadoDeInte
   }
 
   onMount(() => void cargar());
-  const fin = listen("mcp", () => {
-    if (esperandoMcp) setEstados(esperandoMcp, { k: "libre" });
-    esperandoMcp = null;
+  const fin = listen<McpLoginEnded>("mcp", (e) => {
+    mcpConexion.termino(e.payload);
     void cargar();
   });
   // `mcp-login` no se abre aquí: el CLI o el motor ya abrieron esa pestaña.
@@ -310,27 +309,7 @@ export function createConexiones(props: IntegracionesProps, estado: EstadoDeInte
       if (!p) return void setErrores(i.id, t("onboarding.tools.unavailable"));
       return abrirFormulario(i, null);
     }
-    const c = conocido(i);
-    if (!c) return void setErrores(i.id, t("onboarding.tools.unavailable"));
-    esperandoMcp = i.id;
-    setEstados(i.id, { k: "conectando" });
-    try {
-      await connectKnownMcp(i.id);
-      // Lo autoriza el motor para todos los agentes; `provider` solo dice quién lo pidió.
-      if (c.pide_sesion) {
-        await mcpLogin(agenteDeSesion()?.id ?? "", i.id);
-        return;
-      }
-    } catch (e) {
-      if (esperandoMcp !== i.id) return;
-      esperandoMcp = null;
-      setErrores(i.id, explicar(e));
-      setEstados(i.id, { k: "libre" });
-      return;
-    }
-    esperandoMcp = null;
-    await cargar();
-    setEstados(i.id, guardado(i));
+    return mcpConexion.conectar(i);
   }
 
   // La tarjeta vuelve al instante; el motor termina de cortar por detrás.
@@ -355,9 +334,8 @@ export function createConexiones(props: IntegracionesProps, estado: EstadoDeInte
       if (e === "conectando") void cancelGoogleDriveLogin().catch(() => {});
     } else if (i.via === "github") {
       githubConexion.cancelar();
-    } else if (i.via !== "proveedor" && esperandoMcp === i.id) {
-      esperandoMcp = null;
-      void disconnectKnownMcp(i.id).catch(() => {});
+    } else if (i.via !== "proveedor") {
+      mcpConexion.cancelar(i);
     }
   }
 
