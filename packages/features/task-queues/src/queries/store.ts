@@ -101,7 +101,7 @@ export function createTaskQueues(deps: Dependencies) {
   /**
    * El motor ya aceptó este mensaje: sale de la cola y se guarda, esté su tarea en mano o no. Se guarda la copia
    * de la tarea: la cola en mano está vacía mientras se vuelve a abrir. `again` («Enviar de nuevo») guarda otra
-   * vez: si el motor se cortó a medio despacho, el primer guardado le devuelve ese lote a la cola.
+   * vez: si el motor se cortó a medio despacho, uno sin `chat_queue_known_v1` le devuelve ese lote en el primero.
    */
   function sent(id: string, session: string, project: string, again = false) {
     const autosaved = session === currentScope().session && session === untrack(owner);
