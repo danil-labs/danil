@@ -9,6 +9,7 @@ import {
   type CommandSource,
   type ToolSource,
   type Translator,
+  attemptKey,
   commandSource,
   commandSummary,
   currentActivityAction,
@@ -48,6 +49,7 @@ export function formatDurationFor(ms: number, locale: ActivityLocale): string {
 export function workSummaryFor(steps: readonly Step[], live: boolean, locale: ActivityLocale): string {
   const parts = stepCounts(steps).map(({ kind, count }) => {
     if (kind === "allowed") return word(locale, "common.steps.summary.allowed", { count });
+    if (kind === "cancelled") return word(locale, "common.steps.summary.cancelled", { count });
     if (kind === "denied") return word(locale, "common.steps.summary.denied", { count });
     return live
       ? word(locale, `common.steps.summary_live.${kind}` as WordKey, { count })
@@ -101,6 +103,16 @@ export type RowLabel = {
   command?: CommandSource;
 };
 
+/** Lo que se intentó, en infinitivo: «Editó pago.ts · rechazada» afirmaría un cambio que no se hizo. */
+function attemptLabel(step: Step, locale: ActivityLocale): RowLabel {
+  const target = step.target;
+  const { subject, origin } = runningLabelFor(step, locale);
+  const command = step.kind === "run" ? commandSource(target) : null;
+  const key = attemptKey(step.kind === "permission" ? "other" : step.kind, step.name);
+  const verb = word(locale, key, { tool: origin ? readableToolName(origin.tool) : step.name });
+  return { verb, subject, narrated: null, ...(origin ? { origin } : {}), ...(command ? { command } : {}) };
+}
+
 /** La cabecera de una fila, con la misma narración humana que `Timeline.tsx` del escritorio. */
 export function rowLabelFor(row: StepRow, locale: ActivityLocale): RowLabel {
   const n = row.steps.length;
@@ -109,6 +121,7 @@ export function rowLabelFor(row: StepRow, locale: ActivityLocale): RowLabel {
   const translate = activityTranslator(locale);
   const narrated = n === 1 ? narrateStep(first, { live: first.running }, translate) : null;
 
+  if (n === 1 && first.cancel && first.kind !== "permission") return attemptLabel(first, locale);
   if (n === 1 && first.running) return { ...runningLabelFor(first, locale), narrated };
   switch (row.kind) {
     case "permission": {
@@ -267,6 +280,8 @@ export function sameStepRow(a: StepRow, b: StepRow): boolean {
         x.name !== y.name ||
         x.target !== y.target ||
         x.ok !== y.ok ||
+        x.cancel?.cause !== y.cancel?.cause ||
+        x.cancel?.phase !== y.cancel?.phase ||
         x.running !== y.running ||
         x.allowed !== y.allowed ||
         x.by !== y.by)

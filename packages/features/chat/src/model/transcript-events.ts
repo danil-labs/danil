@@ -1,6 +1,7 @@
 import { anexarImagen, anexarRazonamiento, mcpCallFromName, tramoGuardado, type ChatEvent } from "./transcript.ts";
 import { markAnswered } from "./answerEnds.ts";
 import type { Msg } from "../screens/Chat.tsx";
+import { toolCancel } from "../../../../ui/src/lib/chat/cancel.ts";
 import { type Paso, pasoDe } from "../../../../ui/src/lib/steps.ts";
 import { clavesConocidas, t } from "../../../../ui/src/lib/i18n.ts";
 
@@ -50,6 +51,7 @@ export function transcriptEvent(messages: Msg[], event: ChatEvent, metadata: Tra
             ...p,
             corriendo: false,
             ok,
+            cancel: toolCancel(event),
             detalle: detail ?? p.detalle,
             mcpApp: mcp_app
               ? {

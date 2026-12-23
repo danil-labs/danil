@@ -1,3 +1,5 @@
+import type { ToolCancel } from "./cancel.ts";
+
 /**
  * How a tool name reads in every client: Claude's names and Codex's item types
  * share one table because they name the same act. A name that is not here is
@@ -61,10 +63,12 @@ export const joinableKind = (kind: string) => JOINABLE.has(kind);
 
 /**
  * Whether a step joins the row before it. An MCP call never joins and nothing
- * joins it: each call keeps its own row with its mark and its service.
+ * joins it: each call keeps its own row with its mark and its service. Neither does a
+ * cancelled step: «Read 3 files, rejected» would not say which one.
  */
-export function joinableStep<T>(kind: string, step: T, row: readonly T[], isMcp: (step: T) => boolean) {
-  return joinableKind(kind) && !isMcp(step) && !row.some(isMcp);
+export function joinableStep<T extends { cancel?: ToolCancel }>(kind: string, step: T, row: readonly T[], isMcp: (step: T) => boolean) {
+  const alone = (one: T) => isMcp(one) || one.cancel !== undefined;
+  return joinableKind(kind) && !alone(step) && !row.some(alone);
 }
 
 /** Steps in a row of the same kind become one row, while `canJoin` allows it. */
@@ -84,12 +88,12 @@ export function joinSteps<T, K extends string>(
 }
 
 /** What a stretch of work counts. `permission` is the only kind that is not a tool. */
-export type CountedStep = { kind: StepKind | "permission"; target: string | null; allowed?: boolean };
-export type StepCount = { kind: StepKind | "allowed" | "denied"; count: number };
+export type CountedStep = { kind: StepKind | "permission"; target: string | null; allowed?: boolean; cancel?: ToolCancel };
+export type StepCount = { kind: StepKind | "allowed" | "denied" | "cancelled"; count: number };
 
-/** How many acts of each kind, in reading order and without the empty ones. Three edits to one file are one file. */
+/** How many acts of each kind, in reading order and without the empty ones. Three edits to one file are one file, and a cancelled act does not count as done. */
 export function stepCounts(steps: readonly CountedStep[]): StepCount[] {
-  const of = (kind: CountedStep["kind"]) => steps.filter((step) => step.kind === kind);
+  const of = (kind: CountedStep["kind"]) => steps.filter((step) => step.kind === kind && !step.cancel);
   const permissions = of("permission");
   const counts: StepCount[] = [
     { kind: "read", count: of("read").length },
@@ -101,6 +105,7 @@ export function stepCounts(steps: readonly CountedStep[]): StepCount[] {
     { kind: "other", count: of("other").length },
     { kind: "allowed", count: permissions.filter((step) => step.allowed).length },
     { kind: "denied", count: permissions.filter((step) => !step.allowed).length },
+    { kind: "cancelled", count: steps.filter((step) => step.cancel).length },
   ];
   return counts.filter(({ count }) => count > 0);
 }
