@@ -193,6 +193,31 @@ test("un motor anterior que no conoce un comando de la UI nueva: error claro, se
   machines.close();
 });
 
+test("«mandar» la cola en pausa enciende antes la VM; leer la cola o quitar un mensaje no", async () => {
+  const woken: string[] = [];
+  const asked: string[] = [];
+  FakeSocket.replies.set("cmp_vm", ({ command }) => {
+    asked.push(command);
+    return command === "queue_resume" ? { value: null } : { error: { code: "machine_off" } };
+  });
+  const { machines, byId } = await start([VM], {
+    wake: async (id) => {
+      woken.push(id);
+      setTimeout(() => socketOf("cmp_vm").push({ type: "state", state: "online" }), 5);
+      return true;
+    },
+  });
+  socketOf("cmp_vm").open("offline");
+  const vm = byId("cmp_vm");
+  const task = { project: "p1", session: "t1" };
+  await assert.rejects(vm.call("load_queue", "w1", task), (e: HostError) => e.code === "machine_off");
+  await assert.rejects(vm.call("save_queue", "w1", { ...task, queued: [], engineDispatch: true }), (e: HostError) => e.code === "machine_off");
+  assert.deepEqual([woken, asked.includes("save_queue")], [[], false]);
+  await vm.call("queue_resume", "w1", task);
+  assert.deepEqual([woken, asked.filter((c) => c === "queue_resume").length], [["cmp_vm"], 1]);
+  machines.close();
+});
+
 test("cambiar Mantener despierta enciende antes la VM; leer Keep awake o archivadas no", async () => {
   const woken: string[] = [];
   FakeSocket.replies.set("cmp_vm", ({ command, args }) => {

@@ -230,6 +230,7 @@
   "chat.queue.send": "send",
   "chat.queue.send_now": "Send now",
   "chat.queue.manual": "If the queue doesn't go out on its own, press send",
+  "chat.queue.held": "Paused: the turn stopped or failed, or the machine restarted",
   "chat.queue.uncertain": "It may have gone out already",
   "chat.queue.send_again": "Send again",
   "chat.queue.send_again_aria": "Send queued message {n} again",

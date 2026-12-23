@@ -119,12 +119,15 @@ export default function ColaDeMensajes(props: ColaDeMensajesProps) {
                 aria-hidden="true"
               />
             </Show>
-            <span class={cn("text-xs", props.compact ? "font-medium text-neutral-500" : "font-semibold text-neutral-700")}>
+            <span class={cn("shrink-0 text-xs", props.compact ? "font-medium text-neutral-500" : "font-semibold text-neutral-700")}>
               {t("chat.queue.label")} ·{" "}
               <span class="tabular-nums">{visibleItems().length}</span>
             </span>
             <Show when={props.retenida === "manual"}>
               <span class="truncate text-xs text-neutral-500">{t("chat.queue.manual")}</span>
+            </Show>
+            <Show when={props.retenida === "motor"}>
+              <span class="min-w-0 text-xs text-neutral-500">{t("chat.queue.held")}</span>
             </Show>
             {/* Con una pregunta abierta no hay «mandar»: lo de la cola se
                 escribió sin la respuesta, y soltarlo la daría por contestada. Se

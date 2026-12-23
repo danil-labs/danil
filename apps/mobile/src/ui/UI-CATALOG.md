@@ -58,7 +58,7 @@ Antes de crear un componente, busca aquí por necesidad. Si existe, úsalo sin p
 | `body` | 14 |
 | `lead` | 15 |
 
-## Átomos (42)
+## Átomos (43)
 
 Un elemento con variantes, sin dominio ni red.
 
@@ -90,11 +90,12 @@ Un elemento con variantes, sin dominio ni red.
 | `NoMatch` | `Search.tsx:50` | Lo que se ve cuando la búsqueda no deja nada. | — | 10 |
 | `ProjectBadge` | `ProjectBadge.tsx:16` | Insignia de un proyecto: su imagen o su icono teñido. | `icon?`, `color?`, `iconImage?`, `size?`, `radius?`, `bare?`, `testID?` | 3 |
 | `PullChip` | `TaskCard.tsx:50` | Chapa del PR de una tarea con su estado de CI. | `pull`, `git?`, `compact?` | 3 |
+| `QueueAction` | `QueuedRow.tsx:13` | La acción en texto de un mensaje en cola: «Mandar ahora», «Enviar de nuevo». | `label`, `busy?`, `onPress`, `testID?` | 4 |
 | `RoundButton` | `list.tsx:73` | Un botón redondo de la cabecera (⋯, +, la ficha del contacto). | `icon`, `label`, `onPress`, `testID?` | 2 |
 | `SandboxedPage` | `chat/Page.tsx:7` | Página HTML de la máquina en un `iframe` aislado. | `html` | 1 |
 | `SectionTitle` | `components.tsx:30` |  | `children` | 3 |
 | `Segmented` | `list.tsx:262` | El control segmentado (Tema, Mantener despierta). | `options`, `value`, `onChange`, `testID?`, `style?` | 2 |
-| `SelectorChip` | `Composer.tsx:1151` | Selector compacto sobre el cuadro de una tarea nueva: icono, rótulo y valor. | `icon?`, `left?`, `label?`, `value`, `onPress?`, `testID?`, `muted?` | 8 |
+| `SelectorChip` | `Composer.tsx:1136` | Selector compacto sobre el cuadro de una tarea nueva: icono, rótulo y valor. | `icon?`, `left?`, `label?`, `value`, `onPress?`, `testID?`, `muted?` | 8 |
 | `SendButton` | `SendButton.tsx:11` | El botón redondo de mandar del cuadro de escribir; con `stop`, el de detener el turno (cuadro sobre el color del texto). | `disabled?`, `onPress`, `label`, `testID?`, `stop?` | 3 |
 | `SheetSection` | `Sheet.tsx:122` | Encabezado de grupo dentro de una `Sheet`. | `children` | 6 |
 | `SheetTitle` | `components.tsx:23` | El título de una hoja (`formSheet`). | `children` | 3 |
@@ -107,7 +108,7 @@ Un elemento con variantes, sin dominio ni red.
 | `WebFrame` | `chat/WebFrame.tsx:16` | `iframe` aislado de una visualización en el navegador. | `html`, `minHeight?`, `maxHeight?`, `inset?`, `onError?`, `onReady?` | 2 |
 | `WorkspaceAvatar` | `WorkspaceAvatar.tsx:11` | Ficha de un workspace: su logo o su inicial. | `id`, `name`, `size?` | 2 |
 
-## Moléculas (38)
+## Moléculas (39)
 
 Átomos combinados con un propósito.
 
@@ -138,6 +139,7 @@ Un elemento con variantes, sin dominio ni red.
 | `OpenMessaging` | `OpenMessaging.tsx:12` | Frase y botón que abren una sección de Mensajería. | `hint`, `testID?` | 4 |
 | `PermissionCard` | `PermissionCard.tsx:17` | Aprobar o rechazar un permiso en el chat o en la hoja. | `permission`, `position?`, `disabled`, `busy`, `onDecide` | 2 |
 | `Popover` | `Popover.tsx:55` | Menú anclado: popover en la web y superficie elevada en el teléfono. | `anchor`, `items`, `onClose`, `align?`, `testID?` | 1 |
+| `QueuedRow` | `QueuedRow.tsx:23` | Un mensaje en cola: su estado, el texto, sus acciones y quitarlo. | `text`, `from?`, `unsure?`, `mono?`, `children?`, `onRemove?`, `testID?` | 2 |
 | `ReasoningRow` | `chat/ReasoningRow.tsx:19` | Razonamiento del turno, plegado en el carril de actividad. | `line`, `open`, `onToggle`, `compact?` | 2 |
 | `Row` | `components.tsx:36` | Fila genérica con título, detalle y acción. | `left?`, `title`, `subtitle?`, `right?`, `bold?`, `onPress?`, `testID?` | 2 |
 | `SearchField` | `Search.tsx:20` | Buscador de una lista: lupa, campo y borrar. | `value`, `onChange`, `placeholder`, `testID?` | 2 |
@@ -152,7 +154,7 @@ Un elemento con variantes, sin dominio ni red.
 | `UpdateNotice` | `UpdateNotice.tsx:14` | Aviso de una versión nueva de la web del teléfono. | — | 1 |
 | `WorkRow` | `chat/WorkRow.tsx:51` | Un paso de la actividad del turno. | `row`, `id`, `open`, `full`, `needle`, `onToggle`, `onLayout`, `theme` … | 2 |
 
-## Organismos (19)
+## Organismos (20)
 
 Sección con layout propio que recibe datos por props.
 
@@ -161,7 +163,8 @@ Sección con layout propio que recibe datos por props.
 | `AddFolderSheets` | `AddFolder.tsx:42` | Hojas «Nueva carpeta» y «Clonar repo» de una tarea nueva. | `mode`, `host`, `workspace`, `onClose`, `onDone` | 3 |
 | `ApprovalLink` | `ApprovalLink.tsx:20` | Hoja con las aprobaciones que abre un enlace; va una vez, en la raíz de la app. | — | 1 |
 | `ChatVisual` | `chat/Embeds.tsx:46` | Visualización HTML del agente, aislada y a su alto. | `file`, `title` | 1 |
-| `Composer` | `Composer.tsx:165` | Cuadro de escribir de una tarea con adjuntar, texto, modelo y enviar. | `host`, `workspace`, `folder`, `session`, `providers`, `provider`, `model`, `permissionMode?` … | 5 |
+| `Composer` | `Composer.tsx:166` | Cuadro de escribir de una tarea con adjuntar, texto, modelo y enviar. | `host`, `workspace`, `folder`, `session`, `providers`, `provider`, `model`, `permissionMode?` … | 5 |
+| `EngineQueueList` | `QueuedRow.tsx:55` | La cola que guarda el motor de la tarea: por qué está en pausa, «mandar» y «Enviar de nuevo» lo que quizá ya salió. | `queue`, `busy`, `blocked`, `onSend`, `onResend`, `ahora`, `onRemove?` | 1 |
 | `EntryScreen` | `EntryScreen.tsx:11` | Pantalla de entrada sin sesión. | `onEnter` | 1 |
 | `FreeConsentSheet` | `FreeModels.tsx:128` | Hoja del sí explícito a los modelos gratuitos. | `row`, `theme`, `onClose`, `onSaved` | 2 |
 | `ImageLightbox` | `ImageLightbox.tsx:21` | Visor de imagen a pantalla completa con descarga opcional. | `uri`, `alt?`, `visible`, `onClose`, `download?` | 2 |

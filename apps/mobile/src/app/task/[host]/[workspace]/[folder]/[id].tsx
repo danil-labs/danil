@@ -39,6 +39,8 @@ import { type ChatLine, type Line, type LivePiece, type WorkLine, applyLive, lin
 import { nextConcreteCaption, presentMobileActivity } from "../../../../../lib/activityLabels";
 import { failureSentence, failureStatus, mobileErrorStatus, retryTarget } from "../../../../../lib/failureNotice";
 import { StatusNote } from "../../../../../ui/StatusNote";
+import { type QueueTarget, dropQueued, engineQueueView, readEngineQueue, releaseQueue, resendQueued } from "../../../../../lib/engineQueue";
+import type { Encolado } from "../../../../../../../../packages/ui/src/lib/queue.ts";
 import { QueueMemory, steerMemory, steerNotice, steerRefusal, queueMemory, taskBusy } from "../../../../../lib/steer";
 import { handoverGate, livePending, sendWithHandover, type PendingHandover } from "../../../../../lib/handover";
 import { publishWork, releaseWork } from "../../../../../lib/workSheet";
@@ -78,8 +80,9 @@ import { SlideIn } from "../../../../../ui/SlideIn";
 
 /** Kinds that write or mark what streams in (`applyLive`). */
 const LIVE = new Set(["delta", "reasoning", "tool", "tool_done", "background", "done"]);
-/** Kinds that change what the task reports: pending requests or whether it runs. */
-const REFRESH = new Set(["permission", "permission_resolved", "started", "done", "presence", "segment_saved"]);
+const NO_QUEUE: readonly Encolado[] = [];
+/** Kinds that change what the task reports: pending requests, its queue or whether it runs. */
+const REFRESH = new Set(["permission", "permission_resolved", "started", "done", "presence", "segment_saved", "queue"]);
 const TAIL_PAGE_SIZE = 20;
 const PREPEND_RECOVERY_MS = 500;
 
@@ -148,6 +151,12 @@ export default function TaskScreen() {
   // Lo que se acaba de enviar: se pinta al instante (0ms) en línea o mientras la VM enciende,
   // y desaparece en cuanto el historial real trae el turno o si el envío falla.
   const [optimisticSend, setOptimisticSend] = useState<OptimisticSend | null>(null);
+  /** La cola que guarda el motor de la tarea (`load_queue`). */
+  const [engineQueue, setEngineQueue] = useState(NO_QUEUE);
+  /** Tareas con una orden de su cola en camino: la de una no bloquea la de otra. */
+  const [queueBusy, setQueueBusy] = useState<ReadonlySet<string>>(new Set());
+  /** El estado llega al repintar; esto frena un segundo toque inmediato. */
+  const queueOnWay = useRef(new Set<string>());
   const [forkTurnId, setForkTurnId] = useState<string | null>(null);
   const [forking, setForking] = useState(false);
   const forkingRef = useRef(false);
@@ -298,6 +307,13 @@ export default function TaskScreen() {
     const before = liveNow.current;
     const window = pagerNow();
     const hadView = Boolean(window.loaded);
+    // Aparte: la conversación no espera a la cola.
+    void readEngineQueue({ host, workspace, folder, session: id }).then((queued) => {
+      if (!queued || keyNow.current !== asked) return;
+      setEngineQueue(queued);
+      // Lo aceptado que el motor dejó en su cola se ve ahí, no como un mensaje ya enviado.
+      setOptimisticSend((cur) => (cur && queued.some((item) => item.id === cur.id) ? null : cur));
+    });
     const next = await loadTask(host, workspace, folder, id, hadView);
     if (keyNow.current !== asked) return null;
     const turns = next.session.turns;
@@ -331,6 +347,7 @@ export default function TaskScreen() {
     setHistory(null);
     setOlder("idle");
     setOptimisticSend(null);
+    setEngineQueue(NO_QUEUE);
     setForkTurnId(null);
     setForking(false);
     forkingRef.current = false;
@@ -997,6 +1014,19 @@ export default function TaskScreen() {
   const liveWorkRunning = running && [...thread.lines, ...liveLines].some((line) => line.kind === "work" && line.live);
   const showOptimisticUser = shouldShowOptimisticUser(optimisticSend, turns);
   const effectiveRunning = running || Boolean(optimisticSend?.acked);
+  const waitingInEngine = engineQueueView(engineQueue, { on: host?.power() === "on", features: host?.features?.() ?? [], asking: questions.length > 0, running: effectiveRunning });
+  /** Una orden de la persona sobre la cola del motor, de una en una. Si falla se relee: pudo cumplirse a medias. */
+  const onQueue = async (work: (at: QueueTarget) => Promise<void>) => {
+    if (!host || queueOnWay.current.has(key)) return;
+    queueOnWay.current.add(key);
+    setQueueBusy(new Set(queueOnWay.current));
+    try {
+      if (!(await act(() => work({ host, workspace, folder, session: id })))) void refresh().catch(fail);
+    } finally {
+      queueOnWay.current.delete(key);
+      setQueueBusy(new Set(queueOnWay.current));
+    }
+  };
   const statusSince = running ? since : optimisticSend?.startedAt ?? null;
   const canFork = Boolean(host && view && !asleep && !effectiveRunning && !waking && !optimisticSend);
   const sessionProvider = view?.session.provider ?? null;
@@ -1299,6 +1329,14 @@ export default function TaskScreen() {
         onStop={stop}
         onModeChange={changeMode}
         queueKey={queueKey}
+        engineQueue={{
+          queue: waitingInEngine,
+          busy: queueBusy.has(key) || asleep || waking,
+          blocked: effectiveRunning,
+          onSend: () => void onQueue((at) => releaseQueue(at, engineQueue, view, effectiveRunning)),
+          onResend: (item) => void onQueue((at) => resendQueued(at, item.id)),
+          onRemove: host?.power() === "on" ? (item) => void onQueue((at) => dropQueued(at, item.id)) : undefined,
+        }}
         steerRefused={steerMemory.refuses(params.host, view?.session.provider)}
         onStopAndSend={waiting || questions.length ? undefined : stop}
         choice={choice}

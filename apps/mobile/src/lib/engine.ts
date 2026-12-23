@@ -45,6 +45,7 @@ import { readChatFile, readTreeFile, sessionModelArgs, type TreePart } from "@da
 import { agentEntryKey, agentOrigin, agentProject, agentShadowedBy, declaredIcon, resolveAgentsInContext, winnersIn, type AgentOrigin, type LeveledAgent, type RepoAgent } from "../../../../packages/features/settings/src/agent-packages.ts";
 import { groupWorkspaces, registryProjects, withRegistry } from "../../../../packages/features/machines/src/model/group-workspaces.ts";
 import { linkedAttention, onlyLinked } from "../../../../packages/features/machines/src/model/links.ts";
+import type { sobreDeEnvio } from "../../../../packages/ui/src/lib/queue.ts";
 import type { AccountWorkspace } from "../../../../packages/platform-client/src/api.ts";
 import {
   ATTACHMENT_MIMES,
@@ -641,6 +642,8 @@ export type Draft = {
   attachments: string[];
   /** Identidad de envío (`chat_queue_v1`): en un reintento conserva la misma para no duplicar. */
   clientMessageId?: string | null;
+  /** Lo que ya llevaba un mensaje de la cola (`sobreDeEnvio`): menciones, destinatarios y remitente. */
+  envelope?: ReturnType<typeof sobreDeEnvio>;
 };
 
 /**
@@ -669,6 +672,7 @@ export async function sendToTask(host: Host, workspace: string, folder: string, 
     effort: resolved.effort,
     permissionMode: draft.permissionMode,
     attachments: draft.attachments,
+    ...draft.envelope,
     clientMessageId: draft.clientMessageId || newClientMessageId(),
   });
   return value;
@@ -1127,13 +1131,13 @@ export async function baseBranchesOf(host: Host, workspace: string, folder: stri
 export async function runShell(
   host: Host,
   workspace: string,
-  args: { folder: string; session: string | null; command: string; provider?: string | null; model?: string | null; effort?: string | null; permissionMode?: string | null; agent?: string | null; baseRef?: string | null },
+  args: { folder: string; session: string | null; command: string; provider?: string | null; model?: string | null; effort?: string | null; permissionMode?: string | null; agent?: string | null; baseRef?: string | null; /** El `!` que esperaba en la cola: el motor corre el que guardó. */ queueId?: string | null },
 ): Promise<ShellRun> {
   const { value } = await host.call<ShellRun | null>("run_shell_command", workspace, {
     project: args.folder,
     session: args.session,
     command: args.command,
-    queueId: null,
+    queueId: args.queueId ?? null,
     provider: args.provider || null,
     model: args.model ?? null,
     effort: args.effort ?? null,
