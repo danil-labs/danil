@@ -192,9 +192,13 @@ export const ENTREGA_SIN_CONFIRMAR = "executor_acceptance_unknown";
 
 export type QueueScope = { workspace: string | null; generation: number; session: string | null; project: string };
 export type Saved = { project: string; items: Encolado[] };
+export type QueueRoute = { headers: Record<string, string> };
 export type TaskQueuesDeps = {
   scope: () => QueueScope;
-  readQueue: (scope: QueueScope & { session: string }) => Promise<Encolado[]>;
-  writeQueue: (scope: QueueScope & { session: string }, items: Encolado[]) => Promise<unknown>;
+  /** Where that task's calls go right now (its machine and context). */
+  route?: (scope: QueueScope & { session: string }) => QueueRoute;
+  /** `live`: from the engine itself, never a stored copy or a read already on its way. */
+  readQueue: (scope: QueueScope & { session: string }, live?: boolean, route?: QueueRoute) => Promise<Encolado[]>;
+  writeQueue: (scope: QueueScope & { session: string }, items: Encolado[], route?: QueueRoute) => Promise<unknown>;
   onSaveFailure: (error: unknown, scope: QueueScope & { session: string }) => void;
 };
