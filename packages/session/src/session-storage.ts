@@ -22,7 +22,7 @@ export function onWebCachesCleared(listener: () => void) {
 /** Copias de conversaciones para leer sin conexión (`features/chat/queries/offline-copies.ts`). */
 export const OFFLINE_COPIES_DB = 'danil-offline-copies';
 /** Lo que la web y `/m/` (mismo origen) guardan sin el nombre de la persona y se vuelve a leer del servidor. */
-const UNSCOPED = ['harness:shell-cache', 'harness.layout.rail.', 'harness.layout.machines.last_answer', 'harness:roster:', 'danil.workspace_projects.', 'danil.fleet.slices', 'danil.mobile.composer.catalog', 'danil.agents.catalog.', 'danil.extensions.resolved.'];
+const UNSCOPED = ['harness:shell-cache', 'harness.layout.rail.', 'harness.layout.machines.last_answer', 'harness:roster:', 'danil.workspace_projects.', 'danil.fleet.slices', 'danil.mobile.composer.catalog', 'danil.agents.catalog.', 'danil.extensions.resolved.', 'danil.approvals.untold'];
 /** Solo al terminar la sesión: todas las personas y la cola de `/m/`, que no vuelven del servidor. */
 const OWNED = ['danil.web.', 'danil.taskQueue'];
 /** Borradores apartados para una recarga (`features/drafts`), en la pestaña. */

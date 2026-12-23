@@ -67,7 +67,7 @@ import { openTask } from "../../../../../ui/components";
 import { KeyboardScreen } from "../../../../../ui/KeyboardScreen";
 import { ApprovalCard } from "../../../../../ui/ApprovalCard";
 import { PermissionCard } from "../../../../../ui/PermissionCard";
-import { useTaskApprovals } from "../../../../../lib/approvals";
+import { untoldNotices, useTaskApprovals } from "../../../../../lib/approvals";
 import { marksOf } from "../../../../../lib/cards";
 import { HeaderToolsDial } from "../../../../../ui/HeaderToolsDial";
 import { MobileDrawer } from "../../../../../ui/MobileDrawer";
@@ -543,6 +543,7 @@ export default function TaskScreen() {
         onConsent: () => setPendingHandover(null),
         send: () => sendToTask(host, workspace, folder, id, { ...s, clientMessageId: sendId }),
       });
+      untoldNotices.delivered(sendId);
       if (keyNow.current !== askedKey) return true;
       setOptimisticSend((cur) => (cur?.id === sendId ? { ...cur, acked: true } : cur));
       if (wakes) {
@@ -576,16 +577,18 @@ export default function TaskScreen() {
    * no recibe mensajes a medias (OpenCode), sigue en la cola, se dice una vez
    * con la frase del catálogo y queda «Detener y enviar».
    */
-  const inject = async (text: string, attachments: string[]) => {
+  const inject = async (text: string, attachments: string[], sendId?: string) => {
     if (!host) return false;
     setNote(null);
     try {
       await injectIntoTask(host, workspace, folder, id, text, attachments);
+      if (sendId) untoldNotices.delivered(sendId);
       void refresh().catch(fail);
       return true;
     } catch (error) {
       const refusal = steerRefusal(error);
       if (refusal === "delivered") {
+        if (sendId) untoldNotices.delivered(sendId);
         void refresh().catch(fail);
         return true;
       }
@@ -786,7 +789,8 @@ export default function TaskScreen() {
     if (busyNow.current || queueMemory.get(queueKey).length) return queueMemory.push(queueKey, { id: noticeId, text, attachments: [] });
     return quickReply(text, noticeId);
   }, [queueKey, quickReply]);
-  const approvals = useTaskApprovals(id, hostContext, Boolean(host), running, tellTask, sayWord);
+  const noticeWaits = useCallback((noticeId: string) => queueMemory.get(queueKey).some((item) => item.id === noticeId), [queueKey]);
+  const approvals = useTaskApprovals(id, hostContext, Boolean(host), running, tellTask, noticeWaits, sayWord);
 
   const marks = useMemo(
     () => marksOf(attention, current?.members, snapshot?.live ?? new Set()),
@@ -1225,7 +1229,7 @@ export default function TaskScreen() {
       </View>
       {approvals.approvals.length ? (
         <ScrollView style={styles.pending} contentContainerStyle={styles.footer}>
-          {approvals.approvals.map((approval) => <ApprovalCard key={approval.approval_id} approval={approval} now={approvals.now} quiet={running || approvals.told.has(approval.approval_id)} onDecide={approvals.decide} />)}
+          {approvals.approvals.map((approval) => <ApprovalCard key={approval.approval_id} approval={approval} now={approvals.now} quiet={running || approvals.told.has(approval.approval_id)} untold={approvals.untold.has(approval.approval_id) && !approvals.told.has(approval.approval_id)} onDecide={approvals.decide} />)}
         </ScrollView>
       ) : null}
       {permissions.length ? (
