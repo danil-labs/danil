@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { deOtraTarea as fromAnotherTask, contestaALaTerminal as answersTerminal, esDeLaTerminal as isTerminalMessage, inyectable as isInjectable, } from "../../../../packages/ui/src/lib/queue.ts";
+import { deOtraTarea as fromAnotherTask, contestaALaTerminal as answersTerminal, esDeLaTerminal as isTerminalMessage, inyectable as isInjectable, razonDeRetencion, sobreDeEnvio, type Encolado } from "../../../../packages/ui/src/lib/queue.ts";
 
 const delivery = {
   id: "d1",
@@ -64,3 +64,23 @@ test("la respuesta automática espera al último comando y a que no venga un men
 
 // Un `!` no llama a ningún modelo: exigirle superficie lo deja sin correr en
 // una app recién instalada, que es donde se escribe primero.
+
+const queued = (id: string, extra: Partial<Encolado> = {}): Encolado => ({ id, text: `texto ${id}`, provider: "codex", model: null, effort: null, permission_mode: null, attachments: [], ...extra });
+
+test("por qué la cola no sale sola: pregunta, sin despacho, retenida, terminal", () => {
+  const free = { pregunta: false, despacha: true, ocupada: false };
+  assert.equal(razonDeRetencion([queued("a")], free), null);
+  assert.equal(razonDeRetencion([queued("a", { held: true })], free), "motor");
+  assert.equal(razonDeRetencion([queued("a", { held: true })], { ...free, pregunta: true }), "pregunta");
+  assert.equal(razonDeRetencion([queued("a", { held: true })], { ...free, despacha: false }), "manual");
+  assert.equal(razonDeRetencion([queued("a", { text: "!ls" })], free), "terminal");
+  assert.equal(razonDeRetencion([queued("a", { text: "!ls" })], { ...free, ocupada: true }), null);
+  // Lo que quizá salió no encabeza: se reenvía aparte.
+  assert.equal(razonDeRetencion([queued("a", { text: "!ls", uncertain: true }), queued("b")], free), null);
+});
+
+test("el sobre de un mensaje de la cola llega entero a send_message", () => {
+  assert.deepEqual(sobreDeEnvio(queued("a")), { taskMentions: [], recipients: [], fromAgent: null, fromChannel: null, replyTo: null, hops: null, fromTask: null });
+  assert.equal(sobreDeEnvio(queued("a", { agent: "revisor", hops: 2 })).fromAgent, "revisor");
+  assert.equal(sobreDeEnvio(queued("a", { hops: 2 })).hops, 2);
+});

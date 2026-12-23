@@ -4,7 +4,9 @@ import { type Recipient } from "../../../../ui/src/lib/recipients";
 import { type TaskMention } from "../../../../ui/src/lib/taskMentions";
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { claveDe, detalleDe, prosaDe } from "../../../../ui/src/Failure";
+import { capabilities } from "../../../../host/src/platform";
 import { reportarRechazo } from "../model/failures";
+import { unreachable } from "../model/offline-copy";
 import { type Msg } from "../model/messageTypes.ts";
 import { ENTREGA_SIN_CONFIRMAR, interrumpible, inyectable } from "../../../../ui/src/lib/queue.ts";
 import { type Turn } from "../model/transcript";
@@ -172,7 +174,10 @@ export function createSendNow(deps: SendNowDeps) {
 
   /** Suelta la cola que retiene el motor, con el orden que se ve ya guardado. */
   async function reanudarCola(id: string) {
-    try { if (id === sessionId()) await taskQueues.persist(id, project(), cola()); await resumeQueue(conversationScope(id)); }
+    const soltar = async () => { if (taskQueues.owner() === id) await taskQueues.persist(id, project(), cola()); await resumeQueue(conversationScope(id)); };
+    const encender = capabilities().wakeMachines;
+    // Apagada: se enciende y se repite una vez. Soltarla dos veces no manda nada dos veces.
+    try { await soltar().catch(async (e) => { if (!encender || !unreachable(e)) throw e; await encender(); await soltar(); }); }
     catch (e) { reportarRechazo(threads, id, e); }
   }
 

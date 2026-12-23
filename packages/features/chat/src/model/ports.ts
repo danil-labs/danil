@@ -109,6 +109,7 @@ type TaskQueuesPort = {
   openSession: (session: string, project: string, isCurrent?: () => boolean, fromEngine?: boolean) => Promise<void>;
   detach: () => void;
   remove: (id: string, sessionId?: string | null) => void;
+  sent: (id: string, session: string, project: string, again?: boolean) => void;
   persist: (session: string, project: string, queued: Encolado[]) => Promise<unknown>;
   adopt: (session: string) => string;
   editMode: (value: boolean) => boolean;

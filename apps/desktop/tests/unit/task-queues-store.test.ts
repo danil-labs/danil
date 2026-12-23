@@ -81,3 +81,9 @@ test("a failed write superseded by a newer queued write does not trigger onSaveF
   dispose.end();
 });
 
+test("a resend accepted while its task is being reopened keeps the rest of the queue", async () => {
+  const f = fixture(async () => [message("a"), message("b")]); await f.queue.openSession("s1", "p1");
+  f.queue.detach(); f.setScope({ ...f.scope(), session: "s2" }); f.queue.detach(); f.setScope({ ...f.scope(), session: "s1" });
+  f.queue.sent("a", "s1", "p1", true); await new Promise(done => setTimeout(done, 0));
+  assert.deepEqual(f.writes.map(write => write.items.map(item => item.id)), [["b"], ["b"]]); f.dispose();
+});

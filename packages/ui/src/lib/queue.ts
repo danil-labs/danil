@@ -1,5 +1,6 @@
 import type { Recipient, ReplyTo, SenderTask } from "./recipients.ts";
 import type { TaskMention } from "./taskMentions.ts";
+import { fnv1a } from "./folderColor.ts";
 
 // Conserva la configuración al encolar; el lote adopta la del último mensaje.
 export type Encolado = {
@@ -121,6 +122,49 @@ export function esDeLaTerminal(item: Encolado): boolean {
     item.text.trimStart().startsWith("!") &&
     !item.agent && !item.channel && !item.reply_to && item.hops == null && !item.from_task
   );
+}
+
+/**
+ * Por qué la cola no sale sola, igual en la web y en el teléfono. Lo que quizá ya salió no cuenta:
+ * se reenvía aparte. `despacha`: consta que su motor la manda al cerrar el turno.
+ */
+export function razonDeRetencion(cola: readonly Encolado[], tarea: { pregunta: boolean; despacha: boolean; ocupada: boolean }): RazonDeRetencion | null {
+  const head = cola.find((item) => !item.uncertain);
+  if (tarea.pregunta) return "pregunta";
+  if (!tarea.despacha) return "manual";
+  if (cola.some((item) => item.held)) return "motor";
+  return head && esDeLaTerminal(head) && !tarea.ocupada ? "terminal" : null;
+}
+
+/** Lo que un mensaje lleva a `send_message` además del texto y el modelo: sin esto sale sin menciones o firmado como de la persona. */
+export function sobreDeEnvio(item: Pick<Encolado, "task_mentions" | "recipients" | "agent" | "channel" | "reply_to" | "hops" | "from_task">) {
+  return {
+    taskMentions: item.task_mentions ?? [], recipients: item.recipients ?? [],
+    fromAgent: item.agent ?? null, fromChannel: item.channel ?? null,
+    replyTo: item.reply_to ?? null, hops: item.hops ?? null, fromTask: item.from_task ?? null,
+  };
+}
+
+/** Reenvíos distintos de un mismo mensaje: cada uno cuenta solo si el motor tampoco sabe si salió el anterior. */
+const MAX_RESENDS = 5;
+
+/**
+ * La clave de «Enviar de nuevo». Sale del mensaje y no del azar: si la respuesta se pierde y la persona repite,
+ * aquí o en otra ventana, el motor reconoce el mismo envío y no lo duplica. Otro texto es otro envío.
+ */
+export const resendKey = (item: Pick<Encolado, "id" | "text">, attempt: number) => `again-${attempt}-${item.id.slice(0, 80)}-${fnv1a(`${item.id}\n${item.text}`).toString(36)}`;
+
+/** «Enviar de nuevo», igual en la web y en el teléfono. `null`: el motor ya lo tenía, quizá junto a otros en un lote. */
+export async function resend<T>(item: Pick<Encolado, "id" | "text">, errorKey: (error: unknown) => string | null, send: (clientMessageId: string) => Promise<T>): Promise<T | null> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await send(resendKey(item, attempt));
+    } catch (error) {
+      const key = errorKey(error);
+      if (key === "chat.error.client_message_id_reused") return null;
+      if (key !== "chat.error.client_message_uncertain" || attempt === MAX_RESENDS) throw error;
+    }
+  }
 }
 
 /**

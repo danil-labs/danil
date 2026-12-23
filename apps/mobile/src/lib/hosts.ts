@@ -114,6 +114,8 @@ export const WAKES_FIRST: ReadonlySet<string> = new Set([
   "create_workspace_project",
   // Mantener despierta (UI nueva).
   "set_keep_awake",
+  // «mandar» lo que quedó en pausa en la cola del motor.
+  "queue_resume",
 ]);
 
 /**

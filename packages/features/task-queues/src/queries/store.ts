@@ -74,10 +74,23 @@ export function createTaskQueues(deps: Dependencies) {
     if (session === currentScope().session || session === untrack(owner)) setItems(queued => queued.filter(item => item.id !== id));
   }
 
+  /**
+   * El motor ya aceptó este mensaje: sale de la cola y se guarda, esté su tarea en mano o no. Se guarda la copia
+   * de la tarea: la cola en mano está vacía mientras se vuelve a abrir. `again` («Enviar de nuevo») guarda otra
+   * vez: si el motor se cortó a medio despacho, el primer guardado le devuelve ese lote a la cola.
+   */
+  function sent(id: string, session: string, project: string, again = false) {
+    const autosaved = session === currentScope().session && session === untrack(owner);
+    remove(id, session);
+    const kept = saved.get(session);
+    if (!kept) return;
+    for (let saves = Number(!autosaved) + Number(again); saves > 0; saves--) void persist({ ...currentScope(), session, project }, kept.items).catch(() => {});
+  }
+
   return {
     items, owner, editing,
     saved: (session: string): Readonly<Saved> | undefined => saved.get(session),
-    openSession, detach, remove,
+    openSession, detach, remove, sent,
     persist: (session: string, project: string, queued: Encolado[]) => persist({ ...currentScope(), session, project }, queued),
     adopt: (session: string) => setOwner(session),
     editMode: (value: boolean) => setEditing(value),
