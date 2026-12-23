@@ -317,6 +317,8 @@ export function createShellCommand(deps: ShellCommandDeps) {
     try {
       if (!(await enviar(item, undefined, session === sessionId() ? undefined : { project: scope.project, session }, undefined, clientMessageId))) return;
       taskQueues.remove(id, session);
+      // «Enviar de nuevo»: si el motor se cortó a medio despacho, el primer guardado le devuelve ese lote a la cola; el segundo lo quita.
+      if (clientMessageId !== id && session === sessionId()) void taskQueues.persist(session, scope.project, cola()).catch(() => {});
       if (session !== sessionId()) void taskQueues.persist(session, scope.project, taskQueues.saved(session)?.items ?? []).catch(() => {});
     } catch {
       // `enviar` ya lo dijo en el hilo: el elemento se queda en la cola.

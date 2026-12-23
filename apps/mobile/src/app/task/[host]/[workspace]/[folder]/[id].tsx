@@ -153,9 +153,10 @@ export default function TaskScreen() {
   const [optimisticSend, setOptimisticSend] = useState<OptimisticSend | null>(null);
   /** La cola que guarda el motor de la tarea (`load_queue`). */
   const [engineQueue, setEngineQueue] = useState(NO_QUEUE);
-  const [queueBusy, setQueueBusy] = useState(false);
+  /** Tareas con una orden de su cola en camino: la de una no bloquea la de otra. */
+  const [queueBusy, setQueueBusy] = useState<ReadonlySet<string>>(new Set());
   /** El estado llega al repintar; esto frena un segundo toque inmediato. */
-  const queueOnWay = useRef(false);
+  const queueOnWay = useRef(new Set<string>());
   const [forkTurnId, setForkTurnId] = useState<string | null>(null);
   const [forking, setForking] = useState(false);
   const forkingRef = useRef(false);
@@ -1016,14 +1017,14 @@ export default function TaskScreen() {
   const waitingInEngine = engineQueueView(engineQueue, { on: host?.power() === "on", features: host?.features?.() ?? [], asking: questions.length > 0, running: effectiveRunning });
   /** Una orden de la persona sobre la cola del motor, de una en una. Si falla se relee: pudo cumplirse a medias. */
   const onQueue = async (work: (at: QueueTarget) => Promise<void>) => {
-    if (!host || queueOnWay.current) return;
-    queueOnWay.current = true;
-    setQueueBusy(true);
+    if (!host || queueOnWay.current.has(key)) return;
+    queueOnWay.current.add(key);
+    setQueueBusy(new Set(queueOnWay.current));
     try {
       if (!(await act(() => work({ host, workspace, folder, session: id })))) void refresh().catch(fail);
     } finally {
-      queueOnWay.current = false;
-      setQueueBusy(false);
+      queueOnWay.current.delete(key);
+      setQueueBusy(new Set(queueOnWay.current));
     }
   };
   const statusSince = running ? since : optimisticSend?.startedAt ?? null;
@@ -1330,10 +1331,10 @@ export default function TaskScreen() {
         queueKey={queueKey}
         engineQueue={{
           queue: waitingInEngine,
-          busy: queueBusy || asleep || waking,
+          busy: queueBusy.has(key) || asleep || waking,
           blocked: effectiveRunning,
           onSend: () => void onQueue((at) => releaseQueue(at, engineQueue, view, effectiveRunning)),
-          onResend: (item) => void onQueue((at) => resendQueued(at, item)),
+          onResend: (item) => void onQueue((at) => resendQueued(at, item.id)),
           onRemove: host?.power() === "on" ? (item) => void onQueue((at) => dropQueued(at, item.id)) : undefined,
         }}
         steerRefused={steerMemory.refuses(params.host, view?.session.provider)}

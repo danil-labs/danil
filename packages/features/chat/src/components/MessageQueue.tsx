@@ -119,7 +119,7 @@ export default function ColaDeMensajes(props: ColaDeMensajesProps) {
                 aria-hidden="true"
               />
             </Show>
-            <span class={cn("text-xs", props.compact ? "font-medium text-neutral-500" : "font-semibold text-neutral-700")}>
+            <span class={cn("shrink-0 text-xs", props.compact ? "font-medium text-neutral-500" : "font-semibold text-neutral-700")}>
               {t("chat.queue.label")} ·{" "}
               <span class="tabular-nums">{visibleItems().length}</span>
             </span>
