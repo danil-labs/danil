@@ -44,6 +44,7 @@ import { aceptaGrandes, base64OfBlob, type BrowserFile, LargeUploadError, routeO
 import { commitModeSelection, creditsSurfaceOf, effectiveMode, enterAction, hasSomethingToSend, resolveProvider, resolveSurfaceModel } from "../lib/composer";
 import { readComposerCatalog } from "../lib/composer-cache";
 import { busyWait, promote, type Queued, queueMemory } from "../lib/steer";
+import { EngineQueueList, type EngineQueueProps, QueueAction, QueuedRow } from "./QueuedRow";
 import { lang, phrase, t, w } from "../lib/i18n";
 import { modelLabel, surfacePresentation, selectedModelMark } from "../lib/model-presentation";
 import { freeRouterState } from "../lib/free-router";
@@ -185,6 +186,7 @@ export function Composer({
   onStop,
   onModeChange,
   queueKey = null,
+  engineQueue,
   steerRefused = false,
   onStopAndSend,
   choice,
@@ -226,6 +228,8 @@ export function Composer({
   onModeChange?: (mode: string) => void | Promise<unknown>;
   /** La cola de esta tarea en memoria (`queueMemory`): salir de la pantalla y volver la encuentra igual. */
   queueKey?: string | null;
+  /** Lo que guarda el motor de la tarea: en pausa, en cola o sin saber si salió. */
+  engineQueue?: EngineQueueProps;
   /** El agente de la tarea ya negó «Mandar ahora» en esta máquina: no se ofrece otra vez. */
   steerRefused?: boolean;
   /** «Detener y enviar»: detiene el turno; el mensaje elegido sale primero al cerrar. */
@@ -801,42 +805,23 @@ export function Composer({
         </Suggestions>
       ) : null}
 
+      {engineQueue ? <EngineQueueList {...engineQueue} here={queue} /> : null}
       {queue.length ? (
         <View style={styles.queue}>
           {queue.map((q, i) => (
-            <View key={q.id} style={[styles.queued, { borderColor: theme.border, backgroundColor: theme.surface }]} testID={`queued-${i}`}>
-              <Text style={[styles.queueLabel, { color: theme.textMuted }]}>{w("chat.queue.label")}</Text>
-              <Text numberOfLines={2} style={{ flex: 1, color: theme.text, fontSize: TEXT.body }}>
-                {q.text}
-              </Text>
-              {onInject && !steerRefused ? (
-                <Pressable
-                  hitSlop={6}
-                  disabled={injecting.has(q.id)}
-                  accessibilityState={{ disabled: injecting.has(q.id), busy: injecting.has(q.id) }}
-                  style={{ opacity: injecting.has(q.id) ? 0.5 : 1 }}
-                  onPress={() => void injectQueued(q)}
-                >
-                  <Text style={{ color: theme.primary, fontWeight: "600", fontSize: TEXT.ui }}>{w("chat.queue.send_now")}</Text>
-                </Pressable>
-              ) : null}
+            <QueuedRow key={q.id} testID={`queued-${i}`} text={q.text} onRemove={() => setQueue((old) => old.filter((x) => x.id !== q.id))}>
+              {onInject && !steerRefused ? <QueueAction label={w("chat.queue.send_now")} busy={injecting.has(q.id)} onPress={() => void injectQueued(q)} /> : null}
               {steerRefused && running && onStopAndSend ? (
-                <Pressable
-                  hitSlop={6}
+                <QueueAction
                   testID={`stop-and-send-${i}`}
-                  accessibilityRole="button"
+                  label={w("chat.queue.stop_and_send")}
                   onPress={() => {
                     setQueue((old) => promote(old, q.id));
                     onStopAndSend();
                   }}
-                >
-                  <Text style={{ color: theme.primary, fontWeight: "600", fontSize: TEXT.ui }}>{w("chat.queue.stop_and_send")}</Text>
-                </Pressable>
+                />
               ) : null}
-              <Pressable hitSlop={6} accessibilityLabel={w("chat.queue.remove")} onPress={() => setQueue((old) => old.filter((x) => x.id !== q.id))}>
-                <Icon name="x" size={15} color={theme.textMuted} />
-              </Pressable>
-            </View>
+            </QueuedRow>
           ))}
           <Text style={[styles.hint, { color: theme.textMuted, paddingHorizontal: 4 }]}>{t("composer.queued")}</Text>
         </View>
@@ -1203,8 +1188,6 @@ const styles = StyleSheet.create({
   handoverBody: { paddingHorizontal: 18, paddingBottom: 8, gap: 10 },
   handoverChange: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
   queue: { gap: 6 },
-  queued: { flexDirection: "row", alignItems: "center", gap: 10, borderWidth: StyleSheet.hairlineWidth, borderRadius: RADIUS.lg, paddingHorizontal: 12, paddingVertical: 8 },
-  queueLabel: { fontSize: TEXT.caption, fontWeight: "600" },
   hint: { fontSize: TEXT.ui, paddingVertical: 6, paddingHorizontal: 18 },
   suggestions: { maxHeight: 260, borderWidth: StyleSheet.hairlineWidth, borderRadius: RADIUS.lg, overflow: "hidden" },
   efforts: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 18, paddingVertical: 8 },
