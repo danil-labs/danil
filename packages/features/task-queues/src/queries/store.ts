@@ -31,8 +31,11 @@ export function createTaskQueues(deps: Dependencies) {
     known.set(key, seen);
     // The engine replaces the whole queue: what it queued by itself, or another window did, has to go back in.
     const run = async () => {
-      const merged = mergeQueue(seen, snapshot, await deps.readQueue(scope, true, route));
-      await deps.writeQueue(scope, merged, route);
+      const stored = await deps.readQueue(scope, true, route);
+      const merged = mergeQueue(seen, snapshot, stored);
+      // What gets in between that read and this write, only the engine can keep: it is told what was seen. It says
+      // so with a `queue` notice. An engine that does not know `known` ignores it, hence the read.
+      await deps.writeQueue(scope, merged, route, [...new Set([...seen.keys(), ...stored.map((item) => item.id)])]);
       for (const item of snapshot) seen.set(item.id, item);
       if (merged.length !== snapshot.length || merged.some((item, i) => item.id !== snapshot[i].id)) behind.add(key);
     };
