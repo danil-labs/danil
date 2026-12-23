@@ -103,6 +103,14 @@ test("el mismo id con otro objetivo es otra llamada: Codex numera desde cero en 
   assert.deepEqual(outcome(steps), [["npm test", false, "rechazada_por_persona"], ["git status", true, null]]);
 });
 
+test("un id repetido no oculta el comando que está corriendo ni un paso sin objetivo", () => {
+  const push = pasoDe("Comando", "git push", { id: "item_1", ok: false, cancel: rejected });
+  const running = pasoDe("command_execution", "npm test", { id: "item_1", corriendo: true });
+  assert.deepEqual(merged([[push]], [running]).map((step) => [step.objetivo, step.corriendo]).sort(), [["git push", false], ["npm test", true]]);
+  const plan = pasoDe("Plan", null, { id: "item_1" });
+  assert.equal(merged([[plan], [push]]).length, 2);
+});
+
 test("una cancelada se nombra en infinitivo y no se cuenta como hecha", () => {
   const edit = pasoDe("Edit", "/repo/pago.ts", { ok: false, cancel: rejected });
   assert.equal(rotuloDeFila(agrupar([edit])[0]).verbo, "Editar");

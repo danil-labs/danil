@@ -166,7 +166,7 @@ function sameTarget(one: string, other: string): boolean {
 
 /** Codex numera desde cero en cada proceso: el mismo id con otro objetivo es otra llamada. */
 const sameCall = (one: Paso, other: Paso) =>
-  one.corriendo || other.corriendo || one.objetivo === null || other.objetivo === null || sameTarget(one.objetivo, other.objetivo);
+  one.objetivo === null || other.objetivo === null ? one.clase === other.clase : sameTarget(one.objetivo, other.objetivo);
 
 /** Un parche de Codex son varias filas en vivo (`id#0`, `id#1`) y una sola guardada (`id`), con todas las rutas. */
 const patchOf = (id: string) => /^(.+)#\d+$/.exec(id)?.[1];
@@ -186,6 +186,7 @@ function deduplicateActivityMessages<M extends LiveMessage>(
   if (!incoming.length) return [...base];
   const result: M[] = [...base];
   const existingIdIndex = new Map<string, number>();
+  const patchFiles = new Map<string, number[]>();
   const existingSemanticIndices = new Map<string, number[]>();
   const existingUnidentifiedIndices = new Map<string, number[]>();
   const existingReasoning = new Set<string>();
@@ -194,12 +195,17 @@ function deduplicateActivityMessages<M extends LiveMessage>(
     if (list) list.push(idx);
     else map.set(key, [idx]);
   };
+  const register = (id: string, idx: number) => {
+    existingIdIndex.set(id, idx);
+    const patch = patchOf(id);
+    if (patch !== undefined) pushIndex(patchFiles, patch, idx);
+  };
   for (let idx = 0; idx < result.length; idx++) {
     const m = result[idx];
     if (m.paso) {
       const key = stepSemanticKey(m.paso);
       pushIndex(existingSemanticIndices, key, idx);
-      if (m.paso.id) existingIdIndex.set(m.paso.id, idx);
+      if (m.paso.id) register(m.paso.id, idx);
       else pushIndex(existingUnidentifiedIndices, key, idx);
     }
     for (const r of m.razonamiento ?? []) {
@@ -222,7 +228,7 @@ function deduplicateActivityMessages<M extends LiveMessage>(
         }
         const patch = patchOf(m.paso.id);
         const patchIdx = patch === undefined ? undefined : existingIdIndex.get(patch);
-        const files = result.flatMap(({ paso }, idx) => (paso?.id && patchOf(paso.id) === m.paso!.id && inPatch(m.paso!, paso) ? [idx] : []));
+        const files = (patchFiles.get(m.paso.id) ?? []).filter((idx) => inPatch(m.paso!, result[idx].paso!));
         const covered = patchIdx !== undefined && inPatch(result[patchIdx].paso!, m.paso) ? [patchIdx] : files;
         if (covered.length) {
           for (const idx of covered) result[idx] = { ...result[idx], paso: withOutcome(result[idx].paso!, m.paso) };
@@ -235,13 +241,13 @@ function deduplicateActivityMessages<M extends LiveMessage>(
         if (matchIdx !== undefined) {
           const prevStep = result[matchIdx].paso!;
           result[matchIdx] = { ...result[matchIdx], paso: reconcileStep(prevStep, m.paso) };
-          existingIdIndex.set(m.paso.id, matchIdx);
+          register(m.paso.id, matchIdx);
           changed = true;
           continue;
         }
         const nextIdx = result.length;
         result.push(m);
-        existingIdIndex.set(m.paso.id, nextIdx);
+        register(m.paso.id, nextIdx);
         changed = true;
         continue;
       }
