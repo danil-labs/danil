@@ -86,8 +86,10 @@ export function overflow(copies: Iterable<CopyMeta>, limits: CopyLimits = COPY_L
 export const replacedBy = (copies: Iterable<CopyMeta>, copy: CopyMeta) =>
   [...copies].filter((other) => other.key !== copy.key && sameTask(other, copy)).map((other) => other.key);
 
+/** La clave del fallo: en `what`, o en `message_key` cuando viene tal cual de la máquina (`{ code, detail, message_key }`). */
 const keyOf = (error: unknown): string | null => {
-  const what = error && typeof error === "object" ? (error as { what?: unknown }).what : error;
+  const { what: said, message_key } = (error && typeof error === "object" ? error : { what: error }) as { what?: unknown; message_key?: unknown };
+  const what = said ?? message_key;
   const key = what && typeof what === "object" ? (what as { clave?: unknown }).clave : what;
   return typeof key === "string" ? key : null;
 };

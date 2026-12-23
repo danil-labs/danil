@@ -260,3 +260,22 @@ test("a notice that really failed leaves no trace in the thread: its card tells 
   assert.equal(withdrawNotice({ threads, marcarQuieta: () => assert.fail() }, state), false, "what a person typed keeps its row with «Retry»");
   assert.equal(rejected.length, 1);
 });
+
+test("a notice that lands as a turn starts waits too: the machine sends that refusal flat, with its key in `message_key`", () => {
+  const wire = (detail: string, message_key: string) => ({ action: "retry", code: "command_failed", detail, message_key, status_class: "error" });
+  const args = { prompt: "Rechacé la acción", clientMessageId: "approval-x-reject" };
+  const turnoPropio = { role: "user" as const, text: "Rechacé la acción", inyectado: { tras: null } };
+  const queue = (error: unknown, waitsTurn: boolean) => {
+    const queued: { id: string; uncertain?: boolean }[] = [];
+    const threads = { rejectOptimistic: () => {}, outboxEnqueue: (row: { id: string; uncertain?: boolean }) => { queued.push(row); return row; } };
+    const waits = queueUnsent({ threads, marcarQuieta: () => {} }, { error, intento: { args, machine: "vm" }, abierta: "t1", respuestas: false, enviado: false, waitsTurn, clientMessageId: "approval-x-reject", proyecto: "p", clave: "t1", text: args.prompt, turnoPropio, entrando: [] });
+    return { waits, queued };
+  };
+  for (const error of [wire("history.error.busy", "history.error.busy"), wire("executor_session_admission_busy", "cli.error.command_failed")]) {
+    const { waits, queued } = queue(error, true);
+    assert.equal(waits, true, error.detail);
+    assert.deepEqual(queued.map((row) => [row.id, row.uncertain]), [["approval-x-reject", false]], "same key, and nothing was saved on the machine");
+  }
+  assert.equal(queue(wire("history.error.busy", "history.error.busy"), false).waits, false, "what a person typed goes to the task's own queue instead");
+  assert.equal(queue(wire("executor_other_failure", "cli.error.command_failed"), true).waits, false, "a real failure is told on the card");
+});
