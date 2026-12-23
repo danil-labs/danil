@@ -305,9 +305,9 @@ export function createShellCommand(deps: ShellCommandDeps) {
 
   /**
    * Un elemento de la cola sale porque la persona lo pidió: una vez, con su id como
-   * `clientMessageId` (otro en «Enviar de nuevo»), y deja la cola solo si el motor lo aceptó.
+   * `clientMessageId` (la clave de `resend` en «Enviar de nuevo»), y deja la cola solo si el motor lo aceptó.
    */
-  async function enviarDeLaCola(session: string, id: string, clientMessageId = id) {
+  async function enviarDeLaCola(session: string, id: string, again = false) {
     const scope = conversationScope(session);
     if (handoff.blocked(scope) || vivas().includes(session) || settlingTurns().includes(session)) return;
     const item = (session === sessionId() ? cola() : taskQueues.saved(session)?.items ?? []).find((q: { id: string }) => q.id === id);
@@ -315,11 +315,8 @@ export function createShellCommand(deps: ShellCommandDeps) {
     handoff.observe({ kind: "dispatching", scope, itemIds: [id] });
     setInjecting((items) => [...items, { session, id }]);
     try {
-      if (!(await enviar(item, undefined, session === sessionId() ? undefined : { project: scope.project, session }, undefined, clientMessageId))) return;
-      taskQueues.remove(id, session);
-      // «Enviar de nuevo»: si el motor se cortó a medio despacho, el primer guardado le devuelve ese lote a la cola; el segundo lo quita.
-      if (clientMessageId !== id && session === sessionId()) void taskQueues.persist(session, scope.project, cola()).catch(() => {});
-      if (session !== sessionId()) void taskQueues.persist(session, scope.project, taskQueues.saved(session)?.items ?? []).catch(() => {});
+      if (!(await enviar(item, undefined, session === sessionId() ? undefined : { project: scope.project, session }, undefined, id, undefined, again ? item : undefined))) return;
+      taskQueues.sent(id, session, scope.project, again);
     } catch {
       // `enviar` ya lo dijo en el hilo: el elemento se queda en la cola.
     } finally {

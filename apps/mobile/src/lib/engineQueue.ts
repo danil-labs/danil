@@ -1,5 +1,4 @@
-import { type Encolado, type RazonDeRetencion, esDeLaTerminal, razonDeRetencion, sobreDeEnvio } from "../../../../packages/ui/src/lib/queue.ts";
-import { fnv1a } from "../../../../packages/ui/src/lib/folderColor.ts";
+import { type Encolado, type RazonDeRetencion, esDeLaTerminal, razonDeRetencion, resend, sobreDeEnvio } from "../../../../packages/ui/src/lib/queue.ts";
 import { QUEUE_DISPATCH_FEATURE, QUEUE_FEATURE } from "../../../../packages/features/task-queues/src/model.ts";
 import { type TaskView, runShell, sendToTask, taskDefaults } from "./engine.ts";
 import { failureKey } from "./failureNotice.ts";
@@ -54,16 +53,6 @@ export async function releaseQueue(at: QueueTarget, items: readonly Encolado[], 
   await dropQueued(at, head.id);
 }
 
-const REUSED = "chat.error.client_message_id_reused", UNCERTAIN = "chat.error.client_message_uncertain";
-/** Reenvíos distintos de un mismo mensaje: cada uno cuenta solo si el motor tampoco sabe si salió el anterior. */
-const MAX_RESENDS = 5;
-
-/**
- * La clave de un reenvío. Sale del mensaje y no del azar: si la respuesta se pierde y la persona repite, el
- * motor reconoce el mismo envío y no lo duplica, también tras recargar. Otro texto es otro envío.
- */
-export const resendKey = (item: Pick<Encolado, "id" | "text">, attempt: number) => `again-${attempt}-${item.id.slice(0, 80)}-${fnv1a(`${item.id}\n${item.text}`).toString(36)}`;
-
 /**
  * «Enviar de nuevo»: como mensaje nuevo, porque quizá ya salió. Deja la cola solo si el motor lo aceptó. Si
  * ya no está en ella (salió o se quitó en otra ventana) no se manda.
@@ -73,20 +62,10 @@ export async function resendQueued(at: QueueTarget, id: string): Promise<void> {
   await at.host.wake();
   const item = (await freshQueue(at)).find((row) => row.id === id && row.uncertain);
   if (!item) return;
-  for (let attempt = 1; ; attempt++) {
-    try {
-      await sendToTask(at.host, at.workspace, at.folder, at.session, {
-        prompt: item.text, provider: item.provider, model: item.model, effort: item.effort,
-        permissionMode: item.permission_mode, attachments: item.attachments, envelope: sobreDeEnvio(item), clientMessageId: resendKey(item, attempt),
-      });
-      break;
-    } catch (error) {
-      const key = failureKey(error);
-      // Con esta clave solo viaja este texto: el motor ya lo tenía, quizá junto a otros en un lote.
-      if (key === REUSED) break;
-      if (key !== UNCERTAIN || attempt === MAX_RESENDS) throw error;
-    }
-  }
+  await resend(item, failureKey, (clientMessageId) => sendToTask(at.host, at.workspace, at.folder, at.session, {
+    prompt: item.text, provider: item.provider, model: item.model, effort: item.effort,
+    permissionMode: item.permission_mode, attachments: item.attachments, envelope: sobreDeEnvio(item), clientMessageId,
+  }));
   // Ya salió: si quitarlo falla no es un error del envío. Sigue a la vista, y repetir no lo duplica.
   await dropQueued(at, id).catch(() => {});
 }

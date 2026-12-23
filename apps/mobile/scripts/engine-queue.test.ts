@@ -6,7 +6,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Encolado } from "../../../packages/ui/src/lib/queue.ts";
-import { dropQueued, engineQueueView, readEngineQueue, releaseQueue, resendKey, resendQueued } from "../src/lib/engineQueue.ts";
+import { dropQueued, engineQueueView, readEngineQueue, releaseQueue, resendQueued } from "../src/lib/engineQueue.ts";
+import { resendKey } from "../../../packages/ui/src/lib/queue.ts";
 import { type Host, HostError } from "../src/lib/hosts.ts";
 
 const item = (id: string, extra: Partial<Encolado> = {}): Encolado => ({ id, text: `texto ${id}`, provider: "codex", model: "modelo", effort: null, permission_mode: "auto", attachments: [], ...extra });

@@ -1,5 +1,6 @@
 import type { Recipient, ReplyTo, SenderTask } from "./recipients.ts";
 import type { TaskMention } from "./taskMentions.ts";
+import { fnv1a } from "./folderColor.ts";
 
 // Conserva la configuración al encolar; el lote adopta la del último mensaje.
 export type Encolado = {
@@ -142,6 +143,28 @@ export function sobreDeEnvio(item: Pick<Encolado, "task_mentions" | "recipients"
     fromAgent: item.agent ?? null, fromChannel: item.channel ?? null,
     replyTo: item.reply_to ?? null, hops: item.hops ?? null, fromTask: item.from_task ?? null,
   };
+}
+
+/** Reenvíos distintos de un mismo mensaje: cada uno cuenta solo si el motor tampoco sabe si salió el anterior. */
+const MAX_RESENDS = 5;
+
+/**
+ * La clave de «Enviar de nuevo». Sale del mensaje y no del azar: si la respuesta se pierde y la persona repite,
+ * aquí o en otra ventana, el motor reconoce el mismo envío y no lo duplica. Otro texto es otro envío.
+ */
+export const resendKey = (item: Pick<Encolado, "id" | "text">, attempt: number) => `again-${attempt}-${item.id.slice(0, 80)}-${fnv1a(`${item.id}\n${item.text}`).toString(36)}`;
+
+/** «Enviar de nuevo», igual en la web y en el teléfono. `null`: el motor ya lo tenía, quizá junto a otros en un lote. */
+export async function resend<T>(item: Pick<Encolado, "id" | "text">, errorKey: (error: unknown) => string | null, send: (clientMessageId: string) => Promise<T>): Promise<T | null> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await send(resendKey(item, attempt));
+    } catch (error) {
+      const key = errorKey(error);
+      if (key === "chat.error.client_message_id_reused") return null;
+      if (key !== "chat.error.client_message_uncertain" || attempt === MAX_RESENDS) throw error;
+    }
+  }
 }
 
 /**

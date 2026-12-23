@@ -7,7 +7,8 @@ import { capabilities } from "../../../../host/src/platform";
 import { prosaDe } from "../../../../ui/src/Failure";
 import { classifyMachineFailure } from "../../../../ui/src/lib/machine-status.ts";
 import { type Encolado } from "../components/MessageQueue";
-import { sobreDeEnvio } from "../../../../ui/src/lib/queue.ts";
+import { resend, resendKey, sobreDeEnvio } from "../../../../ui/src/lib/queue.ts";
+import { errorKey } from "../model/offline-copy";
 import { type Respuesta, type RespuestaEnviada } from "../components/Questions";
 import { handoverInForce } from "../model/handover";
 import { type HandoverState } from "../model/handover.ts";
@@ -132,6 +133,8 @@ export function createSend(deps: SendDeps) {
     deLaCola?: string,
     /** Un aviso a la tarea: si está ocupada espera en la salida en vez de fallar. */
     waitsTurn?: boolean,
+    /** «Enviar de nuevo»: el elemento de la cola que quizá ya salió. */
+    again?: Encolado,
   ): Promise<boolean> {
     if (!destination && sourceIds().some((id) => !taskSources()?.some((source) => source.id === id))) {
       setError(t("projects.context.task_unavailable"));
@@ -150,7 +153,7 @@ export function createSend(deps: SendDeps) {
     const retenida = !!abierta && !esProvisional(abierta) && capabilities().taskWritable?.(abierta) === false;
     if (retenida && (respuestas || destination || llevar || m.attachments.length > 0 || !deLaTarea(abierta))) return false;
     // La identidad del envío: un reintento la repite y el motor no lo manda dos veces.
-    const clientMessageId = deLaCola ?? crypto.randomUUID();
+    const clientMessageId = again ? resendKey(again, 1) : deLaCola ?? crypto.randomUUID();
     const creationOptions = abierta ? undefined : draftOptions();
     if (abierta) advanceTurn(abierta);
     else deps.lifecycleRevision++;
@@ -295,8 +298,8 @@ export function createSend(deps: SendDeps) {
         agent: agenteDelBorrador, taskFromAgent: !!agenteDelBorrador,
         space: null, clientMessageId,
       };
-      const mandarTurno = () => sendMessageWithWorkspaceProject({
-        args: sendArgs,
+      const mandarCon = (args: typeof sendArgs) => sendMessageWithWorkspaceProject({
+        args,
         options: opciones,
         workspaceProjectId: activeWorkspaceProjectId,
         supportsWorkspaceProjects,
@@ -304,6 +307,7 @@ export function createSend(deps: SendDeps) {
         invoke: <T>(cmd: string, args?: Parameters<typeof callEngine>[1], opts?: Parameters<typeof callEngine>[2]) =>
           sendWithFreeRouterRetry(resolvedModel, targetMachineId, deps.ensureFreeRouterGrant, () => callEngine<T>(cmd, args, opts)),
       });
+      const mandarTurno = async () => again && abierta ? (await resend(again, errorKey, (key) => mandarCon({ ...sendArgs, clientMessageId: key }))) ?? abierta : mandarCon(sendArgs);
       // El consentimiento del traspaso va justo antes del turno: el motor lo
       // consume en `send_message` y deja de valer para el siguiente.
       const pendiente = abierta ? drafts.peek(claveBorrador)?.provider ?? null : null;
