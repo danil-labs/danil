@@ -235,7 +235,7 @@ export function createThreadStream(deps: ThreadStreamDeps) {
     route: (scope) => opcionesDeLaTarea(scope.session, scope.workspace),
     readQueue: (scope, live, route = opcionesDeLaTarea(scope.session, scope.workspace)) => { const { headers } = route; return callEngine<Encolado[]>("load_queue", { project: scope.project, session: scope.session }, { headers: live ? { ...headers, "x-danil-live": "1" } : headers }); },
     // Siempre: un motor que no lo conoce ignora el argumento, y el que sí no toma esta ventana por una vieja.
-    writeQueue: (scope, queued, route = opcionesDeLaTarea(scope.session, scope.workspace)) => callEngine("save_queue", { project: scope.project, session: scope.session, queued, engineDispatch: true }, route),
+    writeQueue: (scope, queued, route = opcionesDeLaTarea(scope.session, scope.workspace), known) => callEngine("save_queue", { project: scope.project, session: scope.session, queued, engineDispatch: true, known }, route),
     onSaveFailure: (error, scope) => threads.appendLive(scope.session, [{ role: "system", text: t("shell.queue.save_failed", { error: prosaDe(error) }), meta: "aviso" }]),
   });
   onCleanup(taskQueues.dispose);

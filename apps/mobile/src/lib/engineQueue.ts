@@ -81,14 +81,15 @@ async function freshQueue(at: QueueTarget): Promise<readonly Encolado[]> {
 }
 
 /**
- * Quita uno. La cola se relee antes de guardarla: otra ventana pudo cambiarla. Si el motor se cortó a medio
- * despacho, el primer guardado le devuelve ese lote a la cola (`recover` en `queue.rs`) y el segundo ya lo quita.
+ * Quita uno. La cola se relee antes de guardarla: otra ventana pudo cambiarla. Lo que entre después de leerla lo
+ * conserva el motor, que recibe en `known` lo que se leyó (`chat_queue_known_v1`). Uno anterior lo ignora y, si se
+ * cortó a medio despacho, el primer guardado le devuelve ese lote a la cola y el segundo ya lo quita.
  */
 export async function dropQueued(at: QueueTarget, id: string): Promise<void> {
   for (let save = 0; save < 2; save++) {
     const items = await freshQueue(at);
     const queued = items.filter((item) => item.id !== id);
     if (queued.length === items.length) return;
-    await at.host.call("save_queue", at.workspace, { project: at.folder, session: at.session, queued, engineDispatch: true });
+    await at.host.call("save_queue", at.workspace, { project: at.folder, session: at.session, queued, engineDispatch: true, known: items.map((item) => item.id) });
   }
 }

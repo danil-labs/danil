@@ -9,10 +9,10 @@ const message = (id: string, text = id): Encolado => ({ id, text, provider: "cod
 function fixture(read: (scope: QueueScope) => Promise<Encolado[]> = async () => []) {
   return createRoot(dispose => {
     const [scope, setScope] = createSignal<QueueScope>({ workspace: "A", generation: 1, session: "s1", project: "p1" });
-    const writes: { scope: QueueScope; items: Encolado[] }[] = [], failures: unknown[] = [];
+    const writes: { scope: QueueScope; items: Encolado[]; known: string[] }[] = [], failures: unknown[] = [];
     // El motor guarda lo que se le escribe: `read` es lo que tenía al empezar.
     const engine = new Map<string, Encolado[]>(); let failing = 0;
-    const queue = createTaskQueues({ scope, readQueue: async (scope) => engine.get(scope.session!) ?? read(scope), writeQueue: async (scope, items) => { if (writes.push({ scope, items }) === failing) throw new Error("link_down"); engine.set(scope.session!, items); }, onSaveFailure: error => { failures.push(error); } });
+    const queue = createTaskQueues({ scope, readQueue: async (scope) => engine.get(scope.session!) ?? read(scope), writeQueue: async (scope, items, _route, known) => { if (writes.push({ scope, items, known }) === failing) throw new Error("link_down"); engine.set(scope.session!, items); }, onSaveFailure: error => { failures.push(error); } });
     return { queue, scope, setScope, writes, failures, engine, dispose, failOn: (write: number) => { failing = write; } };
   });
 }
@@ -129,4 +129,11 @@ test("a save goes where its task was when it was asked for, even if the person m
   }));
   const save = queue.persist("s1", "p1", [message("a")]); context = "org-b"; answer(); await save;
   assert.deepEqual(used, ["org-a", "org-a"]);
+});
+test("a save tells the engine what this window has seen, and not what it queues again", async () => {
+  const f = fixture(async () => [message("a"), message("b")]); await f.queue.openSession("s1", "p1");
+  f.engine.set("s1", [message("a"), message("b"), message("other")]); f.queue.remove("a"); await settled();
+  assert.deepEqual(f.writes.at(-1)?.known.sort(), ["a", "b", "other"]); assert.deepEqual(idsOf(f.engine.get("s1")), ["b", "other"]);
+  f.queue.enqueue(message("a")); await settled();
+  assert.deepEqual(f.writes.at(-1)?.known.sort(), ["b", "other"]); f.dispose();
 });
