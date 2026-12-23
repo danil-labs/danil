@@ -8,7 +8,11 @@ import type {
   ExtensionLocalizedText,
   ExtensionProposal,
 } from "../../../../platform-client/src/extensions.ts";
-import type { ExtensionConnectionStatus } from "../../../../platform-client/src/extension-connections.ts";
+import {
+  connectionPrerequisiteOf,
+  type ExtensionConnectionPrerequisite,
+  type ExtensionConnectionStatus,
+} from "../../../../platform-client/src/extension-connections.ts";
 
 export type PlatformScopeResolver = (
   workspace: string | null,
@@ -50,6 +54,7 @@ export type ExtensionOAuthConnection = {
   title: ExtensionLocalizedText | null;
   providers: string[];
   scopes: string[];
+  prerequisite: ExtensionConnectionPrerequisite | null;
 };
 
 /** Las conexiones `oauth_account` del manifiesto, con los scopes que pide su `auth[]` (`kind: "oauth2"`). */
@@ -64,6 +69,7 @@ export function extensionOAuthConnections(item: ExtensionCatalogItem): Extension
       title: conn.title ?? null,
       providers: (conn.providers ?? []).filter((p): p is string => typeof p === "string" && p.trim().length > 0),
       scopes: (method?.scopes ?? []).filter((s): s is string => typeof s === "string" && s.trim().length > 0),
+      prerequisite: connectionPrerequisiteOf(conn.prerequisite),
     });
   }
   return out;
