@@ -549,11 +549,13 @@ export class Fleet {
 
   /**
    * Enciende `machine` y espera a que diga `online`, con el tope de un intent.
-   * Una máquina propia apagada, o sin plano de control para encenderla, es `machine_off`.
+   * Una máquina propia apagada, o sin plano de control para encenderla, es `machine_off`; si su sesión quedó
+   * detenida (`machine_unreachable`), se reintenta una vez, como en una acción.
    */
   async wake(machine: string, context?: string): Promise<void> {
     const member = this.member(machine, context);
     if (!member) throw new FleetError("unknown_machine", machine);
+    if (!member.info.wakes && member.link.blocked?.() === "machine_unreachable") return this.reconnectUnreachable(member);
     if (this.online(member) || (alwaysOn(member.info) && !OFF.includes(this.stateOf(member)))) return;
     if (!member.info.wakes) throw new FleetError("machine_off", machine, null, false);
     await this.wakeMember(member);
