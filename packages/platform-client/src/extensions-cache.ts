@@ -87,6 +87,8 @@ type ExtensionManifestSummary = {
     /** El `auth[].id` con el que se conecta. */
     auth?: string;
     providers?: string[];
+    /** Requisito previo en el proveedor; se lee con `connectionPrerequisiteOf`. */
+    prerequisite?: unknown;
   }>;
   /** Cara Canal: herramientas que puede usar un agente de atención. */
   agent_connector?: { tools?: unknown[] };

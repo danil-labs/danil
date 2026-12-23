@@ -391,7 +391,7 @@ test("settings extensions model partitions installed/needs_review/available, pla
     publisher: { id: "org_acme", name: "Acme", tier: "organization" },
   });
   assert.equal(requiresPlanUpgrade(privateFree, "free"), false);
-  assert.deepEqual(extensionOAuthConnections(github), [{ id: "github_account", title: null, providers: ["github"], scopes: [] }]);
+  assert.deepEqual(extensionOAuthConnections(github), [{ id: "github_account", title: null, providers: ["github"], scopes: [], prerequisite: null }]);
   assert.deepEqual(extensionOAuthConnections(inv), []);
 
   // Cloudflare declara una cuenta OAuth y token: la cuenta se conecta por OAuth mientras el servidor la ofrezca
