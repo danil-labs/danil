@@ -73,6 +73,7 @@ test("la tarea ocupada no es un fallo: el mensaje espera en la cola", () => {
   assert.equal(taskBusy(new HostError("command_failed", busy)), true);
   assert.equal(taskBusy(failure(busy)), true);
   assert.equal(taskBusy(failure({ clave: "history.error.busy" })), true);
+  assert.equal(taskBusy({ code: "command_failed", detail: "history.error.busy", message_key: "history.error.busy", status_class: "error" }), true, "tal como lo manda la máquina");
   assert.equal(taskBusy(failure({ clave: "chat.error.client_message_in_progress" })), true);
   assert.equal(taskBusy(new HostError("machine_timeout", "VM")), false);
   assert.equal(taskBusy(new Error("boom")), false);

@@ -220,7 +220,7 @@ export function Composer({
   header?: ReactNode;
   /** `busy`: la tarea no lo aceptó todavía; sigue en la cola y sale después. */
   onSubmit: (submission: Submission) => Promise<boolean | "busy">;
-  onInject?: (text: string, attachments: string[]) => Promise<boolean>;
+  onInject?: (text: string, attachments: string[], id: string) => Promise<boolean>;
   onStop?: () => void;
   /** Elegir modo en una tarea abierta: persiste en el motor y actualiza el turno vivo si corre. */
   onModeChange?: (mode: string) => void | Promise<unknown>;
@@ -525,7 +525,7 @@ export function Composer({
     setInjecting((old) => new Set(old).add(item.id));
     let ok = false;
     try {
-      ok = await onInject(item.text, item.attachments);
+      ok = await onInject(item.text, item.attachments, item.id);
       if (ok) setQueue((old) => old.filter((entry) => entry.id !== item.id));
     } finally {
       if (!ok) claimedQueue.current.delete(item.id);

@@ -3,7 +3,7 @@ import test from "node:test";
 import type { Session } from "../../../../packages/features/chat/src/index.ts";
 import { deliveredIn, nextFor, recover, SENDING_LEASE, type OutboxEntry } from "../../../../packages/features/chat/src/model/outbox.ts";
 import { createOutbox, type NewOutboxEntry } from "../../../../packages/features/chat/src/queries/outbox.ts";
-import { queueUnsent, type SendAttempt } from "../../../../packages/features/chat/src/queries/send-outbox.ts";
+import { queueUnsent, type SendAttempt, withdrawNotice } from "../../../../packages/features/chat/src/queries/send-outbox.ts";
 
 const machineOff = { what: { clave: "shell.service.machine_off" }, detail: "machine_off" };
 const timeout = { what: "Sin respuesta", detail: "machine_timeout" };
@@ -246,4 +246,36 @@ test("sending to an unreachable machine queues the message instead of failing", 
   assert.equal(refused.queued.length, 0, "a real refusal is shown, not queued");
   const early = sendFailure(machineOff, null);
   assert.equal(early.queued.length, 0, "if nothing was about to be sent (attachments, handover) there is nothing to queue");
+});
+
+test("a notice that really failed leaves no trace in the thread: its card tells it and offers to repeat it", () => {
+  const rejected: unknown[][] = [];
+  const quiet: string[] = [];
+  const turnoPropio = { role: "user" as const, text: "Rechacé la acción" };
+  const threads = { rejectOptimistic: (...a: unknown[]) => { rejected.push(a); } };
+  const state = { abierta: "t1", clave: "t1", turnoPropio, entrando: [] };
+  assert.equal(withdrawNotice({ threads, marcarQuieta: (id) => { quiet.push(id); } }, { ...state, waitsTurn: true }), true, "the error goes to the card");
+  assert.deepEqual(rejected, [["t1", [turnoPropio]]], "the bubble is withdrawn, so no red row stays after a retry");
+  assert.deepEqual(quiet, ["t1"], "the task is not marked as failed");
+  assert.equal(withdrawNotice({ threads, marcarQuieta: () => assert.fail() }, state), false, "what a person typed keeps its row with «Retry»");
+  assert.equal(rejected.length, 1);
+});
+
+test("a notice that lands as a turn starts waits too: the machine sends that refusal flat, with its key in `message_key`", () => {
+  const wire = (detail: string, message_key: string) => ({ action: "retry", code: "command_failed", detail, message_key, status_class: "error" });
+  const args = { prompt: "Rechacé la acción", clientMessageId: "approval-x-reject" };
+  const turnoPropio = { role: "user" as const, text: "Rechacé la acción", inyectado: { tras: null } };
+  const queue = (error: unknown, waitsTurn: boolean) => {
+    const queued: { id: string; uncertain?: boolean }[] = [];
+    const threads = { rejectOptimistic: () => {}, outboxEnqueue: (row: { id: string; uncertain?: boolean }) => { queued.push(row); return row; } };
+    const waits = queueUnsent({ threads, marcarQuieta: () => {} }, { error, intento: { args, machine: "vm" }, abierta: "t1", respuestas: false, enviado: false, waitsTurn, clientMessageId: "approval-x-reject", proyecto: "p", clave: "t1", text: args.prompt, turnoPropio, entrando: [] });
+    return { waits, queued };
+  };
+  for (const error of [wire("history.error.busy", "history.error.busy"), wire("executor_session_admission_busy", "cli.error.command_failed")]) {
+    const { waits, queued } = queue(error, true);
+    assert.equal(waits, true, error.detail);
+    assert.deepEqual(queued.map((row) => [row.id, row.uncertain]), [["approval-x-reject", false]], "same key, and nothing was saved on the machine");
+  }
+  assert.equal(queue(wire("history.error.busy", "history.error.busy"), false).waits, false, "what a person typed goes to the task's own queue instead");
+  assert.equal(queue(wire("executor_other_failure", "cli.error.command_failed"), true).waits, false, "a real failure is told on the card");
 });

@@ -35,3 +35,19 @@ export function queueUnsent(
   });
   return true;
 }
+
+/**
+ * Un aviso (`waitsTurn`) que falló de verdad no deja rastro en el hilo: ni su globo ni una fila de error, que se
+ * quedaría a la vista aunque el reintento saliera. Lo cuenta su tarjeta, que ofrece repetirlo. `true` si era un aviso.
+ */
+export function withdrawNotice(
+  deps: { threads: { rejectOptimistic(session: string, rows: Msg[]): void }; marcarQuieta: (session: string) => void },
+  state: { waitsTurn?: boolean; abierta: string | null; clave: string; turnoPropio: Msg; entrando: Msg[] },
+): boolean {
+  if (!state.waitsTurn) return false;
+  batch(() => {
+    deps.threads.rejectOptimistic(state.clave, [state.turnoPropio, ...state.entrando]);
+    if (state.abierta) deps.marcarQuieta(state.abierta);
+  });
+  return true;
+}
