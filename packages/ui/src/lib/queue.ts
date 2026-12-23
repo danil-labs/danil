@@ -199,6 +199,7 @@ export type TaskQueuesDeps = {
   route?: (scope: QueueScope & { session: string }) => QueueRoute;
   /** `live`: from the engine itself, never a stored copy or a read already on its way. */
   readQueue: (scope: QueueScope & { session: string }, live?: boolean, route?: QueueRoute) => Promise<Encolado[]>;
-  writeQueue: (scope: QueueScope & { session: string }, items: Encolado[], route?: QueueRoute) => Promise<unknown>;
+  /** `known`: the ids this window has seen in the engine's queue. It keeps what it holds and is not among them. */
+  writeQueue: (scope: QueueScope & { session: string }, items: Encolado[], route: QueueRoute | undefined, known: string[]) => Promise<unknown>;
   onSaveFailure: (error: unknown, scope: QueueScope & { session: string }) => void;
 };

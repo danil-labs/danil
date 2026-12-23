@@ -98,7 +98,7 @@ test("«Enviar de nuevo» manda otra clave, conserva menciones y remitente, y so
   assert.notEqual(sent.clientMessageId, "a");
   assert.match(String(sent.clientMessageId), /^[A-Za-z0-9_-]{1,128}$/);
   assert.deepEqual([sent.prompt, sent.taskMentions, sent.fromAgent, sent.hops, sent.attachments, sent.permissionMode], ["texto a", [mention], "revisor", 1, ["/m/f.png"], "auto"]);
-  assert.deepEqual([m.stored(), m.saved()[0].args.engineDispatch], [["b"], true]);
+  assert.deepEqual([m.stored(), m.saved()[0].args.engineDispatch, m.saved()[0].args.known], [["b"], true, ["a", "b"]]);
 });
 
 test("si el motor no acepta el reenvío, el mensaje sigue en la cola y repetir lleva la misma clave", async () => {
