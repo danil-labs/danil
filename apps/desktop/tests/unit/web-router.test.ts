@@ -310,3 +310,28 @@ test("execution authority retains an unknown registered member until that member
   } finally { router.close(); }
 });
 
+test("a live read asks the machine again instead of sharing a read on its way, wakes the VM, and never answers from a copy", async () => {
+  let queue = ["old"]; const slow: (() => void)[] = [];
+  const vm = fakeLink({ load_queue: () => queue }), mac = fakeLink({ load_queue: () => queue });
+  const call = vm.call, woken: string[] = [];
+  vm.call = (id, command, ...rest) => {
+    const answer = call(id, command, ...rest);
+    return command === "load_queue" && !slow.length ? new Promise(resolve => slow.push(() => resolve(answer))) : answer;
+  };
+  const { router } = web({ cmp_vm: vm, cmp_mac: mac }, undefined, async (id) => { woken.push(id); vm.setState("online"); return true; });
+  const live = (machine: string) => ({ headers: { "x-danil-machine": machine, "x-danil-live": "1" } });
+  try {
+    await router.handle("list_workspaces");
+    const shown = router.handle("load_queue", { project: "p1", session: "cmp_vm~t1" }, on("cmp_vm")); await new Promise(done => setTimeout(done, 5));
+    queue = ["old", "new"];
+    assert.deepEqual(await router.handle("load_queue", { project: "p1", session: "cmp_vm~t1" }, live("cmp_vm")), ["old", "new"]);
+    slow[0](); await shown;
+    vm.setState("offline");
+    assert.deepEqual(await router.handle("load_queue", { project: "p1", session: "cmp_vm~t1" }, live("cmp_vm")), ["old", "new"]); assert.deepEqual(woken, ["cmp_vm"]);
+    await router.handle("load_queue", { project: "p1", session: "cmp_mac~t2" }, on("cmp_mac")); mac.setState("offline");
+    await assert.rejects(router.handle("load_queue", { project: "p1", session: "cmp_mac~t2" }, live("cmp_mac")), (e: { detail: string }) => e.detail === "machine_off");
+    // Una sesión detenida se reintenta, como al guardar: si no, la cola no podría escribirse hasta «Reintentar».
+    let stopped = true; mac.blocked = () => (stopped ? "machine_unreachable" : null); mac.retry = () => { stopped = false; mac.setState("online"); return true; };
+    assert.deepEqual(await router.handle("load_queue", { project: "p1", session: "cmp_mac~t2" }, live("cmp_mac")), ["old", "new"]);
+  } finally { router.close(); }
+});
