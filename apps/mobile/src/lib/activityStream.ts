@@ -1,4 +1,4 @@
-import { classify, isMcpTool, joinSteps, joinableStep, type StepKind } from "@danil/chat";
+import { classify, toolCancel, type ToolCancel, isMcpTool, joinSteps, joinableStep, type StepKind } from "@danil/chat";
 import type { ChatEvent, Turn } from "@danil/protocol";
 import { markAnswered } from "./answerEnds.ts";
 
@@ -11,6 +11,8 @@ export type Step = {
   target: string | null;
   ok: boolean | null;
   running: boolean;
+  /** Por qué no terminó, si la cancelaron; entonces no es un fallo. */
+  cancel?: ToolCancel;
   allowed?: boolean;
   by?: string | null;
 };
@@ -138,6 +140,7 @@ export function applyLive(
         (event.id ? piece.step.id === event.id : event.kind === "tool_done" && piece.step.running && piece.step.name === event.text),
     );
     const previous = index >= 0 ? live[index] : undefined;
+    const cancel = toolCancel(event);
     const step: Step = {
       ...(previous && "step" in previous ? previous.step : stepOf(event.text, event.target ?? null)),
       ...(event.target != null ? { target: event.target } : {}),
@@ -145,6 +148,7 @@ export function applyLive(
       ...(event.segment_id ? { segmentId: event.segment_id } : {}),
       running: event.kind === "tool",
       ok: event.kind === "tool_done" ? (event.ok ?? null) : null,
+      ...(cancel ? { cancel } : {}),
     };
     const key = step.segmentId ? toolScopeKey(step.segmentId, step.name, step.target) : null;
     const inherited =

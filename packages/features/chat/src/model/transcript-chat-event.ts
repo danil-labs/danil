@@ -1,10 +1,11 @@
 /** Los eventos del turno: Rust normaliza claude y codex a estas formas. */
+import type { ToolCancelFields } from "../../../../ui/src/lib/chat/cancel.ts";
 import type { SenderTask } from "../../../../ui/src/lib/recipients.ts";
 import type { Detalle } from "../../../../ui/src/lib/steps.ts";
 import type { PermissionOrigin } from "./messageTypes";
 
 /** Modelo de eventos propio: Rust normaliza claude y codex a estas formas. */
-export type ChatEvent = {
+export type ChatEvent = ToolCancelFields & {
   /**
    * De qué workspace es el turno que lo manda, o ausente si no viene de uno
    * —un aviso que Rust emite contestando a lo que se acaba de hacer aquí—.

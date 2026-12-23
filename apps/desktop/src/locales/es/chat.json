@@ -258,6 +258,12 @@
     "other": "{count} mensajes nuevos"
   },
   "chat.thread.to_bottom": "Ir al final",
+  "chat.timeline.cancel.blocked": "bloqueada por política",
+  "chat.timeline.cancel.interrupted": "interrumpida",
+  "chat.timeline.cancel.interrupted_before": "interrumpida antes de correr",
+  "chat.timeline.cancel.pending": "cancelada",
+  "chat.timeline.cancel.rejected": "rechazada",
+  "chat.timeline.cancel.unknown": "cancelada, causa desconocida",
   "chat.timeline.command.show_all": "Ver el comando completo",
   "chat.timeline.command.show_less": "Ver menos",
   "chat.timeline.edit.codex_no_content": "ChatGPT/Codex no publica el contenido del cambio.",

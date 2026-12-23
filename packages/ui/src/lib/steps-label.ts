@@ -1,4 +1,6 @@
+import { attemptKey } from "./chat/cancel.ts";
 import { commandSummary } from "./chat/command.ts";
+import { classify } from "./chat/steps.ts";
 import { readableToolName } from "./chat/tools.ts";
 import { t } from "./i18n.ts";
 import { nombreDe, origenDe, type Origen, type Paso } from "./steps-model.ts";
@@ -89,7 +91,15 @@ export function resumen(fila: Fila): Rotulo {
 /** Una fila de un solo paso que sigue corriendo se nombra en presente, como su loader. */
 export function rotuloDeFila(fila: Fila): Rotulo {
   const [uno] = fila.pasos;
+  if (fila.pasos.length === 1 && uno.cancel) return intento(uno);
   return fila.pasos.length === 1 && uno.corriendo ? enCurso(uno) : resumen(fila);
+}
+
+/** Lo que se intentó y se canceló, en infinitivo: «Editó pago.ts · rechazada» afirmaría un cambio que no se hizo. */
+function intento(paso: Paso): Rotulo {
+  const { sujeto, origen } = enCurso(paso);
+  const verbo = t(attemptKey(classify(paso.nombre), paso.nombre), { tool: origen ? readableToolName(origen.tool) : paso.nombre });
+  return { verbo, sujeto, origen };
 }
 
 /**

@@ -3,6 +3,7 @@
 // (tarea 3.6d); se borra cuando el teléfono importe esos archivos directamente.
 export * from "../../engine-client/src/history.ts";
 export * from "../../engine-client/src/historyDetail.ts";
+export * from "../../ui/src/lib/chat/cancel.ts";
 export * from "../../ui/src/lib/chat/command.ts";
 export * from "../../ui/src/lib/chat/inlineVisual.ts";
 export * from "../../ui/src/lib/chat/links.ts";

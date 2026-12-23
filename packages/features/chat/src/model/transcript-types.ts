@@ -10,10 +10,13 @@ import type { Producido } from "../components/Delivery.tsx";
 import type { HistoryPage } from "./history.ts";
 import type { Pregunta, Respuesta } from "../components/Questions.tsx";
 import type { Author, PermissionDecision } from "./messageTypes";
+import type { ToolCancelFields } from "../../../../ui/src/lib/chat/cancel.ts";
 import type { McpAppCall } from "./transcript-chat-event.ts";
 
 /** Una herramienta que el agente usó, tal como quedó **guardada** en el turno. */
-export type Tool = {
+export type Tool = ToolCancelFields & {
+  /** El id con el que la llamada pasó en vivo. Falta en lo guardado por motores anteriores. */
+  call_id?: string;
   name: string;
   target: string | null;
   images?: string[];

@@ -1,3 +1,4 @@
+import type { ToolCancel } from "./chat/cancel.ts";
 import { bareCommand, classify, fileName, type StepKind } from "./chat/steps.ts";
 import { toolSource, type ToolSource } from "./chat/tools.ts";
 
@@ -61,6 +62,8 @@ export type Paso = {
   corriendo: boolean;
   /** `false` si la herramienta falló. `null` mientras no se sepa. */
   ok: boolean | null;
+  /** Por qué no terminó, si la cancelaron; entonces no se lee como un fallo aunque `ok` sea `false`. */
+  cancel?: ToolCancel;
   /**
    * Qué se decidió, **solo en `permiso`**. Va aparte de `ok` a propósito: negar
    * no es fallar. `ok === false` pinta la fila de rojo y le cuelga «falló», y
