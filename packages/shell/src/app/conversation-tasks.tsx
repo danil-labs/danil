@@ -137,9 +137,11 @@ export function createCeldasDeTareas(deps: CeldasDeTareasDeps) {
                       narrow={narrow()}
                       working={workingSubtasks(delegatedModel())}
                       links={() => linksOf(entry.id)}
-                      filesCard={
+                      onExportChat={() => exportarChat(entry.id, projectOf())}
+                      filesCard={(actionsMount) => (
                         <Suspense fallback={null}>
                           <TaskFilesCard
+                            actionsMount={actionsMount}
                             visores={visoresDeCodigo}
                             project={projectOf()}
                             session={entry.id}
@@ -147,12 +149,11 @@ export function createCeldasDeTareas(deps: CeldasDeTareasDeps) {
                             visible={visible() && panel().dock === "files" && filesTabActive(panel())}
                             readOnly={editorDeletionLocked(entry.id)}
                             onSaved={() => window.dispatchEvent(new CustomEvent("harness:copia"))}
-                            onExportChat={() => exportarChat(entry.id, projectOf())}
                             onMoved={archivoMovido}
                             onRemoved={archivoBorrado}
                           />
                         </Suspense>
-                      }
+                      )}
                       subtasks={
                         <Show
                           when={panel().subtask}

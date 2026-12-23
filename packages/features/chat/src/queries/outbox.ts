@@ -2,7 +2,7 @@ import { createSignal } from "solid-js";
 import { escribirPref, leerPref } from "../../../../session/src/prefs.ts";
 import { prosaDe } from "../../../../ui/src/lib/failure.ts";
 import { errorCode } from "../../../../ui/src/lib/errorCode.ts";
-import { ambiguous, errorKey, unreachable } from "../model/offline-copy.ts";
+import { ambiguous, errorKey, taskBusy, unreachable } from "../model/offline-copy.ts";
 import { deliveredIn, nextFor, nextSeq, type OutboxEntry, parseEntries, recover } from "../model/outbox.ts";
 import type { Session } from "../model/transcript-types.ts";
 
@@ -40,6 +40,8 @@ export function createOutbox(deps: {
   const busy = new Set<string>();
   const retryAt = new Map<string, number>();
   const failures = new Map<string, number>();
+  /** Tareas ocupadas, hasta cuándo: esperan ellas, no las demás de su máquina. */
+  const taskRetryAt = new Map<string, number>();
 
   const write = (next: OutboxEntry[]) => {
     setEntries(next);
@@ -89,13 +91,16 @@ export function createOutbox(deps: {
     return { headers };
   };
 
-  const pause = (machine: string) => {
-    const count = (failures.get(machine) ?? 0) + 1;
-    failures.set(machine, count);
-    retryAt.set(machine, now() + BACKOFF[Math.min(count, BACKOFF.length) - 1]);
+  const pause = (key: string, until = retryAt) => {
+    const count = (failures.get(key) ?? 0) + 1;
+    failures.set(key, count);
+    until.set(key, now() + BACKOFF[Math.min(count, BACKOFF.length) - 1]);
   };
+  const next = (machine: string) => nextFor(sync().filter((entry) => (taskRetryAt.get(entry.task) ?? 0) <= now()), machine, now());
   const delivered = (entry: OutboxEntry) => {
     remove(entry.id);
+    failures.delete(entry.task);
+    taskRetryAt.delete(entry.task);
     deps.onDelivered?.(entry);
   };
 
@@ -127,7 +132,13 @@ export function createOutbox(deps: {
         delivered(entry);
         return true;
       }
-      if (unreachable(error) || errorKey(error) === "history.error.busy") {
+      // `in_progress`: el intento anterior sigue esperando su turno en el motor.
+      if (taskBusy(error) || errorKey(error) === "history.error.busy" || errorKey(error) === "chat.error.client_message_in_progress") {
+        update(entry.id, { state: "queued", sendingAt: null });
+        pause(entry.task, taskRetryAt);
+        return true;
+      }
+      if (unreachable(error)) {
         update(entry.id, { state: ambiguous(error) ? "unconfirmed" : "queued", sendingAt: null });
         pause(entry.machine);
         return false;
@@ -142,7 +153,7 @@ export function createOutbox(deps: {
     if (busy.has(machine) || (!force && (retryAt.get(machine) ?? 0) > now())) return;
     busy.add(machine);
     try {
-      for (let entry = nextFor(sync(), machine, now()); entry; entry = nextFor(sync(), machine, now())) {
+      for (let entry = next(machine); entry; entry = next(machine)) {
         if (!(await deliver(entry))) return;
       }
       failures.delete(machine);

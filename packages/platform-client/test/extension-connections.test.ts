@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
+  connectionPrerequisiteOf,
   extensionConnectionReturnOf,
   extensionConnectionsOf,
   extensionConnectStartOf,
@@ -166,4 +167,25 @@ test("Desk: conectar y desconectar van por la ventana (`danil_edge_fetch`) a /v1
     }),
     (e: unknown) => e instanceof ExtensionsApiError && e.code === "invalid_response",
   );
+});
+
+test("el requisito previo se lee del manifiesto o de la conexión; lo que no cumple el contrato no se pinta", () => {
+  const prerequisite = {
+    summary: { es: "El administrador debe permitir Danil una vez", en: "Your administrator must allow Danil once" },
+    copy_value: "https://edge.danil.ai/**",
+    guide_url: { es: "https://danil.ai/es/doc/notas/", en: "https://danil.ai/doc/notas/" },
+  };
+  assert.deepEqual(connectionPrerequisiteOf(prerequisite), prerequisite);
+  const [resolved, without] = extensionConnectionsOf({
+    connections: [{ id: "a", status: "not_connected", prerequisite }, { id: "b", status: "not_connected" }],
+  });
+  assert.deepEqual(resolved?.prerequisite, prerequisite);
+  assert.equal(without?.prerequisite, null);
+
+  const solo = { summary: { es: "Actívalo antes" }, copy_value: null, guide_url: null };
+  assert.deepEqual(connectionPrerequisiteOf({ summary: { es: "Actívalo antes" } }), solo);
+  assert.deepEqual(connectionPrerequisiteOf({ ...solo, copy_value: "dos palabras", guide_url: { es: "http://danil.ai/doc" } }), solo);
+  assert.deepEqual(connectionPrerequisiteOf({ ...solo, guide_url: { es: "javascript:alert(1)", en: "https://danil.ai/doc" } }), solo);
+  assert.deepEqual(connectionPrerequisiteOf({ ...solo, guide_url: { es: "https://a:b@danil.ai/doc" } }), solo);
+  for (const bad of [null, "texto", {}, { summary: "suelto" }, { summary: { en: "only" } }]) assert.equal(connectionPrerequisiteOf(bad), null);
 });

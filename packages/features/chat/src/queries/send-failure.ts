@@ -8,7 +8,7 @@ import { type Encolado } from "../components/MessageQueue";
 import { reportarRechazo } from "../model/failures";
 import { isChunkLoadError } from "../../../../ui/src/lib/new-version.ts";
 import { statusOf } from "../../../../ui/src/lib/status/index.ts";
-import { queueUnsent, type SendAttempt } from "./send-outbox.ts";
+import { queueUnsent, type SendAttempt, withdrawNotice } from "./send-outbox.ts";
 import { comandoEscrito } from "../model/slashOutput";
 import { type Msg } from "../screens/Chat";
 import type { createThreadStream } from "./thread-stream.ts";
@@ -67,11 +67,13 @@ export function handleSendFailure(
     clientMessageId: string;
     respuestas: boolean;
     deLaCola: string | undefined;
+    /** Un aviso que puede esperar: si otro turno ocupa la tarea, sale después por la salida. */
+    waitsTurn?: boolean;
     destination: { session: string; project: string } | undefined;
   },
 ): boolean {
   const { activeView, agents, conversationScope, handoff, marcarQuieta, retirarNaciendo, sessionId, setArrancando, taskQueues, threads, workspaceContext } = deps;
-  const { error: e, carryStopped, outboxAhead, intento, abierta, provisional, dormida, naceDormida, enviado, generation, proyecto, clave, turnoPropio, entrando, m, clientMessageId, respuestas, deLaCola, destination } = state;
+  const { error: e, carryStopped, outboxAhead, intento, abierta, provisional, dormida, naceDormida, enviado, generation, proyecto, clave, turnoPropio, entrando, m, clientMessageId, respuestas, deLaCola, waitsTurn, destination } = state;
 
   if (abierta && dormida) threads.markMachineWait(abierta, null);
   if (provisional && naceDormida) threads.markMachineWait(provisional, null);
@@ -101,7 +103,7 @@ export function handleSendFailure(
     });
     return false;
   }
-  if (destination && claveDe(e) === "history.error.busy") {
+  if (destination && !waitsTurn && claveDe(e) === "history.error.busy") {
     batch(() => {
       retirarProvisional();
       threads.rejectOptimistic(clave, [turnoPropio, ...entrando]);
@@ -110,7 +112,7 @@ export function handleSendFailure(
     throw e;
   }
   // La máquina de la tarea no contesta: el mensaje espera en la salida, con su clave, y sale al volver.
-  if (queueUnsent({ threads, marcarQuieta }, { error: e, outboxAhead, intento, abierta, respuestas, enviado, clientMessageId, proyecto, clave, text: m.text, turnoPropio, entrando })) return true;
+  if (queueUnsent({ threads, marcarQuieta }, { error: e, outboxAhead, intento, abierta, respuestas, enviado, waitsTurn, clientMessageId, proyecto, clave, text: m.text, turnoPropio, entrando })) return true;
   // Lo escrito para una tarea que otro turno ocupa espera en su cola, con la misma identidad.
   if (!respuestas && !deLaCola && claveDe(e) === "history.error.busy" && abierta === sessionId()) {
     batch(() => {
@@ -124,6 +126,7 @@ export function handleSendFailure(
   }
   // Ya salió: un fallo posterior no es un envío fallido ni devuelve el texto a la caja.
   if (enviado) { threads.acknowledgeOptimistic(clave, [...entrando, turnoPropio]); return true; }
+  if (withdrawNotice({ threads, marcarQuieta }, { waitsTurn, abierta, clave, turnoPropio, entrando })) throw e;
   // Error real de envío: el globo se queda con «Reintentar» y la caja no lo repone.
   // Un trozo que ya no existe (otro despliegue) no salió: el texto vuelve a la caja, que se guarda
   // antes de recargar, y la fila ofrece «Recargar» en vez de reintentar contra el mismo trozo.

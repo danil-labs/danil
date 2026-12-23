@@ -38,11 +38,14 @@ export function createSendNow(deps: SendNowDeps) {
    * escrito. No toca el borrador, y nunca es un comando `!`: el texto lo
    * escribió el agente y un clic no puede correrlo en la máquina de la persona.
    */
-  async function mandarTexto(texto: string): Promise<boolean> {
+  async function mandarTexto(texto: string, id?: string): Promise<boolean> {
+    // Un aviso con su clave: el mismo no entra dos veces, y si la tarea está ocupada espera en la salida.
+    if (id && cola().some((item) => item.text === texto)) return true;
+    if (id && threads.outboxRepeat(sessionId(), texto)) return true;
     if (queueBusy() || cola().length > 0) {
       // En la cola, un `!` de la persona y uno del agente no se distinguen.
       if (texto.trimStart().startsWith("!")) return false;
-      encolarYSoltar(texto, []);
+      encolarYSoltar(texto, [], undefined, undefined, id);
       return true;
     }
     return enviar({
@@ -52,13 +55,13 @@ export function createSendNow(deps: SendNowDeps) {
       effort: effortDelTurno(),
       permission_mode: modo() || null,
       attachments: [],
-    });
+    }, undefined, undefined, undefined, id, Boolean(id));
   }
 
-  function encolarYSoltar(text: string, attachments: string[], task_mentions?: TaskMention[], recipients?: Recipient[]) {
+  function encolarYSoltar(text: string, attachments: string[], task_mentions?: TaskMention[], recipients?: Recipient[], id?: string) {
     const libre = cola().length === 0 && enFondo().includes(sessionId() ?? "") &&
       !injecting().some((item) => item.session === sessionId());
-    const encolado = encolar(text, attachments, task_mentions, recipients);
+    const encolado = encolar(text, attachments, task_mentions, recipients, id);
     if (libre) void mandarAhora(encolado);
   }
 
@@ -111,8 +114,7 @@ export function createSendNow(deps: SendNowDeps) {
   // Con qué se escribió, capturado aquí: el mensaje se lleva agente, modelo y
   // esfuerzo del momento. Los adjuntos viajan como ruta de origen, copiados
   // al enviar: quitarlo de la cola no deja archivos sueltos.
-  function encolar(text: string, attachments: string[], task_mentions?: TaskMention[], recipients?: Recipient[]) {
-    const id = crypto.randomUUID();
+  function encolar(text: string, attachments: string[], task_mentions?: TaskMention[], recipients?: Recipient[], id: string = crypto.randomUUID()) {
     taskQueues.enqueue({
         id,
         text,

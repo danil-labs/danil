@@ -20,6 +20,7 @@ import type {
 import { OAUTH_POLL_MS, OAUTH_WAIT_MS } from "../model/connectors";
 import { scopeWords } from "../model/extensions";
 import type { ExtensionConnectionsState } from "../queries/extension-connections";
+import { ConnectionPrerequisite } from "./ConnectionPrerequisite";
 
 const openBrowser = (url: string) => void openExternalHttpsUrl(url).catch(() => {});
 
@@ -232,6 +233,10 @@ export function ProviderConnectorDialog(props: {
           </Show>
           <Show when={view() === "missing_scopes"}>
             <p class="m-0 text-ui text-warning-strong">{t("settings.extensions.connection.missing_scopes_body", { name: props.name })}</p>
+          </Show>
+          {/* También mientras se espera: quien vuelve porque el proveedor lo rechazó ve qué falta. */}
+          <Show when={(view() === "not_connected" || view() === "needs_reconnect") && props.connection?.prerequisite}>
+            {(p) => <ConnectionPrerequisite prerequisite={p()} />}
           </Show>
           <Show when={shownScopes().length > 0}>
             <div class="grid gap-2">

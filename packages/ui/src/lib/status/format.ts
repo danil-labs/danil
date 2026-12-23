@@ -1,4 +1,6 @@
 import { WORDS, type WordKey, word } from "../../words.ts";
+import { CLASS_FALLBACK_MESSAGE_KEY } from "./catalog.ts";
+import { plainSentence } from "./plain.ts";
 import type { Status, StatusAction, StatusPresentation } from "./types.ts";
 
 export type PhraseLookup = (key: string, vars?: Record<string, string | number>) => string;
@@ -125,9 +127,10 @@ export function formatStatusPhrase(
   lang: "es" | "en",
   opts: { say?: PhraseLookup; now?: number; locale?: string } = {},
 ): string {
+  // Un texto que vino de otro lado solo se pinta si es una frase: nunca JSON, una pila ni un código.
   const base =
     typeof status.what === "string"
-      ? status.what
+      ? status.what.trim() && (plainSentence(status.what) ?? lookupWord(lang, CLASS_FALLBACK_MESSAGE_KEY[status.clase], undefined, opts.say))
       : lookupWord(lang, status.what.clave, status.what.datos, opts.say);
   const parts = [base];
   if (typeof status.resumesAt === "number" && Number.isFinite(status.resumesAt)) {

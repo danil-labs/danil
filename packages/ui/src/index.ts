@@ -85,6 +85,7 @@ export {
   formatStatusPhrase,
   isCalmStatus,
   isInterruptionText,
+  plainSentence,
   isMachineReachable,
   isMachineTransportError,
   isRefusedBeforeSend,
