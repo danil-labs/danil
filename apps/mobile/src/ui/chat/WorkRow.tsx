@@ -1,3 +1,4 @@
+import { cancelKey } from "@danil/chat";
 import { RADIUS, TEXT } from "@danil/design";
 import { type ReactNode, memo } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
@@ -71,10 +72,12 @@ export const WorkRow = memo(
     compact?: boolean;
   }) {
     const { verb, subject, narrated, origin, command } = rowLabelFor(row, lang);
-    const failed = row.steps.some((step) => step.ok === false);
+    const cancel = row.steps.length === 1 ? row.steps[0].cancel : undefined;
+    const failed = !cancel && row.steps.some((step) => step.ok === false);
+    const outcome = cancel ? w(cancelKey(cancel)) : failed ? w("chat.timeline.failed") : undefined;
     const running = row.steps.some((step) => step.running);
     const canOpen = opensBody(row);
-    const a11y = rowAccessibilityLabel(row, narrated ?? verb, command?.label, failed ? w("chat.timeline.failed") : undefined);
+    const a11y = rowAccessibilityLabel(row, narrated ?? verb, command?.label, outcome);
     const target = row.steps[0].target ?? "";
     const long = isLongBody(target);
     const rowStyle = compact ? styles.compactRow : [styles.row, { borderBottomColor: theme.border }];
@@ -119,7 +122,7 @@ export const WorkRow = memo(
         ) : (
           <View style={{ flex: 1 }} />
         )}
-        {failed ? <Text style={[styles.failed, { color: theme.error }]}>{w("chat.timeline.failed")}</Text> : null}
+        {outcome ? <Text style={[styles.outcome, { color: cancel ? theme.textMuted : theme.error }]}>{outcome}</Text> : null}
       </>
     );
 
@@ -202,7 +205,7 @@ const styles = StyleSheet.create({
   sep: { flexShrink: 0, fontSize: TEXT.caption, lineHeight: 16, opacity: 0.5 },
   verb: { fontSize: TEXT.ui, lineHeight: 18, fontWeight: "500" },
   subject: { flex: 1, minWidth: 0 },
-  failed: { flexShrink: 0, marginLeft: 6, fontSize: TEXT.label },
+  outcome: { flexShrink: 0, marginLeft: 6, fontSize: TEXT.label },
   body: {
     marginTop: 4,
     marginBottom: 8,

@@ -45,6 +45,15 @@
   "common.steps.permission.denied": "Denegaste {tool}",
   "common.steps.permission.allowed_by": "{who} aprobó {tool}",
   "common.steps.permission.denied_by": "{who} denegó {tool}",
+  "common.steps.attempt.read": "Leer",
+  "common.steps.attempt.search": "Buscar",
+  "common.steps.attempt.write": "Escribir",
+  "common.steps.attempt.change": "Cambiar",
+  "common.steps.attempt.edit": "Editar",
+  "common.steps.attempt.run": "Ejecutar",
+  "common.steps.attempt.web": "Consultar la web",
+  "common.steps.attempt.plan": "Anotar el plan",
+  "common.steps.attempt.other": "Usar {tool}",
   "common.steps.reading": "Leyendo",
   "common.steps.searching": "Buscando",
   "common.steps.writing": "Escribiendo",
@@ -85,6 +94,10 @@
   "common.steps.summary.allowed": {
     "one": "{count} permiso aprobado",
     "other": "{count} permisos aprobados"
+  },
+  "common.steps.summary.cancelled": {
+    "one": "{count} acción cancelada",
+    "other": "{count} acciones canceladas"
   },
   "common.steps.summary.denied": {
     "one": "{count} permiso denegado",
