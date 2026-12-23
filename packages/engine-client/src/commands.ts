@@ -22,6 +22,8 @@ export const APP_READS = [
   "list_agent_status",
   "list_providers",
   "load_session",
+  // La cola que guarda el motor de la tarea (`chat_queue_v1`): lo retenido y lo que quizá ya salió.
+  "load_queue",
   "pending_requests",
   "list_active_turns",
   // Desde cuándo corre el turno: el reloj del turno en curso.
@@ -90,6 +92,9 @@ export const APP_READS = [
 export const APP_ACTIONS = [
   "send_message",
   "inject_message",
+  // Soltar la cola retenida, y quitar de ella un mensaje (`chat_queue_dispatch_v1`).
+  "queue_resume",
+  "save_queue",
   "stop_turn",
   "respond_permission",
   // Cambiar el modo de permisos con el turno en marcha: el turno vivo no relee el del cuadro.

@@ -124,6 +124,27 @@ export function esDeLaTerminal(item: Encolado): boolean {
 }
 
 /**
+ * Por qué la cola no sale sola, igual en la web y en el teléfono. Lo que quizá ya salió no cuenta:
+ * se reenvía aparte. `despacha`: consta que su motor la manda al cerrar el turno.
+ */
+export function razonDeRetencion(cola: readonly Encolado[], tarea: { pregunta: boolean; despacha: boolean; ocupada: boolean }): RazonDeRetencion | null {
+  const head = cola.find((item) => !item.uncertain);
+  if (tarea.pregunta) return "pregunta";
+  if (!tarea.despacha) return "manual";
+  if (cola.some((item) => item.held)) return "motor";
+  return head && esDeLaTerminal(head) && !tarea.ocupada ? "terminal" : null;
+}
+
+/** Lo que un mensaje lleva a `send_message` además del texto y el modelo: sin esto sale sin menciones o firmado como de la persona. */
+export function sobreDeEnvio(item: Pick<Encolado, "task_mentions" | "recipients" | "agent" | "channel" | "reply_to" | "hops" | "from_task">) {
+  return {
+    taskMentions: item.task_mentions ?? [], recipients: item.recipients ?? [],
+    fromAgent: item.agent ?? null, fromChannel: item.channel ?? null,
+    replyTo: item.reply_to ?? null, hops: item.hops ?? null, fromTask: item.from_task ?? null,
+  };
+}
+
+/**
  * ¿Pide la ventana que el agente conteste a la salida de un `!` que acaba de
  * cerrar? Con algo detrás en la cola no: lo siguiente la lleva o la vuelve a
  * esperar. Sin superficie utilizable tampoco: la salida viaja con el primer mensaje.

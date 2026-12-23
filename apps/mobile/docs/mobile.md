@@ -272,6 +272,7 @@ comentario allí:
 | Guardar el modelo del chip en la tarea (`session_model_v1`) | — | `set_session_model` (modelo y esfuerzo juntos, solo lo que la persona eligió; el siguiente turno sin modelo sigue con ese) |
 | Almacenamiento por máquina (en Consumos) | `list_workspaces` sin workspace para capacidad; `list_storage` al abrir el detalle del workspace | — |
 | Aviso de disco (`storage_status`, plan «disco lleno» E4) | `list_workspaces` sin workspace de cada máquina encendida, cada minuto con la app activa (`apps/mobile/src/lib/storage.ts` `readStorageLevels`, `apps/mobile/src/ui/StorageNotice.tsx`); nunca una apagada | — |
+| Cola que guarda el motor (`chat_queue_dispatch_v1`): lo que quedó en pausa se ve y se manda; lo que quizá salió ofrece «Enviar de nuevo» | `load_queue` | `queue_resume` (suelta la cola), `save_queue` (quitar un mensaje) |
 | Reloj del turno en curso | `list_live_turns` | — |
 | OpenCode como en la ventana: superficies («OpenCode» con Go, «Modelos gratuitos») y su consentimiento | `list_surfaces`, `consent_text` (el texto y su versión; el sí guardado se lee de `list_workspaces`) | `set_provider_consent` (aceptar o retirar los gratuitos en el workspace; la clave de Go queda en la ventana) |
 | Identidad de agentes | `list_agent_profiles`, `preview_file` | — |

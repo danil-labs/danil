@@ -6,7 +6,7 @@ import { callEngine } from "../../../../engine-client/src/client.ts";
 import { claveDe } from "../../../../ui/src/Failure";
 import { type Encolado } from "../components/MessageQueue";
 import { reportarRechazo } from "../model/failures";
-import { esDeLaTerminal, interrumpible, type RazonDeRetencion } from "../../../../ui/src/lib/queue.ts";
+import { esDeLaTerminal, interrumpible, razonDeRetencion, type RazonDeRetencion } from "../../../../ui/src/lib/queue.ts";
 import { type ComandoQueNace, type Corrida, type TerminalLanzada } from "./sleepSession.ts";
 import { batch, createEffect, createMemo, on, onCleanup, onMount, type Accessor } from "solid-js";
 import type { ComposerPort, DefaultPermissionModeChange, MachinesPort, ProjectsPort, SessionRow, WorkspaceContextPort, createThreadsStore } from "./types.ts";
@@ -68,7 +68,6 @@ export type ShellCommandDeps = {
   reanudarCola: ReturnType<typeof createSendNow>["reanudarCola"];
   refreshFolder: ReturnType<typeof createAttachments>["refreshFolder"];
   refreshSessions: (proyectos: string[]) => Promise<void>;
-  retenidaPorElMotor: ReturnType<typeof createThreadStream>["retenidaPorElMotor"];
   retirarNaciendo: (id: string) => { project: string; row: SessionRow; }[];
   sesiones: Accessor<Record<string, SessionRow[]>>;
   sessionId: Accessor<string | null>;
@@ -91,7 +90,7 @@ export type ShellCommandDeps = {
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 2961–3259, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createShellCommand(deps: ShellCommandDeps) {
-  const { DEFAULT_PERMISSION_MODE_EVENT, activeView, agent, agents, busy, carpetasDeTerminal, claveAbierta, cola, comandosDeLaCola, composer, conversationScope, deLaTarea, draftBases, draftMachine, draftOptions, effort, enCache, engineCanDispatch, esperando, grupos, hablandoCon, handoff, handoffAt, injecting, lanzados, machineOf, machines, marcarQuieta, marcarViva, model, modo, nacenConComando, pendingStarts, ponerTerminal, project, projectCatalog, quitarDeLaCola, refreshFolder, refreshSessions, retenidaPorElMotor, retirarNaciendo, sesiones, sessionId, setArrancando, setInjecting, setPermissionError, setPorContestar, setTerminales, settleTurn, settlingTurns, soltarTerminal, stopping, taskQueues, terminales, threads, vivas, workspaceActivo, workspaceContext } = deps;
+  const { DEFAULT_PERMISSION_MODE_EVENT, activeView, agent, agents, busy, carpetasDeTerminal, claveAbierta, cola, comandosDeLaCola, composer, conversationScope, deLaTarea, draftBases, draftMachine, draftOptions, effort, enCache, engineCanDispatch, esperando, grupos, hablandoCon, handoff, handoffAt, injecting, lanzados, machineOf, machines, marcarQuieta, marcarViva, model, modo, nacenConComando, pendingStarts, ponerTerminal, project, projectCatalog, quitarDeLaCola, refreshFolder, refreshSessions, retirarNaciendo, sesiones, sessionId, setArrancando, setInjecting, setPermissionError, setPorContestar, setTerminales, settleTurn, settlingTurns, soltarTerminal, stopping, taskQueues, terminales, threads, vivas, workspaceActivo, workspaceContext } = deps;
   const adoptarNacida: ShellCommandDeps["adoptarNacida"] = (...a: Parameters<ShellCommandDeps["adoptarNacida"]>) => deps.adoptarNacida(...a);
   const configDeLaSesion: ShellCommandDeps["configDeLaSesion"] = (...a: Parameters<ShellCommandDeps["configDeLaSesion"]>) => deps.configDeLaSesion(...a);
   const detenerYEnviar: ShellCommandDeps["detenerYEnviar"] = (...a: Parameters<ShellCommandDeps["detenerYEnviar"]>) => deps.detenerYEnviar(...a);
@@ -355,11 +354,7 @@ export function createShellCommand(deps: ShellCommandDeps) {
 
   /** Por qué la cola no sale sola; `manual`: no se sabe si su motor la despacha (no anuncia el rasgo, o es la web). */
   function razonDeLaCola(): RazonDeRetencion | null {
-    const id = sessionId(), head = cola().find((item) => !item.uncertain);
-    if (esperando()) return "pregunta";
-    if (!engineCanDispatch(id)) return "manual";
-    if (retenidaPorElMotor()) return "motor";
-    return head && esDeLaTerminal(head) && !busy() ? "terminal" : null;
+    return razonDeRetencion(cola(), { pregunta: Boolean(esperando()), despacha: engineCanDispatch(sessionId()), ocupada: busy() });
   }
 
   // Al cerrar un turno se refresca el historial, y la carpeta: una tarea

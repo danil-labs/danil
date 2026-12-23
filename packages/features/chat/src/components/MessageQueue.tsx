@@ -126,6 +126,9 @@ export default function ColaDeMensajes(props: ColaDeMensajesProps) {
             <Show when={props.retenida === "manual"}>
               <span class="truncate text-xs text-neutral-500">{t("chat.queue.manual")}</span>
             </Show>
+            <Show when={props.retenida === "motor"}>
+              <span class="min-w-0 text-xs text-neutral-500">{t("chat.queue.held")}</span>
+            </Show>
             {/* Con una pregunta abierta no hay «mandar»: lo de la cola se
                 escribió sin la respuesta, y soltarlo la daría por contestada. Se
                 contesta arriba y la cola sigue sola. */}

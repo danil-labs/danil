@@ -1,0 +1,109 @@
+/**
+ * La cola que guarda el motor, en el teléfono (`src/lib/engineQueue.ts`): qué se enseña, «mandar» y «Enviar de nuevo».
+ *
+ *   node --test apps/mobile/scripts/engine-queue.test.ts
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Encolado } from "../../../packages/ui/src/lib/queue.ts";
+import { dropQueued, engineQueueView, readEngineQueue, releaseQueue, resendQueued } from "../src/lib/engineQueue.ts";
+import { type Host, HostError } from "../src/lib/hosts.ts";
+
+const item = (id: string, extra: Partial<Encolado> = {}): Encolado => ({ id, text: `texto ${id}`, provider: "codex", model: "modelo", effort: null, permission_mode: "auto", attachments: [], ...extra });
+const DISPATCHES = ["chat_queue_v1", "chat_queue_dispatch_v1"];
+const free = { on: true, features: DISPATCHES, asking: false, running: false };
+
+type Call = { command: string; args: Record<string, unknown> };
+function machine(queue: Encolado[], answers: Record<string, () => unknown> = {}, cachedAt: number | null = null) {
+  const calls: Call[] = [];
+  const host = {
+    id: "vm", label: "VM", power: () => "on", canAct: () => "now", features: () => DISPATCHES,
+    call: async (command: string, _workspace: string | null, args: Record<string, unknown>) => {
+      calls.push({ command, args });
+      if (answers[command]) return { value: answers[command](), cachedAt: null };
+      return { value: command === "load_queue" ? queue : command === "send_message" || command === "run_shell_command" ? { session: "t" } : null, cachedAt: command === "load_queue" ? cachedAt : null };
+    },
+  } as unknown as Host;
+  return { calls, at: { host, workspace: "w", folder: "p", session: "t" }, saved: () => calls.filter((c) => c.command === "save_queue") };
+}
+const commands = (calls: Call[]) => calls.map((c) => c.command).filter((c) => c !== "load_queue");
+
+test("tras reiniciar el motor lo retenido se ve, con su razón y «mandar»", () => {
+  const view = engineQueueView([item("a", { held: true })], free);
+  assert.deepEqual([view.items.length, view.reason, view.sendable], [1, "motor", true]);
+  // `held` ya dice que el motor la despacha, aunque aún no se sepa qué anuncia.
+  assert.equal(engineQueueView([item("a", { held: true })], { ...free, features: [] }).reason, "motor");
+});
+
+test("lo que sale solo se ve sin botón; con una pregunta abierta tampoco se manda", () => {
+  assert.deepEqual(engineQueueView([item("a")], free), { items: [item("a")], reason: null, sendable: false });
+  const asked = engineQueueView([item("a", { held: true })], { ...free, asking: true });
+  assert.deepEqual([asked.reason, asked.sendable], ["pregunta", false]);
+});
+
+test("solo queda algo que quizá salió: se ve, sin «mandar»", () => {
+  const view = engineQueueView([item("a", { uncertain: true })], free);
+  assert.deepEqual([view.items.length, view.sendable], [1, false]);
+});
+
+test("un motor encendido que no despacha su cola no enseña la de la ventana; apagada, se ofrece mandar", () => {
+  assert.equal(engineQueueView([item("a")], { ...free, features: [] }).items.length, 0);
+  const off = engineQueueView([item("a")], { ...free, on: false, features: [] });
+  assert.deepEqual([off.reason, off.sendable], ["manual", true]);
+});
+
+test("«mandar» suelta la cola en el motor y no envía nada por su cuenta", async () => {
+  const m = machine([]);
+  await releaseQueue(m.at, [item("a", { held: true }), item("b", { held: true })], null, false);
+  assert.deepEqual(m.calls, [{ command: "queue_resume", args: { project: "p", session: "t" } }]);
+});
+
+test("un «!» a la cabeza lo corre el teléfono con su lugar en la cola, y luego sale de ella", async () => {
+  const queue = [item("a", { text: "!ls -la", held: true }), item("b", { held: true })];
+  const m = machine(queue);
+  await releaseQueue(m.at, queue, null, false);
+  assert.deepEqual(commands(m.calls), ["run_shell_command", "save_queue"]);
+  assert.deepEqual([m.calls[0].args.command, m.calls[0].args.queueId], ["ls -la", "a"]);
+  assert.deepEqual((m.saved()[0].args.queued as Encolado[]).map((q) => q.id), ["b"]);
+  // Con un turno en marcha no se corre encima: se suelta y espera.
+  const busy = machine(queue);
+  await releaseQueue(busy.at, queue, null, true);
+  assert.deepEqual(commands(busy.calls), ["queue_resume"]);
+});
+
+test("«Enviar de nuevo» manda otra clave, conserva menciones y remitente, y solo entonces quita el viejo", async () => {
+  const mention = { task: "x" } as unknown as NonNullable<Encolado["task_mentions"]>[number];
+  const old = item("a", { uncertain: true, task_mentions: [mention], agent: "revisor", hops: 1, attachments: ["/m/f.png"] });
+  const m = machine([old, item("b", { held: true })]);
+  await resendQueued(m.at, old);
+  assert.deepEqual(commands(m.calls), ["send_message", "save_queue"]);
+  const sent = m.calls.find((c) => c.command === "send_message")!.args;
+  assert.notEqual(sent.clientMessageId, "a");
+  assert.deepEqual([sent.prompt, sent.taskMentions, sent.fromAgent, sent.hops, sent.attachments, sent.permissionMode], ["texto a", [mention], "revisor", 1, ["/m/f.png"], "auto"]);
+  assert.deepEqual([(m.saved()[0].args.queued as Encolado[]).map((q) => q.id), m.saved()[0].args.engineDispatch], [["b"], true]);
+});
+
+test("si el motor no acepta el reenvío, el mensaje sigue en la cola", async () => {
+  const old = item("a", { uncertain: true });
+  const m = machine([old], { send_message: () => { throw new HostError("command_failed", "executor_session_admission_busy"); } });
+  await assert.rejects(resendQueued(m.at, old));
+  assert.equal(m.saved().length, 0);
+});
+
+test("quitar relee la cola: guarda lo que otra ventana añadió, y nunca escribe sobre una copia", async () => {
+  const m = machine([item("a"), item("b"), item("nuevo")]);
+  await dropQueued(m.at, "a");
+  assert.deepEqual((m.saved()[0].args.queued as Encolado[]).map((q) => q.id), ["b", "nuevo"]);
+  const copy = machine([item("a")], {}, 1000);
+  await assert.rejects(dropQueued(copy.at, "a"));
+  assert.equal(copy.saved().length, 0);
+  const gone = machine([item("b")]);
+  await dropQueued(gone.at, "a");
+  assert.equal(gone.saved().length, 0);
+});
+
+test("una lectura que falla no vacía lo que se veía", async () => {
+  const m = machine([], { load_queue: () => { throw new HostError("machine_off", "VM"); } });
+  assert.equal(await readEngineQueue(m.at), null);
+  assert.deepEqual(await readEngineQueue(machine([item("a")]).at), [item("a")]);
+});

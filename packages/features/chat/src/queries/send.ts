@@ -7,6 +7,7 @@ import { capabilities } from "../../../../host/src/platform";
 import { prosaDe } from "../../../../ui/src/Failure";
 import { classifyMachineFailure } from "../../../../ui/src/lib/machine-status.ts";
 import { type Encolado } from "../components/MessageQueue";
+import { sobreDeEnvio } from "../../../../ui/src/lib/queue.ts";
 import { type Respuesta, type RespuestaEnviada } from "../components/Questions";
 import { handoverInForce } from "../model/handover";
 import { type HandoverState } from "../model/handover.ts";
@@ -286,14 +287,12 @@ export function createSend(deps: SendDeps) {
       const supportsWorkspaceProjects = targetMachine?.features?.includes("workspace_projects_v1") === true;
       const sendArgs = {
         provider: resolvedProvider, project: proyecto, session: abierta, prompt: m.text,
-        taskMentions: m.task_mentions ?? [], recipients: m.recipients ?? [],
+        ...sobreDeEnvio(m),
         model: resolvedModel, effort: resolvedEffort, permissionMode: m.permission_mode, attachments,
         sources: pendientes, excludedSources: excluidas, respuestas: respuestas?.manda ?? null,
         baseRef: abierta ? null : (llevado?.baseRef ?? selectedBase),
         ...(llevado?.unwrapSnapshot ? { unwrapSnapshot: true } : {}),
         agent: agenteDelBorrador, taskFromAgent: !!agenteDelBorrador,
-        fromAgent: m.agent ?? null, fromChannel: m.channel ?? null,
-        replyTo: m.reply_to ?? null, hops: m.hops ?? null, fromTask: m.from_task ?? null,
         space: null, clientMessageId,
       };
       const mandarTurno = () => sendMessageWithWorkspaceProject({
