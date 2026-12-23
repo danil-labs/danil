@@ -232,7 +232,7 @@ export function createThreadStream(deps: ThreadStreamDeps) {
   const { engineCanDispatch, resumeQueue, stopTurn, turnClosed, turnStarted } = createEngineQueue({ invoke: callEngine, machines, machineOf, nativeWindow: () => capabilities().nativeWindow, notStoppableYet: (id) => threads.appendLive(id, [{ role: "system", text: t("shell.turn.not_stoppable_yet"), meta: "aviso" }]) });
   const taskQueues = createTaskQueues({
     scope: () => ({ workspace: workspaceActivo(), generation: workspaceContext.generation(), session: sessionId(), project: project() }),
-    readQueue: (scope) => callEngine<Encolado[]>("load_queue", { project: scope.project, session: scope.session }, opcionesDeLaTarea(scope.session, scope.workspace)),
+    readQueue: (scope, live) => { const { headers } = opcionesDeLaTarea(scope.session, scope.workspace); return callEngine<Encolado[]>("load_queue", { project: scope.project, session: scope.session }, { headers: live ? { ...headers, "x-danil-live": "1" } : headers }); },
     // Siempre: un motor que no lo conoce ignora el argumento, y el que sí no toma esta ventana por una vieja.
     writeQueue: (scope, queued) => callEngine("save_queue", { project: scope.project, session: scope.session, queued, engineDispatch: true }, opcionesDeLaTarea(scope.session, scope.workspace)),
     onSaveFailure: (error, scope) => threads.appendLive(scope.session, [{ role: "system", text: t("shell.queue.save_failed", { error: prosaDe(error) }), meta: "aviso" }]),

@@ -194,7 +194,8 @@ export type QueueScope = { workspace: string | null; generation: number; session
 export type Saved = { project: string; items: Encolado[] };
 export type TaskQueuesDeps = {
   scope: () => QueueScope;
-  readQueue: (scope: QueueScope & { session: string }) => Promise<Encolado[]>;
+  /** `live`: from the engine itself, never a stored copy or a read already on its way. */
+  readQueue: (scope: QueueScope & { session: string }, live?: boolean) => Promise<Encolado[]>;
   writeQueue: (scope: QueueScope & { session: string }, items: Encolado[]) => Promise<unknown>;
   onSaveFailure: (error: unknown, scope: QueueScope & { session: string }) => void;
 };

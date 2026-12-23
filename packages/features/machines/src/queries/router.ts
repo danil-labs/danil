@@ -28,7 +28,7 @@ import { readActiveTurns } from "./active-turns-read.ts";
 import { type ContextRouterConfig, createContextRouter } from "./context-router.ts";
 import type { EngineWorkspace } from "./engine-workspaces.ts";
 import type { RouterConfig } from "../model/router-config.ts";
-import { headerOf, withoutHeader } from "../model/router-headers.ts";
+import { headerOf, LIVE_READ, withoutHeader } from "../model/router-headers.ts";
 import { markUnconfirmedOpen } from "../model/unconfirmedOpen.ts";
 import { createWebEventQueue } from "../model/web-event-queue.ts";
 import { FAN, CONTEXT, STORAGE, LISTING, CREATE, ofThisMachine, OF_THIS_WINDOW, UNKNOWN, REFUSED_WORKSPACE, FILES, SERVICE_KEYS, REFRESH_GAP, NOTIFY_AFTER, REGISTRY_FOR, REGISTRY_WAIT, FRESH_WAIT, FIRST_ANSWER_GRACE, PROGRESSIVE, NO_SETUP, LIGHT_STATE, LIGHT_COPIES, INDEXED, LOCAL_INDEX_FOR, COPY_INDEX_FOR, CHANGES, withoutChannel, gitSlice, type Args, type Options, type Invoke, type Failure, type SliceChange } from "../model/router-commands.ts";
@@ -663,8 +663,8 @@ function createRouterCore(config: RouterConfig) {
   }
 
   /** Una llamada a otra máquina. Crear algo en un workspace que esa máquina no acepta se dice con su nombre. */
-  async function remote(machine: string, command: string, args: Args, workspace: string | null): Promise<unknown> {
-    if (!CREATE.has(command)) return remoteCall(machine, command, args, workspace);
+  async function remote(machine: string, command: string, args: Args, workspace: string | null, live = false): Promise<unknown> {
+    if (!CREATE.has(command)) return remoteCall(machine, command, args, workspace, live);
     try {
       return await remoteCall(machine, command, args, workspace);
     } catch (error) {
@@ -675,8 +675,13 @@ function createRouterCore(config: RouterConfig) {
   }
 
   /** Una llamada a otra máquina, con el workspace del sobre. Una lectura sale de su rebanada: apagada con copia, no se pregunta. */
-  async function remoteCall(machine: string, command: string, args: Args, workspace: string | null): Promise<unknown> {
+  async function remoteCall(machine: string, command: string, args: Args, workspace: string | null, live = false): Promise<unknown> {
     args = withoutChannel(command, args);
+    // Lo leído decide una escritura, que la enciende igual: ni la copia de una apagada ni otra lectura en camino.
+    if (live) {
+      await fleet.wake(machine);
+      return fleet.readLive({ machine, workspace, command, args });
+    }
     // Apagada o encendiéndose, el resumen de la máquina sale de su copia (la de
     // la flota o la del relay) con su hora, sin encenderla: es una lectura.
     if (command === "list_workspaces" && fleet.power(machine) !== "on") {
@@ -926,6 +931,8 @@ function createRouterCore(config: RouterConfig) {
     }
     const machine = headerOf(options, "x-danil-machine");
     const workspace = LISTING.has(command) ? null : headerOf(options, "x-danil-workspace") ?? active;
+    const live = headerOf(options, LIVE_READ) !== null;
+    if (live) options = withoutHeader(options, LIVE_READ);
     if (scopedLocal && machine && machine === self && !LISTING.has(command) && !hasHere(workspace)) throw missing(machine);
     if (command === "list_workspaces") options = withoutHeader(options, "x-danil-workspace");
     if (command === "handler_action") {
@@ -981,13 +988,13 @@ function createRouterCore(config: RouterConfig) {
         }
         return await callLocal(command, targetWorkspace, args, opts);
       }
-      if (machine && machine !== self && fleet.has(machine)) return await remote(machine, command, args, callWorkspace(workspace, args));
+      if (machine && machine !== self && fleet.has(machine)) return await remote(machine, command, args, callWorkspace(workspace, args), live);
       // Una máquina que ya no es de la cuenta no se cambia por otra en silencio.
       if (machine && machine !== self) throw new FleetError("unknown_machine", machine);
       if (!local && ofThisMachine(command)) return await ofAMachine(command, args, workspace);
       if (!local) {
         const named = homeOf(args);
-        if (named && fleet.has(named)) return await remote(named, command, args, callWorkspace(workspace, args));
+        if (named && fleet.has(named)) return await remote(named, command, args, callWorkspace(workspace, args), live);
       }
       const opts = withoutHeader(options, "x-danil-machine");
       if (command === "set_active_workspace" && typeof args.id === "string") {
@@ -1005,11 +1012,11 @@ function createRouterCore(config: RouterConfig) {
       if (command === "service_poll") return await poll(args, opts);
       if (FAN.has(command)) return await fanRead(command, args, workspace, opts);
       const context = !local ? contextOwner(command, args, workspace) : null;
-      if (context) return await remote(context, command, args, callWorkspace(workspace, args));
+      if (context) return await remote(context, command, args, callWorkspace(workspace, args), live);
       if (elsewhere(workspace)) {
         // En la web, un workspace sin máquinas propias en el registro se atiende en la VM de la cuenta, como las cuentas de IA.
         const lead = leadOf(workspace);
-        if (lead) return await remote(lead, command, args, callWorkspace(workspace, args));
+        if (lead) return await remote(lead, command, args, callWorkspace(workspace, args), live);
         if (!local || scopedLocal) throw noMachine();
       }
       const value = await callLocal(command, workspace, args, opts);

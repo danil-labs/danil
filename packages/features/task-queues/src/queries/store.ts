@@ -2,7 +2,7 @@ import { batch, createEffect, createSignal, on, untrack } from "solid-js";
 import { guardable, type Encolado } from "../../../../ui/src/lib/queue.ts";
 import { editMentions, type TaskMention } from "../../../../ui/src/lib/taskMentions.ts";
 import type { Saved, TaskQueuesDeps as Dependencies } from "../../../../ui/src/lib/queue.ts";
-import type { QueueScope } from "../model.ts"; export type { QueueScope };
+import { mergeQueue, type QueueScope } from "../model.ts"; export type { QueueScope };
 /** Owns the queue in hand and its per-task copies. Nothing here sends: the engine or the person does. */
 export function createTaskQueues(deps: Dependencies) {
   const [items, setItems] = createSignal<Encolado[]>([]);
@@ -10,6 +10,10 @@ export function createTaskQueues(deps: Dependencies) {
   const [editing, setEditing] = createSignal(false);
   const saved = new Map<string, Saved>();
   const writes = new Map<string, Promise<unknown>>();
+  // What this window has seen of each queue: by comparing, a save tells what it removed from what it never knew.
+  const known = new Map<string, Map<string, Encolado>>();
+  // Queues whose engine copy holds something the hand does not show yet.
+  const behind = new Set<string>();
   let epoch = 0, readRevision = 0, disposed = false, hydrating = false;
   const currentScope = () => untrack(deps.scope);
   const current = (scope: QueueScope) => {
@@ -21,11 +25,23 @@ export function createTaskQueues(deps: Dependencies) {
     if (disposed) return Promise.resolve();
     const key = keyOf(scope);
     const snapshot = queued.slice();
-    const run = () => deps.writeQueue(scope, snapshot);
+    const seen = known.get(key) ?? new Map<string, Encolado>();
+    known.set(key, seen);
+    // The engine replaces the whole queue: what it queued by itself, or another window did, has to go back in.
+    const run = async () => {
+      const merged = mergeQueue(seen, snapshot, await deps.readQueue(scope, true));
+      await deps.writeQueue(scope, merged);
+      for (const item of snapshot) seen.set(item.id, item);
+      if (merged.length !== snapshot.length || merged.some((item, i) => item.id !== snapshot[i].id)) behind.add(key);
+    };
     const previous = writes.get(key);
     const promise = previous ? previous.then(run, run) : run();
     writes.set(key, promise);
-    void promise.finally(() => { if (writes.get(key) === promise) writes.delete(key); }).catch(() => {});
+    void promise.catch(() => {}).then(() => {
+      if (writes.get(key) !== promise) return;
+      writes.delete(key);
+      if (behind.delete(key) && current(scope) && currentScope().session === scope.session) void openSession(scope.session, scope.project, undefined, true).catch(() => {});
+    });
     return promise;
   }
   function write(scope: QueueScope & { session: string }, queued: Encolado[]) {
@@ -52,7 +68,9 @@ export function createTaskQueues(deps: Dependencies) {
       // A reread waits for this window's saves, and one started while it reads is newer than what it brings.
       if (fromEngine) await writes.get(keyOf(scope))?.catch(() => {});
       const queued = cached?.items ?? await deps.readQueue(scope);
-      if (!live() || (fromEngine && untrack(owner) === session && writes.has(keyOf(scope)))) return;
+      if (!live()) return;
+      if (fromEngine && untrack(owner) === session && writes.has(keyOf(scope))) return void behind.add(keyOf(scope));
+      if (!cached) known.set(keyOf(scope), new Map(queued.map((item) => [item.id, item])));
       const restored = fromEngine ? undefined : saved.get(session);
       hydrating = true;
       try {
@@ -96,12 +114,13 @@ export function createTaskQueues(deps: Dependencies) {
     editMode: (value: boolean) => setEditing(value),
     // What joins a queue the engine holds waits with it (`load_queue` marks it on the next read).
     enqueue: (message: Encolado, front = false) => setItems(queued => {
+      for (const seen of known.values()) seen.delete(message.id);
       const item = queued.some(row => row.held) ? { ...message, held: true } : message;
       return front ? [item, ...queued] : [...queued, item];
     }),
     edit: (id: string, text: string, mentions?: TaskMention[]) => setItems(queued => queued.map(item => item.id === id ? { ...item, text, task_mentions: mentions ?? editMentions(item, text) } : item)),
     prioritize: (id: string) => setItems(queued => { const item = queued.find(row => row.id === id); return item ? [item, ...queued.filter(row => row.id !== id)] : queued; }),
-    workspaceChanged: () => { epoch++; saved.clear(); },
+    workspaceChanged: () => { epoch++; saved.clear(); known.clear(); behind.clear(); },
     dispose: () => { disposed = true; epoch++; },
   };
 }
