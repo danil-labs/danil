@@ -1,3 +1,5 @@
+import type { ToolCancel } from "./cancel.ts";
+
 /**
  * How a tool name reads in every client: Claude's names and Codex's item types
  * share one table because they name the same act. A name that is not here is
@@ -61,10 +63,12 @@ export const joinableKind = (kind: string) => JOINABLE.has(kind);
 
 /**
  * Whether a step joins the row before it. An MCP call never joins and nothing
- * joins it: each call keeps its own row with its mark and its service.
+ * joins it: each call keeps its own row with its mark and its service. Neither does a
+ * cancelled step: «Read 3 files, rejected» would not say which one.
  */
-export function joinableStep<T>(kind: string, step: T, row: readonly T[], isMcp: (step: T) => boolean) {
-  return joinableKind(kind) && !isMcp(step) && !row.some(isMcp);
+export function joinableStep<T extends { cancel?: ToolCancel }>(kind: string, step: T, row: readonly T[], isMcp: (step: T) => boolean) {
+  const alone = (one: T) => isMcp(one) || one.cancel !== undefined;
+  return joinableKind(kind) && !alone(step) && !row.some(alone);
 }
 
 /** Steps in a row of the same kind become one row, while `canJoin` allows it. */

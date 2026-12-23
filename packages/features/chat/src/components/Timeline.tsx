@@ -2,6 +2,7 @@ import ChevronRight from "lucide-solid/icons/chevron-right";
 import { createMemo, createSignal, For, Index, Match, Show, Switch } from "solid-js";
 import { createRowSignal } from "../model/threadRow";
 import { t } from "../../../../ui/src/lib/i18n";
+import { cancelKey } from "../../../../ui/src/lib/chat/cancel";
 import { flechaDeLista } from "../../../../ui/src/lib/shortcuts";
 import {
   agrupar,
@@ -117,7 +118,8 @@ function FilaDePaso(props: {
 }) {
   const resumido = () => rotuloDeFila(props.fila);
   const corriendo = () => props.active !== false && props.fila.pasos.some((p) => p.corriendo);
-  const narrado = () => props.fila.pasos.length === 1 ? narrateStep(props.fila.pasos[0], { live: corriendo() }) : null;
+  // Una cancelada no se narra: «Subió cambios al repositorio» afirmaría lo que no ocurrió.
+  const narrado = () => props.fila.pasos.length === 1 && !props.fila.pasos[0].cancel ? narrateStep(props.fila.pasos[0], { live: corriendo() }) : null;
   // Sin presentación que fuerce el cuerpo abierto: con ella la fila perdía la
   // flecha y el comando salía dos veces sin poder cerrarse.
   const abre = () => desplegable(props.fila);
@@ -263,6 +265,15 @@ function Marcas(props: { fila: Fila }) {
 
   return (
     <Switch>
+      {/* Antes que el diff y el código: un cambio que no se aplicó no suma líneas. */}
+      <Match when={props.fila.pasos.length === 1 && props.fila.pasos[0].cancel}>
+        {(cancel) => (
+          <span class="ml-auto shrink-0 text-caption text-neutral-700">
+            {t(cancelKey(cancel()))}
+          </span>
+        )}
+      </Match>
+
       <Match when={edicion()}>
         {(d) => {
           const b = () => balance(comparado(d()));

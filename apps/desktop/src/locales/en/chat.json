@@ -258,6 +258,12 @@
     "other": "{count} new messages"
   },
   "chat.thread.to_bottom": "Jump to bottom",
+  "chat.timeline.cancel.blocked": "blocked by policy",
+  "chat.timeline.cancel.interrupted": "interrupted",
+  "chat.timeline.cancel.interrupted_before": "interrupted before running",
+  "chat.timeline.cancel.pending": "cancelled",
+  "chat.timeline.cancel.rejected": "rejected",
+  "chat.timeline.cancel.unknown": "cancelled, unknown cause",
   "chat.timeline.command.show_all": "Show full command",
   "chat.timeline.command.show_less": "Show less",
   "chat.timeline.edit.codex_no_content": "ChatGPT/Codex does not publish the content of the change.",

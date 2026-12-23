@@ -96,3 +96,10 @@ test("sameStepRow compara estructura sin depender de JSON.stringify", () => {
   assert.equal(sameStepRow(a, b), true);
   assert.equal(sameStepRow(a, c), false);
 });
+
+test("una herramienta cancelada no se narra como hecha", () => {
+  const step = { kind: "run" as const, name: "Bash", target: "git push", ok: false, running: false };
+  assert.ok(rowLabelFor({ kind: "run", steps: [step] }, "es").narrated);
+  const cancel = { cause: "rechazada_por_persona", phase: "nunca_corrio" };
+  assert.equal(rowLabelFor({ kind: "run", steps: [{ ...step, cancel }] }, "es").narrated, null);
+});

@@ -1,3 +1,4 @@
+import { knownCancel } from "../../../../ui/src/lib/chat/cancel.ts";
 import type { ObservedTurnActivity as TurnActivity } from "./activityObservation.ts";
 import type { Paso } from "../../../../ui/src/lib/steps.ts";
 import type { Razonamiento } from "./messageTypes.ts";
@@ -146,6 +147,7 @@ function reconcileStep(existing: Paso, incoming: Paso): Paso {
     ...(mcpApp ? { mcpApp } : null),
     corriendo: !settled,
     ok,
+    cancel: knownCancel(incoming.cancel, existing.cancel),
     permitido: incoming.permitido ?? existing.permitido,
     decidio: incoming.decidio ?? existing.decidio,
   };

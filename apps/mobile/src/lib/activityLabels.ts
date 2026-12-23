@@ -107,7 +107,8 @@ export function rowLabelFor(row: StepRow, locale: ActivityLocale): RowLabel {
   const first = row.steps[0];
   const target = first.target;
   const translate = activityTranslator(locale);
-  const narrated = n === 1 ? narrateStep(first, { live: first.running }, translate) : null;
+  // Una cancelada no se narra: «Subió cambios al repositorio» afirmaría lo que no ocurrió.
+  const narrated = n === 1 && !first.cancel ? narrateStep(first, { live: first.running }, translate) : null;
 
   if (n === 1 && first.running) return { ...runningLabelFor(first, locale), narrated };
   switch (row.kind) {
@@ -267,6 +268,8 @@ export function sameStepRow(a: StepRow, b: StepRow): boolean {
         x.name !== y.name ||
         x.target !== y.target ||
         x.ok !== y.ok ||
+        x.cancel?.cause !== y.cancel?.cause ||
+        x.cancel?.phase !== y.cancel?.phase ||
         x.running !== y.running ||
         x.allowed !== y.allowed ||
         x.by !== y.by)

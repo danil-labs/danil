@@ -285,13 +285,15 @@ export type Turn = {
   }[] | null;
 };
 /** `sessions::PermissionDecision`. */
-export type PermissionDecision = { tool: string; target?: string | null; allow: boolean };
+export type PermissionDecision = { tool: string; target?: string | null; allow: boolean; call_id?: string };
 /** Un turno que sigue contestando (`turn::list_live_turns`); `started_at` en ms de la máquina. */
 export type LiveTurn = { session: string; started_at: number };
 /** La tarea que escribió un input, como era al escribirlo (`sessions::SenderTask`). */
 export type SenderTask = { folder: string; task: string; title: string; provider: string; model?: string | null; machine?: string | null };
 /** Un paso del turno; `images` son data URLs que produjo la herramienta. `ok: false` si falló. */
-export type TurnTool = { name?: string; target?: string | null; images?: string[]; ok?: boolean | null };
+export type TurnTool = { name?: string; target?: string | null; images?: string[]; ok?: boolean | null; call_id?: string } & ToolCancelFields;
+/** Por qué se canceló (`sessions::ToolCancelCause` y su fase); se leen con `toolCancel` de `packages/ui`. */
+export type ToolCancelFields = { cancel_cause?: string | null; cancel_phase?: string | null; cancelled_at?: number | null };
 /** Un trozo de `Turn.pieces`. */
 export type TurnPiece = { text: string } | { tool: number };
 /** `preview_file` y `attachment_preview`. */
@@ -368,6 +370,9 @@ export type ChatEvent = {
   id?: string;
   segment_id?: string;
   message_id?: string;
+  /** En `tool_done`. Con el turno en curso la fase puede llegar sin la causa, que se fija al cerrarlo. */
+  cancel_cause?: string | null;
+  cancel_phase?: string | null;
 };
 /** Un evento del motor tal como llega (`service events`). */
 export type EngineEvent = { name: string; payload: unknown; workspace?: string | null };

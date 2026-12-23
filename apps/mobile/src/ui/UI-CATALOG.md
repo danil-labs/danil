@@ -86,7 +86,7 @@ Un elemento con variantes, sin dominio ni red.
 | `LabelTag` | `InboxParts.tsx:12` | Etiqueta de una conversación del Inbox. | `label`, `theme` | 1 |
 | `LargeTitle` | `list.tsx:101` | El título grande (34) de una pantalla raíz o de una lista. | `children`, `note?` | 6 |
 | `MachineChip` | `TaskCard.tsx:23` | Chapa de la máquina que corre una tarea. | `name`, `on`, `size?` | 1 |
-| `Marked` | `chat/WorkRow.tsx:32` | Texto con lo buscado resaltado. | `text`, `needle`, `theme` | 5 |
+| `Marked` | `chat/WorkRow.tsx:33` | Texto con lo buscado resaltado. | `text`, `needle`, `theme` | 5 |
 | `NoMatch` | `Search.tsx:50` | Lo que se ve cuando la búsqueda no deja nada. | — | 10 |
 | `ProjectBadge` | `ProjectBadge.tsx:16` | Insignia de un proyecto: su imagen o su icono teñido. | `icon?`, `color?`, `iconImage?`, `size?`, `radius?`, `bare?`, `testID?` | 3 |
 | `PullChip` | `TaskCard.tsx:50` | Chapa del PR de una tarea con su estado de CI. | `pull`, `git?`, `compact?` | 3 |
@@ -152,7 +152,7 @@ Un elemento con variantes, sin dominio ni red.
 | `TaskHeader` | `TaskHeader.tsx:13` | Cabecera de la pantalla de una tarea. | `title`, `hostId`, `host?`, `hostOf`, `workspace`, `folder`, `id`, `task?` … | 1 |
 | `TurnStatus` | `chat/TurnStatus.tsx:18` | Qué corre en el turno y cuánto lleva. | `run`, `since`, `waiting`, `rowsVisible?`, `fallbackLabel?`, `noSpace?` | 2 |
 | `UpdateNotice` | `UpdateNotice.tsx:14` | Aviso de una versión nueva de la web del teléfono. | — | 1 |
-| `WorkRow` | `chat/WorkRow.tsx:51` | Un paso de la actividad del turno. | `row`, `id`, `open`, `full`, `needle`, `onToggle`, `onLayout`, `theme` … | 2 |
+| `WorkRow` | `chat/WorkRow.tsx:52` | Un paso de la actividad del turno. | `row`, `id`, `open`, `full`, `needle`, `onToggle`, `onLayout`, `theme` … | 2 |
 
 ## Organismos (20)
 

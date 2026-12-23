@@ -552,3 +552,26 @@ test("la línea de estado pone la marca del servicio delante del comando que nom
   assert.equal(statusCommandMark({ kind: "read" as const, name: "Read", target: "/a.ts", ok: null, running: true }, false), null);
 });
 
+
+test("una herramienta cancelada lleva su causa, guardada y en vivo, y no se junta con las de al lado", () => {
+  const turn: Turn = {
+    id: "t1",
+    role: "agent",
+    text: "",
+    tools: [
+      { name: "Read", target: "a" },
+      { name: "Read", target: "b", ok: false, cancel_cause: "cortada_por_mensaje", cancel_phase: "nunca_corrio" },
+      { name: "Read", target: "c", ok: false },
+    ],
+    pieces: [{ tool: 0 }, { tool: 1 }, { tool: 2 }],
+  };
+  const steps = linesOfTurn(turn, "t1", []).find((line) => line.kind === "steps");
+  assert.deepEqual(steps?.kind === "steps" && steps.rows.map((row) => row.steps.map((step) => step.cancel ?? null)), [
+    [null],
+    [{ cause: "cortada_por_mensaje", phase: "nunca_corrio" }],
+    [null],
+  ]);
+  const open = applyLive([], { kind: "tool", id: "x", text: "Bash", target: "ls" });
+  const [closed] = applyLive(open, { kind: "tool_done", id: "x", text: "Bash", ok: false, cancel_phase: "en_ejecucion" });
+  assert.deepEqual("step" in closed && closed.step.cancel, { cause: null, phase: "en_ejecucion" });
+});

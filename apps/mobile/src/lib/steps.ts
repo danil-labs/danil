@@ -3,7 +3,7 @@
  * y `features/chat/transcript.ts`): sus avances, las herramientas que usó (qué leyó,
  * qué ejecutó) y la respuesta. Sin React Native: se prueba en Node.
  */
-import { bareCommand, classify, fileName, isQuestionFile, type StepKind, commandSource, type CommandSource } from "@danil/chat";
+import { bareCommand, toolCancel, classify, fileName, isQuestionFile, type StepKind, commandSource, type CommandSource } from "@danil/chat";
 import { stepOf, groupSteps, linesOfLive, overlaySavedActivity, type LivePiece, type Step, type StepRow } from "./activityStream.ts";
 import { answeredPieces } from "./answerEnds.ts";
 export { stepOf, groupSteps, applyLive, liveAfterRead, linesOfLive, type LivePiece, type Step, type StepRow } from "./activityStream.ts";
@@ -108,7 +108,11 @@ export function rowAccessibilityLabel(row: StepRow, verb: string, mark?: string,
 
 /** La pregunta que el agente deja escrita no es un paso que enseñar. */
 const visible = (tool: TurnTool | undefined): tool is TurnTool => tool !== undefined && !isQuestionFile(tool.target);
-const toStep = (tool: TurnTool) => stepOf(tool.name ?? "", tool.target ?? null, tool.ok ?? null);
+const toStep = (tool: TurnTool) => {
+  const cancel = toolCancel(tool);
+  const step = stepOf(tool.name ?? "", tool.target ?? null, tool.ok ?? null);
+  return cancel ? { ...step, cancel } : step;
+};
 
 /**
  * El razonamiento del turno en una sola fila: el teléfono no pinta su estructura
