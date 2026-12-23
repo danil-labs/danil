@@ -11,11 +11,14 @@ export function createMcpConnector(
   { agenteDeSesion, conocido, guardado, integraciones, setErrores, setEstados }: Estado,
   deps: { cerrada: () => boolean; cargar: () => Promise<void>; explicar: (e: unknown) => string },
 ) {
-  /** Tarjeta → el agente con que se pidió. Quien ya no está aquí, se canceló. */
-  const pedidas = new Map<string, string>();
+  /** Tarjeta → el clic en curso. El que ya no está aquí se canceló o lo reemplazó otro. */
+  const pedidos = new Map<string, symbol>();
 
-  const esperas = createMcpLoginWaits((_agente, id, final) => {
-    if (!pedidas.delete(id) || deps.cerrada()) return;
+  const esperas = createMcpLoginWaits((id, final) => {
+    if (deps.cerrada()) return;
+    // Aunque llegue tarde: quien ya entró no conserva el error de la espera.
+    if (final === "ok") setErrores(id, null);
+    if (!pedidos.delete(id)) return;
     if (final !== "ok") setErrores(id, mcpLoginFailure(final, integraciones().find((i) => i.id === id)?.nombre ?? id));
     setEstados(id, { k: "libre" });
   });
@@ -23,35 +26,36 @@ export function createMcpConnector(
   async function conectar(i: Integracion) {
     const c = conocido(i);
     if (!c) return void setErrores(i.id, t("onboarding.tools.unavailable"));
-    const agente = agenteDeSesion()?.id ?? "";
-    pedidas.set(i.id, agente);
+    const pedido = Symbol(i.id);
+    const vigente = () => pedidos.get(i.id) === pedido;
+    let descartar = () => {};
+    pedidos.set(i.id, pedido);
     setEstados(i.id, { k: "conectando" });
     try {
       await connectKnownMcp(i.id);
-      if (!pedidas.has(i.id)) return;
-      // Lo autoriza el motor para todos los agentes; `provider` solo dice quién lo pidió.
+      if (!vigente()) return;
       if (c.pide_sesion) {
-        esperas.start(agente, i.id);
-        await mcpLogin(agente, i.id);
+        descartar = esperas.start(i.id);
+        // Lo autoriza el motor para todos los agentes; `provider` solo dice quién lo pidió.
+        await mcpLogin(agenteDeSesion()?.id ?? "", i.id);
         return;
       }
     } catch (e) {
-      esperas.drop(agente, i.id);
-      if (!pedidas.delete(i.id)) return;
+      descartar();
+      if (!vigente()) return;
+      pedidos.delete(i.id);
       setErrores(i.id, deps.explicar(e));
       setEstados(i.id, { k: "libre" });
       return;
     }
-    pedidas.delete(i.id);
+    pedidos.delete(i.id);
     await deps.cargar();
     setEstados(i.id, guardado(i));
   }
 
   function cancelar(i: Integracion) {
-    const agente = pedidas.get(i.id);
-    if (agente === undefined) return;
-    pedidas.delete(i.id);
-    esperas.abandon(agente, i.id);
+    if (!pedidos.delete(i.id)) return;
+    esperas.abandon(i.id);
     void disconnectKnownMcp(i.id).catch(() => {});
   }
 

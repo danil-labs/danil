@@ -36,7 +36,9 @@ test("si nadie contesta, la tarjeta se libera y dice por qué", async () => {
   assert.equal(h.estados.notion.k, "conectando", "un aviso ajeno no la suelta");
   mock.timers.tick(MCP_LOGIN_WAIT_MS);
   assert.equal(h.estados.notion.k, "libre");
-  assert.match(h.errores.notion ?? "", /^No llegó la respuesta de Notion/);
+  assert.match(h.errores.notion ?? "", /^Notion no ha respondido/);
+  h.ends(true);
+  assert.equal(h.errores.notion, null, "si al final entró, el error se quita");
 });
 
 test("si el motor dice que no, la tarjeta lo dice; si dice que sí, no hay error", async () => {
@@ -59,4 +61,20 @@ test("cancelada por la persona, no enseña un error después", async () => {
   mock.timers.tick(MCP_LOGIN_WAIT_MS);
   assert.equal(h.errores.notion, undefined);
   assert.deepEqual(h.calls, ["connect_known_mcp", "mcp_login", "disconnect_known_mcp"]);
+});
+
+test("cancelar y volver a conectar: el fallo del primero no toca al segundo", async () => {
+  const fails: ((e: unknown) => void)[] = [];
+  const h = harness(() => new Promise((_, reject) => fails.push(reject)));
+  const first = h.mcp.conectar(card);
+  await new Promise(setImmediate);
+  h.mcp.cancelar(card);
+  void h.mcp.conectar(card);
+  await new Promise(setImmediate);
+  fails[0](new Error("late"));
+  await first;
+  assert.equal(h.estados.notion.k, "conectando");
+  assert.equal(h.errores.notion, undefined);
+  h.ends(false);
+  assert.equal(h.errores.notion, "No se completó el inicio de sesión en Notion. Vuelve a intentarlo.");
 });

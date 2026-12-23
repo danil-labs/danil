@@ -14,56 +14,55 @@ export const mcpLoginFailure = (outcome: Exclude<McpLoginOutcome, "ok">, service
     ? t("mcp.error.sign_in_no_answer", { service })
     : t("mcp.error.sign_in_not_completed", { service });
 
+type Attempt = { timer: ReturnType<typeof setTimeout> | null };
+
 /**
  * Las esperas de inicio de sesión de servidores MCP: toda la que empieza acaba
  * avisando por `settle`, aunque el motor nunca conteste.
  *
- * El motor contesta una vez por intento, y un intento nuevo hace que el anterior
- * conteste «no». Por eso se cuentan los que se dejaron de esperar: su respuesta
- * tardía no puede cerrar el intento que está en curso.
+ * Van por servidor, no por agente: el motor autoriza un remoto una vez para todos.
+ * Contesta una vez por intento, y uno nuevo hace que el anterior conteste «no»;
+ * por eso los intentos van en fila y cada «no» es del más antiguo.
  */
-export function createMcpLoginWaits(
-  settle: (provider: string, server: string, outcome: McpLoginOutcome) => void,
-  waitMs = MCP_LOGIN_WAIT_MS,
-) {
-  const timers = new Map<string, ReturnType<typeof setTimeout>>();
-  const abandoned = new Map<string, number>();
-  const keyOf = (provider: string, server: string) => JSON.stringify([provider, server]);
+export function createMcpLoginWaits(settle: (server: string, outcome: McpLoginOutcome) => void, waitMs = MCP_LOGIN_WAIT_MS) {
+  const queues = new Map<string, Attempt[]>();
 
-  const stop = (key: string) => {
-    const timer = timers.get(key);
-    if (timer === undefined) return false;
-    clearTimeout(timer);
-    return timers.delete(key);
+  const stop = (attempt: Attempt) => {
+    if (attempt.timer) clearTimeout(attempt.timer);
+    attempt.timer = null;
   };
-  const abandon = (key: string) => {
-    if (stop(key)) abandoned.set(key, (abandoned.get(key) ?? 0) + 1);
-  };
+  /** Se deja de esperar; el motor todavía puede contestar, así que siguen en la fila. */
+  const abandon = (server: string) => queues.get(server)?.forEach(stop);
 
   return {
-    start(provider: string, server: string) {
-      const key = keyOf(provider, server);
-      stop(key);
-      timers.set(key, setTimeout(() => {
-        abandon(key);
-        settle(provider, server, "no_answer");
-      }, waitMs));
+    abandon,
+    /** Empieza un intento. Lo que devuelve lo saca de la fila si la orden falló —el motor no va a contestar— y dice si se le seguía esperando. */
+    start(server: string): () => boolean {
+      abandon(server);
+      const attempt: Attempt = { timer: null };
+      attempt.timer = setTimeout(() => {
+        attempt.timer = null;
+        settle(server, "no_answer");
+      }, waitMs);
+      queues.set(server, [...(queues.get(server) ?? []), attempt]);
+      return () => {
+        const live = attempt.timer !== null;
+        stop(attempt);
+        queues.set(server, (queues.get(server) ?? []).filter((a) => a !== attempt));
+        return live;
+      };
     },
-    /** El intento no llegó a empezar: el motor no va a contestar. */
-    drop: (provider: string, server: string) => void stop(keyOf(provider, server)),
-    /** La persona dejó de esperar; el motor todavía puede contestar. */
-    abandon: (provider: string, server: string) => abandon(keyOf(provider, server)),
     ended(end: McpLoginEnded | undefined) {
       if (!end) return;
-      const key = keyOf(end.provider, end.server);
       if (end.ok) {
-        stop(key);
-        abandoned.delete(key);
-        return settle(end.provider, end.server, "ok");
+        abandon(end.server);
+        queues.delete(end.server);
+        return settle(end.server, "ok");
       }
-      const late = abandoned.get(key) ?? 0;
-      if (late > 0) return void (late === 1 ? abandoned.delete(key) : abandoned.set(key, late - 1));
-      if (stop(key)) settle(end.provider, end.server, "not_completed");
+      const oldest = queues.get(end.server)?.shift();
+      if (!oldest?.timer) return;
+      stop(oldest);
+      settle(end.server, "not_completed");
     },
   };
 }

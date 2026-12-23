@@ -10,7 +10,7 @@ import { noteMcpLoginEnded, noteMcpLoginUrl, setMcpSignInSession } from "../quer
 export default function McpSignInNotice(props: { session: string | null }) {
   onMount(() => {
     // Nombres literales: `scripts/guards/bridge.mjs` solo lee esos.
-    const url = listen<string>("mcp-login", (e) => void noteMcpLoginUrl(e.payload));
+    const url = listen<string>("mcp-login", (e) => noteMcpLoginUrl(e.payload));
     const end = listen<McpLoginEnded>("mcp", (e) => noteMcpLoginEnded(e.payload));
     onCleanup(() => {
       void url.then((f) => f());

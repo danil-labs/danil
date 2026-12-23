@@ -221,7 +221,7 @@ export function ConexionesMenu(props: {
             class={cn(ITEM_DE_MENU, "flex min-h-8 items-center gap-2 py-1")}
             title={p.detalle ? `${aviso()} · ${p.detalle}` : aviso()}
             aria-label={`${aviso()}: ${p.label}`}
-            aria-disabled={estado() === "waiting" && !mcpLoginUrl()}
+            aria-disabled={estado() === "waiting" && !mcpLoginUrl(p.name)}
             onClick={() => void (estado() === "waiting" ? openMcpLogin(p.name) : mcpSignIn(p.name))}
           >
             {contenido()}
@@ -230,7 +230,7 @@ export function ConexionesMenu(props: {
               fallback={<SignalDot tone="error" />}
             >
               <span class="shrink-0 text-caption text-neutral-500">
-                {mcpLoginUrl() ? t("settings.tools.open_login") : t("settings.tools.opening")}
+                {mcpLoginUrl(p.name) ? t("settings.tools.open_login") : t("settings.tools.opening")}
               </span>
             </Show>
           </Pressable>
