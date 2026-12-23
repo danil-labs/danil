@@ -41,9 +41,15 @@ export default function LineaDeTiempo(props: { pasos: Paso[]; slot?: string; ind
 
   const conIndice = createMemo(() => {
     let n = 0;
+    const vistas = new Set<string>();
+    const unica = (clave: string, i: number) => {
+      const libre = vistas.has(clave) ? `${clave}#${i}` : clave;
+      vistas.add(libre);
+      return libre;
+    };
     const lista = filas().map((fila, i) => ({
       fila,
-      clave: claveDeFila(fila, i),
+      clave: unica(claveDeFila(fila, i), i),
       tecla: desplegable(fila) ? n++ : -1,
     }));
     return { lista, total: n };

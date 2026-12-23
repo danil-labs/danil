@@ -88,7 +88,7 @@ export function transcripcion(turns: Turn[], start = 0): Msg[] {
       role: "system",
       text: h.name,
       meta: "usó",
-      paso: pasoDe(h.name, h.target, { ok: h.ok ?? null, cancel: toolCancel(h), mcpApp: h.mcp_app ?? mcpCallFromName(h.name) }),
+      paso: pasoDe(h.name, h.target, { id: h.call_id, ok: h.ok ?? null, cancel: toolCancel(h), mcpApp: h.mcp_app ?? mcpCallFromName(h.name) }),
     });
     const visible = (h: Tool | undefined) =>
       h !== undefined && !isQuestionFile(h.target);

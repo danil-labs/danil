@@ -15,6 +15,8 @@ import type { McpAppCall } from "./transcript-chat-event.ts";
 
 /** Una herramienta que el agente usó, tal como quedó **guardada** en el turno. */
 export type Tool = ToolCancelFields & {
+  /** El id con el que la llamada pasó en vivo. Falta en lo guardado por motores anteriores. */
+  call_id?: string;
   name: string;
   target: string | null;
   images?: string[];

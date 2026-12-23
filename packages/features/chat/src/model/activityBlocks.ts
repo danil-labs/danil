@@ -147,11 +147,37 @@ function reconcileStep(existing: Paso, incoming: Paso): Paso {
     ...(mcpApp ? { mcpApp } : null),
     corriendo: !settled,
     ok,
-    cancel: knownCancel(incoming.cancel, existing.cancel),
+    // Lo que terminó bien no se canceló, aunque otra observación lo dijera.
+    cancel: ok === true ? undefined : knownCancel(incoming.cancel, existing.cancel),
     permitido: incoming.permitido ?? existing.permitido,
     decidio: incoming.decidio ?? existing.decidio,
   };
 }
+
+/** El motor guarda el objetivo recortado por el medio con «…»; en vivo llega entero. */
+function sameTarget(one: string, other: string): boolean {
+  const [a, b] = [one.trim(), other.trim()];
+  const fits = (cut: string, whole: string) => {
+    const at = cut.indexOf("…");
+    return at >= 0 && whole.length >= cut.length && whole.startsWith(cut.slice(0, at)) && whole.endsWith(cut.slice(at + 1));
+  };
+  return a === b || fits(a, b) || fits(b, a);
+}
+
+/** Codex numera desde cero en cada proceso: el mismo id con otro objetivo es otra llamada. */
+const sameCall = (one: Paso, other: Paso) =>
+  one.corriendo || other.corriendo || one.objetivo === null || other.objetivo === null || sameTarget(one.objetivo, other.objetivo);
+
+/** Un parche de Codex son varias filas en vivo (`id#0`, `id#1`) y una sola guardada (`id`), con todas las rutas. */
+const patchOf = (id: string) => /^(.+)#\d+$/.exec(id)?.[1];
+const inPatch = (patch: Paso, file: Paso) =>
+  file.objetivo === null || patch.objetivo === null || patch.objetivo.includes("…") || patch.objetivo.split(", ").includes(file.objetivo);
+
+/** El desenlace de una observación sobre un paso que conserva lo demás. */
+const withOutcome = (step: Paso, from: Paso): Paso => {
+  const ok = from.ok ?? step.ok;
+  return { ...step, ok, corriendo: step.corriendo && from.corriendo, cancel: ok === true ? undefined : knownCancel(from.cancel, step.cancel) };
+};
 
 function deduplicateActivityMessages<M extends LiveMessage>(
   base: readonly M[],
@@ -188,9 +214,18 @@ function deduplicateActivityMessages<M extends LiveMessage>(
       const key = stepSemanticKey(m.paso);
       if (m.paso.id) {
         const sameIdIdx = existingIdIndex.get(m.paso.id);
-        if (sameIdIdx !== undefined) {
+        if (sameIdIdx !== undefined && sameCall(result[sameIdIdx].paso!, m.paso)) {
           const prevStep = result[sameIdIdx].paso!;
           result[sameIdIdx] = { ...result[sameIdIdx], paso: reconcileStep(prevStep, m.paso) };
+          changed = true;
+          continue;
+        }
+        const patch = patchOf(m.paso.id);
+        const patchIdx = patch === undefined ? undefined : existingIdIndex.get(patch);
+        const files = result.flatMap(({ paso }, idx) => (paso?.id && patchOf(paso.id) === m.paso!.id && inPatch(m.paso!, paso) ? [idx] : []));
+        const covered = patchIdx !== undefined && inPatch(result[patchIdx].paso!, m.paso) ? [patchIdx] : files;
+        if (covered.length) {
+          for (const idx of covered) result[idx] = { ...result[idx], paso: withOutcome(result[idx].paso!, m.paso) };
           changed = true;
           continue;
         }

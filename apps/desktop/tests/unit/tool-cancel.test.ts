@@ -2,10 +2,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import "../helpers/catalog.ts";
+import { consolidateTurnActivities, type PresentedActivityBlock } from "../../../../packages/features/chat/src/model/activityBlocks.ts";
+import type { Msg } from "../../../../packages/features/chat/src/model/messageTypes.ts";
 import { transcriptEvent } from "../../../../packages/features/chat/src/model/transcript-events.ts";
 import { cancelKey, knownCancel, toolCancel } from "../../../../packages/ui/src/lib/chat/cancel.ts";
 import { t } from "../../../../packages/ui/src/lib/i18n.ts";
-import { agrupar, pasoDe } from "../../../../packages/ui/src/lib/steps.ts";
+import { agrupar, cuentaDelTramo, type Paso, pasoDe, rotuloDeFila } from "../../../../packages/ui/src/lib/steps.ts";
 
 const says = (cancel_cause?: string, cancel_phase?: string) => {
   const cancel = toolCancel({ cancel_cause, cancel_phase });
@@ -48,4 +50,62 @@ test("la causa guardada al cerrar reemplaza a la fase que llegó en vivo, y no a
   assert.equal(knownCancel(live, saved), saved);
   assert.equal(knownCancel(saved, live), saved);
   assert.equal(knownCancel(undefined, live), live);
+});
+
+/** Los pasos de un turno tras unir lo guardado (`saved`, un tramo por lista) con lo visto en vivo. */
+const merged = (saved: Paso[][], live: Paso[] = []) => {
+  const step = (paso: Paso): Msg => ({ role: "system", text: paso.nombre, meta: "usó", paso });
+  const blocks: PresentedActivityBlock<Msg>[] = saved.map((pasos, i) => ({ tipo: "pasos", pasos, i }));
+  if (live.length) {
+    const messages = live.map(step);
+    blocks.push({
+      tipo: "pasos", pasos: [], i: blocks.length,
+      activity: { key: "live", anchor: messages[0], anchorIndex: 0, active: false, startedAt: 1, durationMs: 1, messages },
+    });
+  }
+  return consolidateTurnActivities(blocks).flatMap((block) => (block.activity?.messages ?? []).flatMap((message) => (message.paso ? [message.paso] : [])));
+};
+const outcome = (steps: Paso[]) => steps.map((step) => [step.objetivo, step.ok, step.cancel?.cause ?? null]);
+const rejected = toolCancel({ cancel_cause: "rechazada_por_persona", cancel_phase: "nunca_corrio" });
+
+test("un reintento que salió bien no hereda el rechazo del primero", () => {
+  const first = { ok: false, cancel: rejected };
+  const push = (extra: Partial<Paso>) => pasoDe("Bash", "git push", extra);
+  assert.deepEqual(outcome(merged([[push({ id: "a", ...first })], [push({ id: "b", ok: true })]])), [
+    ["git push", false, "rechazada_por_persona"],
+    ["git push", true, null],
+  ]);
+  assert.deepEqual(outcome(merged([[push(first)], [push({ ok: true })]])), [["git push", true, null]], "sin id, como antes");
+});
+
+test("un comando de Codex es una fila: la guardada fija la causa de la que se vio en vivo", () => {
+  const long = `echo ${"x".repeat(300)} fin`;
+  const cut = `${long.slice(0, 100)}…${long.slice(-50)}`;
+  const steps = merged(
+    [[pasoDe("Comando", cut, { id: "item_1", ok: false, cancel: rejected })]],
+    [pasoDe("command_execution", long, { id: "item_1", ok: false, cancel: toolCancel({ cancel_phase: "nunca_corrio" }) })],
+  );
+  assert.deepEqual(steps.map((step) => step.cancel?.cause), ["rechazada_por_persona"]);
+});
+
+test("un parche de Codex de varios archivos no sale otra vez con otra causa", () => {
+  const live = ["a.ts", "b.ts"].map((path, i) => pasoDe("file_change", path, { id: `item_2#${i}`, ok: false, cancel: toolCancel({ cancel_phase: "nunca_corrio" }) }));
+  const steps = merged([[pasoDe("Archivo", "a.ts, b.ts", { id: "item_2", ok: false, cancel: rejected })]], live);
+  assert.deepEqual(steps.map((step) => step.objetivo), ["a.ts, b.ts"]);
+  assert.ok(steps.every((step) => step.cancel?.cause === "rechazada_por_persona"), JSON.stringify(steps));
+});
+
+test("el mismo id con otro objetivo es otra llamada: Codex numera desde cero en cada proceso", () => {
+  const steps = merged([
+    [pasoDe("Comando", "npm test", { id: "item_1", ok: false, cancel: rejected })],
+    [pasoDe("Comando", "git status", { id: "item_1", ok: true })],
+  ]);
+  assert.deepEqual(outcome(steps), [["npm test", false, "rechazada_por_persona"], ["git status", true, null]]);
+});
+
+test("una cancelada se nombra en infinitivo y no se cuenta como hecha", () => {
+  const edit = pasoDe("Edit", "/repo/pago.ts", { ok: false, cancel: rejected });
+  assert.equal(rotuloDeFila(agrupar([edit])[0]).verbo, "Editar");
+  assert.equal(rotuloDeFila(agrupar([pasoDe("Bash", "git push", { cancel: rejected })])[0]).verbo, "Ejecutar");
+  assert.equal(cuentaDelTramo([edit, pasoDe("Read", "a", { ok: true })]), "Leyó 1 archivo, 1 acción cancelada");
 });

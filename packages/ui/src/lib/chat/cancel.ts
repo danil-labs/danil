@@ -1,3 +1,5 @@
+import type { StepKind } from "./steps.ts";
+
 /**
  * Por qué no terminó una herramienta, según el motor (`docs/API.md` de `danil-engine`). Que la persona la rechace o
  * que un mensaje la corte no es un fallo de la herramienta, y decir «rechazada» de lo que cortó el motor le atribuye
@@ -38,4 +40,10 @@ export function cancelKey({ cause, phase }: ToolCancel) {
     default:
       return "chat.timeline.cancel.unknown";
   }
+}
+
+/** El verbo de una cancelada, en infinitivo: en pasado afirmaría lo que quizá no ocurrió. */
+export function attemptKey(kind: StepKind, name: string) {
+  if (kind !== "edit") return `common.steps.attempt.${kind}` as const;
+  return name === "Write" ? "common.steps.attempt.write" : name === "file_change" ? "common.steps.attempt.change" : "common.steps.attempt.edit";
 }

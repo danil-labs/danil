@@ -45,7 +45,7 @@ function partesDelTramo(pasos: Paso[], vivo = false): { clase: Clase; texto: str
   const cuentas = stepCounts(
     pasos.flatMap((p) => {
       const kind = NEUTRA[p.clase];
-      return kind ? [{ kind, target: p.objetivo, allowed: p.permitido }] : [];
+      return kind ? [{ kind, target: p.objetivo, allowed: p.permitido, cancel: p.cancel }] : [];
     }),
   );
   const partes = cuentas.map(({ kind, count }) => ({ clase: claseDeCuenta(kind), texto: fraseDeCuenta(kind, count, vivo) }));
@@ -53,7 +53,7 @@ function partesDelTramo(pasos: Paso[], vivo = false): { clase: Clase; texto: str
   return partes;
 }
 
-const claseDeCuenta = (kind: StepCount["kind"]): Clase => (kind === "allowed" || kind === "denied" ? "permiso" : CLASE[kind]);
+const claseDeCuenta = (kind: StepCount["kind"]): Clase => (kind === "allowed" || kind === "denied" ? "permiso" : kind === "cancelled" ? "otro" : CLASE[kind]);
 
 function fraseDeCuenta(kind: StepCount["kind"], count: number, vivo: boolean) {
   switch (kind) {
@@ -71,6 +71,8 @@ function fraseDeCuenta(kind: StepCount["kind"], count: number, vivo: boolean) {
       return vivo ? t("common.steps.summary_live.plan", { count }) : t("common.steps.summary.plan", { count });
     case "other":
       return vivo ? t("common.steps.summary_live.other", { count }) : t("common.steps.summary.other", { count });
+    case "cancelled":
+      return t("common.steps.summary.cancelled", { count });
     case "allowed":
       return t("common.steps.summary.allowed", { count });
     default:

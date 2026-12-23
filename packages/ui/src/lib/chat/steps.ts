@@ -88,12 +88,12 @@ export function joinSteps<T, K extends string>(
 }
 
 /** What a stretch of work counts. `permission` is the only kind that is not a tool. */
-export type CountedStep = { kind: StepKind | "permission"; target: string | null; allowed?: boolean };
-export type StepCount = { kind: StepKind | "allowed" | "denied"; count: number };
+export type CountedStep = { kind: StepKind | "permission"; target: string | null; allowed?: boolean; cancel?: ToolCancel };
+export type StepCount = { kind: StepKind | "allowed" | "denied" | "cancelled"; count: number };
 
-/** How many acts of each kind, in reading order and without the empty ones. Three edits to one file are one file. */
+/** How many acts of each kind, in reading order and without the empty ones. Three edits to one file are one file, and a cancelled act does not count as done. */
 export function stepCounts(steps: readonly CountedStep[]): StepCount[] {
-  const of = (kind: CountedStep["kind"]) => steps.filter((step) => step.kind === kind);
+  const of = (kind: CountedStep["kind"]) => steps.filter((step) => step.kind === kind && !step.cancel);
   const permissions = of("permission");
   const counts: StepCount[] = [
     { kind: "read", count: of("read").length },
@@ -105,6 +105,7 @@ export function stepCounts(steps: readonly CountedStep[]): StepCount[] {
     { kind: "other", count: of("other").length },
     { kind: "allowed", count: permissions.filter((step) => step.allowed).length },
     { kind: "denied", count: permissions.filter((step) => !step.allowed).length },
+    { kind: "cancelled", count: steps.filter((step) => step.cancel).length },
   ];
   return counts.filter(({ count }) => count > 0);
 }

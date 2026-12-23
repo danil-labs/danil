@@ -11,6 +11,7 @@ import {
   presentMobileActivity,
   reasoningRowPresentation,
   rowLabelFor,
+  workSummaryFor,
   sameStepRow,
 } from "../src/lib/activityLabels.ts";
 import { stepOf, type Step, type StepRow } from "../src/lib/steps.ts";
@@ -97,9 +98,13 @@ test("sameStepRow compara estructura sin depender de JSON.stringify", () => {
   assert.equal(sameStepRow(a, c), false);
 });
 
-test("una herramienta cancelada no se narra como hecha", () => {
-  const step = { kind: "run" as const, name: "Bash", target: "git push", ok: false, running: false };
-  assert.ok(rowLabelFor({ kind: "run", steps: [step] }, "es").narrated);
+test("una herramienta cancelada se nombra en infinitivo y no se cuenta como hecha", () => {
   const cancel = { cause: "rechazada_por_persona", phase: "nunca_corrio" };
-  assert.equal(rowLabelFor({ kind: "run", steps: [{ ...step, cancel }] }, "es").narrated, null);
+  const push = { kind: "run" as const, name: "Bash", target: "git push", ok: false, running: false };
+  assert.ok(rowLabelFor({ kind: "run", steps: [push] }, "es").narrated);
+  const label = rowLabelFor({ kind: "run", steps: [{ ...push, cancel }] }, "es");
+  assert.deepEqual([label.verb, label.subject, label.narrated], ["Ejecutar", "git push", null]);
+  const edit = { kind: "edit" as const, name: "Edit", target: "/repo/pago.ts", ok: false, running: false, cancel };
+  assert.equal(rowLabelFor({ kind: "edit", steps: [edit] }, "es").verb, "Editar");
+  assert.equal(workSummaryFor([edit, { ...push, cancel }], false, "es"), "2 acciones canceladas");
 });
