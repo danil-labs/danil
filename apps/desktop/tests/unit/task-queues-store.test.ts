@@ -11,9 +11,9 @@ function fixture(read: (scope: QueueScope) => Promise<Encolado[]> = async () => 
     const [scope, setScope] = createSignal<QueueScope>({ workspace: "A", generation: 1, session: "s1", project: "p1" });
     const writes: { scope: QueueScope; items: Encolado[] }[] = [], failures: unknown[] = [];
     // El motor guarda lo que se le escribe: `read` es lo que tenía al empezar.
-    const engine = new Map<string, Encolado[]>();
-    const queue = createTaskQueues({ scope, readQueue: async (scope) => engine.get(scope.session!) ?? read(scope), writeQueue: async (scope, items) => { writes.push({ scope, items }); engine.set(scope.session!, items); }, onSaveFailure: error => { failures.push(error); } });
-    return { queue, scope, setScope, writes, failures, engine, dispose };
+    const engine = new Map<string, Encolado[]>(); let failing = 0;
+    const queue = createTaskQueues({ scope, readQueue: async (scope) => engine.get(scope.session!) ?? read(scope), writeQueue: async (scope, items) => { if (writes.push({ scope, items }) === failing) throw new Error("link_down"); engine.set(scope.session!, items); }, onSaveFailure: error => { failures.push(error); } });
+    return { queue, scope, setScope, writes, failures, engine, dispose, failOn: (write: number) => { failing = write; } };
   });
 }
 test("detach empties hand without overwriting departed session", async () => {
@@ -112,4 +112,21 @@ test("the queue is not written when its current content could not be read", asyn
   let down = false; const f = fixture(async () => { if (down) throw new Error("machine_off"); return [message("a")]; });
   await f.queue.openSession("s1", "p1"); down = true; f.queue.remove("a"); await settled();
   assert.equal(f.writes.length, 0); assert.equal(f.failures.length, 1); f.dispose();
+});
+test("a failed save keeps in hand what the engine does not have, and the next one stores it", async () => {
+  const f = fixture(); await f.queue.openSession("s1", "p1"); f.engine.set("s1", [message("other")]);
+  f.queue.enqueue(message("b")); f.queue.enqueue(message("c")); f.failOn(2); await settled();
+  assert.equal(f.failures.length, 1); assert.deepEqual(idsOf(f.engine.get("s1")), ["b", "other"]); assert.deepEqual(idsOf(f.queue.items()), ["b", "c"]);
+  f.queue.enqueue(message("d")); await settled();
+  assert.deepEqual(idsOf(f.engine.get("s1")), ["b", "c", "d", "other"]); assert.deepEqual(idsOf(f.queue.items()), ["b", "c", "d", "other"]); f.dispose();
+});
+test("a save goes where its task was when it was asked for, even if the person moved on while it read", async () => {
+  let context = "org-a", answer = () => {}; const used: (string | undefined)[] = [];
+  const queue = createRoot(() => createTaskQueues({
+    scope: () => ({ workspace: "A", generation: 1, session: null, project: "p1" }), route: () => ({ headers: { context } }), onSaveFailure: () => {},
+    readQueue: (_scope, _live, route) => { used.push(route?.headers.context); return new Promise(done => { answer = () => done([]); }); },
+    writeQueue: async (_scope, _items, route) => { used.push(route?.headers.context); },
+  }));
+  const save = queue.persist("s1", "p1", [message("a")]); context = "org-b"; answer(); await save;
+  assert.deepEqual(used, ["org-a", "org-a"]);
 });

@@ -330,5 +330,8 @@ test("a live read asks the machine again instead of sharing a read on its way, w
     assert.deepEqual(await router.handle("load_queue", { project: "p1", session: "cmp_vm~t1" }, live("cmp_vm")), ["old", "new"]); assert.deepEqual(woken, ["cmp_vm"]);
     await router.handle("load_queue", { project: "p1", session: "cmp_mac~t2" }, on("cmp_mac")); mac.setState("offline");
     await assert.rejects(router.handle("load_queue", { project: "p1", session: "cmp_mac~t2" }, live("cmp_mac")), (e: { detail: string }) => e.detail === "machine_off");
+    // Una sesión detenida se reintenta, como al guardar: si no, la cola no podría escribirse hasta «Reintentar».
+    let stopped = true; mac.blocked = () => (stopped ? "machine_unreachable" : null); mac.retry = () => { stopped = false; mac.setState("online"); return true; };
+    assert.deepEqual(await router.handle("load_queue", { project: "p1", session: "cmp_mac~t2" }, live("cmp_mac")), ["old", "new"]);
   } finally { router.close(); }
 });

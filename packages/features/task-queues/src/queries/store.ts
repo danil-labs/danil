@@ -26,21 +26,24 @@ export function createTaskQueues(deps: Dependencies) {
     const key = keyOf(scope);
     const snapshot = queued.slice();
     const seen = known.get(key) ?? new Map<string, Encolado>();
+    // Taken now: by the time the read answers, the person may be looking at another organization.
+    const route = deps.route?.(scope);
     known.set(key, seen);
     // The engine replaces the whole queue: what it queued by itself, or another window did, has to go back in.
     const run = async () => {
-      const merged = mergeQueue(seen, snapshot, await deps.readQueue(scope, true));
-      await deps.writeQueue(scope, merged);
+      const merged = mergeQueue(seen, snapshot, await deps.readQueue(scope, true, route));
+      await deps.writeQueue(scope, merged, route);
       for (const item of snapshot) seen.set(item.id, item);
       if (merged.length !== snapshot.length || merged.some((item, i) => item.id !== snapshot[i].id)) behind.add(key);
     };
     const previous = writes.get(key);
     const promise = previous ? previous.then(run, run) : run();
     writes.set(key, promise);
-    void promise.catch(() => {}).then(() => {
+    void promise.then(() => true, () => false).then((stored) => {
       if (writes.get(key) !== promise) return;
       writes.delete(key);
-      if (behind.delete(key) && current(scope) && currentScope().session === scope.session) void openSession(scope.session, scope.project, undefined, true).catch(() => {});
+      // A failed save leaves in the hand what the engine does not have: rereading now would erase it.
+      if (stored && behind.delete(key) && current(scope) && currentScope().session === scope.session) void openSession(scope.session, scope.project, undefined, true).catch(() => {});
     });
     return promise;
   }
