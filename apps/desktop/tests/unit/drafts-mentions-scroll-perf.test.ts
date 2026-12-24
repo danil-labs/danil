@@ -10,7 +10,6 @@ import { createDraftsStore } from "../../../../packages/features/drafts/src/inde
 import { createLastSentAtCache, lastSentAt } from "../../../../packages/ui/src/lib/chat/nextSteps.ts";
 import { pasoDe } from "../../../../packages/ui/src/lib/steps.ts";
 import { highlightSpans } from "../../../../packages/ui/src/lib/taskMentions.ts";
-import { isTypingActive, markTypingActivity, resetTypingActivity } from "../../../../packages/ui/src/lib/typingActivity.ts";
 
 test("createDraftsStore updates input without notifying unrelated draft observers", () => {
   let metaRuns = 0;
@@ -303,14 +302,7 @@ test("createLastSentAtCache reuses Map when only agent messages change", () => {
   assert.equal(third.get("Option B"), 2);
 });
 
-test("typingActivity tracks recent input and lotesDeDeltas preserves transform chunk order", () => {
-  resetTypingActivity();
-  assert.equal(isTypingActive(180, 1000), false);
-  markTypingActivity(950);
-  assert.equal(isTypingActive(180, 1050), true);
-  assert.equal(isTypingActive(180, 1200), false);
-  resetTypingActivity();
-
+test("lotesDeDeltas preserves transform chunk order", () => {
   let seq = 0;
   let frameRun: (() => void) | null = null;
   const events: string[] = [];

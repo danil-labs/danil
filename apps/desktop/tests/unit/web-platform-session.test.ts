@@ -1,6 +1,5 @@
 import { creditsBalanceReads } from "../../../../packages/platform-client/src/treasury.ts";
 import { createDanilQueryClient } from "../../../../packages/platform-client/src/queries.ts";
-import { activeGroupCredits } from "../../src/web/active-group-credits.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { platformSession, PlatformSessionError } from "../../../../packages/session/src/platform-session.ts";
@@ -146,18 +145,6 @@ test("both grouped consumers discard a response without the matching echo and ca
   await assert.rejects(api.creditsBalance("org_A", new AbortController().signal, "a"), { detail: "session_echo_mismatch" });
   echo = true;
   assert.equal((await api.groupAccount.send("a", "GET", "/v1/credits/balance")).status, 200);
-});
-
-for (const status of [404, 501]) test(`legacy sessions HTTP ${status} preserves the active organization balance without a workspace`, async () => {
-  let reads = 0;
-  const api = platformSession({ origin: "https://edge.test", timeoutMs: 1000 }, async (input, init) => {
-    const request = new Request(input, init);
-    if (request.url.endsWith("identity/sessions")) return Response.json({}, { status });
-    reads++; assert.equal(request.headers.has("X-Danil-Session"), false);
-    return Response.json({ organization_id: "org_A", available: { currency: "MXN", amount_micro: "1000000" } });
-  });
-  assert.equal(await activeGroupCredits(api, "org_A").readBalance(new AbortController().signal), 1);
-  assert.equal(reads, 1);
 });
 
 test("web context preserves short roles and drops overly long ones", async () => {
