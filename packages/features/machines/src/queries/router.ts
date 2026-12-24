@@ -31,7 +31,7 @@ import type { RouterConfig } from "../model/router-config.ts";
 import { headerOf, LIVE_READ, withoutHeader } from "../model/router-headers.ts";
 import { markUnconfirmedOpen } from "../model/unconfirmedOpen.ts";
 import { createWebEventQueue } from "../model/web-event-queue.ts";
-import { FAN, CONTEXT, STORAGE, LISTING, CREATE, ofThisMachine, OF_THIS_WINDOW, UNKNOWN, REFUSED_WORKSPACE, FILES, SERVICE_KEYS, REFRESH_GAP, NOTIFY_AFTER, REGISTRY_FOR, REGISTRY_WAIT, FRESH_WAIT, FIRST_ANSWER_GRACE, PROGRESSIVE, NO_SETUP, LIGHT_STATE, LIGHT_COPIES, INDEXED, LOCAL_INDEX_FOR, COPY_INDEX_FOR, CHANGES, withoutChannel, gitSlice, type Args, type Options, type Invoke, type Failure, type SliceChange } from "../model/router-commands.ts";
+import { FAN, CONTEXT, STORAGE, LISTING, CREATE, ofThisMachine, ofThisWindow, UNKNOWN, REFUSED_WORKSPACE, FILES, SERVICE_KEYS, REFRESH_GAP, NOTIFY_AFTER, REGISTRY_FOR, REGISTRY_WAIT, FRESH_WAIT, FIRST_ANSWER_GRACE, PROGRESSIVE, NO_SETUP, LIGHT_STATE, LIGHT_COPIES, INDEXED, LOCAL_INDEX_FOR, COPY_INDEX_FOR, CHANGES, withoutChannel, gitSlice, type Args, type Options, type Invoke, type Failure, type SliceChange } from "../model/router-commands.ts";
 export type { Invoke, SliceChange } from "../model/router-commands.ts";
 
 export { unconfirmedOpen } from "../model/unconfirmedOpen.ts";
@@ -944,8 +944,8 @@ function createRouterCore(config: RouterConfig) {
       return native(command, { input: fleet.argsFor(self, input) }, options);
     }
     if (STORAGE.has(command) && !workspace) throw { what: { clave: "shell.service.failed" }, detail: "workspace_missing" };
-    if (local && (OF_THIS_WINDOW.test(command) || ofThisMachine(command))) {
-      if (OF_THIS_WINDOW.test(command)) return native(command, args, options);
+    if (local && (ofThisWindow(command, machine, self) || ofThisMachine(command))) {
+      if (ofThisWindow(command, machine, self)) return native(command, args, options);
       try {
         // Los chips de una cuenta actúan en su máquina: la de la cabecera o la que nombra el id.
         const there = machine && machine !== self && fleet.has(machine) ? machine : homeOf(args);

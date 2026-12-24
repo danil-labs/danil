@@ -1,6 +1,7 @@
 /** El Free router de plataforma de esta ventana: un anfitrión (Desk o web) y un cliente por motor; sin anfitrión, cerrado. */
 import { isPlatformFreeModelPolicy, type FreeModelPolicy } from "../../../../session/src/free-model-policy.ts";
 import { loadFreeModelPolicy } from "../../../../session/src/free-model-policy-load.ts";
+import { freeRouterCode } from "../../../../session/src/free-router-code.ts";
 import { createFreeRouterPlatform, platformScope, type EdgeSend, type EngineCall, type FreeRouterPlatform, type FreeRouterScope } from "./free-router-platform.ts";
 import type { WorkspaceList } from "../../../../platform-client/src/workspaces.ts";
 
@@ -94,10 +95,15 @@ export function syncPlatformFreeRouter(policy: FreeModelPolicy): Promise<Platfor
     if (!state.offered) return "not_offered";
     if (!state.consent.accepted || !matchesPolicy(state.policy, policy)) return "unconsented";
     try {
-      await router.link(scope);
+      // Ya vinculado, basta otro pase: `grant` rehace la unión y el vínculo si el motor es otro (la VM se apagó y volvió).
+      const renewed = router.linked(scope) && (await router.grant(scope).then(() => true, () => false));
       if (gen !== hostGeneration) return "unavailable";
-      await router.grant(scope);
-      if (gen !== hostGeneration) return "unavailable";
+      if (!renewed) {
+        await router.link(scope);
+        if (gen !== hostGeneration) return "unavailable";
+        await router.grant(scope);
+        if (gen !== hostGeneration) return "unavailable";
+      }
       scopes.set(key, scope);
       return "accepted";
     } catch {
@@ -170,5 +176,4 @@ export async function signOutPlatform(): Promise<void> {
 export const isPlatformPolicy = (policy: FreeModelPolicy): boolean => isPlatformFreeModelPolicy(policy);
 
 /** Si un rechazo del motor pide el camino de plataforma. */
-export const needsPlatform = (e: unknown): boolean =>
-  e === PLATFORM_REQUIRED || (!!e && typeof e === "object" && [(e as { code?: unknown }).code, (e as { detail?: unknown }).detail].includes(PLATFORM_REQUIRED));
+export const needsPlatform = (e: unknown): boolean => freeRouterCode(e) === PLATFORM_REQUIRED;

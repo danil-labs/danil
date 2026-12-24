@@ -45,6 +45,9 @@ export const PASSIVE: ReadonlySet<string> = new Set([
   "list_storage", "reclaim_storage", "empty_build_cache", "collect_orphans",
   // El puente de loopback solo opera sobre un login activo en una máquina ya encendida.
   "loopback_login_pending", "loopback_login_deliver",
+  // El pase del Router IA gratis lo pide y lo renueva la ventana cada minuto, y vive en la memoria del motor: con la máquina
+  // apagada no hay dónde instalarlo. Al encender se pide otro (`free-router-hydration.ts`).
+  "set_free_router_union", "free_router_binding", "prove_free_router_binding", "set_free_router_grant", "release_free_router_owner",
 ]);
 
 /**
