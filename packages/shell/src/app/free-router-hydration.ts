@@ -4,42 +4,44 @@ import { hydratePlatformFreeRouter, onFreeRouterHostReady } from "../../../featu
 
 /**
  * Hidrata el pase temporal del Router IA gratis de plataforma cuando cambia el workspace, la máquina activa
- * o el contexto, cuando el anfitrión termina de instalarse y al volver del reposo.
+ * o el contexto, cuando esa máquina enciende (su motor nuevo no tiene pase), cuando el anfitrión termina de instalarse y
+ * al volver del reposo. Con la máquina apagada no pide nada: ninguna de estas órdenes la enciende.
  */
 export function createPlatformFreeRouterHydration(deps: {
   workspaceActivo: Accessor<string | null>;
-  machines: Accessor<readonly { id: string; active?: boolean }[]>;
+  machines: Accessor<readonly { id: string; active?: boolean; on?: boolean }[]>;
 }) {
-  const activeMachineId = () => deps.machines().find((m) => m.active)?.id ?? null;
+  const activeMachine = () => deps.machines().find((m) => m.active) ?? null;
+  const asleep = () => activeMachine()?.on === false;
 
   const hydrate = (targetMachine?: string) => {
     const ws = deps.workspaceActivo();
-    if (!ws) return Promise.resolve(false);
-    const destination = targetMachine ? { workspace_id: ws, destination_machine: targetMachine } : undefined;
+    // En un arranque en frío el workspace aún no llegó a la ventana: sin destino, lo dice el router.
+    const destination = ws && targetMachine ? { workspace_id: ws, destination_machine: targetMachine } : undefined;
     return hydratePlatformFreeRouter(destination).then((status) => status === "accepted");
   };
 
   const hydrateScope = createMemo(
-    () => [deps.workspaceActivo(), activeMachineId(), activeWorkspaceContext()] as const,
+    () => [deps.workspaceActivo(), activeMachine()?.id ?? null, activeWorkspaceContext(), asleep()] as const,
     undefined,
-    { equals: (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2] },
+    { equals: (a, b) => a.every((value, i) => value === b[i]) },
   );
 
   createEffect(
     on(
       hydrateScope,
-      ([ws]) => {
-        if (ws) void hydrate();
+      ([ws, , , off]) => {
+        if (ws && !off) void hydrate();
       },
     ),
   );
 
   const stopHost = onFreeRouterHostReady(() => {
-    if (deps.workspaceActivo()) void hydrate();
+    if (deps.workspaceActivo() && !asleep()) void hydrate();
   });
 
   const onVisible = () => {
-    if (document.visibilityState === "visible" && deps.workspaceActivo()) void hydrate();
+    if (document.visibilityState === "visible" && deps.workspaceActivo() && !asleep()) void hydrate();
   };
   document.addEventListener("visibilitychange", onVisible);
 
