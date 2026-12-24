@@ -105,7 +105,7 @@ function lab({ desk = false } = {}) {
   const at = async (step: string) => { if (hold?.step === step) { const h = hold; hold = null; h.reached(); await h.go; } };
   setMachineRoute((command, args, options) => router.handle(command, args as Args, options as Options));
   setDisplayWorkspaceContext("ctx");
-  setFreeRouterHost({
+  const host: Parameters<typeof setFreeRouterHost>[0] = {
     edge: async (method, path) => {
       await at(path.split("/").at(-1)!);
       if (method === "GET") return { status: 200, body: { offered: true, policy: { version: 3, policy_id: "p", providers: PROVIDERS }, consent: { accepted: true, revision: 1 } } };
@@ -116,14 +116,15 @@ function lab({ desk = false } = {}) {
     },
     identity: async () => ({ sub: "user_A", list: { active_workspace_id: "42", items: [{ id: "42", org: "org_A", engine_workspace_id: "w1" }] } }),
     engine: (policy) => { const engine = freeRouterEngine(policy ? freeModelScope(policy) : undefined); return async (command, args) => { await at(command); return engine(command, args); }; },
-  });
+  };
+  setFreeRouterHost(host);
   const target = { workspace_id: "w1", destination_machine: "vm_a" };
   const sent = (key = "m1") => sendWithFreeRouterRetry(MODEL, "vm_a", async (machine) => (await hydratePlatformFreeRouter({ workspace_id: "w1", destination_machine: machine })) === "accepted",
     () => callEngine<string>("send_message", { prompt: "hola", clientMessageId: key }, freeModelScope(target)));
   /** La ventana abre el workspace de la organización, como al entrar. */
   const open = () => router.handle("set_active_workspace", { id: "w1" }, { headers: { "x-danil-context": "ctx" } });
   return {
-    vm, wakes, native, grants, target, router, fleet, sent, become, open,
+    vm, wakes, native, grants, target, host, router, fleet, sent, become, open,
     power: () => fleet.power("vm_a", "ctx"),
     tick: (ms: number) => { now += ms; },
     /** Detiene la próxima petición de ese paso del pase; `release` la deja seguir. */
@@ -441,13 +442,11 @@ test("a slow sign-out keeps telling the other tabs, also the ones opened meanwhi
   try {
     await w.open();
     assert.equal(await soon(t, w, hydratePlatformFreeRouter(w.target)), "accepted");
-    const { arrived, release } = w.holdAt("list_workspaces");
     let logout = () => {};
     const out = signOutPlatform(() => new Promise<void>((resolve) => { logout = resolve; }));
-    await arrived;
     await heard();
     assert.equal(count("leaving"), 1);
-    // La máquina tarda más que los 30 s que las otras pestañas creen un aviso.
+    // Cerrar la sesión tarda más que los 30 s que las otras pestañas creen un aviso.
     await pass(t, w, 60_000);
     await heard();
     assert.ok(count("leaving") >= 12, `${count("leaving")}`);
@@ -455,9 +454,6 @@ test("a slow sign-out keeps telling the other tabs, also the ones opened meanwhi
     other.postMessage({ kind: "opened" });
     await heard();
     assert.equal(count("leaving"), before + 1, "a tab just opened is answered at once");
-    release();
-    await heard();
-    assert.ok(count("leaving") > before + 1, "and once more when the session starts closing");
     logout();
     await out;
     await heard();
@@ -540,6 +536,54 @@ test("signing out one of several accounts releases that person only", async (t) 
       assert.equal(w.vm.owner(), null);
     }
   } finally {
+    w.close();
+  }
+});
+
+test("a machine that does not answer delays the sign-out ten seconds at most, and never undoes a later sign-in", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: 1_000_000 });
+  for (const who of [{}, { sub: "user_A" }]) {
+    const w = lab();
+    try {
+      await w.open();
+      assert.equal(await soon(t, w, hydratePlatformFreeRouter(w.target)), "accepted");
+      const { arrived, release } = w.holdAt("list_workspaces");
+      let closed = false;
+      const out = signOutPlatform(async () => { closed = true; }, who);
+      await arrived;
+      await pass(t, w, 5_000);
+      assert.equal(closed, false);
+      await pass(t, w, 5_000);
+      assert.equal(closed, true);
+      await out;
+      // Vuelve a entrar en la misma ventana, y después la máquina contesta la lectura de antes.
+      setFreeRouterHost(w.host);
+      assert.equal(await soon(t, w, hydratePlatformFreeRouter(w.target)), "accepted");
+      release();
+      await settle();
+      assert.equal(w.vm.owner(), "user_A");
+    } finally {
+      w.close();
+    }
+  }
+});
+
+test("a request of an account that stays is not lost while another one signs out, here or in another tab", async () => {
+  const w = lab();
+  const other = new BroadcastChannel("danil.web.free-router");
+  try {
+    await w.open();
+    for (const where of ["here", "another tab"]) {
+      const { arrived, release } = w.holdAt("grant");
+      const asked = hydratePlatformFreeRouter(w.target);
+      await arrived;
+      if (where === "here") await signOutPlatform(async () => {}, { sub: "user_B" });
+      else { other.postMessage({ kind: "leaving", sub: "user_B" }); for (let i = 0; i < 5; i++) await settle(); }
+      release();
+      assert.equal(await asked, "accepted", where);
+    }
+  } finally {
+    other.close();
     w.close();
   }
 });

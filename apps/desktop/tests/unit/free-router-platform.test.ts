@@ -240,6 +240,82 @@ test("an engine without release_free_router_owner falls back to closing this win
   assert.deepEqual(union.args, { workspace: "q3ce37ff" });
 });
 
+/** Un motor con varios workspaces, como el de verdad: `release_free_router_owner` suelta a la persona en todos. */
+function shared() {
+  const owners: Record<string, string | null> = {};
+  let hold: { workspace: string; go: Promise<void> } | null = null;
+  const sent: string[] = [];
+  const router = createFreeRouterPlatform({
+    edge: async (method, path) => {
+      if (method === "DELETE") { sent.push(path); return { status: 204 }; }
+      if (path.endsWith("/challenge")) return { status: 200, body: { nonce: "central-nonce" } };
+      if (path.endsWith("/grant")) return { status: 200, body: { grant: "jws", expires_at: new Date(Date.now() + 120_000).toISOString() } };
+      const [, account, workspace] = /workspaces\/(\d+)\/free-router\/engine-workspaces\/([^/]+)$/.exec(path) ?? [];
+      return { status: 200, body: { assignment_id: `fra_${account}`, binding_id: `frb_${workspace}` } };
+    },
+    engine: async (command, args) => {
+      const workspace = args.workspace as string;
+      if (command === "set_free_router_union") {
+        if (args.sub && hold?.workspace === workspace) { const { go } = hold; hold = null; await go; }
+        owners[workspace] = (args.sub as string) ?? null;
+      }
+      if (command === "release_free_router_owner") for (const id of Object.keys(owners)) if (owners[id] === args.sub) owners[id] = null;
+      if (command === "free_router_binding") return { jkt: "jkt", nonce: "nonce" };
+      if (command === "prove_free_router_binding") return { jwk: {}, sig: "sig" };
+      return { released: [] };
+    },
+    schedule: () => () => {},
+    sleep: () => new Promise((r) => setTimeout(r, 5)),
+  });
+  const holdUnion = (workspace: string) => { let go = () => {}; hold = { workspace, go: new Promise<void>((r) => { go = r; }) }; return () => go(); };
+  return { router, owners, sent, holdUnion };
+}
+const W1 = { account: "42", org: "org_A", sub: "user_A", workspace: "w1" };
+const W2 = { account: "43", org: "org_B", sub: "user_A", workspace: "w2" };
+
+test("leaving one organization keeps the same person's Router in the others of that engine", async () => {
+  const { router, owners, sent } = shared();
+  await router.ensure(W1);
+  await router.ensure(W2);
+  await router.signOut("user_A", [], "org_A");
+  assert.deepEqual(owners, { w1: null, w2: "user_A" });
+  assert.deepEqual(sent, ["/v1/workspaces/42/free-router/engine-workspaces/w1/bindings/frb_w1"]);
+  assert.deepEqual(router.links(), [W2]);
+});
+
+test("a late union is undone in its own workspace, and never over a link made after signing back in", async () => {
+  const other = shared();
+  let go = other.holdUnion("w1");
+  const first = other.router.ensure(W1).catch((e: { code: string }) => e.code);
+  await other.router.signOut("user_A", []);
+  await other.router.ensure(W2);
+  go();
+  assert.equal(await first, "stale");
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(other.owners, { w1: null, w2: "user_A" });
+
+  const same = shared();
+  go = same.holdUnion("w1");
+  const old = same.router.ensure(W1).catch((e: { code: string }) => e.code);
+  await same.router.signOut("user_A", []);
+  await same.router.ensure(W1);
+  go();
+  assert.equal(await old, "stale");
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(same.owners, { w1: "user_A" });
+
+  // Vuelve a entrar mientras la salida aún espera esa unión.
+  const during = shared();
+  go = during.holdUnion("w1");
+  const pending = during.router.ensure(W1).catch(() => {});
+  const out = during.router.signOut("user_A", []);
+  await during.router.ensure(W1);
+  await out;
+  assert.deepEqual(during.owners, { w1: "user_A" });
+  go();
+  await pending;
+});
+
 test("a cut while asking for another pass does not start a new link; a link that no longer works does", async () => {
   let failure: unknown = null;
   const { router, sent } = lab({ engine: (c) => { if (c.command === "free_router_binding" && failure) { const e = failure; failure = null; throw e; } return undefined; } });

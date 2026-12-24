@@ -332,11 +332,13 @@ export function createFreeRouterPlatform(deps: FreeRouterDeps) {
   /** La ventana ya no usa este cliente (su sesión terminó o es otra). */
   const close = () => forget([...entries.values()]);
   const linkedBy = (sub?: string, org?: string) => [...entries.values()].filter((e) => (!sub || e.scope.sub === sub) && (!org || e.scope.org === org));
-  /** Una unión que se contesta cuando la persona ya salió se deshace, salvo que haya vuelto a entrar mientras tanto. */
+  /** Deja sin dueña cada workspace, y solo esos: `release_free_router_owner` suelta a la persona en todo el motor. */
+  const unlink = (gone: FreeRouterScope[]) => Promise.all(gone
+    .filter((s) => ![...entries.values()].some((e) => e.scope.workspace === s.workspace))
+    .map((s) => engine("set_free_router_union", { workspace: s.workspace }).catch(() => {})));
+  /** Una unión que se contesta cuando la persona ya salió se deshace, salvo que alguien lo haya enlazado mientras tanto. */
   function undoLateUnions(gone: FreeRouterScope[]) {
-    if (!uniting.size) return;
-    void Promise.all(uniting).then(() => Promise.all(gone.filter((s) => !entries.has(idOf(s))).map((s) =>
-      engine("release_free_router_owner", { sub: s.sub, workspaces: [s.workspace] }).catch(() => {}))));
+    if (uniting.size) void Promise.all(uniting).then(() => unlink(gone));
   }
   /** Otra pestaña está cerrando la sesión de esta persona (sin `sub`, de todas): aquí no se renueva ni se enlaza más. */
   function leave(sub?: string, org?: string) {
@@ -349,15 +351,22 @@ export function createFreeRouterPlatform(deps: FreeRouterDeps) {
 
   /**
    * Paso 8: el motor suelta a la persona en `workspaces` (sube la generación y corta sus turnos) y devuelve los bindings que
-   * guarda, también tras un reinicio; luego se espera su baja con un presupuesto corto. No retira el consentimiento.
+   * guarda, también tras un reinicio; luego se espera su baja con un presupuesto corto. No retira el consentimiento. Con
+   * `org`, la persona sigue en sus otras organizaciones: solo se cierra lo que esta ventana enlazó en esa.
    */
   async function signOut(sub: string, workspaces: string[], org?: string, cloudBudgetMs = 3_000): Promise<void> {
     const mine = linkedBy(sub, org);
     forget(mine);
     if (uniting.size) await Promise.race([Promise.all(uniting), sleep(UNION_WAIT_MS)]);
     undoLateUnions(mine.map((e) => e.scope));
+    // Volvió a entrar durante esa espera: su enlace nuevo se queda.
+    if (linkedBy(sub, org).length) return;
+    const known = () => mine.flatMap((e) => (e.binding ? [{ account: e.scope.account, workspace: e.scope.workspace, binding: e.binding.bindingId }] : []));
     let released: { account: string; workspace: string; binding: string }[];
-    try {
+    if (org) {
+      await unlink(mine.map((e) => e.scope));
+      released = known();
+    } else try {
       const reply = await engine("release_free_router_owner", { sub, workspaces });
       released = (Array.isArray(reply.released) ? reply.released : []).flatMap((raw) => {
         const r = record(raw);
@@ -368,8 +377,8 @@ export function createFreeRouterPlatform(deps: FreeRouterDeps) {
       });
     } catch {
       // Un motor sin la orden: se cierran las uniones que esta ventana hizo.
-      await Promise.all(mine.map((e) => engine("set_free_router_union", { workspace: e.scope.workspace }).catch(() => {})));
-      released = mine.flatMap((e) => (e.binding ? [{ account: e.scope.account, workspace: e.scope.workspace, binding: e.binding.bindingId }] : []));
+      await unlink(mine.map((e) => e.scope));
+      released = known();
     }
     await Promise.all(released.map((r) =>
       send("DELETE", `${base(r.account)}/engine-workspaces/${r.workspace}/bindings/${r.binding}`, undefined, key(), cloudBudgetMs).catch(() => {})));
