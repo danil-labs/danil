@@ -1,5 +1,6 @@
-import { createEffect, createMemo, on, onCleanup, type Accessor } from "solid-js";
+import { createEffect, createMemo, createSignal, on, onCleanup, type Accessor } from "solid-js";
 import { activeWorkspaceContext } from "../../../session/src/workspace-context.ts";
+import { createPassLedger } from "../../../session/src/free-router-wait.ts";
 import { hydratePlatformFreeRouter, onFreeRouterHostReady } from "../../../features/settings/src/queries/free-router-session.ts";
 
 /**
@@ -14,11 +15,18 @@ export function createPlatformFreeRouterHydration(deps: {
   const activeMachine = () => deps.machines().find((m) => m.active) ?? null;
   const asleep = () => activeMachine()?.on === false;
 
-  const hydrate = (targetMachine?: string, owned?: () => void) => {
+  const [revision, bump] = createSignal(0);
+  const ledger = createPassLedger(() => bump((n) => n + 1));
+  const keyOf = (machine?: string | null) => `${activeWorkspaceContext()}\n${deps.workspaceActivo()}\n${machine ?? activeMachine()?.id}`;
+
+  const hydrate = async (targetMachine?: string, owned?: () => void) => {
     const ws = deps.workspaceActivo();
+    const key = keyOf(targetMachine);
     // En un arranque en frío el workspace aún no llegó a la ventana: sin destino, lo dice el router.
     const destination = ws && targetMachine ? { workspace_id: ws, destination_machine: targetMachine } : undefined;
-    return hydratePlatformFreeRouter(destination, owned);
+    const status = await hydratePlatformFreeRouter(destination, () => { ledger.owned(key); owned?.(); });
+    ledger.settle(key, status);
+    return status;
   };
 
   const hydrateScope = createMemo(
@@ -31,7 +39,8 @@ export function createPlatformFreeRouterHydration(deps: {
     on(
       hydrateScope,
       ([ws, , , off]) => {
-        if (ws && !off) void hydrate();
+        if (off) ledger.off(keyOf());
+        else if (ws) void hydrate();
       },
     ),
   );
@@ -46,9 +55,10 @@ export function createPlatformFreeRouterHydration(deps: {
   document.addEventListener("visibilitychange", onVisible);
 
   onCleanup(() => {
+    ledger.clear();
     stopHost();
     document.removeEventListener("visibilitychange", onVisible);
   });
 
-  return { requestFreeRouterPass: hydrate };
+  return { requestFreeRouterPass: hydrate, awaitsPass: (machine?: string | null) => (revision(), ledger.awaits(keyOf(machine))) };
 }

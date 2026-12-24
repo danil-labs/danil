@@ -98,7 +98,7 @@ export default function Home() {
       ? suggestedDefaults(snapshot?.tasks ?? [], host.id, workspace, chosenAgent)
       : { provider: null, model: null };
   const hostProviders = host ? (snapshot?.providers[host.id] ?? []) : [];
-  const hasRouter = useHasRouter(host?.id, workspace);
+  const hasRouter = useHasRouter(host, workspace);
   const hasProvider = Boolean(defaults.provider || usableProviders(hostProviders).length || hasRouter);
   void tick;
 

@@ -17,7 +17,7 @@ import { createProviderOnWake } from "../../../../packages/shell/src/app/provide
 import { loadFreeModelPolicy } from "../../../../packages/session/src/free-model-policy-load.ts";
 import { freeModelScope } from "../../../../packages/session/src/free-model-policy.ts";
 import { freeRouterCode } from "../../../../packages/session/src/free-router-code.ts";
-import type { AskPass, PassStatus } from "../../../../packages/session/src/free-router-wait.ts";
+import { type AskPass, createPassLedger, type PassStatus } from "../../../../packages/session/src/free-router-wait.ts";
 import { setDisplayWorkspaceContext } from "../../../../packages/session/src/workspace-context.ts";
 
 type Args = Record<string, unknown>;
@@ -819,4 +819,29 @@ test("a turn refused for lack of a pass waits for it more than five seconds and 
   } finally {
     w.close();
   }
+});
+
+test("only a missing pass lets a message go without an account: once granted, or without the Router, an account is what is missing", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const ledger = createPassLedger(() => {});
+  assert.equal(ledger.awaits("vm"), false);
+  ledger.owned("vm");
+  assert.equal(ledger.awaits("vm"), true);
+  ledger.settle("vm", "unavailable");
+  assert.equal(ledger.awaits("vm"), true, "no answer keeps what was known");
+  ledger.settle("vm", "accepted");
+  t.mock.timers.tick(9_000);
+  ledger.settle("vm", "accepted");
+  assert.equal(ledger.awaits("vm"), true, "the engine still has to offer it");
+  t.mock.timers.tick(1_000);
+  assert.deepEqual([ledger.has("vm"), ledger.awaits("vm")], [true, false]);
+  ledger.owned("vm");
+  ledger.settle("vm", "accepted");
+  assert.equal(ledger.awaits("vm"), false, "a renewal does not start the wait again");
+  ledger.off("vm");
+  assert.equal(ledger.awaits("vm"), true, "a new engine starts without it");
+  ledger.settle("vm", "unconsented");
+  assert.deepEqual([ledger.has("vm"), ledger.awaits("vm")], [false, false]);
+  ledger.off("vm");
+  assert.equal(ledger.has("vm"), false);
 });

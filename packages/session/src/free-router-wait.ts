@@ -11,6 +11,51 @@ export type PassStatus = "accepted" | "pending" | "refused" | "unconsented" | "n
 /** Pide el pase; `owned` avisa en cuanto se sabe que la persona tiene el Router, antes de que el pase llegue. */
 export type AskPass = (owned: () => void) => Promise<PassStatus>;
 
+/** Cuánto tarda el motor, como mucho, en ofrecer el Router con el pase ya puesto. */
+const OFFERED_MS = 10_000;
+
+/**
+ * Lo que se sabe del pase en cada destino, para la ventana y el teléfono. `has`: la persona tiene el Router.
+ * `awaits`: solo falta que llegue el pase, así que se puede mandar y no falta conectar una cuenta. Con el pase puesto y
+ * pasado ese momento deja de esperarse: si aun así no hay con qué trabajar, sí falta una cuenta.
+ */
+export function createPassLedger(changed: () => void) {
+  const known = new Map<string, "awaiting" | "granted">();
+  const timers = new Map<string, ReturnType<typeof setTimeout>>();
+  const set = (key: string, next?: "awaiting" | "granted") => {
+    clearTimeout(timers.get(key));
+    timers.delete(key);
+    if (known.get(key) === next) return;
+    if (next) known.set(key, next);
+    else known.delete(key);
+    changed();
+  };
+  return {
+    owned: (key: string) => { if (!known.has(key)) set(key, "awaiting"); },
+    settle(key: string, status: PassStatus) {
+      // Sin respuesta se conserva lo último que se supo.
+      if (status === "unavailable") return;
+      if (status !== "accepted") return set(key, status === "pending" ? "awaiting" : undefined);
+      // Volver a mandar no alarga la espera que ya corre.
+      if (known.get(key) === "granted" || timers.has(key)) return;
+      set(key, "awaiting");
+      const timer = setTimeout(() => set(key, "granted"), OFFERED_MS);
+      (timer as unknown as { unref?: () => void }).unref?.();
+      timers.set(key, timer);
+    },
+    /** La máquina se apagó: su motor nuevo empieza sin pase. */
+    off: (key: string) => { if (known.has(key)) set(key, "awaiting"); },
+    has: (key: string) => known.has(key),
+    awaits: (key: string) => known.get(key) === "awaiting",
+    granted: (key: string) => known.get(key) === "granted",
+    clear() {
+      for (const timer of timers.values()) clearTimeout(timer);
+      timers.clear();
+      known.clear();
+    },
+  };
+}
+
 /** Hasta cuándo se espera el pase de quien tiene el Router, y cada cuánto se vuelve a pedir. */
 const PASS_WAIT_MS = 60_000;
 const PASS_RETRY_MS = 2_000;

@@ -93,3 +93,7 @@ jobs:
       # Exit 3 (Playwright missing) also fails here. Composer send with stopped VM (Web & /m/).
       - name: Composer sends and wakes stopped VM without false connect-account prompts (Web & /m/)
         run: node scripts/verify-front/composer-stopped-vm.mjs
+
+      # Exit 3 (Playwright missing) also fails here. Free AI Router pass on a freshly started VM (Web & /m/).
+      - name: The free Router says it is being prepared, gives up after a minute, and /m/ asks for its pass (Web & /m/)
+        run: node scripts/verify-front/free-router-notices.mjs
