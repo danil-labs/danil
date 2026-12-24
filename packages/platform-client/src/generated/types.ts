@@ -1,5 +1,5 @@
 // GENERADO por packages/platform-client/scripts/generate.mjs desde contract/openapi.json. No editar a mano.
-// repo: danil-labs/danil-contracts; commit: 1c7d16850dc084dd5afab6bc0ca1e4d2b888150b; path: platform/openapi.json; billing-v2: platform/billing-v2/openapi/public.openapi.json platform/billing-v2/schemas/common.v1.schema.json (commit aaa19d49921937c08be430025f38dd460162096a; copiados en contract/billing-v2/)
+// repo: danil-labs/danil-contracts; commit: 1c7d16850dc084dd5afab6bc0ca1e4d2b888150b; path: platform/openapi.json; billing-v2: platform/billing-v2/openapi/public.openapi.json platform/billing-v2/schemas/common.v1.schema.json (commit 1d1a1e1358e4ff357547598ea798e2dc2ec08c62; copiados en contract/billing-v2/)
 
 // Dominios: machines, identity, workspaces, credentials.
 

@@ -92,7 +92,13 @@ export default function PaymentLinkCheckout(props: { api: Api; id: string; app: 
       <BillingCard title={planName(value())}>
         <div class="grid gap-1 text-body text-neutral-700">
           <Show when={props.organizationName(value().organization_id)}>{name => <p class="m-0 min-w-0 break-words">{t("web.billing_v2.link_for", { organization: name() })}</p>}</Show>
-          <p class="m-0"><strong class="text-lg font-semibold text-neutral-950 tabular-nums">${displayMoney(value().price)}</strong> MXN / {t("web.billing_v2.month_plus_tax")}</p>
+          <Show when={value().tax && value().total} fallback={<p class="m-0"><strong class="text-lg font-semibold text-neutral-950 tabular-nums">${displayMoney(value().price)}</strong> MXN / {t("web.billing_v2.month_plus_tax")}</p>}>
+            <dl class="m-0 grid max-w-xs grid-cols-[1fr_auto] items-baseline gap-x-6 gap-y-1 tabular-nums">
+              <dt>{t("web.billing_v2.link_price")}</dt><dd class="m-0 text-right">${displayMoney(value().price)}</dd>
+              <dt>{t("web.billing_v2.link_tax")}</dt><dd class="m-0 text-right">${displayMoney(value().tax!)}</dd>
+              <dt class="font-semibold text-neutral-950">{t("web.billing_v2.link_total")}</dt><dd class="m-0 text-right"><strong class="text-lg font-semibold text-neutral-950">${displayMoney(value().total!)}</strong> MXN</dd>
+            </dl>
+          </Show>
           <Show when={paying()}><p class="m-0 text-ui text-neutral-500">{t("web.billing_v2.link_expires", { date: df({ dateStyle: "medium", timeStyle: "short" }).format(new Date(value().expires_at)) })}</p></Show>
         </div>
         <Show when={confirming()}>
