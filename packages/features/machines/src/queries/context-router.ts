@@ -104,8 +104,10 @@ export function createContextRouter(config: ContextRouterConfig, createRouterCor
     const selectionCleared = cleared;
     headers.delete(HEADER);
     let clean = options?.headers ? { ...options, headers: Object.fromEntries(headers) } : options;
-    // En la web no hay motor de esta ventana: la unión del Router va, como el resto del pase, a la máquina del contexto.
-    const remoteUnion = command === "set_free_router_union" && config.native === null;
+    // La unión del Router va, como el resto del pase, a la máquina del contexto: siempre en la web, que no tiene motor
+    // propio, y en Desk cuando la cabecera nombra otra.
+    const unionMachine = headers.get("x-danil-machine");
+    const remoteUnion = command === "set_free_router_union" && (config.native === null || (!!unionMachine && unionMachine !== config.self));
     if (!remoteUnion && /^danil_|^radiant_|^agents_session_|^(?:create|adopt|reseal)_account_workspace$|^adoption_(?:candidates|proof)$|^set_free_router_union$|^account_request_settle$/.test(command)) return legacy.handle(command, args, clean);
     if (command === "set_active_workspace" && args.id === null) {
       cleared = true; activeContext = undefined; confirmWorkspaceSelection(null, null); return null;

@@ -1,0 +1,378 @@
+/**
+ * El pase del Router IA gratis con la VM apagada, con piezas reales: el cliente del pase, el router de máquinas y la
+ * flota. Solo son de mentira el borde y el motor de la VM, que contesta como el de verdad (llave y dueña nuevas en cada
+ * encendido, y el turno rechazado sin pase).
+ */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { Fleet, type FleetError, type Link, type MachineState } from "@danil/fleet";
+import { callEngine, setMachineRoute } from "../../../../packages/engine-client/src/client.ts";
+import { sendWithFreeRouterRetry } from "../../../../packages/features/chat/src/queries/free-router-send.ts";
+import { createRouter } from "../../../../packages/features/machines/src/queries/router.ts";
+import { freeRouterEngine } from "../../../../packages/features/settings/src/queries/free-router-adapters.ts";
+import { hydratePlatformFreeRouter, setFreeRouterHost, signOutPlatform } from "../../../../packages/features/settings/src/queries/free-router-session.ts";
+import { createPlatformFreeRouterHydration } from "../../../../packages/shell/src/app/free-router-hydration.ts";
+import { createProviderOnWake } from "../../../../packages/shell/src/app/provider-on-wake.ts";
+import { freeModelScope } from "../../../../packages/session/src/free-model-policy.ts";
+import { setDisplayWorkspaceContext } from "../../../../packages/session/src/workspace-context.ts";
+
+type Args = Record<string, unknown>;
+type Options = { headers?: HeadersInit } | undefined;
+
+const PROVIDERS = ["kilo", "vercel", "reflection"];
+const MODEL = "danil-free/reflection/beam-free";
+const PASS = /^(set_free_router_union|free_router_binding|prove_free_router_binding|set_free_router_grant)$/;
+const settle = async () => { for (let i = 0; i < 40; i++) await new Promise((r) => setImmediate(r)); };
+
+/** El motor de la VM: la llave, la dueña y el pase viven en su memoria, así que cada encendido empieza sin ellos. */
+function vmEngine(now: () => number) {
+  let boot = 0;
+  let owner: string | null = null;
+  let deadline = 0;
+  let nonces = 0;
+  // Lo que pinta: el sí que supo la última lectura de la política, que se refresca por detrás.
+  let known = false;
+  const calls: { command: string; workspace: string | null }[] = [];
+  const turns: string[] = [];
+  const reject = (detail: string) => { throw { code: "command_failed", detail }; };
+  return {
+    calls,
+    turns,
+    boots: () => boot,
+    owner: () => owner,
+    start() { boot++; owner = null; deadline = 0; known = false; },
+    usable: () => deadline > now(),
+    async answer(command: string, workspace: string | null, args: Args): Promise<unknown> {
+      calls.push({ command, workspace });
+      if (command === "workspaces_startup" || command === "list_workspaces") {
+        const policy = { workspace_id: workspace, version: 3, providers: PROVIDERS, lines: ["Texto"], acceptance_ref: "", enabled: false, terms: [], accepted: known, authority: "platform" };
+        known = deadline > now();
+        return { workspaces: [{ id: "w1", name: "w1" }], active: workspace, free_model_policy: workspace ? policy : null };
+      }
+      if (command === "set_free_router_union") { owner = (args.sub as string) ?? null; return { owner: !!owner, platform: true }; }
+      if (command === "free_router_binding") return owner ? { jkt: `jkt-${boot}`, nonce: `nonce-${++nonces}` } : reject("free_router.owner_required");
+      if (command === "prove_free_router_binding") return owner ? { jwk: { kty: "EC" }, sig: "sig" } : reject("free_router.owner_required");
+      if (command === "set_free_router_grant") { deadline = now() + 120_000; return { sealed: true }; }
+      if (command === "list_surfaces") return [{ id: "danil-free", provider: "danil-free-opencode", usable: known }];
+      if (command === "release_free_router_owner") { owner = null; deadline = 0; return { released: [] }; }
+      if (command === "send_message") {
+        if (deadline <= now()) return reject("free_router.platform_required");
+        turns.push(args.clientMessageId as string);
+        return "session_1";
+      }
+      return {};
+    },
+  };
+}
+
+function lab({ desk = false } = {}) {
+  let now = 1_000_000;
+  let state: MachineState = "online";
+  const listeners = new Set<(s: MachineState) => void>();
+  const wakes: string[] = [];
+  const native: string[] = [];
+  const vm = vmEngine(() => now);
+  vm.start();
+  const become = (next: MachineState) => { state = next; for (const f of [...listeners]) f(next); };
+  const link: Link = {
+    state: () => state, start() {}, close() {}, subscribe() {}, onEvents: () => () => {},
+    onState: (f) => { listeners.add(f); return () => { listeners.delete(f); }; },
+    async call(_id, command, workspace, _folder, args) {
+      if (state !== "online") throw { code: "machine_off" };
+      return { value: await vm.answer(command, workspace, (args ?? {}) as Args), cached: null };
+    },
+  };
+  const fleet = new Fleet({
+    self: desk ? "mac" : null,
+    connect: () => link,
+    wake: async (id) => { wakes.push(id); vm.start(); become("online"); return true; },
+  });
+  fleet.setMachines([{ id: "vm_a", name: "vm_a", wakes: true, kind: "organization", organizationId: "org_A", context: "ctx", linked: new Set(["w1"]) }]);
+  const router = createRouter({
+    self: desk ? "mac" : null,
+    native: desk ? async (command: string) => { native.push(command); return command === "list_workspaces" ? { workspaces: [], active: null } : {}; } : null,
+    fleet, contextInfo: (context: string) => (context === "ctx" ? { org: "org_A", plan: "team" } : null),
+    catalogWorkspaces: () => [{ id: "w1", name: "w1", org: "org_A" }],
+  });
+  const grants: number[] = [];
+  let hold: { step: string; reached: () => void; go: Promise<void> } | null = null;
+  const at = async (step: string) => { if (hold?.step === step) { const h = hold; hold = null; h.reached(); await h.go; } };
+  setMachineRoute((command, args, options) => router.handle(command, args as Args, options as Options));
+  setDisplayWorkspaceContext("ctx");
+  setFreeRouterHost({
+    edge: async (method, path) => {
+      await at(path.split("/").at(-1)!);
+      if (method === "GET") return { status: 200, body: { offered: true, policy: { version: 3, policy_id: "p", providers: PROVIDERS }, consent: { accepted: true, revision: 1 } } };
+      if (path.endsWith("/challenge")) return { status: 200, body: { nonce: "central-nonce" } };
+      if (path.endsWith("/grant")) { grants.push(now); return { status: 200, body: { grant: "jws", expires_at: new Date(Date.now() + 120_000).toISOString() } }; }
+      if (method === "DELETE") return { status: 204 };
+      return { status: 200, body: { assignment_id: "fra_1", binding_id: "frb_1" } };
+    },
+    identity: async () => ({ sub: "user_A", list: { active_workspace_id: "42", items: [{ id: "42", org: "org_A", engine_workspace_id: "w1" }] } }),
+    engine: (policy) => { const engine = freeRouterEngine(policy ? freeModelScope(policy) : undefined); return async (command, args) => { await at(command); return engine(command, args); }; },
+  });
+  const target = { workspace_id: "w1", destination_machine: "vm_a" };
+  const sent = (key = "m1") => sendWithFreeRouterRetry(MODEL, "vm_a", async (machine) => (await hydratePlatformFreeRouter({ workspace_id: "w1", destination_machine: machine })) === "accepted",
+    () => callEngine<string>("send_message", { prompt: "hola", clientMessageId: key }, freeModelScope(target)));
+  /** La ventana abre el workspace de la organización, como al entrar. */
+  const open = () => router.handle("set_active_workspace", { id: "w1" }, { headers: { "x-danil-context": "ctx" } });
+  return {
+    vm, wakes, native, grants, target, router, fleet, sent, become, open,
+    power: () => fleet.power("vm_a", "ctx"),
+    tick: (ms: number) => { now += ms; },
+    /** Detiene la próxima petición de ese paso del pase; `release` la deja seguir. */
+    holdAt(step: string) {
+      let release = () => {};
+      let reached = () => {};
+      const arrived = new Promise<void>((r) => { reached = r; });
+      hold = { step, reached, go: new Promise<void>((r) => { release = r; }) };
+      return { arrived, release };
+    },
+    close() { setMachineRoute(null); setDisplayWorkspaceContext(null); setFreeRouterHost(null); router.close(); fleet.close(); },
+  };
+}
+
+/** Adelanta el reloj de la ventana (las renovaciones) y el del motor a la vez, por tramos cortos. */
+async function pass(t: { mock: { timers: { tick(ms: number): void } } }, w: ReturnType<typeof lab>, ms: number) {
+  for (let left = ms; left > 0; left -= 5_000) { w.tick(5_000); t.mock.timers.tick(5_000); await settle(); }
+}
+
+/** Espera `work` dejando correr las esperas cortas del reloj simulado. */
+async function soon<T>(t: Parameters<typeof pass>[0], w: ReturnType<typeof lab>, work: Promise<T>): Promise<T> {
+  let done = false;
+  const end = () => { done = true; };
+  work.then(end, end);
+  for (let i = 0; !done && i < 200; i++) { await settle(); if (!done) { w.tick(100); t.mock.timers.tick(100); } }
+  return work;
+}
+
+test("a tab left open for an hour with the VM asleep never wakes it, whatever the pass does by itself", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
+  const w = lab();
+  try {
+    await w.open();
+    assert.equal(await soon(t, w, hydratePlatformFreeRouter(w.target)), "accepted");
+    await pass(t, w, 5 * 60_000);
+    assert.ok(w.vm.usable(), "awake, the pass is renewed");
+    assert.ok(w.grants.length >= 5, "once a minute");
+
+    w.become("offline");
+    const before = w.vm.calls.length;
+    await pass(t, w, 60 * 60_000);
+    assert.deepEqual(w.wakes, []);
+    assert.equal(w.vm.calls.length, before, "nothing reaches the sleeping VM");
+
+    // Volver a la pestaña o recargar la política tampoco.
+    assert.equal(await soon(t, w, hydratePlatformFreeRouter(w.target)), "unavailable");
+    const engine = freeRouterEngine(freeModelScope(w.target));
+    for (const [command, args] of [
+      ["set_free_router_union", { workspace: "w1", platformAccount: "42", org: "org_A", sub: "user_A" }],
+      ["free_router_binding", { workspace: "w1" }],
+      ["prove_free_router_binding", { workspace: "w1", nonce: "n" }],
+      ["set_free_router_grant", { workspace: "w1", token: "t" }],
+      ["release_free_router_owner", { sub: "user_A", workspaces: ["w1"] }],
+    ] as const) await assert.rejects(engine(command, args), command);
+    await signOutPlatform();
+    assert.deepEqual(w.wakes, [], "neither does signing out");
+  } finally {
+    w.close();
+  }
+});
+
+test("the first message wakes the VM once, waits for a new pass and enters once", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
+  const w = lab();
+  try {
+    await w.open();
+    assert.equal(await soon(t, w, hydratePlatformFreeRouter(w.target)), "accepted");
+    w.become("offline");
+    await pass(t, w, 10 * 60_000);
+    assert.equal(w.vm.usable(), false);
+
+    assert.equal(await soon(t, w, w.sent()), "vm_a~session_1");
+    assert.deepEqual(w.wakes, ["vm_a"], "the message is the gesture that wakes it");
+    assert.deepEqual(w.vm.turns, ["m1"]);
+    await pass(t, w, 5 * 60_000);
+    assert.ok(w.vm.usable(), "and the pass keeps being renewed");
+    assert.deepEqual(w.wakes, ["vm_a"]);
+  } finally {
+    w.close();
+  }
+});
+
+test("a VM woken by any other gesture gets its pass before the first message needs it", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
+  const { createRoot, createSignal } = await import("solid-js");
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "document");
+  const visible = new Set<() => void>();
+  Object.defineProperty(globalThis, "document", { configurable: true, writable: true, value: {
+    visibilityState: "visible",
+    addEventListener: (_: string, f: () => void) => { visible.add(f); },
+    removeEventListener: (_: string, f: () => void) => { visible.delete(f); },
+  } });
+  const w = lab();
+  const row = () => [{ id: "vm_a", active: true, on: w.power() === "on" }];
+  const [machines, setMachines] = createSignal(row());
+  let dispose = () => {};
+  try {
+    await w.open();
+    createRoot((d) => { dispose = d; createPlatformFreeRouterHydration({ workspaceActivo: () => "w1", machines }); });
+    await pass(t, w, 5_000);
+    assert.ok(w.vm.usable());
+
+    w.become("offline");
+    setMachines(row());
+    await pass(t, w, 10 * 60_000);
+    for (const f of visible) f();
+    await settle();
+    assert.deepEqual(w.wakes, [], "coming back to the tab does not wake it");
+
+    await w.fleet.wake("vm_a", "ctx");
+    assert.equal(w.vm.usable(), false);
+    setMachines(row());
+    await pass(t, w, 5_000);
+    assert.ok(w.vm.usable(), "ready with nobody having sent anything");
+    assert.deepEqual(w.vm.turns, []);
+
+    // Y si el primer mensaje sale a la vez que la ventana pide el pase, comparten la misma petición y entra uno solo.
+    w.become("offline");
+    setMachines(row());
+    await pass(t, w, 10 * 60_000);
+    await w.fleet.wake("vm_a", "ctx");
+    setMachines(row());
+    assert.equal(await soon(t, w, w.sent("m2")), "vm_a~session_1");
+    assert.deepEqual(w.vm.turns, ["m2"]);
+    await settle();
+    const binds = w.vm.calls.filter((c) => c.command === "prove_free_router_binding").length;
+    assert.equal(binds, 3, "one per boot of the engine");
+    assert.deepEqual(w.wakes, ["vm_a", "vm_a"], "only the two gestures");
+  } finally {
+    dispose();
+    w.close();
+    if (previous) Object.defineProperty(globalThis, "document", previous);
+    else delete (globalThis as { document?: unknown }).document;
+  }
+});
+
+test("a short cut of the connection does not lose the pass: the renewal is repeated while it is valid", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
+  const w = lab();
+  try {
+    await w.open();
+    assert.equal(await soon(t, w, hydratePlatformFreeRouter(w.target)), "accepted");
+    await pass(t, w, 55_000);
+    w.become("offline");
+    await pass(t, w, 15_000);
+    w.become("online");
+    await pass(t, w, 60_000);
+    assert.ok(w.vm.usable());
+    assert.deepEqual(w.wakes, []);
+  } finally {
+    w.close();
+  }
+});
+
+test("on Desk the union and the pass go to the same machine: the VM when the task lives there, this engine otherwise", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
+  const w = lab({ desk: true });
+  try {
+    await w.open();
+    assert.equal(await soon(t, w, hydratePlatformFreeRouter(w.target)), "accepted");
+    assert.deepEqual(w.native.filter((c) => PASS.test(c)), [], "nothing of the VM's pass reaches this computer");
+    assert.ok(w.vm.usable());
+
+    w.native.length = 0;
+    const here = w.vm.calls.length;
+    const engine = freeRouterEngine(freeModelScope({ workspace_id: "w1", destination_machine: "mac" }));
+    await engine("set_free_router_union", { workspace: "w1", platformAccount: "42", org: "org_A", sub: "user_A" });
+    assert.deepEqual(w.native.filter((c) => PASS.test(c)), ["set_free_router_union"]);
+    assert.equal(w.vm.calls.length, here);
+
+    const unknown = freeRouterEngine(freeModelScope({ workspace_id: "w1", destination_machine: "vm_ajena" }));
+    await assert.rejects(unknown("set_free_router_union", { workspace: "w1" }), (e: Partial<FleetError>) => !!e);
+    assert.deepEqual(w.native.filter((c) => PASS.test(c)), ["set_free_router_union"], "a machine that is not of the account is never swapped for this one");
+  } finally {
+    w.close();
+  }
+});
+
+test("signing out while a pass is being requested never links the person again", async () => {
+  const renewal = ["free-router", "free_router_binding", "grant", "set_free_router_grant"];
+  const first = ["free-router", "challenge", "prove_free_router_binding", "w1", "grant", "set_free_router_grant"];
+  for (const [step, linked] of [...renewal.map((s) => [s, true] as const), ...first.map((s) => [s, false] as const)]) {
+    const w = lab();
+    try {
+      await w.open();
+      if (linked) assert.equal(await hydratePlatformFreeRouter(w.target), "accepted");
+      const { arrived, release } = w.holdAt(step);
+      const again = hydratePlatformFreeRouter(w.target);
+      await arrived;
+      await signOutPlatform();
+      release();
+      assert.equal(await again, "unavailable", step);
+      assert.equal(w.vm.owner(), null, step);
+    } finally {
+      w.close();
+    }
+  }
+});
+
+test("coming back to a linked window asks for another pass on the same link", async () => {
+  const w = lab();
+  try {
+    await w.open();
+    for (let i = 0; i < 3; i++) assert.equal(await hydratePlatformFreeRouter(w.target), "accepted");
+    assert.equal(w.grants.length, 3);
+    assert.equal(w.vm.calls.filter((c) => c.command === "prove_free_router_binding").length, 1);
+  } finally {
+    w.close();
+  }
+});
+
+test("with the Router as the only provider, a VM that just woke waits for the pass instead of asking for an account", async () => {
+  const w = lab();
+  try {
+    await w.open();
+    const resolve = async () => {
+      const rows = (await w.router.handle("list_surfaces", {}, freeModelScope(w.target))) as { provider: string; usable: boolean }[];
+      const usable = rows.find((r) => r.usable);
+      return usable ? { provider: usable.provider, model: MODEL, effort: null } : { noAccount: true as const };
+    };
+    for (const confirmed of [false, true]) {
+      w.become("offline");
+      if (confirmed) await w.fleet.wake("vm_a", "ctx");
+      const before = w.wakes.length;
+      const provider = createProviderOnWake({
+        usable: () => false, confirmed: () => confirmed, wake: () => w.fleet.wake("vm_a", "ctx"), resolve,
+        ensureFreeRouterGrant: async (machine) => (await hydratePlatformFreeRouter({ workspace_id: "w1", destination_machine: machine })) === "accepted",
+      });
+      const found = await provider("vm_a");
+      assert.ok(found && "provider" in found, "the engine offers the Router once it has the pass");
+      assert.equal(w.wakes.length - before, confirmed ? 0 : 1);
+    }
+
+    const without = createProviderOnWake({ usable: () => false, confirmed: () => true, wake: async () => {}, resolve, ensureFreeRouterGrant: async () => false });
+    assert.deepEqual(await without(), { noAccount: true }, "without the Router it still asks for an account");
+  } finally {
+    w.close();
+  }
+});
+
+test("without an answer about the pass, the person is told to connect an account within five seconds", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const asked: (string | undefined)[] = [];
+  const provider = createProviderOnWake({
+    usable: () => false, confirmed: () => true, wake: async () => {}, resolve: async () => ({ noAccount: true }),
+    ensureFreeRouterGrant: (machine) => { asked.push(machine); return new Promise(() => {}); },
+  });
+  let found: unknown;
+  void provider("vm_b").then((answer) => { found = answer; });
+  await settle();
+  t.mock.timers.tick(4_999);
+  await settle();
+  assert.equal(found, undefined);
+  t.mock.timers.tick(1);
+  await settle();
+  assert.deepEqual(found, { noAccount: true });
+  assert.deepEqual(asked, ["vm_b"], "the machine the task was going to run on");
+});
