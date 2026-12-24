@@ -54,7 +54,12 @@ function vmEngine(now: () => number) {
       if (command === "prove_free_router_binding") return owner ? { jwk: { kty: "EC" }, sig: "sig" } : reject("free_router.owner_required");
       if (command === "set_free_router_grant") { deadline = now() + 120_000; return { sealed: true }; }
       if (command === "list_surfaces") return [{ id: "danil-free", provider: "danil-free-opencode", usable: known }];
-      if (command === "release_free_router_owner") { owner = null; deadline = 0; return { released: [] }; }
+      if (command === "release_free_router_owner") {
+        const released = owner ? [{ workspace: "w1", platformAccount: "42", bindings: ["frb_1"] }] : [];
+        owner = null;
+        deadline = 0;
+        return { released };
+      }
       if (command === "send_message") {
         if (deadline <= now()) return reject("free_router.platform_required");
         turns.push(args.clientMessageId as string);
@@ -172,7 +177,7 @@ test("a tab left open for an hour with the VM asleep never wakes it, whatever th
       ["set_free_router_grant", { workspace: "w1", token: "t" }],
       ["release_free_router_owner", { sub: "user_A", workspaces: ["w1"] }],
     ] as const) await assert.rejects(engine(command, args), command);
-    await signOutPlatform();
+    await signOutPlatform(async () => {});
     assert.deepEqual(w.wakes, [], "neither does signing out");
   } finally {
     w.close();
@@ -307,13 +312,117 @@ test("signing out while a pass is being requested never links the person again",
       const { arrived, release } = w.holdAt(step);
       const again = hydratePlatformFreeRouter(w.target);
       await arrived;
-      await signOutPlatform();
+      await signOutPlatform(async () => {});
       release();
       assert.equal(await again, "unavailable", step);
       assert.equal(w.vm.owner(), null, step);
     } finally {
       w.close();
     }
+  }
+});
+
+test("nothing links the person again from the moment they sign out until the session is closed", async () => {
+  // `frb_1` es la baja del vínculo en la plataforma, lo último que se espera al salir.
+  for (const when of ["free-router-host", "list_workspaces", "release_free_router_owner", "frb_1", "logout"]) {
+    const w = lab();
+    try {
+      await w.open();
+      assert.equal(await hydratePlatformFreeRouter(w.target), "accepted");
+      let logout = () => {};
+      const closing = new Promise<void>((resolve) => { logout = resolve; });
+      const step = when === "logout" || when === "free-router-host" ? null : w.holdAt(when);
+      const out = signOutPlatform(() => closing);
+      if (when === "logout") await settle();
+      else await step?.arrived;
+      // La pestaña vuelve a verse, o la persona manda un mensaje, mientras sale.
+      const again = hydratePlatformFreeRouter(w.target);
+      await settle();
+      step?.release();
+      assert.equal(await again, "unavailable", when);
+      logout();
+      await out;
+      assert.equal(w.vm.owner(), null, when);
+    } finally {
+      w.close();
+    }
+  }
+});
+
+test("a union on its way when the person signs out arrives before the release, never after", async () => {
+  const w = lab();
+  try {
+    await w.open();
+    const { arrived, release } = w.holdAt("set_free_router_union");
+    const first = hydratePlatformFreeRouter(w.target);
+    await arrived;
+    const out = signOutPlatform(async () => {});
+    await settle();
+    release();
+    assert.equal(await first, "unavailable");
+    await out;
+    assert.equal(w.vm.owner(), null);
+  } finally {
+    w.close();
+  }
+});
+
+test("if closing the session fails, the person stays in and the Router comes back", async () => {
+  const w = lab();
+  try {
+    await w.open();
+    assert.equal(await hydratePlatformFreeRouter(w.target), "accepted");
+    await assert.rejects(signOutPlatform(async () => { throw new Error("offline"); }), /offline/);
+    assert.equal(await hydratePlatformFreeRouter(w.target), "accepted");
+    assert.ok(w.vm.usable());
+  } finally {
+    w.close();
+  }
+});
+
+test("a window whose session ended elsewhere stops renewing: its old pass never links the person again", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
+  const w = lab();
+  try {
+    await w.open();
+    assert.equal(await soon(t, w, hydratePlatformFreeRouter(w.target)), "accepted");
+    setFreeRouterHost(null);
+    await freeRouterEngine(freeModelScope(w.target))("release_free_router_owner", { sub: "user_A", workspaces: ["w1"] });
+    await pass(t, w, 5 * 60_000);
+    assert.equal(w.vm.owner(), null);
+  } finally {
+    w.close();
+  }
+});
+
+test("while one tab signs out, another tab of the same session does not link the person again", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
+  const w = lab();
+  const other = new BroadcastChannel("danil.web.free-router");
+  const heard = async () => { for (let i = 0; i < 5; i++) await settle(); };
+  try {
+    await w.open();
+    assert.equal(await soon(t, w, hydratePlatformFreeRouter(w.target)), "accepted");
+    other.postMessage("leaving");
+    await heard();
+    await freeRouterEngine(freeModelScope(w.target))("release_free_router_owner", { sub: "user_A", workspaces: ["w1"] });
+    await pass(t, w, 25_000);
+    assert.equal(await soon(t, w, hydratePlatformFreeRouter(w.target)), "unavailable");
+    assert.equal(w.vm.owner(), null);
+
+    // La salida falló: la sesión sigue y el Router vuelve en las dos.
+    other.postMessage("stayed");
+    await heard();
+    assert.equal(await soon(t, w, hydratePlatformFreeRouter(w.target)), "accepted");
+
+    // La otra pestaña se cerró a medias, sin avisar: el Router no se queda cerrado para siempre.
+    other.postMessage("leaving");
+    await heard();
+    await pass(t, w, 31_000);
+    assert.equal(await soon(t, w, hydratePlatformFreeRouter(w.target)), "accepted");
+  } finally {
+    other.close();
+    w.close();
   }
 });
 

@@ -24,6 +24,12 @@ const OFFERED_WAIT_MS = 200;
 
 let host: FreeRouterHost | null = null;
 let hostGeneration = 0;
+/** Salidas en curso en esta ventana: desde que la persona sale hasta que la sesión se cierra, nada la enlaza. */
+let leaving = 0;
+/** Hasta cuándo otra pestaña de esta sesión está saliendo. Si se cerró a medias, el plazo devuelve el Router. */
+let leavingElsewhere = 0;
+const LEAVING_ELSEWHERE_MS = 30_000;
+let tabs: BroadcastChannel | null = null;
 const routers = new Map<string, FreeRouterPlatform>();
 const policies = new Map<string, FreeModelPolicy>();
 const scopes = new Map<string, FreeRouterScope>();
@@ -35,13 +41,38 @@ export function onFreeRouterHostReady(listener: () => void): () => void {
   return () => { hostListeners.delete(listener); };
 }
 
+/** Las pestañas de este navegador comparten la sesión: mientras una sale, las demás no vuelven a enlazar. */
+function listenTabs(): void {
+  if (tabs || typeof BroadcastChannel === "undefined") return;
+  tabs = new BroadcastChannel("danil.web.free-router");
+  (tabs as unknown as { unref?: () => void }).unref?.();
+  tabs.onmessage = (event: MessageEvent) => {
+    leavingElsewhere = event.data === "leaving" ? Date.now() + LEAVING_ELSEWHERE_MS : 0;
+    if (leavingElsewhere) forgetLinks();
+  };
+}
+
+/** Lo que está en curso o programado queda sin efecto; un enlace nuevo empieza de cero. */
+function forgetLinks(): void {
+  hostGeneration++;
+  syncing.clear();
+  for (const router of routers.values()) router.close();
+}
+
+const closing = () => leaving > 0 || Date.now() < leavingElsewhere;
+
 export function setFreeRouterHost(next: FreeRouterHost | null): void {
   host = next;
-  hostGeneration++;
+  forgetLinks();
+  leavingElsewhere = 0;
+  if (next) listenTabs();
+  else {
+    tabs?.close();
+    tabs = null;
+  }
   routers.clear();
   policies.clear();
   scopes.clear();
-  syncing.clear();
   if (next) {
     for (const listener of [...hostListeners]) listener();
   }
@@ -79,7 +110,7 @@ async function scopeOf(policy: FreeModelPolicy, h: FreeRouterHost): Promise<Free
  */
 export function syncPlatformFreeRouter(policy: FreeModelPolicy): Promise<PlatformFreeRouterSync> {
   const h = host;
-  if (!h || !isPlatformPolicy(policy)) return Promise.resolve("unavailable");
+  if (!h || closing() || !isPlatformPolicy(policy)) return Promise.resolve("unavailable");
   const key = keyOf(policy);
   const pending = syncing.get(key);
   if (pending) return pending;
@@ -135,8 +166,10 @@ export async function hydratePlatformFreeRouter(
 /** Activar en un workspace de plataforma: el sí en `workspaces` sobre el texto que vio la persona, el vínculo y el pase. */
 export async function activatePlatform(policy: FreeModelPolicy): Promise<void> {
   const h = host;
-  if (!h) throw closed();
+  if (!h || closing()) throw closed();
+  const gen = hostGeneration;
   const scope = await scopeOf(policy, h);
+  if (gen !== hostGeneration) throw closed();
   const router = routerFor(policy, h);
   const state = await router.read(scope.account);
   if (state.kind !== "ready") throw closed(state.kind === "unavailable" ? state.code : undefined);
@@ -144,6 +177,7 @@ export async function activatePlatform(policy: FreeModelPolicy): Promise<void> {
   // Se acepta solo la política que la persona leyó: otra versión o proveedores es otro texto.
   if (!matchesPolicy(state.policy, policy)) throw closed("policy_changed");
   if (!state.consent.accepted) await router.accept(scope.account, { revision: state.consent.revision, ...state.policy });
+  if (gen !== hostGeneration) throw closed();
   await router.link(scope);
   await router.grant(scope);
   scopes.set(keyOf(policy), scope);
@@ -158,15 +192,33 @@ export async function withdrawPlatform(policy: FreeModelPolicy): Promise<void> {
   scopes.delete(keyOf(policy));
 }
 
-/** Antes de soltar la sesión: cada motor conocido suelta a esta persona (también tras reiniciar la ventana) y se borran sus bindings. */
-export async function signOutPlatform(): Promise<void> {
+/**
+ * Cierra la sesión con `logout`; antes, cada motor conocido suelta a esta persona (también tras reiniciar la ventana) y se
+ * borran sus bindings. Hasta que `logout` termina nada la vuelve a enlazar, y si falla, sigue dentro y el Router vuelve.
+ */
+export async function signOutPlatform<T>(logout: () => Promise<T>): Promise<T> {
+  leaving++;
+  tabs?.postMessage("leaving");
+  try {
+    await releasePerson().catch(() => {});
+    return await logout();
+  } catch (error) {
+    tabs?.postMessage("stayed");
+    throw error;
+  } finally {
+    leaving--;
+  }
+}
+
+async function releasePerson(): Promise<void> {
   const h = host;
   if (!h) return;
   // Un pase a medio pedir no vuelve a unir a quien está saliendo.
   hostGeneration++;
   syncing.clear();
+  const linked = [...routers.values()].flatMap((router) => router.people());
   const who = await h.identity().catch(() => null);
-  const subs = new Set([...scopes.values()].map((s) => s.sub).concat(who ? [who.sub] : []));
+  const subs = new Set([...scopes.values()].map((s) => s.sub).concat(linked, who ? [who.sub] : []));
   if (!routers.has("")) routers.set("", createFreeRouterPlatform({ edge: h.edge, engine: h.engine(null) }));
   await Promise.all([...routers.entries()].map(async ([key, router]) => {
     const engine = key ? h.engine(policies.get(key)!) : h.engine(null);
