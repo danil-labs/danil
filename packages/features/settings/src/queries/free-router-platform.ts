@@ -343,10 +343,27 @@ export function createFreeRouterPlatform(deps: FreeRouterDeps) {
       send("DELETE", `${base(r.account)}/engine-workspaces/${r.workspace}/bindings/${r.binding}`, undefined, key(), cloudBudgetMs).catch(() => {})));
   }
 
-  /** Si esta ventana ya vinculó el motor: basta pedir otro pase, sin una vinculación nueva. */
-  const linked = (scope: FreeRouterScope): boolean => !!entries.get(idOf(scope))?.binding;
+  /**
+   * Un pase para este motor. Ya vinculado por esta ventana, basta pedir otro: `grant` rehace la unión y el vínculo si el
+   * motor es otro (la VM se apagó y volvió). Solo se vincula de cero si el vínculo ya no sirve; nunca tras un corte ni
+   * tras cerrar sesión a media petición, que volvería a unir a quien acaba de salir.
+   */
+  async function ensure(scope: FreeRouterScope): Promise<void> {
+    const e = entries.get(idOf(scope));
+    if (e?.binding) {
+      const epoch = e.epoch;
+      try {
+        return await grant(scope);
+      } catch (err) {
+        if (transient(codeOf(err))) throw err;
+        current(e, epoch);
+      }
+    }
+    await link(scope);
+    await grant(scope);
+  }
 
-  return { read, accept, link, linked, grant, withdraw, signOut };
+  return { read, accept, link, grant, ensure, withdraw, signOut };
 }
 
 export type FreeRouterPlatform = ReturnType<typeof createFreeRouterPlatform>;

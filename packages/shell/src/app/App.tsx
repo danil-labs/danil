@@ -45,6 +45,7 @@ import { createPanelDeChatParts } from "./panel-de-chat-parts.tsx";
 import { createPanelDeChatCell } from "./panel-de-chat-cell.tsx";
 import { createWorkspaceProjectsActions } from "./workspace-projects-actions.ts";
 import { createPlatformFreeRouterHydration } from "./free-router-hydration";
+import { createProviderOnWake } from "./provider-on-wake";
 import { INVENTORY_EXTENSION_ID } from "../../../platform-client/src/extensions.ts";
 import { originOf } from "../../../ui/src/lib/url";
 import { linksInText } from "../../../ui/src/lib/chat/links";
@@ -139,13 +140,13 @@ export default function App() {
   let gateSeq = 0;
 
   const { ensureFreeRouterGrant } = createPlatformFreeRouterHydration({ workspaceActivo, machines });
-  const resolveProviderOnWake = async () => {
-    // Si ya hay superficie utilizable (en vivo o cacheada por org+máquina), no retrasa el envío.
-    if (composer.superficies()?.some((s) => s.usable)) return null;
-    if (composer.surfacesConfirmed()) return { noAccount: true as const };
-    await capabilities().wakeMachines?.();
-    return composer.resolveAfterWake();
-  };
+  const resolveProviderOnWake = createProviderOnWake({
+    usable: () => composer.superficies()?.some((s) => s.usable) === true,
+    confirmed: composer.surfacesConfirmed,
+    wake: () => capabilities().wakeMachines?.(),
+    resolve: composer.resolveAfterWake,
+    ensureFreeRouterGrant,
+  });
   const { enviar, pendientesDe } = createSend({ activeView, adoptarNacida, advanceTurn, agents, apagadas, attachmentsFor, catalogos, claveAbierta, conversationScope, deLaTarea, draftBases, draftOptions, drafts, ensureFreeRouterGrant, ensureWorkspaceProjectOnMachine: (projectId, options) => { const wp = workspaceProjects.byId(projectId); return wp ? ensureWorkspaceProjectOnMachine(wp, options) : Promise.resolve(false); }, excludedSourceIds, filaDe, finishedTurns, firmas, grupos, hablandoCon, handoff, leerTarea, loadResult, machineWaits, machines, marcarQuieta, marcarViva, modelosEnVivo, onProjectSessionCreated: (projectId, createdSessionId, folderId) => workspaceProjects.bindSession(projectId, createdSessionId, folderId), opcionesDeLaTarea, pendingStarts, pintarNaciendo, project, reconcileActiveTurns, refetchMachines, refreshSessions, resolveProviderOnWake, retirarNaciendo, sessionId, setArrancando, setError, settleTurn, sourceIds, taskQueues, taskSources, threads, traspasos, workspaceActivo, workspaceContext, get carryModule() { return carryModule; }, get lifecycleRevision() { return lifecycleRevision; }, set lifecycleRevision(v) { lifecycleRevision = v; } });
 
   const { abrirLlevarCarpeta, abrirTraer, cancelarPregunta, carryModule, despuesDeTraer, esRemota, hojaDeLlevar, mandar, maquinaDeLaVentana, permissionReads, reponerGates, responder, setHojaDeLlevar, traer } = createSendGates({ importCarry, abrirConComando, agent, archivos, attachmentsFor, borrador, busy, claveAbierta, cola, configDeLaSesion, deLaTarea, drafts, effortDelTurno, ejecutarComando, engineCanDispatch, enviar, filaDe, input, leerTarea, machineName, machines, model, modo, msgs, nuevaSesion, opcionesDeLaTarea, pendientesDe, preguntarAlMargen, project, projectList, queueBusy, runOn, sessionId, setArchivos, setAviso, setError, setInput, setPermissions, setRunOn, sideCommand, soltarPreguntas, threads, vivas, workspaceActivo, workspaceContext, get encolar() { return encolar; }, get encolarYSoltar() { return encolarYSoltar; }, get gateSeq() { return gateSeq; }, set gateSeq(v) { gateSeq = v; } });

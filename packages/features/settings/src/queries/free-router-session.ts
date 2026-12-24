@@ -18,6 +18,10 @@ export type PlatformFreeRouterSync = "accepted" | "unconsented" | "not_offered" 
 /** El código con que el motor nuevo contesta `set_provider_consent` en un workspace que no es personal. */
 const PLATFORM_REQUIRED = "free_router.platform_required";
 
+/** Cuántas veces y cada cuánto se relee la política tras instalar el pase, hasta que el motor dé el Router por activo. */
+const OFFERED_READS = 5;
+const OFFERED_WAIT_MS = 200;
+
 let host: FreeRouterHost | null = null;
 let hostGeneration = 0;
 const routers = new Map<string, FreeRouterPlatform>();
@@ -95,15 +99,8 @@ export function syncPlatformFreeRouter(policy: FreeModelPolicy): Promise<Platfor
     if (!state.offered) return "not_offered";
     if (!state.consent.accepted || !matchesPolicy(state.policy, policy)) return "unconsented";
     try {
-      // Ya vinculado, basta otro pase: `grant` rehace la unión y el vínculo si el motor es otro (la VM se apagó y volvió).
-      const renewed = router.linked(scope) && (await router.grant(scope).then(() => true, () => false));
+      await router.ensure(scope);
       if (gen !== hostGeneration) return "unavailable";
-      if (!renewed) {
-        await router.link(scope);
-        if (gen !== hostGeneration) return "unavailable";
-        await router.grant(scope);
-        if (gen !== hostGeneration) return "unavailable";
-      }
       scopes.set(key, scope);
       return "accepted";
     } catch {
@@ -124,8 +121,13 @@ export async function hydratePlatformFreeRouter(
   const policy = await loadFreeModelPolicy(captured, true).catch(() => null);
   if (!policy || !isPlatformPolicy(policy)) return "unavailable";
   const result = await syncPlatformFreeRouter(policy);
-  if (result === "accepted" && !policy.accepted && typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("harness:consentimiento"));
+  if (result === "accepted" && !policy.accepted) {
+    // El motor ofrece la superficie con lo último que supo, y eso lo refresca una lectura de la política, por detrás.
+    for (let read = 0; read < OFFERED_READS; read++) {
+      if ((await loadFreeModelPolicy(policy, true).catch(() => null))?.accepted) break;
+      await new Promise((resolve) => setTimeout(resolve, OFFERED_WAIT_MS));
+    }
+    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("harness:consentimiento"));
   }
   return result;
 }
@@ -160,6 +162,8 @@ export async function withdrawPlatform(policy: FreeModelPolicy): Promise<void> {
 export async function signOutPlatform(): Promise<void> {
   const h = host;
   if (!h) return;
+  // Un pase a medio pedir no vuelve a unir a quien está saliendo.
+  hostGeneration++;
   const who = await h.identity().catch(() => null);
   const subs = new Set([...scopes.values()].map((s) => s.sub).concat(who ? [who.sub] : []));
   if (!routers.has("")) routers.set("", createFreeRouterPlatform({ edge: h.edge, engine: h.engine(null) }));
