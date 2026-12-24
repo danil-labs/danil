@@ -70,7 +70,7 @@ test("withdrawing deletes the consent, then clears; signing out closes the union
   assert.equal(engine.at(-1), "clear_free_router_grant:null");
   const again = host();
   await activatePlatform(POLICY);
-  await signOutPlatform();
+  await signOutPlatform(async () => {});
   assert.ok(again.engine.includes("release_free_router_owner"));
   assert.ok(again.sent.includes("DELETE …/engine-workspaces/q3ce37ff/bindings/frb_1"));
   assert.equal(again.sent.includes("DELETE …/consent"), false);

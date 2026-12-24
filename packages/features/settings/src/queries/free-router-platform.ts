@@ -122,6 +122,8 @@ const RECOVERY: Record<string, "retry" | "relink" | "union"> = {
 
 /** Cada cuánto se repite una renovación que no llegó (red o máquina sin conexión), mientras el pase siga vigente. */
 const RENEW_RETRY_MS = 15_000;
+/** Cuánto espera la salida a una unión sin contestar. */
+const UNION_WAIT_MS = 3_000;
 /** Lo que no decide la plataforma ni el motor: un corte. Lo demás cierra y no se repite solo. */
 const transient = (code: string) => code === "temporarily_unavailable" || code === "rate_limited" || (code !== "stale" && !code.startsWith("free_router") && !PROBLEMS.has(code));
 
@@ -205,8 +207,14 @@ export function createFreeRouterPlatform(deps: FreeRouterDeps) {
     return { accepted: true as const, revision: body.revision as number };
   }
 
-  const union = (scope: FreeRouterScope) =>
-    engine("set_free_router_union", { workspace: scope.workspace, platformAccount: scope.account, org: scope.org, sub: scope.sub });
+  /** Las uniones que el motor aún no contesta: al salir se las espera, para que la baja llegue siempre después. */
+  const uniting = new Set<Promise<unknown>>();
+  const union = (scope: FreeRouterScope) => {
+    const sent = engine("set_free_router_union", { workspace: scope.workspace, platformAccount: scope.account, org: scope.org, sub: scope.sub });
+    const tracked = sent.catch(() => {}).finally(() => uniting.delete(tracked));
+    uniting.add(tracked);
+    return sent;
+  };
 
   /** Pasos 2 a 4: reto central, prueba del motor sobre ese nonce y alta del binding. */
   async function bind(e: Entry, epoch: number): Promise<Binding> {
@@ -313,19 +321,50 @@ export function createFreeRouterPlatform(deps: FreeRouterDeps) {
     await engine("clear_free_router_grant", { workspace: scope.workspace });
   }
 
-  /**
-   * Paso 8: el motor suelta a la persona en `workspaces` (sube la generación y corta sus turnos) y devuelve los bindings que
-   * guarda, también tras un reinicio; luego se espera su baja con un presupuesto corto. No retira el consentimiento.
-   */
-  async function signOut(sub: string, workspaces: string[], cloudBudgetMs = 3_000): Promise<void> {
-    const mine = [...entries.values()].filter((e) => e.scope.sub === sub);
-    for (const e of mine) {
+  /** Olvida estos vínculos: ni una renovación programada ni una respuesta en camino siguen con ellos. */
+  function forget(gone: Entry[]) {
+    for (const e of gone) {
       stop(e);
       entries.delete(idOf(e.scope));
       e.epoch = ++epochs;
     }
+  }
+  /** La ventana ya no usa este cliente (su sesión terminó o es otra). */
+  const close = () => forget([...entries.values()]);
+  const linkedBy = (sub?: string, org?: string) => [...entries.values()].filter((e) => (!sub || e.scope.sub === sub) && (!org || e.scope.org === org));
+  /** Deja sin dueña cada workspace, y solo esos: `release_free_router_owner` suelta a la persona en todo el motor. */
+  const unlink = (gone: FreeRouterScope[]) => Promise.all(gone
+    .filter((s) => ![...entries.values()].some((e) => e.scope.workspace === s.workspace))
+    .map((s) => engine("set_free_router_union", { workspace: s.workspace }).catch(() => {})));
+  /** Una unión que se contesta cuando la persona ya salió se deshace, salvo que alguien lo haya enlazado mientras tanto. */
+  function undoLateUnions(gone: FreeRouterScope[]) {
+    if (uniting.size) void Promise.all(uniting).then(() => unlink(gone));
+  }
+  /** Esta persona sale (sin `sub`, todas), aquí o en otra pestaña: no se renueva ni se enlaza más. Devuelve lo que tenía. */
+  function leave(sub?: string, org?: string): Entry[] {
+    const gone = linkedBy(sub, org);
+    forget(gone);
+    undoLateUnions(gone.map((e) => e.scope));
+    return gone;
+  }
+  /** Lo que esta ventana enlazó, o está enlazando. */
+  const links = () => [...entries.values()].map((e) => e.scope);
+
+  /**
+   * Paso 8: el motor suelta a la persona en `workspaces` (sube la generación y corta sus turnos) y devuelve los bindings que
+   * guarda, también tras un reinicio; luego se espera su baja con un presupuesto corto. No retira el consentimiento. Con
+   * `org`, la persona sigue en sus otras organizaciones: solo se cierra lo que esta ventana enlazó en esa.
+   */
+  async function release(mine: Entry[], sub: string, workspaces: string[], org?: string, cloudBudgetMs = 3_000): Promise<void> {
+    if (uniting.size) await Promise.race([Promise.all(uniting), sleep(UNION_WAIT_MS)]);
+    // Volvió a entrar durante esa espera: su enlace nuevo se queda.
+    if (linkedBy(sub, org).length) return;
+    const known = () => mine.flatMap((e) => (e.binding ? [{ account: e.scope.account, workspace: e.scope.workspace, binding: e.binding.bindingId }] : []));
     let released: { account: string; workspace: string; binding: string }[];
-    try {
+    if (org) {
+      await unlink(mine.map((e) => e.scope));
+      released = known();
+    } else try {
       const reply = await engine("release_free_router_owner", { sub, workspaces });
       released = (Array.isArray(reply.released) ? reply.released : []).flatMap((raw) => {
         const r = record(raw);
@@ -336,12 +375,14 @@ export function createFreeRouterPlatform(deps: FreeRouterDeps) {
       });
     } catch {
       // Un motor sin la orden: se cierran las uniones que esta ventana hizo.
-      await Promise.all(mine.map((e) => engine("set_free_router_union", { workspace: e.scope.workspace }).catch(() => {})));
-      released = mine.flatMap((e) => (e.binding ? [{ account: e.scope.account, workspace: e.scope.workspace, binding: e.binding.bindingId }] : []));
+      await unlink(mine.map((e) => e.scope));
+      released = known();
     }
     await Promise.all(released.map((r) =>
       send("DELETE", `${base(r.account)}/engine-workspaces/${r.workspace}/bindings/${r.binding}`, undefined, key(), cloudBudgetMs).catch(() => {})));
   }
+
+  const signOut = (sub: string, workspaces: string[], org?: string) => release(leave(sub, org), sub, workspaces, org);
 
   /**
    * Un pase para este motor. Ya vinculado por esta ventana, basta pedir otro: `grant` rehace la unión y el vínculo si el
@@ -363,7 +404,7 @@ export function createFreeRouterPlatform(deps: FreeRouterDeps) {
     await grant(scope);
   }
 
-  return { read, accept, link, grant, ensure, withdraw, signOut };
+  return { read, accept, link, grant, ensure, withdraw, signOut, leave, release, close, links };
 }
 
 export type FreeRouterPlatform = ReturnType<typeof createFreeRouterPlatform>;
