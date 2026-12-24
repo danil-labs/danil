@@ -755,6 +755,52 @@ test("a refusal that repeating does not change is not waited for", async () => {
   }
 });
 
+test("a chosen Router model whose policy nobody can read fails with its own reason in ten seconds", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const preparing: boolean[] = [];
+  let error: unknown;
+  void sendWithFreeRouterRetry(MODEL, async () => "unavailable", async () => { throw { detail: "free_router.consent_required" }; }, (waiting) => { preparing.push(waiting); }).catch((e) => { error = e; });
+  await settle();
+  for (let i = 0; i < 10; i++) { assert.equal(error, undefined); t.mock.timers.tick(1_000); await settle(); }
+  assert.deepEqual(error, { detail: "free_router.consent_required" });
+  assert.deepEqual(preparing, [true, false]);
+});
+
+test("a window that already had the pass knows the person has the Router, however slow the next reading is", async () => {
+  const w = lab();
+  try {
+    await w.open();
+    let owned = 0;
+    assert.equal(await hydratePlatformFreeRouter(w.target, () => { owned++; }), "accepted");
+    assert.ok(owned > 0);
+    owned = 0;
+    const { arrived, release } = w.holdAt("free-router");
+    const again = hydratePlatformFreeRouter(w.target, () => { owned++; });
+    await arrived;
+    assert.equal(owned, 1);
+    release();
+    await again;
+  } finally {
+    w.close();
+  }
+});
+
+test("two windows asking the same engine at once is not a refusal: the pass is asked for again", async () => {
+  const w = lab();
+  try {
+    await w.open();
+    let clashes = 2;
+    setFreeRouterHost({ ...w.host, engine: (policy) => { const engine = w.host.engine(policy); return async (command, args) => {
+      if (command === "set_free_router_grant" && clashes-- > 0) throw "free_router.grant.stale_nonce";
+      return engine(command, args);
+    }; } });
+    assert.equal(await hydratePlatformFreeRouter(w.target), "pending");
+    assert.equal(await hydratePlatformFreeRouter(w.target), "accepted");
+  } finally {
+    w.close();
+  }
+});
+
 test("a turn refused for lack of a pass waits for it more than five seconds and enters once", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
   const w = lab();

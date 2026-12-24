@@ -124,8 +124,9 @@ const RENEW_RETRY_MS = 15_000;
 /** Cuánto espera la salida a una unión sin contestar. */
 const UNION_WAIT_MS = 3_000;
 /** Lo que no decide la plataforma ni el motor: un corte. Lo demás cierra y no se repite solo. */
-export const isTransientRefusal = (e: unknown) => transient(codeOf(e));
 const transient = (code: string) => code === "temporarily_unavailable" || code === "rate_limited" || (code !== "stale" && !code.startsWith("free_router") && !PROBLEMS.has(code));
+/** Si pedir el pase otra vez puede salir bien: un corte, o dos ventanas pidiéndolo a la vez al mismo motor (`RECOVERY`). */
+export const isTransientRefusal = (e: unknown) => transient(codeOf(e)) || codeOf(e) in RECOVERY;
 
 export function createFreeRouterPlatform(deps: FreeRouterDeps) {
   const now = deps.now ?? Date.now;

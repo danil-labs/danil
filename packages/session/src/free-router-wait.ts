@@ -25,19 +25,24 @@ const after = <T>(ms: number, value: T) => {
 
 /**
  * `ready`: hay pase. `none`: aquí no hay pase que esperar. `late`: lo hay, pero no llegó a tiempo. `preparing` se llama
- * una vez, cuando se sabe que la persona tiene el Router: a los demás no se les habla de él. `chosen`: ya lo eligió.
+ * una vez, cuando se sabe que la persona tiene el Router: a los demás no se les habla de él. `chosen`: eligió un
+ * modelo del Router, así que se le dice ya, pero la duda de si lo tiene conserva su tope.
  */
 export async function waitForPass(ask: AskPass, preparing: () => void = () => {}, chosen = false): Promise<"ready" | "none" | "late"> {
   let has = false;
+  let told = false;
+  const tell = () => {
+    if (!told) preparing();
+    told = true;
+  };
   const owned = () => {
-    if (has) return;
     has = true;
-    preparing();
+    tell();
   };
   const limit = after(PASS_WAIT_MS, "late" as const);
   const doubt = after(DOUBT_MS, null);
   const end = Promise.race([limit.done, doubt.done.then(() => (has ? limit.done : ("none" as const)))]);
-  if (chosen) owned();
+  if (chosen) tell();
   try {
     for (;;) {
       const status = await Promise.race([ask(owned).catch((): PassStatus => "unavailable"), end]);

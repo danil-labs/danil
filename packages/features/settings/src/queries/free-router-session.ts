@@ -115,7 +115,7 @@ export function setFreeRouterHost(next: FreeRouterHost | null): void {
   }
 }
 
-const keyOf = (policy: FreeModelPolicy) => `${policy.workspace_id}\n${policy.destination_machine ?? ""}`;
+const keyOf = (policy: PolicyTarget) => `${policy.workspace_id}\n${policy.destination_machine ?? ""}`;
 const closed = (code = "free_router_unavailable") => ({ code });
 const matchesPolicy = (
   remote: { version: number; providers: string[] },
@@ -197,6 +197,8 @@ export async function hydratePlatformFreeRouter(
 ): Promise<PlatformFreeRouterSync> {
   const h = host;
   if (!h || closing()) return "unavailable";
+  // Esta ventana ya tuvo el pase de ese destino: no hace falta volver a leerlo para saber que la persona tiene el Router.
+  if (captured && scopes.has(keyOf(captured))) owned?.();
   const policy = await h.policy(captured).catch(() => null);
   if (!policy) return "unavailable";
   // Un workspace personal decide en su motor: no hay pase que pedir.
