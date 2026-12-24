@@ -42,7 +42,7 @@ let tabs: BroadcastChannel | null = null;
 const routers = new Map<string, FreeRouterPlatform>();
 const policies = new Map<string, FreeModelPolicy>();
 const scopes = new Map<string, FreeRouterScope>();
-const syncing = new Map<string, Promise<PlatformFreeRouterSync>>();
+const syncing = new Map<string, { run: Promise<PlatformFreeRouterSync>; stale: () => boolean }>();
 const hostListeners = new Set<() => void>();
 
 export function onFreeRouterHostReady(listener: () => void): () => void {
@@ -147,12 +147,14 @@ export function syncPlatformFreeRouter(policy: FreeModelPolicy): Promise<Platfor
   if (!h || closing() || !isPlatformPolicy(policy)) return Promise.resolve("unavailable");
   const key = keyOf(policy);
   const pending = syncing.get(key);
-  if (pending) return pending;
+  // Lo que pidió quien ya salió no le sirve a quien entra después en esta ventana.
+  if (pending && !pending.stale()) return pending.run;
   const left = watchLeaving();
+  let known: FreeRouterScope | undefined;
   const run = (async (): Promise<PlatformFreeRouterSync> => {
     let scope: FreeRouterScope;
     try {
-      scope = await scopeOf(policy, h);
+      scope = known = await scopeOf(policy, h);
     } catch {
       return "unavailable";
     }
@@ -172,9 +174,9 @@ export function syncPlatformFreeRouter(policy: FreeModelPolicy): Promise<Platfor
       return "unavailable";
     }
   })().finally(() => {
-    if (syncing.get(key) === run) syncing.delete(key);
+    if (syncing.get(key)?.run === run) syncing.delete(key);
   });
-  syncing.set(key, run);
+  syncing.set(key, { run, stale: () => left(known) });
   return run;
 }
 
@@ -242,7 +244,7 @@ export async function signOutPlatform<T>(logout: () => Promise<T>, who: Leaver =
   try {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const limit = new Promise<void>((resolve) => { timer = setTimeout(resolve, RELEASE_WAIT_MS); });
-    await Promise.race([releasePerson(mine, () => !leaving.has(mine)).catch(() => {}), limit]);
+    await Promise.race([releasePerson(mine).catch(() => {}), limit]);
     clearTimeout(timer);
     return await logout();
   } catch (error) {
@@ -254,24 +256,25 @@ export async function signOutPlatform<T>(logout: () => Promise<T>, who: Leaver =
   }
 }
 
-async function releasePerson({ sub, org }: Leaver, late: () => boolean): Promise<void> {
+async function releasePerson({ sub, org }: Leaver): Promise<void> {
   const h = host;
   if (!h) return;
-  const links = () => [...routers.values()].flatMap((router) => router.links());
-  const linked = [...scopes.values(), ...links()];
+  if (!routers.has("")) routers.set("", createFreeRouterPlatform({ edge: h.edge, engine: h.engine(null) }));
+  // Se olvidan ya, antes de preguntar nada: una máquina que no contesta no deja renovando a quien sale.
+  const known = [...routers.entries()].map(([key, router]) => ({ router, engine: h.engine(policies.get(key) ?? null), gone: router.leave(sub, org) }));
+  const linked = [...scopes.values(), ...known.flatMap(({ gone }) => gone.map((e) => e.scope))];
+  for (const [key, scope] of [...scopes]) if ((!sub || scope.sub === sub) && (!org || scope.org === org)) scopes.delete(key);
   const who = sub ? { sub } : await h.identity().catch(() => null);
   const subs = new Set(sub ? [sub] : linked.map((s) => s.sub).concat(who ? [who.sub] : []));
-  if (!routers.has("")) routers.set("", createFreeRouterPlatform({ edge: h.edge, engine: h.engine(null) }));
-  await Promise.all([...routers.entries()].map(async ([key, router]) => {
-    const engine = key ? h.engine(policies.get(key)!) : h.engine(null);
+  /** Volvió a entrar mientras una máquina tardaba en contestar: su enlace nuevo se queda. */
+  const back = (person: string) => [...routers.values()].some((router) => router.links().some((s) => s.sub === person && (!org || s.org === org)));
+  await Promise.all(known.map(async ({ router, engine, gone }) => {
     // Si solo sale de una organización, basta lo que esta ventana enlazó en ella.
     const listed = org ? null : ((await engine("list_workspaces", {}).catch(() => null)) as { workspaces?: { id?: unknown }[] } | null);
     const workspaces = (listed?.workspaces ?? []).map((w) => w.id).filter((id): id is string => typeof id === "string");
-    // La máquina contestó cuando la sesión ya se había cerrado y esa persona volvió a entrar: su enlace nuevo se queda.
-    if (late() && links().some((s) => subs.has(s.sub) && !linked.includes(s))) return;
-    await Promise.all([...subs].map((person) => router.signOut(person, workspaces, org).catch(() => {})));
+    await Promise.all([...subs].filter((person) => !back(person)).map((person) =>
+      router.release(gone.filter((e) => e.scope.sub === person), person, workspaces, org).catch(() => {})));
   }));
-  for (const [key, scope] of [...scopes]) if ((!sub || scope.sub === sub) && (!org || scope.org === org)) scopes.delete(key);
 }
 
 /** El motor marca la política de un workspace que no es personal (campo aditivo); sin la marca, camino personal. */

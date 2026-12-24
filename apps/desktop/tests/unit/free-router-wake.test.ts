@@ -542,11 +542,13 @@ test("signing out one of several accounts releases that person only", async (t) 
 
 test("a machine that does not answer delays the sign-out ten seconds at most, and never undoes a later sign-in", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: 1_000_000 });
-  for (const who of [{}, { sub: "user_A" }]) {
+  // En la web la página se rehace al volver a entrar; Desk sigue con el mismo anfitrión.
+  for (const [who, remount] of [[{}, true], [{ sub: "user_A" }, true], [{}, false], [{ sub: "user_A" }, false]] as const) {
     const w = lab();
     try {
       await w.open();
       assert.equal(await soon(t, w, hydratePlatformFreeRouter(w.target)), "accepted");
+      const grants = w.grants.length;
       const { arrived, release } = w.holdAt("list_workspaces");
       let closed = false;
       const out = signOutPlatform(async () => { closed = true; }, who);
@@ -556,8 +558,10 @@ test("a machine that does not answer delays the sign-out ten seconds at most, an
       await pass(t, w, 5_000);
       assert.equal(closed, true);
       await out;
-      // Vuelve a entrar en la misma ventana, y después la máquina contesta la lectura de antes.
-      setFreeRouterHost(w.host);
+      await pass(t, w, 3 * 60_000);
+      assert.equal(w.grants.length, grants, "nobody renews who left");
+      // Vuelve a entrar, y después la máquina contesta la lectura de antes.
+      if (remount) setFreeRouterHost(w.host);
       assert.equal(await soon(t, w, hydratePlatformFreeRouter(w.target)), "accepted");
       release();
       await settle();
@@ -565,6 +569,25 @@ test("a machine that does not answer delays the sign-out ten seconds at most, an
     } finally {
       w.close();
     }
+  }
+});
+
+test("who signs in next does not get the answer of a request the previous person left half way", async () => {
+  const w = lab();
+  try {
+    await w.open();
+    for (const who of [{}, { sub: "user_A" }]) {
+      const { arrived, release } = w.holdAt("grant");
+      const old = hydratePlatformFreeRouter(w.target);
+      await arrived;
+      await signOutPlatform(async () => {}, who);
+      assert.equal(await hydratePlatformFreeRouter(w.target), "accepted");
+      release();
+      assert.equal(await old, "unavailable");
+      assert.equal(w.vm.owner(), "user_A");
+    }
+  } finally {
+    w.close();
   }
 });
 
