@@ -95,7 +95,7 @@ Un elemento con variantes, sin dominio ni red.
 | `SandboxedPage` | `chat/Page.tsx:7` | Página HTML de la máquina en un `iframe` aislado. | `html` | 1 |
 | `SectionTitle` | `components.tsx:30` |  | `children` | 3 |
 | `Segmented` | `list.tsx:262` | El control segmentado (Tema, Mantener despierta). | `options`, `value`, `onChange`, `testID?`, `style?` | 2 |
-| `SelectorChip` | `Composer.tsx:1139` | Selector compacto sobre el cuadro de una tarea nueva: icono, rótulo y valor. | `icon?`, `left?`, `label?`, `value`, `onPress?`, `testID?`, `muted?` | 8 |
+| `SelectorChip` | `Composer.tsx:1140` | Selector compacto sobre el cuadro de una tarea nueva: icono, rótulo y valor. | `icon?`, `left?`, `label?`, `value`, `onPress?`, `testID?`, `muted?` | 8 |
 | `SendButton` | `SendButton.tsx:11` | El botón redondo de mandar del cuadro de escribir; con `stop`, el de detener el turno (cuadro sobre el color del texto). | `disabled?`, `onPress`, `label`, `testID?`, `stop?` | 3 |
 | `SheetSection` | `Sheet.tsx:122` | Encabezado de grupo dentro de una `Sheet`. | `children` | 6 |
 | `SheetTitle` | `components.tsx:23` | El título de una hoja (`formSheet`). | `children` | 3 |

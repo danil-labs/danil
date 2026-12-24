@@ -141,8 +141,9 @@ async function late(surface, theme) {
   await shot(page, surface, "agotado", theme);
   const again = page.locator(surface.send).first();
   check((await again.count()) === 1 && (await again.isEnabled()), `${surface.name}, sin pase: se puede volver a mandar desde el cuadro`);
-  lab.release();
   await again.click({ timeout: 3_000 }).catch(() => {});
+  check(await says(PREPARING), `${surface.name}, sin pase: volver a mandar espera el pase otra vez`);
+  lab.release();
   check(await waitUntil(() => lab.sentMessages.length > 0), `${surface.name}, sin pase: y al reintentar, ya con el pase, sale`);
   check(lab.sentMessages.length <= 1, `${surface.name}, sin pase: una sola vez`);
   await close();

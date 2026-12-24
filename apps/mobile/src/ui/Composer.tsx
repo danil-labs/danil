@@ -471,7 +471,8 @@ export function Composer({
   const canWakeWithoutProvider = Boolean(host && host.canAct() === "wakes" && host.power() !== "on");
   // Encendida y a falta solo del pase del Router IA gratis, tampoco: mandar lo pide y lo espera.
   const awaitsRouter = useHasRouter(host?.id, workspace);
-  const ready = Boolean(host && workspace !== null && folder !== null && (current || canWakeWithoutProvider || awaitsRouter)) && !disabled && !busy && !uploading;
+  const canSend = Boolean(current) || canWakeWithoutProvider || awaitsRouter;
+  const ready = Boolean(host && workspace !== null && folder !== null && canSend) && !disabled && !busy && !uploading;
   const hasText = Boolean(text.trim()) || attachments.some((a) => a.path);
   useEffect(() => {
     if (choice) choice.current = current ? { provider: current, model: sentModel, effort, permissionMode: sentMode } : null;
@@ -517,7 +518,7 @@ export function Composer({
   }
 
   async function submit(body: string, paths: string[], clientMessageId?: string) {
-    if (!current && !canWakeWithoutProvider) return false;
+    if (!canSend) return false;
     const providerToSend = current ?? "";
     if (body.startsWith("!")) {
       return onSubmit({ shell: true, command: body.slice(1).trim(), provider: providerToSend, model: sentModel, effort, permissionMode: sentMode });
