@@ -104,7 +104,9 @@ export function createContextRouter(config: ContextRouterConfig, createRouterCor
     const selectionCleared = cleared;
     headers.delete(HEADER);
     let clean = options?.headers ? { ...options, headers: Object.fromEntries(headers) } : options;
-    if (/^danil_|^radiant_|^agents_session_|^(?:create|adopt|reseal)_account_workspace$|^adoption_(?:candidates|proof)$|^set_free_router_union$|^account_request_settle$/.test(command)) return legacy.handle(command, args, clean);
+    // En la web no hay motor de esta ventana: la unión del Router va, como el resto del pase, a la máquina del contexto.
+    const remoteUnion = command === "set_free_router_union" && config.native === null;
+    if (!remoteUnion && /^danil_|^radiant_|^agents_session_|^(?:create|adopt|reseal)_account_workspace$|^adoption_(?:candidates|proof)$|^set_free_router_union$|^account_request_settle$/.test(command)) return legacy.handle(command, args, clean);
     if (command === "set_active_workspace" && args.id === null) {
       cleared = true; activeContext = undefined; confirmWorkspaceSelection(null, null); return null;
     }
