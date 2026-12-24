@@ -33,8 +33,14 @@ import {
   unknownAfterError,
 } from "../queries/connections-store";
 import { openConnectorIfValid } from "../queries/connector-intent";
-import { openExternal } from "../queries/engine-open";
-import { mcpLoginUrl, mcpPendingSignIn, mcpSignIn, mcpSignInFailure, mcpSignInState } from "./McpSignInNotice";
+import {
+  mcpLoginUrl,
+  mcpPendingSignIn,
+  mcpSignIn,
+  mcpSignInFailures,
+  mcpSignInState,
+  openMcpLogin,
+} from "../queries/mcp-sign-in";
 
 const PARTS_ALL: readonly ConnectionsPart[] = ["known", "servers", "providers", "messaging"];
 const PARTS_NO_MESSAGING: readonly ConnectionsPart[] = ["known", "servers", "providers"];
@@ -215,11 +221,8 @@ export function ConexionesMenu(props: {
             class={cn(ITEM_DE_MENU, "flex min-h-8 items-center gap-2 py-1")}
             title={p.detalle ? `${aviso()} · ${p.detalle}` : aviso()}
             aria-label={`${aviso()}: ${p.label}`}
-            onClick={() => {
-              if (estado() !== "waiting") return void mcpSignIn(p.name);
-              const u = mcpLoginUrl();
-              if (u) void openExternal({ target: u });
-            }}
+            aria-disabled={estado() === "waiting" && !mcpLoginUrl(p.name)}
+            onClick={() => void (estado() === "waiting" ? openMcpLogin(p.name) : mcpSignIn(p.name))}
           >
             {contenido()}
             <Show
@@ -227,7 +230,7 @@ export function ConexionesMenu(props: {
               fallback={<SignalDot tone="error" />}
             >
               <span class="shrink-0 text-caption text-neutral-500">
-                {mcpLoginUrl() ? t("settings.tools.open_login") : t("settings.tools.opening")}
+                {mcpLoginUrl(p.name) ? t("settings.tools.open_login") : t("settings.tools.opening")}
               </span>
             </Show>
           </Pressable>
@@ -351,7 +354,7 @@ export function ConexionesMenu(props: {
             </Show>
           </ul>
         </Show>
-        <Show when={mcpSignInFailure()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
+        <For each={mcpSignInFailures()}>{(f) => <StatusNote class="px-2" status={statusFromFailure(f)} />}</For>
 
         <span class="my-1 h-px bg-border" />
         <Pressable

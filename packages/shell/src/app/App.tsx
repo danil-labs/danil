@@ -11,7 +11,7 @@ import { createPrincipal } from "./principal";
 import { createWindowBackground } from "./window-background";
 import { createSpacesState } from "./spaces-state";
 import { AgentPageTasks, AgentProfile, BaseBranchPicker, CarryOriginLabel, CarryProgress, EmptyContext, MachinePicker, PantallaDeBloqueo, ProjectPicker, RecentAgentChats, ResumeTask, TaskLocation } from "./lazy-screens";
-import { noteMcpSignIn } from "../../../features/settings/src/screens/McpSignInNotice";
+import { noteMcpSignIn } from "../../../features/settings/src/queries/mcp-sign-in";
 import { modoInicial, modoRecordado, recordarModo } from "../../../features/chat/src/model/modes";
 import { createComposerStore } from "../../../features/composer/src";
 import { createCloneFolder, createDeskStrip, createNewTask, createRailSessions, createWorkspaceProjectsStore, createWorkspaceSession, ensureWorkspaceProjectOnMachine, resolveOnlineWorkspaceProjectsMachine } from "../../../features/projects/src";

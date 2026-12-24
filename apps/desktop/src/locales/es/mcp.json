@@ -34,6 +34,9 @@
   "mcp.session.cli_has_none": "su CLI no la ofrece",
   "mcp.task.sign_in": "Iniciar sesión",
   "mcp.task.sign_in_again": "Volver a intentar",
+  "mcp.error.sign_in_no_agent": "No sé con qué agente iniciar sesión en {service}. Envía un mensaje en la tarea y vuelve a intentarlo.",
+  "mcp.error.sign_in_not_completed": "No se completó el inicio de sesión en {service}. Vuelve a intentarlo.",
+  "mcp.error.sign_in_no_answer": "{service} no ha respondido. Si la página de autorización sigue abierta, todavía puedes terminar ahí. Si el agente trabaja en otra computadora, este inicio de sesión no puede completarse.",
   "mcp.error.login_not_needed": "Ese servidor no tiene inicio de sesión por OAuth.",
   "mcp.error.oauth_discovery": "No pude averiguar cómo autorizar {service}.",
   "mcp.error.oauth_register": "{service} no aceptó a Danil como aplicación para autorizar."
