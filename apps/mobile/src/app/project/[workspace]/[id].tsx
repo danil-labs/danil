@@ -117,7 +117,7 @@ export default function ProjectScreen() {
       ? suggestedDefaults(snapshot?.tasks ?? [], host.id, workspace, null)
       : { provider: null, model: null };
   const hostProviders = host ? (snapshot?.providers[host.id] ?? []) : [];
-  const hasRouter = useHasRouter(host?.id, workspace);
+  const hasRouter = useHasRouter(host, workspace);
   const hasProvider = Boolean(defaults.provider || usableProviders(hostProviders).length || hasRouter);
   const machineLabelOf = (hid: string) => hosts.find((h) => h.id === hid)?.label ?? hid;
 

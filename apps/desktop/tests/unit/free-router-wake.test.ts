@@ -831,6 +831,7 @@ test("only a missing pass lets a message go without an account: once granted, or
   assert.equal(ledger.awaits("vm"), true, "no answer keeps what was known");
   ledger.settle("vm", "accepted");
   t.mock.timers.tick(9_000);
+  ledger.settle("vm", "accepted");
   assert.equal(ledger.awaits("vm"), true, "the engine still has to offer it");
   t.mock.timers.tick(1_000);
   assert.deepEqual([ledger.has("vm"), ledger.awaits("vm")], [true, false]);

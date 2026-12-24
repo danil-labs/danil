@@ -77,6 +77,8 @@ const asked = new Set<string>();
 export const hasRouter = (host: string | undefined, workspace: string | null) => ledger.has(`${host}\n${workspace}`) || asking.has(`${host}\n${workspace}`);
 /** Si allí solo falta el pase: se puede mandar, y el envío lo espera. */
 export const awaitsPass = (host: string | undefined, workspace: string | null) => ledger.awaits(`${host}\n${workspace}`);
+/** Si el pase ya está puesto y el motor tuvo tiempo de ofrecer el Router. */
+export const passGranted = (host: string | undefined, workspace: string | null) => ledger.granted(`${host}\n${workspace}`);
 /** Esa máquina se apagó: su motor nuevo empieza sin pase. */
 export const passLost = (host: string, workspace: string) => ledger.off(`${host}\n${workspace}`);
 

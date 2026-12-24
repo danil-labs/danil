@@ -156,7 +156,7 @@ async function late(surface, theme) {
 async function needsAccount(surface) {
   for (const [why, options] of [["sin el Router", { consented: false }], ["con el pase puesto y el Router sin servir", { broken: true }]]) {
     const lab = routerLab("stopped", options);
-    const { page, says, send, close } = await open(surface, lab, { clock: true });
+    const { page, input, says, send, close } = await open(surface, lab, { clock: true });
     lab.enableWake();
     await send();
     if (options.broken) {
@@ -164,10 +164,11 @@ async function needsAccount(surface) {
       check(await says(LATE), `${surface.name}, ${why}: primero dice que está tardando`);
       await page.clock.fastForward(12_000);
     }
+    check(await waitUntil(async () => (await input.inputValue()) === PROMPT, 15_000), `${surface.name}, ${why}: el mensaje vuelve al cuadro`);
     // La web cambia el botón; el teléfono apaga Enviar.
     const sendable = async () => { const button = page.locator(surface.send).first(); return (await button.count()) > 0 && (await button.isEnabled()); };
     check(await waitUntil(async () => !(await sendable())), `${surface.name}, ${why}: no deja mandar`);
-    if (surface.file === "web" || !options.broken) check(await says(CONNECT), `${surface.name}, ${why}: pide conectar una cuenta`);
+    check(await says(CONNECT), `${surface.name}, ${why}: pide conectar una cuenta`);
     check(attempts(lab) === 0, `${surface.name}, ${why}: no se mandó nada`);
     await close();
   }

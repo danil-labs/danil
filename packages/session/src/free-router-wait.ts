@@ -36,7 +36,8 @@ export function createPassLedger(changed: () => void) {
       // Sin respuesta se conserva lo último que se supo.
       if (status === "unavailable") return;
       if (status !== "accepted") return set(key, status === "pending" ? "awaiting" : undefined);
-      if (known.get(key) === "granted") return;
+      // Volver a mandar no alarga la espera que ya corre.
+      if (known.get(key) === "granted" || timers.has(key)) return;
       set(key, "awaiting");
       const timer = setTimeout(() => set(key, "granted"), OFFERED_MS);
       (timer as unknown as { unref?: () => void }).unref?.();
@@ -46,6 +47,7 @@ export function createPassLedger(changed: () => void) {
     off: (key: string) => { if (known.has(key)) set(key, "awaiting"); },
     has: (key: string) => known.has(key),
     awaits: (key: string) => known.get(key) === "awaiting",
+    granted: (key: string) => known.get(key) === "granted",
     clear() {
       for (const timer of timers.values()) clearTimeout(timer);
       timers.clear();
