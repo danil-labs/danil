@@ -9,15 +9,15 @@ case "$(uname -m)" in
   *) echo "✗ Arquitectura $(uname -m) sin motor publicado" >&2; exit 2;;
 esac
 w=$(mktemp -d); trap 'rm -rf "$w"' EXIT
-mkdir -p "$w/pkg/seldon-host-$t" "$w/dist"
+mkdir -p "$w/pkg/danil-host-$t" "$w/dist"
 echo "PASO descargar"
-curl -fL --retry 3 --progress-bar -o "$w/pkg/seldon-host-$t/seldon-runtime" "$url"
+curl -fL --retry 3 --progress-bar -o "$w/pkg/danil-host-$t/danil-engine" "$url"
 echo "PASO verificar"
-echo "$sha  $w/pkg/seldon-host-$t/seldon-runtime" | sha256sum -c - >/dev/null
-chmod 0755 "$w/pkg/seldon-host-$t/seldon-runtime"
-printf '%s\n' "$ver" > "$w/pkg/seldon-host-$t/VERSION"
-tar -C "$w/pkg" -czf "$w/dist/seldon-host-$t.tar.gz" "seldon-host-$t"
-(cd "$w/dist" && sha256sum "seldon-host-$t.tar.gz" > "seldon-host-$t.tar.gz.sha256")
+echo "$sha  $w/pkg/danil-host-$t/danil-engine" | sha256sum -c - >/dev/null
+chmod 0755 "$w/pkg/danil-host-$t/danil-engine"
+printf '%s\n' "$ver" > "$w/pkg/danil-host-$t/VERSION"
+tar -C "$w/pkg" -czf "$w/dist/danil-host-$t.tar.gz" "danil-host-$t"
+(cd "$w/dist" && sha256sum "danil-host-$t.tar.gz" > "danil-host-$t.tar.gz.sha256")
 echo "PASO instalar"
-SELDON_HOST_BASE_URL="file://$w/dist" sh "$installer" --no-connect
+DANIL_HOST_BASE_URL="file://$w/dist" sh "$installer" --no-connect
 echo "PASO listo"
