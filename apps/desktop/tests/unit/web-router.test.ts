@@ -8,11 +8,16 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { Fleet, type Link, type MachineInfo } from "@danil/fleet";
 import { startedOf } from "../../../../packages/platform-client/src/api.ts";
 import { INTENT_COMMANDS, type MachineState } from "../../../../packages/platform-client/src/machine.ts";
-import { Fleet, type Link, type MachineInfo } from "@danil/fleet";
 import "../helpers/catalog.ts";
+import { setMachineRoute } from "../../../../packages/engine-client/src/client.ts";
 import { createRouter } from "../../../../packages/features/machines/src/queries/router.ts";
+import { freeRouterEngine } from "../../../../packages/features/settings/src/queries/free-router-adapters.ts";
+import { freeModelScope } from "../../../../packages/session/src/free-model-policy.ts";
+import { loadFreeModelPolicy } from "../../../../packages/session/src/free-model-policy-load.ts";
+import { setDisplayWorkspaceContext } from "../../../../packages/session/src/workspace-context.ts";
 
 type Args = Record<string, unknown>;
 type Call = { command: string; args: Args; workspace: string | null };
@@ -334,4 +339,129 @@ test("a live read asks the machine again instead of sharing a read on its way, w
     let stopped = true; mac.blocked = () => (stopped ? "machine_unreachable" : null); mac.retry = () => { stopped = false; mac.setState("online"); return true; };
     assert.deepEqual(await router.handle("load_queue", { project: "p1", session: "cmp_mac~t2" }, live("cmp_mac")), ["old", "new"]);
   } finally { router.close(); }
+});
+
+/** El motor por el relay: sin `workspace` en el sobre no hay activo ni política (`active_opt` de `danil-engine`). */
+function freeRouterWeb() {
+  const calls: { machine: string; command: string; workspace: string | null; args: Args }[] = [];
+  const policyOf = (workspace: string) => ({
+    workspace_id: workspace, version: 3, providers: ["kilo", "vercel", "reflection"], lines: ["Texto"],
+    acceptance_ref: "", enabled: false, terms: [], accepted: false, authority: "platform" as const,
+  });
+  const listing = (workspace: string | null) => ({
+    workspaces: ["w1", "w2"].map((id) => ({ id, name: id })), active: workspace,
+    free_model_policy: workspace ? policyOf(workspace) : null,
+  });
+  const link = (machine: string): Link => ({
+    state: () => "online", start() {}, close() {}, subscribe() {}, onState: () => () => {}, onEvents: () => () => {},
+    async call(_id, command, workspace, _folder, args) {
+      calls.push({ machine, command, workspace, args: args as Args });
+      return { value: command === "workspaces_startup" || command === "list_workspaces" ? listing(workspace) : {}, cached: null };
+    },
+  });
+  const fleet = new Fleet({ self: null, connect: (info) => link(info.id) });
+  fleet.setMachines(["vm_a", "vm_b"].map((id) => ({
+    id, name: id, wakes: true, kind: "organization", organizationId: "org", context: "ctx", linked: new Set(["w1", "w2"]),
+  })));
+  const router = createRouter({ self: null, native: null, fleet, contextInfo: (context) => (context === "ctx" ? { org: "org", plan: "team" } : null),
+    catalogWorkspaces: () => ["w1", "w2"].map((id) => ({ id, name: id, org: "org" })) });
+  const open = (id: string) => router.handle("set_active_workspace", { id }, { headers: { "x-danil-context": "ctx" } });
+  return { router, calls, policyOf, open };
+}
+
+test("on the web a startup scoped to a workspace and a machine keeps its workspace and brings the Free Router policy", async () => {
+  const { router, calls, policyOf, open } = freeRouterWeb();
+  try {
+    await open("w1");
+    calls.length = 0;
+    const value = (await router.handle("workspaces_startup", {}, freeModelScope({ workspace_id: "w2", destination_machine: "vm_b" }))) as { active: unknown; free_model_policy: unknown };
+    assert.deepEqual(calls.map((c) => [c.machine, c.command, c.workspace]), [["vm_b", "workspaces_startup", "w2"]]);
+    assert.equal(value.active, "w2");
+    assert.deepEqual(value.free_model_policy, policyOf("w2"));
+    assert.equal(router.activeWorkspace(), "w1", "reading another workspace does not switch the page");
+  } finally {
+    router.close();
+  }
+});
+
+test("on the web a startup without headers still asks every machine without a workspace", async () => {
+  const { router, calls, open } = freeRouterWeb();
+  try {
+    await open("w1");
+    calls.length = 0;
+    const context = { headers: { "x-danil-context": "ctx" } };
+    const value = (await router.handle("workspaces_startup", {}, context)) as { workspaces: { id: string }[]; active: unknown };
+    assert.deepEqual(calls.filter((c) => c.command === "workspaces_startup").map((c) => [c.machine, c.workspace]).sort(), [["vm_a", null], ["vm_b", null]]);
+    assert.deepEqual(value.workspaces.map((w) => w.id).sort(), ["w1", "w2"]);
+    assert.equal(value.active, "w1");
+
+    // Con máquina y sin workspace no se inventa el de la página.
+    calls.length = 0;
+    await router.handle("workspaces_startup", {}, { headers: { "x-danil-machine": "vm_a" } });
+    assert.deepEqual(calls.map((c) => [c.machine, c.workspace]), [["vm_a", null]]);
+  } finally {
+    router.close();
+  }
+});
+
+test("on the web list_workspaces never carries a workspace, even with the header", async () => {
+  const { router, calls, open } = freeRouterWeb();
+  try {
+    await open("w1");
+    calls.length = 0;
+    await router.handle("list_workspaces", {}, freeModelScope({ workspace_id: "w1", destination_machine: "vm_a" }));
+    await router.handle("list_workspaces", {}, { headers: { "x-danil-context": "ctx", "x-danil-workspace": "w1" } });
+    const listed = calls.filter((c) => c.command === "list_workspaces");
+    assert.ok(listed.length >= 3);
+    assert.deepEqual([...new Set(listed.map((c) => c.workspace))], [null]);
+  } finally {
+    router.close();
+  }
+});
+
+test("on the web loadFreeModelPolicy reads the policy of the open workspace through the router", async () => {
+  const { router, policyOf, open } = freeRouterWeb();
+  setMachineRoute((command, args, options) => router.handle(command, args as Args, options));
+  setDisplayWorkspaceContext("ctx");
+  try {
+    await open("w1");
+    const lead = ((await router.handle("machine_list")) as { id: string; active: boolean }[]).find((m) => m.active)?.id;
+    assert.ok(lead);
+    assert.deepEqual(await loadFreeModelPolicy(), { ...policyOf("w1"), destination_machine: lead });
+    assert.deepEqual(await loadFreeModelPolicy({ workspace_id: "w2", destination_machine: "vm_b" }, true), { ...policyOf("w2"), destination_machine: "vm_b" });
+  } finally {
+    setMachineRoute(null);
+    setDisplayWorkspaceContext(null);
+    router.close();
+  }
+});
+
+test("on the web every Free Router order reaches the organization machine of its policy with its workspace", async () => {
+  const { router, calls, open } = freeRouterWeb();
+  setMachineRoute((command, args, options) => router.handle(command, args as Args, options));
+  setDisplayWorkspaceContext("ctx");
+  try {
+    await open("w1");
+    calls.length = 0;
+    const scope = freeModelScope({ workspace_id: "w2", destination_machine: "vm_b" });
+    const engine = freeRouterEngine(scope);
+    const workspace = "w2";
+    await engine("set_free_router_union", { workspace, platformAccount: "1", org: "org_test", sub: "user_test" });
+    await engine("free_router_binding", { workspace });
+    await engine("prove_free_router_binding", { workspace, nonce: "n" });
+    await engine("set_free_router_grant", { workspace, token: "t" });
+    await engine("clear_free_router_grant", { workspace });
+    await engine("release_free_router_owner", { sub: "user_test", workspaces: [workspace] });
+    await router.handle("list_models", { provider: "opencode" }, scope);
+    await router.handle("set_provider_consent", { provider: "opencode", accepted: true }, scope);
+    // Tras una escritura el router relee por detrás la lista de una máquina que aún no la dio: no es del pase.
+    assert.deepEqual(calls.filter((c) => c.command !== "list_workspaces").map((c) => [c.command, c.machine, c.workspace]), [
+      "set_free_router_union", "free_router_binding", "prove_free_router_binding", "set_free_router_grant",
+      "clear_free_router_grant", "release_free_router_owner", "list_models", "set_provider_consent",
+    ].map((command) => [command, "vm_b", "w2"]));
+  } finally {
+    setMachineRoute(null);
+    setDisplayWorkspaceContext(null);
+    router.close();
+  }
 });

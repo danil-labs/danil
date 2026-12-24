@@ -930,7 +930,9 @@ function createRouterCore(config: RouterConfig) {
       if (typeof id === "string" && (id === self && (!scopedLocal || hasHere(active)) || fleet.has(id))) return { runtime: null };
     }
     const machine = headerOf(options, "x-danil-machine");
-    const workspace = LISTING.has(command) ? null : headerOf(options, "x-danil-workspace") ?? active;
+    // Una lista no lleva el workspace de la página; `workspaces_startup` lleva el que nombra su cabecera: por el relay, sin él no hay activo ni política del Router.
+    const asked = command === "list_workspaces" ? null : headerOf(options, "x-danil-workspace");
+    const workspace = LISTING.has(command) ? asked : asked ?? active;
     const live = headerOf(options, LIVE_READ) !== null;
     if (live) options = withoutHeader(options, LIVE_READ);
     if (scopedLocal && machine && machine === self && !LISTING.has(command) && !hasHere(workspace)) throw missing(machine);
