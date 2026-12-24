@@ -10,8 +10,9 @@ import { callEngine, setMachineRoute } from "../../../../packages/engine-client/
 import { sendWithFreeRouterRetry } from "../../../../packages/features/chat/src/queries/free-router-send.ts";
 import { createRouter } from "../../../../packages/features/machines/src/queries/router.ts";
 import { freeRouterEngine } from "../../../../packages/features/settings/src/queries/free-router-adapters.ts";
-import { hydratePlatformFreeRouter, setFreeRouterHost, signOutPlatform } from "../../../../packages/features/settings/src/queries/free-router-session.ts";
+import { activatePlatform, hydratePlatformFreeRouter, setFreeRouterHost, signOutPlatform } from "../../../../packages/features/settings/src/queries/free-router-session.ts";
 import { createPlatformFreeRouterHydration } from "../../../../packages/shell/src/app/free-router-hydration.ts";
+import { createSessionContexts } from "../../../../packages/shell/src/shell/session-contexts.ts";
 import { createProviderOnWake } from "../../../../packages/shell/src/app/provider-on-wake.ts";
 import { freeModelScope } from "../../../../packages/session/src/free-model-policy.ts";
 import { setDisplayWorkspaceContext } from "../../../../packages/session/src/workspace-context.ts";
@@ -403,25 +404,168 @@ test("while one tab signs out, another tab of the same session does not link the
   try {
     await w.open();
     assert.equal(await soon(t, w, hydratePlatformFreeRouter(w.target)), "accepted");
-    other.postMessage("leaving");
+    other.postMessage({ kind: "leaving" });
     await heard();
     await freeRouterEngine(freeModelScope(w.target))("release_free_router_owner", { sub: "user_A", workspaces: ["w1"] });
     await pass(t, w, 25_000);
     assert.equal(await soon(t, w, hydratePlatformFreeRouter(w.target)), "unavailable");
     assert.equal(w.vm.owner(), null);
+    // El aviso se repite mientras la salida dura: ni la renovación de cada minuto ni la persona la vuelven a enlazar.
+    for (let beat = 0; beat < 5; beat++) { other.postMessage({ kind: "leaving" }); await heard(); await pass(t, w, 25_000); }
+    assert.equal(w.vm.owner(), null);
 
     // La salida falló: la sesión sigue y el Router vuelve en las dos.
-    other.postMessage("stayed");
+    other.postMessage({ kind: "stayed" });
     await heard();
     assert.equal(await soon(t, w, hydratePlatformFreeRouter(w.target)), "accepted");
 
     // La otra pestaña se cerró a medias, sin avisar: el Router no se queda cerrado para siempre.
-    other.postMessage("leaving");
+    other.postMessage({ kind: "leaving" });
     await heard();
     await pass(t, w, 31_000);
     assert.equal(await soon(t, w, hydratePlatformFreeRouter(w.target)), "accepted");
   } finally {
     other.close();
+    w.close();
+  }
+});
+
+test("a slow sign-out keeps telling the other tabs, also the ones opened meanwhile, until the session is closed", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: 1_000_000 });
+  const w = lab();
+  const other = new BroadcastChannel("danil.web.free-router");
+  const notes: { kind: string; sub?: string }[] = [];
+  other.onmessage = (event) => { notes.push((event as MessageEvent).data); };
+  const heard = async () => { for (let i = 0; i < 5; i++) await settle(); };
+  const count = (kind: string) => notes.filter((n) => n.kind === kind).length;
+  try {
+    await w.open();
+    assert.equal(await soon(t, w, hydratePlatformFreeRouter(w.target)), "accepted");
+    const { arrived, release } = w.holdAt("list_workspaces");
+    let logout = () => {};
+    const out = signOutPlatform(() => new Promise<void>((resolve) => { logout = resolve; }));
+    await arrived;
+    await heard();
+    assert.equal(count("leaving"), 1);
+    // La máquina tarda más que los 30 s que las otras pestañas creen un aviso.
+    await pass(t, w, 60_000);
+    await heard();
+    assert.ok(count("leaving") >= 12, `${count("leaving")}`);
+    const before = count("leaving");
+    other.postMessage({ kind: "opened" });
+    await heard();
+    assert.equal(count("leaving"), before + 1, "a tab just opened is answered at once");
+    release();
+    await heard();
+    assert.ok(count("leaving") > before + 1, "and once more when the session starts closing");
+    logout();
+    await out;
+    await heard();
+    const last = count("leaving");
+    await pass(t, w, 20_000);
+    await heard();
+    assert.equal(count("leaving"), last);
+    assert.equal(count("stayed"), 0);
+
+    await assert.rejects(signOutPlatform(async () => { throw new Error("offline"); }), /offline/);
+    await heard();
+    assert.equal(count("stayed"), 1);
+  } finally {
+    other.close();
+    w.close();
+  }
+});
+
+test("a union the engine answers after the person left is undone", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
+  for (const where of ["here", "another tab"]) {
+    const w = lab();
+    const other = new BroadcastChannel("danil.web.free-router");
+    try {
+      await w.open();
+      const { arrived, release } = w.holdAt("set_free_router_union");
+      const first = hydratePlatformFreeRouter(w.target);
+      await arrived;
+      if (where === "here") await soon(t, w, signOutPlatform(async () => {}));
+      else { other.postMessage({ kind: "leaving" }); for (let i = 0; i < 5; i++) await settle(); }
+      release();
+      assert.equal(await first, "unavailable");
+      await settle();
+      assert.ok(w.vm.calls.some((c) => c.command === "set_free_router_union"), where);
+      assert.equal(w.vm.owner(), null, where);
+    } finally {
+      other.close();
+      w.close();
+    }
+  }
+});
+
+test("signing out one of several accounts releases that person only", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: 1_000_000 });
+  const w = lab();
+  try {
+    await w.open();
+    assert.equal(await soon(t, w, hydratePlatformFreeRouter(w.target)), "accepted");
+    // Otra cuenta sale: la que enlazó el Router conserva dueña, pase y renovación.
+    await signOutPlatform(async () => {
+      assert.equal(await soon(t, w, hydratePlatformFreeRouter(w.target)), "accepted");
+    }, { sub: "user_B" });
+    assert.equal(w.vm.owner(), "user_A");
+    const before = w.grants.length;
+    await pass(t, w, 3 * 60_000);
+    assert.ok(w.grants.length > before && w.vm.usable());
+    // Sale de otra organización: igual.
+    await signOutPlatform(async () => {}, { sub: "user_A", org: "org_B" });
+    assert.equal(w.vm.owner(), "user_A");
+    // Y si esa salida es en otra pestaña.
+    const other = new BroadcastChannel("danil.web.free-router");
+    other.postMessage({ kind: "leaving", sub: "user_A", org: "org_B" });
+    for (let i = 0; i < 5; i++) await settle();
+    other.close();
+    const kept = w.grants.length;
+    await pass(t, w, 3 * 60_000);
+    assert.ok(w.grants.length > kept && w.vm.usable());
+
+    for (const who of [{ sub: "user_A", org: "org_A" }, { sub: "user_A" }]) {
+      assert.equal(await soon(t, w, hydratePlatformFreeRouter(w.target)), "accepted");
+      await signOutPlatform(async () => {
+        assert.equal(w.vm.owner(), null);
+        assert.equal(await soon(t, w, hydratePlatformFreeRouter(w.target)), "unavailable");
+        const policy = { ...w.target, version: 3, providers: PROVIDERS, lines: ["Texto"], accepted: false, enabled: false, terms: [], authority: "platform" } as unknown as Parameters<typeof activatePlatform>[0];
+        await assert.rejects(activatePlatform(policy));
+      }, who);
+      const after = w.grants.length;
+      await pass(t, w, 3 * 60_000);
+      assert.equal(w.grants.length, after, "nothing renews it");
+      assert.equal(w.vm.owner(), null);
+    }
+  } finally {
+    w.close();
+  }
+});
+
+test("the account buttons sign out through the Router release, with the person and the organization that leave", async () => {
+  const w = lab();
+  try {
+    await w.open();
+    let sessions = [
+      { family: "fam_A", sub: "user_A", email: "a@example.com", contexts: [{ context_id: "ctx", org: "org_A", org_name: "A", plan: "team" }] },
+      { family: "fam_B", sub: "user_B", email: "b@example.com", contexts: [{ context_id: "ctx_b", org: "org_B", org_name: "B", plan: "team" }] },
+    ];
+    const owners: (string | null)[] = [];
+    const contexts = createSessionContexts(async <T,>(command: string, args?: Args) => {
+      if (command === "danil_sign_out") {
+        owners.push(w.vm.owner());
+        sessions = sessions.filter((s) => s.family !== args?.family && s.contexts[0].context_id !== args?.context);
+      }
+      return { state: "connected", sessions } as T;
+    }, () => {});
+    await contexts.refresh();
+    assert.equal(await hydratePlatformFreeRouter(w.target), "accepted");
+    await contexts.close({ context: "ctx_b" });
+    await contexts.closeEmail("a@example.com", "fam_A");
+    assert.deepEqual(owners, ["user_A", null], "released before the session closes, and only for who leaves");
+  } finally {
     w.close();
   }
 });

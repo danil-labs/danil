@@ -24,11 +24,16 @@ const OFFERED_WAIT_MS = 200;
 
 let host: FreeRouterHost | null = null;
 let hostGeneration = 0;
-/** Salidas en curso en esta ventana: desde que la persona sale hasta que la sesión se cierra, nada la enlaza. */
-let leaving = 0;
-/** Hasta cuándo otra pestaña de esta sesión está saliendo. Si se cerró a medias, el plazo devuelve el Router. */
-let leavingElsewhere = 0;
+/** Quién sale: sin `sub`, toda la sesión; con `org`, solo esa organización de la persona. */
+export type Leaver = { sub?: string; org?: string };
+type TabNote = Leaver & { kind: "leaving" | "stayed" | "opened" };
+/** Salidas en curso en esta ventana: desde que la persona sale hasta que su sesión se cierra, nada la enlaza. */
+const leaving = new Set<Leaver>();
+/** Quién sale en otra pestaña y hasta cuándo se le cree. Si se cerró a medias, el plazo devuelve el Router. */
+const leavingElsewhere = new Map<string, { who: Leaver; until: number }>();
 const LEAVING_ELSEWHERE_MS = 30_000;
+/** Cada cuánto se repite el aviso: una máquina que no contesta alarga la salida más que ese plazo. */
+const LEAVING_BEAT_MS = 5_000;
 let tabs: BroadcastChannel | null = null;
 const routers = new Map<string, FreeRouterPlatform>();
 const policies = new Map<string, FreeModelPolicy>();
@@ -47,24 +52,46 @@ function listenTabs(): void {
   tabs = new BroadcastChannel("danil.web.free-router");
   (tabs as unknown as { unref?: () => void }).unref?.();
   tabs.onmessage = (event: MessageEvent) => {
-    leavingElsewhere = event.data === "leaving" ? Date.now() + LEAVING_ELSEWHERE_MS : 0;
-    if (leavingElsewhere) forgetLinks();
+    const { kind, sub, org } = event.data as TabNote;
+    const who = { sub, org };
+    // Una pestaña recién abierta pregunta si alguien está saliendo.
+    if (kind === "opened") for (const own of leaving) tellTabs("leaving", own);
+    else if (kind === "stayed") leavingElsewhere.delete(leaverKey(who));
+    else {
+      leavingElsewhere.set(leaverKey(who), { who, until: Date.now() + LEAVING_ELSEWHERE_MS });
+      dropPending();
+      for (const router of routers.values()) router.leave(sub, org);
+    }
   };
+  tellTabs("opened", {});
+}
+
+const leaverKey = (who: Leaver) => `${who.sub ?? ""}\n${who.org ?? ""}`;
+const tellTabs = (kind: TabNote["kind"], who: Leaver) => tabs?.postMessage({ kind, ...who } satisfies TabNote);
+
+/** Lo que está a medio pedir queda sin efecto; lo ya enlazado sigue renovándose. */
+function dropPending(): void {
+  hostGeneration++;
+  syncing.clear();
 }
 
 /** Lo que está en curso o programado queda sin efecto; un enlace nuevo empieza de cero. */
 function forgetLinks(): void {
-  hostGeneration++;
-  syncing.clear();
+  dropPending();
   for (const router of routers.values()) router.close();
 }
 
-const closing = () => leaving > 0 || Date.now() < leavingElsewhere;
+/** Si está saliendo esa persona; sin ámbito, si se cierra la sesión entera. */
+function closing(scope?: FreeRouterScope): boolean {
+  const now = Date.now();
+  const out = [...leaving, ...[...leavingElsewhere.values()].flatMap((l) => (now < l.until ? [l.who] : []))];
+  return out.some((who) => !who.sub || (who.sub === scope?.sub && (!who.org || who.org === scope.org)));
+}
 
 export function setFreeRouterHost(next: FreeRouterHost | null): void {
   host = next;
   forgetLinks();
-  leavingElsewhere = 0;
+  leavingElsewhere.clear();
   if (next) listenTabs();
   else {
     tabs?.close();
@@ -122,7 +149,7 @@ export function syncPlatformFreeRouter(policy: FreeModelPolicy): Promise<Platfor
     } catch {
       return "unavailable";
     }
-    if (gen !== hostGeneration) return "unavailable";
+    if (gen !== hostGeneration || closing(scope)) return "unavailable";
     const router = routerFor(policy, h);
     const state = await router.read(scope.account);
     if (gen !== hostGeneration) return "unavailable";
@@ -169,7 +196,7 @@ export async function activatePlatform(policy: FreeModelPolicy): Promise<void> {
   if (!h || closing()) throw closed();
   const gen = hostGeneration;
   const scope = await scopeOf(policy, h);
-  if (gen !== hostGeneration) throw closed();
+  if (gen !== hostGeneration || closing(scope)) throw closed();
   const router = routerFor(policy, h);
   const state = await router.read(scope.account);
   if (state.kind !== "ready") throw closed(state.kind === "unavailable" ? state.code : undefined);
@@ -193,40 +220,50 @@ export async function withdrawPlatform(policy: FreeModelPolicy): Promise<void> {
 }
 
 /**
- * Cierra la sesión con `logout`; antes, cada motor conocido suelta a esta persona (también tras reiniciar la ventana) y se
- * borran sus bindings. Hasta que `logout` termina nada la vuelve a enlazar, y si falla, sigue dentro y el Router vuelve.
+ * Cierra con `logout` la sesión de `who` (toda, o la de una de las cuentas); antes, cada motor conocido suelta a esa persona
+ * (también tras reiniciar la ventana) y se borran sus bindings. Hasta que `logout` termina nada la vuelve a enlazar, y si
+ * falla, sigue dentro y el Router vuelve. Las demás cuentas conservan el suyo.
  */
-export async function signOutPlatform<T>(logout: () => Promise<T>): Promise<T> {
-  leaving++;
-  tabs?.postMessage("leaving");
+export async function signOutPlatform<T>(logout: () => Promise<T>, who: Leaver = {}): Promise<T> {
+  const mine = { ...who };
+  leaving.add(mine);
+  tellTabs("leaving", mine);
+  const beat = setInterval(() => tellTabs("leaving", mine), LEAVING_BEAT_MS);
+  (beat as unknown as { unref?: () => void }).unref?.();
   try {
-    await releasePerson().catch(() => {});
+    await releasePerson(mine).catch(() => {});
+    // Las otras pestañas esperan también mientras la sesión se cierra.
+    tellTabs("leaving", mine);
     return await logout();
   } catch (error) {
-    tabs?.postMessage("stayed");
+    tellTabs("stayed", mine);
     throw error;
   } finally {
-    leaving--;
+    clearInterval(beat);
+    leaving.delete(mine);
   }
 }
 
-async function releasePerson(): Promise<void> {
+async function releasePerson({ sub, org }: Leaver): Promise<void> {
   const h = host;
   if (!h) return;
   // Un pase a medio pedir no vuelve a unir a quien está saliendo.
-  hostGeneration++;
-  syncing.clear();
-  const linked = [...routers.values()].flatMap((router) => router.people());
-  const who = await h.identity().catch(() => null);
-  const subs = new Set([...scopes.values()].map((s) => s.sub).concat(linked, who ? [who.sub] : []));
+  dropPending();
+  const linked = [...scopes.values(), ...[...routers.values()].flatMap((router) => router.links())];
+  const who = sub ? { sub } : await h.identity().catch(() => null);
+  const subs = new Set(sub ? [sub] : linked.map((s) => s.sub).concat(who ? [who.sub] : []));
   if (!routers.has("")) routers.set("", createFreeRouterPlatform({ edge: h.edge, engine: h.engine(null) }));
   await Promise.all([...routers.entries()].map(async ([key, router]) => {
     const engine = key ? h.engine(policies.get(key)!) : h.engine(null);
-    const listed = (await engine("list_workspaces", {}).catch(() => null)) as { workspaces?: { id?: unknown }[] } | null;
-    const workspaces = (listed?.workspaces ?? []).map((w) => w.id).filter((id): id is string => typeof id === "string");
-    await Promise.all([...subs].map((sub) => router.signOut(sub, workspaces).catch(() => {})));
+    // Si solo sale de una organización, el motor conserva a la persona en los workspaces de las demás.
+    const listed = org ? null : ((await engine("list_workspaces", {}).catch(() => null)) as { workspaces?: { id?: unknown }[] } | null);
+    const workspaces = org
+      ? [...new Set(router.links().filter((s) => s.sub === sub && s.org === org).map((s) => s.workspace))]
+      : (listed?.workspaces ?? []).map((w) => w.id).filter((id): id is string => typeof id === "string");
+    if (org && !workspaces.length) return;
+    await Promise.all([...subs].map((person) => router.signOut(person, workspaces, org).catch(() => {})));
   }));
-  scopes.clear();
+  for (const [key, scope] of [...scopes]) if ((!sub || scope.sub === sub) && (!org || scope.org === org)) scopes.delete(key);
 }
 
 /** El motor marca la política de un workspace que no es personal (campo aditivo); sin la marca, camino personal. */
