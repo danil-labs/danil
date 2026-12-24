@@ -7,6 +7,14 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import { SKIPPED_EXIT_CODE, walkFiles } from "./git.mjs";
+import {
+  PENDING_REPAIR_REL,
+  comparePendingRepairAgainstBase,
+  evaluateRunOutcomes,
+  loadPendingRepair,
+  parsePendingRepair,
+  readBasePendingRepair,
+} from "./pending-repair.mjs";
 import { lowerPriority } from "./priority.mjs";
 import { typecheckBin } from "./typescript.mjs";
 import { quickRefusal, quickScope } from "./verify-scope.mjs";
@@ -84,10 +92,22 @@ const steps = [
   ["Keyboard shortcuts detect the platform and use a browser-safe new-task shortcut on the web", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/shortcuts.test.ts")], root],
   ["Workspace logo assets go through the web and Desk edge", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/workspace-logo-assets.test.ts")], root],
   ["Package tests: packages/attention/test", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/attention/test/inbox.test.ts")], root],
-  ["Package tests: packages/features/machines/test", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/features/machines/test/links.test.ts")], root],
-  ["Package tests: packages/engine-client/test", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/engine-client/test/chatFileParts.test.ts"), join(root, "../../packages/engine-client/test/computerUse.test.ts"), join(root, "../../packages/engine-client/test/history.test.ts")], root],
-  ["Package tests: packages/platform-client/test", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/platform-client/test/connections.test.ts"), join(root, "../../packages/platform-client/test/memory.test.ts"), join(root, "../../packages/platform-client/test/messaging-events.test.ts"), join(root, "../../packages/platform-client/test/plan-rules.test.ts"), join(root, "../../packages/platform-client/test/registry.test.ts"), join(root, "../../packages/platform-client/test/shared-read.test.ts")], root],
+  ["Package tests: packages/features/machines/test", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/features/machines/test/links.test.ts"), join(root, "../../packages/features/machines/test/fleet-pins.test.ts")], root],
+  ["Package tests: packages/engine-client/test", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/engine-client/test/chatFileParts.test.ts"), join(root, "../../packages/engine-client/test/computerUse.test.ts"), join(root, "../../packages/engine-client/test/history.test.ts"), join(root, "../../packages/engine-client/test/queries.test.ts")], root],
+  ["Package tests: packages/host/test", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/host/test/ipc-dialog.test.ts")], root],
+  ["Package tests: packages/platform-client/test", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/platform-client/test/connections.test.ts"), join(root, "../../packages/platform-client/test/memory.test.ts"), join(root, "../../packages/platform-client/test/messaging-events.test.ts"), join(root, "../../packages/platform-client/test/plan-rules.test.ts"), join(root, "../../packages/platform-client/test/registry.test.ts"), join(root, "../../packages/platform-client/test/schema.test.ts"), join(root, "../../packages/platform-client/test/shared-read.test.ts")], root],
   ["Package tests: packages/ui/test", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/ui/test/bundled.test.ts"), join(root, "../../packages/ui/test/command.test.ts"), join(root, "../../packages/ui/test/legacy-compat.test.ts"), join(root, "../../packages/ui/test/machine-status.test.ts"), join(root, "../../packages/ui/test/missing-folder.test.ts"), join(root, "../../packages/ui/test/tasks/view.test.ts"), join(root, "../../packages/ui/test/tool-marks.test.ts")], root],
+  ["Remote loopback helper notifies reactive consumers when resolved later", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "../../packages/ui/test/remote-loopback.test.ts")], root],
+  ["Attachments stay square in the composer", process.execPath, ["--test", join(root, "tests/unit/attachments-square.test.mjs")], root],
+  ["Composer buffer preserves text and selection", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/composer-buffer.test.ts")], root],
+  ["Composer height scales within its bounds", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/composer-height.test.ts")], root],
+  ["Engine query cache deduplicates and invalidates reads", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/engine-query-cache.test.ts")], root],
+  ["Memory account reads follow the workspace organization", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/memory-account.test.ts")], root],
+  ["Onboarding GitHub account flow uses the Danil app", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/onboarding-github-account.test.ts")], root],
+  ["Shared clock ticks once for all subscribers", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/shared-clock.test.ts")], root],
+  ["Thinking lag decoupling isolates streaming updates", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/thinking-lag-decoupling.test.ts")], root],
+  ["Web tasks on another org machine route through its session", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/web-task-other-org-machine.test.ts")], root],
+  ["Pending-repair debt list schema, ratchet and evaluation rules hold", process.execPath, ["--test", join(root, "tests/unit/verify-pending-repair.test.mjs")], root],
   ["Chat visual directives split the message with the Danil and the old name", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/visual-directive.test.ts")], root],
   ["Startup identity migration gate covers all states, retry, continue-without-migrating and the nothing-to-migrate mark", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/migration-store.test.ts")], root],
   ["Build variables read the Danil name and fall back to the old one", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/build-env.test.ts")], root],
@@ -115,7 +135,6 @@ const steps = [
   ["Threads own transcript history and streaming reconciliation", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/threads-store.test.ts")], root],
   ["A finished answer never goes back into the activity row, live or from history, while narration still folds", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/answer-stays-visible.test.ts")], root],
   ["With its machine off a task shows its last copy with a notice and pending rows, and swaps to the live thread when it comes back", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/offline-copy-mount.test.mjs")], root],
-  ["A message to an unreachable task waits as pending and leaves once; reopening it shows the last copy with its notice until it answers", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/offline-outbox-window.test.mjs")], root],
   ["The recent read-only copy is bounded, keyed by machine, workspace and context, paints while reading and gives way to the live thread", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/offline-copy.test.ts")], root],
   ["The outbox persists unsent messages and delivers them in order, once, after a restart too", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/outbox.test.ts")], root],
   ["The thread LRU releases the oldest unprotected hidden threads and drains soft overshoot", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/thread-lru.test.ts")], root],
@@ -618,6 +637,9 @@ const steps = [
     root,
   ],
   ["Bundles the front", process.execPath, [join(root, "node_modules/vite/bin/vite.js"), "build"], root],
+  ["A message to an unreachable task waits as pending and leaves once; reopening it shows the last copy with its notice until it answers", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/offline-outbox-window.test.mjs")], root],
+  ["Git Control GitHub settings hydrate from SWR cache and revalidate cleanly", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/github-account-settings.test.mjs")], root],
+  ["Markdown renderer and micromark stay in lazy chunks outside the main bundle", process.execPath, ["--test", join(root, "tests/unit/web-lazy-markdown.test.mjs")], root],
   ["Initial load stays under its ceiling", process.execPath, [join(root, "tests/perf/bundle-size.mjs")], root],
   ["Front mounts", process.execPath, [join(root, "scripts/guards/mount-frontend.mjs")], root],
   ["Task notices mount", process.execPath, [join(root, "scripts/guards/mount-task-notices.mjs")], root],
@@ -731,11 +753,37 @@ if (undocumented.length) {
 }
 
 /**
- * Pruebas fuera de la cadena a propósito, cada una con su causa: fallan igual en la base del tren y su
- * arreglo no es de este cambio. Se listan en cada corrida; una que vuelva a pasar se registra y sale de aquí.
+ * Pasos con deuda conocida o en revisión (apps/desktop/scripts/verify-pending-repair.json).
+ * Corren igual: una falla listada se reporta sin poner rojo; un paso listado que pasa pone rojo hasta sacarlo.
  */
-const PENDING_REPAIR = new Map([
-]);
+const knownStepNames = new Set([...steps, ...rustSteps].map(([name]) => name));
+const pendingLoad = loadPendingRepair(root, knownStepNames);
+if (pendingLoad.errors.length > 0) {
+  console.error(`Invalid ${PENDING_REPAIR_REL}:`);
+  for (const error of pendingLoad.errors) console.error(`  ${error}`);
+  process.exit(1);
+}
+const PENDING_REPAIR = pendingLoad.map;
+const explicitBase = process.argv.find((argument) => argument.startsWith("--base="))?.slice(7);
+const pendingBaseRef = explicitBase ?? (process.env.GITHUB_BASE_REF ? `origin/${process.env.GITHUB_BASE_REF}` : BASE);
+const basePending = readBasePendingRepair(root, pendingBaseRef);
+if (basePending.status === "missing_ref" && process.env.CI) {
+  console.error(`Cannot verify ${PENDING_REPAIR_REL} ratchet: base ref "${pendingBaseRef}" is missing.`);
+  process.exit(1);
+}
+if (basePending.status === "ok") {
+  const parsedBase = parsePendingRepair(basePending.raw);
+  if (parsedBase.errors.length > 0) {
+    console.error(`Base ${PENDING_REPAIR_REL} in ${pendingBaseRef} is invalid:`);
+    for (const error of parsedBase.errors) console.error(`  ${error}`);
+    process.exit(1);
+  }
+  const ratchet = comparePendingRepairAgainstBase(PENDING_REPAIR, parsedBase.map);
+  if (!ratchet.ok) {
+    for (const error of ratchet.errors) console.error(`  ${error}`);
+    process.exit(1);
+  }
+}
 
 {
   const scheduled = new Set(steps.flatMap(([, , args]) => args));
@@ -747,9 +795,7 @@ const PENDING_REPAIR = new Map([
   const unscheduled = roots.flatMap((dir) => [...walkFiles(dir)])
     .filter((path) => /\.test\.(ts|mjs)$/.test(path))
     .filter((path) => !scheduled.has(path))
-    .map((path) => relative(root, path).replaceAll("\\", "/"))
-    .filter((path) => !PENDING_REPAIR.has(path));
-  for (const [path, why] of PENDING_REPAIR) console.log(`  Outside the chain until repaired: ${path} — ${why}`);
+    .map((path) => relative(root, path).replaceAll("\\", "/"));
   if (unscheduled.length > 0) {
     console.error(
       `\n  Tests outside the chain: ${unscheduled.join(", ")}` +
@@ -856,7 +902,7 @@ async function takeLock() {
   }
 }
 
-let failure = null;
+const outcomes = [];
 const skipped = [];
 const JOBS = budget();
 const pool = slots(JOBS);
@@ -865,23 +911,28 @@ async function runStep(step, weight = 1) {
   const [name, cmd, args, cwd] = step;
   await pool.acquire(weight);
   try {
-    if (failure) return;
     if (SKIP_RUST && name === cliStep[0]) {
       console.log(`  ${name.padEnd(50)}SKIPPED`);
-      skipped.push([name, "--no-cargo: needs rustc and the pinned sidecar; it runs in the full chain and verify (rust).", true]);
+      skipped.push([name, "--no-cargo: needs rustc and the pinned sidecar; it runs in the full chain and rust-gate.", true]);
+      outcomes.push({ name, status: "skipped" });
       return;
     }
     const isCargo = cmd === rustBuild.command;
     const start = Date.now();
     const result = await run(cmd, args, cwd, isCargo && cwd === backend && args[0] !== "fmt" ? rustBuild.env : process.env, isCargo ? CARGO_TIMEOUT_MS : STEP_TIMEOUT_MS);
-    if (result.status === 0) console.log(`  ${name.padEnd(50)}ok   ${((Date.now() - start) / 1000).toFixed(1)}s`);
-    else if (result.status === SKIPPED_EXIT_CODE) {
+    const elapsed = ((Date.now() - start) / 1000).toFixed(1);
+    if (result.status === 0) {
+      const label = PENDING_REPAIR.has(name) ? "PASSED (in PENDING_REPAIR)" : "ok";
+      console.log(`  ${name.padEnd(50)}${label.padEnd(5)}${elapsed}s`);
+      outcomes.push({ name, status: "ok", cmd, args, e: result });
+    } else if (result.status === SKIPPED_EXIT_CODE) {
       console.log(`  ${name.padEnd(50)}SKIPPED`);
       skipped.push([name, outputOf(result)]);
-    } else if (!failure) {
-      console.log(`  ${name.padEnd(50)}${result.timedOut ? "TIMEOUT" : "FAILED"}`);
-      failure = { name, cmd, args, e: result };
-      for (const child of running) killGroup(child);
+      outcomes.push({ name, status: "skipped" });
+    } else {
+      const tag = PENDING_REPAIR.has(name) ? "KNOWN-FAIL" : result.timedOut ? "TIMEOUT" : "FAILED";
+      console.log(`  ${name.padEnd(50)}${tag}  ${elapsed}s`);
+      outcomes.push({ name, status: "failed", cmd, args, e: result });
     }
   } finally {
     pool.release(weight);
@@ -919,40 +970,61 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
   });
 }
 console.log(`  Up to ${JOBS} steps at a time (VERIFY_JOBS changes it).`);
+if (PENDING_REPAIR.size > 0) console.log(`  Pending-repair list (${PENDING_REPAIR_REL}): ${PENDING_REPAIR.size} tracked steps (only shrinks).`);
 if (scope.plan) console.log(`  --quick against ${BASE} (${scope.mergeBase}): ${scope.count} files changed, ${steps.length - omitted.length} of ${steps.length} steps. This is NOT a full verification.`);
 console.log("");
 
 if (steps.includes(engineStep) && planned(engineStep)) await runStep(engineStep);
-if (!failure) await runAll(beforeBuild);
-if (!failure) await runInOrder(steps.filter((step) => isVite(step) && planned(step)), JOBS);
+await runAll(beforeBuild);
+await runInOrder(steps.filter((step) => isVite(step) && planned(step)), JOBS);
 // `generate_context!` lee `dist/`: cargo antes de vite falla en un checkout limpio.
-const cargoLane = SKIP_RUST || failure ? Promise.resolve() : runInOrder(steps.filter((step) => isCargoLane(step) && planned(step)), Math.ceil(JOBS / 2));
-if (!failure) await runAll(afterBuild);
+const cargoLane = SKIP_RUST ? Promise.resolve() : runInOrder(steps.filter((step) => isCargoLane(step) && planned(step)), Math.ceil(JOBS / 2));
+await runAll(afterBuild);
 await cargoLane;
 // Miden un techo de gasto; con otros pasos al lado medirían esa carga.
-if (!failure) await runInOrder(measured, JOBS);
+await runInOrder(measured, JOBS);
 releaseLock();
 
-if (failure) {
-  const { name, cmd, args, e } = failure;
-  console.error(`\n  Failed: ${name}`);
-  console.error(`      ${[cmd, ...args].join(" ")}`);
-  if (e?.signal) console.error(`      ended by signal ${e.signal}`);
-  if (e?.timedOut) console.error("      passed its deadline and was killed with its children");
-  console.error("");
-  for (const [stream, output] of [["stdout", e?.stdout], ["stderr", e?.stderr]]) {
-    const text = (output ?? "").toString().trimEnd();
-    if (!text) continue;
-    const lines = text.split("\n");
-    console.error(`      ${stream}:`);
-    for (const line of lines.slice(-40)) console.error(`      ${line}`);
-    if (lines.length > 40) console.error(`\n  (${lines.length - 40} earlier lines of ${stream} — run that command alone again)`);
+const summary = evaluateRunOutcomes(outcomes, PENDING_REPAIR);
+const seconds = ((Date.now() - startedAt) / 1000).toFixed(0);
+
+if (summary.knownFailures.length > 0) {
+  console.log(`\n  Known failing steps in ${PENDING_REPAIR_REL} (${summary.knownFailures.length}, reported without failing CI):`);
+  for (const { name, entry } of summary.knownFailures) {
+    console.log(`    [${entry.section}] ${name} (${entry.date}) — ${entry.cause}`);
   }
-  console.error("");
-  process.exit(1);
+  console.log("");
 }
 
-const seconds = ((Date.now() - startedAt) / 1000).toFixed(0);
+if (summary.stalePending.length > 0) {
+  console.error(`\n  Listed in ${PENDING_REPAIR_REL} but NOW PASSING (${summary.stalePending.length}) — remove them so the list only shrinks:`);
+  for (const { name, entry } of summary.stalePending) {
+    console.error(`    [${entry.section}] ${name} (${entry.date})`);
+  }
+  console.error("");
+}
+
+if (summary.unexpectedFailures.length > 0) {
+  console.error(`\n  Unexpected failures (${summary.unexpectedFailures.length}):`);
+  for (const { name, cmd, args, e } of summary.unexpectedFailures) {
+    console.error(`\n  Failed: ${name}`);
+    console.error(`      ${[cmd, ...args].join(" ")}`);
+    if (e?.signal) console.error(`      ended by signal ${e.signal}`);
+    if (e?.timedOut) console.error("      passed its deadline and was killed with its children");
+    console.error("");
+    for (const [stream, output] of [["stdout", e?.stdout], ["stderr", e?.stderr]]) {
+      const text = (output ?? "").toString().trimEnd();
+      if (!text) continue;
+      const lines = text.split("\n");
+      console.error(`      ${stream}:`);
+      for (const line of lines.slice(-40)) console.error(`      ${line}`);
+      if (lines.length > 40) console.error(`\n  (${lines.length - 40} earlier lines of ${stream} — run that command alone again)`);
+    }
+    console.error("");
+  }
+}
+
+if (!summary.ok) process.exit(1);
 
 if (skipped.length) {
   const one = skipped.length === 1;

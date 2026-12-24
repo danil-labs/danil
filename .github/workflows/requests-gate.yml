@@ -1,4 +1,4 @@
-# The requests gate on every pull request into dev: Danil Web loads against the
+# The requests gate on every pull request into dev and main: Danil Web loads against the
 # simulated edge with a person in three organizations and must read each edge
 # route once, only for the active organization plus /v1/identity/me
 # (danil-workspace ADR 2026-12-06, one active organization = one session context).
@@ -13,7 +13,7 @@ name: requests-gate
 
 on:
   pull_request:
-    branches: [dev]
+    branches: [dev, main]
 
 concurrency:
   group: requests-gate-${{ github.ref }}
@@ -43,7 +43,10 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # verify.yml está desactivado: el catálogo y el trinquete de UI corren aquí (skill reuse-ui-catalog).
+      - name: Client-data guard
+        run: node scripts/check-no-client-data.mjs
+
+      # El catálogo y el trinquete de UI corren también aquí (skill reuse-ui-catalog).
       - name: UI catalog matches the library and every component declares its layer
         run: pnpm ui:catalog --check
 

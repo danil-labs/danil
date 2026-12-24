@@ -23,7 +23,9 @@ pnpm engine:download        # engine pinned in danil-engine.lock
 pnpm engine:start           # engine with throwaway data + window
 ```
 
-The chain stops at the first failure. `SKIPPED` means a check did not run; it
+The chain runs every step and reports all failures at the end; known failing steps live in
+`scripts/verify-pending-repair.json` (which only shrinks; a listed step that passes fails
+the run until removed). `SKIPPED` means a check did not run; it
 is not a pass. What each guard checks is in [docs/guards.md](docs/guards.md);
 `scripts/verify.mjs` requires a row there for every guard and runs every
 `tests/unit/*.test.*`. Details are in [docs/development.md](docs/development.md).
@@ -78,6 +80,8 @@ check. A fix reproduces its defect first; if it could not be reproduced, say so.
 ## Pull requests
 
 Open them against `dev` from a branch of your fork; `dev` goes to `main` after
-QA. Run `pnpm verify` locally before asking for a merge: GitHub Actions is not
-the gate. Don't touch signing or publishing steps unless a
-maintainer asked for it.
+QA. GitHub Actions runs `front-gate.yml` (`pnpm verify --no-cargo`), `requests-gate.yml`
+and `rust-gate.yml` (Linux and Windows) on every PR to `dev` and `main`, plus
+`typing-lag-gate.yml` (informational) on PRs to `dev`. Also run `pnpm verify` locally
+on every platform your change touches (especially macOS) before asking for a merge.
+Don't touch signing or publishing steps unless a maintainer asked for it.

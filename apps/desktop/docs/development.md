@@ -243,7 +243,8 @@ assets; it has no separate API origin setting. There is no legacy session select
 
 Tests may explicitly inject `https://api.danil.ai` as a fictional origin; this
 does not configure a deployment. For the local front verification chain, run
-`DANIL_WEB_API_ORIGIN=https://api.danil.ai corepack pnpm verify --no-cargo`.
+`DANIL_WEB_API_ORIGIN=https://edge.danil.ai DANIL_WEB_BASE=/ corepack pnpm verify --no-cargo`
+(which also runs in CI on every PR to `dev` and `main` via `.github/workflows/front-gate.yml`).
 
 `tests/integration/window-page.test.mjs` mounts the real task window against a
 simulated cookie edge and relay. `tests/integration/window.browser.py` exercises
@@ -341,8 +342,10 @@ needs a network on a Windows 10 without WebView2).
 
 ## Releases
 
-GitHub Actions no longer run: `publish.yml` does not build or publish
-anything. Desktop releases are built and checked by hand on the VMs, following
+`publish.yml` does not build or publish desktop releases automatically: GitHub Actions
+runs the PR gates (`front-gate.yml`, `requests-gate.yml`, `rust-gate.yml` on Linux and
+Windows, and `typing-lag-gate.yml` on `dev`), while desktop releases are built and checked
+by hand on the VMs, following
 [docs/release/desktop-manual.md](https://github.com/danil-labs/danil-workspace/blob/main/docs/release/desktop-manual.md)
 in `danil-workspace`. Every publication, pre-release or release, needs the
 person's explicit confirmation of the version and its type.

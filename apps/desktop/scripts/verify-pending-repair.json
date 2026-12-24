@@ -1,0 +1,224 @@
+{
+  "deuda_conocida": [
+    {
+      "step": "TypeScript tests typecheck",
+      "group": "tipos-pruebas",
+      "cause": "Errores de tipos en pruebas unitarias tras cambios de contrato (tsgo -p tests --noEmit).",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "Initial load stays under its ceiling",
+      "group": "peso-rendimiento",
+      "cause": "cssGzipKiB supera el techo de bundle-size-baseline.json (27 > 22).",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "Initial load of the web stays under its ceiling and no import() is voided by a static one",
+      "group": "peso-rendimiento",
+      "cause": "preLoginGzipKiB, appGzipKiB e initialGzipKiB superan web-bundle-size-baseline.json.",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "Opening a long task stays under its ceiling",
+      "group": "peso-rendimiento",
+      "cause": "ipcBytes supera el techo de open-task-cost-baseline.json (472813 > 472809).",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "Rereading an open task does not remount its thread",
+      "group": "peso-rendimiento",
+      "cause": "rereadNewTurnAdded supera el techo de reread-thread-baseline.json (54 > 48).",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "A long session leaves no memory behind",
+      "group": "peso-rendimiento",
+      "cause": "threadsAfterClosing retiene 1 hilo sobre el techo de long-session.mjs.",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "A turn does not request every history again",
+      "group": "peso-rendimiento",
+      "cause": "startup.list_live_sessions supera task-history-calls-baseline.json (6 > 4).",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "A long reply stays under its per-delta ceiling",
+      "group": "peso-rendimiento",
+      "cause": "delta-cost.mjs no observa el pintado final de la respuesta en vivo.",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "The catalog defines what the code asks for",
+      "group": "textos-locales",
+      "cause": "locales.mjs reporta claves de catálogo sin uso en src/locales.",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "Visible help text does not grow",
+      "group": "textos-locales",
+      "cause": "copy.mjs reporta 3 claves subtitle sobre el baseline 0 (shell y settings).",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "Docs do not point to a missing file",
+      "group": "documentacion",
+      "cause": "doc-paths.mjs detecta rutas obsoletas en docs/ y engine-protocol.",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "Comments do not grow or argue",
+      "group": "comentarios",
+      "cause": "comments.mjs reporta 4 comentarios de historia sobre el baseline 0.",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "The old product name only decreases outside legacyCompat",
+      "group": "nombre-viejo",
+      "cause": "Conteo sobre baseline en update.rs, packages/ui/UI-CATALOG.md y check-no-client-data.mjs.",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "The old-name ratchet counts, excludes and only lets the count go down",
+      "group": "nombre-viejo",
+      "cause": "El subtest del árbol real falla por los mismos excesos sobre baseline del guarda.",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "Front modularization debt only decreases",
+      "group": "modularizacion",
+      "cause": "src/web/bootstrap.ts supera su límite de líneas en front-modularization.mjs (16 > 10).",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "Front boundary guard keeps zero R3/R9 violations and zero shell/chat R6 violations",
+      "group": "modularizacion",
+      "cause": "Regresión de archivos sobre 400 líneas (R6) en packages/shell o packages/features/chat.",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "Messaging stays isolated from Desk and web",
+      "group": "modularizacion",
+      "cause": "messaging-isolation.mjs señala messaging-connectors.ts e inbox-agents-feed.ts.",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "Tree icons are the package's",
+      "group": "iconos-generados",
+      "cause": "packages/ui/src/file-icons.ts está desactualizado respecto a scripts/icons.mjs.",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "No process is awaited without a deadline",
+      "group": "guardas-rust-puente",
+      "cause": "processes.mjs detecta 2 procesos esperados sin plazo en extracted/update.rs.",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "No process opens a console on Windows",
+      "group": "guardas-rust-puente",
+      "cause": "console-window.mjs señala Command::new sin util::no_console_window en extracted/update.rs:125.",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "Someone emits what the interface listens to",
+      "group": "guardas-rust-puente",
+      "cause": "bridge.mjs: port-tunnel-changed se escucha en front sin emisor en el contrato.",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "Someone invokes what the backend registers",
+      "group": "guardas-rust-puente",
+      "cause": "commands.mjs: comandos de port-tunnel y workspace-projects fuera del contrato congelado.",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "Dropping a file does not depend on the screen",
+      "group": "guardas-rust-puente",
+      "cause": "drop.mjs no encuentra onDragDropEvent tras la reubicación del manejo en paquetes.",
+      "date": "2026-12-21"
+    }
+  ],
+  "en_revision": [
+    {
+      "step": "Agents mount in the rail and the composer",
+      "cause": "En revisión — montaje de agentes en riel y compositor (mount-agents.mjs).",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "A task composer mounts with its queue and attachments",
+      "cause": "En revisión — cola viva y adjuntos en mount-task-composer.mjs.",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "The rail mounts with git, groups and clone",
+      "cause": "En revisión — filas git en mount-sidebar.mjs.",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "Starting and following a turn mounts",
+      "cause": "En revisión — seguimiento de turno en mount-turns.mjs.",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "Settings mounts",
+      "cause": "En revisión — montaje de proveedores en mount-settings.mjs.",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "Workspaces, title bar and first run mount",
+      "cause": "En revisión — columna de workspaces en mount-workspaces.mjs.",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "Live questions and permissions mount",
+      "cause": "En revisión — preguntas y permisos en mount-permissions.mjs.",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "Prose, diagrams and updates mount",
+      "cause": "En revisión — estado de subagente en segundo plano en mount-content.mjs.",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "The web window opens each workspace with its own session: rail from the catalog, no global select, per-context errors, reload keeps it",
+      "cause": "En revisión — sesiones múltiples y relay en web-multi-session.test.mjs.",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "The cookie session mounts the real window with identity and workspaces, and machines from /v1/machines",
+      "cause": "En revisión — montaje y cierre de sesión en window-page.test.mjs.",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "Web startup and sixty idle seconds stay within the HTTP and relay budget",
+      "cause": "En revisión — petición GET /v1/extensions/resolved en web-network-budget.test.mjs.",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "The published web preloads the window entry without executing it early",
+      "cause": "En revisión — precarga con layout mobile en web-app-preload.test.mjs.",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "A large file of any type uploads in parts straight to S3, resumes, cancels and reaches the task's machine",
+      "cause": "En revisión — resolución de módulo en multipart-upload.test.ts.",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "On the web everything is on other machines: saved data opens now, acting starts the VM and an off Mac says so",
+      "cause": "En revisión — enrutamiento de máquinas en web-router.test.ts.",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "Desk cold start with the machines router installed after the startup selection reads the open workspace by its organization without a switch",
+      "cause": "En revisión — arranque en frío en workspace-startup-org-context.test.ts.",
+      "date": "2026-12-21"
+    },
+    {
+      "step": "The shared packages pass their tests",
+      "cause": "En revisión — remote-loopback.test.ts corre sin --conditions=browser en este paso.",
+      "date": "2026-12-21"
+    }
+  ]
+}

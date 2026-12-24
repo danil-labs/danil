@@ -1,6 +1,6 @@
 # Verification guards
 
-`pnpm verify` runs `scripts/verify.mjs`, side by side within the budget of the machine, and stops at the first failure.
+`pnpm verify` runs `scripts/verify.mjs`, side by side within the budget of the machine, runs every step and reports all failures at the end. Known failing steps are tracked in `scripts/verify-pending-repair.json` (which only shrinks; a listed step that passes fails the run until removed).
 `SKIPPED` (skipped) marks a check that could not run. In CI a skip fails the
 run; locally it is allowed and listed in the summary. `--no-cargo` skips the
 Rust steps.

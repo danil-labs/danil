@@ -6,7 +6,8 @@ the catalog); the rest are development tools run by hand (`engine.mjs`,
 `version.mjs`, `notices.mjs`, `icons.mjs`, `phrases.mjs`), and `web-mobile.mjs`, the standalone legacy mobile browser export. Tests live in
 [tests/](../tests/AGENTS.md).
 
-- `verify.mjs` lists every step and stops at the first failure. Its catalog is
+- `verify.mjs` lists every step, runs them all and reports all failures at the end
+  (known failing steps live in `verify-pending-repair.json`, which only shrinks). Its catalog is
   [docs/guards.md](../docs/guards.md). Steps run side by side within a budget
   from the machine's cores and free memory (`VERIFY_JOBS=1` runs them one at a
   time), so a new step cannot depend on another step of its stage. Stages:
