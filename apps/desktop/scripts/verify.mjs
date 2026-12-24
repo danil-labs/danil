@@ -97,6 +97,7 @@ const steps = [
   ["No legacy billing route in clients", process.execPath, [join(root, "scripts/guards/no-legacy-billing.mjs")], root],
   ["Legacy billing guard covers templates and absolute URLs in app and packages", process.execPath, ["--test", join(root, "tests/unit/no-legacy-billing.test.mjs")], root],
   ["Billing role scopes are fail-closed", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/billing-v2-scopes.test.ts")], root],
+  ["A payment link opens one Stripe page and waits for the server to say it was paid", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/payment-link.test.ts")], root],
   ["Billing edge requests use pinned examples", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/billing-v2-api.test.ts")], root],
   ["Billing plan status line: payment method needed, ends, renews and suspended, falling back without the new fields", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/billing-v2-status.test.ts")], root],
   ["Crear workspace: Pro va a checkout y Team a createOrganization", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/create-workspace-checkout.test.ts")], root],
