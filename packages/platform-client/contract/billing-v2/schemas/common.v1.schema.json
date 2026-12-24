@@ -128,6 +128,10 @@
       "type": "string",
       "pattern": "^bsub_[0-9A-Za-z]{16,40}$"
     },
+    "payment_link_id": {
+      "type": "string",
+      "pattern": "^plnk_[0-9a-f]{32}$"
+    },
     "checkout_id": {
       "type": "string",
       "pattern": "^bchk_[0-9A-Za-z]{16,40}$"
