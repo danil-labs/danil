@@ -14,7 +14,8 @@ import { sealLiveIntoBase } from "../model/turnSeal.ts";
 import { MAX_CACHED_HIDDEN } from "../model/threadLru.ts";
 import { createThreadCache } from "./thread-cache.ts";
 
-export type MachineWait = { machine: string; phase: "waking" | "connecting" };
+/** Qué demora un envío: `router` espera el pase del Router IA gratis, con la máquina ya encendida. */
+export type MachineWait = { machine: string; phase: "waking" | "connecting" | "router" };
 export type MachineReadinessRow = { id: string; local?: boolean; on?: boolean; connection?: string };
 
 /** Una máquina anunciada como `online` por el relay deja atrás «Encendiendo…» sin esperar a que resuelva `send_message`. */
@@ -22,6 +23,9 @@ export function isMachineReadyForWait(machineId: string, rows: readonly MachineR
   const row = rows.find((m) => m.id === machineId);
   return Boolean(row && (row.local || (row.on && row.connection !== "unknown")));
 }
+
+/** Si la espera ya terminó porque su máquina está lista; la del pase la retira quien envía. */
+export const waitEnded = (wait: MachineWait, rows: readonly MachineReadinessRow[]) => wait.phase !== "router" && isMachineReadyForWait(wait.machine, rows);
 
 type Options = { headers: Record<string, string> };
 type Invoke = <T>(command: string, args?: Record<string, unknown>, options?: Options) => Promise<T>;
@@ -400,13 +404,13 @@ export function createThreadsCore(deps: {
     reconcileMachineWaits: (rows: readonly MachineReadinessRow[]) => {
       if (disposed) return;
       const current = untrack(machineWaits);
-      const stale = Object.entries(current).filter(([, wait]) => wait && isMachineReadyForWait(wait.machine, rows));
+      const stale = Object.entries(current).filter(([, wait]) => waitEnded(wait, rows));
       if (!stale.length) return;
       setMachineWaits((prev) => {
         let changed = false;
         const next: Record<string, MachineWait> = { ...prev };
         for (const [id, wait] of Object.entries(prev)) {
-          if (wait && isMachineReadyForWait(wait.machine, rows)) {
+          if (waitEnded(wait, rows)) {
             delete next[id];
             changed = true;
           }

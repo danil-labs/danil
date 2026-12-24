@@ -118,6 +118,13 @@ export const APP_ACTIONS = [
   // `!` en el cuadro: un comando de terminal en la carpeta de la tarea.
   "run_shell_command",
   "stop_shell_command",
+  // El pase del Router IA gratis (`free_router_platform_v1`): enlazar, pedirlo, renovarlo y soltarlo al salir. Lo manda
+  // el teléfono solo, y ninguna enciende la máquina (`PASSIVE` en la flota).
+  "set_free_router_union",
+  "free_router_binding",
+  "prove_free_router_binding",
+  "set_free_router_grant",
+  "release_free_router_owner",
   // Adjuntar desde el teléfono: el archivo viaja en base64 y queda en la máquina.
   // `guardar_adjunto` acepta documentos y el nombre original (motor con
   // `attachment_documents_v1`); el de imágenes queda para los motores anteriores.

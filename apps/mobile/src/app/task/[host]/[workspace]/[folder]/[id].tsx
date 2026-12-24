@@ -70,6 +70,7 @@ import { KeyboardScreen } from "../../../../../ui/KeyboardScreen";
 import { ApprovalCard } from "../../../../../ui/ApprovalCard";
 import { PermissionCard } from "../../../../../ui/PermissionCard";
 import { untoldNotices, useTaskApprovals } from "../../../../../lib/approvals";
+import { useRouterPreparing } from "../../../../../lib/useFreeRouter";
 import { marksOf } from "../../../../../lib/cards";
 import { HeaderToolsDial } from "../../../../../ui/HeaderToolsDial";
 import { MobileDrawer } from "../../../../../ui/MobileDrawer";
@@ -875,7 +876,8 @@ export default function TaskScreen() {
   // `critical`, y `full` sin turno vivo, en el flujo de la tarea como las otras notas de la máquina: no tapa nada.
   const storageLine = storageNote(storageAlert, lang, running || Boolean(optimisticSend));
   const asleepNote = asleep && host ? (host.canAct() === "outdated" ? w("web.machines.outdated_action", { name: host.label }) : w("web.machines.off_action", { name: host.label })) : null;
-  const wakingNote = (waking || host?.power() === "starting") && host ? w("shell.machines.waking", { name: host.label }) : null;
+  const preparing = useRouterPreparing(host?.id, id);
+  const wakingNote = preparing ? w("surfaces.free_preparing") : (waking || host?.power() === "starting") && host ? w("shell.machines.waking", { name: host.label }) : null;
   const owner = useRef({}).current;
   useEffect(() => {
     publishWork(key, owner, { runs: thread.runs, since, permissions, deciding, asleep: asleepNote, waking: wakingNote, note: note ? formatStatusPhrase(note, lang === "en" ? "en" : "es") : null, questions: questions.length, decide });

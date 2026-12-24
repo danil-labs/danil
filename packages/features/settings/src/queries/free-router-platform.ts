@@ -4,7 +4,6 @@
  */
 import type { EdgeMethod } from "../../../../platform-client/src/client.ts";
 import { isNotAvailableStatus } from "../../../../platform-client/src/index.ts";
-import { workspaceFreeRouterPath } from "../../../../platform-client/src/workspaces.ts";
 import { freeRouterCode } from "../../../../session/src/free-router-code.ts";
 
 export type FreeRouterScope = {
@@ -125,6 +124,7 @@ const RENEW_RETRY_MS = 15_000;
 /** Cuánto espera la salida a una unión sin contestar. */
 const UNION_WAIT_MS = 3_000;
 /** Lo que no decide la plataforma ni el motor: un corte. Lo demás cierra y no se repite solo. */
+export const isTransientRefusal = (e: unknown) => transient(codeOf(e));
 const transient = (code: string) => code === "temporarily_unavailable" || code === "rate_limited" || (code !== "stale" && !code.startsWith("free_router") && !PROBLEMS.has(code));
 
 export function createFreeRouterPlatform(deps: FreeRouterDeps) {
@@ -140,7 +140,7 @@ export function createFreeRouterPlatform(deps: FreeRouterDeps) {
   const budgetMs = deps.budgetMs ?? 20_000;
   const entries = new Map<string, Entry>();
   let epochs = 0;
-  const base = workspaceFreeRouterPath;
+  const base = (account: string) => `/v1/workspaces/${account}/free-router`;
   const idOf = (s: FreeRouterScope) => `${s.account}\n${s.workspace}\n${s.sub}`;
 
   /** Un intento con su clave: repite lo transitorio dentro del presupuesto y nunca lo definitivo. */

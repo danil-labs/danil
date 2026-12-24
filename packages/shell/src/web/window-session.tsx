@@ -34,7 +34,9 @@ import { webDanilCreditsSource } from './danil-credits-source';
 import { mountWindow } from './window';
 import '../../../ui/src/phrases';
 import { contextMachinesQuery } from '../../../features/machines/src/queries/machines-query';
-import { freeRouterEngine, freeRouterWebEdge } from '../../../features/settings/src/queries/free-router-adapters';
+import { freeRouterEngine } from '../../../features/settings/src/queries/free-router-adapters';
+import { freeRouterWebEdge } from '../../../features/settings/src/queries/free-router-web-edge';
+import { loadFreeModelPolicy } from '../../../session/src/free-model-policy-load';
 import { setFreeRouterHost, signOutPlatform } from '../../../features/settings/src/queries/free-router-session';
 import { clearGithubAccountCache } from '../../../features/settings/src/model/github-account-cache';
 import { billingHref, reactivateHref } from '../../../platform-client/src/billing-route';
@@ -389,6 +391,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       const webIdentity = active.freeRouterIdentity(rail.accountOf);
       setFreeRouterHost({
         edge: freeRouterWebEdge(transport),
+        policy: captured => loadFreeModelPolicy(captured, true),
         engine: policy => freeRouterEngine(policy ? freeModelScope(policy) : undefined),
         identity: async (workspace) => { if (!rail.settled() && !rail.retrying()) await rail.refresh().catch(() => {}); return webIdentity(workspace); },
       });

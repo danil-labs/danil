@@ -22,6 +22,7 @@ import { hasKey, lang, t, w } from "../../../lib/i18n";
 import { useMachines } from "../../../lib/machines";
 import { shortWhen } from "../../../lib/when";
 import { projectTargetFolder, projectTasksOf, sendInWorkspaceProjectOnHost } from "../../../lib/workspaceProjects";
+import { useHasRouter, useRouterPreparing } from "../../../lib/useFreeRouter";
 import { useWorkspaces } from "../../../lib/workspaces";
 import { openTask } from "../../../ui/components";
 import { Composer, SelectorChip, type Submission } from "../../../ui/Composer";
@@ -116,7 +117,8 @@ export default function ProjectScreen() {
       ? suggestedDefaults(snapshot?.tasks ?? [], host.id, workspace, null)
       : { provider: null, model: null };
   const hostProviders = host ? (snapshot?.providers[host.id] ?? []) : [];
-  const hasProvider = Boolean(defaults.provider || usableProviders(hostProviders).length);
+  const hasRouter = useHasRouter(host?.id, workspace);
+  const hasProvider = Boolean(defaults.provider || usableProviders(hostProviders).length || hasRouter);
   const machineLabelOf = (hid: string) => hosts.find((h) => h.id === hid)?.label ?? hid;
 
   async function start(s: Submission) {
@@ -173,17 +175,20 @@ export default function ProjectScreen() {
     }
   }
 
+  const preparing = useRouterPreparing(host?.id);
   const notice = !host
     ? current
       ? t("new.no_workspace")
       : null
-    : act === "asleep"
-      ? w("web.machines.off_action", { name: host.label })
-      : act === "outdated"
-        ? w("web.machines.outdated_action", { name: host.label })
-        : !loading && snapshot && power === "on" && !hasProvider
-          ? t("new.no_provider")
-          : null;
+    : preparing
+      ? w("surfaces.free_preparing")
+      : act === "asleep"
+        ? w("web.machines.off_action", { name: host.label })
+        : act === "outdated"
+          ? w("web.machines.outdated_action", { name: host.label })
+          : !loading && snapshot && power === "on" && !hasProvider
+            ? t("new.no_provider")
+            : null;
 
   // Inside a Project chat, keep the Machine selector and hide Folder & Base Branch selectors.
   const composerHeader =

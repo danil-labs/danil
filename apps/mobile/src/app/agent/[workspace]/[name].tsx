@@ -14,6 +14,7 @@ import { useMachines } from "../../../lib/machines";
 import { effectiveGit } from "../../../lib/taskGit";
 import { useTaskGit } from "../../../lib/useTaskGit";
 import { shortWhen } from "../../../lib/when";
+import { useRouterPreparing } from "../../../lib/useFreeRouter";
 import { useWorkspaces } from "../../../lib/workspaces";
 import { AgentAvatar } from "../../../ui/AgentAvatar";
 import { ChatHeroStage } from "../../../ui/ChatHeroStage";
@@ -63,6 +64,7 @@ export default function AgentScreen() {
   const git = useTaskGit(hostOf, tasks.filter((task) => seen.has(taskKey(task))));
 
   const host = preferred(hostsOfCurrent.filter((h) => agent?.places.some((p) => p.host === h.id)));
+  const preparing = useRouterPreparing(host?.id);
   const places = agent?.places.filter((p) => p.host === host?.id).map((p) => p.folder) ?? [];
   const folder = agentFolder(places, null) ?? places[0] ?? null;
   const local = host ? (current?.members.get(host.id) ?? workspace) : workspace;
@@ -200,6 +202,7 @@ export default function AgentScreen() {
         />
       )}
 
+      {preparing ? <Text style={[styles.note, { color: theme.textMuted }]}>{w("surfaces.free_preparing")}</Text> : null}
       {note ? <StatusNote status={note} style={styles.note} /> : null}
 
       <Composer
