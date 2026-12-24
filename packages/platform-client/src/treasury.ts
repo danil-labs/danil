@@ -51,7 +51,7 @@ const page = fits<TransactionPage>()(s.object({ items: s.array(s.record(s.unknow
 const purchase = fits<Purchase>()(s.object({ purchase_id: s.string(), state: s.enumOf(["creating", "open", "paid", "failed", "expired"]), url: s.nullable(s.string({ url: true })) }));
 const portal = fits<PortalSession>()(s.object({ url: s.string({ url: true }) }));
 /** Un link de pago (`plnk_*`): el plan y el precio los fija treasury; aquí solo se muestran. */
-const paymentLink = fits<PaymentLink>()(s.object({ payment_link_id: s.string(), organization_id: s.string(), plan_key: s.enumOf(["pro", "team"]), price: money, state: s.enumOf(["open", "processing", "paid", "expired", "revoked"]), expires_at: s.string() }));
+const paymentLink = fits<PaymentLink>()(s.object({ payment_link_id: s.string(), organization_id: s.string(), plan_key: s.enumOf(["pro", "team"]), price: money, tax: s.optional(money), total: s.optional(money), state: s.enumOf(["open", "processing", "paid", "expired", "revoked"]), expires_at: s.string() }));
 
 export class PromotionCodeFormatError extends Error {
   constructor() { super("promotion_code_invalid"); }

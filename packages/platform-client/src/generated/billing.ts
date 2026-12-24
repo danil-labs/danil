@@ -1,10 +1,10 @@
 // GENERADO por packages/platform-client/scripts/generate.mjs desde contract/billing-v2/openapi/public.openapi.json. No editar a mano.
-// repo: danil-labs/danil-contracts; commit: 1c7d16850dc084dd5afab6bc0ca1e4d2b888150b; path: platform/openapi.json; billing-v2: platform/billing-v2/openapi/public.openapi.json platform/billing-v2/schemas/common.v1.schema.json (commit aaa19d49921937c08be430025f38dd460162096a; copiados en contract/billing-v2/)
+// repo: danil-labs/danil-contracts; commit: 1c7d16850dc084dd5afab6bc0ca1e4d2b888150b; path: platform/openapi.json; billing-v2: platform/billing-v2/openapi/public.openapi.json platform/billing-v2/schemas/common.v1.schema.json (commit 1d1a1e1358e4ff357547598ea798e2dc2ec08c62; copiados en contract/billing-v2/)
 
 // Dominios: treasury.
 
-import type { PaymentReference, PlanKey, RateCardVersion, Rational, Realm, ResourceSpec, SignedMoney, SubscriptionId, SubscriptionState, SuspensionReason, Timestamp, TransactionId } from "./billing-2.ts";
-export type { PaymentReference, PlanKey, PortalSession, Problem, Purchase, PurchaseCreate, PurchaseId, RateCardVersion, Rational, Realm, ResourceSpec, SignedAmountMicro, SignedMoney, SubscriptionId, SubscriptionState, SuspensionReason, Timestamp, TransactionId, TransactionPage } from "./billing-2.ts";
+import type { PaymentLinkId, PaymentReference, PlanKey, RateCardVersion, Rational, Realm, ResourceSpec, SignedMoney, SubscriptionId, SubscriptionState, SuspensionReason, Timestamp, TransactionId } from "./billing-2.ts";
+export type { PaymentLinkId, PaymentReference, PlanKey, PortalSession, Problem, Purchase, PurchaseCreate, PurchaseId, RateCardVersion, Rational, Realm, ResourceSpec, SignedAmountMicro, SignedMoney, SubscriptionId, SubscriptionState, SuspensionReason, Timestamp, TransactionId, TransactionPage } from "./billing-2.ts";
 
 export type Actor = {
   type: "person" | "operator" | "service" | "stripe" | "scheduler";
@@ -336,9 +336,11 @@ export type PaymentLink = {
   organization_id: OrganizationId;
   plan_key: "pro" | "team";
   price: Money;
+  /** IVA del precio. Se añade al precio; ausente si el servidor aún no lo informa. */
+  tax?: Money;
+  /** Lo que se cobra cada mes: price + tax. */
+  total?: Money;
   /** open: se puede pagar. processing: cobrado, falta activar. paid: plan activo. */
   state: "open" | "processing" | "paid" | "expired" | "revoked";
   expires_at: Timestamp;
 };
-
-export type PaymentLinkId = string;

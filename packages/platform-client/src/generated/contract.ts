@@ -1,5 +1,5 @@
 // GENERADO por packages/platform-client/scripts/generate.mjs desde contract/openapi.json. No editar a mano.
-// repo: danil-labs/danil-contracts; commit: 1c7d16850dc084dd5afab6bc0ca1e4d2b888150b; path: platform/openapi.json; billing-v2: platform/billing-v2/openapi/public.openapi.json platform/billing-v2/schemas/common.v1.schema.json (commit aaa19d49921937c08be430025f38dd460162096a; copiados en contract/billing-v2/)
+// repo: danil-labs/danil-contracts; commit: 1c7d16850dc084dd5afab6bc0ca1e4d2b888150b; path: platform/openapi.json; billing-v2: platform/billing-v2/openapi/public.openapi.json platform/billing-v2/schemas/common.v1.schema.json (commit 1d1a1e1358e4ff357547598ea798e2dc2ec08c62; copiados en contract/billing-v2/)
 // source: ../../contract/openapi.json
 
 /** sha256 del openapi.json vendorizado (R7): si no coincide, se regenera. */
@@ -38,8 +38,8 @@ export const OPERATIONS = {
 } as const;
 
 /** sha256 de billing-v2 (public.openapi.json y luego common.v1.schema.json); si no coincide, se regenera. */
-export const BILLING_CONTRACT_HASH = "36d26beb1b2af51faa7df5595ce44272373eea5395abfb6ab33bd016f1a79737";
-export const BILLING_CONTRACT_VERSION = "2.15.0-draft";
+export const BILLING_CONTRACT_HASH = "5c169f83488b5a47c176a29d34eaafc4e6a428643db1a775e3bb14b0b8589131";
+export const BILLING_CONTRACT_VERSION = "2.16.0-draft";
 
 /** Método y ruta de cada operación de billing-v2 generada. */
 export const BILLING_OPERATIONS = {

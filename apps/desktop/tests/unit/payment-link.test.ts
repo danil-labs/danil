@@ -18,6 +18,15 @@ test("the link is read by its ID and an answer for another link is refused", asy
   await assert.rejects(api.paymentLink(ID));
 });
 
+test("the link carries VAT and total when treasury reports them", async () => {
+  const mxn = (amount_micro: string) => ({ currency: "MXN", amount_micro });
+  const read = (value: unknown) => billingV2({ call: async () => Response.json(value), mutation: forbidden }, null).paymentLink(ID);
+  const taxed = await read({ ...LINK, tax: mxn("319840000"), total: mxn("2318840000") });
+  assert.equal(taxed.tax?.amount_micro, "319840000");
+  assert.equal(taxed.total?.amount_micro, "2318840000");
+  assert.equal((await read(LINK)).total, undefined);
+});
+
 test("opening the link sends an idempotency key and nothing about plan or price", async () => {
   let sent: RequestInit | undefined;
   const api = billingV2({ call: forbidden, mutation: async (path, init) => {

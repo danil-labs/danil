@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Danil billing v2 — API pública por el borde",
-    "version": "2.15.0-draft",
+    "version": "2.16.0-draft",
     "description": "Servicio billing (aud=billing), repo treasury. Todo el tráfico de clientes pasa por el borde; la organización de upgrade/operaciones existentes sale del JWT interno (`org`), nunca del cuerpo. Excepción: checkout intent=new_organization autentica a la persona en cualquier contexto y identity reserva la org nueva; no usa la org actual del JWT. Escrituras con Idempotency-Key (alcance: organización; huella = JCS de {method, plantilla de ruta, todos los parámetros de ruta, organization_id, body}; misma clave y otra huella → 409 idempotency_key_reused; vive ≥ 30 días). Errores application/problem+json con códigos cerrados. IDs opacos y listas con cursor. Importes como cadenas de micro-unidades (contract.mjs). Contrato PROPUESTO: no acredita implementación. Para new_organization la idempotencia pública se liga a (sub,intent,Idempotency-Key), sin org/contexto, con huella del cuerpo normalizado; cambiar de contexto no crea otra alta. El checkout_id propio se persiste antes de reservar y es la clave idempotente de identity. Consulta de checkout de alta nueva: creador por sub, en cualquier contexto y sin scope; las consultas de upgrade conservan org/billing.read. organization_id solo aparece en CheckoutStatus activo y terminal."
   },
   "x-danil-service": {
@@ -4947,6 +4947,14 @@
           },
           "price": {
             "$ref": "../schemas/common.v1.schema.json#/$defs/money"
+          },
+          "tax": {
+            "$ref": "../schemas/common.v1.schema.json#/$defs/money",
+            "description": "IVA del precio. Se añade al precio; ausente si el servidor aún no lo informa."
+          },
+          "total": {
+            "$ref": "../schemas/common.v1.schema.json#/$defs/money",
+            "description": "Lo que se cobra cada mes: price + tax."
           },
           "state": {
             "type": "string",
