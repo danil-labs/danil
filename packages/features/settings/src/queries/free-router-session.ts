@@ -164,6 +164,7 @@ export async function signOutPlatform(): Promise<void> {
   if (!h) return;
   // Un pase a medio pedir no vuelve a unir a quien está saliendo.
   hostGeneration++;
+  syncing.clear();
   const who = await h.identity().catch(() => null);
   const subs = new Set([...scopes.values()].map((s) => s.sub).concat(who ? [who.sub] : []));
   if (!routers.has("")) routers.set("", createFreeRouterPlatform({ edge: h.edge, engine: h.engine(null) }));

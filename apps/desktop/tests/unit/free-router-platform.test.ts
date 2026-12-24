@@ -239,3 +239,17 @@ test("an engine without release_free_router_owner falls back to closing this win
   const union = called.filter((c) => c.command === "set_free_router_union").at(-1)!;
   assert.deepEqual(union.args, { workspace: "q3ce37ff" });
 });
+
+test("a cut while asking for another pass does not start a new link; a link that no longer works does", async () => {
+  let failure: unknown = null;
+  const { router, sent } = lab({ engine: (c) => { if (c.command === "free_router_binding" && failure) { const e = failure; failure = null; throw e; } return undefined; } });
+  const links = () => sent.filter((s) => s.path.endsWith("/challenge")).length;
+  await router.ensure(SCOPE);
+  assert.equal(links(), 1);
+  failure = { code: "machine_off" };
+  await assert.rejects(router.ensure(SCOPE));
+  assert.equal(links(), 1);
+  failure = { code: "command_failed", detail: "free_router.grant.wrong_engine" };
+  await router.ensure(SCOPE);
+  assert.equal(links(), 2);
+});

@@ -10,7 +10,7 @@ const errorKey = (error: unknown): string | null => {
 };
 
 /**
- * Sin pase (la VM acaba de encender con este mensaje, reposo o recarga) el motor rechaza el turno antes de crear nada:
+ * Sin pase (la VM acaba de encender con este mensaje, reposo o recarga) el motor rechaza el turno antes de lanzarlo:
  * se espera el pase —el mismo que la ventana ya esté pidiendo— y se manda otra vez, una sola.
  */
 export async function sendWithFreeRouterRetry<T>(
