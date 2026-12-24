@@ -243,6 +243,7 @@ Para vistas previas web y enlaces de servidor local:
 | `POST /v1/billing/checkout-sessions` | `checkout` (`intent: "upgrade"`), `createOrganization` (`intent: "new_organization"`, D-P15) | `src/treasury.ts`: 78-84 |
 | `GET /v1/billing/checkout-sessions/{id}` | `checkoutStatus` | `src/treasury.ts`: 85-89 |
 | `POST /v1/credits/purchases` · `GET /v1/credits/purchases/{id}` | `purchase`, `purchaseStatus` | `src/treasury.ts`: 90-95 |
+| `GET /v1/billing/payment-links/{id}` · `POST /v1/billing/payment-links/{id}/checkout` | `paymentLink`, `openPaymentLink` (`/billing?payment_link=plnk_…`, `packages/session/src/PaymentLinkCheckout.tsx`): 404 si no existe o la persona no administra esa organización; el POST va sin cuerpo y devuelve la página de Stripe | `src/treasury.ts` |
 | `POST /v1/billing/portal-sessions` | `portal` | `src/treasury.ts`: 96 |
 
 Las respuestas se validan con `zod` comprobado contra `src/generated/billing.ts` mediante `fits<C>()`
