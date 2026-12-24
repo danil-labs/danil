@@ -8,7 +8,7 @@ import type { EdgeSend } from "../../../../packages/features/settings/src/querie
 import { hydratePlatformFreeRouter, setFreeRouterHost, signOutPlatform } from "../../../../packages/features/settings/src/queries/free-router-session.ts";
 import { sendWithFreeRouterRetry } from "../../../../packages/features/chat/src/queries/free-router-send.ts";
 import type { FreeModelPolicy } from "../../../../packages/session/src/free-model-policy.ts";
-import type { PassStatus } from "../../../../packages/session/src/free-router-wait.ts";
+import { createPassLedger, type PassStatus } from "../../../../packages/session/src/free-router-wait.ts";
 import type { EdgeWorkspace } from "./edge-workspaces.ts";
 import { HostError, type Host } from "./hosts.ts";
 
@@ -31,7 +31,9 @@ function listFor(rows: readonly EdgeWorkspace[], workspace?: string) {
 
 export function installFreeRouter(next: FreeRouterPhone | null): void {
   phone = next;
-  offered.clear();
+  ledger.clear();
+  asking.clear();
+  asked.clear();
   if (!next) return setFreeRouterHost(null);
   const on = (id?: string) => next.hosts().find((host) => host.id === id);
   setFreeRouterHost({
@@ -56,26 +58,27 @@ export async function requestPass(host: Host, workspace: string, owned?: () => v
   const rows = phone?.registry();
   if (!phone || (rows && !rows.some((row) => row.id === workspace))) return "not_offered";
   const key = `${host.id}\n${workspace}`;
-  const known = offered.has(key);
-  if (!known) mark(key, true);
-  const status = await hydratePlatformFreeRouter({ workspace_id: workspace, destination_machine: host.id }, owned);
-  // Sin respuesta se conserva lo último que se supo.
-  if (status !== "unavailable") mark(key, status === "accepted" || status === "pending");
-  else if (!known) mark(key, false);
+  if (!asked.has(key)) { asking.add(key); changed(); }
+  const status = await hydratePlatformFreeRouter({ workspace_id: workspace, destination_machine: host.id }, () => { ledger.owned(key); owned?.(); });
+  ledger.settle(key, status);
+  asked.add(key);
+  if (asking.delete(key)) changed();
   return status;
 }
 
 const watchers = new Set<() => void>();
-const changed = () => { for (const watcher of [...watchers]) watcher(); };
+function changed(): void { for (const watcher of [...watchers]) watcher(); }
 
+const ledger = createPassLedger(changed);
+/** Dónde se pregunta por primera vez, y dónde ya se supo. */
+const asking = new Set<string>();
+const asked = new Set<string>();
 /** Dónde tiene Router la persona, o se está preguntando: ahí no se le dice que falte un proveedor. */
-const offered = new Map<string, boolean>();
-function mark(key: string, value: boolean): void {
-  if (offered.get(key) === value) return;
-  offered.set(key, value);
-  changed();
-}
-export const hasRouter = (host: string | undefined, workspace: string | null) => offered.get(`${host}\n${workspace}`) === true;
+export const hasRouter = (host: string | undefined, workspace: string | null) => ledger.has(`${host}\n${workspace}`) || asking.has(`${host}\n${workspace}`);
+/** Si allí solo falta el pase: se puede mandar, y el envío lo espera. */
+export const awaitsPass = (host: string | undefined, workspace: string | null) => ledger.awaits(`${host}\n${workspace}`);
+/** Esa máquina se apagó: su motor nuevo empieza sin pase. */
+export const passLost = (host: string, workspace: string) => ledger.off(`${host}\n${workspace}`);
 
 const preparing = new Map<string, number>();
 

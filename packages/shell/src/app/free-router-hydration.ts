@@ -1,5 +1,6 @@
 import { createEffect, createMemo, createSignal, on, onCleanup, type Accessor } from "solid-js";
 import { activeWorkspaceContext } from "../../../session/src/workspace-context.ts";
+import { createPassLedger } from "../../../session/src/free-router-wait.ts";
 import { hydratePlatformFreeRouter, onFreeRouterHostReady } from "../../../features/settings/src/queries/free-router-session.ts";
 
 /**
@@ -14,25 +15,17 @@ export function createPlatformFreeRouterHydration(deps: {
   const activeMachine = () => deps.machines().find((m) => m.active) ?? null;
   const asleep = () => activeMachine()?.on === false;
 
-  /** Dónde se sabe que la persona tiene el Router: ahí un motor aún sin pase no significa que falte conectar una cuenta. */
-  const [owners, setOwners] = createSignal<ReadonlySet<string>>(new Set());
+  const [revision, bump] = createSignal(0);
+  const ledger = createPassLedger(() => bump((n) => n + 1));
   const keyOf = (machine?: string | null) => `${activeWorkspaceContext()}\n${deps.workspaceActivo()}\n${machine ?? activeMachine()?.id}`;
-  const mark = (key: string, has: boolean) => setOwners((now) => {
-    if (now.has(key) === has) return now;
-    const next = new Set(now);
-    if (has) next.add(key);
-    else next.delete(key);
-    return next;
-  });
 
   const hydrate = async (targetMachine?: string, owned?: () => void) => {
     const ws = deps.workspaceActivo();
     const key = keyOf(targetMachine);
     // En un arranque en frío el workspace aún no llegó a la ventana: sin destino, lo dice el router.
     const destination = ws && targetMachine ? { workspace_id: ws, destination_machine: targetMachine } : undefined;
-    const status = await hydratePlatformFreeRouter(destination, () => { mark(key, true); owned?.(); });
-    // Sin respuesta se conserva lo último que se supo.
-    if (status !== "unavailable") mark(key, status === "accepted" || status === "pending");
+    const status = await hydratePlatformFreeRouter(destination, () => { ledger.owned(key); owned?.(); });
+    ledger.settle(key, status);
     return status;
   };
 
@@ -46,7 +39,8 @@ export function createPlatformFreeRouterHydration(deps: {
     on(
       hydrateScope,
       ([ws, , , off]) => {
-        if (ws && !off) void hydrate();
+        if (off) ledger.off(keyOf());
+        else if (ws) void hydrate();
       },
     ),
   );
@@ -61,9 +55,10 @@ export function createPlatformFreeRouterHydration(deps: {
   document.addEventListener("visibilitychange", onVisible);
 
   onCleanup(() => {
+    ledger.clear();
     stopHost();
     document.removeEventListener("visibilitychange", onVisible);
   });
 
-  return { requestFreeRouterPass: hydrate, hasFreeRouter: (machine?: string | null) => owners().has(keyOf(machine)) };
+  return { requestFreeRouterPass: hydrate, awaitsPass: (machine?: string | null) => (revision(), ledger.awaits(keyOf(machine))) };
 }

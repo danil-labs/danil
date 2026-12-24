@@ -2,7 +2,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { useAccount } from "./account";
 import { type WorkspaceEntry, freeCatalogChanged, freePolicyOf } from "./engine";
-import { hasRouter, installFreeRouter, isPreparing, requestPass, watchRouter } from "./free-router-pass";
+import { awaitsPass, hasRouter, installFreeRouter, isPreparing, passLost, requestPass, watchRouter } from "./free-router-pass";
 import { useMachines } from "./machines";
 
 /**
@@ -40,7 +40,13 @@ export function useFreeRouter(current: WorkspaceEntry | null) {
     };
     ask();
     const sub = AppState.addEventListener("change", (state) => { if (state === "active") ask(); });
-    return () => sub.remove();
+    return () => {
+      sub.remove();
+      for (const target of awake.split("\n\n")) {
+        const [id, workspace] = target.split("\n");
+        if (now.current.hosts.find((h) => h.id === id)?.power() !== "on") passLost(id, workspace);
+      }
+    };
   }, [person, edge, listed, awake]);
 }
 
@@ -48,3 +54,5 @@ export function useFreeRouter(current: WorkspaceEntry | null) {
 export const useRouterPreparing = (host: string | undefined, session: string | null = null) => useSyncExternalStore(watchRouter, () => isPreparing(host, session), () => false);
 /** Si la persona tiene el Router en ese workspace de esa máquina, o aún se está preguntando. */
 export const useHasRouter = (host: string | undefined, workspace: string | null) => useSyncExternalStore(watchRouter, () => hasRouter(host, workspace), () => false);
+/** Si en esa máquina solo falta el pase del Router. */
+export const useAwaitsPass = (host: string | undefined, workspace: string | null) => useSyncExternalStore(watchRouter, () => awaitsPass(host, workspace), () => false);

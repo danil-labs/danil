@@ -2,7 +2,8 @@
 // Gate E2E del Router IA gratis con una VM recién encendida (sin pase), en Danil Web (`/`) y Danil Móvil (`/m/`):
 // 1. Un mensaje con la VM apagada la enciende y dice «Preparando el Router IA gratis» hasta que llega el pase; entonces sale una vez y el aviso se va.
 // 2. Si el pase no llega en un minuto, lo dice, no manda nada, el mensaje sigue en el cuadro y se puede volver a mandar; no pide conectar una cuenta.
-// 3. `/m/` pide el pase solo: al abrir con la VM encendida, cuando enciende y al volver a la app; apagada no pide nada.
+// 3. Sin el Router, o si el motor no lo ofrece ni con el pase, sí pide conectar una cuenta.
+// 4. `/m/` pide el pase solo: al abrir con la VM encendida, cuando enciende y al volver a la app; apagada no pide nada.
 // `NOTICES_SHOTS=<carpeta>` guarda además los dos avisos en claro y oscuro.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -13,12 +14,13 @@ const MODEL = "danil-free/reflection/beam-free";
 const PROVIDERS = ["kilo", "vercel", "reflection"];
 const PREPARING = /Preparando el Router IA gratis/;
 const LATE = /El Router IA gratis está tardando más de lo normal/;
-const CONNECT = /Conectar una cuenta|no tiene ningún proveedor listo/;
+const CONNECT = /Conectar una cuenta|no tiene ninguna cuenta conectada|no tiene ningún proveedor listo/;
 const PROMPT = "Resume los pendientes de la semana";
+const attempts = (lab) => lab.rpcCalls.filter((call) => call.command === "send_message").length;
 const settle = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Un motor que empieza sin pase y rechaza el turno hasta tenerlo; `hold()` retiene el pase en el borde. */
-function routerLab(state, mirror = false) {
+function routerLab(state, { mirror = false, consented = true, broken = false } = {}) {
   const engine = { owner: null, granted: false };
   const asked = [];
   let release = () => {};
@@ -33,7 +35,7 @@ function routerLab(state, mirror = false) {
       switch (command) {
         case "list_workspaces":
         case "workspaces_startup": return workspaces();
-        case "list_surfaces": return [{ id: "danil-free", provider: "opencode", label: "Router IA gratis", catalogo: "gratuitos", usable: engine.granted, marca: null, porque: null }];
+        case "list_surfaces": return [{ id: "danil-free", provider: "opencode", label: "Router IA gratis", catalogo: "gratuitos", usable: engine.granted && !broken, marca: null, porque: null }];
         case "list_providers": return [];
         case "list_models": return { provider: "opencode", models: [{ id: MODEL, label: "Beam", efforts: [], default_effort: null, gratis: true, note: null }], fallback: false };
         case "set_free_router_union": engine.owner = args.sub ?? null; return { owner: !!engine.owner };
@@ -51,7 +53,7 @@ function routerLab(state, mirror = false) {
       }
       if (!path.startsWith("/v1/workspaces/1/free-router")) return undefined;
       asked.push(`${method} ${path.slice("/v1/workspaces/1".length)}`);
-      if (path.endsWith("/free-router")) return { status: 200, body: { offered: true, policy: { version: 3, policy_id: "p", providers: PROVIDERS }, consent: { accepted: true, revision: 1 } } };
+      if (path.endsWith("/free-router")) return { status: 200, body: { offered: true, policy: { version: 3, policy_id: "p", providers: PROVIDERS }, consent: { accepted: consented, revision: 1 } } };
       if (path.endsWith("/challenge")) return { status: 200, body: { nonce: "central-nonce" } };
       if (path.endsWith("/grant")) {
         await held;
@@ -111,7 +113,7 @@ async function arrives(surface, theme) {
   await send();
   check(await says(PREPARING), `${surface.name}: mientras llega el pase dice «Preparando el Router IA gratis»`);
   check(!CONNECT.test(await page.locator("body").innerText()), `${surface.name}: mientras tanto no pide conectar una cuenta`);
-  check(lab.sentMessages.length === 0, `${surface.name}: el mensaje espera al pase`);
+  check(attempts(lab) === 0, `${surface.name}: el mensaje espera al pase, sin probar suerte con el motor`);
   await shot(page, surface, "preparando", theme);
   lab.release();
   check(await waitUntil(() => lab.sentMessages.length > 0), `${surface.name}: al llegar el pase, el mensaje sale`);
@@ -131,7 +133,7 @@ async function late(surface, theme) {
   check(await says(PREPARING), `${surface.name}, sin pase: empieza preparando`);
   await page.clock.fastForward(50_000);
   await settle(500);
-  check(!LATE.test(await page.locator("body").innerText()), `${surface.name}, sin pase: antes del minuto sigue esperando`);
+  check(await says(PREPARING, 1_000) && !LATE.test(await page.locator("body").innerText()), `${surface.name}, sin pase: antes del minuto sigue esperando`);
   await page.clock.fastForward(11_000);
   check(await says(LATE), `${surface.name}, sin pase: al minuto dice que está tardando`);
   check(await gone(PREPARING), `${surface.name}, sin pase: y deja de decir que lo prepara`);
@@ -145,8 +147,30 @@ async function late(surface, theme) {
   check(await says(PREPARING), `${surface.name}, sin pase: volver a mandar espera el pase otra vez`);
   lab.release();
   check(await waitUntil(() => lab.sentMessages.length > 0), `${surface.name}, sin pase: y al reintentar, ya con el pase, sale`);
-  check(lab.sentMessages.length <= 1, `${surface.name}, sin pase: una sola vez`);
+  await settle(1_000);
+  check(attempts(lab) === 1, `${surface.name}, sin pase: una sola vez`);
   await close();
+}
+
+/** Lo que sí necesita una cuenta: quien no tiene el Router, o lo tiene pero su motor no lo ofrece ni con el pase. */
+async function needsAccount(surface) {
+  for (const [why, options] of [["sin el Router", { consented: false }], ["con el pase puesto y el Router sin servir", { broken: true }]]) {
+    const lab = routerLab("stopped", options);
+    const { page, says, send, close } = await open(surface, lab, { clock: true });
+    lab.enableWake();
+    await send();
+    if (options.broken) {
+      await waitUntil(() => lab.engine.granted);
+      check(await says(LATE), `${surface.name}, ${why}: primero dice que está tardando`);
+      await page.clock.fastForward(12_000);
+    }
+    // La web cambia el botón; el teléfono apaga Enviar.
+    const sendable = async () => { const button = page.locator(surface.send).first(); return (await button.count()) > 0 && (await button.isEnabled()); };
+    check(await waitUntil(async () => !(await sendable())), `${surface.name}, ${why}: no deja mandar`);
+    if (surface.file === "web" || !options.broken) check(await says(CONNECT), `${surface.name}, ${why}: pide conectar una cuenta`);
+    check(attempts(lab) === 0, `${surface.name}, ${why}: no se mandó nada`);
+    await close();
+  }
 }
 
 /** Cambia si la pestaña se ve, como al salir de la app y volver. */
@@ -171,7 +195,7 @@ async function phoneAsks(surface) {
   check(await waitUntil(() => reads(on) > before, 5_000), "Móvil: al volver a la app lo pide otra vez");
   await opened.close();
 
-  const off = routerLab("stopped", true);
+  const off = routerLab("stopped", { mirror: true });
   const asleep = await open(surface, off, { clock: true });
   await asleep.page.clock.fastForward(120_000);
   await settle(1_500);
@@ -188,6 +212,7 @@ try {
       await arrives(surface, theme);
       await late(surface, theme);
     }
+    await needsAccount(surface);
     if (surface.file === "telefono") await phoneAsks(surface);
   }
   if (!hasMobileBuild) console.log("  SKIP: dist-web/m/index.html no existe (corre pnpm -C apps/desktop web:phone para validar /m/)");

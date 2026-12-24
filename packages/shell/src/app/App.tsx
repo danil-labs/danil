@@ -140,9 +140,9 @@ export default function App() {
   const { adoptarNacida, chooseEffort, configDeLaSesion, confirmarTraspaso, effortDelTurno, elegirModelo, elegirModo, pintarNaciendo, restoreDraftConfiguration, restoreSessionConfiguration, saveDraftConfiguration, situacionDeTraspaso } = createHandover({ activeView, agent, avisar, borrador, busy, claveAbierta, composer, deLaTarea, draftMachine, drafts, esChatDeAgente, filaDe, machines, model, modo, notifyProfiles, opcionesDeLaTarea, permissions, project, reatarVistaPrevia, responderPermiso, sessionId, setDraftBases, setError, setNaciendo, setTraspasoPendiente, threads, traspasoPendiente, traspasos, vivas, workspaceActivo });
   let gateSeq = 0;
 
-  const { requestFreeRouterPass, hasFreeRouter } = createPlatformFreeRouterHydration({ workspaceActivo, machines });
+  const { requestFreeRouterPass, awaitsPass } = createPlatformFreeRouterHydration({ workspaceActivo, machines });
   /** Solo falta el pase del Router: mandar lo pide y lo espera. Una tarea abierta con otro agente sigue necesitando su cuenta. */
-  const awaitsFreeRouter = () => hasFreeRouter(composerMachine()) && !composer.superficies()?.some((s) => s.usable) && (!sessionId() || isFreeRouterModel(model()));
+  const awaitsFreeRouter = () => awaitsPass(composerMachine()) && !composer.superficies()?.some((s) => s.usable) && (!sessionId() || isFreeRouterModel(model()));
   const resolveProviderOnWake = createProviderOnWake({
     usable: () => composer.superficies()?.some((s) => s.usable) === true,
     confirmed: composer.surfacesConfirmed,

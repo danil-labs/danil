@@ -275,8 +275,8 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
         modelOptions={composer.options()}
         superficies={composer.menu()}
         superficie={superficie()}
-        surfacesConfirmed={composer.surfacesConfirmed() && !awaitsFreeRouter()}
-        canSendWithoutSurfaces={composer.canSendWithoutSurfaces() || awaitsFreeRouter()}
+        surfacesConfirmed={composer.surfacesConfirmed() && (!!inline || !awaitsFreeRouter())}
+        canSendWithoutSurfaces={composer.canSendWithoutSurfaces() || (!inline && awaitsFreeRouter())}
         onConectar={() => setSettings("proveedores-ia")}
         onComprarCreditos={() => setSettings("cuenta-danil")}
         onReintentar={() => void reintentar()}

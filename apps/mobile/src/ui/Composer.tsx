@@ -48,7 +48,7 @@ import { EngineQueueList, type EngineQueueProps, QueueAction, QueuedRow } from "
 import { lang, phrase, t, w } from "../lib/i18n";
 import { modelLabel, surfacePresentation, selectedModelMark } from "../lib/model-presentation";
 import { freeRouterState } from "../lib/free-router";
-import { useHasRouter } from "../lib/useFreeRouter";
+import { useAwaitsPass } from "../lib/useFreeRouter";
 import { BrandMark } from "./BrandMark";
 import { FreeConsentSheet, type FreeRouterRow } from "./FreeModels";
 import { Icon } from "./Icon";
@@ -470,7 +470,7 @@ export function Composer({
   // Con la VM detenida que puede despertar (navegador frío sin caché), nunca bloqueamos Enviar antes de despertar y preguntar al motor.
   const canWakeWithoutProvider = Boolean(host && host.canAct() === "wakes" && host.power() !== "on");
   // Encendida y a falta solo del pase del Router IA gratis, tampoco: mandar lo pide y lo espera.
-  const awaitsRouter = useHasRouter(host?.id, workspace);
+  const awaitsRouter = useAwaitsPass(host?.id, workspace);
   const canSend = Boolean(current) || canWakeWithoutProvider || awaitsRouter;
   const ready = Boolean(host && workspace !== null && folder !== null && canSend) && !disabled && !busy && !uploading;
   const hasText = Boolean(text.trim()) || attachments.some((a) => a.path);
