@@ -17,7 +17,6 @@ export function createPlatformFreeRouterHydration(deps: {
   const hydrate = (targetMachine?: string) => {
     const ws = deps.workspaceActivo();
     // En un arranque en frío el workspace aún no llegó a la ventana: sin destino, lo dice el router.
-    if (!ws && targetMachine) return Promise.resolve(false);
     const destination = ws && targetMachine ? { workspace_id: ws, destination_machine: targetMachine } : undefined;
     return hydratePlatformFreeRouter(destination).then((status) => status === "accepted");
   };

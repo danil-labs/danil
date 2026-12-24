@@ -297,11 +297,13 @@ test("on Desk the union and the pass go to the same machine: the VM when the tas
 });
 
 test("signing out while a pass is being requested never links the person again", async () => {
-  for (const step of ["free-router", "free_router_binding", "grant", "set_free_router_grant"]) {
+  const renewal = ["free-router", "free_router_binding", "grant", "set_free_router_grant"];
+  const first = ["free-router", "challenge", "prove_free_router_binding", "w1", "grant", "set_free_router_grant"];
+  for (const [step, linked] of [...renewal.map((s) => [s, true] as const), ...first.map((s) => [s, false] as const)]) {
     const w = lab();
     try {
       await w.open();
-      assert.equal(await hydratePlatformFreeRouter(w.target), "accepted");
+      if (linked) assert.equal(await hydratePlatformFreeRouter(w.target), "accepted");
       const { arrived, release } = w.holdAt(step);
       const again = hydratePlatformFreeRouter(w.target);
       await arrived;
@@ -342,9 +344,9 @@ test("with the Router as the only provider, a VM that just woke waits for the pa
       const before = w.wakes.length;
       const provider = createProviderOnWake({
         usable: () => false, confirmed: () => confirmed, wake: () => w.fleet.wake("vm_a", "ctx"), resolve,
-        ensureFreeRouterGrant: async () => (await hydratePlatformFreeRouter(w.target)) === "accepted",
+        ensureFreeRouterGrant: async (machine) => (await hydratePlatformFreeRouter({ workspace_id: "w1", destination_machine: machine })) === "accepted",
       });
-      const found = await provider();
+      const found = await provider("vm_a");
       assert.ok(found && "provider" in found, "the engine offers the Router once it has the pass");
       assert.equal(w.wakes.length - before, confirmed ? 0 : 1);
     }
@@ -354,4 +356,23 @@ test("with the Router as the only provider, a VM that just woke waits for the pa
   } finally {
     w.close();
   }
+});
+
+test("without an answer about the pass, the person is told to connect an account within five seconds", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const asked: (string | undefined)[] = [];
+  const provider = createProviderOnWake({
+    usable: () => false, confirmed: () => true, wake: async () => {}, resolve: async () => ({ noAccount: true }),
+    ensureFreeRouterGrant: (machine) => { asked.push(machine); return new Promise(() => {}); },
+  });
+  let found: unknown;
+  void provider("vm_b").then((answer) => { found = answer; });
+  await settle();
+  t.mock.timers.tick(4_999);
+  await settle();
+  assert.equal(found, undefined);
+  t.mock.timers.tick(1);
+  await settle();
+  assert.deepEqual(found, { noAccount: true });
+  assert.deepEqual(asked, ["vm_b"], "the machine the task was going to run on");
 });
