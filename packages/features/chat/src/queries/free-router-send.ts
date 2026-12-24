@@ -1,13 +1,5 @@
+import { freeRouterCode } from "../../../../session/src/free-router-code.ts";
 import { isFreeRouterModel } from "../../../../ui/src/lib/tasks/index.ts";
-
-const errorCode = (error: unknown): string => {
-  if (typeof error === "string") return error;
-  if (!error || typeof error !== "object") return "";
-  const record = error as { detail?: unknown; code?: unknown };
-  if (typeof record.detail === "string") return record.detail;
-  if (typeof record.code === "string") return record.code;
-  return "";
-};
 
 const errorKey = (error: unknown): string | null => {
   if (!error || typeof error !== "object") return null;
@@ -17,7 +9,10 @@ const errorKey = (error: unknown): string | null => {
   return typeof clave === "string" ? clave : null;
 };
 
-/** Si el pase temporal del Router caducó (p. ej. tras reposo o recarga), rehidrata una vez y reintenta el envío. */
+/**
+ * Sin pase (la VM acaba de encender con este mensaje, reposo o recarga) el motor rechaza el turno antes de crear nada:
+ * se espera el pase —el mismo que la ventana ya esté pidiendo— y se manda otra vez, una sola.
+ */
 export async function sendWithFreeRouterRetry<T>(
   model: string | null | undefined,
   targetMachine: string | undefined,
@@ -28,8 +23,7 @@ export async function sendWithFreeRouterRetry<T>(
   try {
     return await run();
   } catch (error) {
-    const code = errorCode(error);
-    if (!code.startsWith("free_router.") && errorKey(error) !== "surfaces.free_off") throw error;
+    if (!freeRouterCode(error) && errorKey(error) !== "surfaces.free_off") throw error;
     if (!(await ensureGrant(targetMachine))) throw error;
     return run();
   }

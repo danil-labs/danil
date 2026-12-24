@@ -5,6 +5,7 @@
 import type { EdgeMethod } from "../../../../platform-client/src/client.ts";
 import { isNotAvailableStatus } from "../../../../platform-client/src/index.ts";
 import { workspaceFreeRouterPath } from "../../../../platform-client/src/workspaces.ts";
+import { freeRouterCode } from "../../../../session/src/free-router-code.ts";
 
 export type FreeRouterScope = {
   /** `accounts.id` de tenancy (BIGINT como cadena). */
@@ -52,8 +53,8 @@ const record = (v: unknown): Record<string, unknown> | null => (v && typeof v ==
 const str = (v: unknown): string | undefined => (typeof v === "string" && v ? v : undefined);
 const int = (v: unknown): number | undefined => (Number.isInteger(v) ? (v as number) : undefined);
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
-// El motor rechaza con `Err(String)`: el código puede llegar solo, como cadena.
-const codeOf = (e: unknown): string => str(e) ?? str(record(e)?.code) ?? str(record(e)?.detail) ?? UNAVAILABLE;
+// El motor rechaza con `Err(String)`: el código puede llegar solo, como cadena, o envuelto por el relay.
+const codeOf = (e: unknown): string => freeRouterCode(e) ?? str(e) ?? str(record(e)?.code) ?? str(record(e)?.detail) ?? UNAVAILABLE;
 const refusal = (code: string, status?: number): FreeRouterRefusal => ({ code, ...(status === undefined ? {} : { status }) });
 
 function policyOf(v: unknown): FreeRouterPolicy | null {
@@ -118,6 +119,11 @@ const RECOVERY: Record<string, "retry" | "relink" | "union"> = {
   "free_router.grant.wrong_owner": "union",
   "free_router.owner_required": "union",
 };
+
+/** Cada cuánto se repite una renovación que no llegó (red o máquina sin conexión), mientras el pase siga vigente. */
+const RENEW_RETRY_MS = 15_000;
+/** Lo que no decide la plataforma ni el motor: un corte. Lo demás cierra y no se repite solo. */
+const transient = (code: string) => code === "temporarily_unavailable" || code === "rate_limited" || (code !== "stale" && !code.startsWith("free_router") && !PROBLEMS.has(code));
 
 export function createFreeRouterPlatform(deps: FreeRouterDeps) {
   const now = deps.now ?? Date.now;
@@ -260,10 +266,17 @@ export function createFreeRouterPlatform(deps: FreeRouterDeps) {
     current(e, epoch);
     // Paso 6: renovar con menos de media vida; la renovación nunca restaura una generación invalidada.
     e.cancelRenewal?.();
-    e.cancelRenewal = schedule(() => {
-      e.cancelRenewal = undefined;
-      grant(scope).catch(() => {});
-    }, Math.max(0, (expires - now()) / 2));
+    // Renovar no enciende la máquina: apagada falla enseguida, y vencido el pase se deja de intentar. Al encender se pide otro.
+    const renew = (ms: number) => {
+      e.cancelRenewal = schedule(() => {
+        e.cancelRenewal = undefined;
+        grant(scope).catch((err) => {
+          const same = entries.get(idOf(scope)) === e && e.epoch === epoch && !e.cancelRenewal;
+          if (same && transient(codeOf(err)) && now() + RENEW_RETRY_MS < expires) renew(RENEW_RETRY_MS);
+        });
+      }, ms);
+    };
+    renew(Math.max(0, (expires - now()) / 2));
   }
 
   /** Paso 5 con la recuperación que admite cada código, una vez cada una; lo demás deja el Router cerrado. */
@@ -330,7 +343,10 @@ export function createFreeRouterPlatform(deps: FreeRouterDeps) {
       send("DELETE", `${base(r.account)}/engine-workspaces/${r.workspace}/bindings/${r.binding}`, undefined, key(), cloudBudgetMs).catch(() => {})));
   }
 
-  return { read, accept, link, grant, withdraw, signOut };
+  /** Si esta ventana ya vinculó el motor: basta pedir otro pase, sin una vinculación nueva. */
+  const linked = (scope: FreeRouterScope): boolean => !!entries.get(idOf(scope))?.binding;
+
+  return { read, accept, link, linked, grant, withdraw, signOut };
 }
 
 export type FreeRouterPlatform = ReturnType<typeof createFreeRouterPlatform>;
