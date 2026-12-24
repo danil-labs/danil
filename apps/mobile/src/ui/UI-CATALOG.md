@@ -95,7 +95,7 @@ Un elemento con variantes, sin dominio ni red.
 | `SandboxedPage` | `chat/Page.tsx:7` | Página HTML de la máquina en un `iframe` aislado. | `html` | 1 |
 | `SectionTitle` | `components.tsx:30` |  | `children` | 3 |
 | `Segmented` | `list.tsx:262` | El control segmentado (Tema, Mantener despierta). | `options`, `value`, `onChange`, `testID?`, `style?` | 2 |
-| `SelectorChip` | `Composer.tsx:1136` | Selector compacto sobre el cuadro de una tarea nueva: icono, rótulo y valor. | `icon?`, `left?`, `label?`, `value`, `onPress?`, `testID?`, `muted?` | 8 |
+| `SelectorChip` | `Composer.tsx:1139` | Selector compacto sobre el cuadro de una tarea nueva: icono, rótulo y valor. | `icon?`, `left?`, `label?`, `value`, `onPress?`, `testID?`, `muted?` | 8 |
 | `SendButton` | `SendButton.tsx:11` | El botón redondo de mandar del cuadro de escribir; con `stop`, el de detener el turno (cuadro sobre el color del texto). | `disabled?`, `onPress`, `label`, `testID?`, `stop?` | 3 |
 | `SheetSection` | `Sheet.tsx:122` | Encabezado de grupo dentro de una `Sheet`. | `children` | 6 |
 | `SheetTitle` | `components.tsx:23` | El título de una hoja (`formSheet`). | `children` | 3 |
@@ -163,7 +163,7 @@ Sección con layout propio que recibe datos por props.
 | `AddFolderSheets` | `AddFolder.tsx:42` | Hojas «Nueva carpeta» y «Clonar repo» de una tarea nueva. | `mode`, `host`, `workspace`, `onClose`, `onDone` | 3 |
 | `ApprovalLink` | `ApprovalLink.tsx:20` | Hoja con las aprobaciones que abre un enlace; va una vez, en la raíz de la app. | — | 1 |
 | `ChatVisual` | `chat/Embeds.tsx:46` | Visualización HTML del agente, aislada y a su alto. | `file`, `title` | 1 |
-| `Composer` | `Composer.tsx:166` | Cuadro de escribir de una tarea con adjuntar, texto, modelo y enviar. | `host`, `workspace`, `folder`, `session`, `providers`, `provider`, `model`, `permissionMode?` … | 5 |
+| `Composer` | `Composer.tsx:167` | Cuadro de escribir de una tarea con adjuntar, texto, modelo y enviar. | `host`, `workspace`, `folder`, `session`, `providers`, `provider`, `model`, `permissionMode?` … | 5 |
 | `EngineQueueList` | `QueuedRow.tsx:55` | La cola que guarda el motor de la tarea: por qué está en pausa, «mandar» y «Enviar de nuevo» lo que quizá ya salió. | `queue`, `busy`, `blocked`, `onSend`, `onResend`, `ahora`, `onRemove?` | 1 |
 | `EntryScreen` | `EntryScreen.tsx:11` | Pantalla de entrada sin sesión. | `onEnter` | 1 |
 | `FreeConsentSheet` | `FreeModels.tsx:128` | Hoja del sí explícito a los modelos gratuitos. | `row`, `theme`, `onClose`, `onSaved` | 2 |

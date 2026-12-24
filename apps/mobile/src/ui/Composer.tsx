@@ -48,6 +48,7 @@ import { EngineQueueList, type EngineQueueProps, QueueAction, QueuedRow } from "
 import { lang, phrase, t, w } from "../lib/i18n";
 import { modelLabel, surfacePresentation, selectedModelMark } from "../lib/model-presentation";
 import { freeRouterState } from "../lib/free-router";
+import { useHasRouter } from "../lib/useFreeRouter";
 import { BrandMark } from "./BrandMark";
 import { FreeConsentSheet, type FreeRouterRow } from "./FreeModels";
 import { Icon } from "./Icon";
@@ -468,7 +469,9 @@ export function Composer({
   const uploading = attachments.some((a) => !a.path && !a.error);
   // Con la VM detenida que puede despertar (navegador frío sin caché), nunca bloqueamos Enviar antes de despertar y preguntar al motor.
   const canWakeWithoutProvider = Boolean(host && host.canAct() === "wakes" && host.power() !== "on");
-  const ready = Boolean(host && workspace !== null && folder !== null && (current || canWakeWithoutProvider)) && !disabled && !busy && !uploading;
+  // Encendida y a falta solo del pase del Router IA gratis, tampoco: mandar lo pide y lo espera.
+  const awaitsRouter = useHasRouter(host?.id, workspace);
+  const ready = Boolean(host && workspace !== null && folder !== null && (current || canWakeWithoutProvider || awaitsRouter)) && !disabled && !busy && !uploading;
   const hasText = Boolean(text.trim()) || attachments.some((a) => a.path);
   useEffect(() => {
     if (choice) choice.current = current ? { provider: current, model: sentModel, effort, permissionMode: sentMode } : null;
