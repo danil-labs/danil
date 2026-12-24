@@ -1,8 +1,8 @@
 /** El Free router de plataforma de esta ventana: un anfitrión (Desk o web) y un cliente por motor; sin anfitrión, cerrado. */
 import { isPlatformFreeModelPolicy, type FreeModelPolicy } from "../../../../session/src/free-model-policy.ts";
-import { loadFreeModelPolicy } from "../../../../session/src/free-model-policy-load.ts";
 import { freeRouterCode } from "../../../../session/src/free-router-code.ts";
-import { createFreeRouterPlatform, platformScope, type EdgeSend, type EngineCall, type FreeRouterPlatform, type FreeRouterScope } from "./free-router-platform.ts";
+import type { PassStatus } from "../../../../session/src/free-router-wait.ts";
+import { createFreeRouterPlatform, isTransientRefusal, platformScope, type EdgeSend, type EngineCall, type FreeRouterPlatform, type FreeRouterScope } from "./free-router-platform.ts";
 import type { WorkspaceList } from "../../../../platform-client/src/workspaces.ts";
 
 export type FreeRouterHost = {
@@ -11,9 +11,12 @@ export type FreeRouterHost = {
   identity: (workspace?: string) => Promise<{ sub: string; list: unknown } | null>;
   /** Las órdenes del motor que sirve ese workspace del motor; `null`, el motor de la máquina activa. */
   engine: (policy: FreeModelPolicy | null) => EngineCall;
+  /** La política de ese destino, o del activo sin él, leída en vivo de su motor; `null` si no la dice. */
+  policy: (captured?: PolicyTarget) => Promise<FreeModelPolicy | null>;
 };
+type PolicyTarget = Pick<FreeModelPolicy, "workspace_id" | "destination_machine">;
 
-export type PlatformFreeRouterSync = "accepted" | "unconsented" | "not_offered" | "unavailable";
+export type PlatformFreeRouterSync = PassStatus;
 
 /** El código con que el motor nuevo contesta `set_provider_consent` en un workspace que no es personal. */
 const PLATFORM_REQUIRED = "free_router.platform_required";
@@ -42,7 +45,7 @@ let tabs: BroadcastChannel | null = null;
 const routers = new Map<string, FreeRouterPlatform>();
 const policies = new Map<string, FreeModelPolicy>();
 const scopes = new Map<string, FreeRouterScope>();
-const syncing = new Map<string, { run: Promise<PlatformFreeRouterSync>; stale: () => boolean }>();
+const syncing = new Map<string, { run: Promise<PlatformFreeRouterSync>; stale: () => boolean; owned: Promise<unknown> }>();
 const hostListeners = new Set<() => void>();
 
 export function onFreeRouterHostReady(listener: () => void): () => void {
@@ -112,7 +115,7 @@ export function setFreeRouterHost(next: FreeRouterHost | null): void {
   }
 }
 
-const keyOf = (policy: FreeModelPolicy) => `${policy.workspace_id}\n${policy.destination_machine ?? ""}`;
+const keyOf = (policy: PolicyTarget) => `${policy.workspace_id}\n${policy.destination_machine ?? ""}`;
 const closed = (code = "free_router_unavailable") => ({ code });
 const matchesPolicy = (
   remote: { version: number; providers: string[] },
@@ -142,14 +145,20 @@ async function scopeOf(policy: FreeModelPolicy, h: FreeRouterHost): Promise<Free
  * Sincroniza el estado del Router de plataforma: si la persona ya consintió para este workspace en cualquier
  * dispositivo, enlaza este motor e instala el pase ES256 sin volver a preguntar. Deduplicado por destino.
  */
-export function syncPlatformFreeRouter(policy: FreeModelPolicy): Promise<PlatformFreeRouterSync> {
+export function syncPlatformFreeRouter(policy: FreeModelPolicy, owned: () => void = () => {}): Promise<PlatformFreeRouterSync> {
   const h = host;
   if (!h || closing() || !isPlatformPolicy(policy)) return Promise.resolve("unavailable");
   const key = keyOf(policy);
   const pending = syncing.get(key);
   // Lo que pidió quien ya salió no le sirve a quien entra después en esta ventana.
-  if (pending && !pending.stale()) return pending.run;
+  if (pending && !pending.stale()) {
+    void pending.owned.then(owned);
+    return pending.run;
+  }
   const left = watchLeaving();
+  let consented = () => {};
+  const own = new Promise<void>((resolve) => { consented = resolve; });
+  void own.then(owned);
   let known: FreeRouterScope | undefined;
   const run = (async (): Promise<PlatformFreeRouterSync> => {
     let scope: FreeRouterScope;
@@ -165,33 +174,40 @@ export function syncPlatformFreeRouter(policy: FreeModelPolicy): Promise<Platfor
     if (state.kind !== "ready") return "unavailable";
     if (!state.offered) return "not_offered";
     if (!state.consent.accepted || !matchesPolicy(state.policy, policy)) return "unconsented";
+    consented();
     try {
       await router.ensure(scope);
       if (left(scope)) return "unavailable";
       scopes.set(key, scope);
       return "accepted";
-    } catch {
-      return "unavailable";
+    } catch (error) {
+      return left(scope) ? "unavailable" : isTransientRefusal(error) ? "pending" : "refused";
     }
   })().finally(() => {
     if (syncing.get(key)?.run === run) syncing.delete(key);
   });
-  syncing.set(key, { run, stale: () => left(known) });
+  syncing.set(key, { run, stale: () => left(known), owned: own });
   return run;
 }
 
 /** Hidrata en segundo plano el pase de plataforma del workspace activo (o destino dado) si la persona ya consintió. */
 export async function hydratePlatformFreeRouter(
-  captured?: Pick<FreeModelPolicy, "workspace_id" | "destination_machine">,
+  captured?: PolicyTarget,
+  owned?: () => void,
 ): Promise<PlatformFreeRouterSync> {
-  if (!host) return "unavailable";
-  const policy = await loadFreeModelPolicy(captured, true).catch(() => null);
-  if (!policy || !isPlatformPolicy(policy)) return "unavailable";
-  const result = await syncPlatformFreeRouter(policy);
+  const h = host;
+  if (!h || closing()) return "unavailable";
+  // Esta ventana ya tuvo el pase de ese destino: no hace falta volver a leerlo para saber que la persona tiene el Router.
+  if (captured && scopes.has(keyOf(captured))) owned?.();
+  const policy = await h.policy(captured).catch(() => null);
+  if (!policy) return "unavailable";
+  // Un workspace personal decide en su motor: no hay pase que pedir.
+  if (!isPlatformPolicy(policy)) return "not_offered";
+  const result = await syncPlatformFreeRouter(policy, owned);
   if (result === "accepted" && !policy.accepted) {
     // El motor ofrece la superficie con lo último que supo, y eso lo refresca una lectura de la política, por detrás.
     for (let read = 0; read < OFFERED_READS; read++) {
-      if ((await loadFreeModelPolicy(policy, true).catch(() => null))?.accepted) break;
+      if ((await h.policy(policy).catch(() => null))?.accepted) break;
       await new Promise((resolve) => setTimeout(resolve, OFFERED_WAIT_MS));
     }
     if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("harness:consentimiento"));

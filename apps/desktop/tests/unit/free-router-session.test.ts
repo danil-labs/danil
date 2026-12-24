@@ -32,6 +32,7 @@ function host(opts: { consent?: boolean; offered?: boolean; version?: number; id
       if (command === "release_free_router_owner") return { released: [{ workspace: "q3ce37ff", platformAccount: "42", bindings: ["frb_1"] }] };
       return {};
     },
+    policy: async () => POLICY,
   });
   return { sent, engine };
 }
@@ -107,30 +108,31 @@ test("model picker routerOfferState shows activate/ready for offered platform po
 
 test("sendWithFreeRouterRetry rehydrates once on free_router.platform_required and fails closed when unconsented", async () => {
   let attempts = 0;
-  const hydratedMachines: (string | undefined)[] = [];
+  let asked = 0;
+  const preparing: boolean[] = [];
   const result = await sendWithFreeRouterRetry(
     "danil-free/reflection/beam-free",
-    "cloud_vm_1",
-    async (machine) => {
-      hydratedMachines.push(machine);
-      return true;
+    async () => {
+      asked++;
+      return "accepted";
     },
     async () => {
       attempts++;
       if (attempts === 1) throw { detail: "free_router.platform_required" };
       return "session_1";
     },
+    (waiting) => preparing.push(waiting),
   );
   assert.equal(result, "session_1");
   assert.equal(attempts, 2);
-  assert.deepEqual(hydratedMachines, ["cloud_vm_1"]);
+  assert.equal(asked, 1);
+  assert.deepEqual(preparing, [true, false]);
 
   let unconsentedAttempts = 0;
   await assert.rejects(
     sendWithFreeRouterRetry(
       "danil-free/reflection/beam-free",
-      "cloud_vm_1",
-      async () => false,
+      async () => "unconsented",
       async () => {
         unconsentedAttempts++;
         throw { detail: "free_router.platform_required" };
@@ -144,10 +146,9 @@ test("sendWithFreeRouterRetry rehydrates once on free_router.platform_required a
   await assert.rejects(
     sendWithFreeRouterRetry(
       "claude-sonnet-4",
-      "cloud_vm_1",
       async () => {
         nonFreeHydrations++;
-        return true;
+        return "accepted";
       },
       async () => {
         throw { detail: "free_router.platform_required" };

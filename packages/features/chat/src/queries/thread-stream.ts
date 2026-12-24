@@ -19,7 +19,7 @@ import type { ActiveViewStore } from "../../../../ui/src/lib/activeView.ts";
 import type { createResync } from "./resync.ts";
 import type { createShellCommand } from "./shell-command.ts";
 import { createThreadMentions } from "./thread-mentions.ts";
-import { isMachineReadyForWait } from "./threads-store-core.ts";
+import { waitEnded } from "./threads-store-core.ts";
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
@@ -77,7 +77,7 @@ export function createThreadStream(deps: ThreadStreamDeps) {
   const esperaMaquinaEn = (sesion: string | null | undefined) => {
     const id = sesion ?? (sessionId() ? null : activeView.provisionalId());
     const wait = (id ? machineWaits()[id] : undefined) ?? (sesion || sessionId() ? undefined : machineWaits()[claveAbierta()]);
-    if (!wait || isMachineReadyForWait(wait.machine, machines())) return null;
+    if (!wait || waitEnded(wait, machines())) return null;
     return { phase: wait.phase, name: machineName(wait.machine), wakes: machineWakes(wait.machine) };
   };
   // Encendida por otra vía (otra ventana, otra acción), la tarea se vuelve a leer de su motor.

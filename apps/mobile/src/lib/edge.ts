@@ -10,6 +10,7 @@
  * Tolerante (regla 10): un 404 o un 501 de la lista es «aún no» y quien llama reintenta solo;
  * un 401 avisa la sesión vencida. Sin React Native: se prueba en Node.
  */
+import { freeRouterWebEdge } from "../../../../packages/features/settings/src/queries/free-router-web-edge.ts";
 import { classifyTicketAdmissionFailure } from "../../../../packages/features/machines/src/model/relay-frames.ts";
 import type { Answer, Computer } from "../../../../packages/platform-client/src/api.ts";
 import { webCredentialSource } from "../../../../packages/platform-client/src/credentials.ts";
@@ -210,6 +211,8 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
     async wake(id: string): Promise<boolean | "not_startable"> {
       return wokeOf(await machines.wake(id));
     },
+    /** El pase del Router IA gratis: el cliente de la web sobre la sesión y el contexto del teléfono. */
+    freeRouter: freeRouterWebEdge(scoped),
     /** El túnel de un puerto de la máquina (`port_tunnel_v1`): registrar, ticket de un solo uso y cerrar. */
     tunnels: {
       openTunnel: (id: string, tunnel: { tunnel_id: string; port: number }) => machines.openTunnel(id, tunnel),

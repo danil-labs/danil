@@ -1,3 +1,4 @@
+import { waitEnded } from "../../../../packages/features/chat/src/queries/threads-store-core.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createRoot, createSignal } from "solid-js";
@@ -54,6 +55,12 @@ test("metadata, loading and waking belong to the accepted task; finishing anothe
   assert.equal(f.store.acceptSession("s", session([], { offline: { machine: "m1" }, can_hand_over: true }), false, f.generation()), true);
   assert.equal(f.store.offline().s, "m1"); assert.equal(f.store.handovers().s.can, true);
   f.store.markMachineWait("s", { machine: "m1", phase: "waking" }); assert.deepEqual(f.store.machineWaits().s, { machine: "m1", phase: "waking" }); f.store.markAwake("s"); assert.equal(f.store.offline().s, undefined); f.dispose();
+});
+
+test("a machine that is ready ends the wait for it, not the wait for the Router pass", () => {
+  const rows = [{ id: "m1", on: true, state: "online" }] as unknown as Parameters<typeof waitEnded>[1];
+  assert.equal(waitEnded({ machine: "m1", phase: "waking" }, rows), true);
+  assert.equal(waitEnded({ machine: "m1", phase: "router" }, rows), false);
 });
 
 test("presence and empty painting facts do not create conversation rows", () => {

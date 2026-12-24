@@ -70,6 +70,8 @@ export type ControlPlane = {
   scope: string | null;
   /** Fuente de `/v1/credentials/github*` acotada a la organización del workspace activo. */
   githubSource?: (orgId?: string | null) => GithubSource;
+  /** Las rutas del Router IA gratis (`/v1/workspaces/:id/free-router`) con la sesión del teléfono; solo el borde las tiene. */
+  freeRouter?: EdgeControlPlane["freeRouter"];
   /** Los túneles de puertos por el borde (`port_tunnel_v1`); sin ellos, un `localhost` del chat se abre como antes. */
   tunnels?: EdgeControlPlane["tunnels"];
 };
@@ -99,5 +101,6 @@ export function edgeMachinesPlane(edge: EdgeControlPlane, scope: string | null =
     scope,
     githubSource: (orgId) => edge.githubSource(orgId),
     tunnels: edge.tunnels,
+    freeRouter: edge.freeRouter,
   };
 }

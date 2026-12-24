@@ -29,6 +29,7 @@ import type { createThreadStream } from "./thread-stream.ts";
 import { handleSendFailure, readPendingRequests } from "./send-failure.ts";
 import { currentSendOrgContext, isSameSendContext } from "./send-scope.ts";
 import { sendWithFreeRouterRetry } from "./free-router-send.ts";
+import { passLate, type PassStatus } from "../../../../session/src/free-router-wait.ts";
 import { sendMessageWithWorkspaceProject, type EnsureWorkspaceProjectFn } from "./send-workspace-project.ts";
 import { holdReload } from "../../../../ui/src/lib/new-version.ts";
 
@@ -53,7 +54,7 @@ export type SendDeps = {
   draftBases: Accessor<Record<string, string>>;
   draftOptions: () => { headers: { "x-danil-machine": string; }; } | undefined;
   drafts: DraftsPort;
-  ensureFreeRouterGrant?: (targetMachine?: string) => Promise<boolean>;
+  requestFreeRouterPass?: (targetMachine?: string, owned?: () => void) => Promise<PassStatus>;
   ensureWorkspaceProjectOnMachine?: EnsureWorkspaceProjectFn;
   excludedSourceIds: Accessor<string[]>;
   filaDe: (id: string) => SessionRow | undefined;
@@ -79,9 +80,10 @@ export type SendDeps = {
   refetchMachines: () => Promise<void | never[]>;
   refreshSessions: (proyectos: string[]) => Promise<void>;
   /** Con VM apagada y sin superficies cacheadas en tarea nueva: despierta primero, valida cuentas y devuelve el proveedor real. */
-  resolveProviderOnWake?: (targetMachine: string | undefined) => Promise<
+  resolveProviderOnWake?: (targetMachine: string | undefined, preparing?: () => void) => Promise<
     | { provider: string; model: string | null; effort: string | null }
     | { noAccount: true }
+    | { passLate: true }
     | null
   >;
   retirarNaciendo: (id: string) => { project: string; row: SessionRow; }[];
@@ -263,17 +265,19 @@ export function createSend(deps: SendDeps) {
         const wakeTarget = targetMachineId ?? targetMachine?.id;
         const waitingId = provisional ?? claveBorrador;
         const showWake = Boolean(wakeTarget && targetMachine && !targetMachine.local && !targetMachine.on);
-        const wait = showWake && wakeTarget ? { machine: wakeTarget, phase: "waking" as const } : null;
+        let wait: MachineWait | null = showWake && wakeTarget ? { machine: wakeTarget, phase: "waking" } : null;
         if (wait) threads.markMachineWait(waitingId, wait);
+        const preparing = () => { wait = { machine: wakeTarget ?? "", phase: "router" }; threads.markMachineWait(waitingId, wait); };
         let resolved: Awaited<ReturnType<NonNullable<SendDeps["resolveProviderOnWake"]>>>;
         try {
-          resolved = await resolveProviderOnWake(wakeTarget);
+          resolved = await resolveProviderOnWake(wakeTarget, preparing);
         } finally {
           if (wait && machineWaits()[waitingId] === wait) threads.markMachineWait(waitingId, null);
         }
         if (resolved && "noAccount" in resolved) {
           throw new Error(t("chat.account.connect_required"));
         }
+        if (resolved && "passLate" in resolved) throw passLate();
         if (resolved) {
           resolvedProvider = resolved.provider;
           resolvedModel = resolved.model;
@@ -298,6 +302,13 @@ export function createSend(deps: SendDeps) {
         agent: agenteDelBorrador, taskFromAgent: !!agenteDelBorrador,
         space: null, clientMessageId,
       };
+      const requestPass = deps.requestFreeRouterPass;
+      const routerWait: MachineWait = { machine: targetMachineId ?? targetMachine?.id ?? "", phase: "router" };
+      const preparingRouter = (waiting: boolean) => {
+        const id = abierta ?? provisional ?? claveBorrador;
+        if (waiting) threads.markMachineWait(id, routerWait);
+        else if (machineWaits()[id] === routerWait) threads.markMachineWait(id, null);
+      };
       const mandarCon = (args: typeof sendArgs) => sendMessageWithWorkspaceProject({
         args,
         options: opciones,
@@ -305,7 +316,7 @@ export function createSend(deps: SendDeps) {
         supportsWorkspaceProjects,
         ensureWorkspaceProject: ensureWorkspaceProjectOnMachine,
         invoke: <T>(cmd: string, args?: Parameters<typeof callEngine>[1], opts?: Parameters<typeof callEngine>[2]) =>
-          sendWithFreeRouterRetry(resolvedModel, targetMachineId, deps.ensureFreeRouterGrant, () => callEngine<T>(cmd, args, opts)),
+          sendWithFreeRouterRetry(resolvedModel, requestPass && ((owned) => requestPass(targetMachineId, owned)), () => callEngine<T>(cmd, args, opts), preparingRouter),
       });
       const mandarTurno = async () => again && abierta ? (await resend(again, errorKey, (key) => mandarCon({ ...sendArgs, clientMessageId: key }))) ?? abierta : mandarCon(sendArgs);
       // El consentimiento del traspaso va justo antes del turno: el motor lo

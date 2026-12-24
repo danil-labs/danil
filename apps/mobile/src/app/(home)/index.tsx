@@ -23,6 +23,7 @@ import { storageNote } from "../../lib/storage";
 import { useStorageAlerts } from "../../ui/StorageNotice";
 import { useMachines } from "../../lib/machines";
 import { store } from "../../lib/store";
+import { useHasRouter, useRouterPreparing } from "../../lib/useFreeRouter";
 import { useWorkspaces } from "../../lib/workspaces";
 import { AddFolderSheets, type AddFolderMode } from "../../ui/AddFolder";
 import { BrandMark } from "../../ui/BrandMark";
@@ -97,7 +98,8 @@ export default function Home() {
       ? suggestedDefaults(snapshot?.tasks ?? [], host.id, workspace, chosenAgent)
       : { provider: null, model: null };
   const hostProviders = host ? (snapshot?.providers[host.id] ?? []) : [];
-  const hasProvider = Boolean(defaults.provider || usableProviders(hostProviders).length);
+  const hasRouter = useHasRouter(host?.id, workspace);
+  const hasProvider = Boolean(defaults.provider || usableProviders(hostProviders).length || hasRouter);
   void tick;
 
   useEffect(() => {
@@ -202,21 +204,24 @@ export default function Home() {
             ? w("web.computers.state.outdated")
             : w("web.computers.state.offline");
 
+  const preparing = useRouterPreparing(host?.id);
   const notice = !host
     ? current
       ? t("new.no_workspace")
       : null
-    : waking
-      ? w("shell.machines.waking", { name: host.label })
-      : act === "asleep"
-        ? w("web.machines.off_action", { name: host.label })
-        : act === "outdated"
-          ? w("web.machines.outdated_action", { name: host.label })
-          : act === "wakes" && power === "off"
-            ? w("shell.machines.asleep_notice", { name: host.label })
-            : !loading && snapshot && power === "on" && !hasProvider
-              ? t("new.no_provider")
-              : null;
+    : preparing
+      ? w("surfaces.free_preparing")
+      : waking
+        ? w("shell.machines.waking", { name: host.label })
+        : act === "asleep"
+          ? w("web.machines.off_action", { name: host.label })
+          : act === "outdated"
+            ? w("web.machines.outdated_action", { name: host.label })
+            : act === "wakes" && power === "off"
+              ? w("shell.machines.asleep_notice", { name: host.label })
+              : !loading && snapshot && power === "on" && !hasProvider
+                ? t("new.no_provider")
+                : null;
 
   const firstName = firstNameOf(name);
   const greeting = firstName ? t("home.greeting_name", { name: firstName }) : t("home.greeting");

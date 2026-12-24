@@ -12,6 +12,7 @@ import { StatusNote } from "../../ui/StatusNote";
 import { HostError } from "../../lib/hosts";
 import { hasKey, lang, t, w } from "../../lib/i18n";
 import { useMachines } from "../../lib/machines";
+import { useHasRouter, useRouterPreparing } from "../../lib/useFreeRouter";
 import { useWorkspaces } from "../../lib/workspaces";
 import { AddFolderSheets, type AddFolderMode } from "../../ui/AddFolder";
 import { openTask } from "../../ui/components";
@@ -66,7 +67,8 @@ export default function NewTask() {
   const power = host?.power();
   const defaults = host && workspace ? suggestedDefaults(snapshot?.tasks ?? [], host.id, workspace, chosenAgent) : { provider: null, model: null };
   const hostProviders = host ? (snapshot?.providers[host.id] ?? []) : [];
-  const hasProvider = Boolean(defaults.provider || usableProviders(hostProviders).length);
+  const hasRouter = useHasRouter(host?.id, workspace);
+  const hasProvider = Boolean(defaults.provider || usableProviders(hostProviders).length || hasRouter);
   void tick;
 
   // Las ramas base de la carpeta, si tiene git y la máquina contesta. Leer no enciende nada.
@@ -138,17 +140,20 @@ export default function NewTask() {
   const stateOf = (h: typeof host) =>
     !h ? "" : h.power() === "on" ? w("web.computers.state.online") : h.power() === "starting" ? w("web.computers.state.starting") : h.power() === "outdated" ? w("web.computers.state.outdated") : w("web.computers.state.offline");
 
+  const preparing = useRouterPreparing(host?.id);
   const notice = !host
     ? current
       ? t("new.no_workspace")
       : null
-    : act === "asleep"
-      ? w("web.machines.off_action", { name: host.label })
-      : act === "outdated"
-        ? w("web.machines.outdated_action", { name: host.label })
-        : !loading && snapshot && power === "on" && !hasProvider
-          ? t("new.no_provider")
-          : null;
+    : preparing
+      ? w("surfaces.free_preparing")
+      : act === "asleep"
+        ? w("web.machines.off_action", { name: host.label })
+        : act === "outdated"
+          ? w("web.machines.outdated_action", { name: host.label })
+          : !loading && snapshot && power === "on" && !hasProvider
+            ? t("new.no_provider")
+            : null;
 
   const header = (
     <View style={styles.selectors}>

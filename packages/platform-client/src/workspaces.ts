@@ -65,8 +65,6 @@ export const workspaceTransfersPath = (accountId: string) => `/v1/workspaces/${e
 
 export const workspaceTransferAcceptPath = (transfer: string) => `/v1/workspaces/transfers/${transfer}/accept`;
 
-export const workspaceFreeRouterPath = (account: string) => `/v1/workspaces/${account}/free-router`;
-
 export const workspaceAssetPath = (workspace: string, kind: string) => `/v1/workspaces/${encodeURIComponent(workspace)}/${kind}`;
 
 const bodyOf = <T>(method: EdgeMethod, path: string, body: unknown, p?: Patience) => edgeUntil<T>(method, path, body, p).then((r) => r.body);

@@ -7,6 +7,7 @@ import {
   CLASS_FALLBACK_MESSAGE_KEY,
   STATUS_CATALOG,
   STORAGE_NOTICE_KEYS,
+  WORDS,
   codeOf,
   formatQuotaResume,
   formatQuotaTime,
@@ -230,6 +231,8 @@ export function mobileErrorStatus(
   if (clave && opts.hasKey(clave)) {
     return { ...st, what: opts.translate(clave) };
   }
+  // Una clave del catálogo compartido la escribe `formatStatusPhrase`.
+  if (clave && Object.hasOwn(WORDS.es, clave)) return { ...st, what: { clave } };
   const sentence = plainSentence(error instanceof Error ? error.message : error);
   return sentence ? { ...st, what: opts.translate("task.error", { detail: sentence }) } : st;
 }

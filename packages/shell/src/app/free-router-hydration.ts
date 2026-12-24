@@ -14,11 +14,11 @@ export function createPlatformFreeRouterHydration(deps: {
   const activeMachine = () => deps.machines().find((m) => m.active) ?? null;
   const asleep = () => activeMachine()?.on === false;
 
-  const hydrate = (targetMachine?: string) => {
+  const hydrate = (targetMachine?: string, owned?: () => void) => {
     const ws = deps.workspaceActivo();
     // En un arranque en frío el workspace aún no llegó a la ventana: sin destino, lo dice el router.
     const destination = ws && targetMachine ? { workspace_id: ws, destination_machine: targetMachine } : undefined;
-    return hydratePlatformFreeRouter(destination).then((status) => status === "accepted");
+    return hydratePlatformFreeRouter(destination, owned);
   };
 
   const hydrateScope = createMemo(
@@ -50,5 +50,5 @@ export function createPlatformFreeRouterHydration(deps: {
     document.removeEventListener("visibilitychange", onVisible);
   });
 
-  return { ensureFreeRouterGrant: hydrate };
+  return { requestFreeRouterPass: hydrate };
 }

@@ -1,0 +1,110 @@
+/**
+ * El pase del Router IA gratis en `/m/`: el mismo cliente de la web y Desk (`free-router-session.ts`), con las máquinas
+ * del teléfono. Un motor recién encendido no lo tiene, así que el teléfono lo pide y lo renueva; nada de esto enciende
+ * una máquina. Sin React: se prueba en Node.
+ */
+import type { AppCommand } from "@danil/protocol";
+import type { EdgeSend } from "../../../../packages/features/settings/src/queries/free-router-platform.ts";
+import { hydratePlatformFreeRouter, setFreeRouterHost, signOutPlatform } from "../../../../packages/features/settings/src/queries/free-router-session.ts";
+import { sendWithFreeRouterRetry } from "../../../../packages/features/chat/src/queries/free-router-send.ts";
+import type { FreeModelPolicy } from "../../../../packages/session/src/free-model-policy.ts";
+import type { PassStatus } from "../../../../packages/session/src/free-router-wait.ts";
+import type { EdgeWorkspace } from "./edge-workspaces.ts";
+import { HostError, type Host } from "./hosts.ts";
+
+export type FreeRouterPhone = {
+  edge: EdgeSend;
+  person: string;
+  hosts: () => readonly Host[];
+  /** Los workspaces de la organización con que habla el teléfono; `null` mientras se leen. */
+  registry: () => readonly EdgeWorkspace[] | null;
+  policy: (host: Host, workspace: string) => Promise<(Pick<FreeModelPolicy, "workspace_id" | "version" | "providers" | "accepted" | "authority">) | null>;
+};
+
+let phone: FreeRouterPhone | null = null;
+
+/** Las filas del registro, como las lee el cliente del pase; todas son de la organización del teléfono. */
+function listFor(rows: readonly EdgeWorkspace[], workspace?: string) {
+  const items = rows.flatMap((row) => (row.account_id && row.organization_id ? [{ id: row.account_id, org: row.organization_id, engine_workspace_id: row.id }] : []));
+  return { items, active_workspace_id: items.find((row) => row.engine_workspace_id === workspace)?.id ?? null };
+}
+
+export function installFreeRouter(next: FreeRouterPhone | null): void {
+  phone = next;
+  offered.clear();
+  if (!next) return setFreeRouterHost(null);
+  const on = (id?: string) => next.hosts().find((host) => host.id === id);
+  setFreeRouterHost({
+    edge: next.edge,
+    identity: async (workspace) => ({ sub: next.person, list: listFor(next.registry() ?? [], workspace) }),
+    engine: (policy) => async (command, args) => {
+      // Al salir, el teléfono solo suelta las máquinas que enlazó: sin destino no toca ninguna otra (la Mac de la persona).
+      const host = on(policy?.destination_machine);
+      if (!host) throw new HostError("machine_off");
+      return (await host.call(command as AppCommand, typeof args.workspace === "string" ? args.workspace : (policy?.workspace_id ?? null), args)).value;
+    },
+    policy: async (target) => {
+      const host = target && on(target.destination_machine);
+      const read = host ? await next.policy(host, target.workspace_id) : null;
+      return read && host ? { acceptance_ref: "", enabled: true, lines: [], terms: [], ...read, destination_machine: host.id } : null;
+    },
+  });
+}
+
+/** Pide (o renueva) el pase para ese workspace en esa máquina. Uno de otra organización no tiene pase aquí. */
+export async function requestPass(host: Host, workspace: string, owned?: () => void): Promise<PassStatus> {
+  const rows = phone?.registry();
+  if (!phone || (rows && !rows.some((row) => row.id === workspace))) return "not_offered";
+  const key = `${host.id}\n${workspace}`;
+  const known = offered.has(key);
+  if (!known) mark(key, true);
+  const status = await hydratePlatformFreeRouter({ workspace_id: workspace, destination_machine: host.id }, owned);
+  // Sin respuesta se conserva lo último que se supo.
+  if (status !== "unavailable") mark(key, status === "accepted" || status === "pending");
+  else if (!known) mark(key, false);
+  return status;
+}
+
+const watchers = new Set<() => void>();
+const changed = () => { for (const watcher of [...watchers]) watcher(); };
+
+/** Dónde tiene Router la persona, o se está preguntando: ahí no se le dice que falte un proveedor. */
+const offered = new Map<string, boolean>();
+function mark(key: string, value: boolean): void {
+  if (offered.get(key) === value) return;
+  offered.set(key, value);
+  changed();
+}
+export const hasRouter = (host: string | undefined, workspace: string | null) => offered.get(`${host}\n${workspace}`) === true;
+
+const preparing = new Map<string, number>();
+
+/** Un envío de esa tarea (sin `session`, de una nueva) espera el pase: su pantalla dice que se está preparando. */
+export function setPreparing(host: string, session: string | null, waiting: boolean): void {
+  const key = `${host}\n${session ?? ""}`;
+  preparing.set(key, Math.max(0, (preparing.get(key) ?? 0) + (waiting ? 1 : -1)));
+  changed();
+}
+export const isPreparing = (host: string | undefined, session: string | null = null) => !!host && (preparing.get(`${host}\n${session ?? ""}`) ?? 0) > 0;
+export function watchRouter(watcher: () => void): () => void {
+  watchers.add(watcher);
+  return () => { watchers.delete(watcher); };
+}
+
+/** Cierra la sesión del teléfono; antes, sus máquinas sueltan a la persona. Sin confirmación del borde, sigue dentro. */
+export const closeSession = (session: { signOut(): Promise<boolean> } | null) => signOutPlatform(async () => {
+  if (!session || !(await session.signOut())) throw new Error("sign_out_unconfirmed");
+});
+
+/** El pase no llegó a tiempo: el mensaje sigue en el cuadro para reintentarlo. */
+export const passLateError = () => new HostError("free_router_late", "surfaces.free_late");
+const isLate = (error: unknown) => (error as { what?: { clave?: unknown } } | null)?.what?.clave === "surfaces.free_late";
+
+/** Manda el turno; si el motor lo rechaza por falta de pase, espera el pase y lo manda otra vez, como la web. */
+export async function sendWithPass(host: Host, workspace: string, model: string | null, args: Record<string, unknown> & { session?: string | null }): Promise<{ value: string }> {
+  try {
+    return await sendWithFreeRouterRetry(model, (owned) => requestPass(host, workspace, owned), () => host.call<string>("send_message", workspace, args), (waiting) => setPreparing(host.id, args.session ?? null, waiting));
+  } catch (error) {
+    throw isLate(error) ? passLateError() : error;
+  }
+}

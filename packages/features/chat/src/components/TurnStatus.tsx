@@ -8,7 +8,7 @@ import { STORAGE_NOTICE_KEYS } from "../../../../ui/src/lib/disk-space";
 import { ActivityDots } from "./ActivityDots";
 
 /** `no_space`: la máquina de la tarea no tiene disco (`storage_status.level` = `full`); se dice en lugar del indicador. */
-export type MachineWaitStatus = { phase: "waking" | "connecting" | "no_space"; name: string; wakes: boolean };
+export type MachineWaitStatus = { phase: "waking" | "connecting" | "router" | "no_space"; name: string; wakes: boolean };
 
 const MUESTRA_EL_RELOJ_DESDE_MS = 3000;
 
@@ -43,6 +43,7 @@ export default function EstadoDelTurno(props: {
     if (props.machineWait) {
       const { phase, name } = props.machineWait;
       const verbo = phase === "no_space" ? t(STORAGE_NOTICE_KEYS.full)
+        : phase === "router" ? t("surfaces.free_preparing")
         : phase === "connecting" ? t("chat.turn.connecting", { name }) : t("chat.turn.waking", { name });
       return { verbo, sujeto: null };
     }
