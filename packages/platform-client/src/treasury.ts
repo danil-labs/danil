@@ -2,7 +2,7 @@ import type { edgeTransport } from "./edge.ts";
 import * as s from "./schema.ts";
 import { edgeUntil, type Patience } from "./client.ts";
 import type {
-  Balance, Catalog, Checkout, CheckoutStatusActive, CheckoutStatusNotActive, OrganizationBilling, PortalSession, Purchase, TransactionPage,
+  Balance, Catalog, Checkout, CheckoutStatusActive, CheckoutStatusNotActive, OrganizationBilling, PaymentLink, PortalSession, Purchase, TransactionPage,
 } from "./generated/billing.ts";
 import type { GroupReply } from "./treasury-config.ts";
 import { withIdempotencyKey } from "./idempotency.ts";
@@ -50,6 +50,8 @@ const balance = fits<Balance>()(s.object({ organization_id: s.string(), balance:
 const page = fits<TransactionPage>()(s.object({ items: s.array(s.record(s.unknown())), next_cursor: s.nullable(s.string()) }));
 const purchase = fits<Purchase>()(s.object({ purchase_id: s.string(), state: s.enumOf(["creating", "open", "paid", "failed", "expired"]), url: s.nullable(s.string({ url: true })) }));
 const portal = fits<PortalSession>()(s.object({ url: s.string({ url: true }) }));
+/** Un link de pago (`plnk_*`): el plan y el precio los fija treasury; aquí solo se muestran. */
+const paymentLink = fits<PaymentLink>()(s.object({ payment_link_id: s.string(), organization_id: s.string(), plan_key: s.enumOf(["pro", "team"]), price: money, state: s.enumOf(["open", "processing", "paid", "expired", "revoked"]), expires_at: s.string() }));
 
 export class PromotionCodeFormatError extends Error {
   constructor() { super("promotion_code_invalid"); }
@@ -106,6 +108,13 @@ export function billingV2(transport: Transport, organizationId: string | null) {
       if (status.purchase_id !== id) throw new Error("purchase_id_mismatch");
       return status;
     },
+    /** 404 si no existe o si la persona no administra la organización del link: el servidor no distingue. */
+    async paymentLink(id: string, signal?: AbortSignal) {
+      const link = await read(`billing/payment-links/${encodeURIComponent(id)}`, paymentLink, signal);
+      if (link.payment_link_id !== id) throw new Error("payment_link_id_mismatch");
+      return link;
+    },
+    openPaymentLink: (id: string, key: string) => write(`billing/payment-links/${encodeURIComponent(id)}/checkout`, undefined, key, checkout),
     portal: (key: string) => write("billing/portal-sessions", undefined, key, portal),
   };
 }

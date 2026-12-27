@@ -9,6 +9,7 @@ import { announcesOrganizations, isOrganizationSelectionRequired } from "../../.
 import { planOnboarding } from "../../../../packages/platform-client/src/plan-onboarding.ts";
 import { billingV2 } from "../../../../packages/platform-client/src/treasury";
 import { BillingLoading, BillingNotice } from "../../../../packages/session/src/BillingPageView";
+import PaymentLinkCheckout from "../../../../packages/session/src/PaymentLinkCheckout";
 import CreateWorkspacePlan from "../../../../packages/session/src/CreateWorkspacePlan";
 import { readLastLoginOrg, readLastWorkspace, WEB_LAST_WORKSPACE_KEY } from "../../../../packages/session/src/last-workspace";
 import { organizationNamingPending, settleOrganizationNaming } from "../../../../packages/session/src/organization-naming";
@@ -72,6 +73,8 @@ function BillingPage(props: { options: WebSessionDeployment }) {
   // `?org=…&welcome=name|workspace` (F7): retomar desde `/` el alta pagada de esa organización, sin el retorno de Stripe.
   const welcomeStep = query.get("welcome");
   const resuming = !creating && !!requestedOrg && (welcomeStep === "name" || welcomeStep === "workspace");
+  // `?payment_link=plnk_…`: el link que mandó Danil. Trae su organización y su plan: aquí no se elige ninguno.
+  const paymentLink = query.get("payment_link");
   const lifetime = new AbortController();
   const request: typeof fetch = (input, init) => platformFetch(input, {
     ...init,
@@ -140,7 +143,7 @@ function BillingPage(props: { options: WebSessionDeployment }) {
   });
   function retryProfile() { cancelProfileRetry(); void refetch(); }
   createEffect(() => {
-    if (!profile.loading && !profile.error && !expired()) session.load();
+    if (paymentLink === null && !profile.loading && !profile.error && !expired()) session.load();
   });
   const ready = () => { const current = state(); return current.kind === "ready" ? current : undefined; };
   const active = () => {
@@ -213,6 +216,10 @@ function BillingPage(props: { options: WebSessionDeployment }) {
             <Show when={active()?.name}>{name => <span class="min-w-0 truncate rounded-full border border-border-strong px-3 py-1 text-ui text-neutral-700">{name()}</span>}</Show>
           </nav>
           <Show when={!profile.error} fallback={<BillingNotice urgent message={t("web.billing_v2.error")} onRetry={retryProfile} />}>
+            <Show when={paymentLink === null} fallback={<section class="mx-auto grid w-full max-w-xl gap-4 sm:my-10">
+              <PaymentLinkCheckout api={personApi} id={paymentLink ?? ""} app={home}
+                organizationName={id => identifiedProfile()?.organizations.find(item => item.id === id)?.name} />
+            </section>}>
             <Show when={ready()} fallback={<Show when={orgError()} fallback={<BillingLoading />}>
               <BillingNotice urgent message={t("web.billing_v2.error")} onRetry={retryOrganizations} />
             </Show>}>{current =>
@@ -254,6 +261,7 @@ function BillingPage(props: { options: WebSessionDeployment }) {
                 <BillingPlan api={billingV2(transport, org.id)} personal={isPersonal(org)} fallbackPlan={org.plan} role={() => org.role ?? ""} context={`${identifiedProfile()?.id ?? "unselected"}:${org.id}`} initialPlan={initialPlan} initialVariant={initialVariant} initialPromotion={initialPromotion} />
               }</Show></Show>
             </Show>}</Show>
+            </Show>
           </Show>
         </div>
       </main>
