@@ -50,6 +50,14 @@ const es: Record<string, string> = {
 const say = (key: string, vars: Record<string, string | number> = {}) =>
   (es[key] ?? key).replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? ""));
 
+test("un turno cortado por límite, pasos o disco dice su causa y no la frase genérica", () => {
+  for (const clase of ["max_tokens", "max_turn_requests", "sin_espacio"]) {
+    const said = failureSentence({ text: "crudo", meta: "fallo", fallo: { clase, detail: "x" } }, say, 0);
+    assert.equal(said, WORDS.es[`chat.failure.${clase}` as keyof typeof WORDS.es], clase);
+    assert.ok(said, clase);
+  }
+});
+
 test("el cupo agotado dice la frase aprobada, sin '..' ni año <12m, y cuándo sigue sola", () => {
   const now = new Date(2026, 11, 9, 10, 0).getTime();
   const alone = failureSentence({ text: "crudo", meta: "fallo", fallo: { clase: "sin_cupo", detail: "429" } }, say, now);

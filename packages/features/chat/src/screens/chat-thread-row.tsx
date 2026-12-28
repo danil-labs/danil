@@ -291,6 +291,7 @@ export function createChatThreadRow(props: ChatProps, deps: ChatThreadRowDeps) {
                       onReintentar={props.onReintentar}
                       onCuentas={props.onConectar}
                       onComprarCreditos={props.onComprarCreditos}
+                      onLiberarEspacio={props.onLiberarEspacio}
                       onOpenTask={props.onOpenTask}
                     />
                   )}
