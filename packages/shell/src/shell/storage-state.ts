@@ -311,9 +311,9 @@ export function createStorageState(props: StorageProps) {
     resetDetail();
     if (abierto() && !clearing()) void openInventory();
   }));
-  createEffect(on(pendingMachineDisk, (asked) => {
+  createEffect(on(pendingMachineDisk, () => {
+    const asked = takeMachineDisk();
     if (!asked) return;
-    takeMachineDisk();
     setAbierto(true);
     if (clearing()) return;
     const id = asked.machine ?? fleetMachines().find((m) => m.local)?.id ?? null;
