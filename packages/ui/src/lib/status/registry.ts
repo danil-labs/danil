@@ -1,5 +1,5 @@
 /**
- * Generado desde `contracts/status-class-v1/registry.json` (danil-contracts @ 23f8342819dc).
+ * Generado desde `contracts/status-class-v1/registry.json` (danil-contracts @ 51a9881d5be8).
  * No editar a mano: regenerar con `node packages/ui/scripts/sync-status-registry.mjs`.
  */
 
