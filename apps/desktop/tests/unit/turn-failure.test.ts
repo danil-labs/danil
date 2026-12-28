@@ -36,6 +36,8 @@ test("cada clase de fallo dice algo distinto", () => {
     "sin_cupo",
     "sin_saldo",
     "sin_espacio",
+    "max_tokens",
+    "max_turn_requests",
     "tope_de_gasto",
     "credencial",
     "proveedor_caido",

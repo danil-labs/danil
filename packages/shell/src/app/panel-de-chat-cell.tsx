@@ -280,7 +280,7 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
         canSendWithoutSurfaces={composer.canSendWithoutSurfaces() || (!inline && awaitsFreeRouter())}
         onConectar={() => setSettings("proveedores-ia")}
         onComprarCreditos={() => setSettings("cuenta-danil")}
-        onLiberarEspacio={openMachineDisk}
+        onLiberarEspacio={() => openMachineDisk(machineIdOf(pp.sesion))}
         onReintentar={() => void reintentar()}
         reintento={reintento()?.session === pp.sesion ? reintento() : null}
         enFondo={enFondo().includes(pp.sesion ?? "")}
