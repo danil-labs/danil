@@ -130,7 +130,7 @@ Un elemento con variantes, sin dominio ni red.
 | `AnsiText` | `AnsiText.tsx:13` | Salida de terminal con colores ANSI y enlaces opcionales. | `text`, `enlaces?` | 2 |
 | `AstroShape` | `AstroShape.tsx:8` | Dibujo de un astro o una cara de agente a partir de su árbol de formas. | `node` | 3 |
 | `Back` | `icons.tsx:55` | Icono de atrás. | `size?` | 1 |
-| `Badge` | `Badge.tsx:42` | Etiqueta corta de estado o categoría; elige `tone` y `forma`. | `forma`: **etiqueta**, dato; `tone`: **neutral**, active, info, success, warning, danger, terminal | 95 |
+| `Badge` | `Badge.tsx:42` | Etiqueta corta de estado o categoría; elige `tone` y `forma`. | `forma`: **etiqueta**, dato; `tone`: **neutral**, active, info, success, warning, danger, terminal | 96 |
 | `BarButton` | `BarButton.tsx:11` | El conmutador de una barra con texto (visor, sesiones de terminal): | `pressed`, `title?`, `onClick`, `disabled?`, `class?`, `role?`, `children` | 5 |
 | `BitbucketMark` | `icons.tsx:110` | Marca de Bitbucket. | `size?` | 1 |
 | `BordeDeColumna` | `MarkdownTable.tsx:170` | Borde arrastrable de una columna de `MarkdownTable`. | — | 1 |
