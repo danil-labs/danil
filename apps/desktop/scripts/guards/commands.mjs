@@ -110,7 +110,7 @@ const SIN_INTERFAZ = {
   // Los pide el conector al recibir `credentials.changed` y `credentials.reseal` del relay (danil-engine #144, #145).
   sync_account_credentials: "la reconciliación de las credenciales la programa el conector; ninguna pantalla la pide",
   reseal_account_credential: "sellar para otra máquina lo pide el relay al conector; ninguna pantalla lo hace",
-  github_account_changed: "tirar la caché del token de GitHub lo pide el conector con `credentials.changed`; ninguna pantalla lo hace",
+  github_account_installations: "las instalaciones de la GitHub App se retiraron de la ventana, la web y el teléfono; queda en el contrato congelado del motor",
   // El backend prepara los árboles; esta lectura aún no tiene pantalla.
   session_worktree: "el árbol y sus notas aún no se pintan en ninguna pantalla",
   // El renombre lo hace hoy el agente con `git branch -m`; la app lo reconcilia.

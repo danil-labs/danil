@@ -9,12 +9,10 @@
  */
 import {
   type GithubAnswer,
-  type GithubInstallations,
   type GithubSource,
   type GithubStatus,
   disconnectGithub,
   githubAuthorize,
-  githubInstallations,
   githubStatus,
 } from "../../platform-client/src/github.ts";
 import { webCredentialSource } from "../../platform-client/src/credentials.ts";
@@ -30,7 +28,6 @@ export type GithubSessionScope = {
 
 export type GithubSessionSnapshot = {
   status: GithubStatus | null;
-  installations: GithubInstallations | null;
 };
 
 export type ControlPlaneCommands = {
@@ -51,7 +48,6 @@ export type WebGithubAccountCommands = ControlPlaneCommands & {
 const COMMANDS = new Set([
   "github_account_status",
   "github_account_authorize",
-  "github_account_installations",
   "github_account_disconnect",
 ]);
 
@@ -133,11 +129,7 @@ export function webGithubAccount(options: {
         case "github_account_status": {
           const status = await value(githubStatus(source), scope);
           if (key && scope && (!status.organization_id || status.organization_id === scope.organizationId.trim())) {
-            const prev = snapshots.get(key);
-            snapshots.set(key, {
-              status,
-              installations: status.connected ? (prev?.installations ?? null) : null,
-            });
+            snapshots.set(key, { status });
           }
           return status;
         }
@@ -145,15 +137,6 @@ export function webGithubAccount(options: {
           const authorized = await value(githubAuthorize(source, returnToOf(options.href())), scope);
           invalidate(scope);
           return authorized;
-        }
-        case "github_account_installations": {
-          const listed = await value(githubInstallations(source), scope);
-          const afterKey = githubScopeKey(currentScope(args));
-          if (key && afterKey === key) {
-            const prev = snapshots.get(key);
-            snapshots.set(key, { status: prev?.status ?? null, installations: listed });
-          }
-          return listed;
         }
         case "github_account_disconnect": {
           await value(disconnectGithub(source), scope);

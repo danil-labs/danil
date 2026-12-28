@@ -8,7 +8,7 @@ import {
   readGithubAccountCache,
   writeGithubAccountCache,
 } from "../../../../packages/features/settings/src/model/github-account-cache.ts";
-import type { GithubInstallations, GithubStatus } from "../../../../packages/platform-client/src/github.ts";
+import type { GithubStatus } from "../../../../packages/platform-client/src/github.ts";
 import { clearSessionCopies } from "../../../../packages/session/src/session-storage.ts";
 
 function memoryStorage() {
@@ -41,7 +41,6 @@ const SAMPLE_STATUS_A: GithubStatus = {
   avatar: "https://avatars.githubusercontent.com/u/42",
   avatar_data: "data:image/png;base64,AAAA",
   version: 2,
-  install_url: "https://github.com/apps/danil/installations/new",
   organization_id: "org_a",
   scope: "organization",
   github_user_connections: { active: 2, limit: 10, warning: false },
@@ -54,7 +53,6 @@ const SAMPLE_STATUS_B: GithubStatus = {
   avatar: null,
   avatar_data: null,
   version: null,
-  install_url: "https://github.com/apps/danil/installations/new",
   organization_id: "org_b",
   scope: "organization",
 };
@@ -66,27 +64,8 @@ const SAMPLE_STATUS_C: GithubStatus = {
   avatar: null,
   avatar_data: null,
   version: 1,
-  install_url: "https://github.com/apps/danil/installations/new",
   organization_id: "org_c",
   scope: "organization",
-};
-
-const SAMPLE_INSTALLS: GithubInstallations = {
-  installations: [
-    {
-      key: "acme-org",
-      installation_id: 7,
-      account: {
-        login: "acme-org",
-        type: "Organization",
-        avatar: null,
-        avatar_data: "data:image/png;base64,BBBB",
-      },
-      repository_selection: "all",
-      html_url: "https://github.com/organizations/acme-org/settings/installations/7",
-    },
-  ],
-  install_url: "https://github.com/apps/danil/installations/new",
 };
 
 test("round-trips non-secret display metadata keyed by (person_id, organization_id) and strips secrets", () => {
@@ -98,35 +77,20 @@ test("round-trips non-secret display metadata keyed by (person_id, organization_
     refresh_token: "ghr_secret",
     secret: "top_secret",
   } as unknown as GithubStatus;
-  const dirtyInstalls = {
-    ...SAMPLE_INSTALLS,
-    token: "ghs_secret_installs",
-    installations: [
-      {
-        ...SAMPLE_INSTALLS.installations[0],
-        access_token: "ghs_secret_row",
-      },
-    ],
-  } as unknown as GithubInstallations;
-
   const keyA = `${GITHUB_ACCOUNT_CACHE_PREFIX}${githubAccountCacheKey(SCOPE_A)}`;
-  const written = writeGithubAccountCache(SCOPE_A, { status: dirtyStatus, installs: dirtyInstalls, updatedAt: 1700000000000 }, store);
+  const written = writeGithubAccountCache(SCOPE_A, { status: dirtyStatus, updatedAt: 1700000000000 }, store);
   assert.ok(written);
   const raw = store.entries.get(keyA) ?? "";
   assert.ok(raw.length > 0);
   assert.equal(raw.includes("gho_"), false, "no OAuth token persisted");
   assert.equal(raw.includes("ghr_"), false, "no refresh token persisted");
-  assert.equal(raw.includes("ghs_"), false, "no installation token persisted");
   assert.equal(raw.includes("top_secret"), false, "no secret field persisted");
   assert.equal(raw.includes("access_token"), false, "no access_token key persisted");
 
   // Even if someone tampers with localStorage directly, read sanitizes it too.
-  store.setItem(
-    keyA,
-    JSON.stringify({ status: dirtyStatus, installs: dirtyInstalls, updatedAt: 1700000000000 }),
-  );
+  store.setItem(keyA, JSON.stringify({ status: dirtyStatus, installs: { installations: [], install_url: null }, updatedAt: 1700000000000 }));
   const read = readGithubAccountCache(SCOPE_A, store);
-  assert.deepEqual(read, { status: SAMPLE_STATUS_A, installs: SAMPLE_INSTALLS, updatedAt: 1700000000000 });
+  assert.deepEqual(read, { status: SAMPLE_STATUS_A, updatedAt: 1700000000000 });
   assert.equal("token" in (read!.status as Record<string, unknown>), false);
   assert.equal("refresh_token" in (read!.status as Record<string, unknown>), false);
 
@@ -136,9 +100,9 @@ test("round-trips non-secret display metadata keyed by (person_id, organization_
 
 test("isolates Org A connected / Org B disconnected / Org C other account and invalidates only target org", () => {
   const store = memoryStorage();
-  writeGithubAccountCache(SCOPE_A, { status: SAMPLE_STATUS_A, installs: SAMPLE_INSTALLS, updatedAt: 100 }, store);
-  writeGithubAccountCache(SCOPE_B, { status: SAMPLE_STATUS_B, installs: null, updatedAt: 200 }, store);
-  writeGithubAccountCache(SCOPE_C, { status: SAMPLE_STATUS_C, installs: SAMPLE_INSTALLS, updatedAt: 300 }, store);
+  writeGithubAccountCache(SCOPE_A, { status: SAMPLE_STATUS_A, updatedAt: 100 }, store);
+  writeGithubAccountCache(SCOPE_B, { status: SAMPLE_STATUS_B, updatedAt: 200 }, store);
+  writeGithubAccountCache(SCOPE_C, { status: SAMPLE_STATUS_C, updatedAt: 300 }, store);
 
   assert.equal(readGithubAccountCache(SCOPE_A, store)?.status.login, "corp-dev");
   assert.equal(readGithubAccountCache(SCOPE_B, store)?.status.connected, false);
@@ -152,12 +116,12 @@ test("isolates Org A connected / Org B disconnected / Org C other account and in
   assert.equal(readGithubAccountCache(SCOPE_C, store)?.status.login, "personal-dev");
 
   // Missing personId or organizationId fails closed (no global cache key).
-  assert.equal(writeGithubAccountCache({ personId: "", organizationId: "org_a" }, { status: SAMPLE_STATUS_A, installs: null }, store), null);
-  assert.equal(writeGithubAccountCache({ personId: "user_a", organizationId: "" }, { status: SAMPLE_STATUS_A, installs: null }, store), null);
+  assert.equal(writeGithubAccountCache({ personId: "", organizationId: "org_a" }, { status: SAMPLE_STATUS_A }, store), null);
+  assert.equal(writeGithubAccountCache({ personId: "user_a", organizationId: "" }, { status: SAMPLE_STATUS_A }, store), null);
   assert.equal(readGithubAccountCache(null, store), null);
 
   // Mismatched organization_id payload is rejected on write.
-  assert.equal(writeGithubAccountCache(SCOPE_B, { status: SAMPLE_STATUS_A, installs: SAMPLE_INSTALLS }, store), null);
+  assert.equal(writeGithubAccountCache(SCOPE_B, { status: SAMPLE_STATUS_A }, store), null);
   assert.equal(readGithubAccountCache(SCOPE_B, store)?.status.connected, false);
 });
 
@@ -182,7 +146,7 @@ test("safe when storage is unavailable, throws, or contains corrupt JSON", () =>
 
   assert.equal(readGithubAccountCache(SCOPE_A, null), null);
   assert.equal(readGithubAccountCache(SCOPE_A, broken), null);
-  const saved = writeGithubAccountCache(SCOPE_A, { status: SAMPLE_STATUS_A, installs: SAMPLE_INSTALLS, updatedAt: 123 }, broken);
+  const saved = writeGithubAccountCache(SCOPE_A, { status: SAMPLE_STATUS_A, updatedAt: 123 }, broken);
   assert.equal(saved?.status.login, "corp-dev");
   assert.doesNotThrow(() => deleteGithubAccountCache(SCOPE_A, broken));
   assert.doesNotThrow(() => clearGithubAccountCache(broken));
@@ -199,7 +163,7 @@ test("clearSessionCopies removes both persisted danil.web.* entries and the in-m
   const prev = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
   Object.defineProperty(globalThis, "localStorage", { value: store, configurable: true, writable: true });
   try {
-    writeGithubAccountCache(SCOPE_A, { status: SAMPLE_STATUS_A, installs: SAMPLE_INSTALLS, updatedAt: 456 });
+    writeGithubAccountCache(SCOPE_A, { status: SAMPLE_STATUS_A, updatedAt: 456 });
     store.setItem("danil.web.github-account.v1.legacy_ws", "{}");
     store.setItem("unrelated.key", "keep");
     const keyA = `${GITHUB_ACCOUNT_CACHE_PREFIX}${githubAccountCacheKey(SCOPE_A)}`;

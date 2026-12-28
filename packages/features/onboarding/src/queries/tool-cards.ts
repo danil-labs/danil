@@ -1,13 +1,12 @@
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import {
   githubAuthorizeOf,
-  githubInstallationsOf,
   githubStatusOf,
   type GithubStatus,
 } from "../../../../platform-client/src/github.ts";
 import type { Frase } from "../../../../ui/src/lib/prose";
 
-export { githubAuthorizeOf, githubInstallationsOf, githubStatusOf, type GithubStatus };
+export { githubAuthorizeOf, githubStatusOf, type GithubStatus };
 
 type Campo = { id: string; label: Frase; help: Frase; required: boolean };
 export type Proveedor = {
@@ -81,9 +80,6 @@ export const getGithubAccountStatus = (scope: string) =>
 
 export const authorizeGithubAccount = (scope: string) =>
   callEngine<unknown>("github_account_authorize", { scope });
-
-export const getGithubAccountInstallations = (scope: string) =>
-  callEngine<unknown>("github_account_installations", { scope });
 
 export const disconnectGithubAccount = (scope: string) =>
   callEngine("github_account_disconnect", { scope });

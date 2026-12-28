@@ -2,8 +2,7 @@
  * GitHub de la persona por organización en Danil (servicio `credentials`, contrato
  * `platform/credentials-v1`, rutas `/v1/credentials/github*` del borde): un pool de
  * cuentas por `(persona, organización)` con una predeterminada, y la cuenta de cada
- * workspace (`default`, una cuenta o `none`). Las instalaciones solo existen en las
- * cuentas legadas de la GitHub App (`app_kind: "github_app"`). La web y el teléfono
+ * workspace (`default`, una cuenta o `none`). La web y el teléfono
  * llaman aquí directo; la ventana pasa por los comandos del motor (`github_account_*`),
  * que devuelven el JSON de credentials tal cual, y el pool por `danil_edge_fetch`
  * (`deskGithubSource`).
@@ -23,7 +22,7 @@ export type GithubUserConnections = {
   warning: boolean;
 };
 
-/** `GET /v1/credentials/github`: plano; sin conexión, todo `null` salvo `install_url`. */
+/** `GET /v1/credentials/github`: plano; sin conexión, todo `null`. */
 export type GithubStatus = {
   connected: boolean;
   status: "active" | "reauthorize" | null;
@@ -32,22 +31,10 @@ export type GithubStatus = {
   /** La misma foto ya como `data:image/…`: la ventana no pinta imágenes remotas. */
   avatar_data: string | null;
   version: number | null;
-  install_url: string | null;
   organization_id?: string;
   scope?: "organization";
   github_user_connections?: GithubUserConnections;
 };
-
-export type GithubInstallation = {
-  key: string;
-  installation_id: number;
-  account: { login: string; type: string | null; avatar: string | null; avatar_data: string | null };
-  repository_selection: "all" | "selected" | null;
-  /** La página de esa instalación en GitHub. */
-  html_url: string | null;
-};
-
-export type GithubInstallations = { installations: GithubInstallation[]; install_url: string | null };
 
 /** `opened`: el motor ya abrió el navegador (escritorio); el borde nunca lo dice. */
 export type GithubAuthorize = { url: string; expires_at: string | null; opened: boolean };
@@ -92,12 +79,6 @@ async function call<T>(source: GithubSource, method: string, path: string, read:
   }
 }
 
-/** Solo una página de GitHub se abre: lo demás se lee como ausente. */
-const githubUrl = (v: unknown): string | null => {
-  const url = str(v);
-  return url && url.startsWith("https://github.com/") ? url : null;
-};
-
 function githubUserConnectionsOf(raw: unknown): GithubUserConnections | undefined {
   if (!isObj(raw)) return undefined;
   const active = num(raw.active);
@@ -123,35 +104,10 @@ export function githubStatusOf(raw: unknown): GithubStatus {
     avatar: str(raw.avatar),
     avatar_data: connected ? imageData(raw.avatar_data_url ?? raw.avatar_data) : null,
     version: num(raw.version),
-    install_url: githubUrl(raw.install_url),
     ...(organizationId ? { organization_id: organizationId } : {}),
     ...(scope ? { scope } : {}),
     ...(githubUserConnections ? { github_user_connections: githubUserConnections } : {}),
   };
-}
-
-export function githubInstallationsOf(raw: unknown): GithubInstallations {
-  if (!isObj(raw) || !Array.isArray(raw.installations)) throw new Error("bad_github_installations");
-  const installations = raw.installations.flatMap((i): GithubInstallation[] => {
-    if (!isObj(i) || !str(i.key) || num(i.installation_id) === null) return [];
-    const account = isObj(i.account) ? i.account : {};
-    const selection = i.repository_selection === "all" || i.repository_selection === "selected" ? i.repository_selection : null;
-    return [
-      {
-        key: i.key as string,
-        installation_id: i.installation_id as number,
-        account: {
-          login: str(account.login) ?? (i.key as string),
-          type: str(account.type),
-          avatar: str(account.avatar),
-          avatar_data: imageData(account.avatar_data_url ?? account.avatar_data),
-        },
-        repository_selection: selection,
-        html_url: githubUrl(i.html_url),
-      },
-    ];
-  });
-  return { installations, install_url: githubUrl(raw.install_url) };
 }
 
 export function githubAuthorizeOf(raw: unknown): GithubAuthorize {
@@ -173,11 +129,6 @@ export function githubStatus(source: GithubSource) {
  */
 export function githubAuthorize(source: GithubSource, returnTo?: string) {
   return call(source, "POST", `${ROUTE}/authorize`, githubAuthorizeOf, returnTo ? { return_to: returnTo } : {});
-}
-
-/** Las cuentas y organizaciones donde está instalada la App, y dónde instalarla en otra. */
-export function githubInstallations(source: GithubSource) {
-  return call(source, "GET", `${ROUTE}/installations`, githubInstallationsOf);
 }
 
 /** La única baja: revoca los tokens emitidos y borra la conexión. */
@@ -303,16 +254,6 @@ export function githubWorkspaceChoice(binding: GithubWorkspaceBinding): string {
 /** El cuerpo de `PUT /v1/credentials/workspaces/{ws}/github` para un valor del selector. */
 export function githubWorkspaceBody(choice: string): PutGithubWorkspaceBinding {
   return choice === "default" || choice === "none" ? { mode: choice } : { mode: "account", credential_id: choice };
-}
-
-/**
- * Si la cuenta de `login` (o la predeterminada) es de la GitHub App legada: solo entonces hay instalaciones
- * e `install_url`. Sin pool (`null`) se conserva el comportamiento anterior.
- */
-export function githubHasInstallations(list: GithubAccountList | null, login: string | null): boolean {
-  if (!list || list.accounts.length === 0) return true;
-  const owner = list.accounts.find((a) => a.login === login) ?? list.accounts.find((a) => a.is_default);
-  return owner?.app_kind !== "oauth_app";
 }
 
 /** Si en `after` apareció una cuenta que no estaba en `before`, o una dejó de pedir reconexión. */

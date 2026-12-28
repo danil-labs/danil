@@ -14,11 +14,9 @@ import {
   disconnectGithub,
   GITHUB_TOKEN_QUOTA_REACHED,
   githubAuthorize,
-  githubHasInstallations,
   githubStatus,
   githubWorkspaceBody,
   githubWorkspaceChoice,
-  type GithubInstallations,
   type GithubStatus,
 } from "../../../packages/platform-client/src/github.ts";
 
@@ -29,7 +27,6 @@ const STATUS_A: GithubStatus = {
   avatar: null,
   avatar_data: null,
   version: 1,
-  install_url: "https://github.com/apps/danil-app/installations/new",
   organization_id: "org_a",
   scope: "organization",
   github_user_connections: { active: 8, limit: 10, warning: true },
@@ -42,7 +39,6 @@ const STATUS_B: GithubStatus = {
   avatar: null,
   avatar_data: null,
   version: null,
-  install_url: "https://github.com/apps/danil-app/installations/new",
   organization_id: "org_b",
   scope: "organization",
 };
@@ -54,14 +50,8 @@ const STATUS_C: GithubStatus = {
   avatar: null,
   avatar_data: null,
   version: 2,
-  install_url: "https://github.com/apps/danil-app/installations/new",
   organization_id: "org_c",
   scope: "organization",
-};
-
-const INSTALLS: GithubInstallations = {
-  installations: [],
-  install_url: "https://github.com/apps/danil-app/installations/new",
 };
 
 test("mobile githubCache indexes strictly by (personId, orgId, workspace) and isolates persons and orgs", () => {
@@ -69,16 +59,15 @@ test("mobile githubCache indexes strictly by (personId, orgId, workspace) and is
   assert.equal(mobileGithubCacheKey("", "org_a", "ws_1"), null);
   assert.equal(mobileGithubCacheKey("user_a", "", "ws_1"), null);
   assert.equal(mobileGithubCacheKey("user_a", "org_a", ""), null);
-  assert.equal(writeMobileGithubCache("", "org_a", "ws_1", { status: STATUS_A, installs: INSTALLS }), null);
-  assert.equal(writeMobileGithubCache("user_a", "", "ws_1", { status: STATUS_A, installs: INSTALLS }), null);
+  assert.equal(writeMobileGithubCache("", "org_a", "ws_1", { status: STATUS_A }), null);
+  assert.equal(writeMobileGithubCache("user_a", "", "ws_1", { status: STATUS_A }), null);
 
-  writeMobileGithubCache("user_a", "org_a", "ws_1", { status: STATUS_A, installs: INSTALLS, updatedAt: 100 });
-  writeMobileGithubCache("user_a", "org_a", "ws_2", { status: STATUS_A, installs: INSTALLS, updatedAt: 101 });
-  writeMobileGithubCache("user_a", "org_b", "ws_1", { status: STATUS_B, installs: null, updatedAt: 200 });
-  writeMobileGithubCache("user_a", "org_c", "ws_3", { status: STATUS_C, installs: INSTALLS, updatedAt: 300 });
+  writeMobileGithubCache("user_a", "org_a", "ws_1", { status: STATUS_A, updatedAt: 100 });
+  writeMobileGithubCache("user_a", "org_a", "ws_2", { status: STATUS_A, updatedAt: 101 });
+  writeMobileGithubCache("user_a", "org_b", "ws_1", { status: STATUS_B, updatedAt: 200 });
+  writeMobileGithubCache("user_a", "org_c", "ws_3", { status: STATUS_C, updatedAt: 300 });
   writeMobileGithubCache("user_b", "org_a", "ws_1", {
     status: { ...STATUS_A, login: "other-person-dev" },
-    installs: INSTALLS,
     updatedAt: 400,
   });
 
@@ -89,7 +78,7 @@ test("mobile githubCache indexes strictly by (personId, orgId, workspace) and is
   assert.equal(readMobileGithubCache("user_b", "org_a", "ws_1")?.status.login, "other-person-dev");
 
   // Cross-org mismatch is rejected on write.
-  assert.equal(writeMobileGithubCache("user_a", "org_b", "ws_1", { status: STATUS_A, installs: INSTALLS }), null);
+  assert.equal(writeMobileGithubCache("user_a", "org_b", "ws_1", { status: STATUS_A }), null);
   assert.equal(readMobileGithubCache("user_a", "org_b", "ws_1")?.status.connected, false);
 
   // Disconnecting or 401 on (user_a, org_a) clears all workspaces of (user_a, org_a) without touching user_b or org_b/org_c.
@@ -246,7 +235,7 @@ test("pool: the cache keeps accounts and binding per (person, org, workspace) an
     github_user_connections: null,
   };
   const binding = { mode: "none" as const, credential_id: null, effective: null };
-  writeMobileGithubCache("user_a", "org_a", "ws_1", { status: STATUS_A, installs: null, accounts, binding });
+  writeMobileGithubCache("user_a", "org_a", "ws_1", { status: STATUS_A, accounts, binding });
   const hit = readMobileGithubCache("user_a", "org_a", "ws_1");
   assert.equal(hit?.accounts?.accounts[0]?.app_kind, "oauth_app");
   assert.deepEqual(hit?.binding, binding);
@@ -256,17 +245,7 @@ test("pool: the cache keeps accounts and binding per (person, org, workspace) an
   clearMobileGithubCache();
 });
 
-test("pool: OAuth App accounts have no installations; binding choices map to the contract body", () => {
-  const list = (kind: "oauth_app" | "github_app") => ({
-    accounts: [{
-      credential_id: `crd_${"a".repeat(26)}`, login: "corp-dev", github_user_id: 1, avatar: null, avatar_data_url: null, status: "active",
-      is_default: true, app_kind: kind, version: 1, created_at: "", updated_at: "",
-    }],
-    github_user_connections: null,
-  });
-  assert.equal(githubHasInstallations(list("oauth_app"), "corp-dev"), false);
-  assert.equal(githubHasInstallations(list("github_app"), "corp-dev"), true);
-  assert.equal(githubHasInstallations(null, "corp-dev"), true, "without pool the legacy view stays");
+test("pool: binding choices map to the contract body", () => {
   assert.deepEqual(githubWorkspaceBody("none"), { mode: "none" });
   assert.deepEqual(githubWorkspaceBody(`crd_${"a".repeat(26)}`), { mode: "account", credential_id: `crd_${"a".repeat(26)}` });
   assert.equal(githubWorkspaceChoice({ mode: "account", credential_id: `crd_${"a".repeat(26)}`, effective: null }), `crd_${"a".repeat(26)}`);

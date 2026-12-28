@@ -1,10 +1,8 @@
 /**
- * GitHub en la cuenta de Danil: la conexión es de la persona y Danil refleja
- * dónde está instalada la App. La ventana habla con su motor (`github_account_*`);
+ * GitHub en la cuenta de Danil: la conexión es de la persona. La ventana habla con su motor (`github_account_*`);
  * la web, con el Worker (`web/github-account.ts`).
  */
 
-import type { GithubInstallations } from "../../../../platform-client/src/github.ts";
 import type { GithubAccountCacheScope } from "../model/github-account-cache.ts";
 
 /** `unknown`: aún comprobando; `account`: listo para pintarse en modo cuenta. */
@@ -29,8 +27,6 @@ export const POLL_FOR_MS = 10 * 60_000;
 
 export const PLANS_URL = "https://danil.ai/planes";
 
-export type FetchResult<T> = { ok: true; value: T; skipped?: boolean } | { ok: false; error: unknown };
-
 export const MISSING_SESSION_CODES = new Set([
   "not_linked",
   "workspace_not_linked",
@@ -48,9 +44,7 @@ export function resolveScope(
   return p && o ? { personId: p, organizationId: o } : null;
 }
 
-export const NO_INSTALLATIONS: GithubInstallations = { installations: [], install_url: null };
-
 export type GithubConnectionOptions = {
-  /** Si la cuenta de `login` tiene instalaciones de la GitHub App (solo las legadas `github_app`). */
-  wantsInstallations?: (login: string | null) => Promise<boolean>;
+  /** La primera cuenta quedó conectada: el pool aún no la conoce. */
+  onConnected?: () => void;
 };
