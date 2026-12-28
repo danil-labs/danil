@@ -134,7 +134,7 @@ Un elemento con variantes, sin dominio ni red.
 | `BarButton` | `BarButton.tsx:11` | El conmutador de una barra con texto (visor, sesiones de terminal): | `pressed`, `title?`, `onClick`, `disabled?`, `class?`, `role?`, `children` | 5 |
 | `BitbucketMark` | `icons.tsx:110` | Marca de Bitbucket. | `size?` | 1 |
 | `BordeDeColumna` | `MarkdownTable.tsx:170` | Borde arrastrable de una columna de `MarkdownTable`. | — | 1 |
-| `Button` | `Button.tsx:117` | Toda acción con aspecto de botón; elige `variant`, `size` y `muted`, nunca pises su aspecto con `class`. | `variant`: **primary**, secondary, outline, ghost, chrome, danger, terminal, soft, attention, send; `size`: xs, compact, sm, **md**, lg, iconCompact, iconBar, icon, iconMini, pill, pillIcon, composer, composerIcon; `muted`: true | 582 |
+| `Button` | `Button.tsx:117` | Toda acción con aspecto de botón; elige `variant`, `size` y `muted`, nunca pises su aspecto con `class`. | `variant`: **primary**, secondary, outline, ghost, chrome, danger, terminal, soft, attention, send; `size`: xs, compact, sm, **md**, lg, iconCompact, iconBar, icon, iconMini, pill, pillIcon, composer, composerIcon; `muted`: true | 580 |
 | `CancelButton` | `IconAction.tsx:10` | Botón circular «×» para cancelar lo que está en curso. | `label`, `onClick`, `disabled?`, `class?` | 2 |
 | `CarouselContent` | `Carousel.tsx:159` | Pista del `Carousel` que contiene los elementos. | `ComponentProps` | 1 |
 | `CarouselItem` | `Carousel.tsx:173` | Una diapositiva dentro de `CarouselContent`. | `ComponentProps` | 1 |
@@ -200,7 +200,7 @@ Un elemento con variantes, sin dominio ni red.
 | `SidebarMenuButton` | `sidebar.tsx:95` | Botón de una entrada del riel con su globo cuando está plegado. | `type?`, `as?`, `isActive?`, `selectionMark?`, `tooltip?` | 7 |
 | `SidebarMenuItem` | `sidebar.tsx:68` | Una entrada de `SidebarMenu`. | `JSX.HTMLAttributes` | 5 |
 | `SignalDot` | `SignalDot.tsx:12` | Punto de señal de estado con su tono. | `tone`, `pulse?`, `class?`, `title?` | 28 |
-| `Skeleton` | `Skeleton.tsx:19` | Bloque que late mientras llega un contenido de forma conocida. | `class?`, `tone?`, `filas?`, `live?` | 24 |
+| `Skeleton` | `Skeleton.tsx:19` | Bloque que late mientras llega un contenido de forma conocida. | `class?`, `tone?`, `filas?`, `live?` | 23 |
 | `Spinner` | `Spinner.tsx:14` | El loader de toda la app. | `size?`, `class?`, `label?`, `speed?` | 52 |
 | `TabsContent` | `Tabs.tsx:11` | Contenido de una pestaña de `Tabs`. | = `Kobalte.Content` | 5 |
 | `TabsList` | `Tabs.tsx:14` | Fila de pestañas de `Tabs`. | — | 2 |
@@ -252,8 +252,8 @@ Un elemento con variantes, sin dominio ni red.
 | `Popover` | `Popover.tsx:27` | Panel flotante anclado a un disparador; compón con `PopoverTrigger` y `PopoverContent`. | = `Kobalte` | 33 |
 | `ScreenBar` | `ScreenBar.tsx:10` | La barra superior de una pantalla del área principal (terminal, navegador, pantallas de plugins): | `JSX.HTMLAttributes` | 2 |
 | `ScreenState` | `ScreenState.tsx:10` | Lo que ocupa una pantalla mientras no hay contenido: | `children`, `action?`, `role?` | 6 |
-| `SettingsBlock` | `SettingsLayout.tsx:112` | Fila de Configuración a todo el ancho para lo que no cabe en nombre y control. | `JSX.HTMLAttributes` | 31 |
-| `SettingsRow` | `SettingsLayout.tsx:70` | Fila de Configuración: nombre y descripción a la izquierda, control a la derecha. | `nombre`, `lead?`, `label`, `description?`, `children?` | 60 |
+| `SettingsBlock` | `SettingsLayout.tsx:112` | Fila de Configuración a todo el ancho para lo que no cabe en nombre y control. | `JSX.HTMLAttributes` | 30 |
+| `SettingsRow` | `SettingsLayout.tsx:70` | Fila de Configuración: nombre y descripción a la izquierda, control a la derecha. | `nombre`, `lead?`, `label`, `description?`, `children?` | 59 |
 | `SettingsSection` | `SettingsLayout.tsx:28` | Título y filas de una sección de Configuración. | `title?`, `derecha`, `aside?`, `description?` | 29 |
 | `SidebarCard` | `SidebarCard.tsx:10` | Tarjeta de una sección del riel izquierdo con cabecera y cuerpo. | `leading?`, `title`, `subtitle?`, `trailing?`, `active?`, `onClick?`, `ariaLabel?`, `titleAttr?` … | 2 |
 | `StatusNote` | `StatusNote.tsx:54` | Estado o error de una operación en fila, bloque o toast; el único aviso de estado. | `status`, `variant?`, `text?`, `allowRetry?`, `actions?`, `onAction?`, `extra?`, `class?` | 86 |

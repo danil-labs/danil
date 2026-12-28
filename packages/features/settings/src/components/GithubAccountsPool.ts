@@ -3,7 +3,7 @@ import { createEffect, createMemo, createSignal, on, onCleanup, onMount } from "
 import { type Failure } from "../../../../ui/src/Failure";
 import { t } from "../../../../ui/src/lib/i18n";
 import { githubAccountFailureOf } from "../../../../ui/src/lib/github-account-failures.ts";
-import { githubAccountArrived, githubHasInstallations, githubWorkspaceBody, githubWorkspaceChoice } from "../../../../platform-client/src/github.ts";
+import { githubAccountArrived, githubWorkspaceBody, githubWorkspaceChoice } from "../../../../platform-client/src/github.ts";
 import {
   type GithubAccount,
   type GithubAccountList,
@@ -14,16 +14,17 @@ import {
   removeGithubAccount,
   writeWorkspaceGithub,
 } from "../queries/github-accounts";
+import { notifyGithubAccountChanged } from "../queries/engine-github";
 
 export type GithubPoolProps = {
+  /** El workspace en el motor: a quién se le avisa que la cuenta cambió. */
+  scope: string;
   organizationId?: string | null;
   workspaceId?: string | null;
   contextId?: string | null;
 };
 
 export const choiceOf = githubWorkspaceChoice;
-
-const POOL_WAIT_MS = 4_000;
 
 /** Las cuentas GitHub de la organización y la del workspace activo; `null` mientras no se sabe o si el borde no las sirve. */
 export function createCuentasDeGithub(props: GithubPoolProps, onChanged: () => void) {
@@ -33,7 +34,6 @@ export function createCuentasDeGithub(props: GithubPoolProps, onChanged: () => v
   const [busy, setBusy] = createSignal<string | null>(null);
   const [failure, setFailure] = createSignal<Failure | null>(null);
   let seq = 0;
-  let loading: Promise<GithubAccountList | null> = Promise.resolve(null);
 
   const context = () => props.contextId?.trim() || null;
   const workspace = () => props.workspaceId?.trim() || null;
@@ -42,7 +42,7 @@ export function createCuentasDeGithub(props: GithubPoolProps, onChanged: () => v
   const ready = () => !off() && accounts().length > 0;
   const defaultAccount = () => accounts().find((a) => a.is_default) ?? null;
 
-  async function load(): Promise<GithubAccountList | null> {
+  async function refresh(): Promise<GithubAccountList | null> {
     const mine = ++seq;
     const ws = workspace();
     try {
@@ -62,8 +62,6 @@ export function createCuentasDeGithub(props: GithubPoolProps, onChanged: () => v
     }
   }
 
-  const refresh = () => (loading = load());
-
   /** Una clave primitiva: `on` solo dispara cuando cambia de verdad la organización, el workspace o el contexto. */
   const scopeKey = createMemo(() => [props.organizationId?.trim() ?? "", workspace() ?? "", context() ?? ""].join("\u0000"));
   createEffect(
@@ -80,7 +78,6 @@ export function createCuentasDeGithub(props: GithubPoolProps, onChanged: () => v
     ),
   );
 
-  // La primera lectura sale ya: la conexión espera su `app_kind` antes de pedir instalaciones.
   void refresh();
   onMount(() => {
     const onFocus = () => {
@@ -91,13 +88,6 @@ export function createCuentasDeGithub(props: GithubPoolProps, onChanged: () => v
   });
   onCleanup(() => void ++seq);
 
-  /** Si la cuenta de `login` tiene instalaciones (GitHub App legada). Espera la primera lectura del pool. */
-  async function wantsInstallations(login: string | null): Promise<boolean> {
-    // Un borde que no contesta no detiene las instalaciones: a los pocos segundos se sigue como antes.
-    const listed = await Promise.race([loading, new Promise<null>((r) => setTimeout(() => r(null), POOL_WAIT_MS))]);
-    return off() || githubHasInstallations(listed, login);
-  }
-
   /** Para la espera de «Conectar otra cuenta»: listo cuando aparece una cuenta nueva o una deja de pedir reconexión. */
   function arrival(): () => Promise<boolean> {
     const before = accounts();
@@ -105,10 +95,12 @@ export function createCuentasDeGithub(props: GithubPoolProps, onChanged: () => v
   }
 
   async function act(name: string, run: () => Promise<unknown>, what: string) {
+    const scope = props.scope;
     setBusy(name);
     setFailure(null);
     try {
       await run();
+      void notifyGithubAccountChanged(scope);
       await refresh();
       onChanged();
     } catch (e) {
@@ -129,10 +121,13 @@ export function createCuentasDeGithub(props: GithubPoolProps, onChanged: () => v
   async function choose(choice: string) {
     const ws = workspace();
     if (!ws) return;
+    const scope = props.scope;
     setBusy("binding");
     setFailure(null);
     try {
-      setBinding(await writeWorkspaceGithub(context(), ws, githubWorkspaceBody(choice)));
+      const bound = await writeWorkspaceGithub(context(), ws, githubWorkspaceBody(choice));
+      void notifyGithubAccountChanged(scope);
+      setBinding(bound);
       onChanged();
     } catch (e) {
       setFailure(githubAccountFailureOf(e, t("providers.github.account.error.binding")) as Failure);
@@ -141,7 +136,7 @@ export function createCuentasDeGithub(props: GithubPoolProps, onChanged: () => v
     }
   }
 
-  return { list, accounts, ready, binding, busy, failure, defaultAccount, workspace, refresh, wantsInstallations, arrival, makeDefault, disconnect, choose };
+  return { list, accounts, ready, binding, busy, failure, defaultAccount, workspace, refresh, arrival, makeDefault, disconnect, choose };
 }
 
 export type CuentasDeGithub = ReturnType<typeof createCuentasDeGithub>;

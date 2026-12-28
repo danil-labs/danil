@@ -1,9 +1,8 @@
 import CloudOff from "lucide-solid/icons/cloud-off";
 import ExternalIcon from "lucide-solid/icons/external-link";
 import Lock from "lucide-solid/icons/lock";
-import Plus from "lucide-solid/icons/plus";
 import TriangleAlert from "lucide-solid/icons/triangle-alert";
-import { For, Show } from "solid-js";
+import { Show } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { cn } from "../../../../ui/src/lib/utils";
 import { Button } from "../../../../ui/src/Button";
@@ -12,9 +11,7 @@ import { Spinner } from "../../../../ui/src/Spinner";
 import { statusFromFailure } from "../../../../ui/src/Failure";
 import { StatusNote } from "../../../../ui/src/StatusNote";
 import { MarcaGitHost } from "../../../../ui/src/icons";
-import { Skeleton } from "../../../../ui/src/Skeleton";
 import { SettingsBlock, SettingsRow } from "../../../../ui/src/SettingsLayout";
-import { githubHasInstallations } from "../../../../platform-client/src/github.ts";
 import { createConexionDeGithub } from "./GithubAccountConnection";
 import { GithubAccountsList } from "./GithubAccountsList";
 import { createCuentasDeGithub } from "./GithubAccountsPool";
@@ -31,41 +28,25 @@ export default function GithubAccount(props: {
   contextId?: string | null;
   onState: (state: GithubAccountState) => void;
 }) {
-  // Al cambiar la predeterminada o quitar una cuenta, el estado y las instalaciones se vuelven a leer.
+  // Al cambiar la predeterminada o quitar una cuenta, el estado se vuelve a leer.
   const pool = createCuentasDeGithub(props, () => void conexion.check());
-  const conexion = createConexionDeGithub(props, { wantsInstallations: pool.wantsInstallations });
+  const conexion = createConexionDeGithub(props, { onConnected: () => void pool.refresh() });
   const {
     mode, waiting, openUrl, finishWaiting, session, connected, disconnected, busy, connect, check,
     license, quotaReached, quotaWarning, organizationId,
-    unavailable, unavailableDesc, account, adoptNotice, reauthorize, installs, scopeOf, changeUrl, installUrl, failure,
+    unavailable, unavailableDesc, account, adoptNotice, reauthorize, failure,
   } = conexion;
   const { AccountMenu } = createPartesDeGithub(conexion);
   const blocked = () => license() || unavailable();
-  const orgs = () => installs()?.installations ?? [];
-  /** Las instalaciones y «Agregar organización» solo existen en la GitHub App legada; una cuenta OAuth App no las tiene. */
-  const legacyApp = () => !pool.ready() || githubHasInstallations(pool.list(), account()?.login ?? null);
   const quota = () => {
     const q = pool.list()?.github_user_connections;
     return quotaWarning() ?? (q?.warning ? q : null);
   };
 
-  /** Agregar es instalar la App en otra organización: no depende del token, también vale mientras pide reconectar. */
-  const AddOrganization = (p: { primary?: boolean }) => (
-    <Show when={installUrl()}>
-      {(url) => (
-        <Button
-          variant={p.primary ? "primary" : "secondary"}
-          size="sm"
-          data-github-add-organization=""
-          disabled={busy() !== null}
-          onClick={() => void openUrl(url())}
-        >
-          <Plus size={14} aria-hidden />
-          {t("providers.github.account.add")}
-        </Button>
-      )}
-    </Show>
-  );
+  const adoptDesc = () => {
+    const n = adoptNotice();
+    return n ? t("providers.github.account.adopt_kept", { account: n.account_login, machine: n.login }) : undefined;
+  };
 
   return (
     <div data-github-account={mode()} data-github-org={organizationId() ?? ""} class="contents">
@@ -108,7 +89,6 @@ export default function GithubAccount(props: {
       <Show when={mode() === "account" && session() !== false && disconnected() && !pool.ready() && !waiting() && !blocked()}>
         <SettingsRow
           label={<span class="font-semibold">{t("providers.github.account.connect_title")}</span>}
-          description={t("providers.github.account.connect_desc")}
         >
           <Button size="sm" disabled={busy() !== null} onClick={() => void connect()}>
             <MarcaGitHost id="github" size={14} />
@@ -201,72 +181,12 @@ export default function GithubAccount(props: {
                 data-github-login={c().login ?? ""}
                 lead={<GitAvatar name={c().login ?? "?"} src={c().avatar_data ?? c().avatar} round size={36} />}
                 label={<span class="truncate font-semibold">@{c().login ?? ""}</span>}
-                description={
-                  <Show when={adoptNotice()} fallback={t("providers.github.account.account_desc")}>
-                    {(n) => t("providers.github.account.adopt_kept", { account: n().account_login, machine: n().login })}
-                  </Show>
-                }
+                description={adoptDesc()}
               >
                 <Show when={!waiting()}>
                   <AccountMenu />
                 </Show>
               </SettingsRow>
-            </Show>
-
-            <Show when={!unavailable() && !license() && legacyApp()}>
-              <div class="contents" data-github-installations="">
-                <div class="flex min-h-11 items-center gap-2 pt-2">
-                  <span class="text-sm font-semibold">{t("providers.github.account.organizations")}</span>
-                  <Show when={installs()}>
-                    <span class="rounded-full bg-surface-muted px-2 text-caption text-neutral-500">{orgs().length}</span>
-                  </Show>
-                  <span class="flex-1" />
-                  <Show when={!installs() || orgs().length > 0 || reauthorize()}>
-                    <AddOrganization />
-                  </Show>
-                </div>
-                <Show when={installs() || reauthorize()} fallback={<SettingsBlock><Skeleton filas={2} live class="h-6" /></SettingsBlock>}>
-                  <Show
-                    when={orgs().length > 0 || reauthorize()}
-                    fallback={
-                      <div class="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-border px-3.5 py-3" data-github-installations-empty="">
-                        <div class="grid min-w-0 flex-1 gap-0.5">
-                          <div class="text-sm font-semibold">{t("providers.github.account.empty_title")}</div>
-                          <div class="text-ui leading-[19px] text-neutral-500">{t("providers.github.account.empty_desc")}</div>
-                        </div>
-                        <AddOrganization primary />
-                      </div>
-                    }
-                  >
-                    <For each={orgs()}>
-                      {(i) => (
-                        <SettingsRow
-                          class={cn("pl-6", reauthorize() && "opacity-60")}
-                          data-github-installation={i.key}
-                          lead={<GitAvatar name={i.account.login} src={i.account.avatar_data ?? i.account.avatar} round={i.account.type === "User"} size={28} />}
-                          label={i.account.login}
-                          description={scopeOf(i)}
-                        >
-                          <Show when={changeUrl(i)}>
-                            {(url) => (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                aria-label={t("providers.github.account.change_on", { name: i.account.login })}
-                                disabled={busy() !== null}
-                                onClick={() => void openUrl(url())}
-                              >
-                                {t("providers.github.account.change")}
-                                <ExternalIcon size={13} aria-hidden />
-                              </Button>
-                            )}
-                          </Show>
-                        </SettingsRow>
-                      )}
-                    </For>
-                  </Show>
-                </Show>
-              </div>
             </Show>
           </>
         )}

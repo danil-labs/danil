@@ -67,7 +67,7 @@ test("github_account_* va a credentials con la sesión y no a una máquina", asy
       ? { status: 200, body: { url: "https://github.com/login/oauth/authorize?state=s", expires_at: null } }
       : s.method === "DELETE"
         ? { status: 200, body: { ok: true } }
-        : { status: 200, body: { connected: true, status: "active", login: "nosoypoot", avatar: null, version: 2, install_url: "https://github.com/apps/danil-app/installations/new" } },
+        : { status: 200, body: { connected: true, status: "active", login: "nosoypoot", avatar: null, version: 2 } },
   );
   const status = (await transport.handle("github_account_status", { scope: "fqgx1w8m" })) as { connected: boolean; login: string };
   assert.equal(status.connected, true);
@@ -91,8 +91,7 @@ test("github_account_* va a credentials con la sesión y no a una máquina", asy
 test("los fallos del Worker llegan como los del motor; un 401 renueva la sesión", async () => {
   const codes: Record<string, { status: number; body: unknown }> = {
     "/github": { status: 403, body: { type: "about:blank", status: 403, code: "workspace_not_linked" } },
-    "/installations": { status: 409, body: { type: "about:blank", status: 409, code: "github_reauthorize" } },
-    "/authorize": { status: 401, body: null },
+    "/authorize": { status: 409, body: { type: "about:blank", status: 409, code: "github_reauthorize" } },
   };
   const { transport, unauthorized } = setup((s) => codes[Object.keys(codes).find((k) => s.url.endsWith(k)) ?? ""] ?? { status: 500, body: null });
   await assert.rejects(transport.handle("github_account_status", { scope: "w" }), (e: { what: unknown; detail: string }) => {
@@ -100,34 +99,10 @@ test("los fallos del Worker llegan como los del motor; un 401 renueva la sesión
     assert.equal(e.what, "Esta computadora no tiene sesión de Danil para este workspace. Inicia sesión en Danil para que tus tareas usen tu GitHub.");
     return true;
   });
-  await assert.rejects(transport.handle("github_account_installations", { scope: "w" }), { detail: "credentials.error.github_reauthorize" });
+  await assert.rejects(transport.handle("github_account_authorize", { scope: "w" }), { detail: "credentials.error.github_reauthorize" });
+  codes["/authorize"] = { status: 401, body: null };
   await assert.rejects(transport.handle("github_account_authorize", { scope: "w" }), { detail: "credentials.error.unauthorized" });
   assert.equal(unauthorized(), 1);
-});
-
-test("las instalaciones llegan de credentials con su página", async () => {
-  const installations = {
-    installations: [
-      { key: "danil-labs", installation_id: 7, account: { login: "danil-labs", type: "Organization", avatar: null, avatar_data_url: "data:image/png;base64,AAAA" }, repository_selection: "all", html_url: "https://github.com/organizations/danil-labs/settings/installations/7" },
-      { key: "nosoypoot", installation_id: 8, account: { login: "nosoypoot", type: "User" }, repository_selection: "selected" },
-    ],
-    install_url: "https://github.com/apps/danil/installations/new?state=s",
-  };
-  const { transport, seen, engine } = setup(() => ({ status: 200, body: installations }));
-  const listed = (await transport.handle("github_account_installations", { scope: "w" })) as {
-    installations: { html_url: string | null; repository_selection: string | null; account: { avatar_data?: string | null; avatar_data_url?: string | null } }[];
-    install_url: string | null;
-  };
-  assert.equal(seen[0]?.url, "https://edge.example/v1/credentials/github/installations");
-  assert.deepEqual(listed.installations.map((i) => [i.html_url, i.repository_selection]), [
-    ["https://github.com/organizations/danil-labs/settings/installations/7", "all"],
-    [null, "selected"],
-  ]);
-  assert.equal(listed.install_url, "https://github.com/apps/danil/installations/new?state=s");
-  // La web pasa la foto incrustada tal cual: la lee el mismo lector que la ventana.
-  const logo = listed.installations[0]?.account;
-  assert.equal(logo?.avatar_data ?? logo?.avatar_data_url, "data:image/png;base64,AAAA");
-  assert.deepEqual(engine, []);
 });
 
 test("an account Worker that does not answer, seen through the relay, stays silent and keeps the local connection", async () => {
@@ -160,10 +135,7 @@ test("webEdgeGithubAccount routes github_account_* commands over EdgeTransport w
     call: async (path) => {
       calls.push({ method: "GET", path });
       if (path === "credentials/github") {
-        return new Response(JSON.stringify({ connected: false, status: null, login: null, avatar: null, version: null, install_url: "https://github.com/apps/danil" }), { status: 200 });
-      }
-      if (path === "credentials/github/installations") {
-        return new Response(JSON.stringify({ installations: [], install_url: null }), { status: 200 });
+        return new Response(JSON.stringify({ connected: false, status: null, login: null, avatar: null, version: null }), { status: 200 });
       }
       return new Response(null, { status: 404 });
     },
@@ -189,9 +161,8 @@ test("webEdgeGithubAccount routes github_account_* commands over EdgeTransport w
     composeControlPlane(sessionHandler, githubHandler),
   );
 
-  const status = await web.handle("github_account_status", { scope: "ws_1" }) as { connected: boolean; install_url: string };
+  const status = await web.handle("github_account_status", { scope: "ws_1" }) as { connected: boolean };
   assert.equal(status.connected, false);
-  assert.equal(status.install_url, "https://github.com/apps/danil");
 
   const auth = await web.handle("github_account_authorize", { scope: "ws_1" }) as { url: string };
   assert.equal(auth.url, "https://github.com/login/oauth/authorize");
@@ -254,7 +225,6 @@ test("webGithubAccount indexa por (person_id, organization_id), aísla Org A/B/C
         login: "corp-dev",
         avatar: null,
         version: 1,
-        install_url: "https://github.com/apps/danil-app/installations/new",
         organization_id: "org_a",
         scope: "organization",
         github_user_connections: { active: 8, limit: 10, warning: true },
@@ -268,7 +238,6 @@ test("webGithubAccount indexa por (person_id, organization_id), aísla Org A/B/C
         login: null,
         avatar: null,
         version: null,
-        install_url: "https://github.com/apps/danil-app/installations/new",
         organization_id: "org_b",
         scope: "organization",
       },
@@ -281,7 +250,6 @@ test("webGithubAccount indexa por (person_id, organization_id), aísla Org A/B/C
         login: "personal-dev",
         avatar: null,
         version: 2,
-        install_url: "https://github.com/apps/danil-app/installations/new",
         organization_id: "org_c",
         scope: "organization",
       },

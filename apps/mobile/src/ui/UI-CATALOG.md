@@ -79,7 +79,7 @@ Un elemento con variantes, sin dominio ni red.
 | `Dot` | `components.tsx:75` | Un punto de estado de color (máquina encendida, canal, aviso); `size` en px, 8 por omisión. | `color`, `size?` | 8 |
 | `FolderIcon` | `FolderIcon.tsx:10` | Icono del tipo de carpeta de trabajo. | `folder?`, `size?` | 8 |
 | `GroupFooter` | `list.tsx:151` | La nota debajo de un grupo. | `children` | 22 |
-| `GroupHeader` | `list.tsx:117` | El rótulo de un grupo: | `children`, `count?`, `strong?`, `right?`, `folded?`, `onToggle?`, `foldLabel?` | 22 |
+| `GroupHeader` | `list.tsx:117` | El rótulo de un grupo: | `children`, `count?`, `strong?`, `right?`, `folded?`, `onToggle?`, `foldLabel?` | 21 |
 | `Icon` | `Icon.tsx:10` | Icono de Lucide, igual en iOS, Android y la web. | `name`, `size?`, `color`, `strokeWidth?`, `fill?` | 142 |
 | `IconTile` | `list.tsx:174` | El cuadrado de color con su ícono blanco, al principio de una fila. | `icon`, `color`, `size?` | 1 |
 | `KeyboardScreen` | `KeyboardScreen.tsx:11` | Pantalla cuyo campo de texto se mantiene sobre el teclado. | `children`, `style?` | 6 |
@@ -121,10 +121,10 @@ Un elemento con variantes, sin dominio ni red.
 | `ChatHeroStage` | `ChatHeroStage.tsx:12` | Escenario centrado de inicio de una tarea o un agente: emblema, título y texto. | `testID?`, `badge`, `title`, `subtitle?`, `onSubtitlePress?`, `description?`, `onDescriptionPress?`, `compact?` … | 3 |
 | `ChatImage` | `chat/Embeds.tsx:132` | Imagen de un mensaje que se agranda al tocarla. | `uri`, `alt?`, `name?` | 3 |
 | `FreeModels` | `FreeModels.tsx:18` | Aceptación de los modelos gratuitos de un workspace. | `hosts`, `scopeOf`, `theme`, `tick` | 1 |
-| `Group` | `list.tsx:157` | Un grupo con esquinas redondeadas; las filas se separan con una línea que empieza tras el ícono. | `children`, `inset?`, `style?` | 37 |
+| `Group` | `list.tsx:157` | Un grupo con esquinas redondeadas; las filas se separan con una línea que empieza tras el ícono. | `children`, `inset?`, `style?` | 36 |
 | `HeaderToolsDial` | `HeaderToolsDial.tsx:40` | Botón de herramientas de la cabecera que despliega sus acciones. | `actions`, `testID?` | 4 |
 | `HistoryDetail` | `chat/HistoryDetail.tsx:15` | Detalle de un turno que no cupo en la página, traído al pedirlo. | `reference`, `turnId?` | 1 |
-| `ListRow` | `list.tsx:199` |  | `left?`, `icon?`, `title`, `subtitle?`, `value?`, `right?`, `chevron?`, `destructive?` … | 51 |
+| `ListRow` | `list.tsx:199` |  | `left?`, `icon?`, `title`, `subtitle?`, `value?`, `right?`, `chevron?`, `destructive?` … | 48 |
 | `LocalFile` | `chat/Embeds.tsx:152` | Archivo de la máquina nombrado en un mensaje: imagen o tarjeta que abre el visor. | `path`, `alt?` | 2 |
 | `MachineNote` | `MachineNote.tsx:15` | Nota neutra sobre el estado de las máquinas. | `hosts`, `fleet` | 1 |
 | `MachineStorage` | `MachineStorage.tsx:15` | Uso de disco de una máquina. | `hosts`, `workspace`, `theme` | 1 |

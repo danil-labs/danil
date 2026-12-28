@@ -395,9 +395,6 @@ function createMockBackend() {
           install_url: "https://github.com/apps/danil/installations/new",
         });
       }
-      if (path === "/v1/credentials/github/installations") {
-        return json({ installations: [], install_url: "https://github.com/apps/danil/installations/new" });
-      }
       if (path === "/v1/connections") return json({ items: [] });
       if (path.includes("/credentials")) return json({ items: [] });
       if (path.includes("/connectors") || path.includes("/providers")) return json({ items: [] });
