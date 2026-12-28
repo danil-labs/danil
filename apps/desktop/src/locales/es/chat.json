@@ -142,6 +142,7 @@
   "chat.failure.retry": "Reintentar",
   "chat.failure.saved": "Lo que alcanzó a escribir se guardó.",
   "chat.failure.sin_cupo": "Se acabó el cupo de esta cuenta.",
+  "chat.failure.sin_espacio": "La máquina se quedó sin espacio y la tarea no pudo seguir.",
   "chat.failure.sin_red": "No se pudo salir a internet desde esta computadora.",
   "chat.failure.sin_saldo": "Se acabó el saldo de esta cuenta.",
   "chat.failure.top_up": "Comprar créditos",

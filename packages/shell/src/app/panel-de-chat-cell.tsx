@@ -48,6 +48,7 @@ import { chatFileBytes } from "./chat-file-bytes";
 import { type PermissionRequest } from "../../../features/chat/src/screens/Chat.tsx";
 import { type ThreadSearchTarget } from "../../../features/chat/src/screens/ThreadSearch.tsx";
 import { DelegatedLaunch, PreviousAgentChat, TaskApprovals, TranscriptSource } from "./lazy-screens";
+import { openMachineDisk } from "../shell/open-machine-disk";
 import { bareTaskRef } from "../../../platform-client/src/workspace-projects-model";
 import ArrowLeft from "lucide-solid/icons/arrow-left";
 import { createMemo, Show, Suspense, type Accessor, type JSX, type Resource, type Setter, type ComponentProps, type lazy } from "solid-js";
@@ -279,6 +280,7 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
         canSendWithoutSurfaces={composer.canSendWithoutSurfaces() || (!inline && awaitsFreeRouter())}
         onConectar={() => setSettings("proveedores-ia")}
         onComprarCreditos={() => setSettings("cuenta-danil")}
+        onLiberarEspacio={openMachineDisk}
         onReintentar={() => void reintentar()}
         reintento={reintento()?.session === pp.sesion ? reintento() : null}
         enFondo={enFondo().includes(pp.sesion ?? "")}

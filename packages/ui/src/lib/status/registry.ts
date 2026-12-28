@@ -1,5 +1,5 @@
 /**
- * Generado desde `contracts/status-class-v1/registry.json` (danil-contracts @ a10dc1e740cf).
+ * Generado desde `contracts/status-class-v1/registry.json` (danil-contracts @ 23f8342819dc).
  * No editar a mano: regenerar con `node packages/ui/scripts/sync-status-registry.mjs`.
  */
 
@@ -106,6 +106,8 @@ export const CONTRACT_STATUS_CODES: Readonly<Record<string, ContractStatusSpec>>
   machine_suspended: { status_class: "action_required", action: "manage_plan", retryable: false },
   machine_timeout: { status_class: "error", action: "retry", retryable: true },
   machine_unreachable: { status_class: "error", action: "retry", retryable: true },
+  max_tokens: { status_class: "error", action: "retry", retryable: true },
+  max_turn_requests: { status_class: "error", action: "retry", retryable: true },
   membership_unavailable: { status_class: "transient", retryable: true },
   memoria_perdida: { status_class: "error", action: "new_task", retryable: false },
   memory_busy: { status_class: "transient", retryable: true },
@@ -160,6 +162,7 @@ export const CONTRACT_STATUS_CODES: Readonly<Record<string, ContractStatusSpec>>
   session_expired: { status_class: "action_required", action: "reauth", retryable: false },
   session_selection_unavailable: { status_class: "error", action: "retry", retryable: true },
   sin_cupo: { status_class: "quota_limit", action: "switch_account", retryable: true },
+  sin_espacio: { status_class: "action_required", action: "reclaim_storage", retryable: false },
   sin_red: { status_class: "error", action: "retry", retryable: true },
   sin_saldo: { status_class: "action_required", action: "top_up", retryable: false },
   start_timeout: { status_class: "error", action: "retry", retryable: true },
@@ -168,9 +171,11 @@ export const CONTRACT_STATUS_CODES: Readonly<Record<string, ContractStatusSpec>>
   storage_not_ready: { status_class: "error", action: "retry", retryable: true },
   storage_unavailable: { status_class: "error", action: "retry", retryable: true },
   suspended: { status_class: "action_required", action: "manage_plan", retryable: false },
+  task_agent_required: { status_class: "action_required", retryable: false },
   task_busy: { status_class: "transient", retryable: true },
   task_family_busy: { status_class: "transient", retryable: true },
   task_family_consent_required: { status_class: "action_required", action: "grant_consent", retryable: false },
+  task_workspace_required: { status_class: "action_required", action: "select_workspace", retryable: false },
   ticket_already_issued: { status_class: "error", retryable: false },
   too_many_subscriptions: { status_class: "quota_limit", retryable: true },
   tope_de_gasto: { status_class: "action_required", action: "raise_spend_limit", retryable: false },

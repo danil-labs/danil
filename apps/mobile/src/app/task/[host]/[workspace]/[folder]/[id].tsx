@@ -109,6 +109,9 @@ const keepSame = (lines: ChatLine[], previous: ReadonlyMap<string, ChatLine>) =>
  */
 const sayWord = (key: string, vars?: Record<string, string>) => w(key as WordKey, vars);
 
+/** «Almacenamiento» abierto, donde se libera espacio. */
+const openStorage = () => router.push({ pathname: "/accounts", params: { storage: "1" } });
+
 export default function TaskScreen() {
   const theme = useTheme();
   const params = useLocalSearchParams<{ host: string; workspace: string; folder: string; id: string }>();
@@ -1177,6 +1180,7 @@ export default function TaskScreen() {
               reauth: () => router.push("/accounts"),
               top_up: () => router.push("/accounts"),
               manage_plan: () => router.push("/accounts"),
+              reclaim_storage: openStorage,
             }}
           />
           <View style={styles.recoveryActions}>
@@ -1301,6 +1305,7 @@ export default function TaskScreen() {
               reauth: () => router.push("/accounts"),
               top_up: () => router.push("/accounts"),
               manage_plan: () => router.push("/accounts"),
+              reclaim_storage: openStorage,
             }}
           />
         </View>
@@ -1468,6 +1473,7 @@ function FailureNotice({ line, onRetry }: { line: Extract<Line, { kind: "message
         reauth: openAccounts,
         top_up: openAccounts,
         manage_plan: openAccounts,
+        reclaim_storage: openStorage,
       }}
     />
   );

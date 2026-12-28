@@ -65,6 +65,8 @@ function HitoDelHilo(props: {
   onCuentas: () => void;
   /** Llevar a comprar créditos o revisar plan (todos los planes, Free incluido). */
   onComprarCreditos?: () => void;
+  /** Abrir el disco de «Máquinas», donde se libera espacio. */
+  onLiberarEspacio?: () => void;
   /** Abre la tarea que firmó la fila (`Turn::from_task`). */
   onOpenTask?: (folder: string, task: string, machine?: string | null) => void;
 }) {
@@ -78,6 +80,7 @@ function HitoDelHilo(props: {
       top_up: buy,
       manage_plan: props.onComprarCreditos,
       raise_spend_limit: props.onComprarCreditos,
+      reclaim_storage: props.onLiberarEspacio,
       reload: reloadForNewVersion,
     };
   };

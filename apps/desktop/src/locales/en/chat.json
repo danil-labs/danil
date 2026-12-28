@@ -142,6 +142,7 @@
   "chat.failure.retry": "Try again",
   "chat.failure.saved": "Whatever it managed to write was saved.",
   "chat.failure.sin_cupo": "This account is out of quota.",
+  "chat.failure.sin_espacio": "The machine ran out of space and the task could not continue.",
   "chat.failure.sin_red": "Could not reach the internet from this computer.",
   "chat.failure.sin_saldo": "This account is out of credit.",
   "chat.failure.top_up": "Buy credits",

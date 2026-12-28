@@ -56,6 +56,7 @@ type ContractPresentation = {
 const CONTRACT_PRESENTATION: Readonly<Record<string, ContractPresentation>> = {
   // Turno e inferencia
   sin_cupo: { messageKey: "chat.failure.sin_cupo" },
+  sin_espacio: { messageKey: "chat.failure.sin_espacio" },
   sin_saldo: { messageKey: "chat.failure.sin_saldo" },
   insufficient_funds: { messageKey: "chat.failure.sin_saldo" },
   inference_not_admitted: { messageKey: "chat.failure.sin_saldo" },

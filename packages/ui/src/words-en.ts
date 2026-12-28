@@ -441,6 +441,7 @@ export const en: Record<WordKey, Word> = {
   "chat.failure.reconnect": "Reconnect the account",
   "chat.failure.top_up": "Buy credits",
   "chat.failure.sin_cupo": "This account is out of quota.",
+  "chat.failure.sin_espacio": "The machine ran out of space and the task could not continue.",
   "chat.failure.sin_saldo": "This account is out of credit.",
   "chat.failure.tope_de_gasto": "The configured spend limit was reached.",
   "chat.failure.credencial": "The provider did not accept this account’s credential: it expired or someone revoked it.",
