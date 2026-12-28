@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Danil billing v2 — API pública por el borde",
-    "version": "2.14.0-draft",
+    "version": "2.15.0-draft",
     "description": "Servicio billing (aud=billing), repo treasury. Todo el tráfico de clientes pasa por el borde; la organización de upgrade/operaciones existentes sale del JWT interno (`org`), nunca del cuerpo. Excepción: checkout intent=new_organization autentica a la persona en cualquier contexto y identity reserva la org nueva; no usa la org actual del JWT. Escrituras con Idempotency-Key (alcance: organización; huella = JCS de {method, plantilla de ruta, todos los parámetros de ruta, organization_id, body}; misma clave y otra huella → 409 idempotency_key_reused; vive ≥ 30 días). Errores application/problem+json con códigos cerrados. IDs opacos y listas con cursor. Importes como cadenas de micro-unidades (contract.mjs). Contrato PROPUESTO: no acredita implementación. Para new_organization la idempotencia pública se liga a (sub,intent,Idempotency-Key), sin org/contexto, con huella del cuerpo normalizado; cambiar de contexto no crea otra alta. El checkout_id propio se persiste antes de reservar y es la clave idempotente de identity. Consulta de checkout de alta nueva: creador por sub, en cualquier contexto y sin scope; las consultas de upgrade conservan org/billing.read. organization_id solo aparece en CheckoutStatus activo y terminal."
   },
   "x-danil-service": {
@@ -29,6 +29,10 @@
         "intent": "new_organization",
         "intent_source": "checkout_record"
       }
+    ],
+    "ctx_person_any_org": [
+      "/v1/billing/payment-links/{payment_link_id}",
+      "/v1/billing/payment-links/{payment_link_id}/checkout"
     ]
   },
   "servers": [
@@ -394,6 +398,169 @@
           },
           {
             "edgeOrganizationCheckoutRead": []
+          }
+        ]
+      }
+    },
+    "/v1/billing/payment-links/{payment_link_id}": {
+      "get": {
+        "operationId": "getPaymentLink",
+        "summary": "Consultar un link de pago como administrador de su organización",
+        "x-danil-scope": "link:organization-admin",
+        "x-danil-problems": [
+          "unauthenticated",
+          "rate_limited",
+          "billing_unavailable",
+          "not_found"
+        ],
+        "parameters": [
+          {
+            "name": "payment_link_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "../schemas/common.v1.schema.json#/$defs/payment_link_id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Link de pago",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentLink"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: inexistente, mal formado o de una organización que la persona no administra; siempre el mismo cuerpo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../schemas/common.v1.schema.json#/$defs/problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "problem+json con un código cerrado de x-danil-problems",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../schemas/common.v1.schema.json#/$defs/problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "problem+json con un código cerrado de x-danil-problems",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../schemas/common.v1.schema.json#/$defs/problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "Autoriza la persona del JWT, no la org activa: treasury lee la organización del link y confirma en WorkOS, en ese momento, que la persona es owner o admin activo de ella. Cualquier otra persona recibe el mismo 404 que un link inexistente. Si WorkOS no contesta, 503. Consultar no consume el link ni abre nada en Stripe (las vistas previas de mensajería no lo gastan).",
+        "security": [
+          {
+            "edgePersonCheckout": []
+          }
+        ]
+      }
+    },
+    "/v1/billing/payment-links/{payment_link_id}/checkout": {
+      "post": {
+        "operationId": "openPaymentLink",
+        "summary": "Abrir la página de pago de Stripe de un link",
+        "x-danil-scope": "link:organization-admin",
+        "x-danil-problems": [
+          "unauthenticated",
+          "rate_limited",
+          "billing_unavailable",
+          "not_found",
+          "idempotency_key_required",
+          "payment_link_expired",
+          "payment_link_revoked",
+          "payment_link_paid",
+          "payment_link_price_changed",
+          "subscription_exists",
+          "checkout_disabled",
+          "payment_provider_unavailable"
+        ],
+        "parameters": [
+          {
+            "name": "payment_link_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "../schemas/common.v1.schema.json#/$defs/payment_link_id"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Página de pago creada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Checkout"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "La página que esta persona ya tenía abierta",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Checkout"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: inexistente, mal formado o de una organización que la persona no administra; siempre el mismo cuerpo",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../schemas/common.v1.schema.json#/$defs/problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "problem+json con un código cerrado de x-danil-problems",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../schemas/common.v1.schema.json#/$defs/problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "problem+json con un código cerrado de x-danil-problems",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../schemas/common.v1.schema.json#/$defs/problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "Autoriza la persona del JWT, no la org activa: treasury lee la organización del link y confirma en WorkOS, en ese momento, que la persona es owner o admin activo de ella. Cualquier otra persona recibe el mismo 404 que un link inexistente. Si WorkOS no contesta, 503. Sin cuerpo. La repetición segura la da el propio link: hay a lo más una página de pago viva por link, y la llave solo identifica el intento. La página dura una hora; si caduca, volver a abrir el link crea otra mientras el link siga vigente. Solo tarjeta. Si el precio de catálogo cambió desde que se generó, 409 payment_link_price_changed.",
+        "security": [
+          {
+            "edgePersonCheckout": []
           }
         ]
       }
@@ -4750,6 +4917,50 @@
           },
           "usage": {
             "type": "object"
+          }
+        }
+      },
+      "PaymentLink": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "payment_link_id",
+          "organization_id",
+          "plan_key",
+          "price",
+          "state",
+          "expires_at"
+        ],
+        "properties": {
+          "payment_link_id": {
+            "$ref": "../schemas/common.v1.schema.json#/$defs/payment_link_id"
+          },
+          "organization_id": {
+            "$ref": "../schemas/common.v1.schema.json#/$defs/organization_id"
+          },
+          "plan_key": {
+            "type": "string",
+            "enum": [
+              "pro",
+              "team"
+            ]
+          },
+          "price": {
+            "$ref": "../schemas/common.v1.schema.json#/$defs/money"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "processing",
+              "paid",
+              "expired",
+              "revoked"
+            ],
+            "description": "open: se puede pagar. processing: cobrado, falta activar. paid: plan activo."
+          },
+          "expires_at": {
+            "$ref": "../schemas/common.v1.schema.json#/$defs/timestamp"
           }
         }
       }

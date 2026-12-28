@@ -1,9 +1,20 @@
 // GENERADO por packages/platform-client/scripts/generate.mjs desde contract/billing-v2/openapi/public.openapi.json. No editar a mano.
-// repo: danil-labs/danil-contracts; commit: 1c7d16850dc084dd5afab6bc0ca1e4d2b888150b; path: platform/openapi.json; billing-v2: platform/billing-v2/openapi/public.openapi.json platform/billing-v2/schemas/common.v1.schema.json (mismo commit; copiados en contract/billing-v2/)
+// repo: danil-labs/danil-contracts; commit: 1c7d16850dc084dd5afab6bc0ca1e4d2b888150b; path: platform/openapi.json; billing-v2: platform/billing-v2/openapi/public.openapi.json platform/billing-v2/schemas/common.v1.schema.json (commit aaa19d49921937c08be430025f38dd460162096a; copiados en contract/billing-v2/)
 
 // Parte 2 de 2 de `billing.ts`, que la reexporta.
 
 import type { CatalogVersion, CheckoutId, Currency, LedgerTransaction, Money } from "./billing.ts";
+
+export type PaymentReference = string;
+
+export type PlanKey = "free" | "pro" | "team" | "enterprise";
+
+export type PortalSession = {
+  url: string;
+  expires_at: Timestamp;
+  /** Campos aditivos: el contrato crece sin recompilar (R10). */
+  [key: string]: unknown;
+};
 
 export type Problem = {
   type: string;

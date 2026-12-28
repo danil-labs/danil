@@ -48,6 +48,7 @@ const SOURCES = [
       treasury: [
         "getCatalog", "getOrganizationBilling", "createCheckoutSession", "getCheckoutSession", "createPortalSession",
         "getCreditBalance", "listCreditTransactions", "createCreditPurchase", "getCreditPurchase",
+        "getPaymentLink", "openPaymentLink",
       ],
     },
   },
