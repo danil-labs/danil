@@ -97,7 +97,7 @@ export function pendingPlanWelcome(
   return null;
 }
 
-type DestinationGroup = Pick<SessionRailGroup, "plan" | "role" | "status" | "available" | "added" | "empty_reason" | "free">;
+type DestinationGroup = Pick<SessionRailGroup, "plan" | "role" | "status" | "suspension_reason" | "available" | "added" | "empty_reason" | "free">;
 
 /**
  * El destino de un grupo de sesión en el «+» (Desk y el primer paso de la web), con la misma regla que el selector web
@@ -108,7 +108,7 @@ export function sessionDestination(group: DestinationGroup): PickerDestination |
   const addable = (group.available ?? []).filter((w) => !group.added?.has(w.id)).length + (group.free && !group.added?.has(group.free.id) ? 1 : 0);
   if (!group.empty_reason && !group.available) return "unavailable";
   const catalog_state = group.empty_reason || !(group.available?.length) ? "empty" : "listed";
-  const destination = pickerDestination({ admission_required: false, catalog_state, plan: group.plan, role: group.role ?? null, status: group.status ?? null }, addable);
+  const destination = pickerDestination({ admission_required: false, catalog_state, plan: group.plan, role: group.role ?? null, status: group.status ?? null, suspension_reason: group.suspension_reason ?? null }, addable);
   // Con workspaces, pero todos ya en el riel: no hay nada que agregar ahí.
   return destination === "hidden" && catalog_state === "listed" ? "hidden" : destination;
 }

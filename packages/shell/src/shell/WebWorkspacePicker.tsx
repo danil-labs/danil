@@ -1,5 +1,6 @@
 import FolderPlus from "lucide-solid/icons/folder-plus";
 import LogIn from "lucide-solid/icons/log-in";
+import { Badge } from "../../../ui/src/Badge";
 import { Pressable } from "../../../ui/src/Pressable";
 import type { WorkspaceAddLink } from "../../../session/src/workspace-add-link";
 import { createEffect, createMemo, createResource, createSignal, For, Show } from "solid-js";
@@ -12,7 +13,7 @@ import { workspaceCreationNotYet } from "../../../platform-client/src/plan-onboa
 import { openCreateWorkspace, RAIL_MENU_ITEM } from "./rail-menu";
 import { organizationDisplayLabel } from "./organization-label";
 import { onWindowReturn } from "./session-return";
-import { type PickerOrg, type PickerRow, pickerDestination, type WorkspacePicker } from "../../../session/src/workspace-picker";
+import { type PickerOrg, type PickerRow, pausedForNonpayment, pickerDestination, type WorkspacePicker } from "../../../session/src/workspace-picker";
 
 const rowClass = cn(RAIL_MENU_ITEM, "flex items-center gap-2.5 rounded-lg border border-border bg-surface px-2.5 py-2 disabled:cursor-default");
 const sectionLabel = "m-0 px-1 pb-1 text-caption font-semibold text-neutral-500";
@@ -45,6 +46,10 @@ export function WebWorkspacePicker(props: { picker: WorkspacePicker; fromHarness
     const repeated = (data.latest?.organizations.filter(other => nameOf(other) === nameOf(org)).length ?? 0) > 1;
     return [nameOf(org), repeated && org.email ? org.email : ""].filter(Boolean).join(" · ");
   };
+  /** Se dice antes de abrirla: se puede leer y contestar; la IA y la máquina siguen en pausa hasta que se pague. */
+  const Paused = (paused: { org: PickerOrg }) => <Show when={pausedForNonpayment(paused.org)}>
+    <Badge tone="warning" data-picker-payment-pending="">{t("shell.workspaces.picker_payment_pending")}</Badge>
+  </Show>;
   const stateOf = (org: PickerOrg) => org.catalog_state === "unavailable" ? t("shell.workspaces.catalog_unavailable") : "";
   // P1 de Alejandro y regla 11 (2026-11-30): ninguna fila deshabilitada. Cada organización es un destino útil o no
   // aparece (`pickerDestination`); al final, «Contratar un plan» (Free) o «Crear workspace» (de pago).
@@ -163,7 +168,7 @@ export function WebWorkspacePicker(props: { picker: WorkspacePicker; fromHarness
       </Show>
 
       <For each={sections().ready}>{({ org, rows }) => <section>
-        <p class={sectionLabel}>{subtitleOf(org)}</p>
+        <p class={cn(sectionLabel, "flex items-center justify-between gap-2")}><span class="truncate">{subtitleOf(org)}</span><Paused org={org} /></p>
         <div class="space-y-1">
           <For each={rows}>{row =>
             <Pressable role="menuitem" data-picker-workspace="" data-picker-org={org.org} disabled={busy()} class={rowClass} onClick={() => void choose(row)}>
@@ -187,6 +192,7 @@ export function WebWorkspacePicker(props: { picker: WorkspacePicker; fromHarness
                     ? t("shell.workspaces.picker_opening_access")
                     : stateOf(org) || t("shell.workspaces.picker_enable_access")}</span>
                 </span>
+                <Paused org={org} />
                 <span class={cn(pillClass, "bg-neutral-950 text-neutral-50")}>
                   <Show when={admittingOrg() === org.org} fallback={t("shell.workspaces.admit")}>
                     <Spinner size={14} />

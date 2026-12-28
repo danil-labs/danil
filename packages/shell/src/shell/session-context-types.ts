@@ -1,7 +1,7 @@
 import type { EmptyReply, RemovedContext } from "./session-empty.ts";
 
-/** `status` (identity, aditivo): `"blocked"` si la suscripción está suspendida o terminada; ausente = activa. */
-type SessionContext = { context_id: string; org: string; org_name: string | null; plan: string | null; role?: string | null; personal?: boolean; status?: string | null; workspaces?: "all" | "later" };
+/** `status` (identity, aditivo): `"blocked"` si la suscripción está suspendida o terminada; ausente = activa. `suspension_reason`: por qué, solo con la suspensión en curso. */
+type SessionContext = { context_id: string; org: string; org_name: string | null; plan: string | null; role?: string | null; personal?: boolean; status?: string | null; suspension_reason?: string | null; workspaces?: "all" | "later" };
 /** `expired`: identity dio la familia por muerta; Desk la conserva sin sesión hasta que la persona vuelva a entrar o la cierre. */
 export type SessionFamily = { family: string; sub?: string; email: string | null; contexts: SessionContext[]; available_contexts?: number; expired?: boolean };
 export type ContextGroup = SessionContext & { family: string; email: string | null; available_contexts?: number; expired?: true; sub?: string };

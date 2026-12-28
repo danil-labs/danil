@@ -27,6 +27,7 @@ const context = s.object({
   role: s.catchFallback(s.nullish(s.string()), undefined),
   personal: s.catchFallback(s.optional(s.boolean()), undefined),
   status: s.catchFallback(s.nullish(s.string()), undefined),
+  suspension_reason: s.catchFallback(s.nullish(s.string()), undefined),
 });
 const family = s.object({ session_id: id, sub: id, email: s.nullish(s.string()), contexts: s.array(context) });
 const directory = s.object({ version: s.literal(1), items: s.array(family) });
@@ -46,6 +47,7 @@ export type PickerOrg = {
   role?: string | null;
   personal?: boolean;
   status?: string | null;
+  suspension_reason?: string | null;
 };
 
 /**
@@ -60,16 +62,27 @@ const ADMIN = new Set(["owner", "admin"]);
  */
 const INACTIVE = new Set(["blocked", "terminated", "suspended"]);
 const inactiveOrganization = (status: string | null | undefined) => INACTIVE.has((status ?? "").trim().toLowerCase());
+/**
+ * En pausa por falta de pago (subscription-lifecycle, 2026-12-28): se puede agregar para leer y contestar mensajes.
+ * identity solo da el motivo con la suspensión en curso; sin él, o con otro, la cuenta sigue sin aparecer.
+ */
+export const pausedForNonpayment = (org: Pick<PickerOrg, "status" | "suspension_reason">) =>
+  inactiveOrganization(org.status) && org.status !== "terminated" && org.suspension_reason === "nonpayment";
 
 /**
- * - Bloqueada (suspendida o terminada) → no aparece.
+ * - En pausa por falta de pago → sus workspaces (o habilitar el acceso a ellos); nunca crear uno.
+ * - Bloqueada por otro motivo o terminada → no aparece.
  * - Sin contexto todavía → «Habilitar acceso», solo si después habrá algo que hacer ahí.
  * - Con workspaces → se listan.
  * - De pago, sin workspaces y la persona es owner o admin → «Crear tu primer workspace» ahí.
  * - Todo lo demás (Free sin máquina, miembro sin permiso, catálogo que no respondió) → no aparece. Free solo ve el
  *   mensaje de Danil Desk y «Contratar un plan»; de pago, además, «Crear workspace».
  */
-export function pickerDestination(org: Pick<PickerOrg, "admission_required" | "catalog_state" | "plan" | "role" | "status">, rows: number): PickerDestination {
+export function pickerDestination(org: Pick<PickerOrg, "admission_required" | "catalog_state" | "plan" | "role" | "status" | "suspension_reason">, rows: number): PickerDestination {
+  if (pausedForNonpayment(org)) {
+    if (org.admission_required) return org.catalog_state === "empty" ? "hidden" : "admit";
+    return rows > 0 ? "workspaces" : "hidden";
+  }
   if (inactiveOrganization(org.status)) return "hidden";
   const canCreate = isPaidPlanKey(org.plan) && ADMIN.has((org.role ?? "").trim().toLowerCase());
   if (org.admission_required) return org.catalog_state === "empty" && !canCreate ? "hidden" : "admit";
@@ -79,7 +92,7 @@ export function pickerDestination(org: Pick<PickerOrg, "admission_required" | "c
 }
 
 /** Plan, rol y estado de una organización según lo que la ventana ya leyó (los grupos de sesión). */
-export type OrganizationDetails = (session: string, org: string) => { plan?: string | null; role?: string | null; personal?: boolean; status?: string | null } | undefined;
+export type OrganizationDetails = (session: string, org: string) => { plan?: string | null; role?: string | null; personal?: boolean; status?: string | null; suspension_reason?: string | null } | undefined;
 export type WorkspacePicker = ReturnType<typeof webWorkspacePicker>;
 
 function organizationName(org: string, name: string | null | undefined) {
@@ -104,12 +117,14 @@ export function webWorkspacePicker(transport: EdgeTransport, options: { details?
       const state = c.catalog_state ?? (c.workspaces ? "listed" : "unavailable");
       // El catálogo trae plan, rol y estado (identity, aditivo); mientras no, los grupos de sesión ya cargados.
       const more = options.details?.(f.session_id, c.org);
+      // El motivo va con el estado de la misma lectura: nunca se mezcla uno viejo con un estado nuevo.
+      const commercial = c.status ? c : more;
       organizations.push({
         session: f.session_id, sub: f.sub, email: f.email ?? "", org: c.org,
         organization: organizationName(c.org, c.org_name), context: c.context_id ?? null,
         admission_required: admission, catalog_state: state,
         plan: c.plan ?? more?.plan ?? null, role: c.role ?? more?.role ?? null,
-        personal: c.personal ?? more?.personal, status: c.status ?? more?.status ?? null,
+        personal: c.personal ?? more?.personal, status: commercial?.status ?? null, suspension_reason: commercial?.suspension_reason ?? null,
       });
       if (admission || !c.context_id) continue;
       if (!c.workspaces) { partial = true; continue; }
