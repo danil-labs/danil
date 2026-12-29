@@ -41,7 +41,7 @@ export default function AnadirCarpeta(props: AnadirCarpetaProps) {
                   initialProvider={(props.initialMode ?? props.inicio) === "github" ? "github" : undefined}
                   onUrl={() => { setProvider(null); setRepositoryName(""); void elegirCamino("clonar"); }}
                   onFolder={remota() || !capabilities().nativeWindow ? undefined : () => void explorar()} onEmpty={() => void elegirCamino("vacia")}
-                  onRepository={repo => void chooseRepository(repo)} />
+                  onRepository={repo => void chooseRepository(repo)} onConnectGithub={props.onConnectGithub} />
               </LazyPart>
             }</Show>
           </Show>

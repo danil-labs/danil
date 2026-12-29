@@ -58,4 +58,6 @@ export type AnadirCarpetaProps = {
   machines: () => { id: string; local: boolean; hosts: boolean | null }[];
   runOn: (workspace: string | null) => string | null;
   machineName: (id: string) => string;
+  /** Abre Configuración donde se conecta GitHub. */
+  onConnectGithub?: () => void;
 };
