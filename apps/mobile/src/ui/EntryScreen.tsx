@@ -1,27 +1,38 @@
 import { RADIUS, TEXT } from "@danil/design";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { w } from "../lib/i18n";
+import { t, w } from "../lib/i18n";
 import { DanilWordmark } from "./BrandMark";
 import { useTheme } from "./theme";
 
 /**
- * La entrada a Danil sin sesión: la columna de la web (`packages/ui/src/EntryPage.tsx`).
- * @layer organism — Pantalla de entrada sin sesión.
+ * La entrada a Danil sin sesión: la columna de la web (`packages/ui/src/EntryPage.tsx`). Con `onRetry`, identity no
+ * contestó: lo dice y ofrece reintentar, y volver a entrar por si la sesión guardada ya no sirve.
+ * @layer organism — Pantalla de entrada sin sesión, o sin respuesta de identity.
  */
-export function EntryScreen({ onEnter }: { onEnter: () => void }) {
+export function EntryScreen({ onEnter, onRetry }: { onEnter: () => void; onRetry?: () => void }) {
   const theme = useTheme();
+  const actions = onRetry
+    ? [{ id: "signin-retry", label: w("web.computers.retry"), run: onRetry, main: true }, { id: "signin-submit", label: t("signin.again"), run: onEnter, main: false }]
+    : [{ id: "signin-submit", label: w("web.auth.signin"), run: onEnter, main: true }];
   return (
     <ScrollView style={{ flex: 1, backgroundColor: theme.bg }} contentContainerStyle={styles.page}>
       <View accessibilityRole="header"><DanilWordmark height={44} color={theme.text} /></View>
-      <Pressable testID="signin-submit" accessibilityRole="button" onPress={onEnter} style={({ pressed }) => [styles.button, { backgroundColor: theme.primary, opacity: pressed ? 0.85 : 1 }]}>
-        <Text style={[styles.buttonText, { color: theme.onPrimary }]}>{w("web.auth.signin")}</Text>
-      </Pressable>
+      <View style={styles.actions}>
+        {onRetry ? <Text testID="signin-unavailable" accessibilityRole="alert" style={[styles.note, { color: theme.textMuted }]}>{w("web.platform.unavailable")}</Text> : null}
+        {actions.map((action) => (
+          <Pressable key={action.id} testID={action.id} accessibilityRole="button" onPress={action.run} style={({ pressed }) => [styles.button, { backgroundColor: action.main ? theme.primary : "transparent", borderColor: action.main ? theme.primary : theme.border, opacity: pressed ? 0.85 : 1 }]}>
+            <Text style={[styles.buttonText, { color: action.main ? theme.onPrimary : theme.text }]}>{action.label}</Text>
+          </Pressable>
+        ))}
+      </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   page: { flexGrow: 1, width: "100%", maxWidth: 448, alignSelf: "center", justifyContent: "center", paddingHorizontal: 20, paddingVertical: 32, gap: 40 },
-  button: { minHeight: 44, borderRadius: RADIUS.lg, paddingHorizontal: 20, alignItems: "center", justifyContent: "center" },
+  actions: { gap: 12 },
+  note: { fontSize: TEXT.lead, lineHeight: 21, marginBottom: 8 },
+  button: { minHeight: 44, borderRadius: RADIUS.lg, borderWidth: 1, paddingHorizontal: 20, alignItems: "center", justifyContent: "center" },
   buttonText: { fontSize: TEXT.lead, fontWeight: "500" },
 });

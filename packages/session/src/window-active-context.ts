@@ -1,6 +1,7 @@
 import { EdgeError, type EdgeTransport } from "../../platform-client/src/edge.ts";
 import type { OrganizationSelection } from "../../platform-client/src/organizations.ts";
 import type { GroupAccount } from "./group-account.ts";
+import { startingContext } from "./starting-context.ts";
 import { activeWorkspaceContext } from "./workspace-context.ts";
 import type { WebSessionCommands, WebSessionStatus } from "./web-session-contexts.ts";
 
@@ -36,17 +37,15 @@ export function windowActiveContext(
   const groups = (status: WebSessionStatus | null = sessions.last()): (GroupAccount & { personal: boolean; sub: string; email: string | null })[] =>
     status?.sessions.flatMap((f) => f.contexts.map((c) => ({ context: c.context_id, org: c.org, name: c.org_name ?? c.org, plan: c.plan, role: c.role ?? undefined, personal: c.personal === true, sub: f.sub, email: f.email }))) ?? [];
   type Group = ReturnType<typeof groups>[number];
-  /**
-   * La organización activa al arrancar (ADR 2026-12-06): la última activa guardada en el servidor (`default_context`
-   * del conjunto); sin ella, la del último workspace recordado en este navegador (o la URL), y si no la personal.
-   * Un enlace con `?org=…&workspace=…` manda sobre el servidor.
-   */
+  /** La organización activa al arrancar, con la regla que comparte con `/m/` (`startingContext`); un enlace con `?org=…&workspace=…` manda sobre el servidor. */
   const initial = (all: readonly Group[], status: WebSessionStatus | null = sessions.last()): Group | null => {
     const wanted = options?.preferred?.();
     const matched = wanted ? all.find((g) => g.org === wanted.org && g.sub === wanted.account) : undefined;
-    const linked = options?.linked?.() ? matched : undefined;
-    const server = status?.active_context ? all.find((g) => g.context === status.active_context) : undefined;
-    return linked ?? server ?? matched ?? all.find((g) => g.personal) ?? all[0] ?? null;
+    return startingContext(all, {
+      linked: options?.linked?.() ? matched : undefined,
+      server: status?.active_context ? all.find((g) => g.context === status.active_context) : undefined,
+      remembered: matched,
+    });
   };
   const current = (): Group | null => {
     const all = groups();

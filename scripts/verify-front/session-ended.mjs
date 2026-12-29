@@ -4,6 +4,8 @@
 // 2. Un 401 pasajero de identity, un 503 suyo o un 401 de una sola organización no cierran nada ni borran nada.
 // 3. «Cerrar sesión» deja el equipo igual de limpio que la sesión revocada.
 // 5. `/m/` borra antes de irse al login.
+// 6. `/m/` al abrir con el contexto por omisión cerrado: entra con otro vigente; con el conjunto vacío va al login una sola
+//    vez; con identity caído ofrece reintentar y volver a entrar, y entra sola cuando vuelve.
 // 4. Con la ventana abierta entra otra persona: se borra lo de la primera, se conserva lo de la segunda y la página abre con ella.
 import http from "node:http";
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
@@ -159,6 +161,49 @@ async function phone() {
   check("/m/ revocada: va al login y no deja nada", login && !state.keys.length && !state.copies, { login, ...state });
   await context.close();
 }
+/** Abrir `/m/` con la cookie de una sesión que ya no sirve entera. `PHONE_SHOTS=<carpeta>` guarda la pantalla en claro y oscuro. */
+async function phoneOpens(colorScheme) {
+  const device = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme };
+  const json = (body) => ({ status: 200, headers: { "content-type": "application/json", "access-control-allow-origin": local, "access-control-allow-credentials": "true" }, body: JSON.stringify(body) });
+  const closed = (path, context) => !context && (path === "/v1/identity/me" || path === "/v1/identity/organizations");
+  {
+    const { context, edge, open } = await visit(device);
+    let bare = 0;
+    edge.fail = (path, session) => (closed(path, session) ? (bare++, problem(401, "session_not_in_set")) : null);
+    const page = await open("/m/", "textarea").catch(() => null);
+    await settle(4_000);
+    check(`/m/ (${colorScheme}) con la organización por omisión cerrada entra con otra vigente, sin bucle`, page && !page.url().includes("login") && bare <= 3, { url: page?.url(), bare });
+    await context.close();
+  }
+  {
+    const { context, edge, open } = await visit(device);
+    // WorkOS devuelve sin sesión: la primera vez se abre solo; la segunda espera a la persona.
+    let logins = 0;
+    edge.fail = (path) => {
+      if (path === "/v1/identity/login") { logins++; return { status: 200, headers: { "content-type": "text/html" }, body: `<script>location.replace(${JSON.stringify(`${local}/m/`)})</script>` }; }
+      if (path === "/v1/identity/sessions") return json({ version: 1, items: [], primary: null, default_context: null });
+      return path === "/v1/identity/me" ? problem(401, "session_not_in_set") : null;
+    };
+    const page = await open("/m/", '[data-testid="signin-submit"]').catch(() => null);
+    await settle(3_000);
+    check(`/m/ (${colorScheme}) con el conjunto vacío va al login una vez y no gira`, page && logins === 1 && (await page.locator('[data-testid="signin-submit"]').count()) === 1, { logins });
+    await context.close();
+  }
+  {
+    const { context, edge, open } = await visit(device);
+    let down = true;
+    edge.fail = (path) => (down && path.startsWith("/v1/identity/") ? problem(503, "unavailable") : null);
+    const page = await open("/m/", '[data-testid="signin-retry"]').catch(() => null);
+    const both = page && (await page.locator('[data-testid="signin-submit"]').count()) === 1;
+    if (page && process.env.PHONE_SHOTS) await page.screenshot({ path: join(process.env.PHONE_SHOTS, `m-sin-respuesta-${colorScheme}.png`) });
+    await settle(2_500);
+    const stays = page && (await page.locator('[data-testid="signin-retry"]').count()) === 1;
+    down = false;
+    const back = page && (await page.waitForSelector("textarea", { timeout: 20_000 }).then(() => true, () => false));
+    check(`/m/ (${colorScheme}) con identity caído ofrece reintentar y volver a entrar, y entra sola cuando vuelve`, both && stays && back, { both, stays, back });
+    await context.close();
+  }
+}
 async function survives(name, arm) {
   const { context, edge, open } = await visit();
   const page = await open();
@@ -196,6 +241,8 @@ try {
     replaced(true),
     replaced(false),
     phone(),
+    phoneOpens("light"),
+    phoneOpens("dark"),
   ]);
 } finally {
   await browser.close();

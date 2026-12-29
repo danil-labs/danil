@@ -25,7 +25,7 @@ import {
   wokeOf,
 } from "../../../../packages/platform-client/src/machines.ts";
 import type { WorkspaceAgentsSend } from "../../../../packages/platform-client/src/workspace-agents.ts";
-import { type EdgeSessionSet, sessionSetOf } from "./edge-sessions.ts";
+import { type EdgeContext, type EdgeSessionSet, NO_SESSIONS, readSessionSet, sessionSetOf } from "./edge-sessions.ts";
 import { type CatalogOwner, resolveTaskMachine, type TaskMachine, workspaceOwners } from "./task-machine.ts";
 import { ofOrganization } from "../../../../packages/features/machines/src/queries/task-machine.ts";
 import { uploadWorkspaceOf, type UploadSend } from "../../../../packages/platform-client/src/uploads.ts";
@@ -55,6 +55,8 @@ export type EdgeOptions = {
   organization?: () => string | null;
   /** El borde contestó `organization_selection_required`: hay que elegir organización. */
   onSelectionRequired?: () => void;
+  /** El contexto con el que entró la persona si el de omisión está cerrado (`edgeSession.context`); si no, `null`. */
+  entered?: () => EdgeContext | null;
 };
 
 export type { EdgeWorkspace };
@@ -119,12 +121,14 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
   let owners: Promise<Map<string, CatalogOwner> | null> | null = null;
   const relayOrigin = (options.relayOrigins ?? DEFAULT_RELAY_ORIGINS)[0];
 
+  // Con el contexto por omisión cerrado, sin encabezado también estas contestan 401.
+  const entered = scopedTransport(transport, () => options.entered?.()?.id ?? null, () => options.entered?.()?.org ?? null);
   const organizations: OrganizationSource = {
     capabilities: async () => (await transport.call("capabilities")).json(),
-    list: async () => (await transport.call("identity/organizations")).json(),
+    list: async () => (await entered.call("identity/organizations")).json(),
     select: async (id, key) =>
       (
-        await transport.mutation("identity/organizations/select", {
+        await entered.mutation("identity/organizations/select", {
           headers: { "Content-Type": "application/json", "Idempotency-Key": key },
           body: JSON.stringify({ organization_id: id }),
         })
@@ -133,17 +137,21 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
 
   return {
     // Identity decide la sesión: sus 401 no pasan por el aviso, que lo vuelve a preguntar a ella.
-    identity: edgeIdentity(raw, deployment.origin),
+    identity: {
+      ...edgeIdentity(raw, deployment.origin),
+      /** La persona del contexto dado; sin él, la del contexto por omisión, que identity renueva sola si venció. */
+      me: (context?: EdgeContext | null) =>
+        edgeIdentity(context ? scopedTransport(raw, () => context.id, () => context.org) : raw, deployment.origin).me(),
+    },
     organizations,
     /** Adonde abre el canal de datos; la URL exacta la trae cada ticket. */
     relayOrigin,
-    /** Quién sigue en la cookie: `[]` si la sesión terminó (401) y `null` si no se sabe. `me` no sirve: es solo el contexto por omisión. */
-    async people(): Promise<string[] | null> {
+    /** Quién y qué sigue en la cookie: sin personas si la sesión terminó (401 o conjunto vacío) y `null` si no se sabe. */
+    async signedIn(): Promise<EdgeSessionSet | null> {
       try {
-        const { people } = sessionSetOf(await (await raw.call("identity/sessions")).json());
-        return people.length ? people : null;
+        return readSessionSet(await (await raw.call("identity/sessions")).json());
       } catch (error) {
-        return error instanceof EdgeError && error.status === 401 ? [] : null;
+        return error instanceof EdgeError && error.status === 401 ? NO_SESSIONS : null;
       }
     },
     /** El conjunto de la cookie, sin contexto: de aquí sale la organización de las demás llamadas. */

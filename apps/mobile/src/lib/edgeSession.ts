@@ -1,9 +1,11 @@
 /**
- * La sesión del teléfono en la web, por el borde. Solo un 401 de `identity/me` es «sin sesión»:
- * cualquier otro fallo es «identity no contesta», se reintenta solo y nunca abre otro login.
+ * La sesión del teléfono en la web, por el borde. Un rechazo de `identity/me` solo habla del contexto por omisión:
+ * decide el conjunto de la cookie. Con otra organización vigente se entra con ella; sin ninguna, «sin sesión».
+ * Cualquier otro fallo es «identity no contesta», se reintenta solo y nunca abre otro login.
  * Salir solo cuenta cuando el borde lo confirma (o contesta 401). Sin React: se prueba en Node.
  */
 import { EdgeError, type EdgePerson } from "../../../../packages/platform-client/src/edge.ts";
+import { contextFor, type EdgeContext, type EdgeSessionSet } from "./edge-sessions.ts";
 
 export type EdgeSessionState =
   | { kind: "loading" }
@@ -13,7 +15,13 @@ export type EdgeSessionState =
   /** Identity no contestó y no hay persona confirmada: se reintenta con espera creciente. */
   | { kind: "unavailable" };
 
-type Identity = { me(): Promise<EdgePerson>; logout(): Promise<void>; people(): Promise<string[] | null> };
+type Identity = {
+  /** Sin contexto, el de omisión: identity lo renueva solo si venció. */
+  me(context?: EdgeContext | null): Promise<EdgePerson>;
+  logout(): Promise<void>;
+  /** El conjunto de la cookie; sin personas, la sesión terminó; `null`, no se sabe. */
+  signedIn(): Promise<EdgeSessionSet | null>;
+};
 /** Lo que se espera antes de la segunda pregunta si cerrar borraría algo: un tropiezo del borde no saca a nadie. */
 const CONFIRM_MS = 2_000;
 type Options = { schedule?: (run: () => void, ms: number) => () => void; first?: number; max?: number; copies?: () => boolean };
@@ -21,6 +29,8 @@ type Options = { schedule?: (run: () => void, ms: number) => () => void; first?:
 const FIRST_MS = 2_000;
 const MAX_MS = 60_000;
 const unauthorized = (error: unknown) => error instanceof EdgeError && error.status === 401;
+/** Ese contexto no sirve: cerrado o vencido (401), o la persona ya no está en su organización (403). */
+const refused = (error: unknown) => unauthorized(error) || (error instanceof EdgeError && error.status === 403);
 const defaultSchedule = (run: () => void, ms: number) => {
   const timer = setTimeout(run, ms);
   return () => clearTimeout(timer);
@@ -37,6 +47,8 @@ export function edgeSession(identity: Identity, options: Options = {}) {
   let asking: Promise<boolean> | null = null;
   // Cada cierre confirmado abre una época nueva: lo que identity contestó antes ya no cuenta.
   let epoch = 0;
+  /** El contexto con el que se entró si el de omisión no sirve; si sirve, `null`. */
+  let entered: EdgeContext | null = null;
   const set = (next: EdgeSessionState) => {
     if (next.kind === state.kind && next.kind !== "signed_in") return;
     state = next;
@@ -48,12 +60,35 @@ export function edgeSession(identity: Identity, options: Options = {}) {
     if (before.kind !== "signed_in" || before.person.id !== person.id) set({ kind: "signed_in", person });
   };
 
-  /** Quién sigue en la cookie; `[]` (terminó) solo tras dos 401 y `null` si no se sabe. */
-  async function people(): Promise<string[] | null> {
-    const who = await identity.people();
-    if (!who || who.length || stopped) return who;
+  /** El conjunto de la cookie; sin personas (terminó) solo si lo dicen dos lecturas, y `null` si no se sabe. */
+  async function live(): Promise<EdgeSessionSet | null> {
+    const set = await identity.signedIn();
+    if (!set || set.people.length || stopped) return set;
     if (options.copies?.()) await new Promise<void>((resolve) => void schedule(resolve, CONFIRM_MS));
-    return identity.people();
+    return identity.signedIn();
+  }
+  const people = async (): Promise<string[] | null> => (await live())?.people ?? null;
+
+  /**
+   * Entra con el primer contexto del conjunto que identity acepte, en el orden de la web. `null` si ninguno sirve.
+   * El de omisión va sin encabezado: así identity lo renueva si solo venció.
+   */
+  async function enter(set: EdgeSessionSet): Promise<{ person: EdgePerson; context: EdgeContext | null } | null> {
+    const tries: (EdgeContext | null)[] = set.defaultContext || !set.contexts.length ? [null] : [];
+    let left = set.contexts.filter((context) => context.id !== set.defaultContext);
+    while (left.length) {
+      const next = contextFor({ ...set, defaultContext: null, contexts: left }, null);
+      tries.push(left.find((context) => context.id === next)!);
+      left = left.filter((context) => context.id !== next);
+    }
+    for (const context of tries) {
+      try {
+        return { person: await identity.me(context), context };
+      } catch (error) {
+        if (!refused(error)) throw error;
+      }
+    }
+    return null;
   }
 
   let checking = false;
@@ -64,19 +99,27 @@ export function edgeSession(identity: Identity, options: Options = {}) {
     try {
       const person = await identity.me();
       if (mine !== epoch) return;
+      entered = null;
       signedIn(person);
       wait = first;
     } catch (error) {
       if (stopped || mine !== epoch) return;
-      const who = unauthorized(error) ? await people() : null;
+      const alive = refused(error) ? await live() : null;
       if (stopped || mine !== epoch) return;
-      if (who) {
+      // `undefined`: identity dejó de contestar a medias; no es «sin sesión».
+      const found = alive?.people.length ? await enter(alive).catch(() => undefined) : null;
+      if (stopped || mine !== epoch) return;
+      if (found) {
         wait = first;
-        // Con otras cuentas vivas, el 401 de `me` pudo ser un tropiezo: se pregunta otra vez.
-        const person = who.length ? await identity.me().catch(() => null) : null;
-        if (stopped || mine !== epoch) return;
-        if (person) signedIn(person);
-        else set({ kind: "signed_out", people: who });
+        entered = found.context;
+        signedIn(found.person);
+        return;
+      }
+      // Un 403 sin otra organización puede ser una cuenta que aún se prepara: se reintenta.
+      if (alive && found === null && (unauthorized(error) || !alive.people.length)) {
+        wait = first;
+        entered = null;
+        set({ kind: "signed_out", people: alive.people });
         return;
       }
       if (state.kind !== "signed_in") set({ kind: "unavailable" });
@@ -88,6 +131,8 @@ export function edgeSession(identity: Identity, options: Options = {}) {
 
   return {
     state: () => state,
+    /** El contexto con el que entró la persona cuando el de omisión está cerrado; si no, `null`. */
+    context: () => entered,
     load,
     people,
     /** Otra pestaña avisó o la página volvió a verse: mira si la persona sigue en la cookie, sin cambiar a otra que esté viva. */
@@ -110,7 +155,7 @@ export function edgeSession(identity: Identity, options: Options = {}) {
       asking ??= (async () => {
         const mine = epoch;
         try {
-          const person = await identity.me();
+          const person = await identity.me(entered);
           if (mine !== epoch) return state.kind === "signed_in";
           signedIn(person);
           return true;
@@ -138,6 +183,7 @@ export function edgeSession(identity: Identity, options: Options = {}) {
       }
       epoch++;
       asking = null;
+      entered = null;
       cancel?.();
       cancel = null;
       set({ kind: "signed_out", people: [] });
