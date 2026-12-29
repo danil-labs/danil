@@ -23,7 +23,7 @@ import { seguirElTema } from "../lib/theme";
 import { SessionLoading } from "./auth/SessionLoading";
 import { signInError, WorkosAuthPage } from "./auth/workos";
 import BillingPlan from "./BillingPlan";
-import { billingHref, payingScope, rememberBillingLogin, restorePayingScope, setBillingScope } from "./billing-route";
+import { billingHref, payingScope, rememberBillingLogin, setBillingScope, settlePayingScope } from "./billing-route";
 import { BILLING_RETURN_KEY, checkoutReturn, returningCheckout } from "./billing-v2-return";
 import CheckoutReturn from "./CheckoutReturn";
 import { isOrganizationAuthRequired } from "./organization-context";
@@ -54,7 +54,6 @@ function BillingPage(props: { options: WebSessionDeployment }) {
   const options = untrack(() => props.options);
   const home = new URL(import.meta.env.BASE_URL, location.origin).href;
   const returning = !!checkoutReturn(location.href).id || !!sessionStorage.getItem(BILLING_RETURN_KEY);
-  if (!returning) restorePayingScope();
   const query = new URLSearchParams(location.search);
   const plan = query.get("plan") ?? "";
   const initialPlan = plan || undefined;
@@ -93,6 +92,7 @@ function BillingPage(props: { options: WebSessionDeployment }) {
       : paymentLink && isPaymentLinkId(paymentLink) ? { path: `billing/payment-links/${paymentLink}`, every: false } : undefined,
   });
   setBillingScope(scope.current);
+  if (!returning) void scope.ready().then(() => settlePayingScope(scope.current()), () => {});
   onCleanup(() => setBillingScope(null));
   const raw = platformTransport(options, scope.request);
   const api = platformSession(options, scope.request);

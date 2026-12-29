@@ -60,6 +60,8 @@ async function visit(path, { people = [ANA, BEA], active = "ctx_norte", colorSch
     const p = new URL(req.url()).pathname.slice(4);
     if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers });
     const sent = req.headers()["x-danil-session"] ?? null;
+    // Persona recién registrada: identity abre su organización personal en la primera llamada sin contexto.
+    if (!sent && p.startsWith("identity/") && !/sessions|csrf/.test(p)) unopened = [];
     const used = sent ?? state.active;
     const who = people.find((a) => a.orgs.some((o) => o.context === used));
     const at = who?.orgs.find((o) => o.context === used);
@@ -210,6 +212,16 @@ const scenarios = {
     const shown = await v.says("Tu plan: Pro");
     await settle(500);
     check("una organización de la segunda cuenta que aún no se había abierto se abre y se enseña", shown && all(v.money(), "org_taller"), { calls: brief(v), text: (await v.text()).slice(0, 200) });
+    await v.context.close();
+  },
+  async newcomer() {
+    const free = { ...ANA, orgs: [org("ctx_ana", "org_ana", "Ana", "free", true)] };
+    const v = await visit("/billing", { people: [free], active: "ctx_ana", unopened: ["org_ana"] });
+    await v.says("Tu plan: Free");
+    await v.press("Elegir plan");
+    await v.press("Continuar al pago");
+    const paid = await arrives(v, PAY);
+    check("una persona recién registrada puede comprar Pro sin recargar", paid && all(v.writes(), "org_ana"), { calls: brief(v), text: (await v.text()).slice(0, 300) });
     await v.context.close();
   },
   async unasked() {

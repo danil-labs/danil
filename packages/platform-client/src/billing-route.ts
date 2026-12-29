@@ -1,6 +1,6 @@
 export const BILLING_LOGIN_KEY = "danil.billing.login";
 export const BILLING_PAYMENT_KEY = "danil.billing.payment";
-const BILLING_MAX_AGE_MS = 60 * 60_000;
+const RETURN_MAX_AGE_MS = 60 * 60_000;
 /** El origen de la app web donde Desk abre el cobro (la compra es web). */
 export const WEB_APP_ORIGIN: string = import.meta.env?.VITE_DANIL_WEB_ORIGIN || "https://app.danil.ai";
 export const billingPath = () => `${import.meta.env?.BASE_URL ?? "/"}billing`;
@@ -33,14 +33,15 @@ export function payingScope(): BillingScope | null {
 }
 
 /**
- * El portal de Stripe vuelve a `/billing` a secas: lo que se estaba viendo pasa a la dirección, una sola vez. Así una
- * recarga sigue en la misma y otra visita a `/billing` abre la activa.
+ * El portal de Stripe vuelve a `/billing` a secas: lo que se estaba viendo vale una vez y, si es lo que se abrió, pasa a
+ * la dirección. Así una recarga sigue en la misma y otra visita a `/billing` abre la activa.
  */
-export function restorePayingScope(): void {
+export function settlePayingScope(opened: BillingScope | null): void {
   const url = new URL(location.href);
   const at = payingScope();
   if (!at || [...url.searchParams.keys()].length) return;
   sessionStorage.removeItem(BILLING_SCOPE_KEY);
+  if (opened?.org !== at.org || opened?.account !== at.account) return;
   url.searchParams.set("org", at.org!);
   url.searchParams.set("account", at.account!);
   history.replaceState(history.state, "", url.href);
@@ -55,14 +56,14 @@ export function billingHref(orgId?: string | null, origin?: string) {
 }
 
 /** «Crear workspace»: `/billing?create=1` elige Pro o Team. Desk la abre en el navegador con `return=desk` y su cuenta. */
-export function createWorkspaceHref(origin?: string, account = seen()?.account) {
-  if (origin) return new URL(`/billing?${new URLSearchParams({ create: "1", return: "desk", ...(account ? { account } : {}) })}`, origin).href;
+export function createWorkspaceHref(origin?: string, account = seen()?.account, org?: string | null) {
+  if (origin) return new URL(`/billing?${new URLSearchParams({ create: "1", return: "desk", ...(account ? { account } : {}), ...(org ? { org } : {}) })}`, origin).href;
   return `${billingPath()}?${new URLSearchParams({ create: "1", ...(account ? { account } : {}) })}`;
 }
 
-/** «Crear nueva organización» (Administrar tu cuenta personal): el mismo `/billing?create=1`, directo al camino Team. */
-export function createOrganizationHref(origin?: string) {
-  const href = createWorkspaceHref(origin);
+/** «Crear nueva organización» (Administrar tu cuenta personal): el mismo `/billing?create=1`, directo al camino Team. `org`: la que ve Desk, que dice con qué cuenta. */
+export function createOrganizationHref(origin?: string, org?: string | null) {
+  const href = createWorkspaceHref(origin, undefined, org);
   return `${href}&plan=team`;
 }
 
@@ -97,15 +98,15 @@ export function reactivateHref(org: string, plan?: "pro", origin?: string) {
 export function rememberBillingLogin() {
   const url = new URL(location.href);
   url.searchParams.delete("error");
-  sessionStorage.setItem(BILLING_LOGIN_KEY, JSON.stringify({ href: url.href, expires: Date.now() + BILLING_MAX_AGE_MS }));
+  sessionStorage.setItem(BILLING_LOGIN_KEY, JSON.stringify({ href: url.href, expires: Date.now() + RETURN_MAX_AGE_MS }));
 }
 
 export function rememberBillingReturn(checkoutId?: string) {
   const at = seen();
-  if (at?.org && at.account) sessionStorage.setItem(BILLING_SCOPE_KEY, JSON.stringify({ ...at, expires: Date.now() + BILLING_MAX_AGE_MS }));
+  if (at?.org && at.account) sessionStorage.setItem(BILLING_SCOPE_KEY, JSON.stringify({ ...at, expires: Date.now() + RETURN_MAX_AGE_MS }));
   if (location.pathname !== billingPath()) return;
   const url = new URL(location.href);
   url.searchParams.delete("promo");
   url.searchParams.delete("create");
-  sessionStorage.setItem(BILLING_PAYMENT_KEY, JSON.stringify({ href: url.href, checkoutId, expires: Date.now() + BILLING_MAX_AGE_MS }));
+  sessionStorage.setItem(BILLING_PAYMENT_KEY, JSON.stringify({ href: url.href, checkoutId, expires: Date.now() + RETURN_MAX_AGE_MS }));
 }

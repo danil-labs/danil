@@ -21,9 +21,10 @@ const MANAGE = can("add_workspace") && can("rename_workspace");
 
 /** «Crear workspace» es elegir un plan (Pro o Team) en `/billing?create=1`, igual que el «+» del riel de la web. */
 function createWorkspace(account?: string) {
-  // En la web, con la cuenta de esta pantalla: el navegador puede tener otra abierta.
-  if (Platform.OS === "web") window.location.assign(`/billing?create=1${account ? `&account=${encodeURIComponent(account)}` : ""}`);
-  else void Linking.openURL("https://app.danil.ai/billing?create=1").catch(() => undefined);
+  // Con la cuenta de esta pantalla: el navegador puede tener otra abierta.
+  const path = `/billing?create=1${account ? `&account=${encodeURIComponent(account)}` : ""}`;
+  if (Platform.OS === "web") window.location.assign(path);
+  else void Linking.openURL(`https://app.danil.ai${path}`).catch(() => undefined);
 }
 
 /** Cambiar a un workspace de las m?quinas conectadas. */

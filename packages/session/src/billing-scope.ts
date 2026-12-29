@@ -14,7 +14,7 @@ import type { BillingScope } from "../../platform-client/src/billing-route.ts";
 import { startingContext } from "./starting-context.ts";
 
 type Context = { id: string; org: string; personal: boolean; role: string | null };
-type Account = { session: string; sub: string; email: string | null; contexts: Context[] };
+type Account = { session: string; sub: string; email: string | null; home: string | null; contexts: Context[] };
 type Set = { accounts: Account[]; primary: string | null; active: string | null };
 
 export type BillingWanted = {
@@ -47,7 +47,7 @@ function setOf(body: unknown): Set {
       const id = text(c.context_id), org = text(c.org);
       return id && org ? [{ id, org, personal: c.personal === true, role: text(c.role) }] : [];
     });
-    return [{ session, sub, email: text(item.email), contexts }];
+    return [{ session, sub, email: text(item.email), home: text(item.default_organization), contexts }];
   });
   return { accounts, primary: text(raw.primary), active: text(raw.default_context) };
 }
@@ -62,6 +62,8 @@ export function billingScope(options: EdgeDeployment, request: typeof fetch, wan
   /** Contextos que identity ya no acepta: el conjunto los sigue listando y no se vuelven a elegir. */
   const dead = new globalThis.Set<string>();
   const reviving = new Map<string, Promise<{ account: Account; context: Context } | null>>();
+  /** El contexto que quedó en lugar de otro: una llamada fijada al viejo (o su reintento) sigue siendo de la misma organización. */
+  const replaced = new Map<string, string>();
   let resolving: Promise<void> | null = null;
 
   const readSet = async () => {
@@ -79,7 +81,7 @@ export function billingScope(options: EdgeDeployment, request: typeof fetch, wan
     const body = await (await plain.call("identity/sessions/catalog")).json().catch(() => null) as { items?: unknown } | null;
     if (!Array.isArray(body?.items)) throw new EdgeError(503, null, "unavailable");
     const found = list(body.items).find((item) => (!account || item.sub === account) && list(item.contexts).some((c) => c.org === org));
-    return accounts.find((a) => a.session === found?.session_id && a.contexts.length > 0) ?? null;
+    return accounts.find((a) => a.session === found?.session_id) ?? null;
   }
   async function readable(path: string, tries: { account: Account; context: Context }[]) {
     for (let at of tries) {
@@ -100,6 +102,25 @@ export function billingScope(options: EdgeDeployment, request: typeof fetch, wan
     return null;
   }
 
+  /** Abre (o renueva) la organización en esa sesión; `authOrg()` si pide otro login. El contexto sale al releer el conjunto. */
+  async function admit(account: Account, org: string) {
+    try {
+      await (await plain.mutation("identity/contexts", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() }, body: JSON.stringify({ organization: org, session_id: account.session }) })).body?.cancel();
+    } catch (error) {
+      if (!(error instanceof EdgeError) || error.code !== "organization_auth_required") throw error;
+      authOrg = org;
+      throw new EdgeError(401, null, "organization_auth_required");
+    }
+  }
+  async function admitted(account: Account, org: string) {
+    await admit(account, org);
+    accounts = (await readSet()).accounts;
+    const next = accounts.find((a) => a.session === account.session);
+    const context = next && inOrg(next, org);
+    if (!context) throw new EdgeError(503, null, "organization_context_pending");
+    return { account: next, context };
+  }
+
   /**
    * Otro contexto de la misma persona y la misma organización en lugar de uno que identity ya no acepta: el que otra
    * pestaña o un login nuevo hayan abierto y, si venció y no hay otro, uno renovado. `null`: no lo hay.
@@ -116,16 +137,11 @@ export function billingScope(options: EdgeDeployment, request: typeof fetch, wan
       };
       let next = await reread();
       if (!next && code === "session_expired" && accounts.some((a) => a.session === account.session)) {
-        try {
-          await (await plain.mutation("identity/contexts", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() }, body: JSON.stringify({ organization: context.org, session_id: account.session }) })).body?.cancel();
-        } catch (error) {
-          if (!(error instanceof EdgeError) || error.code !== "organization_auth_required") throw error;
-          authOrg = context.org;
-          throw new EdgeError(401, null, "organization_auth_required");
-        }
+        await admit(account, context.org);
         next = await reread();
         if (!next) throw new EdgeError(503, null, "organization_context_pending");
       }
+      if (next) replaced.set(context.id, next.context.id);
       if (picked?.sub === account.sub) {
         if (current?.id === context.id) { picked = next?.account ?? null; current = next?.context ?? null; }
         else picked = accounts.find((a) => a.session === picked?.session) ?? next?.account ?? picked;
@@ -158,9 +174,12 @@ export function billingScope(options: EdgeDeployment, request: typeof fetch, wan
         ?? able.find((a) => ["owner", "admin"].includes(inOrg(a, org)!.role ?? "")) ?? able[0];
       if (one) return take(one, inOrg(one, org)!);
       const member = await memberOf(org, account);
-      if (member) return take(member, starting(member));
+      if (member?.contexts.length) return take(member, starting(member));
+      // Entró pero su sesión no tiene ninguna organización abierta: no hay contexto desde el que elegirla.
+      if (member) { const opened = await admitted(member, org); return take(opened.account, opened.context); }
     } else if (account) {
-      const one = accounts.find((a) => a.sub === account);
+      const one = accounts.find((a) => a.sub === account && a.contexts.length) ?? accounts.find((a) => a.sub === account);
+      if (one && !one.contexts.length && one.home && accounts.length > 1) { const opened = await admitted(one, one.home); return take(opened.account, opened.context); }
       if (one) return take(one, starting(one));
     } else {
       const { probe } = wanted;
@@ -198,11 +217,17 @@ export function billingScope(options: EdgeDeployment, request: typeof fetch, wan
   /** El `fetch` de la página: pone el contexto y comprueba el eco. Sin cuenta que corresponda no sale nada. */
   const scoped: typeof fetch = async (input, init) => {
     const path = new URL(String(input)).pathname;
-    if (UNSCOPED.has(path)) return request(input, init);
+    if (UNSCOPED.has(path)) {
+      const response = await request(input, init);
+      // La cookie entera ya no vale: entrar es un login completo, no añadir una cuenta.
+      if (response.status === 401) { accounts = []; picked = current = null; }
+      return response;
+    }
     await ready();
     if (missing) throw new EdgeError(401, null, "other_account");
     const headers = new Headers(init?.headers);
-    const own = headers.get(SESSION);
+    let own = headers.get(SESSION);
+    while (own && replaced.has(own)) own = replaced.get(own)!;
     let context = own ? picked?.contexts.find((c) => c.id === own) : current;
     // Sin contexto contesta el de omisión: solo vale para la única cuenta de la cookie y si aún no tiene ninguno.
     if (!context && (own || accounts.length !== 1 || accounts[0].contexts.length)) throw new EdgeError(401, null, accounts.length ? "other_account" : "session_not_in_set");
@@ -223,6 +248,13 @@ export function billingScope(options: EdgeDeployment, request: typeof fetch, wan
     if (context && response.ok && (response.headers.get("X-Danil-Session-Applied") !== context.id || response.headers.get("X-Danil-Session-Applied-Org") !== context.org)) {
       await response.body?.cancel();
       throw new EdgeError(502, null, "session_echo_mismatch");
+    }
+    // La primera visita de una persona: identity abre su organización personal al contestar sin contexto.
+    const applied = context || !response.ok ? null : response.headers.get("X-Danil-Session-Applied");
+    if (applied && picked && !picked.contexts.length) {
+      accounts = (await readSet()).accounts;
+      picked = accounts.find((a) => a.session === account?.session) ?? picked;
+      current ??= picked.contexts.find((c) => c.id === applied) ?? null;
     }
     if (response.ok && path === "/v1/identity/organizations/select") await selected((JSON.parse(String(init?.body)) as { organization_id: string }).organization_id);
     return response;

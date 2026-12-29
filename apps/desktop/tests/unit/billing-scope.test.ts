@@ -19,7 +19,7 @@ function edge(items = [ANA, BEA], more: { answer?: (seen: Seen) => Response | un
     const path = new URL(String(input)).pathname.slice(4);
     const context = new Headers(init?.headers).get("X-Danil-Session");
     const call = { method: init?.method ?? "GET", path, context, body: typeof init?.body === "string" ? init.body : null };
-    if (path === "identity/csrf") return json(200, { csrf_token: "t" });
+    if (path === "identity/csrf") return state.items.length ? json(200, { csrf_token: "t" }) : json(401, { code: "session_not_in_set" });
     seen.push(call);
     const own = more.answer?.(call);
     if (own) return own;
@@ -29,10 +29,13 @@ function edge(items = [ANA, BEA], more: { answer?: (seen: Seen) => Response | un
     if (path === "identity/contexts") {
       const { organization, session_id } = JSON.parse(call.body!) as { organization: string; session_id: string };
       if (more.interactive) return json(409, { code: "organization_auth_required" });
-      state.items = state.items.map((a) => (a.session_id === session_id ? { ...a, contexts: a.contexts.map((c) => (c.org === organization ? { ...c, context_id: `${c.context_id}_2` } : c)) } : a));
+      state.items = state.items.map((a) => (a.session_id === session_id && !a.contexts.some((c) => c.org === organization) ? account(a.session_id, a.sub, [[`ctx_${organization}`, organization]]) : a));
+      state.items = state.items.map((a) => (a.session_id === session_id && more.expired ? { ...a, contexts: a.contexts.map((c) => (c.org === organization ? { ...c, context_id: `${c.context_id}_2` } : c)) } : a));
       return json(201, {});
     }
     if (context && more.expired?.includes(context)) return json(401, { code: "session_expired" });
+    // La primera llamada sin contexto de una persona nueva abre su organización personal.
+    if (!context && state.items[0] && !state.items[0].contexts.length) { state.items = [account(state.items[0].session_id, state.items[0].sub, [["ctx_nuevo", "org_personal", true]])]; state.active = "ctx_nuevo"; }
     const used = context ?? state.active;
     const org = state.items.flatMap((a) => a.contexts).find((c) => c.context_id === used)?.org;
     if (!org) return json(401, { code: "session_not_in_set" });
@@ -185,6 +188,39 @@ test("un link de pago se abre aunque la sesión de quien lo administra haya venc
   const path = "billing/payment-links/plnk_x";
   const e = edge([ANA, BEA], { expired: ["ctx_bea"], answer: (s) => (s.path === path && !s.context?.startsWith("ctx_bea") ? new Response(null, { status: 404 }) : undefined) });
   assert.equal(await e.page({ probe: { path, every: false } }).org(path), "org_bea");
+});
+
+test("una persona nueva puede comprar sin recargar", async () => {
+  const e = edge([account("fam_nueva", "user_nueva", [])]);
+  const { scope, transport, org } = e.page({});
+  assert.equal(await org("identity/me"), "org_personal");
+  await scope.of(transport, "org_personal").mutation("billing/checkout-sessions", { body: JSON.stringify({ intent: "upgrade" }) });
+  assert.equal(e.seen.at(-1)?.context, "ctx_nuevo");
+});
+
+test("la cuenta correcta que entró sin organizaciones abiertas no vuelve a pedir entrar", async () => {
+  const empty = { ...account("fam_bea", "user_bea", []), default_organization: "org_bea" };
+  const catalog = { items: [{ session_id: "fam_bea", sub: "user_bea", contexts: [{ context_id: null, org: "org_tres" }] }] };
+  assert.equal(await edge([ANA, empty], { catalog }).page({ org: "org_tres" }).org(), "org_tres");
+  assert.equal(await edge([ANA, empty]).page({ account: "user_bea" }).org(), "org_bea");
+});
+
+test("una llamada fijada al contexto viejo sigue a su reemplazo", async () => {
+  const e = edge([ANA], { expired: ["ctx_uno"] });
+  const { transport, org } = e.page({ org: "org_uno" });
+  await org();
+  await transport.mutation("billing/portal-sessions", { headers: { "X-Danil-Session": "ctx_uno" } });
+  assert.equal(e.seen.at(-1)?.context, "ctx_uno_2");
+});
+
+test("con la cookie muerta, entrar es un login completo aunque lo diga el CSRF", async () => {
+  const e = edge();
+  const { scope, org } = e.page({ org: "org_tres" });
+  await org();
+  assert.equal(scope.several(), true);
+  e.state.items = [];
+  await scope.request("https://edge.example/v1/identity/csrf");
+  assert.equal(scope.several(), false);
 });
 
 test("con varias cuentas se dice con cuál se está viendo", async () => {
