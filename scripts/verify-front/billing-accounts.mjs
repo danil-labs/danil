@@ -105,9 +105,10 @@ async function visit(path, { people = [ANA, BEA], active = "ctx_norte", colorSch
   });
   const page = await context.newPage();
   await page.goto(local + path, { waitUntil: "domcontentloaded" });
-  const text = () => page.evaluate(() => document.body.innerText);
+  // Al pagar la página navega: leer en ese momento no es un fallo, es que aún no hay texto.
+  const text = () => page.evaluate(() => document.body?.innerText ?? "").catch(() => "");
   // Se sondea desde fuera: la CSP de la página no deja evaluar dentro (`waitForFunction`).
-  const says = async (words) => { for (let i = 0; i < 150; i++) { if ((await text().catch(() => "")).includes(words)) return true; await settle(100); } return false; };
+  const says = async (words) => { for (let i = 0; i < 150; i++) { if ((await text()).includes(words)) return true; await settle(100); } return false; };
   const press = (name) => page.getByRole("button", { name, exact: true }).first().click({ timeout: 15_000 }).then(() => true, () => false);
   /** Lo que mueve dinero o lo enseña, con la organización a la que le tocó. */
   const money = () => state.seen.filter((s) => /^(billing|credits)\//.test(s.path) && s.path !== "billing/catalog");
