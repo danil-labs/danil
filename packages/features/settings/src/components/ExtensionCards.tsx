@@ -3,6 +3,7 @@
  */
 import AlertTriangle from "lucide-solid/icons/alert-triangle";
 import { children, type JSX, Match, Show, Switch } from "solid-js";
+import { ActionRow } from "../../../../ui/src/ActionRow";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
 import { Callout } from "../../../../ui/src/Callout";
@@ -67,7 +68,7 @@ export function ExtensionProposalRow(props: {
   onReject: () => void;
 }) {
   return (
-    <li class="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center" data-extension-proposal={props.proposal.proposal_id}>
+    <li class="flex min-w-0 flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center" data-extension-proposal={props.proposal.proposal_id}>
       <div class="flex min-w-0 flex-1 items-start gap-3">
         <PluginMark source={props.item ? extensionMarkSource(props.item) : { slug: "" }} />
         <div class="grid min-w-0 flex-1 gap-0.5">
@@ -82,7 +83,7 @@ export function ExtensionProposalRow(props: {
         when={props.isAdmin}
         fallback={<Badge tone="neutral" class="self-start sm:self-center">{t("settings.extensions.proposal.pending_badge")}</Badge>}
       >
-        <div class="flex shrink-0 items-center justify-end gap-2">
+        <ActionRow>
           <Button type="button" variant="outline" size="sm" disabled={props.busy} onClick={() => props.onReject()}>
             {t("settings.extensions.action.reject")}
           </Button>
@@ -92,7 +93,7 @@ export function ExtensionProposalRow(props: {
               {props.working ? t("settings.extensions.action.installing") : t("settings.extensions.action.approve_install")}
             </Button>
           </Show>
-        </div>
+        </ActionRow>
       </Show>
     </li>
   );
@@ -108,9 +109,14 @@ function ExtensionFrame(props: {
   children?: JSX.Element;
   /** El pie; sin acciones no hay raya. */
   footer?: JSX.Element;
+  /** A la izquierda del pie (quitar). */
+  footerAside?: JSX.Element;
+  /** Sobre los botones: lo que se está confirmando. */
+  footerNote?: JSX.Element;
 }) {
   const faces = () => extensionFaces(props.item).flatMap((face) => faceLabel(face) ?? []);
   const footer = children(() => props.footer);
+  const aside = children(() => props.footerAside);
   return (
     <li
       class="flex min-w-0 flex-col gap-3.5 rounded-lg border border-border bg-surface-raised p-5 shadow-sm"
@@ -131,9 +137,10 @@ function ExtensionFrame(props: {
         </p>
       </Show>
       {props.children}
-      <Show when={footer.toArray().some(Boolean)}>
-        <div class="mt-auto flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3" data-extension-actions="">
-          {footer()}
+      <Show when={footer.toArray().some(Boolean) || aside.toArray().some(Boolean)}>
+        <div class="mt-auto grid gap-2 border-t border-border pt-3" data-extension-actions="">
+          {props.footerNote}
+          <ActionRow aside={aside()}>{footer()}</ActionRow>
         </div>
       </Show>
     </li>
@@ -184,7 +191,7 @@ export function InstalledExtensionCard(props: {
       ? props.oauthConnection?.prerequisite ?? extensionOAuthConnections(props.item)[0]?.prerequisite
       : null;
   const canRemove = () => props.isAdmin && props.item.removable;
-  const hasActions = () => canRemove() || Boolean(props.onConnectOAuth) || hasChannels() || hasSecretAuth();
+  const hasActions = () => props.confirming || Boolean(props.onConnectOAuth) || hasChannels() || hasSecretAuth() || (canRemove() && needsReview());
 
   /** Un solo estado por tarjeta: el que pide algo antes que el que informa. */
   const warning = () => {
@@ -230,15 +237,24 @@ export function InstalledExtensionCard(props: {
           </Switch>
         </>
       }
+      footerAside={
+        <Show when={canRemove() && !props.confirming}>
+          <Button type="button" variant="ghost" size="sm" disabled={props.busy} onClick={() => props.onStartRemove()}>
+            {t("settings.extensions.action.remove")}
+          </Button>
+        </Show>
+      }
+      footerNote={
+        <Show when={props.confirming}>
+          <p class="m-0 text-xs text-neutral-700" role="status">{t("settings.extensions.remove_body", { name: props.name })}</p>
+        </Show>
+      }
       footer={
         <Show when={hasActions()}>
           <Show
             when={!props.confirming}
             fallback={
               <>
-                <p class="m-0 min-w-0 flex-1 basis-full text-xs text-neutral-700" role="status">
-                  {t("settings.extensions.remove_body", { name: props.name })}
-                </p>
                 <Button type="button" variant="outline" size="sm" disabled={props.busy} onClick={() => props.onCancelRemove()}>
                   {t("settings.extensions.action.cancel")}
                 </Button>
@@ -248,11 +264,6 @@ export function InstalledExtensionCard(props: {
               </>
             }
           >
-            <Show when={canRemove()}>
-              <Button type="button" variant="ghost" size="sm" class="mr-auto" disabled={props.busy} onClick={() => props.onStartRemove()}>
-                {t("settings.extensions.action.remove")}
-              </Button>
-            </Show>
             <Show when={hasChannels()}>
               <Button type="button" variant="secondary" size="sm" disabled={props.busy} onClick={() => props.onOpenChannels?.()}>
                 {t("settings.extensions.action.channels")}

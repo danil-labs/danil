@@ -6,6 +6,7 @@
 // 3. Descripciones enteras (sin «…») y, en cada diálogo, un solo pie con las acciones juntas.
 // 4. Sin jerga (tokens, MCP, manifiesto…) en lo que lee quien conecta una cuenta.
 // `PLUGINS_SHOTS=<carpeta>` guarda una captura de cada estado; `PLUGINS_DIST=<carpeta>` prueba otra compilación.
+import { availableParallelism } from "node:os";
 import http from "node:http";
 import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -223,8 +224,8 @@ const click = async (page, scope, name) => {
   await wait(page, 350);
 };
 const L = {
-  es: { connect: /^Conectar$/, manage: /^Administrar$/, reconnect: /^(Reconectar|Volver a conectar)$/, token: /^(Token de API|Usar una clave)$/, remove: /^Quitar$/, change: /^Cambiar$/, register: /plugin privado$/, disconnect: /^Desconectar$/, submitToken: /^(Guardar e instalar|Conectar)$/, all: /^Todos los workspaces$/, registerSubmit: /^(Registrar e instalar|Agregar plugin)$/, retry: /^Reintentar$/, limit: /Demasiados intentos/, offered: /no habilitó/, check: /No se pudo revisar/, there: /te mostrará los permisos/, empty: /^Pega la clave/, json: /no es JSON/, sign: /^Conectar/, failed: /Hubo un error/, missing: /^Falta$/, back: /Abrir la página otra vez/ },
-  en: { connect: /^Connect$/, manage: /^Manage$/, reconnect: /^Reconnect$/, token: /^(API token|Use a key)$/, remove: /^Remove$/, change: /^Change$/, register: /private plugin$/, disconnect: /^Disconnect$/, submitToken: /^(Save and install|Connect)$/, all: /^All workspaces$/, registerSubmit: /^(Register and install|Add plugin)$/, retry: /^(Retry|Try again)$/, limit: /Too many attempts/, offered: /disabled Google/, check: /Couldn.t check/, there: /will show you the permissions/, empty: /^Paste the key to/, json: /not valid JSON/, sign: /^Connect/, failed: /An error occurred/, missing: /^Missing$/, back: /Open the page again/ },
+  es: { connect: /^Conectar$/, manage: /^Administrar$/, reconnect: /^(Reconectar|Volver a conectar)$/, token: /^(Token de API|Usar una clave)$/, remove: /^Quitar$/, change: /^Cambiar$/, register: /plugin privado$/, disconnect: /^Desconectar$/, submitToken: /^(Guardar e instalar|Conectar)$/, all: /^Todos los workspaces$/, registerSubmit: /^(Registrar e instalar|Agregar plugin)$/, can: /^Qué puede hacer Danil/, will: /^Qué podrá hacer Danil/, retry: /^Reintentar$/, limit: /Demasiados intentos/, offered: /no habilitó/, check: /No se pudo revisar/, there: /te mostrará los permisos/, empty: /^Pega la clave/, json: /no es JSON/, sign: /^Conectar/, failed: /Hubo un error/, missing: /^Falta$/, back: /Abrir la página otra vez/ },
+  en: { connect: /^Connect$/, manage: /^Manage$/, reconnect: /^Reconnect$/, token: /^(API token|Use a key)$/, remove: /^Remove$/, change: /^Change$/, register: /private plugin$/, disconnect: /^Disconnect$/, submitToken: /^(Save and install|Connect)$/, all: /^All workspaces$/, registerSubmit: /^(Register and install|Add plugin)$/, can: /^What Danil can do/, will: /^What Danil will be able/, retry: /^(Retry|Try again)$/, limit: /Too many attempts/, offered: /disabled Google/, check: /Couldn.t check/, there: /will show you the permissions/, empty: /^Paste the key to/, json: /not valid JSON/, sign: /^Connect/, failed: /An error occurred/, missing: /^Missing$/, back: /Open the page again/ },
 };
 
 /**
@@ -245,15 +246,15 @@ const STATES = [
   { name: "07-error-al-cargar", page: true, state: { catalogStatus: 500 }, sees: ["failed", "retry"] },
   { name: "08-quitar", page: true, state: calendar("connected"), do: (p, l) => click(p, card("google-calendar"), l.remove) },
   { name: "09-limite-al-cargar", page: true, state: { catalogStatus: 429 }, sees: ["limit", "retry"] },
-  { name: "10-conectar", grants: "google-calendar", state: calendar("not_connected"), do: (p, l) => click(p, card("google-calendar"), l.connect) },
+  { name: "10-conectar", sees: ["will"], grants: "google-calendar", state: calendar("not_connected"), do: (p, l) => click(p, card("google-calendar"), l.connect) },
   { name: "11-esperando", grants: "google-calendar", sees: ["back"], state: calendar("not_connected"), do: async (p, l) => { await click(p, card("google-calendar"), l.connect); await click(p, '[role="dialog"]', l.sign); } },
-  { name: "12-conectado", grants: "google-calendar", state: calendar("connected"), do: (p, l) => click(p, card("google-calendar"), l.manage) },
+  { name: "12-conectado", sees: ["can"], grants: "google-calendar", state: calendar("connected"), do: (p, l) => click(p, card("google-calendar"), l.manage) },
   { name: "13-desconectar", state: calendar("connected"), do: async (p, l) => { await click(p, card("google-calendar"), l.manage); await click(p, '[role="dialog"]', l.disconnect); } },
   { name: "14-reconectar", grants: "google-calendar", state: calendar("needs_reconnect"), do: (p, l) => click(p, card("google-calendar"), l.reconnect) },
   { name: "15-faltan-permisos", grants: "google-calendar", sees: ["missing"], state: calendar("needs_reconnect", { missing_scopes: [FREEBUSY] }), do: (p, l) => click(p, card("google-calendar"), l.reconnect) },
   { name: "16-no-habilitado", sees: ["offered"], state: calendar("not_offered"), do: (p, l) => click(p, card("google-calendar"), l.connect) },
   { name: "17-revisando", state: { ...calendar("not_connected"), hold: "google-calendar" }, do: (p, l) => click(p, card("google-calendar"), l.connect) },
-  { name: "18-no-se-pudo-revisar", sees: ["check"], state: { ...calendar("not_connected"), connStatus: { "google-calendar": 500 } }, do: (p, l) => click(p, card("google-calendar"), l.connect) },
+  { name: "18-no-se-pudo-revisar", sees: ["check", "failed"], state: { ...calendar("not_connected"), connStatus: { "google-calendar": 500 } }, do: (p, l) => click(p, card("google-calendar"), l.connect) },
   { name: "19-fallo-al-conectar", grants: "google-calendar", sees: ["failed"], state: { ...calendar("not_connected"), startFails: true }, do: async (p, l) => { await click(p, card("google-calendar"), l.connect); await click(p, '[role="dialog"]', l.sign); } },
   { name: "20-conectar-cloudflare", grants: "cloudflare", state: only("cloudflare", {}, connection("cloudflare", "not_connected")), do: (p, l) => click(p, card("cloudflare"), l.connect) },
   { name: "21-conectar-atlassian", grants: "atlassian", state: only("atlassian", {}, connection("atlassian", "not_connected")), do: (p, l) => click(p, card("atlassian"), l.connect) },
@@ -305,6 +306,8 @@ async function audit(page, spec, lang) {
       for (const b of root.querySelectorAll("button")) {
         if (/bg-primary/.test(b.className) && b.getAttribute("role") !== "switch" && !b.closest("[data-dialog-footer]")) out.push(`acción principal fuera del pie: ${b.textContent}`);
       }
+      const lines = new Set([...root.querySelectorAll("[data-action-group] > button")].map((b) => Math.round(b.getBoundingClientRect().top)));
+      if (lines.size > 1) out.push("un botón del pie cae solo a otra línea");
       const dialog = root.getBoundingClientRect();
       if (dialog.left < 0 || dialog.right > innerWidth || dialog.top < 0 || dialog.bottom > innerHeight) out.push("el diálogo se sale de la pantalla");
     }
@@ -408,11 +411,11 @@ async function keyboard(page) {
   return out;
 }
 
-const VIEWS = (process.env.PLUGINS_VIEWS ?? "es-light,en-dark,es-dark-phone").split(",");
+const VIEWS = (process.env.PLUGINS_VIEWS ?? "es-light,en-dark,en-light-390,es-dark-320").split(",");
 const browser = await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM } : {});
 async function runState(view, spec) {
-  const [lang, theme, phone] = view.split("-");
-  const viewport = phone ? { width: 390, height: 844 } : { width: 1280, height: 900 };
+  const [lang, theme, width] = view.split("-");
+  const viewport = width ? { width: Number(width), height: 844 } : { width: 1280, height: 900 };
   const context = await browser.newContext({ locale: lang === "en" ? "en-US" : "es-MX", colorScheme: theme, viewport, deviceScaleFactor: SHOTS ? 2 : 1 });
   const page = await context.newPage();
   const label = `${view}/${spec.name}`;
@@ -462,7 +465,7 @@ async function tall(page, viewport) {
 
 const jobs = VIEWS.flatMap((view) => STATES.filter((s) => !ONLY || ONLY.test(s.name)).map((s) => [view, s]));
 const total = jobs.length;
-await Promise.all(Array.from({ length: Number(process.env.PLUGINS_WORKERS ?? 4) }, async () => {
+await Promise.all(Array.from({ length: Number(process.env.PLUGINS_WORKERS ?? Math.max(4, Math.min(10, availableParallelism() / 1.5 | 0))) }, async () => {
   for (let job = jobs.shift(); job; job = jobs.shift()) await runState(...job);
 }));
 await browser.close();

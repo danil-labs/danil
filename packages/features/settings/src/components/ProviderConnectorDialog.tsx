@@ -272,7 +272,7 @@ export function ProviderConnectorDialog(props: {
           </Match>
           {/* Mientras se espera, la consulta se repite sola: un fallo suelto no pide nada a la persona. */}
           <Match when={view() === "failed" && !waitingUrl()}>
-            <Callout tone="error">{t("settings.extensions.connection.load_failed")}</Callout>
+            <StatusNote class="py-0 pr-0" status={statusFromFailure(failOf(t("settings.extensions.connection.load_failed"), props.state.kind === "failed" ? props.state.code : null))} />
           </Match>
           <Match when={view() === "unavailable"}>
             <Callout>{t("settings.connectors.provider.unavailable")}</Callout>
@@ -296,7 +296,7 @@ export function ProviderConnectorDialog(props: {
             </Show>
             <Show when={permissionItems().length > 0 || permissionNote()}>
               <PermissionList
-                title={t("settings.extensions.connection.scopes_title")}
+                title={t(view() === "connected" || view() === "missing_scopes" ? "settings.extensions.connection.scopes_title_connected" : "settings.extensions.connection.scopes_title")}
                 items={permissionItems()}
                 missingLabel={t("settings.extensions.scope.missing")}
                 note={permissionNote()}

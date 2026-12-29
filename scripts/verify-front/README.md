@@ -42,7 +42,7 @@ tiene, la página pide entrar y no lee ni cobra nada. `ONLY=credits,portal` corr
 ## Configuración › Plugins (`plugins-ui.mjs`)
 
 Abre cada estado de Plugins (tarjetas, conectar, reconectar, clave, plugin privado, workspaces, vacío, carga y error)
-en claro y oscuro, español e inglés y a 390 px. Falla si aparece el nombre técnico de un permiso, si un plugin sale sin
+en claro y oscuro, español e inglés, y a 390 y 320 px. Falla si aparece el nombre técnico de un permiso, si un plugin sale sin
 marca o un servicio de terceros sin su logo, si un texto se corta, si un diálogo no lleva el pie de acciones estándar o
 no cabe, si hay jerga, si un texto no llega a 4.5:1 de contraste, o si con Tab no se alcanza cada acción o Escape no
 cierra. `plugins-ui-catalog.json` son los manifiestos de primera parte; al cambiar uno en el Hub se

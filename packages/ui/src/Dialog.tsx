@@ -46,7 +46,7 @@ export function DialogContent(props: ComponentProps<typeof Kobalte.Content>) {
       {/* El contenedor centra y el `Content` es la tarjeta: centrar sobre el
           propio `Content` obligaría a `translate`, y con eso la animación de
           entrada de Kobalte pelea contra la posición. */}
-      <div class="fixed inset-0 z-[80] grid place-items-center p-6">
+      <div class="fixed inset-0 z-[80] grid place-items-center p-4 sm:p-6">
         <InsideDialog.Provider value={true}>
           <Kobalte.Content
             aria-modal="true"

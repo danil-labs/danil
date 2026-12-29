@@ -584,6 +584,7 @@
   "settings.extensions.connection.loading": "Revisando la conexión…",
   "settings.extensions.connection.load_failed": "No se pudo revisar la conexión. Inténtalo otra vez.",
   "settings.extensions.connection.scopes_title": "Qué podrá hacer Danil con tu cuenta",
+  "settings.extensions.connection.scopes_title_connected": "Qué puede hacer Danil con tu cuenta",
   "settings.extensions.connection.missing_scopes_badge": "Faltan permisos",
   "settings.extensions.connection.missing_scopes_body": "Falta un permiso que {name} necesita para funcionar. Conecta tu cuenta otra vez para darlo.",
   "settings.extensions.connection.more_permissions": "{name} te mostrará los demás permisos antes de que aceptes.",

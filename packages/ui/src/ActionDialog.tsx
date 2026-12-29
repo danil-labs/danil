@@ -1,4 +1,5 @@
 import { children, type JSX, onCleanup, Show, splitProps } from "solid-js";
+import { ActionRow } from "./ActionRow";
 import { Dialog, DialogContent, DialogTitle } from "./Dialog";
 import { cn } from "./lib/utils";
 
@@ -60,11 +61,8 @@ export function ActionDialog(props: ActionDialogProps) {
           {/* El margen negativo deja sitio al contorno de foco, que un cuerpo que se desplaza recortaría. */}
           <div class="-mx-1 grid min-h-0 content-start gap-4 overflow-y-auto px-1 py-1">{body()}</div>
         </Show>
-        <div class="flex flex-wrap items-center justify-end gap-2" data-dialog-footer="">
-          <Show when={own.aside}>
-            <div class="mr-auto flex items-center">{own.aside}</div>
-          </Show>
-          {own.actions}
+        <div class="shrink-0" data-dialog-footer="">
+          <ActionRow aside={own.aside}>{own.actions}</ActionRow>
         </div>
       </>
     );
