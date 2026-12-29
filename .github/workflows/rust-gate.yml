@@ -85,3 +85,7 @@ jobs:
         if: ${{ !cancelled() && steps.sidecar.outcome == 'success' }}
         working-directory: apps/desktop/src-tauri
         run: cargo test --locked
+
+      - name: cli-forward unit test
+        if: ${{ !cancelled() && steps.sidecar.outcome == 'success' }}
+        run: node --test tests/unit/cli-forward.test.mjs

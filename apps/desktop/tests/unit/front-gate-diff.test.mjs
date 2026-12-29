@@ -77,6 +77,56 @@ test("classifyFrontGateDiff passes when every HEAD failure also fails on base", 
   assert.equal(res.preExistingFailures.length, 2);
   assert.equal(res.regressions.length, 0);
   assert.equal(res.newFailures.length, 0);
+  assert.deepEqual(res.basePrerequisiteFailures, []);
+});
+
+test("classifyFrontGateDiff fails closed when a build or engine prerequisite that passed on HEAD fails on base", () => {
+  const head = {
+    steps: [
+      { name: "Engine sidecar", status: "ok", stage: "engine" },
+      { name: "Desktop build", status: "ok", stage: "vite" },
+      { name: "Mount turns", status: "failed", stage: "afterBuild" },
+    ],
+  };
+  const baseWithBrokenVite = {
+    steps: [
+      { name: "Engine sidecar", status: "ok", stage: "engine" },
+      { name: "Desktop build", status: "failed", stage: "vite" },
+      { name: "Mount turns", status: "failed", stage: "afterBuild" },
+    ],
+  };
+
+  const viteRes = classifyFrontGateDiff(head, baseWithBrokenVite);
+  assert.equal(viteRes.ok, false, "must fail closed instead of masking afterBuild regression behind broken base build");
+  assert.deepEqual(viteRes.basePrerequisiteFailures, [
+    { name: "Desktop build", stage: "vite", baseStatus: "failed" },
+  ]);
+
+  const baseWithBrokenEngine = {
+    steps: [
+      { name: "Engine sidecar", status: "failed", stage: "engine" },
+      { name: "Desktop build", status: "ok", stage: "vite" },
+      { name: "Mount turns", status: "failed", stage: "afterBuild" },
+    ],
+  };
+  const engineRes = classifyFrontGateDiff(head, baseWithBrokenEngine);
+  assert.equal(engineRes.ok, false);
+  assert.deepEqual(engineRes.basePrerequisiteFailures, [
+    { name: "Engine sidecar", stage: "engine", baseStatus: "failed" },
+  ]);
+});
+
+test("classifyFrontGateDiff does not treat a prerequisite that already fails on both HEAD and base as a base-only prerequisite failure", () => {
+  const head = {
+    steps: [{ name: "Desktop build", status: "failed", stage: "vite" }],
+  };
+  const base = {
+    steps: [{ name: "Desktop build", status: "failed", stage: "vite" }],
+  };
+  const res = classifyFrontGateDiff(head, base);
+  assert.equal(res.ok, true);
+  assert.deepEqual(res.basePrerequisiteFailures, []);
+  assert.equal(res.preExistingFailures.length, 1);
 });
 
 test("selectStepsWithPrerequisites pulls vite builds only for afterBuild/measured steps", () => {

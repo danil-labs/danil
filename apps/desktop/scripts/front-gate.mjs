@@ -88,10 +88,18 @@ function prepareBaseWorktreeDeps(baseWorktree) {
 function runBootstrapBaseSteps(headReport, headFailures, baseWorktree) {
   const results = [];
   if (needsBuildForSteps(headFailures)) {
-    const viteSteps = headReport.steps.filter((step) => step.stage === "vite");
-    for (const step of viteSteps) {
+    const prereqSteps = headReport.steps.filter(
+      (step) => (step.stage === "engine" || step.stage === "vite") && step.status === "ok",
+    );
+    let prereqFailed = false;
+    for (const step of prereqSteps) {
       const rewritten = rewriteStepForWorktree(step, headReport.repoRoot, baseWorktree);
-      if (rewritten.missing) continue;
+      if (rewritten.missing) {
+        console.error(`  [base build] ${step.name} MISSING (${rewritten.missingPath})`);
+        results.push({ name: step.name, stage: step.stage, status: "missing" });
+        prereqFailed = true;
+        continue;
+      }
       console.log(`  [base build] ${rewritten.name}`);
       const res = spawnSync(rewritten.cmd, rewritten.args, {
         cwd: rewritten.cwd,
@@ -99,8 +107,16 @@ function runBootstrapBaseSteps(headReport, headFailures, baseWorktree) {
         env: process.env,
       });
       if (res.status !== 0) {
-        console.log(`  [base build] ${rewritten.name} FAILED (exit ${res.status})`);
+        console.error(`  [base build] ${rewritten.name} FAILED (exit ${res.status})`);
+        results.push({ name: step.name, stage: step.stage, status: "failed" });
+        prereqFailed = true;
+      } else {
+        results.push({ name: step.name, stage: step.stage, status: "ok" });
       }
+    }
+    if (prereqFailed) {
+      // Fail closed: do not run afterBuild/measured steps against missing base bundles.
+      return { steps: results };
     }
   }
 
@@ -235,6 +251,15 @@ function main() {
       for (const step of diff.newFailures) console.error(`  - ${step.name}`);
     }
 
+    if (diff.basePrerequisiteFailures.length > 0) {
+      console.error(
+        `\n[front-gate] BASE PREREQUISITE FAILURES (${diff.basePrerequisiteFailures.length}, passed on HEAD but failed on ${baseRef}; failing closed):`,
+      );
+      for (const step of diff.basePrerequisiteFailures) {
+        console.error(`  - ${step.name} [${step.stage}] (base: ${step.baseStatus})`);
+      }
+    }
+
     if (diff.unexpectedSkips.length > 0 && process.env.CI) {
       console.error(`\n[front-gate] UNEXPECTED SKIPS in CI (${diff.unexpectedSkips.length}):`);
       for (const step of diff.unexpectedSkips) console.error(`  - ${step.name}`);
@@ -243,6 +268,7 @@ function main() {
     const ok =
       diff.regressions.length === 0 &&
       diff.newFailures.length === 0 &&
+      diff.basePrerequisiteFailures.length === 0 &&
       (!process.env.CI || diff.unexpectedSkips.length === 0);
 
     if (!ok) {
