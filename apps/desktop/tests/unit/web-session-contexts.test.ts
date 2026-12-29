@@ -360,9 +360,9 @@ test("con dos cuentas, `me` lo contesta la persona del contexto pedido y no la p
   const { setEdgeContext } = await import("../../../../packages/platform-client/src/client.ts");
   const two = { items: [{ session_id: "fam_a", sub: "user_a", contexts: [{ context_id: "ctx_a", org: "org_a" }] }, { session_id: "fam_b", sub: "user_b", contexts: [{ context_id: "ctx_b", org: "org_b" }, { context_id: "ctx_b2", org: "org_b2" }] }], default_context: "ctx_a" };
   const orgs: Record<string, string> = { ctx_a: "org_a", ctx_b: "org_b", ctx_b2: "org_b2" };
-  const open = async (dead?: string) => {
+  const open = async (dead?: string, set: unknown = two) => {
     const { transport, sent } = fakeEdge((s) => {
-      if (s.path === "identity/sessions") return json(two);
+      if (s.path === "identity/sessions") return json(set);
       const context = s.headers.get("X-Danil-Session");
       if (context && context === dead) throw new EdgeError(401, null, "session_not_in_set");
       return json({ id: (context ?? "ctx_a").startsWith("ctx_b") ? "user_b" : "user_a" }, { headers: echo(s, orgs[context ?? ""]) });
@@ -375,7 +375,7 @@ test("con dos cuentas, `me` lo contesta la persona del contexto pedido y no la p
   try {
     const cold = await open();
     assert.deepEqual([await cold.me("ctx_b2"), await cold.me("ctx_a"), await cold.me("ctx_b")], ["user_b", "user_a", "user_b"]);
-    assert.deepEqual(cold.asked(), ["ctx_b2", "ctx_a"], "una lectura por persona");
+    assert.deepEqual(cold.asked(), ["ctx_b2", null], "una lectura por persona; la principal, sin contexto");
     setEdgeContext("https://edge.example", () => "ctx_b");
     const seen = await open();
     assert.equal(await seen.me("ctx_b2"), "user_b");
@@ -383,6 +383,18 @@ test("con dos cuentas, `me` lo contesta la persona del contexto pedido y no la p
     const stale = await open("ctx_b");
     assert.equal(await stale.me("ctx_b2"), "user_b");
     assert.deepEqual(stale.asked(), ["ctx_b", "ctx_b2"], "si ese ya no vale, con el de quien pregunta");
+    setEdgeContext(null);
+    // Una organización vencida no deja sin persona a las demás de su cuenta: preguntan todas a la vez.
+    const expired = await open("ctx_b");
+    assert.deepEqual(await Promise.all(["ctx_b", "ctx_b2"].map(expired.me)), ["user_b", "user_b"]);
+    assert.deepEqual(expired.asked(), ["ctx_b", "ctx_b2"]);
+    // La principal no siempre es la primera de la lista; y la misma persona con dos sesiones sigue sin contexto.
+    const later = await open(undefined, { ...two, primary: "fam_b", default_context: "ctx_b" });
+    assert.equal(await later.me("ctx_a"), "user_a");
+    assert.deepEqual(later.asked(), ["ctx_a"]);
+    const same = await open(undefined, { ...two, items: two.items.map((f) => ({ ...f, sub: "user_a" })) });
+    await same.me("ctx_b");
+    assert.deepEqual(same.asked(), [null]);
   } finally { setEdgeContext(null); }
 });
 

@@ -40,7 +40,7 @@ const failures = [];
 const check = (name, ok, detail) => { console.log(`  ${ok ? "ok   " : "FALLA"} ${name}${ok ? "" : ` — ${JSON.stringify(detail)}`}`); if (!ok) failures.push(name); };
 const settle = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function open(path) {
+async function open(path, expired = []) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "es-MX" });
   const page = await context.newPage();
   const seen = [];
@@ -56,6 +56,7 @@ async function open(path) {
     const at = who?.orgs.find((o) => o.context === used);
     seen.push({ method: req.method(), path: p, sent, body: req.postData() });
     const json = (body) => route.fulfill({ status: 200, headers: { ...headers, ...(sent && at ? { "x-danil-session-applied": sent, "x-danil-session-applied-org": at.id } : {}) }, body: JSON.stringify(body) });
+    if (sent && expired.includes(sent)) return route.fulfill({ status: 401, headers: { ...headers, "content-type": "application/problem+json" }, body: JSON.stringify({ code: "session_expired" }) });
     const contexts = (a, more = () => ({})) => a.orgs.map((o) => ({ context_id: o.context, org: o.id, org_name: o.name, plan: o.plan, personal: o.personal, role: "owner", ...more(o) }));
     if (p === "/v1/identity/sessions") return json({ version: 1, items: PEOPLE.map((a) => ({ session_id: a.session, sub: a.sub, email: a.email, contexts: contexts(a) })), primary: "fam_ana", default_context: "ctx_danil" });
     if (p === "/v1/identity/sessions/catalog") return json({ version: 1, items: PEOPLE.map((a) => ({ session_id: a.session, sub: a.sub, email: a.email, contexts: contexts(a, (o) => ({ status: "active", catalog_state: "listed", workspaces: [{ account_id: o.workspace, engine_workspace_id: `ws_${o.workspace}`, name: `Taller ${o.name}`, role: "owner" }] })) })) });
@@ -91,6 +92,13 @@ async function switches() {
   check("pasar a la organización de la segunda cuenta la elige con su contexto", selected.length === 1 && selected[0][0] === "ctx_estudio" && selected[0][1] === "org_estudio", selected);
   await v.context.close();
 }
-try { await Promise.all([shows(), switches()]); } finally { await browser.close(); server.close(); }
+async function oneExpired() {
+  const v = await open("/", ["ctx_bea"]);
+  const kept = await v.page.locator('[aria-label*="Taller Estudio"]').count();
+  const text = await v.page.evaluate(() => document.body.innerText);
+  check("una organización vencida de la segunda cuenta no esconde las demás", kept > 0 && !text.includes("Vuelve a iniciar sesión"), { kept, text: text.slice(0, 200), me: v.seen.filter((s) => s.path === "/v1/identity/me").map((s) => s.sent) });
+  await v.context.close();
+}
+try { await Promise.all([shows(), switches(), oneExpired()]); } finally { await browser.close(); server.close(); }
 if (failures.length) { console.log(`\n${failures.length} fallan`); process.exit(1); }
 console.log("\nsegunda cuenta: ok");
