@@ -21,7 +21,7 @@ const CLOSED: Partial<Record<PaymentLinkState, string>> = {
  * `/billing?payment_link=plnk_…`: el plan y el precio del link y un botón a la página de pago de Stripe, que treasury
  * crea en ese momento. Al volver (`result=success`) espera a que treasury confirme: la URL nunca dice que se pagó.
  */
-export default function PaymentLinkCheckout(props: { api: Api; id: string; app: string; organizationName: (id: string) => string | undefined }) {
+export default function PaymentLinkCheckout(props: { api: Api; id: string; app: string; organizationName: (id: string) => string | undefined; /** Entrar con otra cuenta cuando ninguna de las abiertas puede abrir el link. */ signIn?: { href: string; onLogin: () => void } }) {
   const [link, setLink] = createSignal<Link>();
   const [missing, setMissing] = createSignal(false);
   const [failure, setFailure] = createSignal("");
@@ -87,7 +87,10 @@ export default function PaymentLinkCheckout(props: { api: Api; id: string; app: 
   const planName = (value: Link) => t(`web.billing_v2.plan_${value.plan_key}`);
   const paying = () => link()?.state === "open" && !confirming();
 
-  return <Show when={!missing()} fallback={<BillingNotice message={t("web.billing_v2.link_missing")} />}>
+  return <Show when={!missing()} fallback={<div class="grid justify-items-start gap-4">
+    <BillingNotice message={t("web.billing_v2.link_missing")} />
+    <Show when={isPaymentLinkId(props.id) && props.signIn}>{signIn => <Button as="a" href={signIn().href} onClick={() => signIn().onLogin()}>{t("web.auth.signin")}</Button>}</Show>
+  </div>}>
     <Show when={link()} fallback={<Show when={busy()}><Waiting label={t("web.billing_v2.loading")} /></Show>}>{value =>
       <BillingCard title={planName(value())}>
         <div class="grid gap-1 text-body text-neutral-700">

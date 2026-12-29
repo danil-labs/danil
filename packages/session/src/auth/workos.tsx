@@ -15,6 +15,7 @@ export function signInError(search: string): string {
 /** The sign-in page; its button goes to the edge's `/v1/identity/login`, where WorkOS offers the methods. */
 export function WorkosAuthPage(props: {
   loginUrl: string;
+  /** `other_account`: hay sesión, pero ninguna cuenta abierta tiene la organización pedida. */
   error: string;
   onLogin?: () => void;
   otherOrgUrl?: string;

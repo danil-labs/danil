@@ -1,9 +1,7 @@
 import { checkoutReturn } from "./billing-v2-return";
-import { BILLING_LOGIN_KEY as LOGIN, BILLING_PAYMENT_KEY as PAYMENT, billingHref } from "../../../../packages/platform-client/src/billing-route.ts";
+import { BILLING_LOGIN_KEY as LOGIN, BILLING_PAYMENT_KEY as PAYMENT, billingPath } from "../../../../packages/platform-client/src/billing-route.ts";
 
-export { billingHref, rememberBillingLogin, rememberBillingReturn } from "../../../../packages/platform-client/src/billing-route.ts";
-
-const billingPath = billingHref;
+export { billingHref, payingScope, rememberBillingLogin, rememberBillingReturn, settlePayingScope, setBillingScope } from "../../../../packages/platform-client/src/billing-route.ts";
 
 function resume(store: Storage, key: string, current: URL, checkoutId?: string) {
   const raw = store.getItem(key);

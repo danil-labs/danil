@@ -3,6 +3,7 @@ import type { AttentionState } from "@danil/protocol";
 import { router } from "expo-router";
 import { Linking, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useAccount } from "../lib/account";
 import { useHomeLabel } from "../lib/homeLabel";
 import { t, w } from "../lib/i18n";
 import { useMachines } from "../lib/machines";
@@ -19,9 +20,11 @@ const NEEDS_YOU = new Set<AttentionState>(["approving", "asked", "failed"]);
 const MANAGE = can("add_workspace") && can("rename_workspace");
 
 /** «Crear workspace» es elegir un plan (Pro o Team) en `/billing?create=1`, igual que el «+» del riel de la web. */
-function createWorkspace() {
-  if (Platform.OS === "web") window.location.assign("/billing?create=1");
-  else void Linking.openURL("https://app.danil.ai/billing?create=1").catch(() => undefined);
+function createWorkspace(account?: string) {
+  // Con la cuenta de esta pantalla: el navegador puede tener otra abierta.
+  const path = `/billing?create=1${account ? `&account=${encodeURIComponent(account)}` : ""}`;
+  if (Platform.OS === "web") window.location.assign(path);
+  else void Linking.openURL(`https://app.danil.ai${path}`).catch(() => undefined);
 }
 
 /** Cambiar a un workspace de las m?quinas conectadas. */
@@ -29,6 +32,7 @@ export default function Workspaces() {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const back = useHomeLabel();
+  const { session } = useAccount();
   const { attention, hosts } = useMachines();
   const { list, current, select } = useWorkspaces();
   const hostOf = (id: string) => hosts.find((host) => host.id === id);
@@ -78,7 +82,7 @@ export default function Workspaces() {
         <View style={{ height: 20 }} />
         <Group>
           {/* Regla 11: sin workspaces (Free sin máquina) no hay «Crear workspace»: solo contratar un plan. */}
-          <ListRow testID={list.length ? "create-workspace" : "hire-plan"} icon={{ name: "plus", color: ICON_TILE.blue }} title={t(list.length ? "workspaces.create" : "workspaces.hire_plan")} subtitle={t("workspaces.create_subtitle")} chevron onPress={createWorkspace} />
+          <ListRow testID={list.length ? "create-workspace" : "hire-plan"} icon={{ name: "plus", color: ICON_TILE.blue }} title={t(list.length ? "workspaces.create" : "workspaces.hire_plan")} subtitle={t("workspaces.create_subtitle")} chevron onPress={() => createWorkspace(session?.user.id)} />
         </Group>
         {MANAGE ? (
           <>
