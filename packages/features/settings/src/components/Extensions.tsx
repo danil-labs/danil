@@ -6,8 +6,9 @@
  */
 import "../../../../ui/src/locales/danilPhrases";
 import "../../../../ui/src/locales/settingsPhrases";
+import Info from "lucide-solid/icons/info";
 import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from "solid-js";
-import { Button } from "../../../../ui/src/Button";
+import { Callout } from "../../../../ui/src/Callout";
 import { asFailure, type Failure, statusFromFailure } from "../../../../ui/src/Failure";
 import { lengua, t } from "../../../../ui/src/lib/i18n";
 import { StatusNote } from "../../../../ui/src/StatusNote";
@@ -15,6 +16,7 @@ import { ExtensionsApiError, reconnectRequestOf } from "../../../../platform-cli
 import {
   extensionActionErrorKind,
   extensionInstallable,
+  extensionMarkSource,
   extensionOAuthConnections,
   extensionIsLocalStdio,
   localizedExtensionText,
@@ -44,7 +46,7 @@ import { actionFailure, isExtensionNotice } from "./extension-failures";
 import { AvailableExtensionCard, ExtensionProposalRow, InstalledExtensionCard } from "./ExtensionCards";
 import { ExtensionSecretDialog } from "./ExtensionSecretDialog";
 import { ExtensionWorkspaceScope } from "./ExtensionWorkspaceScope";
-import { ExtensionSection, PrivateExtensionsSection } from "./ExtensionSection";
+import { ExtensionSection, ExtensionsLoading, PrivateExtensionsSection } from "./ExtensionSection";
 import { McpServersSection } from "./McpServersSection";
 import { PrivateExtensionDialog } from "./PrivateExtensionDialog";
 import { ProviderConnectorDialog } from "./ProviderConnectorDialog";
@@ -115,12 +117,9 @@ export default function Extensions(props: {
       setPlan(snap.catalog.plan ?? null);
     } catch (error) {
       if (!alive || gen !== loadGen || controller.signal.aborted) return;
-      const kind = extensionActionErrorKind(error);
-      setLoadFailure(
-        kind === "unavailable"
-          ? { what: t("settings.extensions.error.unavailable"), detail: "unavailable" }
-          : asFailure(error),
-      );
+      // Sesión vencida, límite o versión nueva ya dicen qué hacer; el resto, que no cargó y cómo reintentar.
+      const failure = asFailure(error);
+      setLoadFailure(failure.code === "unknown" ? { what: t("settings.extensions.error.unavailable"), detail: failure.detail } : failure);
     } finally {
       if (alive && gen === loadGen) setLoading(false);
     }
@@ -228,28 +227,17 @@ export default function Extensions(props: {
       <Show
         when={!loading()}
         fallback={
-          <div class="rounded-lg border border-border bg-surface-raised px-4 py-5 text-ui text-neutral-500">
-            {t("settings.extensions.loading")}
-          </div>
+          <ExtensionsLoading />
         }
       >
         <Show
           when={!loadFailure()}
           fallback={
-            <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface-raised px-4 py-3">
-              <div class="min-w-0 flex-1">
-                <StatusNote status={statusFromFailure(loadFailure()!)} />
-              </div>
-              <Button type="button" variant="secondary" size="sm" onClick={() => void reload(true)}>
-                {t("settings.extensions.action.retry")}
-              </Button>
-            </div>
+            <StatusNote status={{ ...statusFromFailure(loadFailure()!), action: "retry" }} actions={{ retry: () => void reload(true) }} />
           }
         >
           <Show when={!isAdmin()}>
-            <p class="m-0 rounded-md border border-border bg-surface-muted px-3.5 py-2.5 text-xs text-neutral-700" data-extensions-readonly="">
-              {t("settings.extensions.admin_only_banner")}
-            </p>
+            <Callout icon={<Info size={14} />} data-extensions-readonly="">{t("settings.extensions.admin_only_banner")}</Callout>
           </Show>
 
           <Show when={pendingProposals().length > 0}>
@@ -260,7 +248,8 @@ export default function Extensions(props: {
                   return (
                     <ExtensionProposalRow
                       proposal={proposal}
-                      title={catalogItem() ? itemName(catalogItem()!) : proposal.extension_id}
+                      item={catalogItem() ?? null}
+                      title={catalogItem() ? itemName(catalogItem()!) : t("settings.extensions.proposal.unknown")}
                       isAdmin={isAdmin()}
                       busy={Boolean(busyId())}
                       working={busyId() === proposal.proposal_id}
@@ -278,6 +267,7 @@ export default function Extensions(props: {
             layout="grid"
             title={t("settings.extensions.section.installed")}
             empty={t("settings.extensions.empty.installed")}
+            emptyHint={isAdmin() && partitioned().available.length > 0 ? t("settings.extensions.empty.installed_hint") : undefined}
             count={partitioned().installed.length}
           >
             <For each={partitioned().installed}>
@@ -316,7 +306,7 @@ export default function Extensions(props: {
             layout="grid"
             divided
             title={t("settings.extensions.section.available")}
-            empty={t("settings.extensions.empty.available")}
+            empty={items().length > 0 ? t("settings.extensions.empty.available") : t("settings.extensions.empty.catalog")}
             count={partitioned().available.length}
           >
             <For each={partitioned().available}>
@@ -353,45 +343,48 @@ export default function Extensions(props: {
         onRegistered={() => reload(false)}
       />
 
-      <ExtensionWorkspaceScope
-        item={workspacesTarget()}
-        name={workspacesTarget() ? itemName(workspacesTarget()!) : ""}
-        activeWorkspaceId={scope().workspaceId}
-        callOptions={callOptions}
-        onClose={() => setWorkspacesTarget(null)}
-        onSaved={() => reload(false)}
-      />
+      <Show when={workspacesTarget()} keyed>
+        {(item) => (
+          <ExtensionWorkspaceScope
+            item={item}
+            name={itemName(item)}
+            activeWorkspaceId={scope().workspaceId}
+            callOptions={callOptions}
+            onClose={() => setWorkspacesTarget(null)}
+            onSaved={() => reload(false)}
+          />
+        )}
+      </Show>
 
-      <ExtensionSecretDialog
-        item={secretTarget()}
-        name={secretTarget() ? itemName(secretTarget()!) : ""}
-        onClose={() => setSecretTarget(null)}
-        callOptions={callOptions}
-        onConnected={() => reload(false)}
-      />
+      <Show when={secretTarget()} keyed>
+        {(item) => (
+          <ExtensionSecretDialog
+            item={item}
+            name={itemName(item)}
+            onClose={() => setSecretTarget(null)}
+            callOptions={callOptions}
+            onConnected={() => reload(false)}
+          />
+        )}
+      </Show>
 
       <Show when={oauthTarget() && byId().get(oauthTarget()!.extensionId)}>
-        {(it) => {
-          const declared = () => extensionOAuthConnections(it())[0];
-          const connection = () => oauthConnectionOf(it());
-          return (
-            <ProviderConnectorDialog
-              extensionId={it().id}
-              name={itemName(it())}
-              summary={itemSummary(it())}
-              mark={connection()?.provider ?? declared()?.providers[0] ?? null}
-              scopes={declared()?.scopes ?? []}
-              state={connections.stateOf(it().id)}
-              connection={connection()}
-              reconnect={oauthTarget()?.reconnect ?? null}
-              open={true}
-              refresh={() => connections.load(it().id, true)}
-              start={(c) => connections.start(it().id, c)}
-              disconnect={(c) => connections.disconnect(it().id, c)}
-              onOpenChange={(o) => !o && setOauthTarget(null)}
-            />
-          );
-        }}
+        {(it) => (
+          <ProviderConnectorDialog
+            extensionId={it().id}
+            name={itemName(it())}
+            summary={itemSummary(it())}
+            mark={extensionMarkSource(it())}
+            declared={extensionOAuthConnections(it())[0] ?? null}
+            state={connections.stateOf(it().id)}
+            connection={oauthConnectionOf(it())}
+            reconnect={oauthTarget()?.reconnect ?? null}
+            refresh={() => connections.load(it().id, true)}
+            start={(c) => connections.start(it().id, c)}
+            disconnect={(c) => connections.disconnect(it().id, c)}
+            onClose={() => setOauthTarget(null)}
+          />
+        )}
       </Show>
     </div>
   );

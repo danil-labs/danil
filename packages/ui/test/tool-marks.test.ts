@@ -12,3 +12,13 @@ test("the marks that stay still resolve", () => {
   assert.equal(toolMarkId("figma-escritorio"), "figma");
   assert.equal(toolMarkId("notion"), "notion");
 });
+
+test("Google's services keep their own logo, by key or by name", () => {
+  assert.equal(toolMarkId("google-calendar"), "googlecalendar");
+  assert.equal(toolMarkId("Google Calendar"), "googlecalendar");
+  assert.equal(toolMarkId("claude_ai_Google_Calendar"), "googlecalendar");
+  assert.equal(toolMarkId("Google Drive"), "drive");
+  assert.equal(toolMarkId("gmail"), "gmail");
+  assert.equal(toolMarkId("google"), "google");
+  assert.equal(toolMarkId("google-cloud"), "googlecloud");
+});

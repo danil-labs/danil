@@ -13,6 +13,7 @@ import {
   type ExtensionConnectionPrerequisite,
   type ExtensionConnectionStatus,
 } from "../../../../platform-client/src/extension-connections.ts";
+import type { PluginMarkSource } from "../../../../ui/src/pluginMark.ts";
 
 export type PlatformScopeResolver = (
   workspace: string | null,
@@ -54,21 +55,28 @@ export type ExtensionOAuthConnection = {
   title: ExtensionLocalizedText | null;
   providers: string[];
   scopes: string[];
+  permissions: { scopes: string[]; label: ExtensionLocalizedText }[];
   prerequisite: ExtensionConnectionPrerequisite | null;
 };
 
-/** Las conexiones `oauth_account` del manifiesto, con los scopes que pide su `auth[]` (`kind: "oauth2"`). */
+/** Los `auth[].kind` con que se conecta una cuenta en la página del proveedor. */
+const ACCOUNT_AUTH = new Set(["oauth2", "mcp_oauth"]);
+const texts = (list: unknown): string[] =>
+  Array.isArray(list) ? list.filter((s): s is string => typeof s === "string" && s.trim().length > 0) : [];
+
+/** Las conexiones `oauth_account` del manifiesto, con los scopes y los textos de permisos de su `auth[]`. */
 export function extensionOAuthConnections(item: ExtensionCatalogItem): ExtensionOAuthConnection[] {
   const auth = item.manifest?.auth ?? [];
   const out: ExtensionOAuthConnection[] = [];
   for (const conn of item.manifest?.connections ?? []) {
     if (conn.kind !== "oauth_account" || typeof conn.id !== "string") continue;
-    const method = auth.find((entry) => entry.id === conn.auth && entry.kind === "oauth2");
+    const method = auth.find((entry) => entry.id === conn.auth && ACCOUNT_AUTH.has(entry.kind));
     out.push({
       id: conn.id,
       title: conn.title ?? null,
-      providers: (conn.providers ?? []).filter((p): p is string => typeof p === "string" && p.trim().length > 0),
-      scopes: (method?.scopes ?? []).filter((s): s is string => typeof s === "string" && s.trim().length > 0),
+      providers: texts(conn.providers),
+      scopes: texts(method?.scopes),
+      permissions: (Array.isArray(method?.permissions) ? method.permissions : []).flatMap((group) => (group?.label ? [{ scopes: texts(group.scopes), label: group.label }] : [])),
       prerequisite: connectionPrerequisiteOf(conn.prerequisite),
     });
   }
@@ -120,24 +128,22 @@ export function agentConnectionView(item: ExtensionCatalogItem, personId: string
   return personId && subject === personId ? { kind: "me" } : { kind: "other" };
 }
 
-/** Scopes estándar de OpenID Connect: no son de ningún proveedor. */
-const OIDC_SCOPES: Record<string, string> = {
-  openid: "settings.extensions.scope.openid",
-  email: "settings.extensions.scope.email",
-  profile: "settings.extensions.scope.profile",
-};
+/** De qué sale la marca del plugin (`PluginMark`). */
+export function extensionMarkSource(item: ExtensionCatalogItem): PluginMarkSource {
+  return {
+    slug: item.slug,
+    icon: item.display.icon ?? item.manifest?.ui?.rail?.[0]?.icon ?? null,
+    providers: (item.manifest?.connections ?? []).flatMap((conn) => conn.providers ?? []),
+    isPrivate: item.publisher.tier === "organization",
+    isCore: !item.removable,
+  };
+}
 
-/**
- * Un scope en palabras: los de OpenID Connect con su frase y el resto con su última parte legible
- * (`https://…/auth/calendar.events` → «calendar events», `account:read` → «account read»).
- */
-export function scopeWords(scope: string): { key: string } | { text: string } {
-  const trimmed = scope.trim();
-  const oidc = OIDC_SCOPES[trimmed.toLowerCase()];
-  if (oidc) return { key: oidc };
-  const tail = trimmed.replace(/\/+$/, "").split("/").pop() ?? trimmed;
-  const text = tail.replace(/[._:-]+/g, " ").replace(/\s+/g, " ").trim();
-  return { text: text || trimmed };
+/** El nombre que el manifiesto le da a la clave que pega la persona («Token de API de Cloudflare»), o cadena vacía. */
+export function extensionSecretTitle(item: ExtensionCatalogItem, lang: string): string {
+  const secret = item.manifest?.auth?.find((entry) => entry.kind === "secret");
+  const conn = secret && item.manifest?.connections?.find((entry) => entry.auth === secret.id);
+  return localizedExtensionText(conn?.title, lang);
 }
 
 /** `true` si la extensión declara conexión de canales de mensajería (WhatsApp/Instagram/Web). */

@@ -5,6 +5,7 @@
 import { Show } from "solid-js";
 import { Button } from "../../../../ui/src/Button";
 import { t } from "../../../../ui/src/lib/i18n";
+import { ExtensionFact } from "./ExtensionFact";
 import type { AgentConnectionView } from "../model/extensions";
 
 /** «Usar mi cuenta para los canales»: quién está designado y, si se puede, designarse o dejar de estarlo. */
@@ -27,25 +28,23 @@ export function ExtensionAgentConnection(props: ExtensionAgentConnectionProps) {
         ? t("settings.extensions.agent_connection.other")
         : t("settings.extensions.agent_connection.none");
   return (
-    <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-500" data-extension-agent-connection={props.view.kind}>
-      <span class="grid min-w-0 gap-0.5">
-        <span class="font-medium text-neutral-700">{t("settings.extensions.agent_connection.title")}</span>
-        <span class="min-w-0">{label()}</span>
-      </span>
-      <Show
-        when={props.view.kind !== "me" && props.canDesignate}
-        fallback={
-          <Show when={props.view.kind !== "none" && props.canClear}>
-            <Button type="button" variant="ghost" size="sm" disabled={props.busy} onClick={() => props.onClear()}>
-              {t("settings.extensions.agent_connection.clear")}
-            </Button>
-          </Show>
-        }
-      >
-        <Button type="button" variant="secondary" size="sm" disabled={props.busy} onClick={() => props.onDesignate()}>
-          {t("settings.extensions.agent_connection.use_mine")}
-        </Button>
-      </Show>
+    <div data-extension-agent-connection={props.view.kind}>
+      <ExtensionFact label={t("settings.extensions.agent_connection.title")} value={label()}>
+        <Show
+          when={props.view.kind !== "me" && props.canDesignate}
+          fallback={
+            <Show when={props.view.kind !== "none" && props.canClear}>
+              <Button type="button" variant="ghost" size="sm" disabled={props.busy} onClick={() => props.onClear()}>
+                {t("settings.extensions.agent_connection.clear")}
+              </Button>
+            </Show>
+          }
+        >
+          <Button type="button" variant="ghost" size="sm" disabled={props.busy} onClick={() => props.onDesignate()}>
+            {t("settings.extensions.agent_connection.use_mine")}
+          </Button>
+        </Show>
+      </ExtensionFact>
     </div>
   );
 }

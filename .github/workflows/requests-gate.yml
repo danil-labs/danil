@@ -105,3 +105,7 @@ jobs:
       # Exit 3 (Playwright missing) also fails here. Free AI Router pass on a freshly started VM (Web & /m/).
       - name: The free Router says it is being prepared, gives up after a minute, and /m/ asks for its pass (Web & /m/)
         run: node scripts/verify-front/free-router-notices.mjs
+
+      # Exit 3 (Playwright missing) also fails here. Every state of Settings > Plugins, light and dark, es and en, phone.
+      - name: Plugins show their brand and plain permissions, and every dialog keeps the standard footer
+        run: node --experimental-strip-types --test apps/desktop/tests/unit/extension-permissions.test.ts && node scripts/verify-front/plugins-ui.mjs
