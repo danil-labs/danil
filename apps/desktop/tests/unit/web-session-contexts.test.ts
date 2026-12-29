@@ -395,6 +395,10 @@ test("con dos cuentas, `me` lo contesta la persona del contexto pedido y no la p
     const same = await open(undefined, { ...two, items: two.items.map((f) => ({ ...f, sub: "user_a" })) });
     await same.me("ctx_b");
     assert.deepEqual(same.asked(), [null]);
+    // La sesión principal se cerró y queda la otra cuenta: sin contexto no contestaría nadie.
+    const orphan = await open(undefined, { items: [two.items[1]], primary: null, default_context: null });
+    assert.equal(await orphan.me("ctx_b"), "user_b");
+    assert.deepEqual(orphan.asked(), ["ctx_b"]);
   } finally { setEdgeContext(null); }
 });
 

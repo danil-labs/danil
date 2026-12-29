@@ -83,7 +83,8 @@ function parseStatus(body: unknown): WebSessionStatus {
   const server = text(raw.default_context);
   const listed = server && sessions.some((f) => f.contexts.some((c) => c.context_id === server)) ? server : null;
   const first = sessions[0]?.contexts;
-  const primary = sessions.find((f) => f.family === raw.primary)?.sub ?? sessions[0]?.sub ?? null;
+  // `null` es que ya no hay principal (se cerró o venció): sin contexto no contesta nadie y todas van con el suyo.
+  const primary = raw.primary === undefined ? sessions[0]?.sub ?? null : sessions.find((f) => f.family === raw.primary)?.sub ?? null;
   return { state: "connected", sessions, primary, active_context: listed, default_context: listed ?? (first?.find((c) => c.personal) ?? first?.[0])?.context_id ?? null };
 }
 
@@ -155,10 +156,10 @@ export function webSessionCommands(transport: EdgeTransport, options: { expired:
    */
   async function edgePerson(sub: string, own: string | null) {
     const bare = () => edgeRequest({ method: "GET", path: PERSON_PATH });
-    if (sub === "-" || sub === (last?.primary ?? last?.sessions[0]?.sub)) return bare();
+    if (sub === "-" || sub === last?.primary) return bare();
     const mine = [...known].filter(([, v]) => v.sub === sub).map(([id]) => id);
     const tries = [...new Set([currentEdgeSession(), own, ...mine])].filter((id): id is string => !!id && mine.includes(id));
-    if (!tries.length) return bare();
+    if (!tries.length) throw refused("session_not_in_set");
     let refusal: unknown;
     let reply: Awaited<ReturnType<typeof edgeRequest>> | null = null;
     for (const id of tries) {

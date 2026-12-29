@@ -347,8 +347,8 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     function mount(profile: PlatformProfile) {
       if (gone()) return;
       mounted = true;
-      // Abrir un workspace de otra organización la deja como la activa en el servidor (identity
-      // `organizations/select` fija `default_context`): la siguiente carga abre esa y solo esa (ADR 2026-12-06).
+      // Abrir un workspace de otra organización la deja como la activa de su cuenta (identity `organizations/select`). La de la
+      // cuenta principal es el `default_context` del conjunto: la siguiente carga abre esa y solo esa (ADR 2026-12-06).
       // Sin contexto la elige la cuenta principal del navegador; la de otra persona va con el suyo.
       runWithOwner(owner, () => createEffect(on(() => active.current()?.context ?? null, (context, previous) => {
         const org = active.current()?.org;
