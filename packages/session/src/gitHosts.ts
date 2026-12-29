@@ -1,5 +1,7 @@
 import { createSignal } from "solid-js";
 import { invoke } from "../../engine-client/src/client.ts";
+import { capabilities } from "../../host/src/platform.ts";
+import { asFailure, claveDe, type Failure } from "../../ui/src/lib/failure.ts";
 import { prosa, type Frase } from "../../ui/src/lib/prose.ts";
 import { t } from "../../ui/src/lib/i18n.ts";
 
@@ -32,6 +34,33 @@ export async function listGitHosts<T extends GitHost = GitHost>(scope?: string):
   const hosts = await invoke<T[]>("list_git_hosts", scope === undefined ? undefined : { scope });
   setKnown(Object.fromEntries(hosts.map((h) => [h.id, h])));
   return hosts;
+}
+
+/**
+ * Los servicios, con la cuenta de GitHub ya resuelta. `list_git_hosts` solo lee la caché del motor, que
+ * queda vacía al conectar o cambiar la cuenta: sin conexión en ella, `check_git_host` la pide a la cuenta de Danil.
+ * No tener GitHub no es un fallo; cualquier otro motivo vuelve en `failure`, junto con los demás servicios.
+ */
+export async function listReadyGitHosts<T extends GitHost = GitHost>(scope?: string): Promise<{ hosts: T[]; failure: Failure | null }> {
+  const hosts = await listGitHosts<T>(scope);
+  if (!hosts.some((h) => h.id === "github" && !h.connected)) return { hosts, failure: null };
+  try {
+    const { connected } = await invoke<T>("check_git_host", { id: "github", ...(scope === undefined ? {} : { scope }) });
+    const ready = hosts.map((h) => (h.id === "github" ? { ...h, connected } : h));
+    setKnown(Object.fromEntries(ready.map((h) => [h.id, h])));
+    return { hosts: ready, failure: null };
+  } catch (error) {
+    return { hosts, failure: claveDe(error) === "providers.error.not_connected" ? null : asFailure(error) };
+  }
+}
+
+/**
+ * Desk: el motor tira su token de GitHub guardado y `git` y `gh` usan la cuenta nueva desde la siguiente orden.
+ * Si el aviso falla, el cambio ya quedó guardado y el motor se entera por `credentials.changed`; la web solo tiene ese camino.
+ */
+export async function notifyGithubAccountChanged(workspace: string): Promise<void> {
+  if (!capabilities().nativeWindow) return;
+  await invoke("github_account_changed", { id: workspace }).catch(() => {});
 }
 
 function vocabularyOf(id: string | undefined): GitHostVocabulary | undefined {

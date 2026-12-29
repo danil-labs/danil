@@ -1,4 +1,5 @@
 import { callEngine } from "../../../../engine-client/src/client.ts";
+import { notifyGithubAccountChanged } from "../../../../session/src/gitHosts.ts";
 import { githubAccountFailureOf } from "../../../../ui/src/lib/github-account-failures.ts";
 import {
   authorizeGithubAccount,
@@ -86,6 +87,7 @@ export function createGithubConnector(
             setEstados(i.id, guardado(i));
             contarConectadas();
             installGh().catch(() => {});
+            await notifyGithubAccountChanged(sc);
             if (!opts.cerrada()) void opts.cargar();
             return;
           }

@@ -48,7 +48,7 @@ no sirven el pool dejan una sola fila con «Comprobar conexión» y «Desconecta
 En Desk, al elegir la cuenta del workspace, cambiar la predeterminada, desconectar
 una cuenta o conectar otra, la ventana llama `github_account_changed` con el
 workspace del motor en cuanto el borde confirma el cambio
-(`notifyGithubAccountChanged`, `packages/features/settings/src/queries/engine-github.ts`).
+(`notifyGithubAccountChanged`, `packages/session/src/gitHosts.ts`).
 El motor tira su token guardado, y `git` y `gh` usan la cuenta nueva sin esperar a
 que venza. Si el aviso falla no se muestra: el cambio ya está guardado y el motor
 también lo recibe por `credentials.changed`, que es el único camino desde la web y

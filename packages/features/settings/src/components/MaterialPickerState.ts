@@ -2,7 +2,7 @@ import { createSignal, onMount } from "solid-js";
 import { addFolder, gitHostAreas, gitHostProjects, repoBranches } from "../queries/engine-git";
 import { open } from "@tauri-apps/plugin-dialog";
 import { asFailure, type Failure } from "../../../../ui/src/Failure";
-import { listGitHosts } from "../../../../session/src/gitHosts";
+import { listReadyGitHosts } from "../../../../session/src/gitHosts";
 import type { Proveedor, Area, RepoRemoto, ObjetivoRamas, RamasRemotas } from "./MaterialPickerTypes";
 import type MaterialPicker from "./MaterialPickerView";
 
@@ -49,7 +49,8 @@ export function createSelectorDeMaterial(props: Parameters<typeof MaterialPicker
   onMount(() => {
     void (async () => {
       try {
-        const ps = await listGitHosts();
+        const { hosts: ps, failure } = await listReadyGitHosts();
+        if (failure) setFallo(failure);
         setSinConectar(ps);
         // Solo los conectados: uno sin conexión no puede listar nada, y
         // ofrecerlo es un clic que acaba en un error que ya se sabía.

@@ -124,6 +124,7 @@ test("onboarding GitHub connect authorizes, opens URL when !opened, polls until 
       return { connected: true, status: "active", login: "nosoypoot", avatar: null, avatar_data: null, version: 2 };
     },
     install_gh: () => null,
+    github_account_changed: () => null,
   });
 
   try {
@@ -138,6 +139,7 @@ test("onboarding GitHub connect authorizes, opens URL when !opened, polls until 
     assert.equal(h.calls.filter((c) => c.command === "finish_browser_login").length, 0);
     assert.equal(h.calls.filter((c) => c.command === "install_gh").length, 1);
     assert.equal(h.calls.filter((c) => c.command === "github_account_installations").length, 0);
+    assert.deepEqual(h.calls.filter((c) => c.command === "github_account_changed").map((c) => c.args), [{ id: "w_1" }], "the engine learns about the new account");
     const openedUrls = h.calls.filter((c) => c.command === "open_external").map((c) => c.args?.target);
     assert.deepEqual(openedUrls, ["https://github.com/login/oauth/authorize?state=s"]);
     assert.ok(h.cargarCount() >= 1);
@@ -154,6 +156,7 @@ test("onboarding GitHub connect skips open_external when opened=true", async () 
     open_external: () => null,
     github_account_status: () => ({ connected: true, status: "active", login: "octocat", avatar: null, avatar_data: null, version: 2 }),
     install_gh: () => null,
+    github_account_changed: () => null,
   });
 
   try {

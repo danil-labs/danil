@@ -76,6 +76,7 @@ export type PrincipalDeps = {
   setError: Setter<string | null>;
   setHojaDeLlevar: Setter<{ key: string; check: CarryCheck; busy?: boolean } | null>;
   setInicioDeCarpeta: ReturnType<typeof T_createThreadSide>["setInicioDeCarpeta"];
+  setSettings: ReturnType<typeof T_createThreadSide>["setSettings"];
   setProjectReadError: Setter<string | null>;
   setReadRevision: Setter<number>;
   setStartupReadError: Setter<string | null>;
@@ -91,7 +92,7 @@ export type PrincipalDeps = {
 };
 
 export function createPrincipal(deps: PrincipalDeps) {
-  const { ColumnasDePrincipal, abrirSesion, activityNotice, agentesEnUso, agents, anadiendoCarpeta, archivos, attention, aviso, carryModule, cerrarAjustes, claveAbierta, confirmarTraspaso, connectionError, deleteTarget, deletedTaskMembers, despuesDeTraer, dirtyTaskFiles, draftProjectError, errorVisible, filaDe, hojaDeLlevar, imagenDeVentana, inicioDeCarpeta, mandar, modelosParaAgentes, nuevaSesion, openAgentProfile, openMessagingChannels, openMessagingConnectors, project, projectCatalog, projectReadError, proyectoAbierto, recargarMaterial, retryStartupRead, sessionId, setActivityNotice, setAnadiendoCarpeta, setAviso, setClonEnCurso, setDeleteTarget, setDeletingEditors, setDraftProjectError, setError, setHojaDeLlevar, setInicioDeCarpeta, setProjectReadError, setReadRevision, setStartupReadError, setTraspasoPendiente, settings, startupReadError, traer, traspasoPendiente, veloDeVentana, workspaceActivo } = deps;
+  const { ColumnasDePrincipal, abrirSesion, activityNotice, agentesEnUso, agents, anadiendoCarpeta, archivos, attention, aviso, carryModule, cerrarAjustes, claveAbierta, confirmarTraspaso, connectionError, deleteTarget, deletedTaskMembers, despuesDeTraer, dirtyTaskFiles, draftProjectError, errorVisible, filaDe, hojaDeLlevar, imagenDeVentana, inicioDeCarpeta, mandar, modelosParaAgentes, nuevaSesion, openAgentProfile, openMessagingChannels, openMessagingConnectors, project, projectCatalog, projectReadError, proyectoAbierto, recargarMaterial, retryStartupRead, sessionId, setActivityNotice, setAnadiendoCarpeta, setAviso, setClonEnCurso, setDeleteTarget, setDeletingEditors, setDraftProjectError, setError, setHojaDeLlevar, setInicioDeCarpeta, setSettings, setProjectReadError, setReadRevision, setStartupReadError, setTraspasoPendiente, settings, startupReadError, traer, traspasoPendiente, veloDeVentana, workspaceActivo } = deps;
   const anadioAlgunaVez = onceTrue(anadiendoCarpeta);
   // La bienvenida (su trozo y su lectura de identity) no sale con el arranque: espera al reposo tras el primer pintado.
   const [trasElArranque, setTrasElArranque] = createSignal(false);
@@ -253,6 +254,11 @@ export function createPrincipal(deps: PrincipalDeps) {
           onCerrar={() => batch(() => {
             setAnadiendoCarpeta(false);
             setInicioDeCarpeta(null);
+          })}
+          onConnectGithub={() => batch(() => {
+            setAnadiendoCarpeta(false);
+            setInicioDeCarpeta(null);
+            setSettings("fuentes");
           })}
           onHecho={async (p, activate) => {
             await projectCatalog.changed();
