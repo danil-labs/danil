@@ -2,6 +2,7 @@ import { anexarImagen, anexarRazonamiento, mcpCallFromName, tramoGuardado, type 
 import { markAnswered } from "./answerEnds.ts";
 import type { Msg } from "../screens/Chat.tsx";
 import { toolCancel } from "../../../../ui/src/lib/chat/cancel.ts";
+import { isMcpNotice } from "../../../../ui/src/lib/chat/mcpNotice.ts";
 import { type Paso, pasoDe } from "../../../../ui/src/lib/steps.ts";
 import { clavesConocidas, t } from "../../../../ui/src/lib/i18n.ts";
 
@@ -105,7 +106,8 @@ export function transcriptEvent(messages: Msg[], event: ChatEvent, metadata: Tra
         return result;
       }
       if (kind === "notice") {
-        const message = clavesConocidas().has(text) ? t(text) : text;
+        // La de un aviso MCP llega entera: se traduce al pintarla con su lista.
+        const message = clavesConocidas().has(text) && !isMcpNotice(text) ? t(text) : text;
         append((m) => [...m, { role: "system", text: message, meta: meta?.startsWith("handler_") ? meta : "aviso" }]);
         return result;
       }

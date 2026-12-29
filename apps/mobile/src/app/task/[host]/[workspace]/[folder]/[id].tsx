@@ -5,7 +5,7 @@ import { SendButton } from "../../../../../ui/SendButton";
 import { Stack, router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AppState, FlatList, Image, type NativeScrollEvent, type NativeSyntheticEvent, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { type HistoryRead, HistoryPager, type LoadedHistory, type OlderState, hasOlder, hasRecentGap } from "@danil/chat";
+import { type HistoryRead, HistoryPager, type LoadedHistory, type OlderState, hasOlder, hasRecentGap, mcpNoticeText } from "@danil/chat";
 import { type ChatEvent, DEFAULT_CHAT_VEIL, type Question, type Turn, savesSessionModel } from "@danil/protocol";
 import { delegatedOf } from "@danil/tasks";
 import {
@@ -1502,7 +1502,7 @@ function Bubble({ line, theme, streaming, onQuickReply, sessionProvider, canFork
       {/* Lo que escribe la persona y la salida de un `!` van tal cual; lo del agente, con su markdown. */}
       {line.text && (line.role === "user" || system || shell) ? (
         <Text selectable style={{ color: system ? theme.textMuted : theme.text, fontSize: shell ? TEXT.ui : TEXT.lead, lineHeight: 21, fontFamily: shell ? MONO : undefined }}>
-          {line.text}
+          {line.mcpNotice ? mcpNoticeText(line.mcpNotice, t(line.mcpNotice.notice)) : line.text}
         </Text>
       ) : line.text || line.images.length ? (
         <MessageBody text={line.text} streaming={streaming} images={line.images} onQuickReply={onQuickReply} />

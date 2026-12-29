@@ -575,3 +575,11 @@ test("una herramienta cancelada lleva su causa, guardada y en vivo, y no se junt
   const [closed] = applyLive(open, { kind: "tool_done", id: "x", text: "Bash", ok: false, cancel_phase: "en_ejecucion" });
   assert.deepEqual("step" in closed && closed.step.cancel, { cause: null, phase: "en_ejecucion" });
 });
+
+test("un aviso MCP es un solo renglón con sus servidores; su lista cruda no sale", () => {
+  const notice = "chat.notice.mcp_reserved_env";
+  const row = (text: string): Turn => ({ role: "system", meta: "aviso", text }) as Turn;
+  const { lines } = workRuns([user("u"), row(notice), row('["acme: DANIL_MCP_KEY"]'), row("otro aviso")], [], false);
+  const system = lines.flatMap((line) => (line.kind === "message" && line.role === "system" ? [line] : []));
+  assert.deepEqual(system.map((line) => line.mcpNotice ?? line.text), [{ notice, names: ["acme: DANIL_MCP_KEY"] }, "otro aviso"]);
+});

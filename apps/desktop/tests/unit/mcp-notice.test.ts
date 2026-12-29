@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MCP_NOTICES, mcpNoticeAt } from "../../../../packages/features/chat/src/model/mcp-notice.ts";
+import { MCP_NOTICES, mcpNoticeAt } from "../../../../packages/ui/src/lib/chat/mcpNotice.ts";
+import { transcriptEvent } from "../../../../packages/features/chat/src/model/transcript-events.ts";
 import { createChatBlocksCache } from "../../../../packages/features/chat/src/model/chatBlocksCache.ts";
 
 const header = { role: "system", meta: "aviso", text: "chat.notice.free_router_mcp_unavailable" };
@@ -39,7 +40,11 @@ test("una variable reservada tiene su propia frase, con servidor y variable", ()
 });
 
 test("el chat pinta cada aviso con su frase y su lista, sin la fila cruda", () => {
-  const msgs = MCP_NOTICES.flatMap((text) => [{ ...header, text }, names('["acme"]')]);
+  // Como llega en vivo: evento a evento, igual que lo guardado.
+  const saved = MCP_NOTICES.flatMap((text) => [{ ...header, text }, names('["acme"]')]);
+  const msgs = saved.reduce<never[]>((all, { text, meta }) =>
+    transcriptEvent(all, { kind: "notice", text, meta } as never, { author: null }) as never[], []);
+  assert.deepEqual(msgs, saved);
   const blocks = createChatBlocksCache().build({
     msgs, activities: [], activityOwners: new Map(), busy: false, hasHandoff: false,
     mcpNoticeLabels: { "chat.notice.free_router_mcp_unavailable": "gratis", "chat.notice.mcp_reserved_env": "reservada" },

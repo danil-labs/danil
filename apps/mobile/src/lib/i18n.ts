@@ -181,6 +181,8 @@ const es = {
   "update.reload": "Recarga ahora",
   "update.later": "Para después",
 
+  "chat.notice.free_router_mcp_unavailable": "Estas integraciones MCP no están disponibles con Router IA gratis. Este modo restringe comandos, argumentos, variables de entorno y cabeceras, aunque no contengan secretos.",
+  "chat.notice.mcp_reserved_env": "Estos servidores MCP no se cargaron porque piden una variable reservada de Danil. Quita esa variable de su configuración para volver a usarlos.",
   "activity.dismiss": "Cerrar aviso",
   "activity.title": "Registros de actividad",
   "chat.work.details": "Ver actividad completa",
@@ -937,6 +939,8 @@ const en: Record<Key, string> = {
   "update.reload": "Reload now",
   "update.later": "Later",
 
+  "chat.notice.free_router_mcp_unavailable": "These MCP integrations are unavailable with Free AI Router. This mode restricts commands, arguments, environment variables and headers, even when they contain no secrets.",
+  "chat.notice.mcp_reserved_env": "These MCP servers were not loaded because they ask for a variable reserved by Danil. Remove that variable from their configuration to use them again.",
   "activity.dismiss": "Dismiss notice",
   "activity.title": "Activity logs",
   "chat.work.details": "View full activity",
