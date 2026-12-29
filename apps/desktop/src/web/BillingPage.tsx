@@ -11,9 +11,11 @@ import { billingV2 } from "../../../../packages/platform-client/src/treasury";
 import { BillingLoading, BillingNotice } from "../../../../packages/session/src/BillingPageView";
 import PaymentLinkCheckout from "../../../../packages/session/src/PaymentLinkCheckout";
 import CreateWorkspacePlan from "../../../../packages/session/src/CreateWorkspacePlan";
+import { billingScope } from "../../../../packages/session/src/billing-scope";
 import { readLastLoginOrg, readLastWorkspace, WEB_LAST_WORKSPACE_KEY } from "../../../../packages/session/src/last-workspace";
 import { organizationNamingPending, settleOrganizationNaming } from "../../../../packages/session/src/organization-naming";
 import { organizationSession } from "../../../../packages/session/src/organization-session";
+import { isPaymentLinkId } from "../../../../packages/session/src/payment-link";
 import { PlatformSessionError, platformSession, platformTransport } from "../../../../packages/session/src/platform-session";
 import type { WebSessionDeployment } from "../../../../packages/session/src/session-config";
 import { aplicarLengua, t } from "../lib/i18n";
@@ -21,13 +23,12 @@ import { seguirElTema } from "../lib/theme";
 import { SessionLoading } from "./auth/SessionLoading";
 import { signInError, WorkosAuthPage } from "./auth/workos";
 import BillingPlan from "./BillingPlan";
-import { billingHref, rememberBillingLogin } from "./billing-route";
-import { BILLING_RETURN_KEY, checkoutReturn } from "./billing-v2-return";
+import { billingHref, payingScope, rememberBillingLogin, setBillingScope } from "./billing-route";
+import { BILLING_RETURN_KEY, checkoutReturn, returningCheckout } from "./billing-v2-return";
 import CheckoutReturn from "./CheckoutReturn";
 import { isOrganizationAuthRequired } from "./organization-context";
 import "./phrases";
 
-const ORG_PARAM = /^org_[A-Za-z0-9]{1,64}$/;
 const RETRY_FIRST_MS = 2_000;
 const RETRY_CEILING_MS = 30_000;
 
@@ -59,11 +60,14 @@ function BillingPage(props: { options: WebSessionDeployment }) {
   // `?variant=business` preselecciona ese tipo dentro de Team (solo un identificador de variante bien formado).
   const variantParam = query.get("variant") ?? "";
   const initialVariant = /^[a-z][a-z0-9_]{0,31}$/.test(variantParam) ? variantParam : undefined;
-  const requestedOrg = ORG_PARAM.test(query.get("org") ?? "") ? query.get("org") as string : undefined;
+  // La cuenta y la organización pedidas mandan: si ninguna cuenta del navegador las tiene, se pide entrar con la correcta
+  // y nunca se enseña ni se cobra otra (`billingScope`).
+  const requestedOrg = query.get("org") || undefined;
   const [attemptedRequested, setAttemptedRequested] = createSignal<string>();
   const [orgError, setOrgError] = createSignal(false);
   const returnError = signInError(location.search);
   const [expired, setExpired] = createSignal(false);
+  const [otherAccount, setOtherAccount] = createSignal(false);
   const [authOrg, setAuthOrg] = createSignal<string>();
   const [attemptedDefault, setAttemptedDefault] = createSignal<string>();
   const returning = !!checkoutReturn(location.href).id || !!sessionStorage.getItem(BILLING_RETURN_KEY);
@@ -80,15 +84,28 @@ function BillingPage(props: { options: WebSessionDeployment }) {
     ...init,
     signal: init?.signal ? AbortSignal.any([init.signal, lifetime.signal]) : lifetime.signal,
   });
-  const raw = platformTransport(options, request);
-  const api = platformSession(options, request);
+  const returned = returningCheckout(location.href);
+  const scope = billingScope(options, request, {
+    org: requestedOrg, account: query.get("account") || undefined, paying: payingScope(), returning,
+    remembered: readLastWorkspace(undefined, WEB_LAST_WORKSPACE_KEY),
+    probe: returned ? { path: `billing/checkout-sessions/${returned}`, every: true }
+      : paymentLink && isPaymentLinkId(paymentLink) ? { path: `billing/payment-links/${paymentLink}`, every: false } : undefined,
+  });
+  setBillingScope(scope.current);
+  onCleanup(() => setBillingScope(null));
+  const raw = platformTransport(options, scope.request);
+  const api = platformSession(options, scope.request);
   async function authorized<T>(call: () => Promise<T>): Promise<T> {
     try { return await call(); }
     catch (error) {
-      if (error instanceof PlatformSessionError && error.status === 401) setExpired(true);
+      if (error instanceof PlatformSessionError && error.status === 401) { setOtherAccount(error.code === "other_account"); setExpired(true); }
       throw error;
     }
   }
+  // Con otra cuenta en la cookie se entra añadiendo: un login completo la sacaría.
+  const signInUrl = () => otherAccount() || strayed()
+    ? api.loginUrl(home, undefined, "select_account", "add")
+    : api.loginUrl(home, authOrg(), undefined, scope.several() ? "add" : undefined);
   const transport = {
     call: (path: string, init?: RequestInit) => authorized(() => raw.call(path, init)),
     mutation: (path: string, init?: RequestInit) => authorized(async () => {
@@ -151,6 +168,8 @@ function BillingPage(props: { options: WebSessionDeployment }) {
     return current?.items.find(org => org.id === current.active);
   };
   const personApi = billingV2(transport, null);
+  /** Leer y cobrar de una organización va siempre con su contexto: es la que se está viendo. */
+  const organizationApi = (id: string) => billingV2(scope.of(transport, id), id);
   const welcomeApi = planOnboarding(transport);
   const identifiedProfile = () => profile.error ? null : profile();
   // P2-3: personal solo por el tipo explícito (lista o perfil). El plan no lo dice: una Pro puede ser personal o no.
@@ -169,14 +188,20 @@ function BillingPage(props: { options: WebSessionDeployment }) {
   createEffect(() => { if (ready()) setOrgError(false); });
   // `?org=` (lo abre Desk con `deskBillingUrl`) manda sobre la organización personal.
   const requested = () => requestedOrg && ready()?.items.some(org => org.id === requestedOrg) ? requestedOrg : undefined;
-  // Si la organización pedida no es de la persona, se muestra la facturación normal.
+  /** La lista llegó y la organización pedida no está o no quedó elegida: no hay plan que enseñar con esta cuenta. */
+  const strayed = () => {
+    const current = ready();
+    if (!requestedOrg || returning || creating || paymentLink !== null || !current || current.busy || current.error || current.active === requestedOrg) return false;
+    return !requested() || attemptedRequested() === requestedOrg;
+  };
   const resumeTarget = () => resuming && !!requested();
   const resumed = () => resumeTarget() && active()?.id === requestedOrg ? active() : undefined;
   createEffect(() => {
     const current = ready();
     const id = requested();
-    if (!current || current.busy || !id || current.active === id || attemptedRequested() === id) return;
+    if (!current || current.busy || !id || attemptedRequested() === id) return;
     setAttemptedRequested(id);
+    if (current.active === id) return;
     void selection.choose(id);
   });
   function retryOrganizations() {
@@ -205,8 +230,8 @@ function BillingPage(props: { options: WebSessionDeployment }) {
     // `choose` ya agrega la organización elegida a la lista; releer queda solo de respaldo.
     if (!active()) await selection.load();
   }
-  return <Show when={!(expired() || authOrg() || returnError)} fallback={
-    <WorkosAuthPage loginUrl={api.loginUrl(home, authOrg())} error={returnError} onLogin={rememberBillingLogin} />
+  return <Show when={!(expired() || authOrg() || returnError || strayed())} fallback={
+    <WorkosAuthPage loginUrl={signInUrl()} error={returnError || (otherAccount() || strayed() ? "other_account" : "")} onLogin={rememberBillingLogin} />
   }>
     <Show when={!profile.loading} fallback={<SessionLoading minimal />}>
       <main class="h-full overflow-y-auto bg-bg font-sans text-neutral-950 antialiased">
@@ -218,13 +243,14 @@ function BillingPage(props: { options: WebSessionDeployment }) {
           <Show when={!profile.error} fallback={<BillingNotice urgent message={t("web.billing_v2.error")} onRetry={retryProfile} />}>
             <Show when={paymentLink === null} fallback={<section class="mx-auto grid w-full max-w-xl gap-4 sm:my-10">
               <PaymentLinkCheckout api={personApi} id={paymentLink ?? ""} app={home}
+                signIn={{ href: api.loginUrl(home, undefined, "select_account", "add"), onLogin: rememberBillingLogin }}
                 organizationName={id => identifiedProfile()?.organizations.find(item => item.id === id)?.name} />
             </section>}>
             <Show when={ready()} fallback={<Show when={orgError()} fallback={<BillingLoading />}>
               <BillingNotice urgent message={t("web.billing_v2.error")} onRetry={retryOrganizations} />
             </Show>}>{current =>
               <Show when={!returning} fallback={<section class="mx-auto grid w-full max-w-xl gap-4 sm:my-10">
-                <CheckoutReturn api={personApi} onActive={select} plan={id => billingV2(transport, id).organization()}
+                <CheckoutReturn api={personApi} onActive={select} plan={id => organizationApi(id).organization()}
                   confirmation={{ app: home, billing: billingHref(), desk: fromDesk }}
                   welcome={info => {
                     // Regla 5: una organización Team nueva se compró con nombre provisional; se pregunta ahora.
@@ -250,7 +276,7 @@ function BillingPage(props: { options: WebSessionDeployment }) {
               {/* No depende de `busy`: Pro elige la organización personal justo antes de pagar y la vista no se desmonta. */}
               <Show when={creating}>
                 <Show when={personal()?.id} keyed fallback={<CreateWorkspacePlan api={personApi} context={identifiedProfile()?.id ?? "unselected"} initialPromotion={initialPromotion} initialChoice={plan === "team" || plan === "business" ? "team" : undefined} />}>{id =>
-                  <CreateWorkspacePlan api={billingV2(transport, id)} context={`${identifiedProfile()?.id ?? "unselected"}:${id}`} personalPlan={personal()?.plan} selectPersonal={() => select(id)} initialPromotion={initialPromotion} initialChoice={plan === "team" || plan === "business" ? "team" : plan === "pro" ? "pro" : undefined} />
+                  <CreateWorkspacePlan api={organizationApi(id)} context={`${identifiedProfile()?.id ?? "unselected"}:${id}`} personalPlan={personal()?.plan} selectPersonal={() => select(id)} initialPromotion={initialPromotion} initialChoice={plan === "team" || plan === "business" ? "team" : plan === "pro" ? "pro" : undefined} />
                 }</Show>
               </Show>
               <Show when={!current().busy && !current().error && !creating && !resumeTarget() && choosing()}><BillingLoading /></Show>
@@ -258,7 +284,7 @@ function BillingPage(props: { options: WebSessionDeployment }) {
               <Show when={!current().busy && !current().error && !creating && !resumeTarget() && !choosing() && (!current().active || active())}><Show when={active()} keyed fallback={
                 <BillingPlan api={personApi} personal role={() => ""} context={identifiedProfile()?.id ?? "unselected"} initialPlan={initialPlan} initialVariant={initialVariant} initialPromotion={initialPromotion} />
               }>{org =>
-                <BillingPlan api={billingV2(transport, org.id)} personal={isPersonal(org)} fallbackPlan={org.plan} role={() => org.role ?? ""} context={`${identifiedProfile()?.id ?? "unselected"}:${org.id}`} initialPlan={initialPlan} initialVariant={initialVariant} initialPromotion={initialPromotion} />
+                <BillingPlan api={organizationApi(org.id)} personal={isPersonal(org)} fallbackPlan={org.plan} role={() => org.role ?? ""} context={`${identifiedProfile()?.id ?? "unselected"}:${org.id}`} initialPlan={initialPlan} initialVariant={initialVariant} initialPromotion={initialPromotion} />
               }</Show></Show>
             </Show>}</Show>
             </Show>

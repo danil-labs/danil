@@ -13,6 +13,16 @@ export function checkoutReturn(href: string) {
   return { id: raw && /^bchk_[0-9A-Za-z]{16,40}$/.test(raw) ? raw : null, cancelled, clean: url.href };
 }
 
+/** El checkout del que se vuelve: el de la dirección o el que esta pestaña dejó a medias. */
+export function returningCheckout(href: string, store: Pick<Storage, "getItem"> = sessionStorage): string | null {
+  const { id } = checkoutReturn(href);
+  if (id) return id;
+  try {
+    const stored = (JSON.parse(store.getItem(BILLING_RETURN_KEY) ?? "null") as { id?: unknown } | null)?.id;
+    return typeof stored === "string" && /^bchk_[0-9A-Za-z]{16,40}$/.test(stored) ? stored : null;
+  } catch { return null; }
+}
+
 export async function followCheckout(options: {
   read: () => Promise<CheckoutStatus>;
   wait: (ms: number) => Promise<void>;

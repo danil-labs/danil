@@ -1,0 +1,163 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { billingScope, type BillingWanted } from "../../../../packages/session/src/billing-scope.ts";
+import { billingHref, createWorkspaceHref, planWelcomeHref, reactivateHref, setBillingScope } from "../../../../packages/platform-client/src/billing-route.ts";
+import { edgeTransport } from "../../../../packages/platform-client/src/edge.ts";
+
+const ORIGIN = "https://edge.example";
+const account = (session: string, sub: string, contexts: [string, string, boolean?, string?][]) => ({ session_id: session, sub, email: `${sub}@acme.example`, contexts: contexts.map(([context_id, org, personal, role]) => ({ context_id, org, personal: !!personal, role: role ?? "owner" })) });
+const ANA = account("fam_ana", "user_ana", [["ctx_ana", "org_ana", true], ["ctx_uno", "org_uno"], ["ctx_ana_dos", "org_dos", false, "member"]]);
+const BEA = account("fam_bea", "user_bea", [["ctx_bea", "org_bea", true], ["ctx_tres", "org_tres"], ["ctx_bea_dos", "org_dos"]]);
+type Seen = { method: string; path: string; context: string | null; body: string | null };
+
+/** Un borde con las reglas del real: el contexto elige la organización; sin él, la de omisión de la primera cuenta. */
+function edge(items = [ANA, BEA], more: { answer?: (seen: Seen) => Response | undefined; catalog?: unknown } = {}) {
+  const seen: Seen[] = [];
+  const state = { items, primary: items[0]?.session_id ?? null, active: "ctx_uno" as string | null };
+  const json = (status: number, body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": status < 400 ? "application/json" : "application/problem+json", ...headers } });
+  const request = (async (input: string | URL | Request, init?: RequestInit) => {
+    const path = new URL(String(input)).pathname.slice(4);
+    const context = new Headers(init?.headers).get("X-Danil-Session");
+    const call = { method: init?.method ?? "GET", path, context, body: typeof init?.body === "string" ? init.body : null };
+    if (path === "identity/csrf") return json(200, { csrf_token: "t" });
+    seen.push(call);
+    const own = more.answer?.(call);
+    if (own) return own;
+    if (path === "identity/sessions") return json(200, { version: 1, items: state.items, primary: state.primary, default_context: state.active });
+    if (path === "identity/sessions/catalog") return json(200, more.catalog ?? { items: [] });
+    const used = context ?? state.active;
+    const org = state.items.flatMap((a) => a.contexts).find((c) => c.context_id === used)?.org;
+    if (!org) return json(401, { code: "session_not_in_set" });
+    return json(200, { organization_id: org }, { "X-Danil-Session-Applied": used!, "X-Danil-Session-Applied-Org": org });
+  }) as typeof fetch;
+  const page = (wanted: BillingWanted) => {
+    const scope = billingScope({ origin: ORIGIN, timeoutMs: 5_000 }, request, wanted);
+    const transport = edgeTransport({ origin: ORIGIN, timeoutMs: 5_000 }, scope.request);
+    const org = async (path = "billing/organization") => ((await (await transport.call(path)).json()) as { organization_id: string }).organization_id;
+    return { scope, transport, org };
+  };
+  return { seen, state, page };
+}
+const failure = async (work: Promise<unknown>) => { try { await work; } catch (error) { const e = error as { status?: number; code?: string }; return [e.status, e.code]; } return null; };
+
+test("la organización pedida se lee con la cuenta que la tiene, no con la primera", async () => {
+  const cases: [string, BillingWanted, string, string][] = [
+    ["solo la tiene la segunda", { org: "org_tres" }, "org_tres", "ctx_tres"],
+    ["la tienen las dos y la dirección dice cuál", { org: "org_dos", account: "user_ana" }, "org_dos", "ctx_ana_dos"],
+    ["la tienen las dos: la última usada", { org: "org_dos", remembered: { org: "org_dos", account: "user_ana" } }, "org_dos", "ctx_ana_dos"],
+    ["la tienen las dos: quien la administra", { org: "org_dos" }, "org_dos", "ctx_bea_dos"],
+    ["solo la cuenta: su personal", { account: "user_bea" }, "org_bea", "ctx_bea"],
+    ["sin pedir nada, la activa", {}, "org_uno", "ctx_uno"],
+    ["sin pedir nada, la última cuenta usada", { remembered: { org: "org_tres", account: "user_bea" } }, "org_tres", "ctx_tres"],
+  ];
+  for (const [name, wanted, org, context] of cases) {
+    const e = edge();
+    assert.equal(await e.page(wanted).org(), org, name);
+    assert.equal(e.seen.at(-1)?.context, context, name);
+  }
+});
+
+test("si ninguna cuenta tiene la organización pedida, no sale ninguna llamada de cobro", async () => {
+  for (const wanted of [{ org: "org_ajena" }, { org: "org_tres", account: "user_ana" }, { org: "org_uno", account: "user_otra" }, { org: "no válida" }, { account: "user_otra" }] as BillingWanted[]) {
+    for (const items of [[ANA], [ANA, BEA]]) {
+      if (items.length === 1 && wanted.org === "org_tres") continue;
+      const e = edge(items);
+      const { scope, transport, org } = e.page(wanted);
+      assert.deepEqual(await failure(org()), [401, "other_account"], JSON.stringify(wanted));
+      assert.deepEqual(await failure(transport.mutation("billing/portal-sessions")), [401, "other_account"]);
+      assert.equal(scope.missing(), true);
+      assert.equal(scope.current(), null);
+      assert.deepEqual(e.seen.filter((s) => !s.path.startsWith("identity/sessions")), [], JSON.stringify(wanted));
+    }
+  }
+});
+
+test("otra pestaña cambia la organización por omisión: esta sigue cobrando a la que enseña", async () => {
+  const e = edge([ANA]);
+  const { scope, transport, org } = e.page({});
+  assert.equal(await org(), "org_uno");
+  e.state.active = "ctx_ana";
+  const pay = scope.of(transport, "org_uno");
+  for (const path of ["billing/checkout-sessions", "credits/purchases", "billing/portal-sessions", "billing/subscription/cancel"]) {
+    assert.equal(((await (await pay.mutation(path, { body: "{}" })).json()) as { organization_id: string }).organization_id, "org_uno", path);
+    assert.equal(e.seen.at(-1)?.context, "ctx_uno", path);
+  }
+});
+
+test("una respuesta de otra organización no vale: no se llega a la página de pago", async () => {
+  const e = edge([ANA], { answer: (s) => (s.path === "credits/purchases" ? new Response("{}", { status: 201, headers: { "X-Danil-Session-Applied": "ctx_ana", "X-Danil-Session-Applied-Org": "org_ana" } }) : undefined) });
+  const { scope, transport } = e.page({ org: "org_uno" });
+  assert.deepEqual(await failure(scope.of(transport, "org_uno").mutation("credits/purchases", { body: "{}" })), [502, "session_echo_mismatch"]);
+});
+
+test("cobrar a una organización que esta cuenta aún no abrió se rechaza; comprar una nueva, no", async () => {
+  const e = edge([ANA]);
+  const { scope, transport } = e.page({ org: "org_uno" });
+  const other = scope.of(transport, "org_nueva");
+  assert.deepEqual(await failure(other.mutation("billing/checkout-sessions", { body: JSON.stringify({ intent: "upgrade" }) })), [409, "organization_not_selected"]);
+  assert.equal(await failure(other.mutation("billing/checkout-sessions", { body: JSON.stringify({ intent: "new_organization" }) })), null);
+});
+
+test("volver del pago usa lo que se estaba pagando; sin saberlo, la que puede leer ese checkout", async () => {
+  const back = edge();
+  assert.equal(await back.page({ returning: true, org: "org_uno", paying: { org: "org_tres", account: "user_bea" } }).org(), "org_tres");
+  const path = "billing/checkout-sessions/bchk_x";
+  const found = edge([ANA, BEA], { answer: (s) => (s.path === path && s.context !== "ctx_tres" ? new Response(null, { status: 404 }) : undefined) });
+  assert.equal(await found.page({ returning: true, probe: { path, every: true } }).org(path), "org_tres");
+  const none = edge([ANA, BEA], { answer: (s) => (s.path === path ? new Response(null, { status: 404 }) : undefined) });
+  assert.deepEqual(await failure(none.page({ returning: true, probe: { path, every: true } }).org(path)), [404, null]);
+});
+
+test("el link de pago se abre con la cuenta que lo administra", async () => {
+  const path = "billing/payment-links/plnk_x";
+  const e = edge([ANA, BEA], { answer: (s) => (s.path === path && s.context !== "ctx_bea" ? new Response(null, { status: 404 }) : undefined) });
+  const { transport, org } = e.page({ probe: { path, every: false } });
+  assert.equal(await org(path), "org_bea");
+  await transport.mutation(`${path}/checkout`);
+  assert.equal(e.seen.at(-1)?.context, "ctx_bea");
+});
+
+test("elegir una organización recién comprada relee el conjunto y pasa a ella", async () => {
+  const e = edge([ANA]);
+  const { scope, transport, org } = e.page({});
+  await org();
+  const select = () => transport.mutation("identity/organizations/select", { body: JSON.stringify({ organization_id: "org_nueva" }) });
+  assert.deepEqual(await failure(select()), [503, "organization_context_pending"]);
+  assert.deepEqual(scope.current(), { org: "org_uno", account: "user_ana" }, "sin su contexto no se cambia");
+  e.state.items = [{ ...ANA, contexts: [...ANA.contexts, { context_id: "ctx_nueva", org: "org_nueva", personal: false, role: "owner" }] }];
+  await select();
+  assert.equal(await org(), "org_nueva");
+  assert.deepEqual(scope.current(), { org: "org_nueva", account: "user_ana" });
+});
+
+test("una organización de la persona que la cookie aún no abrió: se entra con su cuenta y la abre `select`", async () => {
+  const catalog = { items: [{ session_id: "fam_bea", sub: "user_bea", contexts: [{ context_id: null, org: "org_cuatro" }] }] };
+  const e = edge([ANA, BEA], { catalog });
+  const { scope, org } = e.page({ org: "org_cuatro" });
+  await org("identity/organizations");
+  assert.deepEqual([scope.missing(), scope.current()?.account], [false, "user_bea"]);
+});
+
+test("sin sesión es 401; una caída no pide otra cuenta y la siguiente llamada lo repite", async () => {
+  assert.deepEqual(await failure(edge([]).page({ org: "org_uno" }).org()), [401, "session_not_in_set"]);
+  let down = true;
+  const e = edge([ANA], { answer: (s) => (down && s.path === "identity/sessions" ? new Response(null, { status: 503 }) : undefined) });
+  const { scope, org } = e.page({ org: "org_uno" });
+  assert.deepEqual(await failure(org()), [503, null]);
+  assert.equal(scope.missing(), false);
+  down = false;
+  assert.equal(await org(), "org_uno");
+});
+
+test("los enlaces a /billing llevan la organización y la cuenta que se están viendo", () => {
+  setBillingScope(() => ({ org: "org_tres", account: "user_bea" }));
+  try {
+    assert.equal(billingHref(), "/billing?org=org_tres&account=user_bea");
+    assert.equal(reactivateHref("org_tres", "pro"), "/billing?org=org_tres&account=user_bea&plan=pro");
+    assert.equal(billingHref("org_otra"), "/billing?org=org_otra", "de otra organización no se supone la cuenta");
+    assert.equal(createWorkspaceHref(), "/billing?create=1&account=user_bea");
+    assert.equal(planWelcomeHref("org_tres", "name"), "/billing?org=org_tres&account=user_bea&welcome=name");
+  } finally { setBillingScope(null); }
+  assert.equal(billingHref(), "/billing");
+  assert.equal(createWorkspaceHref("https://app.example"), "https://app.example/billing?create=1&return=desk");
+});

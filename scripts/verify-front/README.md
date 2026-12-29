@@ -27,6 +27,13 @@ ignoran en R1–R5, R8 y R10 (no en R6 ni R9).
 - **R14:** sin `__TAURI__` ni `navigator.userAgent` fuera de `packages/host` y `apps/*`: la plataforma la dice `host.kind`.
 - **R2** cubre también `packages/shell` y `packages/session`.
 
+## `/billing` con dos cuentas (`billing-accounts.mjs`)
+
+Dos cuentas en la misma cookie, con el borde y Stripe simulados: comprar un plan, comprar créditos, abrir el portal,
+volver del pago y pagar un link llevan siempre la organización pedida (`?org=`, `?account=`). Si ninguna cuenta la
+tiene, la página pide entrar y no lee ni cobra nada. `ONLY=credits,portal` corre solo esos casos y
+`BILLING_SHOTS=<carpeta>` guarda las pantallas.
+
 ## Peticiones por carga (`requests.mjs`)
 
 Una carga de la web pide cada ruta del borde **una vez por carga de página, sin importar el contexto**

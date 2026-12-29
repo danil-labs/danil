@@ -3,14 +3,38 @@ export const BILLING_PAYMENT_KEY = "danil.billing.payment";
 const BILLING_MAX_AGE_MS = 60 * 60_000;
 /** El origen de la app web donde Desk abre el cobro (la compra es web). */
 export const WEB_APP_ORIGIN: string = import.meta.env?.VITE_DANIL_WEB_ORIGIN || "https://app.danil.ai";
-const billingPath = () => `${import.meta.env?.BASE_URL ?? "/"}billing`;
+export const billingPath = () => `${import.meta.env?.BASE_URL ?? "/"}billing`;
 const BILLING_ORG_ID_RE = /^org_[A-Za-z0-9]{1,64}$/;
+
+/**
+ * La organización y la cuenta que la persona está viendo. Los enlaces a `/billing` las llevan: con dos cuentas en el
+ * navegador, sin ellas la página cobraría a la primera. Desk no lo pone (la web resuelve con sus propias cuentas).
+ */
+export type BillingScope = { org: string | null; account: string | null };
+const BILLING_SCOPE_KEY = "danil.billing.scope";
+let seen: () => BillingScope | null = () => null;
+export function setBillingScope(read: (() => BillingScope | null) | null) { seen = read ?? (() => null); }
+
+function scopedQuery(org?: string | null) {
+  const query = new URLSearchParams();
+  const at = seen();
+  const id = org ?? at?.org;
+  if (id && BILLING_ORG_ID_RE.test(id)) query.set("org", id);
+  if (at?.account && (!org || org === at.org)) query.set("account", at.account);
+  return query;
+}
+
+/** Lo que esta pestaña estaba pagando, para volver de Stripe a la misma organización con la misma cuenta. */
+export function payingScope(): BillingScope | null {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(BILLING_SCOPE_KEY) ?? "null") as Partial<BillingScope> | null;
+    return typeof value?.org === "string" && typeof value.account === "string" ? { org: value.org, account: value.account } : null;
+  } catch { return null; }
+}
 
 /** Ruta de cobro `/billing`, opcionalmente enfocada en una organización válida (`?org=<orgId>`) y con `return=desk` en Desk. */
 export function billingHref(orgId?: string | null, origin?: string) {
-  const validOrg = typeof orgId === "string" && BILLING_ORG_ID_RE.test(orgId) ? orgId : null;
-  const query = new URLSearchParams();
-  if (validOrg) query.set("org", validOrg);
+  const query = scopedQuery(typeof orgId === "string" && BILLING_ORG_ID_RE.test(orgId) ? orgId : null);
   if (origin) query.set("return", "desk");
   const suffix = query.toString() ? `?${query}` : "";
   return origin ? new URL(`/billing${suffix}`, origin).href : `${billingPath()}${suffix}`;
@@ -18,8 +42,9 @@ export function billingHref(orgId?: string | null, origin?: string) {
 
 /** «Crear workspace»: `/billing?create=1` elige Pro o Team. Desk la abre en el navegador con `return=desk`. */
 export function createWorkspaceHref(origin?: string) {
-  const query = origin ? "?create=1&return=desk" : "?create=1";
-  return origin ? new URL(`/billing${query}`, origin).href : `${billingPath()}${query}`;
+  if (origin) return new URL("/billing?create=1&return=desk", origin).href;
+  const account = seen()?.account;
+  return `${billingPath()}?${new URLSearchParams({ create: "1", ...(account ? { account } : {}) })}`;
 }
 
 /** «Crear nueva organización» (Administrar tu cuenta personal): el mismo `/billing?create=1`, directo al camino Team. */
@@ -38,7 +63,10 @@ export function createPlanHref(plan: "pro" | "team") {
  * abre la bienvenida en el paso que falte, sin depender del retorno de Stripe de esta pestaña.
  */
 export function planWelcomeHref(organizationId: string, step: "name" | "workspace") {
-  return `${billingPath()}?org=${encodeURIComponent(organizationId)}&welcome=${step}`;
+  const query = scopedQuery(organizationId);
+  query.set("org", organizationId);
+  query.set("welcome", step);
+  return `${billingPath()}?${query}`;
 }
 
 /**
@@ -46,7 +74,8 @@ export function planWelcomeHref(organizationId: string, step: "name" | "workspac
  * elegido cuando es Pro. Desk la abre en el navegador (`origin`) con `return=desk`, como `deskBillingUrl`.
  */
 export function reactivateHref(org: string, plan?: "pro", origin?: string) {
-  const query = new URLSearchParams({ org });
+  const query = scopedQuery(org);
+  query.set("org", org);
   if (plan) query.set("plan", plan);
   if (origin) query.set("return", "desk");
   return origin ? new URL(`/billing?${query}`, origin).href : `${billingPath()}?${query}`;
@@ -59,6 +88,8 @@ export function rememberBillingLogin() {
 }
 
 export function rememberBillingReturn(checkoutId?: string) {
+  const at = seen();
+  if (at?.org && at.account) sessionStorage.setItem(BILLING_SCOPE_KEY, JSON.stringify(at));
   if (location.pathname !== billingPath()) return;
   const url = new URL(location.href);
   url.searchParams.delete("promo");
