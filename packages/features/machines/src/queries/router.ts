@@ -541,7 +541,12 @@ function createRouterCore(config: RouterConfig) {
         .finally(() => rereadOnline.delete(machine));
     }
     // Una lectura no sabe si el relay la encendería: lo dice la lista de la cuenta (`wakes`).
-    return named(new FleetError(code, machine, detail, code === "machine_off" ? canWake : false));
+    const failure = named(new FleetError(code, machine, detail, code === "machine_off" ? canWake : false));
+    if (detail === "machine_starting") {
+      const name = machine ? fleet.name(machine) : "";
+      return { ...failure, what: name ? t("web.machines.lost_calm", { name }) : "" };
+    }
+    return failure;
   }
 
   /**
@@ -1004,7 +1009,26 @@ function createRouterCore(config: RouterConfig) {
         }
         return await callLocal(command, targetWorkspace, args, opts);
       }
-      if (machine && machine !== self && fleet.has(machine)) return await remote(machine, command, args, callWorkspace(workspace, args), live);
+      if (machine && machine !== self && fleet.has(machine)) {
+        const targetInfo = fleet.info(machine);
+        const scopedWs = callWorkspace(workspace, args);
+        if (
+          (!local || scopedLocal)
+          && scopedWs
+          && !LISTING.has(command)
+          && !CREATE.has(command)
+          && !ofThisMachine(command)
+          && command !== "list_workspace_attention"
+          && targetInfo
+          && (fleet.lists(machine, scopedWs) === false || (Boolean(config.organizationCatalog) && targetInfo.hosted === false))
+          && !hostsHere(targetInfo, scopedWs)
+          && !catalogMember(targetInfo, scopedWs)
+          && !wakeableFor(targetInfo, scopedWs)
+        ) {
+          throw missing(machine);
+        }
+        return await remote(machine, command, args, scopedWs, live);
+      }
       // Una máquina que ya no es de la cuenta no se cambia por otra en silencio.
       if (machine && machine !== self) throw new FleetError("unknown_machine", machine);
       if (!local && ofThisMachine(command)) return await ofAMachine(command, args, workspace);

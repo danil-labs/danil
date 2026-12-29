@@ -71,7 +71,7 @@ export function createWorkspaceSession(deps: WorkspaceSessionDeps) {
   const [sources, setSources] = createSignal<Source[]>([]);
   // `rows: null`: la máquina está apagada y no contestó; el selector ofrece lo que se sabe de ella.
   const [draftProjects, setDraftProjects] = createSignal<{ workspace: string; machine: string; rows: Project[] | null } | null>(null);
-  const draftMachine = () => runOn(workspaceActivo()) ?? machines().find(m => m.active)?.id ?? null;
+  const draftMachine = () => runOn(workspaceActivo()) ?? machines().find(m => m.active && !m.refuses)?.id ?? null;
   const draftOptions = () => {
     const machine = draftMachine();
     return machine ? { headers: { "x-danil-machine": machine } } : undefined;

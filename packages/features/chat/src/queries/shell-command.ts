@@ -390,7 +390,7 @@ export function createShellCommand(deps: ShellCommandDeps) {
 
   const composerMachine = createMemo(() => {
     const id = sessionId();
-    const active = machines().find((m) => m.active)?.id ?? null;
+    const active = machines().find((m) => m.active && !m.refuses)?.id ?? null;
     return id
       ? machineOf(id)?.headers["x-danil-machine"] ?? active
       : draftMachine();

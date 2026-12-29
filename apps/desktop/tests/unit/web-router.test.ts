@@ -485,3 +485,23 @@ test("on the web every Free Router order reaches the organization machine of its
     router.close();
   }
 });
+
+test("on the web a machine whose workspace list excludes the target workspace refuses workspace-scoped reads even with an explicit machine header", async () => {
+  const vm = fakeLink({ list_workspaces: { workspaces: [{ id: "wx1", name: "Cloud" }], active: "wx1" }, list_providers: [{ id: "codex" }] }, "offline");
+  const laptop = fakeLink({ list_workspaces: { workspaces: [{ id: "w_other", name: "Local" }], active: "w_other" }, list_providers: [{ id: "claude" }] }, "online");
+  const { router } = web({ cmp_vm: vm, cmp_mac: laptop });
+  try {
+    await router.handle("list_workspaces");
+    await assert.rejects(
+      router.handle("list_providers", {}, { headers: { "x-danil-machine": "cmp_mac", "x-danil-workspace": "wx1" } }),
+      (e: { detail?: string }) => e.detail === "workspace_missing",
+    );
+    assert.deepEqual(
+      laptop.calls.filter((c) => c.workspace === "wx1").map((c) => c.command),
+      [],
+      "personal PC without wx1 must never be queried for wx1",
+    );
+  } finally {
+    router.close();
+  }
+});
