@@ -148,7 +148,7 @@ export default function Extensions(props: {
     Boolean(planLockedIds()[item.id]) || requiresPlanUpgrade(item, plan());
 
   const connect = createExtensionConnect({ items, loading, isAdmin, isPlanLocked, connections });
-  const { oauthTarget, setOauthTarget, secretTarget, setSecretTarget, openConnect, openReconnect } = connect;
+  const { accountKey, oauthTarget, setOauthTarget, secretTarget, setSecretTarget, openConnect, openReconnect } = connect;
   const connectModeOf = connect.modeOf;
 
   /** La primera conexión de cuenta del plugin, ya resuelta por el servidor. */
@@ -377,17 +377,20 @@ export default function Extensions(props: {
         )}
       </Show>
 
-      <Show when={oauthTarget() && byId().get(oauthTarget()!.extensionId)}>
-        {(it) => (
-          <ExtensionAccount
-            item={it()}
-            name={itemName(it())}
-            summary={itemSummary(it())}
-            target={oauthTarget()!}
-            connections={connections}
-            onClose={() => setOauthTarget(null)}
-          />
-        )}
+      {/* Por cuenta: al cambiar a otra, la espera o la confirmación de la anterior no pasan a la nueva. */}
+      <Show when={accountKey()} keyed>
+        <Show when={byId().get(oauthTarget()?.extensionId ?? "")}>
+          {(it) => (
+            <ExtensionAccount
+              item={it()}
+              name={itemName(it())}
+              summary={itemSummary(it())}
+              target={oauthTarget()!}
+              connections={connections}
+              onClose={() => setOauthTarget(null)}
+            />
+          )}
+        </Show>
       </Show>
     </div>
   );

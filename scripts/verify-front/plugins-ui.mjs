@@ -285,6 +285,7 @@ const STATES = [
   { name: "26-cuenta-opcional", page: true, sees: ["optional", "connected"], state: twoAccounts("not_connected"), do: (p, l) => p.locator("[data-extension-optional-account=bitbucket_account]").getByRole("button", { name: l.connect }).waitFor({ timeout: 4000 }) },
   { name: "27-conectar-opcional", sees: ["optionalBody", "code"], state: twoAccounts("not_connected"), do: (p, l) => click(p, "[data-extension-optional-account=bitbucket_account]", l.connect) },
   { name: "28-opcional-conectada", sees: ["code"], state: twoAccounts("connected", { account_label: "ana-acme" }), do: (p, l) => click(p, "[data-extension-optional-account=bitbucket_account]", l.manage) },
+  { name: "29-cambia-de-cuenta", sees: ["optionalBody", "code"], state: twoAccounts("not_connected"), notWaiting: true, do: async (p, l) => { await click(p, card("atlassian"), l.manage); await click(p, '[role="dialog"]', l.reconnect); await p.evaluate(() => window.dispatchEvent(new window.CustomEvent("harness:open-settings", { detail: "connect:bitbucket" }))); await wait(p, 600); } },
   { name: "30-token", state: only("cloudflare", {}, connection("cloudflare", "not_connected")), do: (p, l) => click(p, card("cloudflare"), l.token) },
   { name: "31-token-vacio", sees: ["empty"], state: only("cloudflare", {}, connection("cloudflare", "not_connected")), do: async (p, l) => { await click(p, card("cloudflare"), l.token); await p.locator('[role="dialog"] input').press("Enter"); await wait(p, 300); } },
   { name: "32-token-rechazado", sees: ["failed"], state: only("cloudflare", {}, connection("cloudflare", "not_connected")), do: async (p, l) => { await click(p, card("cloudflare"), l.token); await p.locator('[role="dialog"] input').fill("clave-de-prueba"); await click(p, '[role="dialog"]', l.submitToken); await wait(p, 500); } },
@@ -359,6 +360,8 @@ async function expected(page, spec, lang) {
   for (const key of spec.sees ?? []) {
     if (!(await root.getByText(L[lang][key]).first().isVisible())) out.push(`no se ve: ${L[lang][key].source}`);
   }
+  if (spec.notWaiting && (await root.locator("[data-connector-waiting]").count()) > 0) out.push("la espera de una cuenta pasó a la otra");
+  if (!spec.page && !["22", "25", "5"].some((n) => spec.name.startsWith(n)) && (await root.locator('[data-plugin-mark="fallback"]').count()) > 0) out.push("diálogo sin la marca del plugin");
   if (spec.orphan) {
     const orphan = root.locator(`[data-extension-proposal="${ORPHAN.proposal_id}"]`);
     if ((await orphan.locator("[data-plugin-mark]").getAttribute("data-plugin-mark")) !== "fallback") out.push("propuesta sin ficha con la marca de otro servicio");

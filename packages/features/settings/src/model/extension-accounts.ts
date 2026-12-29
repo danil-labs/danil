@@ -17,8 +17,10 @@ export const optionalAccounts = (item: ExtensionCatalogItem): ExtensionOAuthConn
 /** La conexión opcional de ese proveedor (`connect:bitbucket`, un `409` que lo nombra); `null` = la principal. */
 export function optionalAccountFor(item: ExtensionCatalogItem, provider: string | null | undefined): string | null {
   const target = provider?.trim().toLowerCase();
-  if (!target) return null;
-  return optionalAccounts(item).find((conn) => conn.providers.some((p) => p.toLowerCase() === target))?.id ?? null;
+  const offers = (conn: ExtensionOAuthConnection | null) => conn?.providers.some((p) => p.toLowerCase() === target) ?? false;
+  // Un proveedor que comparten las dos cuentas es de la principal.
+  if (!target || offers(accountConnection(item, null))) return null;
+  return optionalAccounts(item).find(offers)?.id ?? null;
 }
 
 /** El estado de una conexión en la respuesta del servidor: por `id`, no por posición. */

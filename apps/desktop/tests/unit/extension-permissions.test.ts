@@ -4,6 +4,7 @@ import test from "node:test";
 import { accountConnection, connectionById, optionalAccountFor, optionalAccounts } from "../../../../packages/features/settings/src/model/extension-accounts.ts";
 import { connectionPermissions } from "../../../../packages/features/settings/src/model/extension-permissions.ts";
 import {
+  extensionConnectMode,
   extensionMarkSource,
   extensionOAuthConnections,
   extensionSecretTitle,
@@ -88,6 +89,15 @@ test("the first account is the plugin's own; the rest are optional and found by 
   assert.equal(optionalAccountFor(item, "Bitbucket"), "bitbucket_account");
   assert.equal(optionalAccountFor(item, "atlassian"), null);
   assert.equal(optionalAccountFor(item, null), null);
+  // Con la principal sin ofrecer, que se ofrezca la opcional no la suple.
+  item.has_connections_face = true;
+  item.manifest!.auth = [...item.manifest!.auth!, { id: "key", kind: "secret" }];
+  const offers = (own: "not_offered" | "not_connected") => [{ id: "bitbucket_account", status: "not_connected" as const }, { id: "atlassian_account", status: own }];
+  assert.equal(extensionConnectMode(item, offers("not_offered")), "secret");
+  assert.equal(extensionConnectMode(item, offers("not_connected")), "oauth");
+  // Un proveedor de las dos cuentas es de la principal.
+  item.manifest!.connections![0].providers = ["atlassian", "bitbucket"];
+  assert.equal(optionalAccountFor(item, "bitbucket"), null);
   // El servidor puede responder en otro orden: la principal no se confunde con la opcional.
   const answered = [{ id: "bitbucket_account" }, { id: "atlassian_account" }];
   assert.equal(connectionById(answered, accountConnection(item, null))?.id, "atlassian_account");

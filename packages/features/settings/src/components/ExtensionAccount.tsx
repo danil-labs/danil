@@ -20,7 +20,7 @@ export function ExtensionAccount(props: {
   const mark = () => {
     const source = extensionMarkSource(props.item);
     const provider = optional()?.providers[0];
-    return provider && !source.isPrivate ? { slug: provider, icon: source.icon } : source;
+    return provider && !source.isPrivate ? { slug: provider, icon: source.icon, providers: [source.slug] } : source;
   };
   return (
     <ProviderConnectorDialog

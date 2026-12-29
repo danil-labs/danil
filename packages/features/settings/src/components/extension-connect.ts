@@ -3,7 +3,7 @@
  * (la cuenta OAuth del manifiesto o el token sellado), cómo se abre «Volver a conectar» desde un `409`
  * y cómo se resuelve un pedido `connect:<slug>`.
  */
-import { createEffect, createSignal, type Accessor } from "solid-js";
+import { createEffect, createMemo, createSignal, type Accessor } from "solid-js";
 import type { ExtensionReconnectRequest } from "../../../../platform-client/src/extension-connections.ts";
 import { optionalAccountFor } from "../model/extension-accounts";
 import { extensionConnectMode, findExtensionByIntent } from "../model/extensions";
@@ -57,5 +57,10 @@ export function createExtensionConnect(deps: {
     clearConnectorIntent(requested);
   });
 
-  return { oauthTarget, setOauthTarget, secretTarget, setSecretTarget, modeOf, openConnect, openReconnect };
+  const accountKey = createMemo(() => {
+    const target = oauthTarget();
+    return target && `${target.extensionId}:${target.connectionId ?? ""}`;
+  });
+
+  return { accountKey, oauthTarget, setOauthTarget, secretTarget, setSecretTarget, modeOf, openConnect, openReconnect };
 }
