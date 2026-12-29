@@ -116,7 +116,7 @@ test("/billing shows each advertised variant as its own card bought as its plan 
     mutation: async (_path, init) => { requests.push(JSON.parse(String(init?.body))); return Response.json(fixture("checkout.created")); },
   }, null);
   const cards = displayPlans(await api.catalog());
-  // Business no es una tarjeta: es un tipo dentro de Team (Alejandro, 2026-11-30).
+  // Business se muestra como variante dentro de Team, no como tarjeta separada.
   assert.deepEqual(cards.map(plan => plan.id), ["free", "pro", "team", "enterprise"]);
   const team = cards.find(plan => plan.id === "team");
   assert.deepEqual(team?.types, [{ variant: "business", label: "Business" }]);
