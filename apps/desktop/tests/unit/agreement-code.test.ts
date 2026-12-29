@@ -5,7 +5,7 @@ import { agreementAttempt, agreementClosed, agreementCode, agreementEnd, agreeme
 
 const CODE = "DANIL-AB12-CD34";
 const PRICE = { currency: "MXN" as const, amount_micro: "10000000000", period: "month" as const };
-const TERMS = { plan_key: "enterprise", members: 10, monthly_credits_micro: "2000000000", machine: { count: 1, ram_mib: 8192, vcpu: 2, disk_gib: 80 }, duration_months: 6, price: PRICE, discount: { percent: 100, months: 6 }, due_today: { currency: "MXN", amount_micro: "0" }, at_end: "ends", payment_method: "external_contract" };
+const TERMS = { plan_key: "enterprise", members: 10, monthly_credits_micro: "2000000000", machine: { count: 1, ram_mib: 8192, vcpu: 2, disk_gib: 120 }, duration_months: 6, price: PRICE, discount: { percent: 100, months: 6 }, due_today: { currency: "MXN", amount_micro: "0" }, at_end: "ends", payment_method: "external_contract" };
 const ANSWER = { code: CODE, state: "open", code_expires_at: "2027-01-31T06:00:00Z", agreement: TERMS, organization_id: null };
 const forbidden = async () => { throw new Error("unexpected request"); };
 const reading = (value: unknown) => billingV2({ call: async () => Response.json(value), mutation: forbidden }, null).agreementCode(CODE);

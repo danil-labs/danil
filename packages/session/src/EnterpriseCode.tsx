@@ -168,7 +168,11 @@ function Terms(props: { terms: AgreementTerms }) {
   const months = (count: number) => t("web.agreement.months", { count });
   const credits = () => Number(BigInt(terms().monthly_credits_micro) / 1_000_000n);
   const memory = () => `${nf().format(Math.round(terms().machine.ram_mib / 1024))} GB`;
-  const money = (amount: AgreementTerms["price"]) => t(`web.agreement.per_${amount.period}`, { amount: displayMoney(amount).replace(/\.00$/, "") });
+  /** El IVA se dice solo si el convenio lo dice. */
+  const money = (amount: AgreementTerms["price"]) => {
+    const price = t(`web.agreement.per_${amount.period}`, { amount: displayMoney(amount).replace(/\.00$/, "") });
+    return amount.plus_tax ? t("web.agreement.plus_tax", { price }) : price;
+  };
   /** «Gratis», «Gratis los primeros 3 meses» y, después, el precio que sigue. */
   const price = () => {
     const [first, then] = agreementPrices(terms());

@@ -60,7 +60,7 @@ const paymentLink = fits<PaymentLink>()(s.object({ payment_link_id: s.string(), 
 const agreementTerms = s.object({
   plan_key: s.literal("enterprise"), members: s.number({ int: true, nonnegative: true }), monthly_credits_micro: s.string({ regex: /^\d{1,18}$/ }),
   machine: s.object({ count: s.number({ int: true, nonnegative: true }), ram_mib: s.number({ int: true, nonnegative: true }), disk_gib: s.number({ int: true, nonnegative: true }) }),
-  duration_months: s.number({ int: true, nonnegative: true }), price: s.object({ currency: s.literal("MXN"), amount_micro: s.string({ regex: /^\d{1,18}$/ }), period: s.enumOf(["month", "year"]) }),
+  duration_months: s.number({ int: true, nonnegative: true }), price: s.object({ currency: s.literal("MXN"), amount_micro: s.string({ regex: /^\d{1,18}$/ }), period: s.enumOf(["month", "year"]), plus_tax: s.nullish(s.boolean()) }),
   discount: s.nullish(s.object({ percent: s.number({ int: true, nonnegative: true }), months: s.number({ int: true, nonnegative: true }) })),
   due_today: s.object({ amount_micro: s.literal("0") }), at_end: s.literal("ends"), payment_method: s.literal("external_contract"),
 });

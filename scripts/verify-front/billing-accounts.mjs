@@ -36,7 +36,7 @@ const BEA = { session: "fam_bea", sub: "user_bea", name: "Bea Ruiz", email: "bea
 const LINK = `plnk_${"a".repeat(32)}`;
 const CODE = "DANIL-AB12-CD34";
 const COMPANY = "org_empresa";
-const AGREEMENT = { plan_key: "enterprise", members: 10, monthly_credits_micro: "2000000000", machine: { count: 1, ram_mib: 8192, vcpu: 2, disk_gib: 80 }, duration_months: 6, price: { currency: "MXN", amount_micro: "10000000000", period: "month" }, discount: { percent: 100, months: 6 }, due_today: { currency: "MXN", amount_micro: "0" }, at_end: "ends", payment_method: "external_contract" };
+const AGREEMENT = { plan_key: "enterprise", members: 10, monthly_credits_micro: "2000000000", machine: { count: 1, ram_mib: 8192, vcpu: 2, disk_gib: 120 }, duration_months: 6, price: { currency: "MXN", amount_micro: "10000000000", period: "month" }, discount: { percent: 100, months: 6 }, due_today: { currency: "MXN", amount_micro: "0" }, at_end: "ends", payment_method: "external_contract" };
 const PAY = "https://checkout.stripe.com/c/pay/cs_test_1";
 const PORTAL = "https://billing.stripe.com/p/session/test_1";
 const mxn = (credits) => ({ currency: "MXN", amount_micro: String(credits * 1_000_000) });
@@ -253,7 +253,7 @@ const scenarios = {
       const text = await v.text();
       const wide = await v.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       await shot(v, `convenio-gratis-${lang}-${width}`);
-      check(`código de Enterprise gratis (${lang}, ${width}): dice qué incluye y no habla de pagar`, shown && [w.free, w.months, "10", "2,000", "8 GB", "80 GB"].every((s) => text.includes(s)) && !w.money.test(text) && wide <= 0, { text, wide });
+      check(`código de Enterprise gratis (${lang}, ${width}): dice qué incluye y no habla de pagar`, shown && [w.free, w.months, "10", "2,000", "8 GB", "120 GB"].every((s) => text.includes(s)) && !w.money.test(text) && wide <= 0, { text, wide });
       await v.press(w.accept);
       check(`sin nombre no se acepta (${lang}, ${width})`, !v.writes().length && await v.page.locator("[data-field-error]").count() === 1, brief(v));
       if (width === 390) await shot(v, "convenio-sin-nombre");
@@ -268,14 +268,14 @@ const scenarios = {
     }
   },
   async agreement_price() {
-    const v = await visit(`/billing?agreement=${CODE.toLowerCase()}`, { people: [ANA], agreement: { terms: { discount: { percent: 100, months: 3 }, machine: { count: 2, ram_mib: 16384, vcpu: 4, disk_gib: 200 } } } });
+    const v = await visit(`/billing?agreement=${CODE.toLowerCase()}`, { people: [ANA], agreement: { terms: { price: { currency: "MXN", amount_micro: "10000000000", period: "month", plus_tax: true }, discount: { percent: 100, months: 3 }, machine: { count: 2, ram_mib: 16384, vcpu: 4, disk_gib: 200 } } } });
     await v.says("Aceptar y activar");
     const text = await v.text();
     await shot(v, "convenio-con-precio");
     check("con precio, dice cuánto cuesta cada tramo y que aquí no hace falta tarjeta", ["Gratis por 3 meses", "Después, $10,000 MXN al mes + IVA", "Aquí no necesitas tarjeta", "2, cada uno con 16 GB"].every((s) => text.includes(s)), text);
     await v.context.close();
     const yearly = await visit(`/billing?agreement=${CODE}`, { people: [ANA], agreement: { terms: { discount: null, duration_months: 12, price: { currency: "MXN", amount_micro: "120000000000", period: "year" } } } });
-    check("un precio por año se dice por año", await yearly.says("$120,000 MXN al año + IVA"), await yearly.text());
+    check("un precio por año se dice por año, y sin IVA si el convenio no lo dice", await yearly.says("$120,000 MXN al año") && !(await yearly.text()).includes("IVA"), await yearly.text());
     await yearly.context.close();
     // El primer convenio real: sin créditos, cada quien con su cuenta de IA.
     for (const [lang, width, words] of [["es-MX", 1280, ["No incluidos", "sus propias cuentas de IA"]], ["en-US", 320, ["Not included", "its own AI accounts"]]]) {
