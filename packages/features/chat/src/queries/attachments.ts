@@ -11,6 +11,7 @@ import { displayWorkspaceContext } from "../../../../session/src/workspace-conte
 import { resolveRestorableLastTask } from "../../../../session/src/lastTask.ts";
 import { displayWorkspaceSnapshot, callEngine, requestedWorkspaceSnapshot, workspaceSnapshotContext } from "../../../../engine-client/src/client.ts";
 import { capabilities, isNoMachines } from "../../../../host/src/platform";
+import { windowMachineOptions } from "../../../../host/src/machine.ts";
 import { prosaDe } from "../../../../ui/src/Failure";
 import { batch, createSignal, type Accessor, type Setter } from "solid-js";
 import { createWorkspaceLoading } from "./workspace-loading.ts";
@@ -39,6 +40,8 @@ export type AttachmentsDeps = {
   enCache: Accessor<boolean>;
   enMaquina: (machine: string | undefined) => { headers: { "x-danil-machine": string; }; } | undefined;
   finishedTurns: ReturnType<typeof createThreadStream>["finishedTurns"];
+  pendingStarts: ReturnType<typeof createThreadStream>["pendingStarts"];
+  setArrancando: ReturnType<typeof createThreadStream>["setArrancando"];
   grupos: Accessor<string[]>;
   guardarCache: { save(snapshot: ShellSnapshot): void; flush: () => void; cancel(): void; };
   handoff: ReturnType<typeof createThreadStream>["handoff"];
@@ -81,7 +84,7 @@ export type AttachmentsDeps = {
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 1724–2004, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createAttachments(deps: AttachmentsDeps) {
-  const { activeView, adjuntosEn, asleep, composer, confirmContext, deLaTarea, documentosEn, draftOptions, drafts, enCache, enMaquina, finishedTurns, grupos, guardarCache, handoff, machineName, machines, pegadasEn, projectCatalog, refetchMachines, refreshSessions, sesiones, sessionId, sessionLists, setAlta, setAviso, setBloqueo, setCuentasTocadas, setDesdeDeTurno, setDraftBases, setEnCache, setError, setFolder, setMaterialError, setProjectReadError, setSesiones, setSettlingTurns, setSources, setStartupReadError, setTaskSourcesError, setVentana, setVivas, shellCache, taskQueues, threads, workspaceActivo, workspaceContext } = deps;
+  const { activeView, adjuntosEn, asleep, composer, confirmContext, deLaTarea, documentosEn, draftOptions, drafts, enCache, enMaquina, finishedTurns, grupos, guardarCache, handoff, machineName, machines, pegadasEn, projectCatalog, refetchMachines, refreshSessions, sesiones, sessionId, sessionLists, pendingStarts, setAlta, setArrancando, setAviso, setBloqueo, setCuentasTocadas, setDesdeDeTurno, setDraftBases, setEnCache, setError, setFolder, setMaterialError, setProjectReadError, setSesiones, setSettlingTurns, setSources, setStartupReadError, setTaskSourcesError, setVentana, setVivas, shellCache, taskQueues, threads, workspaceActivo, workspaceContext } = deps;
   const abrirSesion: AttachmentsDeps["abrirSesion"] = (...a: Parameters<AttachmentsDeps["abrirSesion"]>) => deps.abrirSesion(...a);
   const reconcileActiveTurns: AttachmentsDeps["reconcileActiveTurns"] = (...a: Parameters<AttachmentsDeps["reconcileActiveTurns"]>) => deps.reconcileActiveTurns(...a);
   const soltarCola: AttachmentsDeps["soltarCola"] = (...a: Parameters<AttachmentsDeps["soltarCola"]>) => deps.soltarCola(...a);
@@ -96,17 +99,26 @@ export function createAttachments(deps: AttachmentsDeps) {
     const local = (id: string | undefined) => !id || !!machines().find((x) => x.id === id)?.local;
     const alla = (path: string) => adjuntosEn.get(path) === machine || (local(adjuntosEn.get(path)) && local(machine));
     const documentos = documentosEn(options);
+    const origen = (path: string) => enMaquina(adjuntosEn.get(path)) ?? windowMachineOptions();
+    // Lo que se leyó de la cola de otra máquina ya trae rutas de allá: tras reabrir la ventana nadie lo recuerda.
+    if (machine && !local(machine)) {
+      const esta = (path: string, donde: typeof options) => callEngine<number>("file_size", { path }, donde).then(() => true, () => false);
+      await Promise.all(paths.filter((path) => !adjuntosEn.has(path)).map(async (path) => {
+        const aqui = windowMachineOptions();
+        if (!(aqui && await esta(path, aqui)) && await esta(path, options)) adjuntosEn.set(path, machine);
+      }));
+    }
     try {
       const listas = await attachmentsOn(paths, alla, {
         documentos,
-        read: (path) => callEngine<Preview>("preview_file", { path, rel: path }, enMaquina(adjuntosEn.get(path))),
+        read: (path) => callEngine<Preview>("preview_file", { path, rel: path }, origen(path)),
         save: (mime, datos, nombre) => {
           if (documentos) return callEngine<string>("guardar_adjunto", { mime, nombre: nombre ?? null, datos }, options);
           return callEngine<string>("guardar_imagen_pegada", { mime, datos }, options);
         },
         prepare: (saved) => callEngine<string[]>("prepare_attachments", { project: proyecto, paths: saved }, options),
         // Lo que no cabe en bytes va por partes si las dos máquinas saben (`attachment_url_v1`).
-        large: grandesEn(options) ? (path) => llevarGrande(path, enMaquina(adjuntosEn.get(path)), options) : undefined,
+        large: grandesEn(options) ? (path) => llevarGrande(path, origen(path), options) : undefined,
       });
       if (machine) for (const path of listas) adjuntosEn.set(path, machine);
       return listas;
@@ -285,6 +297,9 @@ export function createAttachments(deps: AttachmentsDeps) {
       setVivas([]);
       setSettlingTurns([]);
       finishedTurns.clear();
+      // El primer turno que salía en el otro workspace ya no libera esta ventana: su borrador quedaba «pensando».
+      setArrancando(false);
+      pendingStarts.clear();
       deps.lifecycleRevision++;
       setFolder(null);
       setVentana(null);

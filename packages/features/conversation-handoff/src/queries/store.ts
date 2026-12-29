@@ -104,7 +104,10 @@ export function createConversationHandoff(deps: Dependencies) {
     } else if (fact.kind === "accepted" && entry.kind === "submitting") {
       entries.set(key(entry.scope), { kind: "awaiting-start", scope: entry.scope, queueItemId: entry.queueItemId }); publish();
     } else if (fact.kind === "started" && (entry.kind === "submitting" || entry.kind === "awaiting-start")) { entries.delete(key(entry.scope)); publish(); }
-    else if (fact.kind === "queue-removed" && entry.queueItemId === fact.queueItemId) {
+    // The engine took the message before this window released it: nothing is pending, and a late Stop receipt has no turn left.
+    else if (fact.kind === "started" && (entry.kind === "ready" || (entry.kind === "cancelling" && entry.terminal === "observed")) && deps.runtime.dispatches?.(entry.scope)) {
+      entries.delete(key(entry.scope)); publish();
+    } else if (fact.kind === "queue-removed" && entry.queueItemId === fact.queueItemId) {
       if (entry.kind === "cancelling" && entry.barrier.kind !== "failed") { entry.queueItemId = null; settle(entry); }
       else entries.delete(key(entry.scope));
       publish();

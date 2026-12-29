@@ -93,6 +93,8 @@ export function createChatEvents(deps: ChatEventsDeps) {
       // se recarga para que la fila aparezca —o, en un `done` de una tarea
       // que no se está mirando, para que deje de decir que trabaja—.
       const wsKey = workspace ?? workspaceActivo();
+      // El turno detenido ya cerró: lo que arranca es otro (el motor sacó el siguiente de la cola) y no se descarta.
+      if (kind === "started" && esDelWorkspaceAbierto(workspace)) handoff.observe({ kind: "started", scope: conversationScope(session) });
       const stoppedOptimistically =
         esDelWorkspaceAbierto(workspace) &&
         handoff.view(conversationScope(session)).stopping &&

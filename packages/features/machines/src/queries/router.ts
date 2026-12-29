@@ -28,10 +28,10 @@ import { readActiveTurns } from "./active-turns-read.ts";
 import { type ContextRouterConfig, createContextRouter } from "./context-router.ts";
 import type { EngineWorkspace } from "./engine-workspaces.ts";
 import type { RouterConfig } from "../model/router-config.ts";
-import { headerOf, LIVE_READ, withoutHeader } from "../model/router-headers.ts";
+import { headerOf, LIVE_AWAKE, LIVE_READ, withoutHeader } from "../model/router-headers.ts";
 import { markUnconfirmedOpen } from "../model/unconfirmedOpen.ts";
 import { createWebEventQueue } from "../model/web-event-queue.ts";
-import { FAN, CONTEXT, STORAGE, LISTING, CREATE, ofThisMachine, ofThisWindow, UNKNOWN, REFUSED_WORKSPACE, FILES, SERVICE_KEYS, REFRESH_GAP, NOTIFY_AFTER, REGISTRY_FOR, REGISTRY_WAIT, FRESH_WAIT, FIRST_ANSWER_GRACE, PROGRESSIVE, NO_SETUP, LIGHT_STATE, LIGHT_COPIES, INDEXED, LOCAL_INDEX_FOR, COPY_INDEX_FOR, CHANGES, withoutChannel, gitSlice, type Args, type Options, type Invoke, type Failure, type SliceChange } from "../model/router-commands.ts";
+import { FAN, CONTEXT, STORAGE, LISTING, CREATE, ofThisMachine, ofThisWindow, UNKNOWN, REFUSED_WORKSPACE, FILES, WINDOW_FILES, SERVICE_KEYS, REFRESH_GAP, NOTIFY_AFTER, REGISTRY_FOR, REGISTRY_WAIT, FRESH_WAIT, FIRST_ANSWER_GRACE, PROGRESSIVE, NO_SETUP, LIGHT_STATE, LIGHT_COPIES, INDEXED, LOCAL_INDEX_FOR, COPY_INDEX_FOR, CHANGES, withoutChannel, gitSlice, type Args, type Options, type Invoke, type Failure, type SliceChange } from "../model/router-commands.ts";
 export type { Invoke, SliceChange } from "../model/router-commands.ts";
 
 export { unconfirmedOpen } from "../model/unconfirmedOpen.ts";
@@ -664,7 +664,7 @@ function createRouterCore(config: RouterConfig) {
   }
 
   /** Una llamada a otra máquina. Crear algo en un workspace que esa máquina no acepta se dice con su nombre. */
-  async function remote(machine: string, command: string, args: Args, workspace: string | null, live = false): Promise<unknown> {
+  async function remote(machine: string, command: string, args: Args, workspace: string | null, live: string | null = null): Promise<unknown> {
     if (!CREATE.has(command)) return remoteCall(machine, command, args, workspace, live);
     try {
       return await remoteCall(machine, command, args, workspace);
@@ -676,12 +676,24 @@ function createRouterCore(config: RouterConfig) {
   }
 
   /** Una llamada a otra máquina, con el workspace del sobre. Una lectura sale de su rebanada: apagada con copia, no se pregunta. */
-  async function remoteCall(machine: string, command: string, args: Args, workspace: string | null, live = false): Promise<unknown> {
+  async function remoteCall(machine: string, command: string, args: Args, workspace: string | null, live: string | null = null): Promise<unknown> {
     args = withoutChannel(command, args);
     // Lo leído decide una escritura, que la enciende igual: ni la copia de una apagada ni otra lectura en camino.
     if (live) {
+      const envelope = { machine, workspace, command, args };
+      if (live === LIVE_AWAKE) {
+        if (fleet.power(machine) !== "on") throw fleet.inactiveErrorFor(machine);
+        return fleet.readLive(envelope);
+      }
       await fleet.wake(machine);
-      return fleet.readLive({ machine, workspace, command, args });
+      try {
+        return await fleet.readLive(envelope);
+      } catch (error) {
+        // Parecía encendida y contestó la copia: su `state` llega con ella, y ahora sí se enciende. Una vez.
+        if (!(error instanceof FleetError) || error.code !== "machine_off") throw error;
+        await fleet.wake(machine);
+        return fleet.readLive(envelope);
+      }
     }
     // Apagada o encendiéndose, el resumen de la máquina sale de su copia (la de
     // la flota o la del relay) con su hora, sin encenderla: es una lectura.
@@ -934,8 +946,9 @@ function createRouterCore(config: RouterConfig) {
     // Una lista no lleva el workspace de la página; `workspaces_startup` lleva el que nombra su cabecera: por el relay, sin él no hay activo ni política del Router.
     const asked = command === "list_workspaces" ? null : headerOf(options, "x-danil-workspace");
     const workspace = LISTING.has(command) ? asked : asked ?? active;
-    const live = headerOf(options, LIVE_READ) !== null;
+    const live = headerOf(options, LIVE_READ);
     if (live) options = withoutHeader(options, LIVE_READ);
+    if (local && machine && machine === self && WINDOW_FILES.has(command)) return native(command, args, options);
     if (scopedLocal && machine && machine === self && !LISTING.has(command) && !hasHere(workspace)) throw missing(machine);
     if (command === "list_workspaces") options = withoutHeader(options, "x-danil-workspace");
     if (command === "handler_action") {
