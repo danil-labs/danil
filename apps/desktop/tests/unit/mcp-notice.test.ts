@@ -52,3 +52,20 @@ test("el chat pinta cada aviso con su frase y su lista, sin la fila cruda", () =
   } as never, undefined);
   assert.deepEqual(blocks.map((block) => block.msg?.text), ['gratis\n"acme"', 'reservada\n"acme"']);
 });
+
+test("al abrir una tarea en marcha, lo guardado y lo vivo pintan un solo aviso por turno", () => {
+  const reserved = { ...header, text: "chat.notice.mcp_reserved_env" };
+  const user = { role: "user", text: "sigue" };
+  const texts = (msgs: unknown[]) => createChatBlocksCache().build({
+    msgs, activities: [], activityOwners: new Map(), busy: false, hasHandoff: false,
+    mcpNoticeLabels: { "chat.notice.free_router_mcp_unavailable": "gratis", "chat.notice.mcp_reserved_env": "reservada" },
+    helpers: { isInterruption: () => false, systemStep: () => null },
+  } as never, undefined).filter((block) => block.msg?.role === "system").map((block) => block.msg?.text);
+  const saved = [user, reserved, names('["acme"]')];
+  assert.deepEqual(texts([...saved, { ...reserved }]), ['reservada\n"acme"']);
+  assert.deepEqual(texts([...saved, { ...reserved }, names('["acme"]')]), ['reservada\n"acme"']);
+  // Otra lista, otro motivo u otro turno sí son avisos nuevos.
+  assert.equal(texts([...saved, { ...reserved }, names('["otro"]')]).length, 2);
+  assert.equal(texts([...saved, { ...header }, names('["acme"]')]).length, 2);
+  assert.equal(texts([...saved, ...saved]).length, 2);
+});

@@ -9,7 +9,7 @@ import {
   type PresentedActivityBlock,
 } from "./activityBlocks.ts";
 import { cupoResuelveElFallo, esFalloReal } from "./failures.ts";
-import { type McpNotice, mcpNoticeAt, mcpNoticeText } from "../../../../ui/src/lib/chat/mcpNotice.ts";
+import { isRepeatedMcpNotice, type McpNotice, mcpNoticeAt, mcpNoticeText } from "../../../../ui/src/lib/chat/mcpNotice.ts";
 import { esFilaDeLaBandeja } from "./inboxRows.ts";
 import { ponerLanzamiento } from "./launchGroups.ts";
 import type { Msg } from "./messageTypes.ts";
@@ -94,6 +94,7 @@ function buildRawBlocks(
     const m = msgs[i];
     const mcpNotice = mcpNoticeAt(msgs, i);
     if (mcpNotice) {
+      if (isRepeatedMcpNotice(msgs, i)) continue;
       out.push({ tipo: "msg", msg: { ...m, text: mcpNoticeText(mcpNotice, mcpNoticeLabels[mcpNotice.notice]) }, i });
       continue;
     }

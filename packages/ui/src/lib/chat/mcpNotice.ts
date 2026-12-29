@@ -28,6 +28,19 @@ export function mcpNoticeAt(messages: readonly NoticeMessage[], index: number): 
   }
 }
 
+/** Al abrir una tarea en marcha, el mismo aviso llega guardado y en vivo: dentro de un turno se pinta una vez. */
+export function isRepeatedMcpNotice(messages: readonly NoticeMessage[], index: number): boolean {
+  const row = mcpNoticeAt(messages, index);
+  if (!row) return false;
+  const names = JSON.stringify(row.names);
+  for (let i = index - 1; i >= 0 && messages[i].role !== "user"; i--) {
+    const earlier = mcpNoticeAt(messages, i);
+    // Sin lista todavía: la fila que la trae viene en el evento siguiente.
+    if (earlier?.notice === row.notice && (!row.names || JSON.stringify(earlier.names) === names)) return true;
+  }
+  return false;
+}
+
 /** La frase ya traducida y, debajo, los servidores entre comillas. */
 export function mcpNoticeText({ names }: McpNoticeRow, sentence: string): string {
   return [sentence, names?.map((name) => JSON.stringify(name)).join(", ")].filter(Boolean).join("\n");
