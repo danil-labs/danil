@@ -258,6 +258,21 @@ test("an optimistically interrupted turn keeps its interrupted outcome and never
   assert.equal(model.project("A", "s", [persisted, stopFailure])[0].outcome, "interrupted");
 });
 
+test("new live turn after a persisted question turn does not steal the prior user prompt as its anchor", () => {
+  const model = createActivityProjection();
+  const user = message("Empieza", { role: "user", turno: "u-p1", clave: "u-p1:0" });
+  const tool = message("Bash", { role: "system", meta: "usó", turno: "t-antes", clave: "t-antes:0" });
+  const qTurn = message("Antes de seguir", { role: "agent", turno: "t-tres", clave: "t-tres:0", preguntas: [{ id: "q1" } as never] });
+  const answers = message("Hecho", { role: "user", turno: "resp-1", clave: "resp-1:0", respuestas: [{ turn: "t-tres", question: "q1", chosen: ["o1"], text: "Hecho" } as never] });
+  const before = [user, tool, qTurn, answers];
+  model.begin("A", "s", 2_000, before);
+  const nextQuestion = message("", { role: "agent", turno: "t-otra", questionRequestId: "req-p1b", preguntas: [{ id: "q1" } as never] });
+  model.observe("A", "s", before, [...before, nextQuestion]);
+  const activities = model.project("A", "s", [...before, nextQuestion]);
+  assert.equal(activities.length, 1);
+  assert.equal(activities[0].anchorIndex, 4, "new live activity anchors at the new turn, never above the prior persisted question turn");
+});
+
 test("appendOptimistic before beginActivity anchors the new active run after the optimistic user message", () => {
   const model = createActivityProjection();
   const prevUser = message("turno 1", { role: "user", turno: "u1", clave: "u1:0" });
