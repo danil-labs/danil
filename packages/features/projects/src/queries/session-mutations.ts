@@ -61,7 +61,7 @@ export type SessionMutationsDeps = {
 
 export function createSessionMutations(deps: SessionMutationsDeps) {
   const maquinaDeLaVentana = () => deps.maquinaDeLaVentana();
-  const { abrirBorradorDeAgente, abrirSesion, activeView, arbolesDe, archivosDeTarea, capabilities, claveAbierta, contiene, contextConfirmed, deLaTarea, draftOptions, drafts, esDeCodigo, filaDe, folder, irAlBlanco, llaveDeBorrador, machineName, machineOf, machines, nuevaSesion, olvidarTarea, opcionesDeLaTarea, project, projectCatalog, projectList, proyectoAbierto, readRevision, refreshSessions, retirarNaciendo, sessionId, setError, setRetoques, setRunOn, setSesiones, setTaskSources, setTaskSourcesError, soltarHilo, sources, threads, ubicar, viewerDrawer, workspaceActivo, workspaceContext, } = deps;
+  const { abrirBorradorDeAgente, abrirSesion, activeView, arbolesDe, archivosDeTarea, capabilities, claveAbierta, contiene, contextConfirmed, deLaTarea, draftOptions, drafts, esDeCodigo, filaDe, folder, irAlBlanco, llaveDeBorrador, machineName, machineOf, machines, nuevaSesion, olvidarTarea, opcionesDeLaTarea, project, projectCatalog, projectList, proyectoAbierto, readRevision, refreshSessions, retirarNaciendo, sessionId, setError, setRetoques, setRunOn, setSesiones, setTaskSources, setTaskSourcesError, soltarHilo, sources, ubicar, viewerDrawer, workspaceActivo, workspaceContext, } = deps;
 
   let ultimoRetoque = 0;
   const [deleteTarget, setDeleteTarget] = createSignal<DeleteTarget | null>(null);
@@ -238,12 +238,8 @@ export function createSessionMutations(deps: SessionMutationsDeps) {
         session: sid,
         source: id,
       }, deLaTarea(sid));
-    } catch (e) {
-      threads.appendPersisted(sid, [{
-                  role: "system",
-                  text: t("chat.scope.source.remove_failed", { error: prosaDe(e) }),
-                  meta: "fallo",
-                }]);
+    } catch {
+      setError(t("chat.scope.source.remove_failed"));
     }
   };
 

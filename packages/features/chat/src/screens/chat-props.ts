@@ -17,6 +17,7 @@ import { type CliCommand, type Skill } from "../../../../ui/src/lib/skills";
 import type { Superficie } from "../../../../ui/src/lib/surfaces";
 import type { Ventana } from "../../../../ui/src/lib/usage";
 import { type AlMargen } from "../components/SideQuestion";
+import { type ComposerBanner } from "../model/composerBanners";
 import { type ColaDeMensajesProps } from "../components/MessageQueue";
 import { type ComandoEnVivo } from "../components/ShellCard";
 import { type AlmacenDePreguntas, type RespuestaEnviada } from "../components/Questions";
@@ -46,9 +47,6 @@ export type ChatProps = {
    * mientras todavía no tiene id. No es el id de la tarea para usarlo como
    * tal: la transcripción no conoce proyectos ni tareas —trabaja con
    * mensajes—, esa frontera es la que deja `onVerCambios` fuera.
-   */
-
-  /**
    * Lo que hace falta aquí es más pequeño: saber cuándo lo de delante deja
    * de ser la misma conversación. Esta caja no se desmonta al cambiar de
    * tarea; sin esto el desplazamiento del hilo anterior se queda puesto y
@@ -96,13 +94,9 @@ export type ChatProps = {
    * Que la transcripción viene, que no es lo mismo que no haberla. `msgs`
    * vacío contesta a las dos cosas y se pintan al revés: una conversación
    * nueva se abre centrada, una que está llegando se queda donde va a
-   * aparecer.
-   */
-
-  /**
-   * Sin esta distinción, cambiar de chat pinta el estado de conversación
-   * nueva durante la lectura del disco y la caja viaja al centro y vuelve
-   * al fondo. El salto del propio hilo lo cubre `lib/paste.ts`.
+   * aparecer. Sin esta distinción, cambiar de chat pinta el estado de
+   * conversación nueva durante la lectura del disco y la caja viaja al centro
+   * y vuelve al fondo. El salto del propio hilo lo cubre `lib/paste.ts`.
    */
   cargando?: boolean;
   /** Si hay turnos anteriores a lo cargado que el motor puede dar por páginas. */
@@ -158,26 +152,14 @@ export type ChatProps = {
    * Volver a mandar lo último que escribió la persona, tal cual. Lo ofrece
    * la fila de un fallo que reintentar puede arreglar —el proveedor caído,
    * la red—, no la de uno que no: un cupo agotado reintentado renueva el
-   * mismo castigo.
-   */
-
-  /**
-   * No se reintenta solo, y es una decisión: un reenvío automático gasta
-   * la suscripción de otra persona sin que nadie haga un gesto, en una app
-   * cuyo contrato es que lo que sale de la máquina pasa por delante de
-   * quien lo aprueba.
+   * mismo castigo. No se reintenta solo: un reenvío automático gasta
+   * la suscripción de otra persona sin que nadie haga un gesto.
    */
   onReintentar: () => void;
   /**
    * El CLI está reintentando contra su proveedor ahora mismo. No es una
-   * fila del hilo: cinco intentos serían cinco filas permanentes por algo
-   * que se resolvió solo.
-   */
-
-  /**
-   * Va al indicador de estado del turno, que contesta la única pregunta
-   * que hay mientras tanto —«¿esto sigue vivo?»—: un CLI reintentando por
-   * dentro durante cuarenta segundos se ve igual que una app colgada.
+   * fila del hilo: va al indicador de estado del turno para contestar
+   * «¿esto sigue vivo?» mientras el proveedor no contesta.
    */
   reintento: { intento: number; total: number; clase: string } | null;
   /** El agente contestó y solo queda una hija en segundo plano. */
@@ -400,4 +382,9 @@ export type ChatProps = {
   contextId?: string | null;
   /** Contexto compacto (máquina, carpeta y rama) mostrado en la bandeja inferior tras iniciar la tarea. */
   ubicacion?: JSX.Element;
+  /** Avisos compactos descartables sobre el compositor (permisos, MCP, encargado). */
+  composerBanners?: readonly ComposerBanner[];
+  onDismissBanner?: (id: string) => void;
+  /** Abre Ajustes en un panel concreto (p. ej. "mcp" o "agentes"). */
+  onAbrirAjustes?: (panel?: string) => void;
 };

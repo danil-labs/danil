@@ -29,13 +29,21 @@ export type SendNowDeps = { agent: Accessor<string>; attachmentsFor: ReturnType<
   hilos: Accessor<Record<string, Hilo>>; injecting: ReturnType<typeof createThreadStream>["injecting"]; mandar: ReturnType<typeof createSendGates>["mandar"]; model: Accessor<string>;
   modo: Accessor<string>; msgs: Accessor<Msg[]>; project: Accessor<string>; queueBusy: ReturnType<typeof createThreadStream>["queueBusy"];
   resumeQueue: ReturnType<typeof createThreadStream>["resumeQueue"]; sessionId: Accessor<string | null>; setDesdeDeTurno: ReturnType<typeof createThreadStream>["setDesdeDeTurno"];
-  setError: Setter<string | null>; setInjecting: ReturnType<typeof createThreadStream>["setInjecting"]; setSinSteer: ReturnType<typeof createThreadStream>["setSinSteer"];
+  setError: Setter<string | null>; setInjecting: ReturnType<typeof createThreadStream>["setInjecting"]; setSinSteer: ReturnType<typeof createThreadStream>["setSinSteer"]; setSteerUnconfirmed?: ReturnType<typeof createThreadStream>["setSteerUnconfirmed"];
   sinSteer: ReturnType<typeof createThreadStream>["sinSteer"]; superficies?: Accessor<readonly Pick<Surface, "provider" | "capabilities">[] | null>; taskQueues: ReturnType<typeof createThreadStream>["taskQueues"]; threads: ReturnType<typeof createThreadsStore>;
   workspaceActivo: Accessor<string | null>; };
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 5514–5723, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createSendNow(deps: SendNowDeps) {
-  const { agent, attachmentsFor, cola, conversationScope, deLaTarea, drafts, effortDelTurno, enFondo, engineCanDispatch, enviar, filaDe, handoff, handoffAt, hilos, injecting, mandar, model, modo, msgs, project, queueBusy, resumeQueue, sessionId, setDesdeDeTurno, setError, setInjecting, setSinSteer, sinSteer, superficies, taskQueues, threads, workspaceActivo } = deps;
+  const { agent, attachmentsFor, cola, conversationScope, deLaTarea, drafts, effortDelTurno, enFondo, engineCanDispatch, enviar, filaDe, handoff, handoffAt, hilos, injecting, mandar, model, modo, msgs, project, queueBusy, resumeQueue, sessionId, setDesdeDeTurno, setError, setInjecting, setSinSteer, setSteerUnconfirmed, sinSteer, superficies, taskQueues, threads, workspaceActivo } = deps;
+  const clearSteerUnconfirmed = (session: string | null, id: string) => {
+    if (!session) return;
+    setSteerUnconfirmed?.((items) =>
+      items.some((item) => item.session === session && item.id === id)
+        ? items.filter((item) => !(item.session === session && item.id === id))
+        : items,
+    );
+  };
   /**
    * Una respuesta rápida del agente, mandada como si la persona la hubiera
    * escrito. No toca el borrador, y nunca es un comando `!`: el texto lo
@@ -136,11 +144,13 @@ export function createSendNow(deps: SendNowDeps) {
 
   function editarEncolado(id: string, text: string, mentions?: TaskMention[]) {
     if (injecting().some((item) => item.id === id)) return;
+    clearSteerUnconfirmed(sessionId(), id);
     taskQueues.edit(id, text, mentions);
   }
 
   function quitarEncolado(id: string) {
     if (injecting().some((item) => item.id === id)) return;
+    clearSteerUnconfirmed(sessionId(), id);
     taskQueues.remove(id);
     if (sessionId()) handoff.observe({ kind: "queue-removed", scope: conversationScope(sessionId()!), queueItemId: id });
   }
@@ -223,6 +233,7 @@ export function createSendNow(deps: SendNowDeps) {
       // bajo el mensaje recién escrito afirma una espera que no es suya.
       // Solo si ya había reloj: apuntarlo aquí encendería una fila quieta.
       setDesdeDeTurno((d) => (abierta in d ? { ...d, [abierta]: Date.now() } : d));
+      clearSteerUnconfirmed(abierta, id);
       taskQueues.remove(id, abierta);
       if (soloEsperabaFondo) threads.continueActivity(abierta, Date.now(), guardado?.id ?? null);
       // Con su `turno`: la relectura de la tarea a mitad del turno ya lo trae de disco, y sin id salía dos veces.
@@ -240,6 +251,7 @@ export function createSendNow(deps: SendNowDeps) {
       // El turno acaba de cerrar: el mensaje sigue en la cola y sale como el siguiente.
       if (clave === "chat.steer.not_running" || clave === "chat.steer.stopping") return;
       if (clave === "chat.steer.delivered") {
+        clearSteerUnconfirmed(abierta, id);
         taskQueues.remove(id, abierta);
         return;
       }
@@ -250,11 +262,15 @@ export function createSendNow(deps: SendNowDeps) {
         return;
       }
       // El ejecutor no pudo saber si entró. Se queda en la cola —borrarlo
-      // perdería lo escrito— y se avisa en la lengua de la ventana: la clave es
-      // interna y en el hilo se leía tal cual, con un reintento que repetía el
-      // mismo rechazo.
+      // perdería lo escrito— y se marca dentro de su tarjeta en la cola en lugar
+      // de insertar una fila suelta en el hilo.
       if (detalleDe(e) === ENTREGA_SIN_CONFIRMAR) {
-        noRecibeAMedias(abierta, proveedor, "chat.steer.unconfirmed", sourceWorkspace);
+        if (proveedor && !sinSteer().includes(proveedor)) setSinSteer((lista) => [...lista, proveedor]);
+        setSteerUnconfirmed?.((items) =>
+          items.some((item) => item.session === abierta && item.id === id)
+            ? items
+            : [...items, { session: abierta, id }],
+        );
         return;
       }
       reportarRechazo(threads, abierta, e);

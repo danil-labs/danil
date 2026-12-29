@@ -593,7 +593,7 @@ for (const changeKind of ["acepta", "rechaza"]) {
     "sin revisión el permiso se aprueba por su request_id",
   );
   assert.ok(!docO.body.textContent.includes("Aprobar acción"), "el gate aprobado deja de pedir respuesta");
-  assert.ok(!docO.body.textContent.includes("no indicó cómo contestarle"));
+  assert.ok(!docO.body.textContent.includes("No se pudo mostrar el permiso"));
   assert.deepEqual(oldEngine.failures, []);
   oldEngine.w.close();
 }
