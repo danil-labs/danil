@@ -486,9 +486,12 @@ test("webRailCatalog retries unavailable admitted catalogs with bounded backoff,
 
 test("a 401 with the session open closes only when identity repeats it; a transient one, a 5xx or a cut keep it", async () => {
   const dead = () => json({ code: "session_expired" }, { status: 401, headers: { "content-type": "application/problem+json" } });
+  const empty = () => json({ version: 1, items: [], primary: null, default_context: null });
   const down = () => json({ code: "unavailable" }, { status: 503, headers: { "content-type": "application/problem+json" } });
   const cases: [string, (() => Response)[], number][] = [
     ["revoked", [dead, dead], 1],
+    ["every session of the set closed", [empty, empty], 1],
+    ["an empty set and then the sessions again", [empty, () => json(sessions)], 0],
     ["transient 401", [dead, () => json(sessions)], 0],
     ["401 and then a 503", [dead, down, down], 0],
     ["503", [down], 0],

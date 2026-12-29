@@ -6,6 +6,7 @@
 // 5. `/m/` borra antes de irse al login.
 // 6. `/m/` al abrir con el contexto por omisión cerrado: entra con otro vigente; con el conjunto vacío va al login una sola
 //    vez; con identity caído ofrece reintentar y volver a entrar, y entra sola cuando vuelve.
+// 7. La web al abrir con el conjunto vacío enseña el login, no «Conectando…».
 // 4. Con la ventana abierta entra otra persona: se borra lo de la primera, se conserva lo de la segunda y la página abre con ella.
 import http from "node:http";
 import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
@@ -161,6 +162,16 @@ async function phone() {
   check("/m/ revocada: va al login y no deja nada", login && !state.keys.length && !state.copies, { login, ...state });
   await context.close();
 }
+async function opensEmpty() {
+  const { context, edge, open } = await visit();
+  edge.fail = (path) => {
+    if (path === "/v1/identity/sessions") return { status: 200, headers: { "content-type": "application/json", "access-control-allow-origin": local, "access-control-allow-credentials": "true" }, body: JSON.stringify({ version: 1, items: [], primary: null, default_context: null }) };
+    return path === "/v1/identity/me" ? problem(401, "session_not_in_set") : null;
+  };
+  const page = await open("/", 'a[href*="/v1/identity/login"]').catch(() => null);
+  check("la web con el conjunto vacío enseña el login", !!page);
+  await context.close();
+}
 /** Abrir `/m/` con la cookie de una sesión que ya no sirve entera. `PHONE_SHOTS=<carpeta>` guarda la pantalla en claro y oscuro. */
 async function phoneOpens(colorScheme) {
   const device = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, colorScheme };
@@ -238,6 +249,7 @@ try {
     survives("un 503 de identity no cierra ni borra", (edge) => { edge.fail = (path) => (path === "/v1/identity/sessions" ? problem(503, "unavailable") : null); }),
     survives("un 401 de una organización o de su máquina no cierra ni borra", (edge) => { edge.fail = (path, context) => (context && /^\/v1\/(machines|workspaces|credits)/.test(path) ? problem(401, "session_expired") : null); }),
     signedOut(),
+    opensEmpty(),
     replaced(true),
     replaced(false),
     phone(),
