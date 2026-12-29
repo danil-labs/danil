@@ -248,6 +248,7 @@ export function createSend(deps: SendDeps) {
     let enviado = false;
     // Lo que se iba a mandar, tal cual: si la máquina no contesta, sale después con esto mismo.
     let intento: { args: Record<string, unknown>; machine: string } | null = null;
+    let movedAttachments: string[] | null = null;
     try {
       const llevado = llevar ? await llevar(claveBorrador) : null;
       if (llevar && !llevado) throw CARRY_STOPPED;
@@ -286,6 +287,7 @@ export function createSend(deps: SendDeps) {
         }
       }
       const attachments = await attachmentsFor(m.attachments, opciones, proyecto);
+      movedAttachments = attachments;
       if (canonicalAgentId(resolvedProvider) === OPENCODE && !isFreeRouterModel(resolvedModel)) {
         const catalog = catalogos()[resolvedProvider];
         const selected = catalog?.models.find((model) => model.id === resolvedModel);
@@ -441,7 +443,7 @@ export function createSend(deps: SendDeps) {
     } catch (e) {
       return handleSendFailure(
         { activeView, agents, conversationScope, handoff, marcarQuieta, retirarNaciendo, sessionId, setArrancando, taskQueues, threads, workspaceContext },
-        { error: e, carryStopped: CARRY_STOPPED, outboxAhead: OUTBOX_AHEAD, intento, abierta, provisional, dormida, naceDormida, enviado, generation, initialWorkspace, initialContext, proyecto, clave, turnoPropio, entrando, m, clientMessageId, respuestas: Boolean(respuestas), deLaCola, waitsTurn, destination },
+        { error: e, carryStopped: CARRY_STOPPED, outboxAhead: OUTBOX_AHEAD, intento, abierta, provisional, dormida, naceDormida, enviado, generation, initialWorkspace, initialContext, proyecto, clave, turnoPropio, entrando, m, movedAttachments, clientMessageId, respuestas: Boolean(respuestas), deLaCola, waitsTurn, destination },
       );
     } finally {
       if (!enviado && abierta && pendingStarts.get(abierta) === start) pendingStarts.delete(abierta);
