@@ -20,7 +20,7 @@ import { callWorkspace } from "../model/links.ts";
 import { AttentionBook, classOf, type Envelope, FleetError, type MachineInfo, registryRow, type Slice, unwrap, wrap } from "../model/fleet/index.ts";
 import { clavesConocidas, manifiesto, t } from "../../../../ui/src/lib/i18n.ts";
 import { STORAGE_NOTICE_KEYS, isDiskFull } from "../../../../ui/src/lib/disk-space.ts";
-import { statusOf } from "../../../../ui/src/lib/status/index.ts";
+import { plainSentence, statusOf } from "../../../../ui/src/lib/status/index.ts";
 import { setMachineRoute as engineSetMachineRoute } from "../../../../engine-client/src/client.ts";
 
 export const setMachineRoute = (route: Parameters<typeof engineSetMachineRoute>[0]) => engineSetMachineRoute(route);
@@ -336,8 +336,9 @@ function createRouterCore(config: RouterConfig) {
         return { ...(own as Failure), code: innerStatus.code, clase: innerStatus.clase, status: innerStatus };
       }
       if (typeof own === "string" && own) {
+        if (!plainSentence(own)) console.warn(`[máquinas] ${error.code}:`, own);
         const innerStatus = statusOf(own, { machineName: name, state, power, wakes, lang, rawText: own });
-        return { what: own, detail: error.code, code: innerStatus.code, clase: innerStatus.clase, status: innerStatus };
+        return { what: own, detail: own, code: innerStatus.code, clase: innerStatus.clase, status: innerStatus };
       }
       const st = statusOf({ code: error.code }, { machineName: name, state, power, wakes, lang });
       return { what: { clave: "shell.service.failed" }, detail: error.code, code: st.code, clase: st.clase, status: st };

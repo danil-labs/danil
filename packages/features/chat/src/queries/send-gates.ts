@@ -327,21 +327,23 @@ export function createSendGates(deps: SendGatesDeps) {
       return (await ejecutarComando(id, lanzado, comando, null)) === null;
     }
     if (queueBusy() || cola().length > 0 || enCamino.has(claveAbierta())) {
-      const abierta = sessionId(), clave = claveAbierta(), delante = enCamino.get(clave);
+      const abierta = sessionId(), clave = claveAbierta(), delante = enCamino.get(clave), destino = deLaTarea(abierta);
+      // A otra máquina viajan siempre; en esta, solo si el motor los va a mandar por su cuenta.
+      const viajan = attachments.length > 0 && (Boolean(destino?.headers["x-danil-machine"]) || engineCanDispatch(abierta));
       setInput("");
       // Encolado se los lleva puestos: salen del borrador ya.
       setArchivos(archivos().filter((a) => !attachments.includes(a)));
-      if (!attachments.length && !delante) {
+      if (!viajan && !delante) {
         encolarYSoltar(prompt, attachments, message.task_mentions, message.recipients);
         return true;
       }
       // El motor manda lo encolado tal como está guardado: con sus adjuntos ya en su máquina. Mientras viajan, lo que
       // se mande después espera detrás. Si no pueden viajar y no consta que él despache, van como están: al enviarlo
       // la persona se vuelven a llevar.
-      const generacion = workspaceContext.generation(), destino = deLaTarea(abierta), carpeta = project();
+      const generacion = workspaceContext.generation(), carpeta = project();
       const turno = (async () => {
         await delante;
-        const listos = attachments.length
+        const listos = viajan
           ? await attachmentsFor(attachments, destino, carpeta).catch((e) => (engineCanDispatch(abierta) ? void setError(prosaDe(e)) : attachments))
           : attachments;
         if (generacion !== workspaceContext.generation()) return false;
