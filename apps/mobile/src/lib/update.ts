@@ -123,3 +123,51 @@ export function watchWebBuild(show: () => void): () => void {
 }
 
 export const reloadApp = () => window.location.reload();
+
+export const LEGACY_SW_RELOADED = "danil.phone.legacy-sw-cleaned";
+
+type SwRegistration = {
+  active?: { scriptURL?: string } | null;
+  waiting?: { scriptURL?: string } | null;
+  installing?: { scriptURL?: string } | null;
+  unregister(): Promise<boolean>;
+};
+
+type SwContainer = {
+  controller?: { scriptURL?: string } | null;
+  getRegistrations(): Promise<readonly SwRegistration[]>;
+};
+
+/**
+ * Un Service Worker antiguo en la raíz (como el retirado de Appv2 en `/sw.js`) puede seguir
+ * activo en Chrome y su PWA aunque `/sw.js` ya no exista, e interceptar `fetch` hacia el borde.
+ * Conserva solo `<base>m/sw.js` (avisos push sin `fetch`) y da de baja cualquier otro.
+ * Devuelve `true` si dio de baja el worker que estaba controlando esta página.
+ */
+export async function clearLegacyServiceWorkers(
+  container: SwContainer | undefined,
+  phoneBase: string,
+  origin: string,
+): Promise<boolean> {
+  if (!container || typeof container.getRegistrations !== "function") return false;
+  const expectedPath = `${phoneBase.replace(/\/+$/, "")}/sw.js`;
+  const isExpected = (scriptUrl: string | undefined) => {
+    if (!scriptUrl) return false;
+    try {
+      const parsed = new URL(scriptUrl, origin);
+      return parsed.origin === origin && parsed.pathname === expectedPath;
+    } catch {
+      return false;
+    }
+  };
+  let removedController = false;
+  const controllerUrl = container.controller?.scriptURL;
+  const registrations = await container.getRegistrations().catch(() => []);
+  for (const reg of registrations) {
+    const scriptUrl = reg.active?.scriptURL ?? reg.waiting?.scriptURL ?? reg.installing?.scriptURL;
+    if (isExpected(scriptUrl)) continue;
+    const removed = await reg.unregister().catch(() => false);
+    if (removed && controllerUrl && (!scriptUrl || scriptUrl === controllerUrl)) removedController = true;
+  }
+  return removedController;
+}

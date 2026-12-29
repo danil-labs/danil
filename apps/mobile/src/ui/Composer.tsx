@@ -963,7 +963,6 @@ export function Composer({
       <Sheet visible={sheet === "attach"} title={w("chat.attachments.add")} onClose={() => setSheet(null)}>
         <SheetOption testID="attach-photos" icon="image" label={t("composer.attach_photos")} onPress={() => void pickPhotos()} />
         <SheetOption testID="attach-files" icon="file" label={t("composer.attach_files")} onPress={() => void pickFiles()} />
-        <Text style={[styles.hint, { color: theme.textMuted, paddingHorizontal: 18, paddingTop: 8 }]}>{t("composer.unsupported_file")}</Text>
       </Sheet>
 
       <FreeConsentSheet row={routerAsking} theme={theme} onClose={() => setRouterAsking(null)} onSaved={() => setRouterAsking(null)} />

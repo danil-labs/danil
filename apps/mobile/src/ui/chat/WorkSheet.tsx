@@ -160,6 +160,7 @@ export function WorkSheet({
               onToggle={toggle}
               onLayout={onRowLayout}
               theme={theme}
+              active={run?.live ?? false}
             />
           ),
         )}

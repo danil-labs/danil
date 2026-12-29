@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildOf, pageOf, scriptsOf, watchChunks } from "../src/lib/update.ts";
+import { buildOf, clearLegacyServiceWorkers, pageOf, scriptsOf, watchChunks } from "../src/lib/update.ts";
 
 test("el build es la lista de scripts del teléfono, no solo la entrada", () => {
   const page = (common: string, entry: string) => `<script src="/m/_expo/static/js/web/__expo-metro-runtime-8c08.js" defer></script>
@@ -38,4 +38,38 @@ test("sin cargador de Metro (o con prefijo) no se rompe nada", () => {
   assert.equal(watchChunks({}, () => {}), false);
   const runtime: Record<string, unknown> = { __METRO_GLOBAL_PREFIX__: "x", x__loadBundleAsync: async () => {} };
   assert.equal(watchChunks(runtime, () => {}), true);
+});
+
+test("clearLegacyServiceWorkers da de baja workers ajenos en raíz y conserva /m/sw.js", async () => {
+  const unregistered: string[] = [];
+  const mk = (scriptURL: string) => ({
+    active: { scriptURL },
+    unregister: async () => {
+      unregistered.push(scriptURL);
+      return true;
+    },
+  });
+  const removedController = await clearLegacyServiceWorkers(
+    {
+      controller: { scriptURL: "https://app.danil.ai/sw.js" },
+      getRegistrations: async () => [mk("https://app.danil.ai/sw.js"), mk("https://app.danil.ai/m/sw.js")],
+    },
+    "/m/",
+    "https://app.danil.ai",
+  );
+  assert.equal(removedController, true);
+  assert.deepEqual(unregistered, ["https://app.danil.ai/sw.js"]);
+
+  // Si solo está /m/sw.js, no toca nada ni pide recargar.
+  unregistered.length = 0;
+  const kept = await clearLegacyServiceWorkers(
+    {
+      controller: { scriptURL: "https://app.danil.ai/m/sw.js" },
+      getRegistrations: async () => [mk("https://app.danil.ai/m/sw.js")],
+    },
+    "/m/",
+    "https://app.danil.ai",
+  );
+  assert.equal(kept, false);
+  assert.deepEqual(unregistered, []);
 });

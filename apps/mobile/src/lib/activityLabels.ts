@@ -114,15 +114,16 @@ function attemptLabel(step: Step, locale: ActivityLocale): RowLabel {
 }
 
 /** La cabecera de una fila, con la misma narración humana que `Timeline.tsx` del escritorio. */
-export function rowLabelFor(row: StepRow, locale: ActivityLocale): RowLabel {
+export function rowLabelFor(row: StepRow, locale: ActivityLocale, active = true): RowLabel {
   const n = row.steps.length;
   const first = row.steps[0];
   const target = first.target;
   const translate = activityTranslator(locale);
-  const narrated = n === 1 ? narrateStep(first, { live: first.running }, translate) : null;
+  const firstRunning = active && first.running;
+  const narrated = n === 1 ? narrateStep(first, { live: firstRunning }, translate) : null;
 
   if (n === 1 && first.cancel && first.kind !== "permission") return attemptLabel(first, locale);
-  if (n === 1 && first.running) return { ...runningLabelFor(first, locale), narrated };
+  if (n === 1 && firstRunning) return { ...runningLabelFor(first, locale), narrated };
   switch (row.kind) {
     case "permission": {
       const subject = target && commandSummary(target);
