@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { EdgeError, type EdgePerson } from "../../../packages/platform-client/src/edge.ts";
 import { edgeSession } from "../src/lib/edgeSession.ts";
 import { opensLoginAlone } from "../src/lib/authGuard.ts";
-import { callContext, contextFor, type EdgeContext, type EdgeSessionSet, NO_SESSIONS, readSessionSet, sessionSetOf } from "../src/lib/edge-sessions.ts";
+import { callContext, chosenOrgOf, chosenOrgText, contextFor, type EdgeContext, type EdgeSessionSet, NO_SESSIONS, readSessionSet, reloadsAfterChoosing, sessionSetOf } from "../src/lib/edge-sessions.ts";
 import { startingContext } from "../../../packages/session/src/starting-context.ts";
 import { catalogPage, placeWorkspaces, workspaceRead } from "../src/lib/edge-workspaces.ts";
 import type { Computer } from "../../../packages/platform-client/src/api.ts";
@@ -209,9 +209,29 @@ test("la organización por omisión pide otro login (SSO): va al login, no entra
 });
 
 test("elegir otra organización con la de omisión cerrada vuelve a esa tras recargar, no a la personal", async () => {
-  const s = edgeSession(identity(() => ({ defaultContext: null, contexts: [PERSONAL, ACME, BETA], people: ["user_A"] }), (c) => (c ? 200 : 401)), { schedule: clock().schedule, remembered: () => "org_b" });
+  // Dos cuentas comparten la organización: vuelve la que la eligió.
+  const [mine, shared] = [{ ...BETA, id: "ctx_b2", sub: "user_B" }, { ...BETA, sub: "user_A" }];
+  const chosen = chosenOrgOf(chosenOrgText({ org: "org_b", sub: "user_B" }));
+  const s = edgeSession(identity(() => ({ defaultContext: null, contexts: [PERSONAL, shared, mine], people: ["user_A", "user_B"] }), (c) => (c ? 200 : 401)), { schedule: clock().schedule, remembered: () => chosen });
   await s.load();
-  assert.equal(s.context()?.id, "ctx_b");
+  assert.equal(s.context()?.id, "ctx_b2");
+  for (const text of [null, "", "org_b", "{}", "[1,2]", "null"]) assert.equal(chosenOrgOf(text), null, String(text));
+});
+
+test("la única organización, elegida sola otra vez, no recarga sin fin", () => {
+  const chosen = { org: "org_a", sub: "user_A" };
+  assert.equal(reloadsAfterChoosing(chosen, null, 1), true);
+  assert.equal(reloadsAfterChoosing(chosen, chosen, 1), false);
+  assert.equal(reloadsAfterChoosing(chosen, { ...chosen, sub: "user_B" }, 1), true);
+  assert.equal(reloadsAfterChoosing(chosen, chosen, 2), true, "con varias elige la persona");
+});
+
+test("un 403 en un contexto no impide entrar con otro vigente", async () => {
+  const c = clock();
+  const s = edgeSession(identity(() => ({ defaultContext: null, contexts: [PERSONAL, ACME], people: ["user_A"] }), (context) => (context === "ctx_a" ? 200 : context ? 403 : 401)), { schedule: c.schedule });
+  await s.load();
+  assert.equal(s.context()?.id, "ctx_a");
+  assert.deepEqual(c.pending(), []);
 });
 
 test("ya dentro, las llamadas llevan el contexto con el que se entró y nunca el de otra cuenta de la cookie", () => {
@@ -233,6 +253,7 @@ test("una caída no es «sin sesión», tampoco a medias: sigue reintentando y e
   const cases: [string, () => EdgeSessionSet | null, (context: string | null) => number][] = [
     ["cae el conjunto", () => null, () => 401],
     ["cae `me` del otro contexto", () => set, (c) => (c ? 503 : 401)],
+    ["un 403 en el único que queda", () => set, (c) => (c ? 403 : 401)],
     ["un 403 sin otra organización: la cuenta se está preparando", () => of(["user_A"]), () => 403],
   ];
   for (const [name, read, answer] of cases) {

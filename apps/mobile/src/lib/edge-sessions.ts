@@ -7,6 +7,27 @@ import { startingContext } from "../../../../packages/session/src/starting-conte
 /** `sub`: la cuenta de la cookie a la que pertenece. */
 export type EdgeContext = { id: string; org: string; personal: boolean; sub?: string };
 
+/** La última organización elegida en esta pestaña y la cuenta que la eligió: dos cuentas pueden compartir organización. */
+export type ChosenOrg = { org: string; sub: string };
+
+export const chosenOrgText = (chosen: ChosenOrg): string => JSON.stringify([chosen.sub, chosen.org]);
+
+export function chosenOrgOf(text: string | null): ChosenOrg | null {
+  try {
+    const [sub, org] = JSON.parse(text ?? "[]") as unknown[];
+    return typeof sub === "string" && typeof org === "string" ? { sub, org } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Tras elegir, la página se relee entera. No si la única organización se elige sola y ya se había elegido: identity no la
+ * dejó puesta y recargar otra vez no lo cambia.
+ */
+export const reloadsAfterChoosing = (chosen: ChosenOrg, before: ChosenOrg | null, organizations: number): boolean =>
+  organizations !== 1 || before?.org !== chosen.org || before.sub !== chosen.sub;
+
 export type EdgeSessionSet = {
   defaultContext: string | null;
   contexts: EdgeContext[];
@@ -53,16 +74,16 @@ export function sessionSetOf(body: unknown): EdgeSessionSet {
 
 /**
  * Qué contexto llevan las llamadas: el de la organización activa y, sin ella, el que elegiría la web (`startingContext`).
- * `remembered`: la última organización elegida en esta pestaña.
+ * `remembered`: la última elegida en esta pestaña, con su cuenta.
  */
-export function contextFor(set: EdgeSessionSet, activeOrg: string | null, remembered: string | null = null): string | null {
+export function contextFor(set: EdgeSessionSet, activeOrg: string | null, remembered: ChosenOrg | null = null): string | null {
   if (activeOrg) {
     const match = set.contexts.find((context) => context.org === activeOrg);
     if (match) return match.id;
   }
   return startingContext(set.contexts, {
     server: set.contexts.find((context) => context.id === set.defaultContext),
-    remembered: set.contexts.find((context) => context.org === remembered),
+    remembered: set.contexts.find((context) => context.org === remembered?.org && context.sub === remembered.sub),
   })?.id ?? null;
 }
 
