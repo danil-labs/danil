@@ -255,6 +255,7 @@ const es = {
   "task.git.review.changes_requested": "Cambios solicitados",
 
   "signin.title": "Entra con tu cuenta de Danil",
+  "signin.again": "Volver a entrar",
   "signin.hint": "Aquí ves y diriges tus tareas en tus máquinas: tu VM de Danil y cualquier Mac o servidor conectado a tu cuenta.",
   "signin.email": "Correo",
   "signin.password": "Contraseña",
@@ -1013,6 +1014,7 @@ const en: Record<Key, string> = {
   "task.git.review.changes_requested": "Changes requested",
 
   "signin.title": "Sign in with your Danil account",
+  "signin.again": "Sign in again",
   "signin.hint": "See and steer your tasks on your machines here: your Danil VM and any Mac or server connected to your account.",
   "signin.email": "Email",
   "signin.password": "Password",
