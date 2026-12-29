@@ -5,7 +5,7 @@
  * Salir solo cuenta cuando el borde lo confirma (o contesta 401). Sin React: se prueba en Node.
  */
 import { EdgeError, type EdgePerson } from "../../../../packages/platform-client/src/edge.ts";
-import { contextFor, type EdgeContext, type EdgeSessionSet } from "./edge-sessions.ts";
+import { type ChosenOrg, contextFor, type EdgeContext, type EdgeSessionSet } from "./edge-sessions.ts";
 
 export type EdgeSessionState =
   | { kind: "loading" }
@@ -24,13 +24,14 @@ type Identity = {
 };
 /** Lo que se espera antes de la segunda pregunta si cerrar borraría algo: un tropiezo del borde no saca a nadie. */
 const CONFIRM_MS = 2_000;
-type Options = { schedule?: (run: () => void, ms: number) => () => void; first?: number; max?: number; copies?: () => boolean; /** La última organización elegida en esta pestaña. */ remembered?: () => string | null };
+type Options = { schedule?: (run: () => void, ms: number) => () => void; first?: number; max?: number; copies?: () => boolean; /** La última organización elegida en esta pestaña. */ remembered?: () => ChosenOrg | null };
 
 const FIRST_MS = 2_000;
 const MAX_MS = 60_000;
 const unauthorized = (error: unknown) => error instanceof EdgeError && error.status === 401;
+const forbidden = (error: unknown) => error instanceof EdgeError && error.status === 403;
 /** La persona ya no está en la organización de ese contexto. Otro 403 puede ser una cuenta que aún se prepara. */
-const removed = (error: unknown) => error instanceof EdgeError && error.status === 403 && error.code === "organization_access_denied";
+const removed = (error: unknown) => forbidden(error) && (error as EdgeError).code === "organization_access_denied";
 /** Ese contexto no sirve: cerrado, vencido o de una organización de la que salió. */
 const refused = (error: unknown) => unauthorized(error) || removed(error);
 /** Venció y identity no pudo renovarlo: esa organización pide otro login (SSO). Se entra ahí, no en otra en silencio. */
@@ -76,6 +77,7 @@ export function edgeSession(identity: Identity, options: Options = {}) {
   /**
    * Entra con el primer contexto del conjunto que identity acepte, en el orden de la web. `null` si ninguno sirve.
    * El de omisión va sin encabezado: así identity lo renueva si solo venció. `only`: solo ese.
+   * Otro 403 no frena la búsqueda, pero sin ninguno que sirva se lanza: puede ser pasajero y no es «sin sesión».
    */
   async function enter(set: EdgeSessionSet, only: boolean): Promise<{ person: EdgePerson; context: EdgeContext | null } | null> {
     const tries: (EdgeContext | null)[] = only || set.defaultContext || !set.contexts.length ? [null] : [];
@@ -85,13 +87,17 @@ export function edgeSession(identity: Identity, options: Options = {}) {
       tries.push(left.find((context) => context.id === next)!);
       left = left.filter((context) => context.id !== next);
     }
+    let doubt: unknown = null;
     for (const context of tries) {
       try {
         return { person: await identity.me(context), context };
       } catch (error) {
-        if (!refused(error)) throw error;
+        if (refused(error)) continue;
+        if (!context || !forbidden(error)) throw error;
+        doubt ??= error;
       }
     }
+    if (doubt) throw doubt;
     return null;
   }
 
