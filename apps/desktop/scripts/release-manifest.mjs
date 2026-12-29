@@ -18,6 +18,7 @@ export const PLATFORM_ORDER = ['windows', 'macos', 'linux'];
 export const PLATFORMS = {
   windows: {
     name: 'windows',
+    label: 'Windows',
     runner: 'windows-latest',
     target: 'windows',
     manifestFile: 'latest-windows.json',
@@ -27,6 +28,7 @@ export const PLATFORMS = {
   },
   macos: {
     name: 'macos',
+    label: 'macOS Apple Silicon',
     runner: 'macos-latest',
     target: 'darwin',
     manifestFile: 'latest-darwin.json',
@@ -36,6 +38,7 @@ export const PLATFORMS = {
   },
   linux: {
     name: 'linux',
+    label: 'Linux x86_64',
     runner: 'ubuntu-22.04',
     target: 'linux',
     manifestFile: 'latest-linux.json',
@@ -74,6 +77,25 @@ export function buildMatrix(platformsInput) {
 
 export function expectedStableFiles(platformsInput) {
   return parsePlatforms(platformsInput).flatMap((name) => PLATFORMS[name].stableFiles);
+}
+
+/** Línea de descargas de las notas: solo los SO cuyo instalador está en `assets`. */
+export function downloadsLine(assets) {
+  const present = PLATFORM_ORDER.map((name) => PLATFORMS[name]).filter(({ stableFiles }) => assets.includes(stableFiles[0]));
+  if (present.length === 0) throw new Error('Ningún instalador para citar en las notas.');
+  return present
+    .map(({ label, stableFiles }) => `${label}: \`${stableFiles[0]}\``)
+    .join(' · ');
+}
+
+/** Pone al día esa línea en unas notas ya publicadas; el resto queda igual. */
+export function refreshDownloadsLines(notes, assets) {
+  const starts = PLATFORM_ORDER.map((name) => `${PLATFORMS[name].label}: \`${PLATFORMS[name].stableFiles[0]}\``);
+  const line = downloadsLine(assets);
+  return notes
+    .split('\n')
+    .map((text) => (starts.some((start) => text.startsWith(start)) ? line : text))
+    .join('\n');
 }
 
 export function parseMinisignSignedFilename(sigFileB64) {
@@ -276,6 +298,13 @@ async function runCli(argv) {
         console.log(file);
       }
       return;
+    // `--assets`: nombres de archivo separados por saltos de línea.
+    case 'downloads-line':
+      console.log(downloadsLine(flags.assets.split('\n')));
+      return;
+    case 'refresh-notes':
+      process.stdout.write(refreshDownloadsLines(readFileSync(flags.notes, 'utf8'), flags.assets.split('\n')));
+      return;
     case 'updater-asset': {
       const [name] = parsePlatforms(flags.platform);
       if (!flags.version) throw new Error('Falta --version');
@@ -316,7 +345,7 @@ async function runCli(argv) {
     }
     default:
       throw new Error(
-        `Subcomando desconocido «${command ?? ''}». Usa: matrix | platforms | manifest-files | stable-files | updater-asset | build | verify.`,
+        `Subcomando desconocido «${command ?? ''}». Usa: matrix | platforms | manifest-files | stable-files | downloads-line | refresh-notes | updater-asset | build | verify.`,
       );
   }
 }
