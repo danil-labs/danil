@@ -27,9 +27,23 @@ function scopedQuery(org?: string | null) {
 /** Lo que esta pestaña estaba pagando, para volver de Stripe a la misma organización con la misma cuenta. */
 export function payingScope(): BillingScope | null {
   try {
-    const value = JSON.parse(sessionStorage.getItem(BILLING_SCOPE_KEY) ?? "null") as Partial<BillingScope> | null;
-    return typeof value?.org === "string" && typeof value.account === "string" ? { org: value.org, account: value.account } : null;
+    const value = JSON.parse(sessionStorage.getItem(BILLING_SCOPE_KEY) ?? "null") as Partial<BillingScope & { expires: number }> | null;
+    return typeof value?.org === "string" && typeof value.account === "string" && Number(value.expires) > Date.now() ? { org: value.org, account: value.account } : null;
   } catch { return null; }
+}
+
+/**
+ * El portal de Stripe vuelve a `/billing` a secas: lo que se estaba viendo pasa a la dirección, una sola vez. Así una
+ * recarga sigue en la misma y otra visita a `/billing` abre la activa.
+ */
+export function restorePayingScope(): void {
+  const url = new URL(location.href);
+  const at = payingScope();
+  if (!at || [...url.searchParams.keys()].length) return;
+  sessionStorage.removeItem(BILLING_SCOPE_KEY);
+  url.searchParams.set("org", at.org!);
+  url.searchParams.set("account", at.account!);
+  history.replaceState(history.state, "", url.href);
 }
 
 /** Ruta de cobro `/billing`, opcionalmente enfocada en una organización válida (`?org=<orgId>`) y con `return=desk` en Desk. */
@@ -40,10 +54,9 @@ export function billingHref(orgId?: string | null, origin?: string) {
   return origin ? new URL(`/billing${suffix}`, origin).href : `${billingPath()}${suffix}`;
 }
 
-/** «Crear workspace»: `/billing?create=1` elige Pro o Team. Desk la abre en el navegador con `return=desk`. */
-export function createWorkspaceHref(origin?: string) {
-  if (origin) return new URL("/billing?create=1&return=desk", origin).href;
-  const account = seen()?.account;
+/** «Crear workspace»: `/billing?create=1` elige Pro o Team. Desk la abre en el navegador con `return=desk` y su cuenta. */
+export function createWorkspaceHref(origin?: string, account = seen()?.account) {
+  if (origin) return new URL(`/billing?${new URLSearchParams({ create: "1", return: "desk", ...(account ? { account } : {}) })}`, origin).href;
   return `${billingPath()}?${new URLSearchParams({ create: "1", ...(account ? { account } : {}) })}`;
 }
 
@@ -89,7 +102,7 @@ export function rememberBillingLogin() {
 
 export function rememberBillingReturn(checkoutId?: string) {
   const at = seen();
-  if (at?.org && at.account) sessionStorage.setItem(BILLING_SCOPE_KEY, JSON.stringify(at));
+  if (at?.org && at.account) sessionStorage.setItem(BILLING_SCOPE_KEY, JSON.stringify({ ...at, expires: Date.now() + BILLING_MAX_AGE_MS }));
   if (location.pathname !== billingPath()) return;
   const url = new URL(location.href);
   url.searchParams.delete("promo");

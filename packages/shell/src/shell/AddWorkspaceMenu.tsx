@@ -123,7 +123,7 @@ export default function AddWorkspaceMenu(props: {
             </Pressable>
           </Show>
           <Show when={canCreate()}>
-            <Pressable role="menuitem" class={entry} data-create-workspace={freeOnly() ? undefined : ""} data-hire-plan={freeOnly() ? "" : undefined} onClick={() => { close(); void openCreateWorkspace(); }}>
+            <Pressable role="menuitem" class={entry} data-create-workspace={freeOnly() ? undefined : ""} data-hire-plan={freeOnly() ? "" : undefined} onClick={() => { close(); void openCreateWorkspace(props.sessions.groups()); }}>
               <FolderPlus size={15} aria-hidden="true" />
               <span>{t(freeOnly() ? "shell.workspaces.hire_plan" : "shell.workspaces.create")}<small class="block text-caption text-neutral-500">{t("shell.workspaces.create_subtitle")}</small></span>
             </Pressable>

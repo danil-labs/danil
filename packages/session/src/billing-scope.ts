@@ -6,13 +6,15 @@
  * - Pedida (`?org=`, `?account=`): esa. Si ninguna cuenta de la cookie la tiene, `missing()`: hay que entrar con la correcta.
  * - Sin pedir: la que se estaba pagando en esta pestaña, la última abierta en este navegador o la que quedó activa.
  * - Una respuesta solo vale con el eco del contexto y de la organización que se mandaron.
+ * - Un contexto vencido se renueva y la llamada se repite: identity solo renueva por su cuenta el de omisión y sin
+ *   encabezado. Si la organización pide otro login (SSO, MFA), `authOrg()` dice cuál.
  */
 import { EdgeError, type EdgeDeployment, edgeTransport, type EdgeTransport } from "../../platform-client/src/edge.ts";
 import type { BillingScope } from "../../platform-client/src/billing-route.ts";
 import { startingContext } from "./starting-context.ts";
 
 type Context = { id: string; org: string; personal: boolean; role: string | null };
-type Account = { session: string; sub: string; contexts: Context[] };
+type Account = { session: string; sub: string; email: string | null; contexts: Context[] };
 type Set = { accounts: Account[]; primary: string | null; active: string | null };
 
 export type BillingWanted = {
@@ -45,7 +47,7 @@ function setOf(body: unknown): Set {
       const id = text(c.context_id), org = text(c.org);
       return id && org ? [{ id, org, personal: c.personal === true, role: text(c.role) }] : [];
     });
-    return [{ session, sub, contexts }];
+    return [{ session, sub, email: text(item.email), contexts }];
   });
   return { accounts, primary: text(raw.primary), active: text(raw.default_context) };
 }
@@ -56,12 +58,17 @@ export function billingScope(options: EdgeDeployment, request: typeof fetch, wan
   let picked: Account | null = null;
   let current: Context | null = null;
   let missing = false;
+  let authOrg: string | null = null;
+  /** Contextos que identity ya no acepta: el conjunto los sigue listando y no se vuelven a elegir. */
+  const dead = new globalThis.Set<string>();
+  const reviving = new Map<string, Promise<{ account: Account; context: Context } | null>>();
   let resolving: Promise<void> | null = null;
 
   const readSet = async () => {
     const body = await (await plain.call("identity/sessions")).json().catch(() => null) as { items?: unknown } | null;
     if (!Array.isArray(body?.items)) throw new EdgeError(503, null, "unavailable");
     const set = setOf(body);
+    for (const a of set.accounts) a.contexts = a.contexts.filter((c) => !dead.has(c.id));
     if (!set.accounts.length) throw new EdgeError(401, null, "session_not_in_set");
     return set;
   };
@@ -75,15 +82,60 @@ export function billingScope(options: EdgeDeployment, request: typeof fetch, wan
     return accounts.find((a) => a.session === found?.session_id && a.contexts.length > 0) ?? null;
   }
   async function readable(path: string, tries: { account: Account; context: Context }[]) {
-    for (const at of tries) {
-      try {
-        await (await plain.call(path, { headers: { [SESSION]: at.context.id } })).body?.cancel();
-        return at;
-      } catch (error) {
-        if (!(error instanceof EdgeError) || ![401, 403, 404].includes(error.status)) throw error;
+    for (let at of tries) {
+      for (let renewed = false; ; renewed = true) {
+        try {
+          await (await plain.call(path, { headers: { [SESSION]: at.context.id } })).body?.cancel();
+          return at;
+        } catch (error) {
+          if (!(error instanceof EdgeError) || ![401, 403, 404].includes(error.status)) throw error;
+          const again = error.status === 401 && !renewed ? await revive(at.account, at.context, error.code).catch(() => null) : null;
+          if (!again) break;
+          at = again;
+        }
       }
     }
+    // Un link que ninguna cuenta puede leer no es motivo para pedir el login de una organización.
+    authOrg = null;
     return null;
+  }
+
+  /**
+   * Otro contexto de la misma persona y la misma organización en lugar de uno que identity ya no acepta: el que otra
+   * pestaña o un login nuevo hayan abierto y, si venció y no hay otro, uno renovado. `null`: no lo hay.
+   */
+  function revive(account: Account, context: Context, code: string | null) {
+    const running = reviving.get(context.id);
+    if (running) return running;
+    const work = (async () => {
+      dead.add(context.id);
+      const reread = async () => {
+        accounts = (await readSet().catch((error: unknown) => { if (error instanceof EdgeError && error.status === 401) { accounts = []; picked = current = null; } throw error; })).accounts;
+        const own = accounts.filter((a) => a.sub === account.sub && inOrg(a, context.org)).sort((a, b) => Number(b.session === account.session) - Number(a.session === account.session))[0];
+        return own ? { account: own, context: inOrg(own, context.org)! } : null;
+      };
+      let next = await reread();
+      if (!next && code === "session_expired" && accounts.some((a) => a.session === account.session)) {
+        try {
+          await (await plain.mutation("identity/contexts", { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() }, body: JSON.stringify({ organization: context.org, session_id: account.session }) })).body?.cancel();
+        } catch (error) {
+          if (!(error instanceof EdgeError) || error.code !== "organization_auth_required") throw error;
+          authOrg = context.org;
+          throw new EdgeError(401, null, "organization_auth_required");
+        }
+        next = await reread();
+        if (!next) throw new EdgeError(503, null, "organization_context_pending");
+      }
+      if (picked?.sub === account.sub) {
+        if (current?.id === context.id) { picked = next?.account ?? null; current = next?.context ?? null; }
+        else picked = accounts.find((a) => a.session === picked?.session) ?? next?.account ?? picked;
+      }
+      return next;
+    })();
+    reviving.set(context.id, work);
+    // Un fallo pasajero no condena el contexto: la siguiente llamada lo intenta otra vez.
+    work.catch(() => { reviving.delete(context.id); dead.delete(context.id); });
+    return work;
   }
 
   async function resolve() {
@@ -151,11 +203,23 @@ export function billingScope(options: EdgeDeployment, request: typeof fetch, wan
     if (missing) throw new EdgeError(401, null, "other_account");
     const headers = new Headers(init?.headers);
     const own = headers.get(SESSION);
-    const context = own ? picked?.contexts.find((c) => c.id === own) : current;
-    // Una cuenta sin ninguna organización solo se puede nombrar si es la única de la cookie.
-    if (!context && (own || accounts.length > 1)) throw new EdgeError(401, null, "other_account");
+    let context = own ? picked?.contexts.find((c) => c.id === own) : current;
+    // Sin contexto contesta el de omisión: solo vale para la única cuenta de la cookie y si aún no tiene ninguno.
+    if (!context && (own || accounts.length !== 1 || accounts[0].contexts.length)) throw new EdgeError(401, null, accounts.length ? "other_account" : "session_not_in_set");
+    const account = picked;
     if (context) headers.set(SESSION, context.id);
-    const response = await request(input, { ...init, headers });
+    let response = await request(input, { ...init, headers });
+    // Un 401 es de antes de llegar al servicio: repetir la misma llamada (y su `Idempotency-Key`) no cobra dos veces.
+    if (response.status === 401 && context && account) {
+      const { code } = await response.clone().json().catch(() => ({})) as { code?: unknown };
+      const next = await revive(account, context, text(code));
+      if (next) {
+        context = next.context;
+        headers.set(SESSION, context.id);
+        await response.body?.cancel();
+        response = await request(input, { ...init, headers });
+      }
+    }
     if (context && response.ok && (response.headers.get("X-Danil-Session-Applied") !== context.id || response.headers.get("X-Danil-Session-Applied-Org") !== context.org)) {
       await response.body?.cancel();
       throw new EdgeError(502, null, "session_echo_mismatch");
@@ -189,8 +253,12 @@ export function billingScope(options: EdgeDeployment, request: typeof fetch, wan
     ready,
     /** Ninguna cuenta de la cookie tiene la organización pedida. */
     missing: () => missing,
+    /** La organización que pide otro login (SSO, MFA) para renovar su sesión. */
+    authOrg: () => authOrg,
     /** Entrar no puede sacar a las otras cuentas de la cookie. */
     several: () => accounts.length > 1 || missing,
+    /** La cuenta con la que se ve, solo si hay varias: el nombre de la organización no basta para saber quién paga. */
+    email: () => (accounts.length > 1 ? picked?.email ?? null : null),
     current: (): BillingScope | null => (picked ? { org: current?.org ?? null, account: picked.sub } : null),
   };
 }

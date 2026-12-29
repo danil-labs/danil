@@ -2,6 +2,7 @@
 // Gate de `/billing` con dos cuentas en el navegador, en Chromium real y con el borde y Stripe simulados: lo que se
 // enseña y lo que se cobra es siempre de la organización pedida, y si ninguna cuenta la tiene no se enseña ni se cobra nada.
 // El borde simulado responde como el real: el contexto elige la organización; sin él, la de omisión de la primera cuenta.
+// Un contexto vencido sigue en el conjunto y nombrarlo es 401; `POST /contexts` lo renueva o pide otro login (SSO, MFA).
 // `BILLING_SHOTS=<carpeta>` guarda las pantallas en claro y oscuro.
 import http from "node:http";
 import { createReadStream, existsSync, statSync } from "node:fs";
@@ -42,7 +43,8 @@ const CATALOG = {
   credit_packs: [{ pack_id: "pack_100", sellable: true, credits: mxn(100) }],
 };
 
-async function visit(path, { people = [ANA, BEA], active = "ctx_norte", colorScheme = "light", linkOrg = "org_taller" } = {}) {
+async function visit(path, { people = [ANA, BEA], active = "ctx_norte", colorScheme = "light", linkOrg = "org_taller", expired = [], interactive = false, unopened = [] } = {}) {
+  people = structuredClone(people);
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "es-MX", colorScheme });
   const state = { active, seen: [], stripe: [], checkout: null };
   const headers = { "access-control-allow-origin": local, "access-control-allow-credentials": "true", "access-control-allow-headers": "content-type, idempotency-key, x-csrf-token, x-danil-csrf, x-danil-session, x-request-id", "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE", "access-control-expose-headers": "x-danil-session-applied, x-danil-session-applied-org" };
@@ -66,14 +68,22 @@ async function visit(path, { people = [ANA, BEA], active = "ctx_norte", colorSch
     const no = (status, code) => route.fulfill({ status, headers: { ...headers, "content-type": "application/problem+json" }, body: JSON.stringify({ code }) });
     if (p === "identity/csrf") return json({ csrf_token: "t" });
     if (p === "capabilities") return json({ version: 1, items: [{ name: "identity.organizations", version: 1, status: "available", state: "available", available: true }], capabilities: [{ name: "identity.organizations", version: 1, status: "available" }] });
-    const contexts = (a, more) => a.orgs.map((o) => ({ context_id: o.context, org: o.id, org_name: o.name, plan: o.plan, personal: o.personal, role: "owner", ...more }));
+    const contexts = (a, more) => a.orgs.filter((o) => more || !unopened.includes(o.id)).map((o) => ({ context_id: unopened.includes(o.id) ? null : o.context, org: o.id, org_name: o.name, plan: o.plan, personal: o.personal, role: "owner", ...more }));
     if (p === "identity/sessions") return json({ version: 1, items: people.map((a) => ({ session_id: a.session, sub: a.sub, email: a.email, contexts: contexts(a) })), primary: people[0].session, default_context: state.active });
     if (p === "identity/sessions/catalog") return json({ version: 1, items: people.map((a) => ({ session_id: a.session, sub: a.sub, email: a.email, contexts: contexts(a, { status: "active", catalog_state: "listed", workspaces: [] }) })) });
-    if (!at) return no(401, "session_not_in_set");
+    if (p === "identity/contexts") {
+      const { organization, session_id } = JSON.parse(req.postData());
+      const renewed = people.find((a) => a.session === session_id)?.orgs.find((o) => o.id === organization);
+      if (interactive || !renewed) return no(409, "organization_auth_required");
+      renewed.context += "_2";
+      return json({ context_id: renewed.context, org: organization }, 201);
+    }
+    if (sent && expired.includes(sent)) return no(401, "session_expired");
+    if (!at || (unopened.includes(at.id))) return no(401, "session_not_in_set");
     const organizations = who.orgs.map((o) => ({ id: o.id, name: o.name, plan: o.plan, role: "owner", type: o.personal ? "personal" : "team" }));
     if (p === "identity/me") return json({ id: who.sub, name: who.name, email: who.email, workspace: null, organizations, active_organization_id: at.id, welcome_seen_at: "2027-01-01T00:00:00Z" });
     if (p === "identity/organizations") return json({ items: organizations, active_organization_id: at.id });
-    if (p === "identity/organizations/select") { const wanted = organizations.find((o) => o.id === JSON.parse(req.postData()).organization_id); return wanted ? json({ organization: wanted, workspace: null }) : no(404, "organization_not_found"); }
+    if (p === "identity/organizations/select") { const wanted = organizations.find((o) => o.id === JSON.parse(req.postData()).organization_id); unopened = unopened.filter((id) => id !== wanted?.id); return wanted ? json({ organization: wanted, workspace: null }) : no(404, "organization_not_found"); }
     if (p === "billing/catalog") return json(CATALOG);
     if (p === "billing/organization") return json({ organization_id: at.id, plan_key: at.plan, state: "active", payer: { is_you: true } });
     if (p === "credits/balance") return json({ organization_id: at.id, balance: mxn(at.id.length), available: mxn(at.id.length), included: mxn(0), gift: mxn(0), purchased: mxn(0) });
@@ -178,6 +188,35 @@ const scenarios = {
     await shot(other, "link-sin-cuenta");
     check("un link de pago que ninguna cuenta administra no se puede pagar y ofrece entrar", missing && !other.writes().length && !(await other.text()).includes("Pagar con tarjeta"), brief(other));
     await other.context.close();
+  },
+  async expired() {
+    const v = await visit("/billing?org=org_norte", { people: [ANA], expired: ["ctx_norte"] });
+    const shown = await v.says("Tu plan: Enterprise");
+    check("una organización con la sesión vencida se renueva sola, sin pedir entrar", shown && v.money().some((s) => s.sent === "ctx_norte_2"), { calls: brief(v), text: (await v.text()).slice(0, 200) });
+    await v.context.close();
+    const locked = await visit("/billing?org=org_norte", { people: [ANA], expired: ["ctx_norte"], interactive: true });
+    const link = await locked.page.locator('a[href*="/v1/identity/login"]').first().getAttribute("href", { timeout: 15_000 }).catch(() => null);
+    check("si la organización pide otro login, se entra directo a esa", !!link?.includes("org_norte") && !(await locked.text()).includes("Tu plan"), { link });
+    await locked.context.close();
+    // Lo que deja ese login: otra sesión de la misma persona, con la vencida todavía en el conjunto.
+    const again = { ...ANA, session: "fam_ana_2", orgs: [org("ctx_norte_nuevo", "org_norte", "Norte", "enterprise")] };
+    const back = await visit("/billing?org=org_norte", { people: [ANA, again], expired: ["ctx_norte"], interactive: true });
+    const entered = await back.says("Tu plan: Enterprise");
+    check("al volver de entrar se usa la sesión nueva y no vuelve a pedirla", entered && back.money().some((s) => s.sent === "ctx_norte_nuevo"), { calls: brief(back), text: (await back.text()).slice(0, 200) });
+    await back.context.close();
+  },
+  async unopened() {
+    const v = await visit("/billing?org=org_taller", { unopened: ["org_taller"] });
+    const shown = await v.says("Tu plan: Pro");
+    await settle(500);
+    check("una organización de la segunda cuenta que aún no se había abierto se abre y se enseña", shown && all(v.money(), "org_taller"), { calls: brief(v), text: (await v.text()).slice(0, 200) });
+    await v.context.close();
+  },
+  async unasked() {
+    const v = await visit("/billing");
+    const shown = await v.says("Tu plan: Enterprise");
+    check("con dos cuentas y sin pedir nada, se dice con qué cuenta se está viendo", shown && (await v.text()).includes("Norte · ana@acme.example"), (await v.text()).slice(0, 200));
+    await v.context.close();
   },
   async alone() {
     const v = await visit("/billing", { people: [ANA] });

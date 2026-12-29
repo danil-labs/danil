@@ -23,7 +23,7 @@ import { seguirElTema } from "../lib/theme";
 import { SessionLoading } from "./auth/SessionLoading";
 import { signInError, WorkosAuthPage } from "./auth/workos";
 import BillingPlan from "./BillingPlan";
-import { billingHref, payingScope, rememberBillingLogin, setBillingScope } from "./billing-route";
+import { billingHref, payingScope, rememberBillingLogin, restorePayingScope, setBillingScope } from "./billing-route";
 import { BILLING_RETURN_KEY, checkoutReturn, returningCheckout } from "./billing-v2-return";
 import CheckoutReturn from "./CheckoutReturn";
 import { isOrganizationAuthRequired } from "./organization-context";
@@ -53,6 +53,8 @@ export function startBilling(options: WebSessionDeployment, root: HTMLElement) {
 function BillingPage(props: { options: WebSessionDeployment }) {
   const options = untrack(() => props.options);
   const home = new URL(import.meta.env.BASE_URL, location.origin).href;
+  const returning = !!checkoutReturn(location.href).id || !!sessionStorage.getItem(BILLING_RETURN_KEY);
+  if (!returning) restorePayingScope();
   const query = new URLSearchParams(location.search);
   const plan = query.get("plan") ?? "";
   const initialPlan = plan || undefined;
@@ -70,7 +72,6 @@ function BillingPage(props: { options: WebSessionDeployment }) {
   const [otherAccount, setOtherAccount] = createSignal(false);
   const [authOrg, setAuthOrg] = createSignal<string>();
   const [attemptedDefault, setAttemptedDefault] = createSignal<string>();
-  const returning = !!checkoutReturn(location.href).id || !!sessionStorage.getItem(BILLING_RETURN_KEY);
   const fromDesk = query.get("return") === "desk";
   // `?create=1`: «Crear workspace» del «+» del riel (web, `/m` y Desk) lleva aquí a elegir Pro o Team.
   const creating = query.get("create") === "1";
@@ -98,7 +99,11 @@ function BillingPage(props: { options: WebSessionDeployment }) {
   async function authorized<T>(call: () => Promise<T>): Promise<T> {
     try { return await call(); }
     catch (error) {
-      if (error instanceof PlatformSessionError && error.status === 401) { setOtherAccount(error.code === "other_account"); setExpired(true); }
+      if (error instanceof PlatformSessionError && error.status === 401) {
+        setOtherAccount(error.code === "other_account");
+        if (error.code === "organization_auth_required") setAuthOrg(scope.authOrg() ?? undefined);
+        setExpired(true);
+      }
       throw error;
     }
   }
@@ -220,6 +225,8 @@ function BillingPage(props: { options: WebSessionDeployment }) {
   // Mientras se elige la organización (pedida o recordada) aún no hay plan que enseñar: se espera, no se supone.
   const choosing = () => {
     const current = ready();
+    // Con una organización pedida no se enseña el plan de ninguna otra mientras se abre la suya.
+    if (current && requestedOrg && !returning && !resuming && current.active !== requestedOrg) return true;
     if (!current || current.active || returning || resuming) return false;
     const id = requested() ?? preferred()?.id;
     return !!id && (requested() ? attemptedRequested() : attemptedDefault()) !== id;
@@ -238,7 +245,7 @@ function BillingPage(props: { options: WebSessionDeployment }) {
         <div class="mx-auto grid w-[min(1180px,calc(100%-32px))] gap-8 pt-6 pb-16 sm:w-[min(1180px,calc(100%-48px))] sm:pt-10">
           <nav class="flex min-w-0 items-center justify-between gap-3">
             <a href={home} class="inline-flex min-h-9 items-center gap-2 text-body font-semibold tracking-[-0.01em] text-neutral-950 no-underline">Danil</a>
-            <Show when={active()?.name}>{name => <span class="min-w-0 truncate rounded-full border border-border-strong px-3 py-1 text-ui text-neutral-700">{name()}</span>}</Show>
+            <Show when={active()?.name}>{name => <span class="min-w-0 truncate rounded-full border border-border-strong px-3 py-1 text-ui text-neutral-700">{name()}{(email => email ? ` · ${email}` : "")(scope.email())}</span>}</Show>
           </nav>
           <Show when={!profile.error} fallback={<BillingNotice urgent message={t("web.billing_v2.error")} onRetry={retryProfile} />}>
             <Show when={paymentLink === null} fallback={<section class="mx-auto grid w-full max-w-xl gap-4 sm:my-10">

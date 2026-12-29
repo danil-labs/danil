@@ -11,7 +11,7 @@ const BEA = account("fam_bea", "user_bea", [["ctx_bea", "org_bea", true], ["ctx_
 type Seen = { method: string; path: string; context: string | null; body: string | null };
 
 /** Un borde con las reglas del real: el contexto elige la organización; sin él, la de omisión de la primera cuenta. */
-function edge(items = [ANA, BEA], more: { answer?: (seen: Seen) => Response | undefined; catalog?: unknown } = {}) {
+function edge(items = [ANA, BEA], more: { answer?: (seen: Seen) => Response | undefined; catalog?: unknown; expired?: string[]; interactive?: boolean } = {}) {
   const seen: Seen[] = [];
   const state = { items, primary: items[0]?.session_id ?? null, active: "ctx_uno" as string | null };
   const json = (status: number, body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { "content-type": status < 400 ? "application/json" : "application/problem+json", ...headers } });
@@ -25,6 +25,14 @@ function edge(items = [ANA, BEA], more: { answer?: (seen: Seen) => Response | un
     if (own) return own;
     if (path === "identity/sessions") return json(200, { version: 1, items: state.items, primary: state.primary, default_context: state.active });
     if (path === "identity/sessions/catalog") return json(200, more.catalog ?? { items: [] });
+    // Como identity: un contexto vencido nombrado es 401; `POST /contexts` lo cambia por otro (o pide otro login).
+    if (path === "identity/contexts") {
+      const { organization, session_id } = JSON.parse(call.body!) as { organization: string; session_id: string };
+      if (more.interactive) return json(409, { code: "organization_auth_required" });
+      state.items = state.items.map((a) => (a.session_id === session_id ? { ...a, contexts: a.contexts.map((c) => (c.org === organization ? { ...c, context_id: `${c.context_id}_2` } : c)) } : a));
+      return json(201, {});
+    }
+    if (context && more.expired?.includes(context)) return json(401, { code: "session_expired" });
     const used = context ?? state.active;
     const org = state.items.flatMap((a) => a.contexts).find((c) => c.context_id === used)?.org;
     if (!org) return json(401, { code: "session_not_in_set" });
@@ -138,6 +146,56 @@ test("una organización de la persona que la cookie aún no abrió: se entra con
   assert.deepEqual([scope.missing(), scope.current()?.account], [false, "user_bea"]);
 });
 
+test("una organización vencida se renueva sola y la misma llamada se repite con su contexto nuevo", async () => {
+  const e = edge([ANA], { expired: ["ctx_uno"] });
+  const { scope, transport } = e.page({ org: "org_uno" });
+  const pay = scope.of(transport, "org_uno");
+  const [a, b] = await Promise.all([pay.mutation("credits/purchases", { body: "{}", headers: { "Idempotency-Key": "k" } }), transport.call("billing/organization")]);
+  assert.deepEqual([(await a.json() as { organization_id: string }).organization_id, (await b.json() as { organization_id: string }).organization_id], ["org_uno", "org_uno"]);
+  assert.equal(e.seen.filter((s) => s.path === "identity/contexts").length, 1, "una renovación para las dos llamadas");
+  assert.deepEqual(e.seen.filter((s) => s.path === "credits/purchases").map((s) => s.context), ["ctx_uno", "ctx_uno_2"]);
+  await pay.mutation("billing/portal-sessions");
+  assert.equal(e.seen.at(-1)?.context, "ctx_uno_2");
+});
+
+test("si la organización pide otro login se dice cuál; con uno ya abierto se usa ese", async () => {
+  const locked = edge([ANA], { expired: ["ctx_uno"], interactive: true });
+  const one = locked.page({ org: "org_uno" });
+  assert.deepEqual(await failure(one.org()), [401, "organization_auth_required"]);
+  assert.equal(one.scope.authOrg(), "org_uno");
+  // Volver de entrar añade otra sesión de la misma persona y la vencida sigue en el conjunto.
+  const again = account("fam_ana_2", "user_ana", [["ctx_uno_nuevo", "org_uno"]]);
+  const back = edge([ANA, again], { expired: ["ctx_uno"], interactive: true });
+  assert.equal(await back.page({ org: "org_uno" }).org(), "org_uno");
+  assert.equal(back.seen.at(-1)?.context, "ctx_uno_nuevo");
+});
+
+test("una organización que se cerró en otra pestaña no pasa a otra", async () => {
+  const e = edge([ANA]);
+  const { transport, org } = e.page({ org: "org_uno" });
+  await org();
+  e.state.items = [{ ...ANA, contexts: ANA.contexts.filter((c) => c.org !== "org_uno") }];
+  e.state.active = "ctx_ana";
+  assert.deepEqual(await failure(org()), [401, "session_not_in_set"]);
+  assert.deepEqual(await failure(transport.mutation("billing/portal-sessions")), [401, "other_account"]);
+  assert.ok(!e.seen.some((s) => s.path === "billing/portal-sessions"));
+});
+
+test("un link de pago se abre aunque la sesión de quien lo administra haya vencido", async () => {
+  const path = "billing/payment-links/plnk_x";
+  const e = edge([ANA, BEA], { expired: ["ctx_bea"], answer: (s) => (s.path === path && !s.context?.startsWith("ctx_bea") ? new Response(null, { status: 404 }) : undefined) });
+  assert.equal(await e.page({ probe: { path, every: false } }).org(path), "org_bea");
+});
+
+test("con varias cuentas se dice con cuál se está viendo", async () => {
+  const two = edge().page({ org: "org_tres" });
+  await two.org();
+  assert.equal(two.scope.email(), "user_bea@acme.example");
+  const one = edge([ANA]).page({});
+  await one.org();
+  assert.equal(one.scope.email(), null);
+});
+
 test("sin sesión es 401; una caída no pide otra cuenta y la siguiente llamada lo repite", async () => {
   assert.deepEqual(await failure(edge([]).page({ org: "org_uno" }).org()), [401, "session_not_in_set"]);
   let down = true;
@@ -160,4 +218,5 @@ test("los enlaces a /billing llevan la organización y la cuenta que se están v
   } finally { setBillingScope(null); }
   assert.equal(billingHref(), "/billing");
   assert.equal(createWorkspaceHref("https://app.example"), "https://app.example/billing?create=1&return=desk");
+  assert.equal(createWorkspaceHref("https://app.example", "user_bea"), "https://app.example/billing?create=1&return=desk&account=user_bea");
 });
