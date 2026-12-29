@@ -11,6 +11,7 @@ import { StatusNote } from "../../../../ui/src/StatusNote";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { MARCA_SIN_ELEGIR } from "../../../../ui/src/lib/surfaceMarks";
 import { sharedLazy } from "../../../../ui/src/lib/sharedLazy";
+import { supportsLiveTurnSettings } from "../../../../ui/src/lib/tasks/index.ts";
 import VentanaDeContexto from "../components/ContextWindow";
 import { ComposerAction } from "../components/composer/ComposerAction";
 
@@ -154,6 +155,7 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
                   modoLimite={props.modoLimite ?? null}
                   modoDisabled={!listo()}
                   onModo={cambiarModo}
+                  appliesNextTurn={Boolean(props.busy && (actual()?.provider ?? props.agent) && !supportsLiveTurnSettings(actual()?.provider ?? props.agent))}
                 />
               </Show>
             </Show>

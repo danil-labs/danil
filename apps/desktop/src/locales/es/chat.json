@@ -167,6 +167,7 @@
   "chat.mode.limit.handler_read_only": "Corre en {mode}: su encargado solo puede leer.",
   "chat.mode.limit.agent_cli": "Corre en {mode}: este agente no permite el modo elegido.",
   "chat.mode.listbox": "Permisos",
+  "chat.mode.next_turn_hint": "Aplica en el siguiente turno",
   "chat.mode.none": "sin elegir",
   "chat.mode.not_running": "El turno ya terminó: el modo elegido corre a partir del siguiente.",
   "chat.mode.placeholder": "permisos",

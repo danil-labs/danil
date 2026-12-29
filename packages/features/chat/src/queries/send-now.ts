@@ -9,6 +9,7 @@ import { reportarRechazo } from "../model/failures";
 import { unreachable } from "../model/offline-copy";
 import { type Msg } from "../model/messageTypes.ts";
 import { ENTREGA_SIN_CONFIRMAR, interrumpible, inyectable } from "../../../../ui/src/lib/queue.ts";
+import { type Surface } from "../../../../ui/src/lib/tasks/surfaces.ts";
 import { type Turn } from "../model/transcript";
 import { type Accessor, type Setter } from "solid-js";
 import type { DraftsPort, Hilo, SessionRow, createThreadsStore } from "./types.ts";
@@ -29,12 +30,12 @@ export type SendNowDeps = { agent: Accessor<string>; attachmentsFor: ReturnType<
   modo: Accessor<string>; msgs: Accessor<Msg[]>; project: Accessor<string>; queueBusy: ReturnType<typeof createThreadStream>["queueBusy"];
   resumeQueue: ReturnType<typeof createThreadStream>["resumeQueue"]; sessionId: Accessor<string | null>; setDesdeDeTurno: ReturnType<typeof createThreadStream>["setDesdeDeTurno"];
   setError: Setter<string | null>; setInjecting: ReturnType<typeof createThreadStream>["setInjecting"]; setSinSteer: ReturnType<typeof createThreadStream>["setSinSteer"];
-  sinSteer: ReturnType<typeof createThreadStream>["sinSteer"]; taskQueues: ReturnType<typeof createThreadStream>["taskQueues"]; threads: ReturnType<typeof createThreadsStore>;
+  sinSteer: ReturnType<typeof createThreadStream>["sinSteer"]; superficies?: Accessor<readonly Pick<Surface, "provider" | "capabilities">[] | null>; taskQueues: ReturnType<typeof createThreadStream>["taskQueues"]; threads: ReturnType<typeof createThreadsStore>;
   workspaceActivo: Accessor<string | null>; };
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 5514–5723, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createSendNow(deps: SendNowDeps) {
-  const { agent, attachmentsFor, cola, conversationScope, deLaTarea, drafts, effortDelTurno, enFondo, engineCanDispatch, enviar, filaDe, handoff, handoffAt, hilos, injecting, mandar, model, modo, msgs, project, queueBusy, resumeQueue, sessionId, setDesdeDeTurno, setError, setInjecting, setSinSteer, sinSteer, taskQueues, threads, workspaceActivo } = deps;
+  const { agent, attachmentsFor, cola, conversationScope, deLaTarea, drafts, effortDelTurno, enFondo, engineCanDispatch, enviar, filaDe, handoff, handoffAt, hilos, injecting, mandar, model, modo, msgs, project, queueBusy, resumeQueue, sessionId, setDesdeDeTurno, setError, setInjecting, setSinSteer, sinSteer, superficies, taskQueues, threads, workspaceActivo } = deps;
   /**
    * Una respuesta rápida del agente, mandada como si la persona la hubiera
    * escrito. No toca el borrador, y nunca es un comando `!`: el texto lo
@@ -189,12 +190,16 @@ export function createSendNow(deps: SendNowDeps) {
   async function mandarAhora(id: string) {
     const abierta = sessionId();
     const m = cola().find((q) => q.id === id);
-    if (!abierta || !m || !inyectable(m) || injecting().some((item) => item.id === id)) return;
-    const sourceProject = project();
-    const sourceWorkspace = workspaceActivo();
+    if (!abierta || !m) return;
     // Quién contesta el turno vivo: la fila de la tarea, no el agente con que se
     // escribió lo encolado — el mensaje entra en el turno que corre, no en otro.
     const proveedor = filaDe(abierta)?.provider ?? m.provider;
+    if (
+      !inyectable(m, { provider: proveedor, surfaces: superficies?.() ?? undefined, refused: sinSteer() }) ||
+      injecting().some((item) => item.id === id)
+    ) return;
+    const sourceProject = project();
+    const sourceWorkspace = workspaceActivo();
     // Se mira antes de mandar: el primer evento de la respuesta lo apaga.
     const soloEsperabaFondo = enFondo().includes(abierta);
     setInjecting((items) => [...items, { session: abierta, id }]);

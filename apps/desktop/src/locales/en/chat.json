@@ -167,6 +167,7 @@
   "chat.mode.limit.handler_read_only": "Runs in {mode}: its handler can only read.",
   "chat.mode.limit.agent_cli": "Runs in {mode}: this agent does not support the chosen mode.",
   "chat.mode.listbox": "Permissions",
+  "chat.mode.next_turn_hint": "Applies on the next turn",
   "chat.mode.none": "not picked",
   "chat.mode.not_running": "The turn already finished; the mode you chose applies from the next one.",
   "chat.mode.placeholder": "permissions",

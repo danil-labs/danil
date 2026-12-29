@@ -1,4 +1,5 @@
 import { codeOf } from "@danil/design";
+import { supportsSteer, type Surface } from "@danil/tasks";
 import { failureKey } from "./failureNotice.ts";
 
 /**
@@ -86,6 +87,20 @@ export class SteerMemory {
   refuses(host: string | null | undefined, provider: string | null | undefined): boolean {
     return Boolean(host && provider && this.refused.has(`${host}/${provider}`));
   }
+}
+
+/**
+ * Si se debe ofrecer «Mandar ahora» para `provider` en `host`: descarta de raíz
+ * agentes `Steer::Cola` (por `capabilities.steer === "queue"` o lista conocida)
+ * y conserva `SteerMemory` como respaldo dinámico para `Steer::Extension`.
+ */
+export function canSteer(
+  host: string | null | undefined,
+  provider: string | null | undefined,
+  memory: SteerMemory = steerMemory,
+  surfaces?: readonly Pick<Surface, "provider" | "capabilities">[],
+): boolean {
+  return supportsSteer(provider, surfaces) && !memory.refuses(host, provider);
 }
 
 /**

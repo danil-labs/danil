@@ -12,6 +12,7 @@ import type { AttachmentsDeps } from "../../../../packages/features/chat/src/que
 import type { HandoverDeps } from "../../../../packages/features/chat/src/queries/handover.ts";
 import type { SendDeps } from "../../../../packages/features/chat/src/queries/send.ts";
 import type { SendGatesDeps } from "../../../../packages/features/chat/src/queries/send-gates.ts";
+import type { SendNowDeps } from "../../../../packages/features/chat/src/queries/send-now.ts";
 
 type Fixture = typeof import("../helpers/chat-notices-cloud-attachments-fixture.ts");
 
@@ -41,11 +42,19 @@ const dom = new JSDOM("<!doctype html><html><body></body></html>");
 globalThis.window = dom.window as unknown as Window & typeof globalThis;
 globalThis.document = dom.window.document;
 globalThis.HTMLElement = dom.window.HTMLElement;
+globalThis.HTMLHeadElement = dom.window.HTMLHeadElement;
 globalThis.Node = dom.window.Node;
 globalThis.Element = dom.window.Element;
 globalThis.SVGElement = dom.window.SVGElement;
 globalThis.Event = dom.window.Event;
 globalThis.CustomEvent = dom.window.CustomEvent;
+globalThis.MouseEvent = dom.window.MouseEvent;
+globalThis.KeyboardEvent = dom.window.KeyboardEvent;
+globalThis.MutationObserver = dom.window.MutationObserver;
+globalThis.getComputedStyle = dom.window.getComputedStyle;
+globalThis.requestAnimationFrame = (cb) => setTimeout(() => cb(Date.now()), 0) as unknown as number;
+globalThis.cancelAnimationFrame = (id) => clearTimeout(id);
+dom.window.Element.prototype.scrollIntoView = () => {};
 
 const f: Fixture = await import(pathToFileURL(join(out, "fixture.mjs")).href);
 
@@ -474,6 +483,240 @@ test("pegarImagen routes to targetSession when provided (split inline view) and 
     assert.equal(localPath, "/Users/alice/paste-2.png");
     assert.deepEqual(calls[1], { command: "guardar_adjunto", machine: undefined });
     assert.equal(pegadasEn.has(localPath), false);
+  } finally {
+    f.setMachineRoute(null);
+  }
+});
+
+test("elegirModo silencia chat.mode.unsupported y chat.mode.not_running pero avisa en fallos reales", async () => {
+  const notices: { session: string; error: unknown }[] = [];
+  const applied: unknown[] = [];
+  const approved: unknown[] = [];
+  let rejectWith: unknown = { what: { clave: "chat.mode.unsupported" }, detail: "" };
+
+  f.setMachineRoute(async (command) => {
+    if (command === "set_permission_mode") throw rejectWith;
+    if (command === "load_session") return { permission_mode: "auto" };
+    return null;
+  });
+
+  try {
+    const handover = f.createHandover({
+      activeView: {} as HandoverDeps["activeView"],
+      agent: () => "codex",
+      avisar: (sesion) => (error) => { notices.push({ session: sesion, error }); },
+      borrador: () => ({} as never),
+      busy: () => true,
+      claveAbierta: () => "t1",
+      composer: {
+        chooseMode: () => {},
+        taskMode: (state: unknown) => { applied.push(state); },
+        effortForTurn: () => null,
+        snapshot: () => ({}),
+      } as unknown as HandoverDeps["composer"],
+      deLaTarea: () => ({ headers: { "x-danil-machine": "cmp_cloud" } }),
+      draftMachine: () => null,
+      drafts: { configure: () => {}, peek: () => undefined } as unknown as HandoverDeps["drafts"],
+      esChatDeAgente: () => false,
+      filaDe: () => undefined,
+      machines: () => [],
+      model: () => "",
+      modo: () => "manual",
+      notifyProfiles: () => {},
+      opcionesDeLaTarea: () => ({ headers: {} }),
+      permissions: () => [{ session: "t1", requestId: "p1", tool: "Bash", target: "ls", llegada: 1 }],
+      project: () => "p1",
+      reatarVistaPrevia: async () => {},
+      responderPermiso: async (p) => { approved.push(p); },
+      sessionId: () => "t1",
+      setDraftBases: (() => {}) as unknown as HandoverDeps["setDraftBases"],
+      setError: (() => {}) as unknown as HandoverDeps["setError"],
+      setNaciendo: (() => {}) as unknown as HandoverDeps["setNaciendo"],
+      setTraspasoPendiente: (() => {}) as unknown as HandoverDeps["setTraspasoPendiente"],
+      threads: {} as HandoverDeps["threads"],
+      traspasoPendiente: () => null,
+      traspasos: () => ({}),
+      vivas: () => ["t1"],
+      workspaceActivo: () => "ws1",
+    });
+
+    handover.elegirModo("auto");
+    await flush();
+    assert.equal(notices.length, 0, "chat.mode.unsupported debe ignorarse en silencio");
+    assert.equal(approved.length, 0, "sin cambio en caliente no debe autoaprobar permisos pendientes");
+    assert.equal(applied.length, 1, "el modo guardado se sigue releyendo");
+
+    rejectWith = "chat.mode.not_running";
+    handover.elegirModo("ediciones");
+    await flush();
+    assert.equal(notices.length, 0, "chat.mode.not_running debe ignorarse en silencio");
+
+    const unconfirmed = { what: { clave: "chat.mode.unconfirmed" }, detail: "" };
+    rejectWith = unconfirmed;
+    handover.elegirModo("auto");
+    await flush();
+    assert.equal(notices.length, 1, "chat.mode.unconfirmed debe avisarse");
+    assert.deepEqual(notices[0], { session: "t1", error: unconfirmed });
+
+    const restartRequired = { what: "no", detail: "handler_policy_requires_restart" };
+    rejectWith = restartRequired;
+    handover.elegirModo("manual");
+    await flush();
+    assert.equal(notices.length, 2, "handler_policy_requires_restart debe avisarse");
+    assert.deepEqual(notices[1], { session: "t1", error: restartRequired });
+  } finally {
+    f.setMachineRoute(null);
+  }
+});
+
+test("SelectorDeModelo muestra pista discreta en el popover cuando appliesNextTurn está activo", async () => {
+  assert.equal(f.supportsLiveTurnSettings("claude"), true);
+  assert.equal(f.supportsLiveTurnSettings("codex"), false);
+  assert.equal(f.supportsLiveTurnSettings("grok"), false);
+  assert.equal(f.supportsLiveTurnSettings("antigravity"), false);
+  assert.equal(f.supportsLiveTurnSettings("zcode"), false);
+  assert.equal(f.supportsLiveTurnSettings("opencode"), false);
+  assert.equal(f.supportsLiveTurnSettings("free-router-opencode"), false);
+
+  const [appliesNextTurn, setAppliesNextTurn] = f.createSignal(true);
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const dispose = f.render(() => f.SelectorDeModelo({
+    createFreeRouterConsent: () => ({ dialogo: () => null, cargar: async () => {}, guardando: () => false, preguntar: async () => {} }) as never,
+    models: [{
+      key: "codex/gpt-5",
+      agent: "codex",
+      surface: "codex",
+      proveedor: { id: "codex", label: "Codex", logo: "codex" },
+      model: { id: "gpt-5", label: "GPT-5", note: null, efforts: ["low", "high"], default_effort: "high", gratis: null },
+      usable: true,
+    } as never],
+    superficie: "codex",
+    model: "gpt-5",
+    onChange: () => {},
+    efforts: ["low", "high"],
+    effort: "high",
+    onEffort: () => {},
+    modo: "auto",
+    modos: [{ id: "auto", label: { clave: "chat.mode.listbox" }, falta: null, por_omision: true }],
+    onModo: () => {},
+    get appliesNextTurn() { return appliesNextTurn(); },
+  }), host);
+
+  try {
+    const trigger = host.querySelector("button") as HTMLButtonElement | null;
+    assert.ok(trigger, "trigger del selector");
+    trigger.click();
+    await flush();
+
+    const hintEs = document.querySelector("[data-next-turn-hint]");
+    assert.equal(hintEs?.textContent?.trim(), "Aplica en el siguiente turno");
+
+    f.elegirLengua("en");
+    await flush();
+    assert.equal(document.querySelector("[data-next-turn-hint]")?.textContent?.trim(), "Applies on the next turn");
+
+    setAppliesNextTurn(false);
+    await flush();
+    assert.equal(document.querySelector("[data-next-turn-hint]"), null, "sin appliesNextTurn no muestra la pista");
+  } finally {
+    f.elegirLengua("es");
+    dispose();
+    host.remove();
+  }
+});
+
+test("createSendNow.mandarAhora omite inject_message en agentes Steer::Cola y conserva sinSteer para Steer::Extension", async () => {
+  const injectCalls: unknown[] = [];
+  const appended: unknown[] = [];
+  let currentProvider = "antigravity";
+  let surfaces: { provider: string; capabilities?: { steer?: "native" | "queue" } }[] = [];
+  let rejectInject: unknown = null;
+  const [sinSteer, setSinSteer] = f.createSignal<string[]>([]);
+  const [injecting, setInjecting] = f.createSignal<{ session: string; id: string }[]>([]);
+
+  f.setMachineRoute(async (command, args) => {
+    if (command === "inject_message") {
+      injectCalls.push({ provider: currentProvider, args });
+      if (rejectInject) throw rejectInject;
+      return null;
+    }
+    return null;
+  });
+
+  try {
+    const sendNow = f.createSendNow({
+      agent: () => currentProvider,
+      attachmentsFor: async (paths) => paths,
+      cola: () => [{ id: "q1", text: "ajusta esto", provider: currentProvider, model: null, effort: null, permission_mode: null, attachments: [] }],
+      conversationScope: (id) => ({ workspace: "ws1", generation: 1, project: "p1", session: id, route: undefined }) as never,
+      deLaTarea: () => undefined,
+      drafts: {} as never,
+      effortDelTurno: () => null,
+      enFondo: () => [],
+      engineCanDispatch: () => true,
+      enviar: async () => true,
+      filaDe: () => ({ id: "t1", provider: currentProvider } as never),
+      handoff: {} as never,
+      handoffAt: () => null,
+      hilos: () => ({}),
+      injecting,
+      mandar: async () => true,
+      model: () => "",
+      modo: () => "auto",
+      msgs: () => [],
+      project: () => "p1",
+      queueBusy: () => true,
+      resumeQueue: async () => {},
+      sessionId: () => "t1",
+      setDesdeDeTurno: (() => {}) as never,
+      setError: (() => {}) as never,
+      setInjecting,
+      setSinSteer,
+      sinSteer,
+      superficies: () => surfaces,
+      taskQueues: { remove: () => {}, enqueue: () => {}, edit: () => {}, prioritize: () => {}, owner: () => "t1", persist: async () => {} } as never,
+      threads: {
+        appendLive: (_s: string, items: unknown[]) => { appended.push(...items); },
+        continueActivity: () => {},
+        outboxRepeat: () => false,
+      } as never,
+      workspaceActivo: () => "ws1",
+    } as SendNowDeps);
+
+    // Steer::Cola conocidos (`antigravity` y `zcode`): jamás llaman inject_message ni avisan.
+    currentProvider = "antigravity";
+    await sendNow.mandarAhora("q1");
+    currentProvider = "zcode";
+    await sendNow.mandarAhora("q1");
+    assert.equal(injectCalls.length, 0, "antigravity y zcode no deben llamar inject_message");
+    assert.equal(appended.length, 0, "no debe aparecer steer_refused para Steer::Cola");
+
+    // Superficie con capabilities.steer === "queue" también bloquea de raíz.
+    currentProvider = "custom-acp";
+    surfaces = [{ provider: "custom-acp", capabilities: { steer: "queue" } }];
+    await sendNow.mandarAhora("q1");
+    assert.equal(injectCalls.length, 0);
+
+    // Codex y Grok sí soportan steer según agents/table.rs.
+    surfaces = [];
+    currentProvider = "codex";
+    await sendNow.mandarAhora("q1");
+    currentProvider = "grok";
+    await sendNow.mandarAhora("q1");
+    assert.equal(injectCalls.length, 2);
+
+    // Steer::Extension (`opencode`): intenta inyectar; si el servidor rechaza con
+    // chat.steer.unsupported, el respaldo dinámico `sinSteer` bloquea reintentos.
+    currentProvider = "opencode";
+    rejectInject = { what: { clave: "chat.steer.unsupported" }, detail: "" };
+    await sendNow.mandarAhora("q1");
+    assert.equal(injectCalls.length, 3);
+    assert.deepEqual(sinSteer(), ["opencode"]);
+    assert.equal(appended.some((m) => (m as { meta?: string }).meta === "steer_refused"), true);
+
+    await sendNow.mandarAhora("q1");
+    assert.equal(injectCalls.length, 3, "tras registrarse en sinSteer no vuelve a llamar inject_message");
   } finally {
     f.setMachineRoute(null);
   }

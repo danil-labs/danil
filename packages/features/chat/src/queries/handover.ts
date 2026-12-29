@@ -273,7 +273,11 @@ export function createHandover(deps: HandoverDeps) {
       mode: id,
       destino: deLaTarea(sesion),
       saved: () => { if (busy() && id === MODO_AUTOMATICO) void aprobarPendientes(sesion); },
-      failed: avisar(sesion),
+      failed: (e) => {
+        const clave = claveDe(e);
+        if (clave === "chat.mode.unsupported" || clave === "chat.mode.not_running") return;
+        avisar(sesion)(e);
+      },
       applied: (state) => { if (sessionId() === sesion) composer.taskMode(state); },
     });
   }
