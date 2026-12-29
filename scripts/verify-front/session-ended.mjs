@@ -211,7 +211,10 @@ async function phoneOpens(colorScheme) {
     const stays = page && (await page.locator('[data-testid="signin-retry"]').count()) === 1;
     down = false;
     const back = page && (await page.waitForSelector("textarea", { timeout: 20_000 }).then(() => true, () => false));
-    check(`/m/ (${colorScheme}) con identity caído ofrece reintentar y volver a entrar, y entra sola cuando vuelve`, both && stays && back, { both, stays, back });
+    // Deja asentar el arranque de `/m/` (relés de máquinas) antes de cerrar el contexto; si no, `routeWebSocket` choca con `context.close()`.
+    if (back) await settle(2_000);
+    const openAfter = back && !page.url().includes("login");
+    check(`/m/ (${colorScheme}) con identity caído ofrece reintentar y volver a entrar, y entra sola cuando vuelve`, both && stays && openAfter, { both, stays, back, url: page?.url() });
     await context.close();
   }
 }
