@@ -544,7 +544,13 @@ function createRouterCore(config: RouterConfig) {
     const failure = named(new FleetError(code, machine, detail, code === "machine_off" ? canWake : false));
     if (detail === "machine_starting") {
       const name = machine ? fleet.name(machine) : "";
-      return { ...failure, what: name ? t("web.machines.lost_calm", { name }) : "" };
+      const rawCalm = name ? { clave: "web.machines.starting_read", datos: { name } } : { clave: "shell.service.busy" };
+      const calmWhat = name ? t(rawCalm.clave, rawCalm.datos) : t(rawCalm.clave);
+      return {
+        ...failure,
+        what: calmWhat,
+        status: failure.status ? { ...failure.status, what: rawCalm } : failure.status,
+      };
     }
     return failure;
   }
@@ -1020,12 +1026,14 @@ function createRouterCore(config: RouterConfig) {
           && !ofThisMachine(command)
           && command !== "list_workspace_attention"
           && targetInfo
-          && (fleet.lists(machine, scopedWs) === false || (Boolean(config.organizationCatalog) && targetInfo.hosted === false))
           && !hostsHere(targetInfo, scopedWs)
           && !catalogMember(targetInfo, scopedWs)
           && !wakeableFor(targetInfo, scopedWs)
         ) {
-          throw missing(machine);
+          if (fleet.lists(machine, scopedWs) === null && Boolean(config.organizationCatalog) && targetInfo.hosted === false) {
+            await fleet.read({ machine, workspace: null, command: "list_workspaces", args: {} }).catch(() => null);
+          }
+          if (fleet.lists(machine, scopedWs) === false) throw missing(machine);
         }
         return await remote(machine, command, args, scopedWs, live);
       }

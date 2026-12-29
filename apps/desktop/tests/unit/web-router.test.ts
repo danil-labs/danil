@@ -18,6 +18,7 @@ import { freeRouterEngine } from "../../../../packages/features/settings/src/que
 import { freeModelScope } from "../../../../packages/session/src/free-model-policy.ts";
 import { loadFreeModelPolicy } from "../../../../packages/session/src/free-model-policy-load.ts";
 import { setDisplayWorkspaceContext } from "../../../../packages/session/src/workspace-context.ts";
+import { formatStatusPhrase } from "../../../../packages/ui/src/lib/status/index.ts";
 
 type Args = Record<string, unknown>;
 type Call = { command: string; args: Args; workspace: string | null };
@@ -500,6 +501,70 @@ test("on the web a machine whose workspace list excludes the target workspace re
       laptop.calls.filter((c) => c.workspace === "wx1").map((c) => c.command),
       [],
       "personal PC without wx1 must never be queried for wx1",
+    );
+  } finally {
+    router.close();
+  }
+});
+
+test("in an organization catalog a non-hosted PC with an unread workspace list probes list_workspaces first instead of falsely rejecting", async () => {
+  const hostedVm: MachineInfo = { id: "cmp_vm", name: "Nube", wakes: true, kind: "organization", hosted: true, organizationId: "org_x" };
+  const pcWithWs: MachineInfo = { id: "cmp_pc_ok", name: "PC Con WS", wakes: false, kind: "organization", hosted: false, organizationId: "org_x" };
+  const pcWithoutWs: MachineInfo = { id: "cmp_pc_no", name: "PC Sin WS", wakes: false, kind: "organization", hosted: false, organizationId: "org_x" };
+  const links = {
+    cmp_vm: fakeLink({ list_workspaces: { workspaces: [{ id: "wx1", name: "Cloud" }], active: "wx1" } }, "offline"),
+    cmp_pc_ok: fakeLink({
+      list_workspaces: { workspaces: [{ id: "wx1", name: "Cloud" }], active: "wx1" },
+      load_session: { id: "t1", turns: [] },
+      list_providers: [{ id: "claude" }],
+    }, "online"),
+    cmp_pc_no: fakeLink({
+      list_workspaces: { workspaces: [{ id: "w_other", name: "Local" }], active: "w_other" },
+      list_providers: [{ id: "claude" }],
+    }, "online"),
+  };
+  const fleet = new Fleet({ self: null, connect: (info) => links[info.id as keyof typeof links], storage: memoryStorage(), deadlines: { read: 40, action: 200, intent: 400 } });
+  const router = createRouter({ self: null, fleet, native: null, organizationCatalog: true });
+  fleet.setMachines([hostedVm, pcWithWs, pcWithoutWs]);
+  try {
+    // Lists are intentionally unread (`null`) before these explicit machine calls.
+    assert.equal(fleet.lists("cmp_pc_ok", "wx1"), null);
+    assert.equal(fleet.lists("cmp_pc_no", "wx1"), null);
+
+    const session = await router.handle("load_session", { project: "p1", id: "t1" }, { headers: { "x-danil-machine": "cmp_pc_ok", "x-danil-workspace": "wx1" } }) as { id: string };
+    assert.equal(session.id, "cmp_pc_ok~t1");
+    const providers = await router.handle("list_providers", {}, { headers: { "x-danil-machine": "cmp_pc_ok", "x-danil-workspace": "wx1" } }) as { id: string }[];
+    assert.deepEqual(providers.map((p) => p.id), ["claude"]);
+
+    await assert.rejects(
+      router.handle("list_providers", {}, { headers: { "x-danil-machine": "cmp_pc_no", "x-danil-workspace": "wx1" } }),
+      (e: { detail?: string }) => e.detail === "workspace_missing",
+    );
+    assert.deepEqual(
+      links.cmp_pc_no.calls.filter((c) => c.workspace === "wx1").map((c) => c.command),
+      [],
+      "non-hosting PC must still never receive wx1 reads after probing list_workspaces",
+    );
+  } finally {
+    router.close();
+  }
+});
+
+test("a read to a starting VM updates both what and status.what to calm non-waking copy", async () => {
+  const vm = fakeLink({ list_surfaces: [] }, "starting");
+  const { router } = web({ cmp_vm: vm });
+  try {
+    await router.handle("list_workspaces");
+    await assert.rejects(
+      router.handle("list_surfaces"),
+      (e: { detail: string; what: string; status: Parameters<typeof formatStatusPhrase>[0] }) => {
+        const rendered = formatStatusPhrase(e.status, "es");
+        return e.detail === "machine_starting"
+          && e.what.length > 0
+          && !/Encendiendo/.test(e.what)
+          && rendered.length > 0
+          && !/Encendiendo/.test(rendered);
+      },
     );
   } finally {
     router.close();
