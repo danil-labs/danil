@@ -10,6 +10,8 @@ import { planOnboarding } from "../../../../packages/platform-client/src/plan-on
 import { billingV2 } from "../../../../packages/platform-client/src/treasury";
 import { BillingLoading, BillingNotice } from "../../../../packages/session/src/BillingPageView";
 import PaymentLinkCheckout from "../../../../packages/session/src/PaymentLinkCheckout";
+import EnterpriseCode from "../../../../packages/session/src/EnterpriseCode";
+import { agreementCode } from "../../../../packages/session/src/agreement-code";
 import CreateWorkspacePlan from "../../../../packages/session/src/CreateWorkspacePlan";
 import { billingScope } from "../../../../packages/session/src/billing-scope";
 import { readLastLoginOrg, readLastWorkspace, WEB_LAST_WORKSPACE_KEY } from "../../../../packages/session/src/last-workspace";
@@ -79,6 +81,10 @@ function BillingPage(props: { options: WebSessionDeployment }) {
   const resuming = !creating && !!requestedOrg && (welcomeStep === "name" || welcomeStep === "workspace");
   // `?payment_link=plnk_…`: el link que mandó Danil. Trae su organización y su plan: aquí no se elige ninguno.
   const paymentLink = query.get("payment_link");
+  // `?agreement=DANIL-…`: el código de Enterprise que mandó Danil. Crea su propia empresa: tampoco se elige ninguna.
+  const agreement = query.get("agreement");
+  const code = agreementCode(agreement);
+  const invited = paymentLink !== null || agreement !== null;
   const lifetime = new AbortController();
   const request: typeof fetch = (input, init) => platformFetch(input, {
     ...init,
@@ -89,7 +95,8 @@ function BillingPage(props: { options: WebSessionDeployment }) {
     org: requestedOrg, account: query.get("account") || undefined, paying: payingScope(), returning,
     remembered: readLastWorkspace(undefined, WEB_LAST_WORKSPACE_KEY),
     probe: returned ? { path: `billing/checkout-sessions/${returned}`, every: true }
-      : paymentLink && isPaymentLinkId(paymentLink) ? { path: `billing/payment-links/${paymentLink}`, every: false } : undefined,
+      : paymentLink && isPaymentLinkId(paymentLink) ? { path: `billing/payment-links/${paymentLink}`, every: false }
+      : code ? { path: `billing/agreement-codes/${code}`, every: false } : undefined,
   });
   setBillingScope(scope.current);
   if (!returning) void scope.ready().then(() => settlePayingScope(scope.current()), () => {});
@@ -165,7 +172,7 @@ function BillingPage(props: { options: WebSessionDeployment }) {
   });
   function retryProfile() { cancelProfileRetry(); void refetch(); }
   createEffect(() => {
-    if (paymentLink === null && !profile.loading && !profile.error && !expired()) session.load();
+    if (!invited && !profile.loading && !profile.error && !expired()) session.load();
   });
   const ready = () => { const current = state(); return current.kind === "ready" ? current : undefined; };
   const active = () => {
@@ -196,7 +203,7 @@ function BillingPage(props: { options: WebSessionDeployment }) {
   /** La lista llegó y la organización pedida no está o no quedó elegida: no hay plan que enseñar con esta cuenta. */
   const strayed = () => {
     const current = ready();
-    if (!requestedOrg || returning || creating || paymentLink !== null || !current || current.busy || current.error || current.active === requestedOrg) return false;
+    if (!requestedOrg || returning || creating || invited || !current || current.busy || current.error || current.active === requestedOrg) return false;
     return !requested() || attemptedRequested() === requestedOrg;
   };
   const resumeTarget = () => resuming && !!requested();
@@ -218,7 +225,7 @@ function BillingPage(props: { options: WebSessionDeployment }) {
     const current = ready();
     const id = preferred()?.id;
     // Al volver de Stripe o al retomar un alta, la organización es la pagada: elegir otra le quitaría la sesión.
-    if (returning || resuming || !current || current.busy || current.active || requested() || !id || attemptedDefault() === id) return;
+    if (returning || resuming || invited || !current || current.busy || current.active || requested() || !id || attemptedDefault() === id) return;
     setAttemptedDefault(id);
     void selection.choose(id);
   });
@@ -237,8 +244,19 @@ function BillingPage(props: { options: WebSessionDeployment }) {
     // `choose` ya agrega la organización elegida a la lista; releer queda solo de respaldo.
     if (!active()) await selection.load();
   }
+  const addAccount = { href: api.loginUrl(home, undefined, "select_account", "add"), onLogin: rememberBillingLogin };
+  /** La empresa recién aceptada: la lista se lee hasta ahora, y elegirla falla mientras su alta no termina. */
+  async function openCompany(id: string) {
+    if (!ready()) await selection.load();
+    await select(id);
+  }
+  function useAccount(id: string) {
+    const url = new URL(location.href);
+    url.searchParams.set("account", id);
+    location.assign(url.href);
+  }
   return <Show when={!(expired() || authOrg() || returnError || strayed())} fallback={
-    <WorkosAuthPage loginUrl={signInUrl()} error={returnError || (otherAccount() || strayed() ? "other_account" : "")} onLogin={rememberBillingLogin} />
+    <WorkosAuthPage loginUrl={signInUrl()} error={returnError || (otherAccount() || strayed() ? "other_account" : "")} onLogin={rememberBillingLogin} note={code ? t("web.agreement.signin_note") : undefined} />
   }>
     <Show when={!profile.loading} fallback={<SessionLoading minimal />}>
       <main class="h-full overflow-y-auto bg-bg font-sans text-neutral-950 antialiased">
@@ -248,10 +266,13 @@ function BillingPage(props: { options: WebSessionDeployment }) {
             <Show when={active()?.name}>{name => <span class="min-w-0 truncate rounded-full border border-border-strong px-3 py-1 text-ui text-neutral-700">{name()}{(email => email ? ` · ${email}` : "")(scope.email())}</span>}</Show>
           </nav>
           <Show when={!profile.error} fallback={<BillingNotice urgent message={t("web.billing_v2.error")} onRetry={retryProfile} />}>
-            <Show when={paymentLink === null} fallback={<section class="mx-auto grid w-full max-w-xl gap-4 sm:my-10">
-              <PaymentLinkCheckout api={personApi} id={paymentLink ?? ""} app={home}
-                signIn={{ href: api.loginUrl(home, undefined, "select_account", "add"), onLogin: rememberBillingLogin }}
-                organizationName={id => identifiedProfile()?.organizations.find(item => item.id === id)?.name} />
+            <Show when={!invited} fallback={<section class="mx-auto grid w-full max-w-xl gap-4 sm:my-10">
+              <Show when={agreement === null} fallback={<EnterpriseCode api={personApi} code={code} signIn={addAccount}
+                accounts={scope.accounts()} account={scope.current()?.account ?? undefined} onAccount={useAccount} open={openCompany}
+                welcome={id => <PlanWelcome organizationId={id} accountId={identifiedProfile()?.id} plan="enterprise" needsName={false} api={welcomeApi} app={home} desk={fromDesk} />} />}>
+                <PaymentLinkCheckout api={personApi} id={paymentLink ?? ""} app={home} signIn={addAccount}
+                  organizationName={id => identifiedProfile()?.organizations.find(item => item.id === id)?.name} />
+              </Show>
             </section>}>
             <Show when={ready()} fallback={<Show when={orgError()} fallback={<BillingLoading />}>
               <BillingNotice urgent message={t("web.billing_v2.error")} onRetry={retryOrganizations} />

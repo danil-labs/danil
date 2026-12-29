@@ -100,7 +100,7 @@ jobs:
 
       # Exit 3 (Playwright missing) also fails here. Two accounts in one browser, simulated edge and Stripe.
       - name: Billing shows and charges only the requested organization, or asks to sign in
-        run: node scripts/verify-front/billing-accounts.mjs
+        run: node --experimental-strip-types --test apps/desktop/tests/unit/agreement-code.test.ts && node scripts/verify-front/billing-accounts.mjs
 
       # Exit 3 (Playwright missing) also fails here. Free AI Router pass on a freshly started VM (Web & /m/).
       - name: The free Router says it is being prepared, gives up after a minute, and /m/ asks for its pass (Web & /m/)

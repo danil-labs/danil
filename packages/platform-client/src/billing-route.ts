@@ -95,6 +95,9 @@ export function reactivateHref(org: string, plan?: "pro", origin?: string) {
   return origin ? new URL(`/billing?${query}`, origin).href : `${billingPath()}?${query}`;
 }
 
+/** Un código de Enterprise: lo que incluye y aceptarlo. */
+export const agreementHref = (code: string) => `${billingPath()}?${new URLSearchParams({ agreement: code })}`;
+
 export function rememberBillingLogin() {
   const url = new URL(location.href);
   url.searchParams.delete("error");

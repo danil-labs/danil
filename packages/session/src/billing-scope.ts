@@ -291,6 +291,8 @@ export function billingScope(options: EdgeDeployment, request: typeof fetch, wan
     several: () => accounts.length > 1 || missing,
     /** La cuenta con la que se ve, solo si hay varias: el nombre de la organización no basta para saber quién paga. */
     email: () => (accounts.length > 1 ? picked?.email ?? null : null),
+    /** Las personas con sesión en este navegador, para elegir con cuál se acepta algo que no es de ninguna organización. */
+    accounts: () => [...new Map(accounts.map((a) => [a.sub, { id: a.sub, email: a.email ?? a.sub }])).values()],
     current: (): BillingScope | null => (picked ? { org: current?.org ?? null, account: picked.sub } : null),
   };
 }

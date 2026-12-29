@@ -36,7 +36,8 @@ organización de la segunda cuenta la elige con su contexto. `SECOND_SHOTS=<carp
 
 Dos cuentas en la misma cookie, con el borde y Stripe simulados: comprar un plan, comprar créditos, abrir el portal,
 volver del pago y pagar un link llevan siempre la organización pedida (`?org=`, `?account=`). Si ninguna cuenta la
-tiene, la página pide entrar y no lee ni cobra nada. `ONLY=credits,portal` corre solo esos casos y
+tiene, la página pide entrar y no lee ni cobra nada. También el código de Enterprise (`?agreement=`): gratis
+y con precio, vencido, anulado, de otro correo, sin sesión, con dos cuentas y a medias; aceptar abre una sola empresa. `ONLY=credits,portal` corre solo esos casos y
 `BILLING_SHOTS=<carpeta>` guarda las pantallas.
 
 ## Configuración › Plugins (`plugins-ui.mjs`)
