@@ -456,6 +456,7 @@ const es = {
   "chat.failure.sin_espacio": "La máquina se quedó sin espacio y la tarea no pudo seguir.",
   "chat.failure.max_tokens": "El modelo llegó a su límite de texto por respuesta y no terminó.",
   "chat.failure.max_turn_requests": "El modelo llegó a su máximo de pasos en este turno y no terminó.",
+  "chat.failure.respuesta_cortada": "La respuesta se cortó antes de terminar.",
   "chat.failure.sin_saldo": "Se acabó el saldo de esta cuenta.",
   "chat.failure.tope_de_gasto": "Se llegó al tope de gasto configurado.",
   "chat.failure.credencial": "El proveedor no aceptó la credencial de esta cuenta: se venció o alguien la revocó.",

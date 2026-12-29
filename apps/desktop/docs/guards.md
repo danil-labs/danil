@@ -1,6 +1,6 @@
 # Verification guards
 
-`pnpm verify` runs `scripts/verify.mjs`, side by side within the budget of the machine, and stops at the first failure.
+`pnpm verify` runs `scripts/verify.mjs`, side by side within the budget of the machine, and stops at the first failure (or runs every step with `--continue-on-error`). In CI, `.github/workflows/front-gate.yml` runs `scripts/front-gate.mjs`, which re-checks only steps that fail on HEAD against the base branch so a PR fails exclusively for regressions or newly added failing tests.
 `SKIPPED` (skipped) marks a check that could not run. In CI a skip fails the
 run; locally it is allowed and listed in the summary. `--no-cargo` skips the
 Rust steps.

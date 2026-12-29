@@ -134,7 +134,7 @@ Un elemento con variantes, sin dominio ni red.
 | `BarButton` | `BarButton.tsx:11` | El conmutador de una barra con texto (visor, sesiones de terminal): | `pressed`, `title?`, `onClick`, `disabled?`, `class?`, `role?`, `children` | 5 |
 | `BitbucketMark` | `icons.tsx:110` | Marca de Bitbucket. | `size?` | 1 |
 | `BordeDeColumna` | `MarkdownTable.tsx:170` | Borde arrastrable de una columna de `MarkdownTable`. | — | 1 |
-| `Button` | `Button.tsx:117` | Toda acción con aspecto de botón; elige `variant`, `size` y `muted`, nunca pises su aspecto con `class`. | `variant`: **primary**, secondary, outline, ghost, chrome, danger, terminal, soft, attention, send; `size`: xs, compact, sm, **md**, lg, iconCompact, iconBar, icon, iconMini, pill, pillIcon, composer, composerIcon; `muted`: true | 591 |
+| `Button` | `Button.tsx:117` | Toda acción con aspecto de botón; elige `variant`, `size` y `muted`, nunca pises su aspecto con `class`. | `variant`: **primary**, secondary, outline, ghost, chrome, danger, terminal, soft, attention, send; `size`: xs, compact, sm, **md**, lg, iconCompact, iconBar, icon, iconMini, pill, pillIcon, composer, composerIcon; `muted`: true | 594 |
 | `CancelButton` | `IconAction.tsx:10` | Botón circular «×» para cancelar lo que está en curso. | `label`, `onClick`, `disabled?`, `class?` | 2 |
 | `CarouselContent` | `Carousel.tsx:159` | Pista del `Carousel` que contiene los elementos. | `ComponentProps` | 1 |
 | `CarouselItem` | `Carousel.tsx:173` | Una diapositiva dentro de `CarouselContent`. | `ComponentProps` | 1 |
@@ -165,7 +165,7 @@ Un elemento con variantes, sin dominio ni red.
 | `IconButton` | `IconButton.tsx:11` | El botón de icono de una barra (visor, terminal, navegador): | `label`, `onClick`, `disabled?`, `class?`, `children` | 19 |
 | `IconTile` | `IconTile.tsx:8` | Recuadro con el icono o la marca de una tarjeta o de la cabecera de un diálogo. | `Omit` | 3 |
 | `IconoDeArchivo` | `FileIcon.tsx:11` | Icono de un archivo según su nombre o extensión. | `ruta`, `size?`, `class?` | 7 |
-| `Input` | `Input.tsx:49` | Campo de texto de una línea. | `variant`: **default**, ghost, range, picker, filePicker, plain; `density`: **md**, sm | 72 |
+| `Input` | `Input.tsx:49` | Campo de texto de una línea. | `variant`: **default**, ghost, range, picker, filePicker, plain; `density`: **md**, sm | 73 |
 | `KeyedList` | `KeyedList.tsx:5` | Lista que conserva cada fila por su clave al reordenar. | `each`, `by`, `children` | 14 |
 | `MachineIcon` | `MachineIcon.tsx:9` | Icono de una máquina: VM que Danil despierta o máquina de la persona. | `wakes?`, `size?`, `class?` | 7 |
 | `MarcaAgente` | `icons.tsx:210` | Marca de un agente por su id. | `id`, `size?` | 31 |
@@ -243,7 +243,7 @@ Un elemento con variantes, sin dominio ni red.
 | `DropdownMenu` | `DropdownMenu.tsx:13` | Menú que abre un botón; compón con `DropdownMenuTrigger`, `DropdownMenuContent` y `DropdownMenuItem`. | = `Kobalte` | 6 |
 | `EmptyState` | `EmptyState.tsx:19` | Lista o panel vacío: icono, título, texto y acción opcional. | `title`, `description?` | 9 |
 | `EnlargeableImage` | `EnlargeableImage.tsx:26` | Miniatura de imagen que se agranda al hacer clic. | `src`, `alt?`, `path?` | 2 |
-| `Field` | `Field.tsx:11` | Campo de formulario: etiqueta, control, ayuda y error unidos para el lector de pantalla. | `label`, `aside?`, `hint?`, `error?`, `children` | 4 |
+| `Field` | `Field.tsx:11` | Campo de formulario: etiqueta, control, ayuda y error unidos para el lector de pantalla. | `label`, `aside?`, `hint?`, `error?`, `children` | 5 |
 | `FinishTaskButton` | `FinishTaskButton.tsx:43` | Acción «Terminar tarea» con su animación de cierre. | `label`, `description`, `busy`, `onFinish`, `compact?` | 1 |
 | `Governed` | `Governed.tsx:25` | Envuelve una sección para dejarla de solo lectura mientras Harness la bloquee. | `section`, `children` | 2 |
 | `GovernedNotice` | `Governed.tsx:9` | Aviso de una sección que gobierna Harness. | `section` | 3 |

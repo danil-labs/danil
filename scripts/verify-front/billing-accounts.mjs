@@ -349,8 +349,9 @@ const scenarios = {
     const busy = await redeem({ people: [ANA], agreement: { busy: 1 } });
     const waits = await busy.says("Reintentar");
     await shot(busy, "convenio-demasiados-intentos");
+    const promised = (await busy.text()).includes("a intentar solos");
     await busy.press("Reintentar");
-    check("con demasiados intentos se puede reintentar", waits && await busy.says("Aceptar y activar"), await busy.text());
+    check("con demasiados intentos se puede reintentar", waits && !promised && await busy.says("Aceptar y activar"), await busy.text());
     busy.state.agreement.busy = 1;
     const reads = () => busy.state.seen.filter((s) => s.path.endsWith("/lookup")).length;
     const before = reads();

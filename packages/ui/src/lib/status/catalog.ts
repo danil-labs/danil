@@ -221,6 +221,7 @@ export const CLIENT_ONLY_STATUS_CODES: Readonly<Record<string, StatusEntry>> = /
   chunk_stale: mk("action_required", "common.failure.new_version", { action: "reload", autoRetry: "reload" }),
   nueva_version: mk("action_required", "common.failure.new_version", { action: "reload", autoRetry: "reload" }),
   cancelled: mk("info", "chat.failure.interrupted"),
+  respuesta_cortada: mk("error", "chat.failure.respuesta_cortada", { action: "retry", retryable: true }),
   stop_failed: mk("error", "common.failure.generic"),
   turn_unsaved: mk("error", "chat.turn.unsaved"),
   // El motor esperó su turno y lo rechazó antes de guardar nada: el mismo envío se puede repetir.

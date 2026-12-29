@@ -31,10 +31,8 @@
     "packages/ui/src/toolMarks.tsx": ["exports"],
 
     // De Alberto (workspaces, sesiones y máquinas, regla 4): no se tocan. Sin llamadores ya en dev
-    // antes del move: session-workspace-source.ts, setAddedSyncWeb, runOnOptions y accountWorkspace.
+    // antes del move: setAddedSyncWeb, runOnOptions y accountWorkspace.
     // workspace-added-sync.ts: outcomeOf y parsePreferences los cita tests/unit/workspace-added-sync.test.ts.
-    "packages/shell/src/shell/session-workspace-source.ts": ["files"],
-    "packages/shell/src/shell/danil-rail.ts": ["exports"],
     "packages/shell/src/shell/SessionWorkspaceRows.tsx": ["types"],
     "packages/shell/src/shell/workspace-added-wiring.ts": ["exports"],
     "packages/shell/src/shell/workspace-added-sync.ts": ["exports"],

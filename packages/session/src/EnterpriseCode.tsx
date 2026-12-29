@@ -147,7 +147,7 @@ export default function EnterpriseCode(props: {
         <div class="flex flex-wrap gap-2"><Button size="sm" onClick={() => props.onCode(null)}>{t("web.agreement.other_code")}</Button>{otherAccount()}</div>
         <Help />
       </BillingCard>}>
-        <Show when={value()} fallback={<Show when={busy()} fallback={<Show when={failure()}>{key => <BillingNotice urgent message={t(key())} onRetry={load} />}</Show>}><BillingLoading /></Show>}>{now =>
+        <Show when={value()} fallback={<Show when={busy()} fallback={<Show when={failure()}>{key => <BillingNotice urgent message={t(key())} onRetry={load} manual />}</Show>}><BillingLoading /></Show>}>{now =>
           <Show when={!closed()} fallback={<BillingCard title={t(`web.agreement.${closed()}_title`)}>
             <p role="status" class="m-0 text-body text-neutral-700">{t(`web.agreement.${closed()}`)}</p>
             <Show when={closed() === "redeemed"}><div>{otherAccount()}</div></Show>

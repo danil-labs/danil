@@ -51,7 +51,10 @@ async function engine(command: string, args: Record<string, unknown> = {}, optio
 const window = Object.assign(new EventTarget(), { CustomEvent, __TAURI_INTERNALS__: { invoke: engine } });
 globalThis.window = window as unknown as Window & typeof globalThis;
 const element = { lang: "", dataset: {}, style: { setProperty() {}, removeProperty() {} }, classList: { add() {}, remove() {}, toggle() {} }, setAttribute() {}, removeAttribute() {} };
-globalThis.document = { documentElement: element, getElementsByTagName: () => [] } as unknown as Document;
+globalThis.document = Object.assign(new EventTarget(), {
+  documentElement: element,
+  getElementsByTagName: () => [],
+}) as unknown as Document;
 
 const f: Fixture = await import(pathToFileURL(join(out, "fixture.mjs")).href);
 

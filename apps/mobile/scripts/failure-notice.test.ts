@@ -15,6 +15,7 @@ import {
   latestFailureSentence,
   quotaResolves,
   retryTarget,
+  retryable,
 } from "../src/lib/failureNotice.ts";
 
 let mockedLocale = "es";
@@ -50,12 +51,17 @@ const es: Record<string, string> = {
 const say = (key: string, vars: Record<string, string | number> = {}) =>
   (es[key] ?? key).replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? ""));
 
-test("un turno cortado por límite, pasos o disco dice su causa y no la frase genérica", () => {
-  for (const clase of ["max_tokens", "max_turn_requests", "sin_espacio"]) {
+test("un turno cortado por límite, pasos, respuesta cortada o disco dice su causa y no la frase genérica", () => {
+  for (const clase of ["max_tokens", "max_turn_requests", "respuesta_cortada", "sin_espacio"]) {
     const said = failureSentence({ text: "crudo", meta: "fallo", fallo: { clase, detail: "x" } }, say, 0);
     assert.equal(said, WORDS.es[`chat.failure.${clase}` as keyof typeof WORDS.es], clase);
     assert.ok(said, clase);
   }
+  assert.equal(
+    failureSentence({ text: "crudo", meta: "fallo", fallo: { clase: "respuesta_cortada", detail: "x" } }, say, 0, "en"),
+    "The answer was cut off before it finished.",
+  );
+  assert.equal(retryable({ meta: "fallo", fallo: { clase: "respuesta_cortada", detail: "x" } }), true);
 });
 
 test("el cupo agotado dice la frase aprobada, sin '..' ni año <12m, y cuándo sigue sola", () => {
