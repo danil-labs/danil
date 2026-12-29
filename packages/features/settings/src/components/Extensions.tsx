@@ -233,7 +233,7 @@ export default function Extensions(props: {
         <Show
           when={!loadFailure()}
           fallback={
-            <StatusNote status={loadFailure()!.status ? statusFromFailure(loadFailure()!) : { ...statusFromFailure(loadFailure()!), action: "retry" }} actions={{ retry: () => void reload(true) }} />
+            <StatusNote status={{ ...statusFromFailure(loadFailure()!), action: "retry" }} actions={{ retry: () => void reload(true) }} />
           }
         >
           <Show when={!isAdmin()}>

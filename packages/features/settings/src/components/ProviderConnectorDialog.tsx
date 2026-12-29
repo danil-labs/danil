@@ -240,7 +240,7 @@ export function ProviderConnectorDialog(props: {
       actions={actions()}
       aside={
         <Show when={isConnected() && props.connection?.can_disconnect && !confirming() && !waitingUrl()}>
-          <Button variant="ghost" size="sm" disabled={busy()} onClick={() => setConfirming(true)}>{t("settings.connectors.disconnect")}</Button>
+          <Button variant="ghost" size="sm" disabled={busy()} onClick={() => { setFailure(null); setConfirming(true); }}>{t("settings.connectors.disconnect")}</Button>
         </Show>
       }
     >
@@ -270,7 +270,8 @@ export function ProviderConnectorDialog(props: {
           <Match when={view() === "loading"}>
             <div role="status" aria-label={t("settings.extensions.connection.loading")}><Skeleton filas={3} /></div>
           </Match>
-          <Match when={view() === "failed"}>
+          {/* Mientras se espera, la consulta se repite sola: un fallo suelto no pide nada a la persona. */}
+          <Match when={view() === "failed" && !waitingUrl()}>
             <Callout tone="error">{t("settings.extensions.connection.load_failed")}</Callout>
           </Match>
           <Match when={view() === "unavailable"}>
