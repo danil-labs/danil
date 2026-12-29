@@ -349,12 +349,14 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     function mount(profile: PlatformProfile) {
       if (gone()) return;
       mounted = true;
-      // Abrir un workspace de otra organización la deja como la activa en el servidor (identity
-      // `organizations/select` fija `default_context`): la siguiente carga abre esa y solo esa (ADR 2026-12-06).
+      // Abrir un workspace de otra organización la deja como la activa de su cuenta (identity `organizations/select`). La de la
+      // cuenta principal es el `default_context` del conjunto: la siguiente carga abre esa y solo esa (ADR 2026-12-06).
+      // Sin contexto la elige la cuenta principal del navegador; la de otra persona va con el suyo.
       runWithOwner(owner, () => createEffect(on(() => active.current()?.context ?? null, (context, previous) => {
         const org = active.current()?.org;
+        const other = active.current()?.sub !== sessions.last()?.primary;
         if (!context || !org || !previous || context === previous || context === sessions.last()?.active_context) return;
-        clearEngineQueries(queryClient); void raw.mutation('identity/organizations/select', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() }, body: JSON.stringify({ organization_id: org }) })
+        clearEngineQueries(queryClient); void raw.mutation('identity/organizations/select', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID(), ...(other ? { 'X-Danil-Session': context } : {}) }, body: JSON.stringify({ organization_id: org }) })
           .then(() => queryClient.invalidateQueries({ queryKey: ['identity', 'sessions', 'set'], exact: true, refetchType: 'none' }))
           .catch(() => {});
       }, { defer: true })));

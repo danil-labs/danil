@@ -12,11 +12,12 @@
  *   cookie viva cierra la página.
  * - Una lectura por recurso y carga: el conjunto y el catálogo viven en la caché de la app (`STALE_MS.sessions`) y
  *   los olvida una escritura de identity o workspaces (`mutatesSessionReads`) o de la sesión misma. `me` es de la persona, no
- *   del contexto: una consulta por `sub` en la caché de la app (`queryKeys.me`), pedida con el contexto de quien
- *   llega primero; las tres organizaciones de la misma persona leen una vez. Toda escritura invalida su dominio
+ *   del contexto: una consulta por `sub` en la caché de la app (`queryKeys.me`), que contesta esa persona aunque el
+ *   navegador tenga varias cuentas (`edgePerson`); las tres organizaciones de la misma persona leen una vez. Toda escritura invalida su dominio
  *   (`invalidateAfterWrite`); el transporte de la ventana usa la misma regla.
  */
 import { hasSessionCopies } from "./session-storage.ts";
+import { currentEdgeSession } from "../../platform-client/src/client.ts";
 import { EdgeError, type EdgeTransport } from "../../platform-client/src/edge.ts";
 import { SESSION_ROUTES, SHARED_SESSION_READS } from "../../platform-client/src/identity.ts";
 import { createDanilQueryClient, fetchKept, fetchReply, invalidateAfterWrite, isCancelledError, keptQueryFn, type QueryClient, queryKeys, STALE_MS } from "../../platform-client/src/queries.ts";
@@ -25,8 +26,8 @@ import { uploadWorkspaceOf } from "../../platform-client/src/upload-workspace.ts
 type Args = Record<string, unknown>;
 type Context = { context_id: string; org: string; org_name: string | null; plan: string | null; role?: string | null; personal?: boolean; status?: string | null };
 type Family = { family: string; sub: string; email: string | null; contexts: Context[] };
-/** `active_context`: la última organización activa guardada en identity (`default_context` del conjunto), si está en él. */
-export type WebSessionStatus = { state: "connected" | "disconnected"; sessions: Family[]; default_context?: string | null; active_context?: string | null };
+/** `primary`: la persona que contesta el borde sin contexto. `active_context`: la última organización activa guardada en identity (`default_context` del conjunto), si está en él. */
+export type WebSessionStatus = { state: "connected" | "disconnected"; sessions: Family[]; default_context?: string | null; active_context?: string | null; primary?: string | null };
 
 const PERSON_PATH = "/v1/identity/me";
 const SESSIONS_KEY = ["identity", "sessions", "set"] as const;
@@ -62,7 +63,7 @@ export function hasUnavailableAdmittedCatalog(body: unknown): boolean {
 }
 
 function parseStatus(body: unknown): WebSessionStatus {
-  const raw = (body && typeof body === "object" ? body : {}) as { items?: unknown; default_context?: unknown };
+  const raw = (body && typeof body === "object" ? body : {}) as { items?: unknown; default_context?: unknown; primary?: unknown };
   const items = Array.isArray(raw.items) ? raw.items : [];
   const sessions = items.flatMap((item): Family[] => {
     const f = (item ?? {}) as { session_id?: unknown; sub?: unknown; email?: unknown; contexts?: unknown };
@@ -82,7 +83,9 @@ function parseStatus(body: unknown): WebSessionStatus {
   const server = text(raw.default_context);
   const listed = server && sessions.some((f) => f.contexts.some((c) => c.context_id === server)) ? server : null;
   const first = sessions[0]?.contexts;
-  return { state: "connected", sessions, active_context: listed, default_context: listed ?? (first?.find((c) => c.personal) ?? first?.[0])?.context_id ?? null };
+  // `null` es que ya no hay principal (se cerró o venció): sin contexto no contesta nadie y todas van con el suyo.
+  const primary = raw.primary === undefined ? sessions[0]?.sub ?? null : sessions.find((f) => f.family === raw.primary)?.sub ?? null;
+  return { state: "connected", sessions, primary, active_context: listed, default_context: listed ?? (first?.find((c) => c.personal) ?? first?.[0])?.context_id ?? null };
 }
 
 export function sessionSetSignature(status: WebSessionStatus): string {
@@ -137,18 +140,42 @@ export function webSessionCommands(transport: EdgeTransport, options: { expired:
     invalidate: () => void queries.invalidateQueries({ queryKey: CATALOG_KEY, refetchType: "none" }),
   };
   /**
-   * `me` de la persona del contexto (`sub`): una lectura para todos sus contextos, con el contexto de quien la pide
-   * primero (su eco se comprueba en `edgeRequest`). Se conserva `STALE_MS.person` o hasta que algo la cambie: una
-   * escritura de identity, un cambio real del conjunto, un 401 o cerrar sesión (`invalidate`).
+   * `me` de la persona del contexto (`sub`): una lectura para todos sus contextos. Se conserva
+   * `STALE_MS.person` o hasta que algo la cambie: una escritura de identity, un cambio real del conjunto, un 401 o cerrar sesión (`invalidate`).
    */
-  const readPerson = (context: unknown) => fetchReply(queries, {
-    // Sin contexto, la persona del primer correo del conjunto (la que contesta el borde sin `X-Danil-Session`).
-    queryKey: queryKeys.me((typeof context === "string" ? known.get(context)?.sub : undefined) ?? last?.sessions[0]?.sub ?? "-"),
-    staleTime: STALE_MS.person,
-    // Sin `X-Danil-Session`: la persona no es de una organización (ADR 2026-12-06), y así ninguna lectura de `me`
-    // lleva el contexto de una organización que no es la activa.
-    queryFn: () => edgeRequest({ method: "GET", path: PERSON_PATH }),
-  });
+  const readPerson = (context: unknown) => {
+    // Sin contexto se pregunta por quien está en pantalla y, si no hay nadie todavía, por la cuenta principal.
+    const sub = known.get(text(context) ?? currentEdgeSession() ?? "")?.sub ?? last?.primary ?? last?.sessions[0]?.sub ?? "-";
+    return fetchReply(queries, { queryKey: queryKeys.me(sub), staleTime: STALE_MS.person, queryFn: () => edgePerson(sub, text(context)) });
+  };
+  /**
+   * La cuenta principal va sin `X-Danil-Session`: es quien contesta el borde sin él, identity le renueva su organización
+   * por omisión y ninguna lectura de `me` lleva el contexto de una que no es la activa (ADR 2026-12-06). Otra persona
+   * va con un contexto suyo: el que se está viendo, el de quien pregunta o cualquiera de los demás. Una organización
+   * vencida no habla por las otras: solo se rechaza cuando ninguna de la persona contesta.
+   */
+  async function edgePerson(sub: string, own: string | null) {
+    const bare = () => edgeRequest({ method: "GET", path: PERSON_PATH });
+    if (sub === "-" || sub === last?.primary) return bare();
+    const mine = [...known].filter(([, v]) => v.sub === sub).map(([id]) => id);
+    const tries = [...new Set([currentEdgeSession(), own, ...mine])].filter((id): id is string => !!id && mine.includes(id));
+    if (!tries.length) throw refused("session_not_in_set");
+    let refusal: unknown;
+    let reply: Awaited<ReturnType<typeof edgeRequest>> | null = null;
+    for (const id of tries) {
+      try {
+        const next = await edgeRequest({ method: "GET", path: PERSON_PATH, context: id });
+        if (next.status === 200) return next;
+        reply ??= next;
+      } catch (error) {
+        if ((error as { status?: unknown } | null)?.status !== 401) throw error;
+        refusal ??= error;
+      }
+    }
+    // Un fallo pasajero de una organización viva pesa más que el rechazo de una vencida.
+    if (reply) return reply;
+    throw refusal;
+  }
   const reads = { invalidate: () => { catalogReads.invalidate(); void queries.invalidateQueries({ queryKey: ["identity", "me"], refetchType: "none" }); } };
   const readShared = (key: string, path: unknown, context: unknown) => (path === PERSON_PATH ? readPerson(context) : catalogReads.read(key));
   const invalidate = () => { sessionSigEpoch += 1; lastSessionSig = null; sessionSet.invalidate(); reads.invalidate(); };

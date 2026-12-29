@@ -27,6 +27,11 @@ ignoran en R1–R5, R8 y R10 (no en R6 ni R9).
 - **R14:** sin `__TAURI__` ni `navigator.userAgent` fuera de `packages/host` y `apps/*`: la plataforma la dice `host.kind`.
 - **R2** cubre también `packages/shell` y `packages/session`.
 
+## La segunda cuenta del navegador (`second-account.mjs`)
+
+Con dos cuentas en la misma cookie, Configuración › Cuenta enseña a la persona del workspace abierto y pasar a una
+organización de la segunda cuenta la elige con su contexto. `SECOND_SHOTS=<carpeta>` guarda la pantalla.
+
 ## `/billing` con dos cuentas (`billing-accounts.mjs`)
 
 Dos cuentas en la misma cookie, con el borde y Stripe simulados: comprar un plan, comprar créditos, abrir el portal,
