@@ -9,6 +9,14 @@ import { DANIL_CREDITS_MODEL, isDanilCreditsModel, isDanilCreditsSurface } from 
  * `src-tauri/src/runtime/surfaces.rs` del motor.
  */
 
+/** Capacidades declaradas por el motor para una superficie (`surfaces::Capacidades`). */
+export type SurfaceCapabilities = {
+  /** `native`: intentará entregar en el turno en curso; `queue`: solo espera al siguiente turno. */
+  steer?: "native" | "queue";
+  /** `live`: pregunta dentro del turno; `file`: llega al cerrarlo. */
+  questions?: "live" | "file";
+};
+
 /**
  * Un renglón elegible (`list_surfaces`, `surfaces::Superficie`). Una fila de
  * agente da una: `opencode` (Go) y `free-router-opencode` (Free Router). Un
@@ -27,6 +35,8 @@ export type Surface<Phrase = unknown> = {
   marca: string | null;
   /** La frase entera: qué pasa y dónde se arregla. */
   porque: Phrase | null;
+  /** Capacidades declaradas por el motor; ausente en motores anteriores. */
+  capabilities?: SurfaceCapabilities;
 };
 
 /** Lo que una superficie necesita saber de un modelo del catálogo (`list_models`). */

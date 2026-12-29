@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { HostError } from "../src/lib/hosts.ts";
-import { ACCEPTANCE_UNKNOWN, QueueMemory, SteerMemory, promote, steerNotice, steerRefusal, taskBusy } from "../src/lib/steer.ts";
+import { ACCEPTANCE_UNKNOWN, QueueMemory, SteerMemory, canSteer, promote, steerNotice, steerRefusal, taskBusy } from "../src/lib/steer.ts";
 
 const failure = (what: unknown, detail?: string) => new HostError("command_failed", { what, detail });
 
@@ -21,7 +21,7 @@ test("el rechazo de OpenCode no se dice crudo: la clave del ejecutor da la frase
   assert.equal(steerNotice("unsupported"), "chat.steer.unsupported");
   // Las dos frases existen en el catálogo compartido: `w()` no deja la clave en pantalla.
   const words = ["words.ts", "words-en.ts"].map((f) => readFileSync(new URL(`../../../packages/ui/src/${f}`, import.meta.url), "utf8")).join("\n");
-  for (const key of ["chat.steer.unsupported", "chat.steer.unconfirmed", "chat.queue.stop_and_send", "chat.failure.retry"]) {
+  for (const key of ["chat.steer.unsupported", "chat.steer.unconfirmed", "chat.queue.stop_and_send", "chat.mode.next_turn_hint", "chat.failure.retry"]) {
     assert.equal(words.split(`"${key}":`).length - 1, 2, `${key} en es y en`);
   }
 });
@@ -44,6 +44,24 @@ test("negado una vez, no se vuelve a ofrecer «Mandar ahora» con ese agente en 
   assert.equal(memory.refuses("vm", "opencode-zen"), false);
   assert.equal(memory.refuses("mac", "claude"), false);
   assert.equal(memory.refuses(null, "opencode-zen"), false);
+});
+
+test("canSteer desactiva «Mandar ahora» de raíz en Steer::Cola y mantiene respaldo dinámico para Steer::Extension", () => {
+  const memory = new SteerMemory();
+  assert.equal(canSteer("mac", "antigravity", memory), false);
+  assert.equal(canSteer("mac", "zcode", memory), false);
+  assert.equal(
+    canSteer("mac", "custom-acp", memory, [{ provider: "custom-acp", capabilities: { steer: "queue" } }]),
+    false,
+  );
+  assert.equal(canSteer("mac", "claude", memory), true);
+  assert.equal(canSteer("mac", "codex", memory), true);
+  assert.equal(canSteer("mac", "grok", memory), true);
+  assert.equal(canSteer("mac", "opencode", memory), true);
+  assert.equal(canSteer("mac", "free-router-opencode", memory), true);
+  memory.refuse("mac", "opencode");
+  assert.equal(canSteer("mac", "opencode", memory), false);
+  assert.equal(canSteer("vm", "opencode", memory), true);
 });
 
 test("la cola de una tarea sobrevive a salir de la pantalla mientras la app corre", () => {

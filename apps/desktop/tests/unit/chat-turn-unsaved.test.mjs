@@ -136,7 +136,7 @@ test("la respuesta que el motor no pudo guardar sigue en el chat, con su aviso",
   assert.ok(text(app).includes("Arriba puedes cambiar"), "la respuesta desapareció al cerrar el turno");
   assert.ok(text(app).includes("Aquí está otra vez"), "se perdió el texto antes del visual");
   assert.ok(app.w.document.querySelector(`[data-chat-visual="${FILE}"]`), "se perdió el visual");
-  assert.ok(text(app).includes("no se pudo guardar en disco"), "no avisó que el turno no quedó guardado");
+  assert.ok(text(app).includes("No se pudo guardar esta respuesta."), "no avisó que el turno no quedó guardado");
 });
 
 for (const machine of [null, "vm"]) {
@@ -175,7 +175,7 @@ for (const machine of [null, "vm"]) {
   });
 }
 
-test("un rechazo al enviar explica cómo seguir y conserva el error desplegable", async () => {
+test("un rechazo al enviar explica cómo seguir sin botón de detalle técnico", async () => {
   const app = await boot("listo", "chat-send-failure", responses({
     load_session: ({ id }) => session(id, [USER]),
     send_message: () => { throw { code: "worker_unavailable", message: "launch failed" }; },
@@ -194,13 +194,11 @@ test("un rechazo al enviar explica cómo seguir y conserva el error desplegable"
       if (alert) break;
     }
     assert.ok(alert, "el rechazo debe mostrarse en el chat");
-    assert.match(alert.textContent, /launch failed/);
-    assert.match(alert.textContent, /soporte/);
-    assert.doesNotMatch(alert.textContent, /\[object Object\]/);
-    const detail = alert.querySelector("details");
-    assert.ok(detail, "el diagnóstico debe poder desplegarse");
-    assert.equal(detail.open, false);
-    assert.match(detail.textContent, /worker_unavailable/);
+    assert.match(alert.textContent, /No se pudo completar la acción\. Inténtalo de nuevo\./);
+    assert.doesNotMatch(alert.textContent, /soporte|Copiar detalle|\[object Object\]/i);
+    assert.equal(alert.querySelector("[data-status-detail]"), null);
+    assert.equal(alert.querySelector("details"), null);
+    assert.ok(alert.querySelector('[data-status-action="retry"]'), "debe ofrecer Reintentar");
     assert.deepEqual(app.failures, []);
   } finally {
     app.w.close();

@@ -184,6 +184,15 @@ export function avisoDeEncargado(msg: ConFallo): string | null {
 
 /** Resuelve cualquier fila del sistema del hilo a un `Status` del catálogo único. */
 export function statusDelHilo(msg: ConFallo): Status {
+  if (msg.meta === "task_loop_detected") {
+    return {
+      code: "task_loop_detected",
+      clase: "action_required",
+      what: { clave: "chat.loop.detected" },
+      detail: "",
+      reportable: false,
+    };
+  }
   if (msg.text === "chat.mentions.in_code") {
     return {
       code: "mentions_in_code",

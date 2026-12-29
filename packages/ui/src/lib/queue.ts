@@ -1,6 +1,8 @@
 import type { Recipient, ReplyTo, SenderTask } from "./recipients.ts";
 import type { TaskMention } from "./taskMentions.ts";
 import { fnv1a } from "./folderColor.ts";
+import { canonicalAgentId, supportsSteer } from "./tasks/agents.ts";
+import type { Surface } from "./tasks/surfaces.ts";
 
 // Conserva la configuración al encolar; el lote adopta la del último mensaje.
 export type Encolado = {
@@ -97,9 +99,25 @@ function esComando(item: Encolado): boolean {
   return /^[!/]/.test(item.text.trimStart());
 }
 
-/** La inyección no lleva sobre ni admite menciones: conserva la autoría del mensaje. */
-export function inyectable(item: Encolado): boolean {
-  return !item.task_mentions?.length && interrumpible(item);
+/**
+ * La inyección no lleva sobre ni admite menciones: conserva la autoría del mensaje,
+ * y requiere que el agente del turno admita steering (descarta `Steer::Cola` y
+ * los agentes de `Steer::Extension` ya negados en `refused`).
+ */
+export function inyectable(
+  item: Encolado,
+  options?: {
+    provider?: string | null;
+    surfaces?: readonly Pick<Surface, "provider" | "capabilities">[];
+    refused?: readonly string[];
+  },
+): boolean {
+  if (item.task_mentions?.length || !interrumpible(item)) return false;
+  const provider = options?.provider ?? item.provider;
+  if (!supportsSteer(provider, options?.surfaces)) return false;
+  const canonical = canonicalAgentId(provider);
+  if (options?.refused?.some((entry) => canonicalAgentId(entry) === canonical)) return false;
+  return true;
 }
 
 /** Un mensaje propio para el siguiente turno admite menciones y adjuntos. */
@@ -197,9 +215,13 @@ export type TaskQueuesDeps = {
   scope: () => QueueScope;
   /** Where that task's calls go right now (its machine and context). */
   route?: (scope: QueueScope & { session: string }) => QueueRoute;
-  /** `live`: from the engine itself, never a stored copy or a read already on its way. */
-  readQueue: (scope: QueueScope & { session: string }, live?: boolean, route?: QueueRoute) => Promise<Encolado[]>;
+  /** `live`: from the engine itself, never a stored copy or a read already on its way. `awake`: and without starting its machine. */
+  readQueue: (scope: QueueScope & { session: string }, live?: true | "awake", route?: QueueRoute) => Promise<Encolado[]>;
   /** `known`: the ids this window has seen in the engine's queue. It keeps what it holds and is not among them. */
   writeQueue: (scope: QueueScope & { session: string }, items: Encolado[], route: QueueRoute | undefined, known: string[]) => Promise<unknown>;
   onSaveFailure: (error: unknown, scope: QueueScope & { session: string }) => void;
+  /** The task's machine is known to be off. */
+  asleep?: (scope: QueueScope & { session: string }) => boolean;
+  /** The provisional id of the task whose first turn is starting in view. */
+  unborn?: () => string | null;
 };

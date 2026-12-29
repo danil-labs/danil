@@ -12,6 +12,40 @@ export const FREE_ROUTER_MODEL_PREFIX = "danil-free/";
 /** Ids retirados: la tarea conserva su historia, pero no se puede continuar con ellos. */
 export const RETIRED_AGENTS: readonly string[] = ["opencode-local"];
 
+/**
+ * Agentes declarados con `Steer::Cola` en `runtime/agents/table.rs` del motor:
+ * nunca aceptan inyección a mitad del turno. Los de `Steer::Extension`
+ * (`opencode`, `free-router-opencode`) quedan fuera porque sí pueden anunciar
+ * `_session/steering` y usan el respaldo dinámico `sinSteer` / `SteerMemory`.
+ */
+export const QUEUE_ONLY_STEER_AGENTS: readonly string[] = ["antigravity", "zcode"];
+
+/**
+ * Si el agente acepta inyectar mensajes en un turno vivo (steering).
+ * Prefiere `capabilities.steer` de `list_surfaces` cuando el motor lo declara;
+ * sin ese dato cae al espejo estático de `Steer::Cola` en `agents/table.rs`.
+ */
+export function supportsSteer(
+  provider: string | null | undefined,
+  surfaces?: readonly { provider: string; capabilities?: { steer?: "native" | "queue" } }[],
+): boolean {
+  const canonical = canonicalAgentId(provider);
+  if (!canonical) return false;
+  const declared = surfaces?.find((s) => canonicalAgentId(s.provider) === canonical)?.capabilities?.steer;
+  if (declared === "queue") return false;
+  if (declared === "native") return true;
+  return !QUEUE_ONLY_STEER_AGENTS.includes(canonical);
+}
+
+/**
+ * Solo Claude Code aplica cambios de permisos y razonamiento en caliente
+ * durante un turno vivo (`runtime/chat/control.rs`). Los demás guardan la
+ * elección para el siguiente turno.
+ */
+export function supportsLiveTurnSettings(provider: string | null | undefined): boolean {
+  return canonicalAgentId(provider) === "claude";
+}
+
 /** Modelo servido por el Free AI Router de Danil (el id concreto sale del catálogo vivo). */
 export function isDanilFreeRouterModel(model: string | null | undefined): boolean {
   return typeof model === "string" && model.startsWith(FREE_ROUTER_MODEL_PREFIX) && model.length > FREE_ROUTER_MODEL_PREFIX.length;

@@ -1,5 +1,6 @@
 import { createEffect, on, onCleanup, type Accessor } from "solid-js";
 import { callEngine } from "../../../../engine-client/src/client.ts";
+import { windowMachineOptions } from "../../../../host/src/machine.ts";
 import { prosaDe } from "../../../../ui/src/Failure.tsx";
 import { claveDeBorrador } from "../../../../ui/src/lib/taskDraft.ts";
 import { chipModel as modeloDeSubtarea } from "../../../../ui/src/lib/tasks/surfaces.ts";
@@ -169,14 +170,28 @@ export function createDeskStrip(deps: DeskStripDeps) {
   const drafts = createDraftsStore({
     key: claveAbierta, workspace: workspaceActivo, generation: workspaceContext.generation,
     project, projects: projectList, sources: taskSources,
+    // Cada ruta se prepara donde está: lo pegado, en la máquina del turno; lo soltado o elegido, en esta computadora.
     prepareAttachments: async (paths, project) => {
-      const machine = paths.length ? pegadasEn.get(paths[0]) : undefined;
-      const routed = machine && paths.every(path => pegadasEn.get(path) === machine) ? enMaquina(machine) : undefined;
       const workspace = workspaceActivo();
-      const options = { headers: { ...routed?.headers, ...(workspace ? { "x-danil-workspace": workspace } : {}) } };
-      const prepared = await callEngine<string[]>("prepare_attachments", { project, paths }, options);
-      if (machine) for (const path of prepared) adjuntosEn.set(path, machine);
-      return prepared;
+      const destination = deLaTarea(sessionId())?.headers["x-danil-machine"] ?? composerMachine();
+      const remote = !!destination && machines().find((row) => row.id === destination)?.local !== true;
+      const prepare = async (machine: string | undefined, group: string[]) => {
+        const routed = enMaquina(machine) ?? windowMachineOptions();
+        const options = { headers: { ...routed?.headers, ...(workspace ? { "x-danil-workspace": workspace } : {}) } };
+        try {
+          const prepared = await callEngine<string[]>("prepare_attachments", { project, paths: group }, options);
+          if (machine) for (const path of prepared) adjuntosEn.set(path, machine);
+          return prepared;
+        } catch (error) {
+          // Sin workspace en esta computadora no hay dónde guardar la copia: sale desde donde está al mandar.
+          if (machine || !routed || !remote) throw error;
+          return group;
+        }
+      };
+      const machinesOf = [...new Set(paths.map((path) => pegadasEn.get(path)))];
+      const groups = new Map(await Promise.all(machinesOf.map(async (machine) =>
+        [machine, await prepare(machine, paths.filter((path) => pegadasEn.get(path) === machine))] as const)));
+      return paths.map((path) => groups.get(pegadasEn.get(path))!.shift()!);
     },
   });
   onCleanup(drafts.dispose);

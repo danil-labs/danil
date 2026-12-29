@@ -387,6 +387,10 @@ export default function SelectorDeModelo(props: SelectorDeModeloProps) {
                 </p>
               </Show>
             </Show>
+
+            <Show when={props.appliesNextTurn}>
+              <p data-next-turn-hint="" class="m-0 text-caption leading-relaxed text-neutral-500">{t("chat.mode.next_turn_hint")}</p>
+            </Show>
           </div>
         </Show>
       </PopoverContent>

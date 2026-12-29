@@ -1,6 +1,8 @@
 import { Show } from "solid-js";
+import { t } from "../../../../ui/src/lib/i18n";
 import { type SenderTask } from "../../../../ui/src/lib/recipients";
 import { reloadForNewVersion } from "../../../../ui/src/lib/new-version";
+import { Pressable } from "../../../../ui/src/Pressable";
 import { StatusNote, type StatusActionHandlers } from "../../../../ui/src/StatusNote";
 import { prosaDelFallo, statusDelHilo } from "../model/failures";
 import { citaInforme, idDeLaEntregaAntigua, prosaDeLaFila } from "../model/inboxRows";
@@ -67,6 +69,10 @@ function HitoDelHilo(props: {
   onComprarCreditos?: () => void;
   /** Abrir el disco de «Máquinas», donde se libera espacio. */
   onLiberarEspacio?: () => void;
+  /** Abrir configuración (p. ej. revisar cambios del encargado). */
+  onAjustes?: () => void;
+  /** Detener la tarea activa (p. ej. al detectar un bucle entre tareas). */
+  onDetener?: () => void;
   /** Abre la tarea que firmó la fila (`Turn::from_task`). */
   onOpenTask?: (folder: string, task: string, machine?: string | null) => void;
 }) {
@@ -81,6 +87,7 @@ function HitoDelHilo(props: {
       manage_plan: props.onComprarCreditos,
       raise_spend_limit: props.onComprarCreditos,
       reclaim_storage: props.onLiberarEspacio,
+      settings: props.onAjustes,
       reload: reloadForNewVersion,
     };
   };
@@ -92,9 +99,21 @@ function HitoDelHilo(props: {
       allowRetry={props.vigente}
       actions={actions()}
       extra={
-        <Show when={props.onOpenTask ? props.msg.fromTask : null}>
-          {(sender) => <OpenSenderTask sender={sender} onOpenTask={props.onOpenTask} />}
-        </Show>
+        <>
+          <Show when={props.msg.meta === "task_loop_detected" && props.onDetener}>
+            {" — "}
+            <Pressable
+              class="cursor-pointer underline underline-offset-2"
+              data-loop-stop=""
+              onClick={() => props.onDetener?.()}
+            >
+              {t("chat.loop.stop")}
+            </Pressable>
+          </Show>
+          <Show when={props.onOpenTask ? props.msg.fromTask : null}>
+            {(sender) => <OpenSenderTask sender={sender} onOpenTask={props.onOpenTask} />}
+          </Show>
+        </>
       }
     />
   );

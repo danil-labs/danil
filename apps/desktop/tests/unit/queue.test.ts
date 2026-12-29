@@ -84,3 +84,29 @@ test("el sobre de un mensaje de la cola llega entero a send_message", () => {
   assert.equal(sobreDeEnvio(queued("a", { agent: "revisor", hops: 2 })).fromAgent, "revisor");
   assert.equal(sobreDeEnvio(queued("a", { hops: 2 })).hops, 2);
 });
+
+test("inyectable descarta agentes Steer::Cola, superficies con steer=queue y agentes negados en sinSteer", () => {
+  assert.equal(isInjectable(queued("a", { provider: "claude" })), true);
+  assert.equal(isInjectable(queued("a", { provider: "codex" })), true);
+  assert.equal(isInjectable(queued("a", { provider: "grok" })), true);
+  assert.equal(isInjectable(queued("a", { provider: "opencode" })), true);
+  assert.equal(isInjectable(queued("a", { provider: "free-router-opencode" })), true);
+  assert.equal(isInjectable(queued("a", { provider: "antigravity" })), false);
+  assert.equal(isInjectable(queued("a", { provider: "zcode" })), false);
+  // La capacidad declarada por el motor en list_surfaces manda sobre un agente desconocido.
+  assert.equal(
+    isInjectable(queued("a", { provider: "claude" }), {
+      provider: "otro-acp",
+      surfaces: [{ provider: "otro-acp", capabilities: { steer: "queue" } }],
+    }),
+    false,
+  );
+  // El respaldo dinámico (sinSteer) bloquea Steer::Extension cuando un servidor no anunció steering.
+  assert.equal(
+    isInjectable(queued("a", { provider: "opencode" }), {
+      provider: "opencode",
+      refused: ["opencode"],
+    }),
+    false,
+  );
+});

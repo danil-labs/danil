@@ -5,7 +5,7 @@
  */
 import { t } from "../../../../ui/src/lib/i18n";
 import { callEngine } from "../../../../engine-client/src/client.ts";
-import { activeWorkspaceContext } from "../../../../session/src/workspace-context.ts";
+import { activeWorkspaceContext, displayWorkspaceContext } from "../../../../session/src/workspace-context.ts";
 import { currentEdgeSession } from "../../../../platform-client/src/client.ts";
 import { accountWorkspaceOf, edgeUploadSend, putUploadPart, uploadsClient } from "../../../../platform-client/src/uploads.ts";
 import { FetchFailure, fetchToMachine, uploadMultipart, type UploadPorts, type UploadSource } from "../model/multipartUpload.ts";
@@ -60,7 +60,7 @@ async function porPartesSinRecargar(
   pegadasEn: Map<string, string>,
   signal?: AbortSignal,
 ): Promise<string> {
-  const context = scope.context ?? activeWorkspaceContext() ?? currentEdgeSession();
+  const context = scope.context ?? activeWorkspaceContext() ?? displayWorkspaceContext() ?? currentEdgeSession();
   const workspace = scope.workspace ?? await accountWorkspaceOf(context, workspaceActivo());
   if (!workspace) throw { what: t("chat.attachments.uploads_unavailable", { names: source.name }), detail: "uploads_unavailable" };
   const api = uploadsClient(edgeUploadSend(context), workspace);
