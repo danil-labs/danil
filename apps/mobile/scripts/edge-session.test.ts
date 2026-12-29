@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { EdgeError, type EdgePerson } from "../../../packages/platform-client/src/edge.ts";
 import { edgeSession } from "../src/lib/edgeSession.ts";
-import { contextFor, sessionSetOf } from "../src/lib/edge-sessions.ts";
+import { opensLoginAlone } from "../src/lib/authGuard.ts";
+import { contextFor, type EdgeContext, type EdgeSessionSet, NO_SESSIONS, readSessionSet, sessionSetOf } from "../src/lib/edge-sessions.ts";
+import { startingContext } from "../../../packages/session/src/starting-context.ts";
 import { catalogPage, placeWorkspaces, workspaceRead } from "../src/lib/edge-workspaces.ts";
 import type { Computer } from "../../../packages/platform-client/src/api.ts";
 
@@ -35,6 +37,8 @@ function clock() {
   };
 }
 const settle = () => new Promise((r) => setTimeout(r, 0));
+/** Un conjunto con esas personas y sin contextos; `null`, identity no contestó. */
+const of = (people: string[] | null): EdgeSessionSet | null => people && { ...NO_SESSIONS, people };
 
 test("un 503, un timeout o la red caída no abren otro login: se reintenta solo hasta que identity contesta", async () => {
   const c = clock();
@@ -43,7 +47,7 @@ test("un 503, un timeout o la red caída no abren otro login: se reintenta solo 
     () => { throw new DOMException("timeout", "TimeoutError"); },
     () => ANA,
   ];
-  const s = edgeSession({ me: async () => answers.shift()!(), logout: async () => {}, people: async () => [] }, { schedule: c.schedule });
+  const s = edgeSession({ me: async () => answers.shift()!(), logout: async () => {}, signedIn: async () => NO_SESSIONS }, { schedule: c.schedule });
   await s.load();
   assert.equal(s.state().kind, "unavailable");
   assert.equal(await c.tick(), 2_000);
@@ -64,7 +68,7 @@ test("un 401 de me no basta: antes de publicar «sin sesión» se sabe quién si
   ];
   for (const [name, answers, sets, kind, people] of cases) {
     const c = clock();
-    const s = edgeSession({ me: async () => { const next = answers.shift()!; if (next === 401) throw new EdgeError(401, null); return next; }, logout: async () => {}, people: async () => sets.shift()! }, { schedule: c.schedule, copies: () => true });
+    const s = edgeSession({ me: async () => { const next = answers.shift()!; if (next === 401) throw new EdgeError(401, null); return next; }, logout: async () => {}, signedIn: async () => of(sets.shift()!) }, { schedule: c.schedule, copies: () => true });
     const loading = s.load();
     await settle();
     if (s.state().kind === "loading") await c.tick();
@@ -75,7 +79,7 @@ test("un 401 de me no basta: antes de publicar «sin sesión» se sabe quién si
   }
   // Con la ventana abierta, el 401 de una organización conserva a la persona que sigue en la cookie.
   let closed = false;
-  const s = edgeSession({ me: async () => { if (closed) throw new EdgeError(401, null); return ANA; }, logout: async () => {}, people: async () => ["user_A"] });
+  const s = edgeSession({ me: async () => { if (closed) throw new EdgeError(401, null); return ANA; }, logout: async () => {}, signedIn: async () => of(["user_A"]) });
   await s.load();
   closed = true;
   assert.equal(await s.recheck(), true);
@@ -95,7 +99,7 @@ test("volver a la página o el aviso de otra pestaña: decide el conjunto de la 
   for (const [name, sets, later, kind, id] of cases) {
     const c = clock();
     let me = ANA;
-    const s = edgeSession({ me: async () => me, logout: async () => {}, people: async () => sets.shift()! }, { schedule: c.schedule, copies: () => true });
+    const s = edgeSession({ me: async () => me, logout: async () => {}, signedIn: async () => of(sets.shift()!) }, { schedule: c.schedule, copies: () => true });
     await s.load();
     me = later;
     const checked = s.check();
@@ -110,7 +114,7 @@ test("volver a la página o el aviso de otra pestaña: decide el conjunto de la 
 
 test("un logout que el borde no confirma no se presenta como hecho: la persona sigue dentro y puede reintentar", async () => {
   let fail = true;
-  const s = edgeSession({ me: async () => ANA, logout: async () => { if (fail) throw new EdgeError(503, null); }, people: async () => [] }, { schedule: clock().schedule });
+  const s = edgeSession({ me: async () => ANA, logout: async () => { if (fail) throw new EdgeError(503, null); }, signedIn: async () => NO_SESSIONS }, { schedule: clock().schedule });
   await s.load();
   assert.equal(await s.signOut(), false);
   assert.deepEqual(s.state(), { kind: "signed_in", person: ANA });
@@ -120,13 +124,123 @@ test("un logout que el borde no confirma no se presenta como hecho: la persona s
 });
 
 test("ya sin sesión, otra confirmación no vuelve a avisar", async () => {
-  const s = edgeSession({ me: async () => { throw new EdgeError(401, null); }, logout: async () => {}, people: async () => [] }, { schedule: clock().schedule });
+  const s = edgeSession({ me: async () => { throw new EdgeError(401, null); }, logout: async () => {}, signedIn: async () => NO_SESSIONS }, { schedule: clock().schedule });
   let changes = 0;
   s.subscribe(() => changes++);
   await s.load();
   await s.recheck();
   await s.recheck();
   assert.equal(changes, 1);
+});
+
+const PERSONAL: EdgeContext = { id: "ctx_p", org: "org_p", personal: true };
+const ACME: EdgeContext = { id: "ctx_a", org: "org_a", personal: false };
+const BETA: EdgeContext = { id: "ctx_b", org: "org_b", personal: false };
+/** Un identity con ese conjunto; `answer(contexto)` contesta `me` (`null`, sin encabezado) con la persona o un código. */
+function identity(set: () => EdgeSessionSet | null, answer: (context: string | null) => number) {
+  const asked: (string | null)[] = [];
+  return {
+    asked,
+    me: async (context?: EdgeContext | null) => {
+      asked.push(context?.id ?? null);
+      const status = answer(context?.id ?? null);
+      if (status !== 200) throw new EdgeError(status, null);
+      return ANA;
+    },
+    logout: async () => {},
+    signedIn: async () => set(),
+  };
+}
+
+test("con el contexto por omisión cerrado y otro vigente, entra con el otro en el orden de la web y salta los que no sirven", async () => {
+  const set = (contexts: EdgeContext[]): EdgeSessionSet => ({ defaultContext: null, contexts, people: ["user_A"] });
+  const cases: [string, EdgeContext[], (context: string | null) => number, string, (string | null)[]][] = [
+    ["la personal antes que la primera", [ACME, PERSONAL], (c) => (c ? 200 : 401), "ctx_p", [null, "ctx_p"]],
+    ["la personal venció: la siguiente", [ACME, PERSONAL, BETA], (c) => (c === "ctx_a" ? 200 : 401), "ctx_a", [null, "ctx_p", "ctx_a"]],
+    ["la sacaron de la de omisión (403)", [ACME], (c) => (c ? 200 : 403), "ctx_a", [null, "ctx_a"]],
+  ];
+  for (const [name, contexts, answer, context, asked] of cases) {
+    const c = clock();
+    const who = identity(() => set(contexts), answer);
+    const s = edgeSession(who, { schedule: c.schedule });
+    await s.load();
+    assert.deepEqual(s.state(), { kind: "signed_in", person: ANA }, name);
+    assert.equal(s.context()?.id, context, name);
+    assert.deepEqual(who.asked, asked, name);
+    assert.deepEqual(c.pending(), [], `${name}: sin reintentos`);
+    // Lo que se pregunte después va con ese contexto, no con el cerrado.
+    assert.equal(await s.recheck(), true);
+    assert.equal(who.asked.at(-1), context, name);
+  }
+});
+
+test("si el de omisión sirve, no se manda contexto ni se lee el conjunto", async () => {
+  let reads = 0;
+  const who = identity(() => { reads++; return null; }, () => 200);
+  const s = edgeSession(who, { schedule: clock().schedule });
+  await s.load();
+  assert.equal(s.context(), null);
+  assert.deepEqual([who.asked, reads], [[null], 0]);
+});
+
+test("sin ningún contexto vigente se va a iniciar sesión, sin reintentar: el conjunto vacío y todos vencidos", async () => {
+  const cases: [string, EdgeSessionSet | null, string[]][] = [
+    ["identity cerró todas las sesiones del conjunto", readSessionSet({ version: 1, items: [], primary: null, default_context: null }), []],
+    ["quedan contextos, todos vencidos", { defaultContext: null, contexts: [PERSONAL, ACME], people: ["user_A"] }, ["user_A"]],
+    ["ninguna organización abierta", { defaultContext: null, contexts: [], people: ["user_A"] }, ["user_A"]],
+  ];
+  for (const [name, set, people] of cases) {
+    const c = clock();
+    const s = edgeSession(identity(() => set, () => 401), { schedule: c.schedule });
+    await s.load();
+    assert.deepEqual(s.state(), { kind: "signed_out", people }, name);
+    assert.deepEqual(c.pending(), [], name);
+  }
+});
+
+test("una caída no es «sin sesión», tampoco a medias: sigue reintentando y entra cuando vuelve", async () => {
+  const set: EdgeSessionSet = { defaultContext: null, contexts: [PERSONAL], people: ["user_A"] };
+  const cases: [string, () => EdgeSessionSet | null, (context: string | null) => number][] = [
+    ["cae el conjunto", () => null, () => 401],
+    ["cae `me` del otro contexto", () => set, (c) => (c ? 503 : 401)],
+    ["un 403 sin otra organización: la cuenta se está preparando", () => of(["user_A"]), () => 403],
+  ];
+  for (const [name, read, answer] of cases) {
+    const c = clock();
+    let up = false;
+    const s = edgeSession(identity(() => read(), (context) => (up ? 200 : answer(context))), { schedule: c.schedule });
+    await s.load();
+    assert.equal(s.state().kind, "unavailable", name);
+    assert.equal(await c.tick(), 2_000, name);
+    up = true;
+    assert.equal(await c.tick(), 4_000, `${name}: la espera crece`);
+    assert.equal(s.state().kind, "signed_in", name);
+  }
+});
+
+test("el conjunto: vacío es «terminó»; lo que no se entiende, «no se sabe»", () => {
+  assert.equal(readSessionSet({ items: [] }), NO_SESSIONS);
+  for (const body of [null, {}, { items: null }, { items: [{ session_id: "ses" }] }]) assert.equal(readSessionSet(body), null, JSON.stringify(body));
+  assert.deepEqual(readSessionSet({ items: [{ sub: "user_A", contexts: [] }] })?.people, ["user_A"]);
+});
+
+test("la entrada abre WorkOS sola una vez; si se vuelve sin sesión, espera a la persona", () => {
+  const base = { hasSession: false, signedOut: false, unavailable: false, lastAuto: null, now: 1_000_000 };
+  assert.equal(opensLoginAlone(base), true);
+  assert.equal(opensLoginAlone({ ...base, lastAuto: "990000" }), false);
+  assert.equal(opensLoginAlone({ ...base, lastAuto: "900000" }), true);
+  assert.equal(opensLoginAlone({ ...base, lastAuto: "roto" }), true);
+  for (const off of [{ hasSession: true }, { signedOut: true }, { unavailable: true }]) assert.equal(opensLoginAlone({ ...base, ...off }), false);
+});
+
+test("la regla de arranque que comparten la web y /m/", () => {
+  const all = [ACME, PERSONAL, BETA];
+  assert.equal(startingContext(all, { linked: BETA, server: ACME, remembered: PERSONAL }), BETA);
+  assert.equal(startingContext(all, { server: ACME, remembered: BETA }), ACME);
+  assert.equal(startingContext(all, { remembered: BETA }), BETA);
+  assert.equal(startingContext(all), PERSONAL);
+  assert.equal(startingContext([ACME, BETA]), ACME);
+  assert.equal(startingContext([]), null);
 });
 
 }
@@ -158,7 +272,7 @@ test("el contexto activo es el de la organización elegida; si no, el de omisió
   assert.deepEqual(set.contexts.map((context) => context.id), ["ctx_p", "ctx_x"]);
   assert.equal(contextFor(set, "org_x"), "ctx_x");
   assert.equal(contextFor(set, null), "ctx_p");
-  assert.equal(contextFor(sessionSetOf({ items: [{ contexts: [{ context_id: "ctx_a", org: "org_a" }, { context_id: "ctx_b", org: "org_b" }] }] }), null), null);
+  assert.equal(contextFor(sessionSetOf({ items: [{ contexts: [{ context_id: "ctx_a", org: "org_a" }, { context_id: "ctx_b", org: "org_b" }] }] }), null), "ctx_a", "sin personal, la primera, como la web");
   assert.equal(contextFor(sessionSetOf({ items: [{ contexts: [{ context_id: "solo", org: "org_solo" }] }] }), null), "solo");
 });
 

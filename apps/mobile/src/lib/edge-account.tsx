@@ -19,6 +19,8 @@ import { clearMobileGithubCache } from "./githubCache";
 
 /** Marca de «salió a propósito»: la entrada no vuelve a abrir WorkOS sola (`signin.tsx`). */
 export const SIGNED_OUT = "danil.web.signed-out";
+/** Cuándo se abrió WorkOS sola por última vez, hasta que alguien entra (`opensLoginAlone`). */
+export const AUTO_LOGIN = "danil.web.auto-login";
 
 export function EdgeAccountProvider({ children, context: Provided, deployment }: { children: ReactNode; context: Context<Account | null>; deployment: EdgeDeployment }) {
   const [state, setState] = useState<EdgeSessionState>({ kind: "loading" });
@@ -41,13 +43,14 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
         context: () => contextRef.current,
         organization: () => orgRef.current,
         onSelectionRequired: () => reportSelection.current(),
+        entered: () => current.current?.context() ?? null,
       }),
     [deployment],
   );
   const plane = useMemo(() => edgeMachinesPlane(edge, contextId), [edge, contextId]);
 
   useEffect(() => {
-    const made = edgeSession({ ...edge.identity, people: edge.people }, { copies: hasSessionCopies });
+    const made = edgeSession({ ...edge.identity, signedIn: edge.signedIn }, { copies: hasSessionCopies });
     // La sesión pudo terminar en otra pestaña o con la página oculta: al avisar o al volver, se pregunta.
     const ended = sessionEndedChannel(() => void made.check());
     let before: string | null = null;
@@ -68,6 +71,7 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
       }
       if (person) {
         removeCompatStorage(window.sessionStorage, SIGNED_OUT);
+        removeCompatStorage(window.sessionStorage, AUTO_LOGIN);
         sealSessionCopies(false);
       }
       before = person;
@@ -127,7 +131,10 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
     setSessionsReady(false);
     void edge.sessions().then((set) => {
       if (gone) return;
-      const next = set ? contextFor(set, activeOrg) : null;
+      // Con el contexto por omisión cerrado, el que identity aceptó al entrar: el conjunto también lista los vencidos.
+      const entered = current.current?.context() ?? null;
+      const kept = entered && (!activeOrg || activeOrg === entered.org) && set?.contexts.some((context) => context.id === entered.id);
+      const next = kept ? entered.id : set ? contextFor(set, activeOrg) : null;
       contextRef.current = next;
       orgRef.current = next && set ? (set.contexts.find((context) => context.id === next)?.org ?? null) : null;
       setContextId(next);

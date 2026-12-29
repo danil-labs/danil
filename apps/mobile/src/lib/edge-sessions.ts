@@ -2,6 +2,7 @@
  * El conjunto de la cookie (`GET /v1/identity/sessions`), igual que la web.
  * Sin React Native: se prueba en Node.
  */
+import { startingContext } from "../../../../packages/session/src/starting-context.ts";
 
 export type EdgeContext = { id: string; org: string; personal: boolean };
 
@@ -14,6 +15,20 @@ export type EdgeSessionSet = {
 
 const record = (value: unknown): Record<string, unknown> | null =>
   value && typeof value === "object" ? (value as Record<string, unknown>) : null;
+
+/** Una cookie sin ninguna sesión viva: solo se sale de ahí entrando otra vez. */
+export const NO_SESSIONS: EdgeSessionSet = { defaultContext: null, contexts: [], people: [] };
+
+/**
+ * Lo que dice una respuesta 200 del conjunto, o `null` si no se entiende. `items: []` sí se entiende: el conjunto sigue,
+ * pero identity cerró todas sus sesiones (WorkOS rechazó la renovación o se cerraron). Es «sin sesión», no una caída.
+ */
+export function readSessionSet(body: unknown): EdgeSessionSet | null {
+  const items = record(body)?.items;
+  if (Array.isArray(items) && !items.length) return NO_SESSIONS;
+  const set = sessionSetOf(body);
+  return set.people.length ? set : null;
+}
 
 /** Ignora familias y contextos incompletos. Un `default_context` que no está en el conjunto no se usa. */
 export function sessionSetOf(body: unknown): EdgeSessionSet {
@@ -35,19 +50,11 @@ export function sessionSetOf(body: unknown): EdgeSessionSet {
   return { defaultContext: named && contexts.some((context) => context.id === named) ? named : null, contexts, people };
 }
 
-/**
- * Qué contexto llevan las llamadas, con la misma preferencia que la web:
- * la organización activa, si no el contexto por omisión, si no el personal, si no el único.
- * Varias organizaciones y ninguna activa: no se elige una por su cuenta.
- */
+/** Qué contexto llevan las llamadas: el de la organización activa y, sin ella, el que elegiría la web (`startingContext`). */
 export function contextFor(set: EdgeSessionSet, activeOrg: string | null): string | null {
   if (activeOrg) {
     const match = set.contexts.find((context) => context.org === activeOrg);
     if (match) return match.id;
   }
-  if (set.defaultContext) return set.defaultContext;
-  const personal = set.contexts.find((context) => context.personal);
-  if (personal) return personal.id;
-  if (set.contexts.length === 1) return set.contexts[0].id;
-  return null;
+  return startingContext(set.contexts, { server: set.contexts.find((context) => context.id === set.defaultContext) })?.id ?? null;
 }

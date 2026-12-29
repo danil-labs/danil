@@ -25,6 +25,16 @@ export function authRedirectTarget(state: {
   return "/signin";
 }
 
+/** Volver de WorkOS sin sesión antes de esto es un bucle: la entrada espera a que la persona toque. */
+const AUTO_LOGIN_GAP_MS = 60_000;
+
+/** Si la entrada abre WorkOS sin preguntar: no tras salir a propósito, ni si identity no contesta, ni dos veces seguidas. */
+export function opensLoginAlone(state: { hasSession: boolean; signedOut: boolean; unavailable: boolean; lastAuto: string | null; now: number }): boolean {
+  if (state.hasSession || state.signedOut || state.unavailable) return false;
+  const last = Number(state.lastAuto ?? Number.NaN);
+  return !(state.now - last < AUTO_LOGIN_GAP_MS);
+}
+
 export type TaskScreenFleet = "loading" | "ok" | "license" | "no_account" | "error" | "signed_out";
 export type TaskScreenReachability = "loading" | "ready" | "missing_host" | "error";
 
