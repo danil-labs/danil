@@ -143,6 +143,7 @@ export const WorkGroup = memo(function WorkGroup({
                 onLayout={NOOP_LAYOUT}
                 theme={theme}
                 compact
+                active={live}
               />
             );
           })}

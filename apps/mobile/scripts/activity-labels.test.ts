@@ -30,6 +30,7 @@ test("móvil produce los mismos títulos narrados que la web para comandos y bú
   // Dentro del desplegable (`rowLabelFor`), la fila usa `narrateStep` en vivo y terminada.
   const runningRow: StepRow = { kind: "run", steps: [gitStep] };
   assert.equal(rowLabelFor(runningRow, "es").narrated, "Revisando cambios en git…");
+  assert.equal(rowLabelFor(runningRow, "es", false).narrated, "Revisó cambios en git");
   const doneRow: StepRow = { kind: "run", steps: [{ ...gitStep, running: false, ok: true }] };
   assert.equal(rowLabelFor(doneRow, "es").narrated, "Revisó cambios en git");
   assert.equal(rowLabelFor(doneRow, "en").narrated, "Checked git changes");

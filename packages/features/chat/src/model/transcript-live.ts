@@ -2,6 +2,13 @@
 import { escritosGuardados, ordenDelHilo } from "./threadOrder.ts";
 import type { Author, Msg, Razonamiento } from "./messageTypes";
 
+/** Cierra pasos que quedaron `corriendo` cuando el modelo retoma texto, razonamiento o pasa a fondo. */
+export function cerrarPasosCorriendo(msgs: Msg[]): Msg[] {
+  return msgs.some((m) => m.paso?.corriendo)
+    ? msgs.map((m) => (m.paso?.corriendo ? { ...m, paso: { ...m.paso, corriendo: false } } : m))
+    : msgs;
+}
+
 /**
  * Mete un fragmento de respuesta en el hilo vivo.
  *
@@ -22,8 +29,9 @@ export function anexarDelta(
     model?: string | null;
   },
 ): Msg[] {
+  const base = cerrarPasosCorriendo(msgs);
   const nuevo = (text: string): Msg[] => [
-    ...msgs,
+    ...base,
     {
       role: "agent",
       text,
@@ -35,17 +43,17 @@ export function anexarDelta(
   ];
   if (d.startsMessage) return nuevo(d.text.replace(/^\n+/, ""));
   if (d.messageId) {
-    for (let i = msgs.length - 1; i >= 0; i--) {
-      if (!d.segmentId && (msgs[i].role === "user" || msgs[i].meta === "task_launched" || msgs[i].tramo)) break;
-      if (msgs[i].role === "agent" && msgs[i].tramo === d.segmentId && msgs[i].nativeMessageId === d.messageId) {
-        const copia = [...msgs];
-        copia[i] = { ...msgs[i], text: msgs[i].text + d.text };
+    for (let i = base.length - 1; i >= 0; i--) {
+      if (!d.segmentId && (base[i].role === "user" || base[i].meta === "task_launched" || base[i].tramo)) break;
+      if (base[i].role === "agent" && base[i].tramo === d.segmentId && base[i].nativeMessageId === d.messageId) {
+        const copia = [...base];
+        copia[i] = { ...base[i], text: base[i].text + d.text };
         return copia;
       }
     }
     // La imagen puede llegar antes que el primer token. Sin pegarla a este
     // mensaje, el PNG se queda en un globo vacío y el texto abre otro.
-    const ultimo = msgs[msgs.length - 1];
+    const ultimo = base[base.length - 1];
     if (
       ultimo?.role === "agent" &&
       !ultimo.turno &&
@@ -55,16 +63,16 @@ export function anexarDelta(
       ultimo.images?.length
     ) {
       return [
-        ...msgs.slice(0, -1),
+        ...base.slice(0, -1),
         { ...ultimo, text: d.text, nativeMessageId: d.messageId },
       ];
     }
     return nuevo(d.text);
   }
-  const ultimo = msgs[msgs.length - 1];
+  const ultimo = base[base.length - 1];
   // Un ID nativo reutilizado por el proveedor no une segmentos distintos.
   if (ultimo?.role === "agent" && ultimo.tramo === d.segmentId) {
-    return [...msgs.slice(0, -1), { ...ultimo, text: ultimo.text + d.text }];
+    return [...base.slice(0, -1), { ...ultimo, text: ultimo.text + d.text }];
   }
   return nuevo(d.text);
 }
@@ -113,9 +121,10 @@ export function anexarRazonamiento(
     author: Author | null;
   },
 ): Msg[] {
+  const base = cerrarPasosCorriendo(msgs);
   const bloque: Razonamiento = { text: r.text };
   const nuevo = (): Msg[] => [
-    ...msgs,
+    ...base,
     {
       role: "agent",
       text: "",
@@ -136,19 +145,19 @@ export function anexarRazonamiento(
     };
   };
   if (r.messageId) {
-    for (let i = msgs.length - 1; i >= 0; i--) {
-      if (!r.segmentId && (msgs[i].role === "user" || msgs[i].meta === "task_launched" || msgs[i].tramo)) break;
-      if (msgs[i].role === "agent" && msgs[i].tramo === r.segmentId && msgs[i].nativeMessageId === r.messageId) {
-        const copia = [...msgs];
-        copia[i] = pegar(msgs[i]);
+    for (let i = base.length - 1; i >= 0; i--) {
+      if (!r.segmentId && (base[i].role === "user" || base[i].meta === "task_launched" || base[i].tramo)) break;
+      if (base[i].role === "agent" && base[i].tramo === r.segmentId && base[i].nativeMessageId === r.messageId) {
+        const copia = [...base];
+        copia[i] = pegar(base[i]);
         return copia;
       }
     }
     return nuevo();
   }
-  const ultimo = msgs[msgs.length - 1];
+  const ultimo = base[base.length - 1];
   if (ultimo?.role === "agent" && ultimo.tramo === r.segmentId && !ultimo.text && ultimo.razonamiento?.length) {
-    return [...msgs.slice(0, -1), pegar(ultimo)];
+    return [...base.slice(0, -1), pegar(ultimo)];
   }
   return nuevo();
 }

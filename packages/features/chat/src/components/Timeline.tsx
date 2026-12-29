@@ -122,7 +122,7 @@ function FilaDePaso(props: {
   onAlternar: () => void;
   onFoco: () => void;
 }) {
-  const resumido = () => rotuloDeFila(props.fila);
+  const resumido = () => rotuloDeFila(props.fila, props.active !== false);
   const corriendo = () => props.active !== false && props.fila.pasos.some((p) => p.corriendo);
   // Una cancelada no se narra: «Subió cambios al repositorio» afirmaría lo que no ocurrió.
   const narrado = () => props.fila.pasos.length === 1 && !props.fila.pasos[0].cancel ? narrateStep(props.fila.pasos[0], { live: corriendo() }) : null;

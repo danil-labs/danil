@@ -48,19 +48,50 @@ export function warmEdgeCsrf(origin: string, transport: Pick<EdgeTransport, "cal
   );
 }
 
+/** Señal con límite de tiempo compatible con WebViews/navegadores sin `AbortSignal.timeout`/`any`. */
+function withTimeout(ms: number, upstream?: AbortSignal | null): { signal: AbortSignal; clear: () => void } {
+  if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+    const deadline = AbortSignal.timeout(ms);
+    if (!upstream) return { signal: deadline, clear: () => {} };
+    if (typeof AbortSignal.any === "function") return { signal: AbortSignal.any([upstream, deadline]), clear: () => {} };
+  }
+  const controller = new AbortController();
+  const onAbort = () => controller.abort(upstream?.reason ?? new DOMException("Aborted", "AbortError"));
+  if (upstream) {
+    if (upstream.aborted) {
+      onAbort();
+      return { signal: controller.signal, clear: () => {} };
+    }
+    upstream.addEventListener("abort", onAbort, { once: true });
+  }
+  const timer = setTimeout(() => controller.abort(new DOMException("The operation timed out.", "TimeoutError")), ms);
+  return {
+    signal: controller.signal,
+    clear: () => {
+      clearTimeout(timer);
+      upstream?.removeEventListener("abort", onAbort);
+    },
+  };
+}
+
 /** Solo cookie: ni un portador ni una URL arbitraria cruzan por aquí. `path` es relativo a `/v1/`. */
 export function edgeTransport(options: EdgeDeployment, request: typeof fetch = fetch): EdgeTransport {
   async function call(path: string, init: RequestInit = {}) {
-    init.signal?.throwIfAborted();
-    const deadline = AbortSignal.timeout(options.timeoutMs);
-    const response = await request(`${options.origin}/v1/${path}`, {
-      ...init,
-      credentials: "include",
-      cache: init.cache ?? "no-store",
-      redirect: "error",
-      signal: init.signal ? AbortSignal.any([init.signal, deadline]) : deadline,
-      headers: withHeaders(init.headers, { Accept: "application/json" }, false),
-    });
+    if (init.signal?.aborted) throw init.signal.reason ?? new DOMException("Aborted", "AbortError");
+    const timeout = withTimeout(options.timeoutMs, init.signal);
+    let response: Response;
+    try {
+      response = await request(`${options.origin}/v1/${path}`, {
+        ...init,
+        credentials: "include",
+        cache: init.cache ?? "no-store",
+        redirect: "error",
+        signal: timeout.signal,
+        headers: withHeaders(init.headers, { Accept: "application/json" }, false),
+      });
+    } finally {
+      timeout.clear();
+    }
     if (!response.ok) {
       const problem =
         response.headers.get("content-type")?.split(";")[0] === "application/problem+json"
@@ -127,8 +158,8 @@ export function edgeIdentity(transport: EdgeTransport, origin: string) {
       if (mode === "add") url.searchParams.set("mode", "add");
       return url.href;
     },
-    async me(): Promise<EdgePerson> {
-      return personOf(await (await transport.call("identity/me")).json());
+    async me(signal?: AbortSignal): Promise<EdgePerson> {
+      return personOf(await (await transport.call("identity/me", signal ? { signal } : undefined)).json());
     },
     async logout(): Promise<void> {
       try {

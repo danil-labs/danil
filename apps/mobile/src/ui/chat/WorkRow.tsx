@@ -1,14 +1,13 @@
 import { cancelKey } from "@danil/chat";
 import { RADIUS, TEXT } from "@danil/design";
 import { type ReactNode, memo } from "react";
-import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { rowLabelFor, sameStepRow } from "../../lib/activityLabels";
 import { lang, w } from "../../lib/i18n";
 import { type StepRow, opensBody, rowAccessibilityLabel, showsVerb } from "../../lib/steps";
 import { ToolBrandMark } from "../BrandMark";
 import { Icon, type IconName } from "../Icon";
 import type { Theme } from "../theme";
-import { ActivityDots } from "./ActivityIndicator";
 import { AnimatedChevron } from "./AnimatedChevron";
 
 const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
@@ -60,6 +59,7 @@ export const WorkRow = memo(
     onLayout,
     theme,
     compact = false,
+    active = true,
   }: {
     row: StepRow;
     id: string;
@@ -70,12 +70,13 @@ export const WorkRow = memo(
     onLayout: (id: string, y: number) => void;
     theme: Theme;
     compact?: boolean;
+    active?: boolean;
   }) {
-    const { verb, subject, narrated, origin, command } = rowLabelFor(row, lang);
+    const { verb, subject, narrated, origin, command } = rowLabelFor(row, lang, active);
     const cancel = row.steps.length === 1 ? row.steps[0].cancel : undefined;
     const failed = !cancel && row.steps.some((step) => step.ok === false);
     const outcome = cancel ? w(cancelKey(cancel)) : failed ? w("chat.timeline.failed") : undefined;
-    const running = row.steps.some((step) => step.running);
+    const running = active && row.steps.some((step) => step.running);
     const canOpen = opensBody(row);
     const a11y = rowAccessibilityLabel(row, narrated ?? verb, command?.label, outcome);
     const target = row.steps[0].target ?? "";
@@ -90,7 +91,9 @@ export const WorkRow = memo(
       <>
         {canOpen ? <AnimatedChevron open={open} size={12} color={theme.textMuted} /> : <View style={styles.chevronGap} />}
         {running ? (
-          <ActivityDots active size={14} />
+          <View style={styles.icon}>
+            <ActivityIndicator size="small" color={theme.textMuted} style={styles.spinner} />
+          </View>
         ) : origin ? (
           <View style={styles.icon}>
             <ToolBrandMark server={origin.server} size={14} color={theme.textMuted} />
@@ -176,6 +179,7 @@ export const WorkRow = memo(
     a.needle === b.needle &&
     a.theme === b.theme &&
     a.compact === b.compact &&
+    a.active === b.active &&
     sameStepRow(a.row, b.row),
 );
 
@@ -201,6 +205,7 @@ const styles = StyleSheet.create({
   },
   chevronGap: { width: 12 },
   icon: { width: 14, height: 14, alignItems: "center", justifyContent: "center" },
+  spinner: { transform: [{ scale: 0.7 }] },
   who: { maxWidth: 108, flexShrink: 1, fontSize: TEXT.caption, lineHeight: 16 },
   sep: { flexShrink: 0, fontSize: TEXT.caption, lineHeight: 16, opacity: 0.5 },
   verb: { fontSize: TEXT.ui, lineHeight: 18, fontWeight: "500" },
