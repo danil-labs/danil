@@ -257,6 +257,12 @@ export const CLIENT_ONLY_STATUS_CODES: Readonly<Record<string, StatusEntry>> = /
   subscription_exists: mk("action_required", "web.billing_v2.error_already_active", { action: "manage_plan" }),
   payment_link_price_changed: mk("action_required", "web.billing_v2.error_link_price_changed"),
   checkout_disabled: mk("action_required", "web.billing_v2.error_checkout_disabled"),
+  connection_not_offered: mk("action_required", "providers.error.connection_changed", { action: "reload", refused: true }),
+  extension_connection_not_found: mk("action_required", "providers.error.connection_changed", { action: "reload", refused: true }),
+  extension_not_found: mk("action_required", "web.platform.unavailable", { action: "reload", refused: true }),
+  integrations_unavailable: mk("transient", "web.platform.unavailable", { autoRetry: "backoff", retryable: true }),
+  idempotency_key_required: mk("error", "web.billing_v2.error_invalid_request"),
+  invalid_return_to: mk("error", "web.billing_v2.error_invalid_request"),
   // `cli.error.*` locales que aún no están en `registry.json`
   handler_identity_mismatch: mk("action_required", "cli.error.handler_identity_mismatch", { action: "new_task", refused: true }),
   handler_quarantine_unreadable: mk("error", "cli.error.handler_quarantine_unreadable"),

@@ -135,7 +135,7 @@ contenido descomprimido. Estos valores no son resultados de un benchmark.
 
 - Definir tipos y clasificación de operaciones en `packages/protocol`;
   adaptar identidad, rebanadas y caché en `packages/fleet` y
-  transporte/capacidades en `packages/computers`.
+  transporte/capacidades en `packages/platform-client`.
 - En `router.ts`, preservar cursor y presupuesto en la llamada remota; retirar
   la conversión de historial paginado a sesión completa cuando haya soporte.
   En `proxy.rs`, usar la capacidad negociada independientemente del push.

@@ -52,7 +52,7 @@ en la máquina, pintada con `preview_file`) y `avatar_source`;
 `danil_account_refresh`, `danil_account_set_photo` y `danil_account_remove_photo`
 la vuelven a pedir o cambian la foto **en la cuenta** (danil-engine#70). El pie
 de la barra lateral y la sección la muestran. La web no tiene la sesión de
-máquina (`danilAccount`); con `accountProfile` (`src/web/account.ts`) lee y
+máquina (`danilAccount`); con `accountProfile` (`packages/session/src/account.ts`) lee y
 cambia la misma persona en el plano de control con la sesión de Supabase.
 
 Una sesión de Danil por cuenta (`danil-engine`): la computadora tiene una sesión por cuenta
@@ -71,7 +71,7 @@ cuenta (`packages/features/machines/src/screens/account.tsx`) pide el token de c
 cuenta (`account_relay_token {account}` → `danil_client_token {account}`) y
 solo ve sus computadoras y su registro; cambiar a un workspace de otra cuenta
 reinstala el abanico. La lógica sin Solid vive en
-`packages/features/settings/src/queries/danil-sessions.ts`. Con un motor sin `danil_sessions`
+`packages/session`. Con un motor sin `danil_sessions`
 todo vuelve a la cuenta única: la tarjeta de siempre, sin sección por
 workspace, y el abanico con `danil_connect_status`. `danil_workspace_link`,
 `danil_workspace_unlink` y `danil_workspace_link_status` siguen sin interfaz
