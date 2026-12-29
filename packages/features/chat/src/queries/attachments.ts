@@ -40,6 +40,8 @@ export type AttachmentsDeps = {
   enCache: Accessor<boolean>;
   enMaquina: (machine: string | undefined) => { headers: { "x-danil-machine": string; }; } | undefined;
   finishedTurns: ReturnType<typeof createThreadStream>["finishedTurns"];
+  pendingStarts: ReturnType<typeof createThreadStream>["pendingStarts"];
+  setArrancando: ReturnType<typeof createThreadStream>["setArrancando"];
   grupos: Accessor<string[]>;
   guardarCache: { save(snapshot: ShellSnapshot): void; flush: () => void; cancel(): void; };
   handoff: ReturnType<typeof createThreadStream>["handoff"];
@@ -82,7 +84,7 @@ export type AttachmentsDeps = {
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 1724–2004, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createAttachments(deps: AttachmentsDeps) {
-  const { activeView, adjuntosEn, asleep, composer, confirmContext, deLaTarea, documentosEn, draftOptions, drafts, enCache, enMaquina, finishedTurns, grupos, guardarCache, handoff, machineName, machines, pegadasEn, projectCatalog, refetchMachines, refreshSessions, sesiones, sessionId, sessionLists, setAlta, setAviso, setBloqueo, setCuentasTocadas, setDesdeDeTurno, setDraftBases, setEnCache, setError, setFolder, setMaterialError, setProjectReadError, setSesiones, setSettlingTurns, setSources, setStartupReadError, setTaskSourcesError, setVentana, setVivas, shellCache, taskQueues, threads, workspaceActivo, workspaceContext } = deps;
+  const { activeView, adjuntosEn, asleep, composer, confirmContext, deLaTarea, documentosEn, draftOptions, drafts, enCache, enMaquina, finishedTurns, grupos, guardarCache, handoff, machineName, machines, pegadasEn, projectCatalog, refetchMachines, refreshSessions, sesiones, sessionId, sessionLists, pendingStarts, setAlta, setArrancando, setAviso, setBloqueo, setCuentasTocadas, setDesdeDeTurno, setDraftBases, setEnCache, setError, setFolder, setMaterialError, setProjectReadError, setSesiones, setSettlingTurns, setSources, setStartupReadError, setTaskSourcesError, setVentana, setVivas, shellCache, taskQueues, threads, workspaceActivo, workspaceContext } = deps;
   const abrirSesion: AttachmentsDeps["abrirSesion"] = (...a: Parameters<AttachmentsDeps["abrirSesion"]>) => deps.abrirSesion(...a);
   const reconcileActiveTurns: AttachmentsDeps["reconcileActiveTurns"] = (...a: Parameters<AttachmentsDeps["reconcileActiveTurns"]>) => deps.reconcileActiveTurns(...a);
   const soltarCola: AttachmentsDeps["soltarCola"] = (...a: Parameters<AttachmentsDeps["soltarCola"]>) => deps.soltarCola(...a);
@@ -295,6 +297,9 @@ export function createAttachments(deps: AttachmentsDeps) {
       setVivas([]);
       setSettlingTurns([]);
       finishedTurns.clear();
+      // El primer turno que salía en el otro workspace ya no libera esta ventana: su borrador quedaba «pensando».
+      setArrancando(false);
+      pendingStarts.clear();
       deps.lifecycleRevision++;
       setFolder(null);
       setVentana(null);

@@ -113,6 +113,7 @@ const steps = [
   ["Draft isolation, plain mention highlights and cached scroll behavior avoid redundant work", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/drafts-mentions-scroll-perf.test.ts")], root],
   ["Conversation handoff waits for terminal and stop settlement", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/conversation-handoff.test.ts")], root],
   ["«Preparing» stays below the message it prepares when the engine sends the queue", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/handoff-order.test.ts")], root],
+  ["A task whose turn ended is free again, with a machine off or a lost notice", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/stuck-turn.test.ts")], root],
   ["Task queues own retention persistence and session scope", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/task-queues-store.test.ts")], root],
   ["Threads own transcript history and streaming reconciliation", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/threads-store.test.ts")], root],
   ["A finished answer never goes back into the activity row, live or from history, while narration still folds", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/answer-stays-visible.test.ts")], root],

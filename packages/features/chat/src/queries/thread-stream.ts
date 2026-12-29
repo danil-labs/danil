@@ -296,10 +296,12 @@ export function createThreadStream(deps: ThreadStreamDeps) {
     },
     presenceSnapshot: () => stopVerifySeq,
     hasPendingStopVerification: () => reconcilingStops().length > 0,
-    presenceApplied: (snapshot: number) => {
+    stopsToVerify: () => reconcilingStops(),
+    /** `known`: las tareas cuya máquina contestó; el Detener de las demás sigue sin comprobarse. */
+    presenceApplied: (snapshot: number, known: (id: string) => boolean = () => true) => {
       const remaining: string[] = [];
       for (const [id, mark] of [...stopVerifyMarks]) {
-        if (mark <= snapshot) stopVerifyMarks.delete(id);
+        if (mark <= snapshot && known(id)) stopVerifyMarks.delete(id);
         else remaining.push(id);
       }
       setReconcilingStops((ids) => (ids.length === remaining.length && ids.every((id, i) => id === remaining[i]) ? ids : remaining));
