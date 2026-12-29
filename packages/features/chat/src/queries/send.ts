@@ -160,7 +160,7 @@ export function createSend(deps: SendDeps) {
     if (abierta) advanceTurn(abierta);
     else deps.lifecycleRevision++;
     const start = Symbol();
-    if (abierta) pendingStarts.set(abierta, start);
+    if (abierta) pendingStarts.begin(abierta, start);
     if (abierta) finishedTurns.delete(abierta);
     const proyecto = destination?.project ?? project();
     const agenteDelBorrador = abierta ? null : hablandoCon()?.name ?? null;
@@ -391,10 +391,9 @@ export function createSend(deps: SendDeps) {
         if (!abierta) adoptarNacida(id, { provisional, proyecto, titulo: tituloProvisional(m.text), claveBorrador });
         if (!abierta && activeWorkspaceProjectId) onProjectSessionCreated?.(activeWorkspaceProjectId, id, proyecto);
         if (!finishedTurns.has(id)) {
-          // Protege el turno recién aceptado hasta que `started` o `list_active_turns`
-          // lo confirme; sin esto, `reconcileActiveTurns()` al salir de `enviar` lo
-          // asentaba antes de tiempo en máquinas lentas o remotas.
-          pendingStarts.set(id, start);
+          // Protege el turno recién aceptado con una ventana acotada hasta que `started` o
+          // `list_active_turns` lo confirme; no re-inserta si ya llegó `started` durante el RPC.
+          pendingStarts.accept(id, start);
           marcarViva(id);
         }
         if (!abierta) { threads.finishActivity(""); setArrancando(false); }
@@ -444,7 +443,7 @@ export function createSend(deps: SendDeps) {
         { error: e, carryStopped: CARRY_STOPPED, outboxAhead: OUTBOX_AHEAD, intento, abierta, provisional, dormida, naceDormida, enviado, generation, initialWorkspace, initialContext, proyecto, clave, turnoPropio, entrando, m, clientMessageId, respuestas: Boolean(respuestas), deLaCola, waitsTurn, destination },
       );
     } finally {
-      if (!enviado && abierta && pendingStarts.get(abierta) === start) pendingStarts.delete(abierta);
+      if (!enviado && abierta) pendingStarts.cancelToken(abierta, start);
       void reconcileActiveTurns();
     }
   }

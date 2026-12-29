@@ -108,7 +108,7 @@ export function createShellCommand(deps: ShellCommandDeps) {
 
   async function abrirRespuestaALaTerminal(session: string, lanzado: TerminalLanzada) {
     if (vivas().includes(session) || settlingTurns().includes(session)) return;
-    pendingStarts.set(session, Symbol());
+    const start = pendingStarts.begin(session);
     marcarViva(session);
     try {
       const abrio = await callEngine<boolean>("answer_shell_output", {
@@ -120,20 +120,21 @@ export function createShellCommand(deps: ShellCommandDeps) {
         permissionMode: lanzado.permission_mode,
       }, deLaTarea(session));
       if (abrio) {
+        pendingStarts.accept(session, start);
         threads.appendPersisted(session, [{ role: "system", text: "", meta: "shell_reply", agent: lanzado.provider }]);
         return;
       }
     } catch (error) {
       reportarRechazo(threads, session, error);
     }
-    pendingStarts.delete(session);
+    pendingStarts.cancelToken(session, start);
     marcarQuieta(session);
   }
 
   /** Corre un `!` y devuelve el error, o `null` si corrió. */
   async function ejecutarComando(session: string, lanzado: TerminalLanzada, command: string, queueId: string | null) {
     lanzados.set(session, lanzado);
-    pendingStarts.set(session, Symbol());
+    const start = pendingStarts.begin(session);
     // Sin id hasta `shell_started`: hasta entonces la tarea tampoco es del agente.
     batch(() => {
       marcarViva(session);
@@ -148,11 +149,12 @@ export function createShellCommand(deps: ShellCommandDeps) {
     });
     try {
       await callEngine<Corrida>("run_shell_command", { project: lanzado.project, session, command, queueId }, deLaTarea(session));
+      pendingStarts.accept(session, start);
       return null;
     } catch (error) {
       if (lanzados.get(session) === lanzado) {
         lanzados.delete(session);
-        pendingStarts.delete(session);
+        pendingStarts.cancelToken(session, start);
         if (!terminales()[session]?.id) {
           soltarTerminal(session);
           marcarQuieta(session);

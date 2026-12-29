@@ -3,6 +3,7 @@ import { t } from "../../../../ui/src/lib/i18n.ts";
 import type { Encolado } from "../../../../ui/src/lib/queue.ts";
 import { doneOutcome } from "../model/failures.ts";
 import type { Author } from "../model/messageTypes.ts";
+import type { PendingStarts } from "../model/pendingStarts.ts";
 import type { ChatEvent } from "../model/transcript";
 import type { PermissionRequest } from "../screens/Chat.tsx";
 import type { ComposerPort, ConversationScope, SessionRow, createThreadsStore } from "./types.ts";
@@ -13,7 +14,7 @@ import type { Accessor, Setter } from "solid-js";
 const DEFERRED_PAINT_KINDS = new Set(["delta", "reasoning", "tool", "tool_done", "segment_saved", "command_output", "command_running", "notice", "image"]);
 
 /** Lo que el bloque usaba del cuerpo de App. */
-export type ChatEventsDeps = { advanceTurn: (id: string) => number; agent: Accessor<string>; alComando: (session: string, kind: string, ev: { id: string; text: string; meta?: string | null; target?: string | null; }) => void; avisarDeLosArboles: (session: string) => void; carpetasDeTarea: (session: string, project?: string | null) => string[]; cola: Accessor<Encolado[]>; composer: ComposerPort; conversationScope: (id: string, projectId?: string) => ConversationScope; editando: Accessor<boolean>; enFondo: Accessor<string[]>; enviarFiltro: () => void; esDelWorkspaceAbierto: (ws?: string) => boolean; filaDe: (id: string) => SessionRow | undefined; finishedTurns: ReturnType<typeof T_createThreadStream>["finishedTurns"]; firmas: Record<string, Author | null>; gateSeq: number; handoff: ReturnType<typeof T_createThreadStream>["handoff"]; liveThreadKey: (workspace: string, session: string) => string; liveThreads: Set<string>; mandarAhora: (id: string) => Promise<void>; marcarViva: (id: string, desde?: number, startConfirmed?: boolean, inputTurnId?: string | null) => void; modelosEnVivo: Record<string, string | null>; noteMcpSignIn: (session: string, text: string) => void; pendingStarts: Map<string, symbol>; permissionReads: Map<string, number>; permissions: Accessor<PermissionRequest[]>; refreshSessionsOnEvent: (proyectos: string[]) => Promise<void>; reintento: Accessor<{ session: string; intento: number; total: number; clase: string; } | null>; releerCola: (id: string) => void; releerUna: (session: string) => void; reponerGates: (session: string, workspace?: string | null) => Promise<void>; sessionId: Accessor<string | null>; setEnFondo: Setter<string[]>; setPermissionError: Setter<string | null>; setPermissions: Setter<PermissionRequest[]>; setReintento: Setter<{ session: string; intento: number; total: number; clase: string; } | null>; setSettlingTurns: Setter<string[]>; settleTurn: (session: string, ok?: boolean | null, unsaved?: boolean, statusClass?: string | null) => Promise<void>; threads: ReturnType<typeof createThreadsStore>; turnClosed: (session: string) => void; turnStarted: ReturnType<typeof T_createThreadStream>["turnStarted"]; workspaceActivo: Accessor<string | null> };
+export type ChatEventsDeps = { advanceTurn: (id: string) => number; agent: Accessor<string>; alComando: (session: string, kind: string, ev: { id: string; text: string; meta?: string | null; target?: string | null; }) => void; avisarDeLosArboles: (session: string) => void; carpetasDeTarea: (session: string, project?: string | null) => string[]; cola: Accessor<Encolado[]>; composer: ComposerPort; conversationScope: (id: string, projectId?: string) => ConversationScope; editando: Accessor<boolean>; enFondo: Accessor<string[]>; enviarFiltro: () => void; esDelWorkspaceAbierto: (ws?: string) => boolean; filaDe: (id: string) => SessionRow | undefined; finishedTurns: ReturnType<typeof T_createThreadStream>["finishedTurns"]; firmas: Record<string, Author | null>; gateSeq: number; handoff: ReturnType<typeof T_createThreadStream>["handoff"]; liveThreadKey: (workspace: string, session: string) => string; liveThreads: Set<string>; mandarAhora: (id: string) => Promise<void>; marcarViva: (id: string, desde?: number, startConfirmed?: boolean, inputTurnId?: string | null) => void; modelosEnVivo: Record<string, string | null>; noteMcpSignIn: (session: string, text: string) => void; pendingStarts: PendingStarts; permissionReads: Map<string, number>; permissions: Accessor<PermissionRequest[]>; refreshSessionsOnEvent: (proyectos: string[]) => Promise<void>; reintento: Accessor<{ session: string; intento: number; total: number; clase: string; } | null>; releerCola: (id: string) => void; releerUna: (session: string) => void; reponerGates: (session: string, workspace?: string | null) => Promise<void>; sessionId: Accessor<string | null>; setEnFondo: Setter<string[]>; setPermissionError: Setter<string | null>; setPermissions: Setter<PermissionRequest[]>; setReintento: Setter<{ session: string; intento: number; total: number; clase: string; } | null>; setSettlingTurns: Setter<string[]>; settleTurn: (session: string, ok?: boolean | null, unsaved?: boolean, statusClass?: string | null) => Promise<void>; threads: ReturnType<typeof createThreadsStore>; turnClosed: (session: string) => void; turnStarted: ReturnType<typeof T_createThreadStream>["turnStarted"]; workspaceActivo: Accessor<string | null> };
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 482–706, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createChatEvents(deps: ChatEventsDeps) {
@@ -98,16 +99,16 @@ export function createChatEvents(deps: ChatEventsDeps) {
         handoff.view(conversationScope(session)).stopping &&
         !(wsKey && liveThreads.has(liveThreadKey(wsKey, session)));
       if (kind === "started" || kind === "done") {
-        if (kind === "done") pendingStarts.delete(session);
+        if (kind === "done") pendingStarts.clear(session);
         if (kind === "started" && stoppedOptimistically) {
-          pendingStarts.delete(session);
+          pendingStarts.clear(session);
           turnStarted(conversationScope(session));
           return;
         }
         if (kind === "started" && workspace) liveThreads.add(liveThreadKey(workspace, session));
         enviarFiltro();
         if (kind === "started" && esDelWorkspaceAbierto(workspace)) {
-          const lanzadoAqui = pendingStarts.delete(session);
+          const lanzadoAqui = pendingStarts.confirm(session);
           advanceTurn(session);
           // Lo que el servicio escribió al lanzarlo solo —la línea del cupo— está en disco y no llega por eventos.
           if (!lanzadoAqui) releerUna(session);

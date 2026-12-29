@@ -108,7 +108,7 @@ export function createResyncCommands(deps: ResyncCommandsDeps) {
       adoptarComando(ev.id, session);
       const previo = terminales()[session];
       batch(() => {
-        pendingStarts.delete(session);
+        pendingStarts.confirm(session);
         advanceTurn(session);
         setSettlingTurns((ids) => ids.filter((id) => id !== session));
         finishedTurns.delete(session);

@@ -94,6 +94,7 @@ export function createResync(deps: ResyncDeps) {
       if (page.reset) {
         threads.flush();
         liveThreads.clear();
+        pendingStarts.clearAccepted();
         enviarFiltro();
         threads.resetService();
         setPermissions([]);
@@ -153,9 +154,9 @@ export function createResync(deps: ResyncDeps) {
         const siguiente = [...new Set([...ids.filter((id) => !conocidas.has(id) || esperandoHijas.has(id)), ...esperandoHijas])];
         return siguiente.length === ids.length && siguiente.every((id) => ids.includes(id)) ? ids : siguiente;
       });
-      for (const id of active) pendingStarts.delete(id);
+      for (const id of active) pendingStarts.confirm(id);
       const nuevas = active.filter((id) => !vivas().includes(id));
-      const finished = vivas().filter((id) => !active.includes(id) && !pendingStarts.has(id));
+      const finished = vivas().filter((id) => !active.includes(id) && !pendingStarts.isProtected(id));
       for (const id of nuevas) void reponerGates(id);
       batch(() => {
         for (const id of active) if (!settlingTurns().includes(id) && !handoff.view(conversationScope(id)).stopping) { marcarViva(id, undefined, true); handoff.observe({ kind: "started", scope: conversationScope(id) }); }

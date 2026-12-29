@@ -10,6 +10,7 @@ import { prosaDe } from "../../../../ui/src/Failure";
 import { type Encolado } from "../components/MessageQueue";
 import { type AlmacenDePreguntas, type PreguntasAMedias } from "../components/Questions";
 import { type ComandoEnVivo } from "../components/ShellCard";
+import { createPendingStarts } from "../model/pendingStarts.ts";
 import { type Session } from "../model/transcript.ts";
 import { type PermissionRequest } from "../screens/Chat";
 import { type ComandoQueNace, type TerminalLanzada } from "./sleepSession.ts";
@@ -125,7 +126,8 @@ export function createThreadStream(deps: ThreadStreamDeps) {
     turnRevisions.set(id, revision);
     return revision;
   }
-  const pendingStarts = new Map<string, symbol>();
+  const pendingStarts = createPendingStarts({ onExpire: () => void reconcileActiveTurns() });
+  onCleanup(pendingStarts.dispose);
   const [injecting, setInjecting] = createSignal<{ session: string; id: string }[]>([]);
   /**
    * Los agentes que ya contestaron que no reciben mensajes a mitad del turno
@@ -159,6 +161,7 @@ export function createThreadStream(deps: ThreadStreamDeps) {
     });
   const marcarQuieta = (id: string, outcome: "done" | "failed" | "interrupted" = "done") =>
     batch(() => {
+      pendingStarts.clear(id);
       const workspace = workspaceActivo();
       if (workspace) liveThreads.delete(liveThreadKey(workspace, id));
       enviarFiltro();
