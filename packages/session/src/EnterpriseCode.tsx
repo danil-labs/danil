@@ -81,7 +81,7 @@ export default function EnterpriseCode(props: {
   }
   const load = () => guarded(async () => {
     const next = await read();
-    if (next.state === "redeemed" && next.organization_id) await enter(next.organization_id);
+    if (next.state === "redeemed" && next.organization_id) await enter(next.organization_id, next.ends_at);
   });
   function accept(event: SubmitEvent) {
     event.preventDefault();
@@ -94,7 +94,7 @@ export default function EnterpriseCode(props: {
       catch (error) {
         // La respuesta se pudo perder con la empresa ya creada, o el código cambió con la página abierta: manda su estado.
         const now = statusOf(error) === 401 ? null : await read().catch(again => { if (statusOf(again) === 404) throw again; return null; });
-        if (now?.state === "redeemed" && now.organization_id) return enter(now.organization_id);
+        if (now?.state === "redeemed" && now.organization_id) return enter(now.organization_id, now.ends_at);
         if (now && now.state !== "open") return;
         throw error;
       }

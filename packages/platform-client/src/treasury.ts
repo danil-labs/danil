@@ -64,7 +64,7 @@ const agreementTerms = s.object({
   discount: s.nullish(s.object({ percent: s.number({ int: true, nonnegative: true }), months: s.number({ int: true, nonnegative: true }) })),
   due_today: s.object({ amount_micro: s.literal("0") }), at_end: s.literal("ends"), payment_method: s.literal("external_contract"),
 });
-const agreementCode = s.object({ code: s.string(), state: s.enumOf(["open", "redeemed", "expired", "revoked"]), code_expires_at: s.string(), agreement: agreementTerms, organization_id: s.nullish(s.string()) });
+const agreementCode = s.object({ code: s.string(), state: s.enumOf(["open", "redeemed", "expired", "revoked"]), code_expires_at: s.string(), agreement: agreementTerms, organization_id: s.nullish(s.string()), ends_at: s.nullish(s.string()) });
 const redeemedAgreement = s.object({ organization_id: s.string({ regex: /^org_[A-Za-z0-9]{1,64}$/ }), ends_at: s.nullish(s.string()) });
 export type AgreementTerms = s.Infer<typeof agreementTerms>;
 export type AgreementCode = s.Infer<typeof agreementCode>;

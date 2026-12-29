@@ -112,7 +112,7 @@ async function visit(path, { people = [ANA, BEA], active = "ctx_norte", colorSch
     if (p.startsWith(`billing/agreement-codes/${CODE}`)) {
       const at = state.agreement;
       if (!at || (at.owner && at.owner !== who.sub)) return no(404, "agreement_code_not_found");
-      const mine = () => ({ code: CODE, state: at.state, code_expires_at: "2027-01-31T18:00:00Z", agreement: { ...AGREEMENT, ...at.terms }, organization_id: at.state === "redeemed" ? COMPANY : null });
+      const mine = () => ({ code: CODE, state: at.state, code_expires_at: "2027-01-31T18:00:00Z", agreement: { ...AGREEMENT, ...at.terms }, organization_id: at.state === "redeemed" ? COMPANY : null, ends_at: at.state === "redeemed" ? "2027-07-01T18:00:00Z" : null });
       if (!p.endsWith("/redeem")) return json(mine());
       if (at.state !== "open") return no(409, `agreement_code_${at.state}`);
       at.state = "redeemed"; at.owner = who.sub;
@@ -297,7 +297,7 @@ const scenarios = {
     await v.says("Aceptar y activar");
     await v.page.getByLabel("Nombre de tu empresa").fill("Acme");
     await v.press("Aceptar y activar");
-    const opening = await v.says("La estamos abriendo");
+    const opening = await v.says("La estamos abriendo") && (await v.text()).includes("1 de julio de 2027");
     await shot(v, "convenio-abriendo");
     await v.page.reload({ waitUntil: "domcontentloaded" });
     const entered = await v.says("Tu empresa ya está en Danil");
