@@ -12,11 +12,12 @@
  *   cookie viva cierra la página.
  * - Una lectura por recurso y carga: el conjunto y el catálogo viven en la caché de la app (`STALE_MS.sessions`) y
  *   los olvida una escritura de identity o workspaces (`mutatesSessionReads`) o de la sesión misma. `me` es de la persona, no
- *   del contexto: una consulta por `sub` en la caché de la app (`queryKeys.me`), pedida con el contexto de quien
- *   llega primero; las tres organizaciones de la misma persona leen una vez. Toda escritura invalida su dominio
+ *   del contexto: una consulta por `sub` en la caché de la app (`queryKeys.me`), que contesta esa persona aunque el
+ *   navegador tenga varias cuentas (`edgePerson`); las tres organizaciones de la misma persona leen una vez. Toda escritura invalida su dominio
  *   (`invalidateAfterWrite`); el transporte de la ventana usa la misma regla.
  */
 import { hasSessionCopies } from "./session-storage.ts";
+import { currentEdgeSession } from "../../platform-client/src/client.ts";
 import { EdgeError, type EdgeTransport } from "../../platform-client/src/edge.ts";
 import { SESSION_ROUTES, SHARED_SESSION_READS } from "../../platform-client/src/identity.ts";
 import { createDanilQueryClient, fetchKept, fetchReply, invalidateAfterWrite, isCancelledError, keptQueryFn, type QueryClient, queryKeys, STALE_MS } from "../../platform-client/src/queries.ts";
@@ -137,18 +138,30 @@ export function webSessionCommands(transport: EdgeTransport, options: { expired:
     invalidate: () => void queries.invalidateQueries({ queryKey: CATALOG_KEY, refetchType: "none" }),
   };
   /**
-   * `me` de la persona del contexto (`sub`): una lectura para todos sus contextos, con el contexto de quien la pide
-   * primero (su eco se comprueba en `edgeRequest`). Se conserva `STALE_MS.person` o hasta que algo la cambie: una
+   * `me` de la persona del contexto (`sub`): una lectura para todos sus contextos. Se conserva `STALE_MS.person` o hasta que algo la cambie: una
    * escritura de identity, un cambio real del conjunto, un 401 o cerrar sesión (`invalidate`).
    */
   const readPerson = (context: unknown) => fetchReply(queries, {
     // Sin contexto, la persona del primer correo del conjunto (la que contesta el borde sin `X-Danil-Session`).
     queryKey: queryKeys.me((typeof context === "string" ? known.get(context)?.sub : undefined) ?? last?.sessions[0]?.sub ?? "-"),
     staleTime: STALE_MS.person,
-    // Sin `X-Danil-Session`: la persona no es de una organización (ADR 2026-12-06), y así ninguna lectura de `me`
-    // lleva el contexto de una organización que no es la activa.
-    queryFn: () => edgeRequest({ method: "GET", path: PERSON_PATH }),
+    queryFn: () => edgePerson(text(context)),
   });
+  /**
+   * Con una sola cuenta va sin `X-Danil-Session`: la persona no es de una organización (ADR 2026-12-06), y así ninguna
+   * lectura de `me` lleva el contexto de una que no es la activa. Con varias, sin él contestaría la primera: va el
+   * contexto que se está viendo si es de esa persona y, si no (o si ese ya no vale), el de quien pregunta.
+   */
+  async function edgePerson(own: string | null) {
+    const sub = own ? known.get(own)?.sub : undefined;
+    if (!own || !sub || (last?.sessions.length ?? 0) < 2) return edgeRequest({ method: "GET", path: PERSON_PATH });
+    const seen = currentEdgeSession();
+    if (seen && seen !== own && known.get(seen)?.sub === sub) {
+      try { return await edgeRequest({ method: "GET", path: PERSON_PATH, context: seen }); }
+      catch (error) { if ((error as { status?: unknown } | null)?.status !== 401) throw error; }
+    }
+    return edgeRequest({ method: "GET", path: PERSON_PATH, context: own });
+  }
   const reads = { invalidate: () => { catalogReads.invalidate(); void queries.invalidateQueries({ queryKey: ["identity", "me"], refetchType: "none" }); } };
   const readShared = (key: string, path: unknown, context: unknown) => (path === PERSON_PATH ? readPerson(context) : catalogReads.read(key));
   const invalidate = () => { sessionSigEpoch += 1; lastSessionSig = null; sessionSet.invalidate(); reads.invalidate(); };

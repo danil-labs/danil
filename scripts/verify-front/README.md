@@ -27,6 +27,11 @@ ignoran en R1–R5, R8 y R10 (no en R6 ni R9).
 - **R14:** sin `__TAURI__` ni `navigator.userAgent` fuera de `packages/host` y `apps/*`: la plataforma la dice `host.kind`.
 - **R2** cubre también `packages/shell` y `packages/session`.
 
+## La segunda cuenta del navegador (`second-account.mjs`)
+
+Con dos cuentas en la misma cookie, Configuración › Cuenta enseña a la persona del workspace abierto y pasar a una
+organización de la segunda cuenta la elige con su contexto. `SECOND_SHOTS=<carpeta>` guarda la pantalla.
+
 ## Peticiones por carga (`requests.mjs`)
 
 Una carga de la web pide cada ruta del borde **una vez por carga de página, sin importar el contexto**
