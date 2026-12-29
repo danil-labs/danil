@@ -24,7 +24,7 @@ import { createDanilQueryClient, fetchKept, fetchReply, invalidateAfterWrite, is
 import { uploadWorkspaceOf } from "../../platform-client/src/upload-workspace.ts";
 
 type Args = Record<string, unknown>;
-type Context = { context_id: string; org: string; org_name: string | null; plan: string | null; role?: string | null; personal?: boolean; status?: string | null };
+type Context = { context_id: string; org: string; org_name: string | null; plan: string | null; role?: string | null; personal?: boolean; status?: string | null; suspension_reason?: string | null };
 type Family = { family: string; sub: string; email: string | null; contexts: Context[] };
 /** `primary`: la persona que contesta el borde sin contexto. `active_context`: la última organización activa guardada en identity (`default_context` del conjunto), si está en él. */
 export type WebSessionStatus = { state: "connected" | "disconnected"; sessions: Family[]; default_context?: string | null; active_context?: string | null; primary?: string | null };
@@ -73,7 +73,7 @@ function parseStatus(body: unknown): WebSessionStatus {
       const c = (entry ?? {}) as Record<string, unknown>;
       const id = text(c.context_id), org = text(c.org);
       if (!id || !OPAQUE.test(id) || !org) return [];
-      return [{ context_id: id, org, org_name: text(c.org_name), plan: text(c.plan), ...(text(c.role) ? { role: text(c.role) } : {}), ...(typeof c.personal === "boolean" ? { personal: c.personal } : {}), ...(text(c.status) ? { status: text(c.status) } : {}) }];
+      return [{ context_id: id, org, org_name: text(c.org_name), plan: text(c.plan), ...(text(c.role) ? { role: text(c.role) } : {}), ...(typeof c.personal === "boolean" ? { personal: c.personal } : {}), ...(text(c.status) ? { status: text(c.status) } : {}), ...(text(c.suspension_reason) ? { suspension_reason: text(c.suspension_reason) } : {}) }];
     });
     return [{ family, sub, email: text(f.email), contexts }];
   });
@@ -91,7 +91,7 @@ function parseStatus(body: unknown): WebSessionStatus {
 export function sessionSetSignature(status: WebSessionStatus): string {
   const entries = status.sessions
     // `plan` y `role` incluidos: un upgrade o cambio de rol invalida las lecturas al momento (P2-4).
-    .flatMap((f) => f.contexts.map((c) => JSON.stringify([c.context_id, c.org, c.status ?? "", c.plan ?? "", c.role ?? ""])))
+    .flatMap((f) => f.contexts.map((c) => JSON.stringify([c.context_id, c.org, c.status ?? "", c.suspension_reason ?? "", c.plan ?? "", c.role ?? ""])))
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   return JSON.stringify([status.state, entries]);
 }
