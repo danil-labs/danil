@@ -160,6 +160,7 @@
   "web.auth.login_banned": "Este acceso está desactivado. Contacta a soporte de Danil.",
   "web.auth.identity_unavailable": "No se puede entrar en este momento. Vuelve a intentarlo en unos minutos.",
   "web.computers.no_account": "Tu sesión es válida, pero no se encontró tu cuenta de Danil. Reintenta o contacta a soporte; no necesitas crear otra identidad.",
+  "web.auth.other_account": "La cuenta con la que entraste no tiene esa organización. Entra con la cuenta correcta para ver su facturación.",
   "web.auth.access_required": "Tu cuenta de Danil todavía no puede entrar. Vuelve a iniciar sesión en unos minutos. Si sigue igual, contacta a soporte de Danil.",
   "web.download.title": "Descarga la app de escritorio",
   "web.download.action": "Descargar",
