@@ -134,7 +134,7 @@ Un elemento con variantes, sin dominio ni red.
 | `BarButton` | `BarButton.tsx:11` | El conmutador de una barra con texto (visor, sesiones de terminal): | `pressed`, `title?`, `onClick`, `disabled?`, `class?`, `role?`, `children` | 5 |
 | `BitbucketMark` | `icons.tsx:110` | Marca de Bitbucket. | `size?` | 1 |
 | `BordeDeColumna` | `MarkdownTable.tsx:170` | Borde arrastrable de una columna de `MarkdownTable`. | — | 1 |
-| `Button` | `Button.tsx:117` | Toda acción con aspecto de botón; elige `variant`, `size` y `muted`, nunca pises su aspecto con `class`. | `variant`: **primary**, secondary, outline, ghost, chrome, danger, terminal, soft, attention, send; `size`: xs, compact, sm, **md**, lg, iconCompact, iconBar, icon, iconMini, pill, pillIcon, composer, composerIcon; `muted`: true | 581 |
+| `Button` | `Button.tsx:117` | Toda acción con aspecto de botón; elige `variant`, `size` y `muted`, nunca pises su aspecto con `class`. | `variant`: **primary**, secondary, outline, ghost, chrome, danger, terminal, soft, attention, send; `size`: xs, compact, sm, **md**, lg, iconCompact, iconBar, icon, iconMini, pill, pillIcon, composer, composerIcon; `muted`: true | 582 |
 | `CancelButton` | `IconAction.tsx:10` | Botón circular «×» para cancelar lo que está en curso. | `label`, `onClick`, `disabled?`, `class?` | 2 |
 | `CarouselContent` | `Carousel.tsx:159` | Pista del `Carousel` que contiene los elementos. | `ComponentProps` | 1 |
 | `CarouselItem` | `Carousel.tsx:173` | Una diapositiva dentro de `CarouselContent`. | `ComponentProps` | 1 |
@@ -169,7 +169,7 @@ Un elemento con variantes, sin dominio ni red.
 | `MarcaAgente` | `icons.tsx:210` | Marca de un agente por su id. | `id`, `size?` | 31 |
 | `MarcaConector` | `toolMarks.tsx:62` | Marca de un conector o servidor MCP por su nombre. | `name`, `mark?`, `size?` | 3 |
 | `MarcaFuente` | `sources.tsx:24` | Marca del origen de un material: GitHub, Bitbucket, repo o carpeta. | `location`, `kind` | 2 |
-| `MarcaGitHost` | `icons.tsx:245` | Marca de un servicio de código. | `id`, `size?` | 12 |
+| `MarcaGitHost` | `icons.tsx:245` | Marca de un servicio de código. | `id`, `size?` | 13 |
 | `MarcaHerramienta` | `toolMarks.tsx:46` | Marca de una herramienta con dueño, o baldosa con su inicial. | `source`, `size?`, `fallback?` | 1 |
 | `MarcaPlugin` | `toolMarks.tsx:99` | Marca de un plugin por su id. | `id`, `size?` | 2 |
 | `MarcaProveedor` | `icons.tsx:237` | Marca de un proveedor de código o conexión. | `id`, `size?` | 1 |
