@@ -117,8 +117,8 @@ export function createAttachments(deps: AttachmentsDeps) {
   }
 
   /** Los bytes ya están en la ventana: van directo a la máquina del turno, sin pasar por la miniatura de 4 MB. */
-  async function pegarImagen(mime: string, datos: string, nombre?: string): Promise<string> {
-    const abierta = sessionId();
+  async function pegarImagen(mime: string, datos: string, nombre?: string, targetSession?: string | null): Promise<string> {
+    const abierta = targetSession !== undefined ? targetSession : sessionId();
     const opciones = abierta ? deLaTarea(abierta) : draftOptions();
     const ruta = documentosEn(opciones)
       ? await callEngine<string>("guardar_adjunto", { mime, nombre: nombre ?? null, datos }, opciones)

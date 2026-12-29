@@ -1,9 +1,8 @@
 {
   "common.brand_name": "Danil",
-  "common.failure.generic": "The action failed. Check whether it completed before retrying; if it persists, share the details with support.",
+  "common.failure.generic": "The action could not be completed. Try again.",
   "common.failure.new_version": "There is a new version of Danil. Reload the page.",
   "common.failure.reload": "Reload",
-  "common.failure.detail": "Copy details",
   "common.install.no_space": "You need {needed} free and have {free}. Free up some space and try again.",
   "common.install.no_space_plain": "There isn't enough disk space. Free up some space and try again.",
   "common.clipboard.write_failed": "Could not copy to the clipboard. Try again.",
