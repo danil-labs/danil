@@ -9,7 +9,7 @@ import {
   type PresentedActivityBlock,
 } from "./activityBlocks.ts";
 import { cupoResuelveElFallo, esFalloReal } from "./failures.ts";
-import { freeMcpNoticeAt } from "./free-mcp-notice.ts";
+import { isRepeatedMcpNotice, type McpNotice, mcpNoticeAt, mcpNoticeText } from "../../../../ui/src/lib/chat/mcpNotice.ts";
 import { esFilaDeLaBandeja } from "./inboxRows.ts";
 import { ponerLanzamiento } from "./launchGroups.ts";
 import type { Msg } from "./messageTypes.ts";
@@ -30,7 +30,7 @@ export type BlocksCacheInput = {
   activityOwners: ReadonlyMap<Msg, TurnActivity<Msg>>;
   busy: boolean;
   hasHandoff: boolean;
-  freeNoticeLabel: string;
+  mcpNoticeLabels: Readonly<Record<McpNotice, string>>;
   helpers: RawBlockHelpers;
 };
 
@@ -86,19 +86,19 @@ function buildRawBlocks(
   msgs: readonly Msg[],
   start: number,
   activityOwners: ReadonlyMap<Msg, TurnActivity<Msg>>,
-  freeNoticeLabel: string,
+  mcpNoticeLabels: Readonly<Record<McpNotice, string>>,
   helpers: RawBlockHelpers,
 ): BlockRow[] {
   const out: BlockRow[] = [];
   for (let i = start; i < msgs.length; i++) {
     const m = msgs[i];
-    const freeNotice = freeMcpNoticeAt(msgs, i);
-    if (freeNotice) {
-      const names = freeNotice.names?.map((name) => JSON.stringify(name)).join(", ");
-      out.push({ tipo: "msg", msg: { ...m, text: [freeNoticeLabel, names].filter(Boolean).join("\n") }, i });
+    const mcpNotice = mcpNoticeAt(msgs, i);
+    if (mcpNotice) {
+      if (isRepeatedMcpNotice(msgs, i)) continue;
+      out.push({ tipo: "msg", msg: { ...m, text: mcpNoticeText(mcpNotice, mcpNoticeLabels[mcpNotice.notice]) }, i });
       continue;
     }
-    if (i > 0 && freeMcpNoticeAt(msgs, i - 1)?.names) continue;
+    if (i > 0 && mcpNoticeAt(msgs, i - 1)?.names) continue;
     if (m.respuestas?.length) continue;
     if (m.shell) {
       out.push({ tipo: "msg", msg: m, i });
@@ -179,8 +179,8 @@ function isCleanUserBoundary(
   const m = msgs[index];
   if (!m || m.role !== "user" || m.permission || m.respuestas?.length || m.shell || m.inyectado) return false;
   if (cupoResuelveElFallo(m.fallo?.clase) || activityOwners.has(m)) return false;
-  if (freeMcpNoticeAt(msgs, index)) return false;
-  if (index > 0 && freeMcpNoticeAt(msgs, index - 1)) return false;
+  if (mcpNoticeAt(msgs, index)) return false;
+  if (index > 0 && mcpNoticeAt(msgs, index - 1)) return false;
   return true;
 }
 
@@ -191,7 +191,7 @@ type PrefixSnapshot = {
   prefixBlocks: BlockRow[];
   prefixActivities: TurnActivity<Msg>[];
   prefixActivityMessages: (readonly Msg[])[];
-  freeNoticeLabel: string;
+  mcpNoticeLabels: Readonly<Record<McpNotice, string>>;
   lastResult: BlockRow[];
 };
 
@@ -207,11 +207,11 @@ export function createChatBlocksCache() {
       snapshot = null;
     },
     build(input: BlocksCacheInput, prev: readonly BlockRow[] | undefined): BlockRow[] {
-      const { msgs, activities, activityOwners, busy, hasHandoff, freeNoticeLabel, helpers } = input;
+      const { msgs, activities, activityOwners, busy, hasHandoff, mcpNoticeLabels, helpers } = input;
       const cached = snapshot;
       if (
         cached
-        && cached.freeNoticeLabel === freeNoticeLabel
+        && cached.mcpNoticeLabels === mcpNoticeLabels
         && msgs.length > cached.cut + 1
       ) {
         let prefixSame = true;
@@ -244,7 +244,7 @@ export function createChatBlocksCache() {
             for (const a of tailActs) {
               for (const m of a.messages) tailOwners.set(m, a);
             }
-            const tailRaw = buildRawBlocks(msgs, cached.cut + 1, tailOwners, freeNoticeLabel, helpers);
+            const tailRaw = buildRawBlocks(msgs, cached.cut + 1, tailOwners, mcpNoticeLabels, helpers);
             const placedTail = placeActivities(
               activities.length ? tailRaw : coalesceLiveActivity(tailRaw, busy),
               tailActs,
@@ -260,7 +260,7 @@ export function createChatBlocksCache() {
         }
       }
 
-      const raw = buildRawBlocks(msgs, 0, activityOwners, freeNoticeLabel, helpers);
+      const raw = buildRawBlocks(msgs, 0, activityOwners, mcpNoticeLabels, helpers);
       const placed = placeActivities(activities.length ? raw : coalesceLiveActivity(raw, busy), activities);
       const liveTail = busy && !activities.some((a) => a.active) && !hasHandoff;
       const consolidated = consolidateTurnActivities(placed, { liveTail });
@@ -283,7 +283,7 @@ export function createChatBlocksCache() {
             prefixBlocks: result.slice(0, prefixBlockIdx + 1),
             prefixActivities,
             prefixActivityMessages: prefixActivities.map((a) => a.messages),
-            freeNoticeLabel,
+            mcpNoticeLabels,
             lastResult: result,
           };
           break;

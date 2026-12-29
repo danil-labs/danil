@@ -33,6 +33,8 @@ import {
   statusPresentation,
 } from "../../../../packages/ui/src/lib/status/index.ts";
 
+const mcpNoticeLabels = { "chat.notice.free_router_mcp_unavailable": "mcp", "chat.notice.mcp_reserved_env": "mcp" };
+
 const blockHelpers = {
   isInterruption: (m: Msg) => esInterrupcionDelHilo(m),
   systemStep: (m: Msg) => ({ tipo: "otro" as const, texto: m.text }),
@@ -152,7 +154,7 @@ test("G2 camino completo chatBlocksCache + activity: toda clase sale como bloque
         activityOwners: new Map(),
         busy: false,
         hasHandoff: false,
-        freeNoticeLabel: "",
+        mcpNoticeLabels,
         helpers: blockHelpers,
       },
       undefined,
@@ -190,7 +192,7 @@ test("G2 camino completo chatBlocksCache + activity: toda clase sale como bloque
       activityOwners: new Map(),
       busy: false,
       hasHandoff: false,
-      freeNoticeLabel: "",
+      mcpNoticeLabels,
       helpers: blockHelpers,
     },
     undefined,
@@ -450,7 +452,7 @@ test("G2 contrato aditivo: Turn.status_class y ChatEvent.status_class mandan sie
       activityOwners: new Map(),
       busy: false,
       hasHandoff: false,
-      freeNoticeLabel: "",
+      mcpNoticeLabels,
       helpers: blockHelpers,
     },
     undefined,

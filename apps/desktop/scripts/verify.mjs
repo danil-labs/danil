@@ -153,7 +153,7 @@ const steps = [
   ["Messaging connect card opens normal flow without querying billing and renders Pro+ notice only on creation error", process.execPath, ["--test", join(root, "tests/unit/messaging-connect-authority.test.mjs")], root],
   ["Web uses platform without direct database dependencies", process.execPath, [join(root, "scripts/guards/web-platform.mjs")], root],
   ["El consentimiento gratuito conserva su política y destino (free-model-policy.test.ts)", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/free-model-policy.test.ts")], root],
-  ["El aviso MCP no absorbe mensajes ajenos ni modifica el historial", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/free-mcp-notice.test.ts")], root],
+  ["El aviso MCP no absorbe mensajes ajenos ni modifica el historial", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/mcp-notice.test.ts")], root],
   ...(SKIP_RUST ? [] : [engineStep]),
   cliStep,
   ["The Danil launchers keep the CLI and refuse collisions", process.execPath, ["--test", join(root, "tests/unit/cli-path.test.mjs")], root],

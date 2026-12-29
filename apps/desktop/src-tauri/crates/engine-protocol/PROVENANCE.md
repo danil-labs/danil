@@ -115,6 +115,7 @@ from the engine source at `fdf4dd9863a80363a0dd7b15ea21fd6b69e1f4bd`. The `provi
 `settings.appearance.background.workspace_missing` comes from `1687dbf`, where
 `settings.appearance.background.too_big` also became 700 KB.
 `danil.error.account_not_found` comes from `658cad2`.
+`chat.notice.mcp_reserved_env` comes from danil-engine `fix/mcp-reserved-env-refs`.
 `chat.steer.delivered` comes from `d2266ae` (`fix/mandar-ahora-sin-atoros`).
 `mcp.known.notion.requires` and `mcp.known.notion.after` come from `31774ed`
 (`feat/notion-mcp-conocido`).
