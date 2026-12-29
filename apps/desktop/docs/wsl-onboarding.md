@@ -268,7 +268,7 @@ comando exacto para copiar, como hace hoy la fila de un servidor de Dray.
   errores y registro.
 - Reutilizar `watchNewComputer`; agregar el
   destino WSL y los hops nuevos, sin duplicar el sondeo.
-- `packages/computers/src/machine.ts`: `kind`/`os`/`wakeable` para WSL.
+- `packages/platform-client/src/machine.ts`: `kind`/`os`/`wakeable` para WSL.
 - `packages/fleet`: `transport`/`local` en `MachineInfo` y el enlace local de la
   fase 2.
 - `danil-labs/seldon-host`: modo no interactivo del instalador, unidad systemd y
