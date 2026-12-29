@@ -62,6 +62,38 @@ test("un turno cortado por límite, pasos, respuesta cortada o disco dice su cau
     "The answer was cut off before it finished.",
   );
   assert.equal(retryable({ meta: "fallo", fallo: { clase: "respuesta_cortada", detail: "x" } }), true);
+
+  // Saldo insuficiente para esta respuesta: frase + saldo restante en es y en; saldo cero sigue igual.
+  assert.equal(
+    failureSentence(
+      {
+        text: "crudo",
+        meta: "fallo",
+        fallo: { clase: "insufficient_funds_for_request", detail: "402", available_mxn_micro: "2500000" },
+      },
+      say,
+      0,
+      "es",
+    ),
+    "Tu saldo no alcanza para esta respuesta. Te quedan 2.5 créditos.",
+  );
+  assert.equal(
+    failureSentence(
+      {
+        text: "crudo",
+        meta: "fallo",
+        fallo: { clase: "insufficient_funds_for_request", detail: "402", available_mxn_micro: "1000000" },
+      },
+      say,
+      0,
+      "en",
+    ),
+    "Your balance isn't enough for this answer. You have 1 credit left.",
+  );
+  assert.equal(
+    failureSentence({ text: "crudo", meta: "fallo", fallo: { clase: "insufficient_credits", detail: "402", available_mxn_micro: "0" } }, say, 0, "es"),
+    "Se acabó el saldo de esta cuenta.",
+  );
 });
 
 test("el cupo agotado dice la frase aprobada, sin '..' ni año <12m, y cuándo sigue sola", () => {

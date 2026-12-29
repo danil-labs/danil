@@ -48,7 +48,15 @@ const MACHINE_NAME_KEYS = /*#__PURE__*/ new Set([
 
 const WS_CLOSE_CODES = /*#__PURE__*/ new Set([4001, 4002, 4003, 4005, 1013]);
 
-const TOP_UP_CODES = /*#__PURE__*/ new Set(["sin_saldo", "insufficient_funds", "inference_not_admitted"]);
+const TOP_UP_CODES = /*#__PURE__*/ new Set(["sin_saldo", "insufficient_credits", "insufficient_funds", "inference_not_admitted"]);
+
+const AMOUNT_MICRO_RE = /^(0|[1-9][0-9]{0,17})$/;
+
+function readValidAmountMicro(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return AMOUNT_MICRO_RE.test(trimmed) ? trimmed : undefined;
+}
 
 function normalizeCodeString(raw: string): string | null {
   const s = raw.trim();
@@ -157,6 +165,8 @@ type ProducerMeta = {
   resumesKind?: "resumes" | "back";
   machineState?: string;
   canWake?: boolean;
+  availableMxnMicro?: string;
+  model?: string;
 };
 
 function readProducerMeta(error: unknown, now: number, depth = 0): ProducerMeta {
@@ -172,6 +182,8 @@ function readProducerMeta(error: unknown, now: number, depth = 0): ProducerMeta 
   const action = normalizeStatusAction(error.action) ?? nested.action;
   const machineState = typeof error.machine_state === "string" ? error.machine_state : nested.machineState;
   const canWake = typeof error.canWake === "boolean" ? error.canWake : nested.canWake;
+  const availableMxnMicro = readValidAmountMicro(error.available_mxn_micro) ?? nested.availableMxnMicro;
+  const model = typeof error.model === "string" && error.model.trim() ? error.model.trim() : nested.model;
 
   let resumesAt = nested.resumesAt;
   let resumesKind = nested.resumesKind;
@@ -189,7 +201,7 @@ function readProducerMeta(error: unknown, now: number, depth = 0): ProducerMeta 
     resumesKind = "resumes";
   }
 
-  return { statusClass, action, resumesAt, resumesKind, machineState, canWake };
+  return { statusClass, action, resumesAt, resumesKind, machineState, canWake, availableMxnMicro, model };
 }
 
 export function extractDiagnostic(error: unknown): string {
@@ -292,6 +304,8 @@ export function statusOf(error: unknown, ctx: StatusContext = {}): Status {
     ...(action ? { action } : {}),
     ...(secondaryAction ? { secondaryAction } : {}),
     ...(meta.resumesAt !== undefined ? { resumesAt: meta.resumesAt, resumesKind: meta.resumesKind } : {}),
+    ...(meta.availableMxnMicro !== undefined ? { availableMxnMicro: meta.availableMxnMicro } : {}),
+    ...(meta.model !== undefined ? { model: meta.model } : {}),
     ...(entry.autoRetry ? { autoRetry: entry.autoRetry } : {}),
     ...(entry.retryable !== undefined ? { retryable: entry.retryable } : {}),
     detail,
@@ -315,6 +329,8 @@ export function statusOfTurn(fallo: TurnFailureInput, ctx: StatusContext = {}): 
       retry_after_s: fallo.retry_after_s,
       resumes_at: fallo.resumes_at,
       vuelve_en: fallo.vuelve_en,
+      available_mxn_micro: fallo.available_mxn_micro,
+      model: fallo.model,
     },
     { ...ctx, now },
   );

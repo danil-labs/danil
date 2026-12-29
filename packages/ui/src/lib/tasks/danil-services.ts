@@ -10,10 +10,17 @@ export const DANIL_CREDITS_TIERS = [
 
 export type DanilCreditsTierId = (typeof DANIL_CREDITS_TIERS)[number];
 
-const DANIL_CREDITS_TIER_LABELS: Record<DanilCreditsTierId, string> = {
-  "danil-credits/danil/ligero": "Ligero",
-  "danil-credits/danil/equilibrado": "Equilibrado",
-  "danil-credits/danil/avanzado": "Avanzado",
+const DANIL_CREDITS_TIER_LABELS: Record<"es" | "en", Record<DanilCreditsTierId, string>> = {
+  es: {
+    "danil-credits/danil/ligero": "Ligero",
+    "danil-credits/danil/equilibrado": "Equilibrado",
+    "danil-credits/danil/avanzado": "Avanzado",
+  },
+  en: {
+    "danil-credits/danil/ligero": "Light",
+    "danil-credits/danil/equilibrado": "Balanced",
+    "danil-credits/danil/avanzado": "Advance",
+  },
 };
 
 /** Superficies del motor que sirven Danil Credits (`opencode` histórica y `claude`). */
@@ -27,13 +34,45 @@ export function isDanilCreditsSurface(surfaceId: string | null | undefined): boo
 /** Modelo predeterminado de Danil Credits; el motor solo anuncia los niveles vigentes del servicio. */
 export const DANIL_CREDITS_MODEL: DanilCreditsTierId = "danil-credits/danil/equilibrado";
 
+export function normalizeDanilCreditsModelId(modelId: string | null | undefined): DanilCreditsTierId | null {
+  if (typeof modelId !== "string") return null;
+  const trimmed = modelId.trim();
+  if ((DANIL_CREDITS_TIERS as readonly string[]).includes(trimmed)) return trimmed as DanilCreditsTierId;
+  const prefixed = `danil-credits/${trimmed}`;
+  if ((DANIL_CREDITS_TIERS as readonly string[]).includes(prefixed)) return prefixed as DanilCreditsTierId;
+  return null;
+}
+
 export function isDanilCreditsModel(modelId: string | null | undefined): modelId is DanilCreditsTierId {
   return typeof modelId === "string" && (DANIL_CREDITS_TIERS as readonly string[]).includes(modelId);
 }
 
 /** Rótulo del nivel de Danil Credits para mostrarlo en el selector incluso antes de cargar el catálogo. */
-export function danilCreditsTierLabel(modelId: string | null | undefined): string | null {
-  return isDanilCreditsModel(modelId) ? DANIL_CREDITS_TIER_LABELS[modelId] : null;
+export function danilCreditsTierLabel(modelId: string | null | undefined, lang: "es" | "en" = "es"): string | null {
+  const normalized = normalizeDanilCreditsModelId(modelId);
+  return normalized ? DANIL_CREDITS_TIER_LABELS[lang][normalized] : null;
+}
+
+/**
+ * Devuelve el siguiente nivel más ligero de Danil Credits que `modelId`, o `null` si ya es el más ligero
+ * o si no es un modelo de Danil Credits. Si se pasa `availableIds`, solo devuelve uno disponible en esa lista.
+ */
+export function lighterDanilCreditsTier(
+  modelId: string | null | undefined,
+  availableIds?: readonly string[],
+): DanilCreditsTierId | null {
+  const current = normalizeDanilCreditsModelId(modelId);
+  if (!current) return null;
+  const index = DANIL_CREDITS_TIERS.indexOf(current);
+  if (index <= 0) return null;
+  const available = availableIds
+    ? new Set(availableIds.map((id) => normalizeDanilCreditsModelId(id)).filter((id): id is DanilCreditsTierId => id !== null))
+    : null;
+  for (let i = index - 1; i >= 0; i -= 1) {
+    const candidate = DANIL_CREDITS_TIERS[i];
+    if (!available || available.has(candidate)) return candidate;
+  }
+  return null;
 }
 
 export type DanilService = "credits" | "router";
@@ -73,4 +112,25 @@ export function formatCreditsCount(value: number): string {
 export function formatCreditsInteger(value: number): string {
   if (!Number.isFinite(value) || value <= 0) return "0";
   return String(Math.floor(value));
+}
+
+const AMOUNT_MICRO_RE = /^(0|[1-9][0-9]{0,17})$/;
+
+/**
+ * Formatea una cantidad exacta en micro-MXN (`1 crédito = 1_000_000 micro-MXN`) sin perder precisión
+ * ni redondear un saldo positivo a `0`. Devuelve `null` si el valor no cumple el formato del contrato.
+ */
+export function formatCreditsFromMicro(micro: string | null | undefined): string | null {
+  if (typeof micro !== "string") return null;
+  const trimmed = micro.trim();
+  if (!AMOUNT_MICRO_RE.test(trimmed)) return null;
+  const value = BigInt(trimmed);
+  if (value === 0n) return "0";
+  if (value < 10_000n) return "<0.01";
+  const centicredits = (value * 100n + 500_000n) / 1_000_000n;
+  const whole = centicredits / 100n;
+  const frac = centicredits % 100n;
+  if (frac === 0n) return whole.toString();
+  const fracStr = frac.toString().padStart(2, "0").replace(/0$/, "");
+  return `${whole.toString()}.${fracStr}`;
 }

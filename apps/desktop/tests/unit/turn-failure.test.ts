@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import "../helpers/catalog.ts";
 import {
   avisoDeEncargado as handlerNotice,
+  lighterCreditsOption,
   mensajeDeFallo,
   cupoResuelveElFallo as quotaResolves,
   gestoDelFallo as failureAction,
@@ -25,7 +26,7 @@ import {
   TOPE_DE_SALTOS as MAX_HOPS,
 } from "../../../../packages/features/chat/src/model/inboxRows.ts";
 import { transcripcion as transcript } from "../../../../packages/features/chat/src/model/transcript.ts";
-import { statusPresentation } from "../../../../packages/ui/src/lib/status/index.ts";
+import { formatStatusPhrase, statusPresentation } from "../../../../packages/ui/src/lib/status/index.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -427,4 +428,143 @@ test("respuesta_cortada muestra frase limpia en es y en, sin spinner y con «Rei
   const en = JSON.parse(readFileSync(join(root, "src/locales/en/chat.json"), "utf8")) as Record<string, string>;
   assert.equal(es["chat.failure.respuesta_cortada"], "La respuesta se cortó antes de terminar.");
   assert.equal(en["chat.failure.respuesta_cortada"], "The answer was cut off before it finished.");
+});
+
+test("insufficient_funds_for_request muestra saldo restante en es y en, acción de compra y conserva el modelo usado", () => {
+  const row = {
+    role: "system",
+    meta: "fallo",
+    text: "crudo",
+    fallo: {
+      clase: "insufficient_funds_for_request",
+      status_class: "action_required" as const,
+      action: "top_up",
+      detail: "x",
+      available_mxn_micro: "3500000",
+      model: "danil-credits/danil/avanzado",
+    },
+  };
+  const st = statusDelHilo(row);
+  assert.equal(st.code, "insufficient_funds_for_request");
+  assert.equal(st.clase, "action_required");
+  assert.equal(st.action, "top_up");
+  assert.equal(st.availableMxnMicro, "3500000");
+  assert.equal(st.model, "danil-credits/danil/avanzado");
+  assert.equal(
+    failureText(row),
+    "Tu saldo no alcanza para esta respuesta. Te quedan 3.5 créditos.",
+  );
+  assert.deepEqual(rowAction(row, true), { accion: "creditos", clave: "chat.failure.top_up" });
+
+  // Saldo cero (insufficient_credits) mantiene la frase habitual de cuenta sin saldo.
+  const zeroRow = {
+    role: "system",
+    meta: "fallo",
+    text: "crudo",
+    fallo: {
+      clase: "insufficient_credits",
+      status_class: "action_required" as const,
+      action: "top_up",
+      detail: "x",
+      available_mxn_micro: "0",
+    },
+  };
+  assert.equal(failureText(zeroRow), "Se acabó el saldo de esta cuenta.");
+
+  const es = JSON.parse(readFileSync(join(root, "src/locales/es/chat.json"), "utf8")) as Record<string, string>;
+  const en = JSON.parse(readFileSync(join(root, "src/locales/en/chat.json"), "utf8")) as Record<string, string>;
+  assert.equal(es["chat.failure.insufficient_funds_for_request"], "Tu saldo no alcanza para esta respuesta.");
+  assert.equal(en["chat.failure.insufficient_funds_for_request"], "Your balance isn't enough for this answer.");
+  assert.equal(es["chat.failure.balance_left"], "Te quedan {count} créditos.");
+  assert.equal(en["chat.failure.balance_left"], "You have {count} credits left.");
+
+  // Singular, inglés y ausencia de saldo (la pantalla nunca adivina).
+  const oneCreditStatus = statusDelHilo({
+    role: "system",
+    meta: "fallo",
+    text: "",
+    fallo: { clase: "insufficient_funds_for_request", detail: "402", available_mxn_micro: "1000000" },
+  });
+  assert.equal(formatStatusPhrase(oneCreditStatus, "es"), "Tu saldo no alcanza para esta respuesta. Te queda 1 crédito.");
+  assert.equal(formatStatusPhrase(oneCreditStatus, "en"), "Your balance isn't enough for this answer. You have 1 credit left.");
+  assert.equal(formatStatusPhrase(st, "en"), "Your balance isn't enough for this answer. You have 3.5 credits left.");
+
+  const noBalanceStatus = statusDelHilo({
+    role: "system",
+    meta: "fallo",
+    text: "",
+    fallo: { clase: "insufficient_funds_for_request", detail: "402" },
+  });
+  assert.equal(formatStatusPhrase(noBalanceStatus, "es"), "Tu saldo no alcanza para esta respuesta.");
+  assert.equal(formatStatusPhrase(noBalanceStatus, "en"), "Your balance isn't enough for this answer.");
+
+  // Selección de modelo más ligero solo cuando existe y no está bloqueado.
+  const mkOpt = (id: string, label: string) => ({
+    key: `danil-credits-claude:${id}`,
+    agent: "claude",
+    superficie: "danil-credits-claude",
+    usable: true,
+    proveedor: { id: "danil-credits", label: "Danil Credits", logo: "danil" },
+    model: { id, label, gratis: false },
+  });
+  const options = [
+    mkOpt("danil-credits/danil/ligero", "Ligero"),
+    mkOpt("danil-credits/danil/equilibrado", "Equilibrado"),
+    mkOpt("danil-credits/danil/avanzado", "Avanzado"),
+  ];
+  assert.equal(
+    lighterCreditsOption({
+      usedModel: "danil-credits/danil/avanzado",
+      currentModel: "danil-credits/danil/avanzado",
+      currentSurface: "danil-credits-claude",
+      options,
+    })?.model.id,
+    "danil-credits/danil/equilibrado",
+  );
+  assert.equal(
+    lighterCreditsOption({
+      usedModel: "danil-credits/danil/equilibrado",
+      currentModel: "danil-credits/danil/equilibrado",
+      currentSurface: "danil-credits-claude",
+      options,
+    })?.model.id,
+    "danil-credits/danil/ligero",
+  );
+  assert.equal(
+    lighterCreditsOption({
+      usedModel: "danil-credits/danil/ligero",
+      currentModel: "danil-credits/danil/ligero",
+      currentSurface: "danil-credits-claude",
+      options,
+    }),
+    null,
+  );
+  assert.equal(
+    lighterCreditsOption({
+      usedModel: undefined,
+      currentModel: "danil-credits/danil/avanzado",
+      currentSurface: "danil-credits-claude",
+      options,
+    }),
+    null,
+  );
+  assert.equal(
+    lighterCreditsOption({
+      usedModel: "danil-credits/danil/avanzado",
+      currentModel: "danil-credits/danil/equilibrado",
+      currentSurface: "danil-credits-claude",
+      options,
+    }),
+    null,
+  );
+  assert.equal(
+    lighterCreditsOption({
+      usedModel: "danil-credits/danil/avanzado",
+      currentModel: "danil-credits/danil/avanzado",
+      currentSurface: "danil-credits-claude",
+      options,
+      modelLocked: true,
+    }),
+    null,
+  );
 });

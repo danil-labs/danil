@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFAULT_SIDEBAR_VIEW, GROUPINGS, agentOptions, applySidebarView, groupKey, groupLabel, groupingLabel, providerDisplayLabel, sanitizeSidebarView, scopeLabel } from "../../src/lib/tasks/index.ts";
-import { DANIL_CREDITS_MODEL, DANIL_CREDITS_TIERS, creditsBalanceState, danilCreditsTierLabel, danilServiceOf, formatCreditsCount, formatCreditsInteger, isDanilCreditsModel, isDanilFreeRouterModel } from "../../src/lib/tasks/index.ts";
+import { DANIL_CREDITS_MODEL, DANIL_CREDITS_TIERS, creditsBalanceState, danilCreditsTierLabel, danilServiceOf, formatCreditsCount, formatCreditsFromMicro, formatCreditsInteger, isDanilCreditsModel, isDanilFreeRouterModel, lighterDanilCreditsTier, normalizeDanilCreditsModelId } from "../../src/lib/tasks/index.ts";
 import { delegatedAttention, delegatedFamilies, delegatedOf, flattenTasks, launcherOf, withFamilyActivity } from "../../src/lib/tasks/index.ts";
 import { modelPresentation, routerAvailable, routerOfferState } from "../../src/lib/tasks/model-presentation.ts";
 import { modelName } from "../../src/lib/tasks/preview.ts";
@@ -200,6 +200,43 @@ test("formatCreditsInteger truncates decimals to whole numbers without overstati
   assert.equal(formatCreditsInteger(0), "0");
   assert.equal(formatCreditsInteger(-5), "0");
   assert.equal(formatCreditsInteger(Number.NaN), "0");
+});
+
+test("formatCreditsFromMicro formats exact micro-MXN strings without losing positive micro-balances", () => {
+  assert.equal(formatCreditsFromMicro("0"), "0");
+  assert.equal(formatCreditsFromMicro("1000000"), "1");
+  assert.equal(formatCreditsFromMicro("3500000"), "3.5");
+  assert.equal(formatCreditsFromMicro("12340000"), "12.34");
+  assert.equal(formatCreditsFromMicro("5000"), "<0.01");
+  assert.equal(formatCreditsFromMicro("10000"), "0.01");
+  assert.equal(formatCreditsFromMicro("-1"), null);
+  assert.equal(formatCreditsFromMicro("1.5"), null);
+  assert.equal(formatCreditsFromMicro(""), null);
+  assert.equal(formatCreditsFromMicro(undefined), null);
+});
+
+test("lighterDanilCreditsTier steps down the Danil Credits ladder and returns null at the lightest tier", () => {
+  assert.equal(normalizeDanilCreditsModelId("danil/avanzado"), "danil-credits/danil/avanzado");
+  assert.equal(danilCreditsTierLabel("danil-credits/danil/equilibrado", "en"), "Balanced");
+  assert.equal(danilCreditsTierLabel("danil-credits/danil/ligero", "en"), "Light");
+  assert.equal(danilCreditsTierLabel("danil/avanzado", "en"), "Advance");
+
+  assert.equal(lighterDanilCreditsTier("danil-credits/danil/avanzado"), "danil-credits/danil/equilibrado");
+  assert.equal(lighterDanilCreditsTier("danil/avanzado"), "danil-credits/danil/equilibrado");
+  assert.equal(lighterDanilCreditsTier("danil-credits/danil/equilibrado"), "danil-credits/danil/ligero");
+  assert.equal(lighterDanilCreditsTier("danil-credits/danil/ligero"), null);
+  assert.equal(lighterDanilCreditsTier("opencode-go/kimi"), null);
+  assert.equal(lighterDanilCreditsTier(undefined), null);
+
+  // If the immediate step down is unavailable, falls back to the next lighter available tier.
+  assert.equal(
+    lighterDanilCreditsTier("danil-credits/danil/avanzado", ["danil-credits/danil/ligero", "danil-credits/danil/avanzado"]),
+    "danil-credits/danil/ligero",
+  );
+  assert.equal(
+    lighterDanilCreditsTier("danil-credits/danil/equilibrado", ["danil-credits/danil/equilibrado"]),
+    null,
+  );
 });
 }
 

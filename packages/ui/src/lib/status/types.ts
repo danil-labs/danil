@@ -42,6 +42,10 @@ export type Status = {
   resumesAt?: number;
   resumesKind?: "resumes" | "back";
   retries?: number;
+  /** Saldo disponible exacto en micro-MXN (`1 crédito = 1_000_000`) cuando el productor lo informa. */
+  availableMxnMicro?: string;
+  /** Modelo usado en el turno que falló, cuando el productor lo informa explícitamente. */
+  model?: string;
   autoRetry?: AutoRetry;
   retryable?: boolean;
   /** Solo se muestra en interfaz si `clase === "error"`. */
@@ -73,6 +77,10 @@ export type TurnFailureInput = {
   action?: string;
   retry_at?: number;
   retry_after_s?: number;
+  /** Saldo disponible exacto en micro-MXN (`1 crédito = 1_000_000`) enviado por el productor. */
+  available_mxn_micro?: string;
+  /** Modelo solicitado en el turno que falló, si el motor lo selló. */
+  model?: string;
 };
 
 export type StatusPresentation = {

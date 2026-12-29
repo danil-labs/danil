@@ -71,10 +71,13 @@ export {
   creditsBalanceState,
   danilCreditsTierLabel,
   formatCreditsCount,
+  formatCreditsFromMicro,
   formatCreditsInteger,
   danilServiceOf,
   isDanilCreditsModel,
   isDanilCreditsSurface,
+  lighterDanilCreditsTier,
+  normalizeDanilCreditsModelId,
 } from "./danil-services.ts";
 export { modelPresentation, providerMark, routerAvailable, routerOfferState, type RouterOfferState } from "./model-presentation.ts";
 export {

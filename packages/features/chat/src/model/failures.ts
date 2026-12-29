@@ -4,6 +4,7 @@
  */
 import { asFailure, prosaDe } from "../../../../ui/src/lib/failure.ts";
 import { esClave, manifiesto, t } from "../../../../ui/src/lib/i18n.ts";
+import type { OpcionDeModelo } from "../../../../ui/src/lib/models.ts";
 import { prosa } from "../../../../ui/src/lib/prose.ts";
 import {
   ACTION_LABEL_KEY,
@@ -19,6 +20,12 @@ import {
   statusOf,
   statusOfTurn,
 } from "../../../../ui/src/lib/status/index.ts";
+import {
+  DANIL_CREDITS_CLAUDE_SURFACE,
+  isDanilCreditsModel,
+  lighterDanilCreditsTier,
+  normalizeDanilCreditsModelId,
+} from "../../../../ui/src/lib/tasks/index.ts";
 
 /** The class of a turn that could not start because a chunk of this tab is gone: a newer deploy is out. */
 export const NEW_VERSION_CLASS = "nueva_version";
@@ -39,6 +46,10 @@ export type FalloDelTurno = {
   action?: string;
   retry_at?: number;
   retry_after_s?: number;
+  /** Saldo disponible exacto en micro-MXN (`1 crédito = 1_000_000`) enviado por el productor. */
+  available_mxn_micro?: string;
+  /** Modelo usado en el turno que falló, cuando el motor lo selló. */
+  model?: string;
 };
 
 /** Con qué cuenta siguió una tarea cortada por cupo. Ver `quota::QuotaResume`. */
@@ -372,11 +383,47 @@ export function prosaDelCambioPorCupo(c: CambioPorCupo) {
   return c.from ? t("chat.quota.resumed_account", { account: c.from }) : t("chat.quota.resumed");
 }
 
+/**
+ * Elige la opción de modelo de Danil Credits más ligera que `usedModel`, solo si existe y está disponible.
+ * Nunca adivina el modelo usado cuando el turno no lo informó explícitamente.
+ */
+export function lighterCreditsOption(params: {
+  usedModel?: string | null;
+  currentModel?: string | null;
+  currentSurface?: string | null;
+  options?: readonly OpcionDeModelo[];
+  modelLocked?: boolean;
+  lockedAgent?: string;
+}): OpcionDeModelo | null {
+  if (params.modelLocked) return null;
+  const usable = (params.options ?? []).filter(
+    (option) =>
+      option.usable &&
+      (!params.lockedAgent || option.agent === params.lockedAgent) &&
+      isDanilCreditsModel(option.model.id),
+  );
+  if (usable.length === 0) return null;
+  const targetTier = lighterDanilCreditsTier(
+    params.usedModel,
+    usable.map((option) => option.model.id),
+  );
+  if (!targetTier) return null;
+  if (normalizeDanilCreditsModelId(params.currentModel) === targetTier) return null;
+  const candidates = usable.filter((option) => option.model.id === targetTier);
+  if (candidates.length === 0) return null;
+  return (
+    candidates.find((option) => params.currentSurface && option.superficie === params.currentSurface) ??
+    candidates.find((option) => option.superficie === DANIL_CREDITS_CLAUDE_SURFACE) ??
+    candidates[0]
+  );
+}
+
 /** Manejadores de `StatusNote` para un hito de fallo en el hilo. */
 export function threadStatusHandlers(handlers: {
   onReintentar?: () => void;
   onCuentas?: () => void;
   onComprarCreditos?: () => void;
+  onElegirModelo?: () => void;
   onLiberarEspacio?: () => void;
   onElegirEspacio?: () => void;
   onAjustes?: () => void;
@@ -388,6 +435,7 @@ export function threadStatusHandlers(handlers: {
     switch_account: handlers.onCuentas,
     reauth: handlers.onCuentas,
     top_up: buy,
+    pick_model: handlers.onElegirModelo,
     manage_plan: handlers.onComprarCreditos,
     raise_spend_limit: handlers.onComprarCreditos,
     reclaim_storage: handlers.onLiberarEspacio,

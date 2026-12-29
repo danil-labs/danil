@@ -535,7 +535,25 @@
         "relay"
       ]
     },
+    "insufficient_credits": {
+      "status_class": "action_required",
+      "action": "top_up",
+      "retryable": false,
+      "producers": [
+        "danil-engine",
+        "treasury"
+      ]
+    },
     "insufficient_funds": {
+      "status_class": "action_required",
+      "action": "top_up",
+      "retryable": false,
+      "producers": [
+        "danil-engine",
+        "treasury"
+      ]
+    },
+    "insufficient_funds_for_request": {
       "status_class": "action_required",
       "action": "top_up",
       "retryable": false,
