@@ -25,6 +25,15 @@ export function machineOf(id: string | null | undefined) {
   return machine ? { headers: { "x-danil-machine": machine } } : undefined;
 }
 
+/**
+ * Las opciones de lo que lee el disco de esta computadora. Sin nombrarla, en un workspace que solo vive en la nube
+ * la orden iba a la VM con una ruta de aquí. En la web no hay.
+ */
+export function windowMachineOptions() {
+  const here = capabilities().windowMachine?.();
+  return here?.local ? { headers: { "x-danil-machine": here.id } } : undefined;
+}
+
 export type MachineListEntry = { id: string; local?: boolean; features?: string[] };
 export type LocalMachineEntry = { local?: boolean; features?: unknown };
 

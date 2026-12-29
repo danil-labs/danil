@@ -516,7 +516,11 @@ export class Fleet {
   async readLive(envelope: Envelope): Promise<unknown> {
     const { machine, command, context } = envelope;
     const { value, cached } = await this.send(envelope);
-    if (cached !== null) throw new FleetError("machine_off", envelope.machine, envelope.command);
+    if (cached !== null) {
+      const member = this.member(machine, context);
+      if (member) this.unanswered(member);
+      throw new FleetError("machine_off", machine, command);
+    }
     return this.encode(machine, value, command, context);
   }
 

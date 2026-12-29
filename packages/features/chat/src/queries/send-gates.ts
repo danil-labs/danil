@@ -284,6 +284,8 @@ export function createSendGates(deps: SendGatesDeps) {
     setInput(mod.bringSummary(plan.check, ultimo, branch));
   }
 
+  /** Por borrador, lo que se está encolando con archivos que todavía viajan a la máquina de su tarea. */
+  const enCamino = new Map<string, Promise<boolean>>();
   /** Manda si no hay turno corriendo; encola si lo hay. */
   async function mandar(attachments: string[]): Promise<boolean> {
     // Las dos listas se recortan con el mismo gesto: recortar solo las
@@ -324,15 +326,34 @@ export function createSendGates(deps: SendGatesDeps) {
       const lanzado = { project: project(), provider: sesion.provider, model: sesion.model, effort: sesion.effort, permission_mode: modo() || null };
       return (await ejecutarComando(id, lanzado, comando, null)) === null;
     }
-    if (queueBusy() || cola().length > 0) {
-      // El motor manda lo encolado tal como está guardado: con sus adjuntos ya en su máquina.
-      const abierta = sessionId(), listos = engineCanDispatch(abierta) ? await attachmentsFor(attachments, deLaTarea(abierta), project()).catch((e) => void setError(prosaDe(e))) : attachments;
-      if (!listos || sessionId() !== abierta) return false;
-      encolarYSoltar(prompt, listos, message.task_mentions, message.recipients);
+    if (queueBusy() || cola().length > 0 || enCamino.has(claveAbierta())) {
+      const abierta = sessionId(), clave = claveAbierta(), delante = enCamino.get(clave);
       setInput("");
       // Encolado se los lleva puestos: salen del borrador ya.
       setArchivos(archivos().filter((a) => !attachments.includes(a)));
-      return true;
+      if (!attachments.length && !delante) {
+        encolarYSoltar(prompt, attachments, message.task_mentions, message.recipients);
+        return true;
+      }
+      // El motor manda lo encolado tal como está guardado: con sus adjuntos ya en su máquina. Mientras viajan, lo que
+      // se mande después espera detrás. Si no pueden viajar y no consta que él despache, van como están: al enviarlo
+      // la persona se vuelven a llevar.
+      const generacion = workspaceContext.generation(), destino = deLaTarea(abierta), carpeta = project();
+      const turno = (async () => {
+        await delante;
+        const listos = attachments.length
+          ? await attachmentsFor(attachments, destino, carpeta).catch((e) => (engineCanDispatch(abierta) ? void setError(prosaDe(e)) : attachments))
+          : attachments;
+        if (generacion !== workspaceContext.generation()) return false;
+        if (!listos || sessionId() !== abierta) {
+          drafts.giveBack(clave, message, attachments);
+          return false;
+        }
+        encolarYSoltar(prompt, listos, message.task_mentions, message.recipients);
+        return true;
+      })();
+      enCamino.set(clave, turno);
+      return turno.finally(() => { if (enCamino.get(clave) === turno) enCamino.delete(clave); });
     }
     const draftKey = claveAbierta();
     const generation = workspaceContext.generation();

@@ -424,6 +424,7 @@ export function createSend(deps: SendDeps) {
             drafts.acceptSources(pendientes);
         }
       });
+      if (provisional) taskQueues.born(provisional, id, proyecto);
       void leerTarea(proyecto, id)
         .then((s) => loadResult(id, s, false, generation))
         // Apagada o encendiendo es un estado neutro que ya pinta la máquina, nunca un aviso rojo (`machineFailureView`).

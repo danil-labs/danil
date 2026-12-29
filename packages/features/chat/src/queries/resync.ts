@@ -153,12 +153,22 @@ export function createResync(deps: ResyncDeps) {
         const siguiente = [...new Set([...ids.filter((id) => !conocidas.has(id) || esperandoHijas.has(id)), ...esperandoHijas])];
         return siguiente.length === ids.length && siguiente.every((id) => ids.includes(id)) ? ids : siguiente;
       });
-      for (const id of active) pendingStarts.delete(id);
+      const lanzadasAqui = new Set(active.filter((id) => pendingStarts.delete(id)));
       const nuevas = active.filter((id) => !vivas().includes(id));
       const finished = vivas().filter((id) => !active.includes(id) && !pendingStarts.has(id));
       for (const id of nuevas) void reponerGates(id);
+      // Su `started` no llegó: lo que lo abrió (un mensaje que el motor sacó de la cola) está en disco y no en el hilo.
+      for (const id of nuevas) if (!lanzadasAqui.has(id) && threads.rows()[id]) releerUna(id);
+      // Detenido aquí y ya no corre: su `done` se perdió, y sin él Detener no termina nunca.
+      const abierta = sessionId();
+      if (abierta && !active.includes(abierta) && !vivas().includes(abierta) && !pendingStarts.has(abierta) && !settlingTurns().includes(abierta)
+        && handoff.view(conversationScope(abierta)).stopping) finished.push(abierta);
       batch(() => {
-        for (const id of active) if (!settlingTurns().includes(id) && !handoff.view(conversationScope(id)).stopping) { marcarViva(id, undefined, true); handoff.observe({ kind: "started", scope: conversationScope(id) }); }
+        for (const id of active) {
+          if (settlingTurns().includes(id)) continue;
+          handoff.observe({ kind: "started", scope: conversationScope(id) });
+          if (!handoff.view(conversationScope(id)).stopping) marcarViva(id, undefined, true);
+        }
         for (const id of finished) void settleTurn(id);
         handoff.presenceApplied(presenceSnapshot);
       });

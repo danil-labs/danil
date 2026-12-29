@@ -233,10 +233,12 @@ export function createThreadStream(deps: ThreadStreamDeps) {
   const taskQueues = createTaskQueues({
     scope: () => ({ workspace: workspaceActivo(), generation: workspaceContext.generation(), session: sessionId(), project: project() }),
     route: (scope) => opcionesDeLaTarea(scope.session, scope.workspace),
-    readQueue: (scope, live, route = opcionesDeLaTarea(scope.session, scope.workspace)) => { const { headers } = route; return callEngine<Encolado[]>("load_queue", { project: scope.project, session: scope.session }, { headers: live ? { ...headers, "x-danil-live": "1" } : headers }); },
+    readQueue: (scope, live, route = opcionesDeLaTarea(scope.session, scope.workspace)) => { const { headers } = route; return callEngine<Encolado[]>("load_queue", { project: scope.project, session: scope.session }, { headers: live ? { ...headers, "x-danil-live": live === true ? "1" : live } : headers }); },
     // Siempre: un motor que no lo conoce ignora el argumento, y el que sí no toma esta ventana por una vieja.
     writeQueue: (scope, queued, route = opcionesDeLaTarea(scope.session, scope.workspace), known) => callEngine("save_queue", { project: scope.project, session: scope.session, queued, engineDispatch: true, known }, route),
     onSaveFailure: (error, scope) => threads.appendLive(scope.session, [{ role: "system", text: t("shell.queue.save_failed", { error: prosaDe(error) }), meta: "aviso" }]),
+    asleep: (scope) => { const machine = machineOf(scope.session)?.headers["x-danil-machine"]; return !!machine && machines().find((row) => row.id === machine)?.on === false; },
+    unborn: () => activeView.provisionalId(),
   });
   onCleanup(taskQueues.dispose);
   const conversationScope = (id: string, projectId = id === sessionId() ? project() : taskQueues.saved(id)?.project ?? activeView.taskProject(id) ?? tareaDelRiel(id)?.folder ?? project()): ConversationScope => ({
@@ -253,7 +255,7 @@ export function createThreadStream(deps: ThreadStreamDeps) {
   };
   const handoffCore = createConversationHandoff({
     current: () => ({ workspace: workspaceActivo(), generation: workspaceContext.generation() }),
-    runtime: { active: (scope) => vivas().includes(scope.session), stop: async (scope) => {
+    runtime: { active: (scope) => vivas().includes(scope.session), dispatches: (scope) => engineCanDispatch(scope.session), stop: async (scope) => {
       const id = scope.session, shell = Boolean(terminales()[id] || lanzados.has(id));
       const current = () => scope.workspace === workspaceActivo() && scope.generation === workspaceContext.generation();
       if (shell) { detenidos.add(id); shellStops.add(scope); }

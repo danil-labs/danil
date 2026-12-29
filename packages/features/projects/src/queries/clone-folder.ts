@@ -1,6 +1,7 @@
 import { ATTACHMENT_DOCUMENTS_FEATURE } from "../../../../engine-client/src/index.ts";
 import { createEffect, createMemo, createSignal, onCleanup, untrack, type Accessor, type Setter } from "solid-js";
 import { callEngine } from "../../../../engine-client/src/client.ts";
+import { windowMachineOptions } from "../../../../host/src/machine.ts";
 import { sessionRefresh } from "../../../../session/src/sessionRefresh.ts";
 import { withRemoteLaunchers, type RemoteScope } from "../../../../ui/src/lib/tasks/remote.ts";
 import { mayHaveImageThumbnail } from "../../../../ui/src/lib/attachment-mime.ts";
@@ -262,12 +263,12 @@ export function createCloneFolder(deps: CloneFolderDeps) {
   // Lo que se mandó a una tarea de otra máquina vive allá; lo que todavía no
   // salió (el globo mientras se manda) sigue en la de la ventana.
   async function previewOn(path: string, id: string | null): Promise<Preview> {
-    const there = deLaTarea(id);
-    if (!there) return callEngine<Preview>("preview_file", { path, rel: path });
+    const there = id ? deLaTarea(id) : draftOptions(), here = windowMachineOptions();
+    if (!there) return callEngine<Preview>("preview_file", { path, rel: path }, here);
     try {
       return await callEngine<Preview>("preview_file", { path, rel: path }, there);
     } catch {
-      return callEngine<Preview>("preview_file", { path, rel: path });
+      return callEngine<Preview>("preview_file", { path, rel: path }, here);
     }
   }
 

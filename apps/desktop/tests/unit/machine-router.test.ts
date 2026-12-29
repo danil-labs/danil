@@ -833,3 +833,17 @@ test("regression: on the web a workspace of the personal machine is created ther
   assert.equal(router.createsOn("ws_acme")?.machine, "cmp_org", "and the organization's workspace goes to its server");
 });
 
+
+test("the files of this computer are read here even when the open workspace only lives in the cloud", async () => {
+  const files = { prepare_attachments: ["/Users/ana/a.png"], preview_file: { text: "hola" }, file_size: 4, attachment_upload_part: { etag: "e" } };
+  const vm = fakeLink({ list_workspaces: { workspaces: [{ id: "cloud" }], active: "cloud" }, ...Object.fromEntries(Object.keys(files).map((c) => [c, "vm"])) });
+  const { router, fleet, native } = setup({ cmp_vm: vm }, files);
+  fleet.setRegistry([{ id: "cloud", name: "Nube", projects: [], computers: ["cmp_vm"] }] as Parameters<typeof fleet.setRegistry>[0]);
+  await router.handle("list_workspaces");
+  const cloud = (machine?: string) => ({ headers: { "x-danil-workspace": "cloud", ...(machine ? { "x-danil-machine": machine } : {}) } });
+  for (const [command, value] of Object.entries(files)) {
+    assert.deepEqual(await router.handle(command, { path: "/Users/ana/a.png" }, cloud("cmp_home")), value, command);
+    assert.equal(await router.handle(command, { path: "/home/ana/a.png" }, cloud("cmp_vm")), "vm", command);
+  }
+  assert.deepEqual(native.map((c) => c.command).filter((c) => c in files), Object.keys(files));
+});
