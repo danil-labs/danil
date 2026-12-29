@@ -1,9 +1,9 @@
 /** Lo que decide la página de un código de Enterprise (`EnterpriseCode`), sin pantalla ni red. */
 import type { AgreementCode, AgreementTerms } from "../../platform-client/src/treasury.ts";
 
-/** El código como lo escribe una persona (espacios, minúsculas) o `null` si no tiene su forma. */
+/** El código como lo escribe o pega una persona (espacios, minúsculas, guiones largos) o `null` si no tiene su forma. */
 export function agreementCode(raw: string | null | undefined): string | null {
-  const code = (raw ?? "").trim().toUpperCase();
+  const code = (raw ?? "").replace(/\s/g, "").replace(/[‐-―−]/g, "-").toUpperCase();
   return /^DANIL-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code) ? code : null;
 }
 
@@ -35,23 +35,29 @@ export const agreementClosed = (value: Pick<AgreementCode, "state" | "organizati
   value.state === "expired" || value.state === "revoked" || (value.state === "redeemed" && !value.organization_id);
 
 const KEY = "danil.billing.agreement";
-type Attempt = { code: string; name: string; key: string };
+type Attempt = { code: string; name?: string; key?: string };
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-export function agreementAttempt(code: string, store: Store = sessionStorage): Attempt | null {
+/** El código que se está canjeando en esta pestaña: sobrevive a entrar y a recargar sin ir en la dirección. */
+export function agreementAttempt(store: Store = sessionStorage): Attempt | null {
   try {
     const value = JSON.parse(store.getItem(KEY) ?? "null") as Partial<Attempt> | null;
-    return value?.code === code && typeof value.name === "string" && typeof value.key === "string" ? value as Attempt : null;
+    const code = agreementCode(value?.code);
+    return code ? { ...value, code } : null;
   } catch { return null; }
+}
+
+/** El mismo código conserva el nombre y la llave de lo que se dejó a la mitad; `null` lo olvida. */
+export function rememberAgreement(code: string | null, store: Store = sessionStorage) {
+  if (!code) store.removeItem(KEY);
+  else if (agreementAttempt(store)?.code !== code) store.setItem(KEY, JSON.stringify({ code }));
 }
 
 /** La misma empresa con el mismo código repite su llave: si la respuesta se perdió, aceptar otra vez no crea otra. */
 export function agreementKey(code: string, name: string, store: Store = sessionStorage): string {
-  const before = agreementAttempt(code, store);
-  if (before?.name === name) return before.key;
+  const before = agreementAttempt(store);
+  if (before?.code === code && before.name === name && before.key) return before.key;
   const key = crypto.randomUUID();
   store.setItem(KEY, JSON.stringify({ code, name, key }));
   return key;
 }
-
-export const settleAgreement = (store: Store = sessionStorage) => store.removeItem(KEY);

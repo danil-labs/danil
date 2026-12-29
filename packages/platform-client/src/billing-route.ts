@@ -95,13 +95,42 @@ export function reactivateHref(org: string, plan?: "pro", origin?: string) {
   return origin ? new URL(`/billing?${query}`, origin).href : `${billingPath()}?${query}`;
 }
 
-/** Un código de Enterprise: lo que incluye y aceptarlo. */
-export const agreementHref = (code: string) => `${billingPath()}?${new URLSearchParams({ agreement: code })}`;
+/** La página de un código de Enterprise. El código nunca va en la dirección: se escribe ahí o lo guarda `rememberAgreement`. */
+export const agreementHref = () => `${billingPath()}?agreement=1`;
 
 export function rememberBillingLogin() {
   const url = new URL(location.href);
   url.searchParams.delete("error");
+  rememberLogin(url);
+}
+
+function rememberLogin(url: URL) {
   sessionStorage.setItem(BILLING_LOGIN_KEY, JSON.stringify({ href: url.href, expires: Date.now() + RETURN_MAX_AGE_MS }));
+}
+
+const BILLING_BEFORE_KEY = "danil.billing.before";
+/** «Usar otra cuenta»: se vuelve a la misma página sin fijar la de ahora, y se anota cuáles había para usar la nueva. */
+export function rememberOtherAccount(accounts: string[]) {
+  const url = new URL(location.href);
+  url.searchParams.delete("account");
+  sessionStorage.setItem(BILLING_BEFORE_KEY, JSON.stringify({ accounts, expires: Date.now() + RETURN_MAX_AGE_MS }));
+  rememberLogin(url);
+}
+
+export function accountsBefore(): string[] | undefined {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(BILLING_BEFORE_KEY) ?? "null") as { accounts?: unknown; expires?: unknown } | null;
+    return Array.isArray(value?.accounts) && Number(value.expires) > Date.now() ? value.accounts.filter((id): id is string => typeof id === "string") : undefined;
+  } catch { return undefined; }
+}
+
+/** La cuenta añadida vale una vez y pasa a la dirección: una recarga sigue en ella. */
+export function settleOtherAccount(opened: BillingScope | null, before: string[] | undefined) {
+  sessionStorage.removeItem(BILLING_BEFORE_KEY);
+  if (!before || !opened?.account || before.includes(opened.account)) return;
+  const url = new URL(location.href);
+  url.searchParams.set("account", opened.account);
+  history.replaceState(history.state, "", url.href);
 }
 
 export function rememberBillingReturn(checkoutId?: string) {

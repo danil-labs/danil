@@ -128,6 +128,18 @@ test("el link de pago se abre con la cuenta que lo administra", async () => {
   assert.equal(e.seen.at(-1)?.context, "ctx_bea");
 });
 
+test("un código se busca por POST con la cuenta que puede verlo, y la recién añadida manda", async () => {
+  const path = "billing/agreement-codes/lookup";
+  const answer = (s: Seen) => (s.path === path && s.context !== "ctx_bea" ? new Response(null, { status: 404 }) : undefined);
+  const probe = { path, every: false, body: { code: "DANIL-AB12-CD34" } };
+  const bound = edge([ANA, BEA], { answer });
+  assert.equal(await bound.page({ probe }).org(), "org_bea");
+  assert.ok(bound.seen.filter((s) => s.path === path).every((s) => s.method === "POST" && s.body === JSON.stringify(probe.body)));
+  const open = edge([ANA, BEA]);
+  assert.equal(await open.page({ probe, before: ["user_ana"] }).org(), "org_bea");
+  assert.equal(await open.page({ probe, before: ["user_ana", "user_bea"] }).org(), "org_uno");
+});
+
 test("elegir una organización recién comprada relee el conjunto y pasa a ella", async () => {
   const e = edge([ANA]);
   const { scope, transport, org } = e.page({});

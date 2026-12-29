@@ -27,9 +27,11 @@ export type BillingWanted = {
   remembered?: { org: string; account: string } | null;
   /**
    * Sin saber cuál, la que pueda leer esto: el checkout del que se vuelve (solo lo ve su organización, `every`) o el
-   * link de pago (lo ve la persona que administra su organización, con cualquier contexto suyo).
+   * link de pago (lo ve la persona que administra su organización, con cualquier contexto suyo). Con `body`, por POST.
    */
-  probe?: { path: string; every: boolean };
+  probe?: { path: string; every: boolean; body?: unknown };
+  /** Las cuentas que había al pedir «Usar otra cuenta»: manda la que se acaba de añadir. */
+  before?: string[];
 };
 
 /** Rutas de la cookie entera, no de una organización. */
@@ -83,11 +85,13 @@ export function billingScope(options: EdgeDeployment, request: typeof fetch, wan
     const found = list(body.items).find((item) => (!account || item.sub === account) && list(item.contexts).some((c) => c.org === org));
     return accounts.find((a) => a.session === found?.session_id) ?? null;
   }
-  async function readable(path: string, tries: { account: Account; context: Context }[]) {
+  async function readable({ path, body }: NonNullable<BillingWanted["probe"]>, tries: { account: Account; context: Context }[]) {
     for (let at of tries) {
       for (let renewed = false; ; renewed = true) {
         try {
-          await (await plain.call(path, { headers: { [SESSION]: at.context.id } })).body?.cancel();
+          const headers = { [SESSION]: at.context.id };
+          await (await (body === undefined ? plain.call(path, { headers })
+            : plain.mutation(path, { headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(body) }))).body?.cancel();
           return at;
         } catch (error) {
           if (!(error instanceof EdgeError) || ![401, 403, 404].includes(error.status)) throw error;
@@ -166,7 +170,8 @@ export function billingScope(options: EdgeDeployment, request: typeof fetch, wan
     const paid = paying && accounts.find((a) => a.sub === paying.account && inOrg(a, paying.org));
     if (wanted.returning && paid) return take(paid, inOrg(paid, paying.org)!);
 
-    const { org, account } = wanted;
+    const { org, before } = wanted;
+    const account = wanted.account ?? (before?.length ? accounts.find((a) => !before.includes(a.sub))?.sub : undefined);
     if (org) {
       const able = accounts.filter((a) => (!account || a.sub === account) && inOrg(a, org));
       // Dos cuentas en la misma organización y la dirección no dice cuál: la última usada y, si no, la que la administra.
@@ -187,7 +192,7 @@ export function billingScope(options: EdgeDeployment, request: typeof fetch, wan
         const first = starting(a);
         return first ? [first, ...(probe.every ? a.contexts.filter((c) => c !== first) : [])].map((context) => ({ account: a, context })) : [];
       }) : [];
-      const found = probe && tries.length > 1 ? await readable(probe.path, tries) : null;
+      const found = probe && tries.length > 1 ? await readable(probe, tries) : null;
       if (found) return take(found.account, found.context);
       if (paid) return take(paid, inOrg(paid, paying.org)!);
       const last = wanted.remembered;

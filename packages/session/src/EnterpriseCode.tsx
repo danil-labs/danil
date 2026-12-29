@@ -8,7 +8,7 @@ import { MenuSelect } from "../../ui/src/MenuSelect";
 import { SettingsRow } from "../../ui/src/SettingsLayout";
 import { Spinner } from "../../ui/src/Spinner";
 import type { AgreementCode, AgreementTerms, billingV2 } from "../../platform-client/src/treasury";
-import { agreementAttempt, agreementClosed, agreementEnd, agreementIsFree, agreementKey, agreementPrices, settleAgreement } from "./agreement-code";
+import { agreementAttempt, agreementClosed, agreementCode, agreementEnd, agreementIsFree, agreementKey, agreementPrices } from "./agreement-code";
 import { BillingCard, BillingLoading, BillingNotice, displayMoney, Eyebrow } from "./BillingPageView";
 import { billingErrorMessage } from "./billing-v2-errors";
 import { waitWithSignal } from "./billing-v2-return";
@@ -24,14 +24,16 @@ const statusOf = (error: unknown) => (error instanceof PlatformSessionError ? er
 const day = (iso: string) => df({ dateStyle: "long" }).format(new Date(iso));
 
 /**
- * `/billing?agreement=DANIL-XXXX-XXXX`: lo que incluye el convenio de Enterprise, el nombre de la empresa y «Aceptar».
- * No hay pago. Quien recarga o pierde la respuesta a la mitad retoma donde iba: el código dice si ya se aceptó y qué
+ * `/billing?agreement=1`: escribir el código de Enterprise, lo que incluye su convenio, el nombre de la empresa y
+ * «Aceptar». No hay pago y el código no va en la dirección. Quien recarga o pierde la respuesta a la mitad retoma donde iba: el código dice si ya se aceptó y qué
  * empresa abrió, y repetir «Aceptar» lleva la misma llave.
  */
 export default function EnterpriseCode(props: {
   api: Api;
-  /** El código ya normalizado, o `null` si no tiene la forma de uno. */
+  /** El código que se está canjeando, o `null` para pedirlo. */
   code: string | null;
+  /** Empezar con otro código (`null`: volver a pedirlo). La página se abre de nuevo: puede tocarle a otra cuenta. */
+  onCode: (code: string | null) => void;
   /** Las cuentas abiertas en este navegador y la que se está usando. */
   accounts: Account[];
   account?: string;
@@ -42,9 +44,11 @@ export default function EnterpriseCode(props: {
   welcome: (organizationId: string) => JSX.Element;
 }) {
   const [value, setValue] = createSignal<AgreementCode>();
-  const [missing, setMissing] = createSignal(props.code === null);
+  const [missing, setMissing] = createSignal(false);
   const [failure, setFailure] = createSignal("");
-  const [name, setName] = createSignal((props.code && agreementAttempt(props.code)?.name) ?? "");
+  const [name, setName] = createSignal((props.code && agreementAttempt()?.name) || "")
+  const [typed, setTyped] = createSignal("");
+  const [typedWrong, setTypedWrong] = createSignal(false);
   const [nameError, setNameError] = createSignal<"name_empty" | "name_signs">();
   const [busy, setBusy] = createSignal(false);
   /** La empresa que abrió este código: desde aquí ya no se acepta nada, solo se entra. */
@@ -61,7 +65,6 @@ export default function EnterpriseCode(props: {
   }
   async function enter(id: string, endsAt?: string | null) {
     setAccepted({ id, endsAt }); setSlow(false);
-    settleAgreement();
     const until = Date.now() + OPENING_MS;
     for (let wait = 1000; !lifetime.signal.aborted; wait = Math.min(wait * 2, 8000)) {
       try { await props.open(id); if (!lifetime.signal.aborted) setOpened(id); return; }
@@ -93,7 +96,7 @@ export default function EnterpriseCode(props: {
       try { done = await props.api.redeemAgreement(props.code!, company, agreementKey(props.code!, company)); }
       catch (error) {
         // La respuesta se pudo perder con la empresa ya creada, o el código cambió con la página abierta: manda su estado.
-        const now = statusOf(error) === 401 ? null : await read().catch(again => { if (statusOf(again) === 404) throw again; return null; });
+        const now = [401, 429].includes(statusOf(error) ?? 0) ? null : await read().catch(again => { if (statusOf(again) === 404) throw again; return null; });
         if (now?.state === "redeemed" && now.organization_id) return enter(now.organization_id, now.ends_at);
         if (now && now.state !== "open") return;
         throw error;
@@ -101,13 +104,36 @@ export default function EnterpriseCode(props: {
       await enter(done.organization_id, done.ends_at);
     });
   }
+  function start(event: SubmitEvent) {
+    event.preventDefault();
+    const code = agreementCode(typed());
+    if (!code) { setTypedWrong(true); return; }
+    setBusy(true);
+    props.onCode(code);
+  }
   onMount(() => { if (props.code) void load(); });
 
   const closed = () => { const now = value(); return now && agreementClosed(now) ? now.state : undefined; };
   const current = () => props.accounts.find(item => item.id === props.account) ?? props.accounts[0];
   const otherAccount = () => <Button as="a" variant="secondary" size="sm" href={props.signIn.href} onClick={() => props.signIn.onLogin()}>{t("web.agreement.other_account")}</Button>;
 
-  return <Show when={!opened()} fallback={props.welcome(opened()!)}>
+  return <Show when={props.code} fallback={<>
+    <header class="grid gap-3">
+      <Eyebrow>{t("web.billing_v2.plan_enterprise")}</Eyebrow>
+      <h1 class="m-0 text-3xl font-semibold tracking-tight text-neutral-950">{t("web.agreement.title")}</h1>
+      <p class="m-0 text-lead leading-[1.55] text-neutral-700">{t("web.agreement.ask")}</p>
+    </header>
+    <BillingCard title={t("web.agreement.code_title")}>
+      <form class="grid gap-4" onSubmit={start} noValidate>
+        <Field label={t("web.agreement.code")} hint={t("web.agreement.code_hint")} error={typedWrong() ? t("web.agreement.code_wrong") : null}>{control =>
+          <Input {...control} value={typed()} autocomplete="off" autocapitalize="characters" spellcheck={false} disabled={busy()} onInput={event => { setTyped(event.currentTarget.value); setTypedWrong(false); }} />
+        }</Field>
+        <div><Button type="submit" variant="terminal" size="lg" disabled={busy()}>{t("web.agreement.code_open")}</Button></div>
+      </form>
+      <Help />
+    </BillingCard>
+  </>}>
+  <Show when={!opened()} fallback={props.welcome(opened()!)}>
     <Show when={!accepted()} fallback={<BillingCard title={t("web.agreement.accepted_title")}>
       <Show when={accepted()?.endsAt}>{end => <p class="m-0 text-body text-neutral-700">{t("web.agreement.accepted_until", { date: day(end()) })}</p>}</Show>
       <Show when={slow()} fallback={<p role="status" class="m-0 flex items-center gap-2.5 text-body text-neutral-700"><Spinner size={16} />{t("web.agreement.opening")}</p>}>
@@ -118,10 +144,10 @@ export default function EnterpriseCode(props: {
       <Show when={!missing()} fallback={<BillingCard title={t("web.agreement.missing_title")}>
         <p role="status" class="m-0 text-body text-neutral-700">{t("web.agreement.missing")}</p>
         <Show when={current()}>{who => <p class="m-0 text-ui break-words text-neutral-500">{t("web.agreement.signed_in_as", { email: who().email })}</p>}</Show>
-        <div>{otherAccount()}</div>
+        <div class="flex flex-wrap gap-2"><Button size="sm" onClick={() => props.onCode(null)}>{t("web.agreement.other_code")}</Button>{otherAccount()}</div>
         <Help />
       </BillingCard>}>
-        <Show when={value()} fallback={<Show when={busy()} fallback={<Show when={failure()}>{key => <BillingNotice urgent message={t(key())} />}</Show>}><BillingLoading /></Show>}>{now =>
+        <Show when={value()} fallback={<Show when={busy()} fallback={<Show when={failure()}>{key => <BillingNotice urgent message={t(key())} onRetry={load} />}</Show>}><BillingLoading /></Show>}>{now =>
           <Show when={!closed()} fallback={<BillingCard title={t(`web.agreement.${closed()}_title`)}>
             <p role="status" class="m-0 text-body text-neutral-700">{t(`web.agreement.${closed()}`)}</p>
             <Show when={closed() === "redeemed"}><div>{otherAccount()}</div></Show>
@@ -159,6 +185,7 @@ export default function EnterpriseCode(props: {
         }</Show>
       </Show>
     </Show>
+  </Show>
   </Show>;
 }
 

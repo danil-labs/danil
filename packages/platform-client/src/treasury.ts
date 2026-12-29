@@ -80,6 +80,9 @@ function promotionCode(code: string | undefined) {
   return code;
 }
 
+/** Consultar un código solo lee, pero va en el cuerpo: en la dirección quedaría en los registros. */
+export const agreementLookup = (code: string) => ({ path: "billing/agreement-codes/lookup", body: { code } });
+
 export function billingV2(transport: Transport, organizationId: string | null) {
   const read = async <T>(path: string, schema: s.Schema<T>, signal?: AbortSignal) => schema.parse(await (await transport.call(path, { signal: signal ?? AbortSignal.timeout(15000) })).json());
   const write = async <T>(path: string, body: unknown, key: string, schema: s.Schema<T>) => schema.parse(await (await transport.mutation(path, {
@@ -133,12 +136,13 @@ export function billingV2(transport: Transport, organizationId: string | null) {
     openPaymentLink: (id: string, key: string) => write(`billing/payment-links/${encodeURIComponent(id)}/checkout`, undefined, key, checkout),
     /** 404 si no existe o si es de otro correo: el servidor no distingue. */
     async agreementCode(code: string, signal?: AbortSignal) {
-      const value = await read(`billing/agreement-codes/${encodeURIComponent(code)}`, agreementCode, signal);
+      const { path, body } = agreementLookup(code);
+      const value = agreementCode.parse(await (await transport.mutation(path, { signal: signal ?? AbortSignal.timeout(15000), headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json());
       if (value.code !== code) throw new Error("agreement_code_mismatch");
       if (!value.agreement.duration_months || (value.agreement.discount?.percent ?? 0) > 100) throw new Error("agreement_unsupported");
       return value;
     },
-    redeemAgreement: (code: string, organization_name: string, key: string) => write(`billing/agreement-codes/${encodeURIComponent(code)}/redeem`, { organization_name, accepted: true }, key, redeemedAgreement),
+    redeemAgreement: (code: string, organization_name: string, key: string) => write("billing/agreement-codes/redeem", { code, organization_name, accepted: true }, key, redeemedAgreement),
     portal: (key: string) => write("billing/portal-sessions", undefined, key, portal),
   };
 }

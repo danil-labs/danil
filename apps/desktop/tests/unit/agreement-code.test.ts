@@ -1,17 +1,22 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { billingV2 } from "../../../../packages/platform-client/src/treasury.ts";
-import { agreementAttempt, agreementClosed, agreementCode, agreementEnd, agreementIsFree, agreementKey, agreementPrices } from "../../../../packages/session/src/agreement-code.ts";
+import { agreementAttempt, agreementClosed, agreementCode, agreementEnd, agreementIsFree, agreementKey, agreementPrices, rememberAgreement } from "../../../../packages/session/src/agreement-code.ts";
 
 const CODE = "DANIL-AB12-CD34";
 const PRICE = { currency: "MXN" as const, amount_micro: "10000000000", period: "month" as const };
 const TERMS = { plan_key: "enterprise", members: 10, monthly_credits_micro: "2000000000", machine: { count: 1, ram_mib: 8192, vcpu: 2, disk_gib: 120 }, duration_months: 6, price: PRICE, discount: { percent: 100, months: 6 }, due_today: { currency: "MXN", amount_micro: "0" }, at_end: "ends", payment_method: "external_contract" };
 const ANSWER = { code: CODE, state: "open", code_expires_at: "2027-01-31T06:00:00Z", agreement: TERMS, organization_id: null };
 const forbidden = async () => { throw new Error("unexpected request"); };
-const reading = (value: unknown) => billingV2({ call: async () => Response.json(value), mutation: forbidden }, null).agreementCode(CODE);
+const reading = (value: unknown) => billingV2({ call: forbidden, mutation: async (path, init) => {
+  assert.equal(path, "billing/agreement-codes/lookup");
+  assert.equal(init?.body, JSON.stringify({ code: CODE }));
+  assert.equal(new Headers(init?.headers).get("Idempotency-Key"), null);
+  return Response.json(value);
+} }, null).agreementCode(CODE);
 
 test("a code is read as a person types it and nothing else reaches the server", () => {
-  assert.equal(agreementCode("  danil-ab12-cd34 "), CODE);
+  for (const good of ["  danil-ab12-cd34 ", "DANIL – AB12 – CD34"]) assert.equal(agreementCode(good), CODE);
   for (const bad of [null, "", "DANIL-AB12", `${CODE}-9`, "PROMO-AB12-CD34", "../organization"]) assert.equal(agreementCode(bad), null);
 });
 
@@ -46,14 +51,18 @@ test("accepting again with the same name keeps its key; another name is another 
   const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
   const key = agreementKey(CODE, "Acme", store);
   assert.equal(agreementKey(CODE, "Acme", store), key);
-  assert.equal(agreementAttempt(CODE, store)?.name, "Acme");
-  assert.equal(agreementAttempt("DANIL-ZZ99-ZZ99", store), null);
+  rememberAgreement(CODE, store);
+  assert.deepEqual(agreementAttempt(store), { code: CODE, name: "Acme", key });
   assert.notEqual(agreementKey(CODE, "Acme Norte", store), key);
+  rememberAgreement("DANIL-ZZ99-ZZ99", store);
+  assert.deepEqual(agreementAttempt(store), { code: "DANIL-ZZ99-ZZ99" });
+  rememberAgreement(null, store);
+  assert.equal(agreementAttempt(store), null);
   let sent: RequestInit | undefined;
-  const api = billingV2({ call: forbidden, mutation: async (path, init) => { assert.equal(path, `billing/agreement-codes/${CODE}/redeem`); sent = init; return Response.json({ organization_id: "org_FICTICIA1", state: "active", ends_at: "2027-07-01T18:00:00Z" }, { status: 201 }); } }, null);
+  const api = billingV2({ call: forbidden, mutation: async (path, init) => { assert.equal(path, "billing/agreement-codes/redeem"); sent = init; return Response.json({ organization_id: "org_FICTICIA1", state: "active", ends_at: "2027-07-01T18:00:00Z" }, { status: 201 }); } }, null);
   assert.equal((await api.redeemAgreement(CODE, "Acme", key)).organization_id, "org_FICTICIA1");
   assert.equal(new Headers(sent?.headers).get("Idempotency-Key"), key);
-  assert.deepEqual(JSON.parse(String(sent?.body)), { organization_name: "Acme", accepted: true });
+  assert.deepEqual(JSON.parse(String(sent?.body)), { code: CODE, organization_name: "Acme", accepted: true });
 });
 
 test("a used code is closed for whoever did not use it", () => {
