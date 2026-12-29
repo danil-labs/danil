@@ -7,7 +7,9 @@ export function savedActivityTurn(message: Msg) {
 }
 
 const acceptedInput = (message: Msg) => message.role === "user" && !message.permission && !message.respuestas && !message.shell;
-const settledAgent = (message: Msg) => message.role === "agent" && message.duration_ms !== undefined;
+const settledAgent = (message: Msg) =>
+  message.role === "agent"
+  && (message.duration_ms !== undefined || (Boolean(message.turno) && Boolean(message.preguntas?.length) && !message.nativeMessageId));
 
 /** Presentation position only: a captured input never grants ownership of saved responses. */
 export class ActivityAnchor {
