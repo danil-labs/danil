@@ -78,7 +78,17 @@ type ExtensionManifestAuthSlot = {
 type ExtensionManifestSummary = {
   install_scope?: ExtensionInstallScope;
   permissions?: { hosts?: string[] };
-  auth?: Array<{ id: string; kind: string; provider?: string; scopes?: string[]; slots?: ExtensionManifestAuthSlot[] }>;
+  auth?: Array<{
+    id: string;
+    kind: string;
+    provider?: string;
+    scopes?: string[];
+    slots?: ExtensionManifestAuthSlot[];
+    /** Qué se podrá hacer con la cuenta, en palabras: un texto por grupo de `scopes`, en orden de pantalla. */
+    permissions?: Array<{ scopes?: string[]; label?: ExtensionLocalizedText }>;
+  }>;
+  /** Solo lo que se usa sin cargar la entrada resuelta: el icono del riel, para un plugin sin `display.icon`. */
+  ui?: { rail?: Array<{ icon?: string }> };
   servers?: Array<{ id: string; runtime: string }>;
   connections?: Array<{
     id: string;

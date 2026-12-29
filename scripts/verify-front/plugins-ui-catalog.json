@@ -1,0 +1,1067 @@
+[
+  {
+    "id": "ai.danil.core",
+    "slug": "core",
+    "version": "1.0.0",
+    "display": {
+      "name": {
+        "es": "Núcleo Danil",
+        "en": "Danil Core"
+      },
+      "summary": {
+        "es": "Tu organización, tus workspaces, tus tareas y tus agentes. Siempre está incluido.",
+        "en": "Your organization, workspaces, tasks and agents. Always included."
+      }
+    },
+    "manifest": {
+      "auth": [
+        {
+          "id": "danil_core",
+          "kind": "danil",
+          "scopes": [
+            "workspaces.read",
+            "workspaces.write",
+            "machines.read",
+            "agents:read",
+            "agents:write"
+          ]
+        }
+      ],
+      "servers": [
+        {
+          "id": "platform",
+          "runtime": "danil_api"
+        }
+      ],
+      "agent_connector": {
+        "tools": [
+          "x"
+        ]
+      }
+    },
+    "tools_count": 3
+  },
+  {
+    "id": "ai.danil.messaging",
+    "slug": "messaging",
+    "version": "1.0.0",
+    "display": {
+      "name": {
+        "es": "Mensajería",
+        "en": "Messaging"
+      },
+      "summary": {
+        "es": "Canales de atención (WhatsApp, Instagram, Messenger y Web) y campañas.",
+        "en": "Messaging channels (WhatsApp, Instagram, Messenger and Web) and campaigns."
+      }
+    },
+    "manifest": {
+      "auth": [
+        {
+          "id": "danil",
+          "kind": "danil",
+          "scopes": [
+            "messaging:read",
+            "messaging:send",
+            "messaging:channels:manage"
+          ]
+        }
+      ],
+      "connections": [
+        {
+          "id": "channels",
+          "kind": "messaging_channel",
+          "title": {
+            "es": "Canales de mensajería",
+            "en": "Messaging channels"
+          },
+          "auth": "danil",
+          "providers": [
+            "whatsapp",
+            "instagram",
+            "messenger",
+            "web"
+          ]
+        }
+      ],
+      "servers": [
+        {
+          "id": "gateway",
+          "runtime": "service"
+        }
+      ],
+      "agent_connector": {
+        "tools": [
+          "x"
+        ]
+      },
+      "ui": {
+        "rail": [
+          {
+            "icon": "inbox"
+          }
+        ]
+      }
+    },
+    "tools_count": 9
+  },
+  {
+    "id": "ai.danil.inventory",
+    "slug": "inventory",
+    "version": "1.0.0",
+    "display": {
+      "name": {
+        "es": "Inventario",
+        "en": "Inventory"
+      },
+      "summary": {
+        "es": "Tus productos y servicios, con existencias, fotos y búsqueda, para tu equipo y tus canales.",
+        "en": "Your products and services, with stock, photos and search, for your team and channels."
+      }
+    },
+    "manifest": {
+      "auth": [
+        {
+          "id": "danil",
+          "kind": "danil",
+          "scopes": [
+            "inventory:read",
+            "inventory:write",
+            "inventory:search"
+          ]
+        }
+      ],
+      "servers": [
+        {
+          "id": "api",
+          "runtime": "service"
+        }
+      ],
+      "agent_connector": {
+        "tools": [
+          "x"
+        ]
+      },
+      "ui": {
+        "rail": [
+          {
+            "icon": "package"
+          }
+        ]
+      }
+    },
+    "tools_count": 4
+  },
+  {
+    "id": "ai.danil.google-calendar",
+    "slug": "google-calendar",
+    "version": "1.0.0",
+    "display": {
+      "name": {
+        "es": "Google Calendar",
+        "en": "Google Calendar"
+      },
+      "summary": {
+        "es": "Revisa tu disponibilidad, consulta tus eventos y agenda citas en Google Calendar.",
+        "en": "Check your availability, see your events and schedule appointments in Google Calendar."
+      },
+      "icon": "calendar"
+    },
+    "manifest": {
+      "auth": [
+        {
+          "id": "google",
+          "kind": "oauth2",
+          "provider": "google",
+          "scopes": [
+            "openid",
+            "email",
+            "https://www.googleapis.com/auth/calendar.events",
+            "https://www.googleapis.com/auth/calendar.freebusy"
+          ],
+          "permissions": [
+            {
+              "scopes": [
+                "https://www.googleapis.com/auth/calendar.events"
+              ],
+              "label": {
+                "es": "Ver, crear, cambiar y borrar eventos de tus calendarios",
+                "en": "See, create, change and delete events on your calendars"
+              }
+            },
+            {
+              "scopes": [
+                "https://www.googleapis.com/auth/calendar.freebusy"
+              ],
+              "label": {
+                "es": "Consultar cuándo estás libre u ocupado",
+                "en": "Check when you're free or busy"
+              }
+            },
+            {
+              "scopes": [
+                "openid",
+                "email"
+              ],
+              "label": {
+                "es": "Saber qué cuenta de Google conectaste",
+                "en": "Know which Google account you connected"
+              }
+            }
+          ]
+        }
+      ],
+      "connections": [
+        {
+          "id": "google_account",
+          "kind": "oauth_account",
+          "title": {
+            "es": "Cuenta de Google",
+            "en": "Google account"
+          },
+          "auth": "google",
+          "providers": [
+            "google"
+          ]
+        }
+      ],
+      "servers": [
+        {
+          "id": "google_calendar_api",
+          "runtime": "http_template"
+        }
+      ],
+      "agent_connector": {
+        "tools": [
+          "x"
+        ]
+      }
+    },
+    "tools_count": 3
+  },
+  {
+    "id": "ai.danil.gmail",
+    "slug": "gmail",
+    "version": "1.0.0",
+    "display": {
+      "name": {
+        "es": "Gmail",
+        "en": "Gmail"
+      },
+      "summary": {
+        "es": "Envía correos desde tu cuenta de Gmail.",
+        "en": "Send email from your Gmail account."
+      },
+      "icon": "mail"
+    },
+    "manifest": {
+      "auth": [
+        {
+          "id": "google",
+          "kind": "oauth2",
+          "provider": "google",
+          "scopes": [
+            "openid",
+            "email",
+            "https://www.googleapis.com/auth/gmail.send"
+          ],
+          "permissions": [
+            {
+              "scopes": [
+                "https://www.googleapis.com/auth/gmail.send"
+              ],
+              "label": {
+                "es": "Enviar correos en tu nombre. No puede leer tu bandeja",
+                "en": "Send email on your behalf. It can't read your inbox"
+              }
+            },
+            {
+              "scopes": [
+                "openid",
+                "email"
+              ],
+              "label": {
+                "es": "Saber qué cuenta de Google conectaste",
+                "en": "Know which Google account you connected"
+              }
+            }
+          ]
+        }
+      ],
+      "connections": [
+        {
+          "id": "google_account",
+          "kind": "oauth_account",
+          "title": {
+            "es": "Cuenta de Google",
+            "en": "Google account"
+          },
+          "auth": "google",
+          "providers": [
+            "google"
+          ]
+        }
+      ],
+      "servers": [
+        {
+          "id": "gmail_api",
+          "runtime": "http_template"
+        }
+      ],
+      "agent_connector": {
+        "tools": [
+          "x"
+        ]
+      }
+    },
+    "tools_count": 1
+  },
+  {
+    "id": "ai.danil.google-drive",
+    "slug": "google-drive",
+    "version": "1.0.0",
+    "display": {
+      "name": {
+        "es": "Google Drive",
+        "en": "Google Drive"
+      },
+      "summary": {
+        "es": "Crea archivos en tu Google Drive y encuentra los que hiciste con Danil.",
+        "en": "Create files in your Google Drive and find the ones you made with Danil."
+      },
+      "icon": "hard-drive"
+    },
+    "manifest": {
+      "auth": [
+        {
+          "id": "google",
+          "kind": "oauth2",
+          "provider": "google",
+          "scopes": [
+            "openid",
+            "email",
+            "https://www.googleapis.com/auth/drive.file"
+          ],
+          "permissions": [
+            {
+              "scopes": [
+                "https://www.googleapis.com/auth/drive.file"
+              ],
+              "label": {
+                "es": "Crear archivos en tu Drive y abrir solo los que crees o elijas con Danil",
+                "en": "Create files in your Drive and open only the ones you create or choose with Danil"
+              }
+            },
+            {
+              "scopes": [
+                "openid",
+                "email"
+              ],
+              "label": {
+                "es": "Saber qué cuenta de Google conectaste",
+                "en": "Know which Google account you connected"
+              }
+            }
+          ]
+        }
+      ],
+      "connections": [
+        {
+          "id": "google_account",
+          "kind": "oauth_account",
+          "title": {
+            "es": "Cuenta de Google",
+            "en": "Google account"
+          },
+          "auth": "google",
+          "providers": [
+            "google"
+          ]
+        }
+      ],
+      "servers": [
+        {
+          "id": "google_drive_api",
+          "runtime": "http_template"
+        }
+      ],
+      "agent_connector": {
+        "tools": [
+          "x"
+        ]
+      }
+    },
+    "tools_count": 3
+  },
+  {
+    "id": "ai.danil.cloudflare",
+    "slug": "cloudflare",
+    "version": "1.0.0",
+    "display": {
+      "name": {
+        "es": "Cloudflare",
+        "en": "Cloudflare"
+      },
+      "summary": {
+        "es": "Administra tus sitios, dominios, Workers y datos de Cloudflare.",
+        "en": "Manage your Cloudflare sites, domains, Workers and data."
+      },
+      "icon": "cloud"
+    },
+    "manifest": {
+      "auth": [
+        {
+          "id": "cloudflare_oauth",
+          "kind": "oauth2",
+          "provider": "cloudflare",
+          "scopes": [
+            "account-settings.read",
+            "user-details.read",
+            "zone.read",
+            "zone-settings.read",
+            "zone-settings.write",
+            "ssl-certificates.read",
+            "ssl-certificates.write",
+            "dns.write",
+            "page.read",
+            "page.write",
+            "page-rules.read",
+            "page-rules.write",
+            "workers-scripts.admin",
+            "workers-scripts.content_read",
+            "workers-scripts.edit",
+            "workers-scripts.metadata_read",
+            "workers-routes.read",
+            "workers-routes.write",
+            "workers-tail.read",
+            "workers-kv-storage.read",
+            "workers-kv-storage.write",
+            "workers-r2.read",
+            "workers-r2.write",
+            "workers-r2-bucket-item.read",
+            "workers-r2-bucket-item.write",
+            "d1.read",
+            "d1.write",
+            "offline_access"
+          ],
+          "permissions": [
+            {
+              "scopes": [
+                "workers-scripts.admin",
+                "workers-scripts.content_read",
+                "workers-scripts.edit",
+                "workers-scripts.metadata_read",
+                "workers-routes.read",
+                "workers-routes.write",
+                "workers-tail.read"
+              ],
+              "label": {
+                "es": "Ver, publicar y cambiar tus Workers, sus rutas y sus registros",
+                "en": "See, deploy and change your Workers, their routes and their logs"
+              }
+            },
+            {
+              "scopes": [
+                "page.read",
+                "page.write"
+              ],
+              "label": {
+                "es": "Ver y publicar tus sitios de Pages",
+                "en": "See and deploy your Pages sites"
+              }
+            },
+            {
+              "scopes": [
+                "d1.read",
+                "d1.write",
+                "workers-kv-storage.read",
+                "workers-kv-storage.write",
+                "workers-r2.read",
+                "workers-r2.write",
+                "workers-r2-bucket-item.read",
+                "workers-r2-bucket-item.write"
+              ],
+              "label": {
+                "es": "Leer y cambiar tus datos en D1, KV y R2",
+                "en": "Read and change your data in D1, KV and R2"
+              }
+            },
+            {
+              "scopes": [
+                "zone.read",
+                "zone-settings.read",
+                "zone-settings.write",
+                "dns.write",
+                "ssl-certificates.read",
+                "ssl-certificates.write",
+                "page-rules.read",
+                "page-rules.write"
+              ],
+              "label": {
+                "es": "Ver tus dominios y cambiar su DNS, certificados y reglas",
+                "en": "See your domains and change their DNS, certificates and rules"
+              }
+            },
+            {
+              "scopes": [
+                "account-settings.read",
+                "user-details.read"
+              ],
+              "label": {
+                "es": "Saber qué cuenta de Cloudflare conectaste",
+                "en": "Know which Cloudflare account you connected"
+              }
+            },
+            {
+              "scopes": [
+                "offline_access"
+              ],
+              "label": {
+                "es": "Seguir conectado sin pedirte entrar cada vez",
+                "en": "Stay connected without asking you to sign in every time"
+              }
+            }
+          ]
+        },
+        {
+          "id": "cloudflare_token",
+          "kind": "secret",
+          "slots": [
+            {
+              "name": "api_token",
+              "inject": {
+                "as": "bearer",
+                "name": "Authorization"
+              }
+            }
+          ]
+        }
+      ],
+      "connections": [
+        {
+          "id": "cloudflare_account",
+          "kind": "oauth_account",
+          "title": {
+            "es": "Cuenta de Cloudflare",
+            "en": "Cloudflare account"
+          },
+          "auth": "cloudflare_oauth",
+          "providers": [
+            "cloudflare"
+          ]
+        },
+        {
+          "id": "cloudflare_api_token",
+          "kind": "api_token",
+          "title": {
+            "es": "Token de API de Cloudflare",
+            "en": "Cloudflare API token"
+          },
+          "auth": "cloudflare_token",
+          "providers": [
+            "cloudflare"
+          ]
+        }
+      ],
+      "servers": [
+        {
+          "id": "cf_mcp",
+          "runtime": "remote_mcp"
+        },
+        {
+          "id": "cf_api",
+          "runtime": "http_template"
+        }
+      ],
+      "agent_connector": {
+        "tools": [
+          "x"
+        ]
+      }
+    },
+    "tools_count": 5
+  },
+  {
+    "id": "ai.danil.stripe",
+    "slug": "stripe",
+    "version": "2.0.0",
+    "display": {
+      "name": {
+        "es": "Stripe",
+        "en": "Stripe"
+      },
+      "summary": {
+        "es": "Consulta y administra tus cobros, clientes, facturas y suscripciones de Stripe.",
+        "en": "See and manage your Stripe charges, customers, invoices and subscriptions."
+      },
+      "icon": "credit-card"
+    },
+    "manifest": {
+      "auth": [
+        {
+          "id": "stripe_app",
+          "kind": "oauth2",
+          "provider": "stripe-app",
+          "scopes": [
+            "balance_read",
+            "charge_read",
+            "charge_write",
+            "checkout_session_read",
+            "checkout_session_write",
+            "customer_read",
+            "customer_write",
+            "event_read",
+            "invoice_read",
+            "invoice_write",
+            "payment_intent_read",
+            "payment_intent_write",
+            "payout_read",
+            "payout_write",
+            "price_read",
+            "price_write",
+            "product_read",
+            "product_write",
+            "refund_read",
+            "refund_write",
+            "subscription_read",
+            "subscription_write",
+            "transfer_read",
+            "transfer_write",
+            "webhook_endpoint_read",
+            "webhook_endpoint_write"
+          ],
+          "permissions": [
+            {
+              "scopes": [
+                "charge_read",
+                "charge_write",
+                "payment_intent_read",
+                "payment_intent_write",
+                "refund_read",
+                "refund_write",
+                "checkout_session_read",
+                "checkout_session_write"
+              ],
+              "label": {
+                "es": "Ver y crear cobros, páginas de pago y reembolsos",
+                "en": "See and create charges, checkout pages and refunds"
+              }
+            },
+            {
+              "scopes": [
+                "customer_read",
+                "customer_write",
+                "invoice_read",
+                "invoice_write",
+                "subscription_read",
+                "subscription_write"
+              ],
+              "label": {
+                "es": "Ver y cambiar clientes, facturas y suscripciones",
+                "en": "See and change customers, invoices and subscriptions"
+              }
+            },
+            {
+              "scopes": [
+                "product_read",
+                "product_write",
+                "price_read",
+                "price_write"
+              ],
+              "label": {
+                "es": "Ver y cambiar productos y precios",
+                "en": "See and change products and prices"
+              }
+            },
+            {
+              "scopes": [
+                "balance_read",
+                "payout_read",
+                "payout_write",
+                "transfer_read",
+                "transfer_write"
+              ],
+              "label": {
+                "es": "Ver tu saldo y hacer retiros y transferencias",
+                "en": "See your balance and make payouts and transfers"
+              }
+            },
+            {
+              "scopes": [
+                "event_read",
+                "webhook_endpoint_read",
+                "webhook_endpoint_write"
+              ],
+              "label": {
+                "es": "Ver la actividad de tu cuenta y configurar sus avisos",
+                "en": "See your account activity and set up its notifications"
+              }
+            }
+          ]
+        },
+        {
+          "id": "stripe_connect",
+          "kind": "platform_account",
+          "provider": "stripe-connect"
+        },
+        {
+          "id": "link",
+          "kind": "oauth2",
+          "provider": "link",
+          "scopes": [
+            "account:read",
+            "payment_credentials:write"
+          ],
+          "permissions": [
+            {
+              "scopes": [
+                "payment_credentials:write"
+              ],
+              "label": {
+                "es": "Pagar con tu billetera Link",
+                "en": "Pay with your Link wallet"
+              }
+            },
+            {
+              "scopes": [
+                "account:read"
+              ],
+              "label": {
+                "es": "Saber qué cuenta de Link conectaste",
+                "en": "Know which Link account you connected"
+              }
+            }
+          ]
+        }
+      ],
+      "connections": [
+        {
+          "id": "stripe_account",
+          "kind": "oauth_account",
+          "title": {
+            "es": "Cuenta de Stripe",
+            "en": "Stripe account"
+          },
+          "auth": "stripe_app",
+          "providers": [
+            "stripe-app"
+          ]
+        },
+        {
+          "id": "stripe_connect_account",
+          "kind": "platform_account",
+          "title": {
+            "es": "Cobrar con Danil (Stripe Connect)",
+            "en": "Collect payments with Danil (Stripe Connect)"
+          },
+          "auth": "stripe_connect",
+          "providers": [
+            "stripe-connect"
+          ]
+        },
+        {
+          "id": "link_wallet",
+          "kind": "oauth_account",
+          "title": {
+            "es": "Billetera Link",
+            "en": "Link wallet"
+          },
+          "auth": "link",
+          "providers": [
+            "link"
+          ]
+        }
+      ],
+      "servers": [
+        {
+          "id": "pay",
+          "runtime": "worker"
+        },
+        {
+          "id": "stripe_mcp",
+          "runtime": "remote_mcp"
+        },
+        {
+          "id": "stripe_api",
+          "runtime": "http_template"
+        }
+      ],
+      "agent_connector": {
+        "tools": [
+          "x"
+        ]
+      }
+    },
+    "tools_count": 3
+  },
+  {
+    "id": "ai.danil.atlassian",
+    "slug": "atlassian",
+    "version": "1.0.0",
+    "display": {
+      "name": {
+        "es": "Atlassian: Jira, Confluence y Bitbucket",
+        "en": "Atlassian: Jira, Confluence & Bitbucket"
+      },
+      "summary": {
+        "es": "Trabaja con tickets de Jira, páginas de Confluence y repositorios de Bitbucket.",
+        "en": "Work with Jira issues, Confluence pages and Bitbucket repositories."
+      },
+      "icon": "layers"
+    },
+    "manifest": {
+      "auth": [
+        {
+          "id": "atlassian_mcp",
+          "kind": "mcp_oauth",
+          "scopes": [
+            "offline_access",
+            "read:me",
+            "read:jira:agent-interface",
+            "write:jira:agent-interface",
+            "search:jira:agent-interface",
+            "delete:jira:agent-interface",
+            "read:confluence:agent-interface",
+            "write:confluence:agent-interface",
+            "search:confluence:agent-interface",
+            "read:bitbucket:agent-interface",
+            "write:bitbucket:agent-interface",
+            "search:rovo:agent-interface",
+            "search:code:agent-interface"
+          ],
+          "permissions": [
+            {
+              "scopes": [
+                "read:jira:agent-interface",
+                "write:jira:agent-interface",
+                "search:jira:agent-interface",
+                "delete:jira:agent-interface"
+              ],
+              "label": {
+                "es": "Buscar, ver, crear, cambiar y borrar en Jira",
+                "en": "Search, see, create, change and delete in Jira"
+              }
+            },
+            {
+              "scopes": [
+                "read:confluence:agent-interface",
+                "write:confluence:agent-interface",
+                "search:confluence:agent-interface"
+              ],
+              "label": {
+                "es": "Buscar, leer y escribir páginas de Confluence",
+                "en": "Search, read and write Confluence pages"
+              }
+            },
+            {
+              "scopes": [
+                "read:bitbucket:agent-interface",
+                "write:bitbucket:agent-interface",
+                "search:code:agent-interface"
+              ],
+              "label": {
+                "es": "Ver, buscar y cambiar código en Bitbucket",
+                "en": "See, search and change code in Bitbucket"
+              }
+            },
+            {
+              "scopes": [
+                "search:rovo:agent-interface"
+              ],
+              "label": {
+                "es": "Buscar en todo Atlassian",
+                "en": "Search across Atlassian"
+              }
+            },
+            {
+              "scopes": [
+                "read:me"
+              ],
+              "label": {
+                "es": "Saber qué cuenta de Atlassian conectaste",
+                "en": "Know which Atlassian account you connected"
+              }
+            },
+            {
+              "scopes": [
+                "offline_access"
+              ],
+              "label": {
+                "es": "Seguir conectado sin pedirte entrar cada vez",
+                "en": "Stay connected without asking you to sign in every time"
+              }
+            }
+          ]
+        }
+      ],
+      "connections": [
+        {
+          "id": "atlassian_account",
+          "kind": "oauth_account",
+          "title": {
+            "es": "Cuenta de Atlassian",
+            "en": "Atlassian account"
+          },
+          "auth": "atlassian_mcp",
+          "prerequisite": {
+            "summary": {
+              "es": "El administrador de Atlassian debe permitir Danil una vez",
+              "en": "Your Atlassian administrator must allow Danil once"
+            },
+            "copy_value": "https://edge.danil.ai/**",
+            "guide_url": {
+              "es": "https://danil.ai/es/doc/atlassian/",
+              "en": "https://danil.ai/doc/atlassian/"
+            }
+          }
+        }
+      ],
+      "servers": [
+        {
+          "id": "atlassian_mcp_server",
+          "runtime": "remote_mcp"
+        }
+      ],
+      "agent_connector": {
+        "tools": [
+          "x"
+        ]
+      }
+    },
+    "tools_count": 3
+  },
+  {
+    "id": "ai.danil.notion",
+    "slug": "notion",
+    "version": "1.0.0",
+    "display": {
+      "name": {
+        "es": "Notion",
+        "en": "Notion"
+      },
+      "summary": {
+        "es": "Busca, lee, crea y edita páginas y bases de datos de Notion.",
+        "en": "Search, read, create and edit Notion pages and databases."
+      },
+      "icon": "file-text"
+    },
+    "manifest": {
+      "auth": [
+        {
+          "id": "notion_mcp",
+          "kind": "mcp_oauth"
+        }
+      ],
+      "connections": [
+        {
+          "id": "notion_account",
+          "kind": "oauth_account",
+          "title": {
+            "es": "Cuenta de Notion",
+            "en": "Notion account"
+          },
+          "auth": "notion_mcp"
+        }
+      ],
+      "servers": [
+        {
+          "id": "notion_mcp_server",
+          "runtime": "remote_mcp"
+        }
+      ],
+      "agent_connector": {
+        "tools": [
+          "x"
+        ]
+      }
+    },
+    "tools_count": 3
+  },
+  {
+    "id": "ai.danil.github",
+    "slug": "github",
+    "version": "1.0.0",
+    "display": {
+      "name": {
+        "es": "GitHub",
+        "en": "GitHub"
+      },
+      "summary": {
+        "es": "Consulta tus repositorios, issues y pull requests de GitHub. Solo lectura.",
+        "en": "See your GitHub repositories, issues and pull requests. Read only."
+      },
+      "icon": "github"
+    },
+    "manifest": {
+      "auth": [
+        {
+          "id": "github_app",
+          "kind": "oauth2",
+          "provider": "github"
+        }
+      ],
+      "connections": [
+        {
+          "id": "github_account",
+          "kind": "oauth_account",
+          "title": {
+            "es": "Cuenta de GitHub",
+            "en": "GitHub account"
+          },
+          "auth": "github_app",
+          "providers": [
+            "github"
+          ]
+        }
+      ],
+      "servers": [
+        {
+          "id": "github_mcp",
+          "runtime": "remote_mcp"
+        }
+      ],
+      "agent_connector": {
+        "tools": [
+          "x"
+        ]
+      }
+    },
+    "tools_count": 3
+  },
+  {
+    "id": "ai.danil.libreoffice",
+    "slug": "libreoffice",
+    "version": "1.0.0",
+    "display": {
+      "name": {
+        "es": "LibreOffice",
+        "en": "LibreOffice"
+      },
+      "summary": {
+        "es": "Convierte y edita documentos de Word, Excel y PowerPoint en tu máquina.",
+        "en": "Convert and edit Word, Excel and PowerPoint documents on your machine."
+      },
+      "icon": "file-text"
+    },
+    "manifest": {
+      "auth": [
+        {
+          "id": "none",
+          "kind": "none"
+        }
+      ],
+      "servers": [
+        {
+          "id": "office",
+          "runtime": "local_stdio"
+        }
+      ],
+      "agent_connector": {
+        "tools": [
+          "x"
+        ]
+      }
+    },
+    "tools_count": 3
+  }
+]

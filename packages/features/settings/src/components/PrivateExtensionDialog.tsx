@@ -4,15 +4,17 @@
  */
 import Puzzle from "lucide-solid/icons/puzzle";
 import { createMemo, createSignal, onCleanup, Show } from "solid-js";
+import { ActionDialog } from "../../../../ui/src/ActionDialog";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
-import { Dialog, DialogContent, DialogTitle } from "../../../../ui/src/Dialog";
 import { asFailure, type Failure, statusFromFailure } from "../../../../ui/src/Failure";
+import { Field } from "../../../../ui/src/Field";
+import { IconTile } from "../../../../ui/src/IconTile";
 import { Input } from "../../../../ui/src/Input";
 import { t } from "../../../../ui/src/lib/i18n";
 import { StatusNote } from "../../../../ui/src/StatusNote";
 import { Textarea } from "../../../../ui/src/Textarea";
-import { extensionActionErrorKind, parsePrivateExtensionManifestInput } from "../model/extensions";
+import { extensionActionErrorKind, parsePrivateExtensionManifestInput, type PrivateManifestParseResult } from "../model/extensions";
 import { registerOrgPrivateExtension, type ExtensionsCallOptions } from "../queries/extensions";
 
 const MANIFEST_PLACEHOLDER = `{
@@ -42,10 +44,13 @@ function failureFromRegisterError(error: unknown): Failure {
   return asFailure(error);
 }
 
-function parseErrorText(code: "empty" | "invalid_json" | "not_object" | "missing_fields" | "unsupported_runtime"): string {
+type ManifestError = Extract<PrivateManifestParseResult, { ok: false }>["error"];
+
+/** Qué corregir del texto pegado; vacío todavía no es un error. */
+function parseErrorText(code: ManifestError): string | null {
   switch (code) {
     case "empty":
-      return t("settings.extensions.private.error_empty");
+      return null;
     case "invalid_json":
     case "not_object":
       return t("settings.extensions.private.error_json");
@@ -64,7 +69,6 @@ export function PrivateExtensionDialog(props: {
 }) {
   const [manifestText, setManifestText] = createSignal("");
   const [connectionId, setConnectionId] = createSignal("");
-  const [validationFailure, setValidationFailure] = createSignal<Failure | null>(null);
   const [submitFailure, setSubmitFailure] = createSignal<Failure | null>(null);
   const [busy, setBusy] = createSignal(false);
 
@@ -78,17 +82,14 @@ export function PrivateExtensionDialog(props: {
     const current = parsed();
     return current.ok ? current : null;
   });
-  const inlineParseFailure = createMemo<Failure | null>(() => {
-    if (!manifestText().trim()) return null;
+  const manifestError = createMemo<string | null>(() => {
     const current = parsed();
-    if (current.ok) return null;
-    return { what: parseErrorText(current.error), detail: current.error };
+    return current.ok ? null : parseErrorText(current.error);
   });
 
   function reset() {
     setManifestText("");
     setConnectionId("");
-    setValidationFailure(null);
     setSubmitFailure(null);
   }
 
@@ -98,17 +99,10 @@ export function PrivateExtensionDialog(props: {
     props.onOpenChange(false);
   }
 
-  async function submit(event: Event) {
-    event.preventDefault();
-    if (busy()) return;
-    setValidationFailure(null);
-    setSubmitFailure(null);
-
+  async function submit() {
     const preview = parsed();
-    if (!preview.ok) {
-      setValidationFailure({ what: parseErrorText(preview.error), detail: preview.error });
-      return;
-    }
+    if (busy() || !preview.ok) return;
+    setSubmitFailure(null);
 
     setBusy(true);
     try {
@@ -132,85 +126,66 @@ export function PrivateExtensionDialog(props: {
     }
   }
 
-  const canSubmit = () => !busy() && parsed().ok;
-
   return (
-    <Dialog open={props.open} onOpenChange={(open) => (open ? props.onOpenChange(true) : close())}>
-      <DialogContent
-        class="grid max-h-[calc(100dvh-48px)] max-w-[580px] grid-rows-[auto_minmax(0,1fr)_auto] gap-0"
-        data-private-extension-dialog=""
-      >
-        <div class="flex min-w-0 items-center gap-3 border-b border-border pb-4">
-          <span
-            class="grid size-10 shrink-0 place-items-center rounded-lg border border-border bg-surface-muted text-neutral-950"
-            aria-hidden="true"
-          >
-            <Puzzle size={20} />
-          </span>
-          <div class="grid min-w-0 flex-1 gap-0.5">
-            <DialogTitle class="m-0 text-sm font-semibold text-neutral-950">
-              {t("settings.extensions.private.dialog_title")}
-            </DialogTitle>
-            <Dialog.Description class="m-0 text-xs text-neutral-500">
-              {t("settings.extensions.private.dialog_summary")}
-            </Dialog.Description>
-          </div>
-        </div>
-
-        <form id="private-extension-form" class="min-h-0 overflow-auto py-4" onSubmit={(e) => void submit(e)}>
-          <div class="grid gap-4">
-            <label class="grid gap-1.5">
-              <span class="flex items-center justify-between gap-2 text-xs font-medium text-neutral-700">
-                <span>{t("settings.extensions.private.manifest_label")}</span>
-                <Show when={validPreview()}>
-                  {(valid) => (
-                    <Badge forma="dato" tone="success">
-                      {`${valid().id} · v${valid().version}`}
-                    </Badge>
-                  )}
-                </Show>
-              </span>
-              <Textarea
-                value={manifestText()}
-                onInput={(e) => {
-                  setManifestText(e.currentTarget.value);
-                  setValidationFailure(null);
-                  setSubmitFailure(null);
-                }}
-                rows={10}
-                spellcheck={false}
-                placeholder={MANIFEST_PLACEHOLDER}
-                class="font-mono text-xs"
-                data-private-extension-manifest=""
-              />
-            </label>
-
-            <label class="grid gap-1.5">
-              <span class="text-xs font-medium text-neutral-700">
-                {t("settings.extensions.private.connection_label")}
-              </span>
-              <Input
-                value={connectionId()}
-                onInput={(e) => setConnectionId(e.currentTarget.value)}
-                placeholder={t("settings.extensions.private.connection_placeholder")}
-                class="font-mono text-xs"
-              />
-            </label>
-
-            <Show when={validationFailure() ?? inlineParseFailure()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
-            <Show when={submitFailure()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
-          </div>
-        </form>
-
-        <div class="flex items-center justify-end gap-2 border-t border-border pt-3">
+    <ActionDialog
+      open={props.open}
+      onClose={close}
+      busy={busy()}
+      size="md"
+      lead={<IconTile><Puzzle size={20} /></IconTile>}
+      title={t("settings.extensions.private.dialog_title")}
+      description={t("settings.extensions.private.dialog_summary")}
+      onSubmit={() => void submit()}
+      data-private-extension-dialog=""
+      actions={
+        <>
           <Button type="button" variant="outline" size="sm" disabled={busy()} onClick={close}>
             {t("settings.extensions.action.cancel")}
           </Button>
-          <Button type="submit" form="private-extension-form" variant="primary" size="sm" disabled={!canSubmit()}>
+          <Button type="submit" size="sm" disabled={busy() || !parsed().ok}>
             {busy() ? t("settings.extensions.private.submitting") : t("settings.extensions.private.submit")}
           </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <Field
+        label={t("settings.extensions.private.manifest_label")}
+        hint={t("settings.extensions.private.manifest_hint")}
+        error={manifestError()}
+        aside={
+          <Show when={validPreview()}>
+            {(valid) => <Badge forma="dato" tone="success">{`${valid().id} · v${valid().version}`}</Badge>}
+          </Show>
+        }
+      >
+        {(control) => (
+          <Textarea
+            {...control}
+            value={manifestText()}
+            onInput={(e) => {
+              setManifestText(e.currentTarget.value);
+              setSubmitFailure(null);
+            }}
+            rows={10}
+            spellcheck={false}
+            placeholder={MANIFEST_PLACEHOLDER}
+            class="font-mono text-xs"
+            data-private-extension-manifest=""
+          />
+        )}
+      </Field>
+      <Field label={t("settings.extensions.private.connection_label")} hint={t("settings.extensions.private.connection_hint")}>
+        {(control) => (
+          <Input
+            {...control}
+            value={connectionId()}
+            onInput={(e) => setConnectionId(e.currentTarget.value)}
+            placeholder={t("settings.extensions.private.connection_placeholder")}
+            class="font-mono text-xs"
+          />
+        )}
+      </Field>
+      <Show when={submitFailure()}>{(f) => <StatusNote class="py-0 pr-0" status={statusFromFailure(f())} />}</Show>
+    </ActionDialog>
   );
 }
