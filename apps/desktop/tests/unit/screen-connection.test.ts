@@ -4,7 +4,6 @@ import { screenConnection, type Phase } from "../../../../packages/features/scre
 import { isScreenControlDesktop, SCREEN_CONTROL_DESKTOP, SCREEN_CONTROL_DESKTOPS } from "../../../../packages/features/screen/src/model/screen.ts";
 import { LEGACY_NAME } from "../../../../packages/ui/src/lib/legacyCompat.ts";
 import { capabilities, openMachineScreen, setCapabilities } from "../../../../packages/host/src/platform.ts";
-import { createScreenAccess } from "../../../../packages/features/machines/src/queries/screen-access.ts";
 
 function _deferred<T>() {
   let resolve!: (value: T) => void;
@@ -75,12 +74,14 @@ test("una pestaña que sobrevive a la sesión usa el acceso nuevo al reconectar"
   const previous = capabilities();
   const sockets: Socket[] = [];
   const install = () => {
-    const access = createScreenAccess({
-      endpoint: "https://relay.test",
-      knows: (id) => id === "self",
-      getToken: async () => "token",
-      socket: () => { const socket = new Socket(); sockets.push(socket); return socket.web(); },
-    });
+    let closed = false;
+    const access = {
+      opener: (id: string) => id === "self" ? async () => {
+        if (closed) throw new Error("screen_unavailable");
+        const socket = new Socket(); sockets.push(socket); return socket.web();
+      } : null,
+      close() { closed = true; },
+    };
     setCapabilities({ ...previous, machineScreen: access.opener });
     return access;
   };

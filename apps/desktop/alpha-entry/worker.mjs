@@ -1,4 +1,3 @@
-export { DesktopCodeStore } from './desktop-code-store.mjs';
 import { upstreamSignal } from './transport.mjs';
 import { dependencyProblem, logDependency } from './dependency-error.mjs';
 
