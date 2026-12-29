@@ -160,6 +160,7 @@
   "web.auth.login_banned": "This sign-in is disabled. Contact Danil support.",
   "web.auth.identity_unavailable": "Sign-in is not available right now. Try again in a few minutes.",
   "web.computers.no_account": "Your session is valid, but your Danil account could not be found. Try again or contact support; you do not need to create another identity.",
+  "web.auth.other_account": "The account you’re signed in with doesn’t have that organization. Sign in with the right account to see its billing.",
   "web.auth.access_required": "Your Danil account cannot sign in yet. Sign in again in a few minutes. If it still fails, contact Danil support.",
   "web.download.title": "Get the desktop app",
   "web.download.action": "Download",

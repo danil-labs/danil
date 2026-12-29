@@ -350,6 +350,7 @@ test("deskBillingUrl, deskPlansUrl and planLabelKey produce expected URLs and tr
     deskPlansUrl("https://app.danil.ai"),
     "https://app.danil.ai/billing?return=desk",
   );
+  assert.equal(deskPlansUrl("https://app.danil.ai", "org_123"), "https://app.danil.ai/billing?org=org_123&return=desk");
   assert.equal(planLabelKey("free"), "settings.account.plan_free");
   assert.equal(planLabelKey("Pro"), "settings.account.plan_pro");
   assert.equal(planLabelKey("BUSINESS"), "settings.account.plan_business");

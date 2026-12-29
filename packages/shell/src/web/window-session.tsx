@@ -39,7 +39,7 @@ import { freeRouterWebEdge } from '../../../features/settings/src/queries/free-r
 import { loadFreeModelPolicy } from '../../../session/src/free-model-policy-load';
 import { setFreeRouterHost, signOutPlatform } from '../../../features/settings/src/queries/free-router-session';
 import { clearGithubAccountCache } from '../../../features/settings/src/model/github-account-cache';
-import { billingHref, reactivateHref } from '../../../platform-client/src/billing-route';
+import { billingHref, payingScope, reactivateHref, setBillingScope } from '../../../platform-client/src/billing-route';
 import { platformFetch, setEdgeContext } from '../../../platform-client/src/client';
 import { EdgeError, warmEdgeCsrf } from '../../../platform-client/src/edge';
 import { freeModelScope } from '../../../session/src/free-model-policy';
@@ -130,6 +130,8 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     });
     // Las fuentes que llaman directo a `platformFetch` llevan el mismo contexto que `active.scoped`.
     setEdgeContext(options.origin, () => active.current()?.context ?? null);
+    // Los enlaces a `/billing` y la vuelta del pago llevan la organización y la cuenta que se están viendo.
+    setBillingScope(() => { const now = active.current(); return now ? { org: now.org, account: now.sub } : null; });
     const rail = webRailCatalog(sessions, { retryDelaysMs: DEFAULT_RAIL_RETRY_DELAYS_MS, signal: lifetime.signal, isVisible: () => document.visibilityState === 'visible' });
     /** La lista de máquinas de cada contexto, compartida por la facturación, la ventana y sus pantallas. */
     const machines = contextMachinesQuery(context => contextMachines(`${options.origin}/v1`, raw, __DANIL_WEB_RELAY_ORIGINS__, context), queryClient);
@@ -397,7 +399,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         engine: policy => freeRouterEngine(policy ? freeModelScope(policy) : undefined),
         identity: async (workspace) => { if (!rail.settled() && !rail.retrying()) await rail.refresh().catch(() => {}); return webIdentity(workspace); },
       });
-      const billing = windowBilling(active.scoped(plain, active.of(profile.active_organization_id, profile.id)), profile, organizations, () => undefined, async (id, signal) => {
+      const billing = windowBilling(active.scoped(plain, () => { const paid = payingScope(); return (paid?.account ? active.of(paid.org, paid.account)() : null) ?? active.of(profile.active_organization_id, profile.id)(); }), profile, organizations, () => undefined, async (id, signal) => {
         const group = active.of(id)();
         const listed = group ? await machines(group.context).list(signal) : null;
         return listed?.kind === 'ok' ? organizationMachine(id, listed.value) : null;
@@ -447,7 +449,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     }
     const expiredGroup = () => sessionRailState()?.groups()?.find(g => g.empty_reason === 'session_expired') ?? null;
     function stopServices() { stopPolling?.(); stopPolling = null; unsubscribePicker?.(); unsubscribePicker = undefined; clearTimeout(timer); waitingForVisible = false; document.removeEventListener('visibilitychange', onVisibility); setFreeRouterHost(null); lifetime.abort(); }
-    const close = () => { window.removeEventListener('pagehide', onPageHide); stopped = true; tabs.close(); stopServices(); setEdgeContext(null); windowApp?.close(); disposeGate?.(); dispose(); };
+    const close = () => { window.removeEventListener('pagehide', onPageHide); stopped = true; tabs.close(); stopServices(); setEdgeContext(null); setBillingScope(null); windowApp?.close(); disposeGate?.(); dispose(); };
     // Al bfcache (`persisted`) la página vuelve tal cual: `window.tsx` solo suelta y reabre sus sockets.
     const onPageHide = (event: PageTransitionEvent) => { if (!event.persisted) close(); };
     window.addEventListener('pagehide', onPageHide);

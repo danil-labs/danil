@@ -86,8 +86,14 @@ export function windowActiveContext(
     const choose = async (id: string) => { await refresh(); if (groups().some((g) => g.org === id)) chosen = id; };
     return { state, load: async () => {}, choose, subscribe: () => () => {}, needed: () => false, report: () => false, dismiss: () => {}, stop: () => {} } as unknown as OrganizationSelection;
   };
-  /** Billing de una organización con el contexto de esa organización (la vuelta del pago puede ser de otra). */
-  const billingFor = (transport: EdgeTransport, sub?: string) => (org: string) => scoped(transport, () => of(org, sub)() ?? of(org)());
+  /**
+   * Billing de una organización con el contexto de esa organización (la vuelta del pago puede ser de otra). Si es la que
+   * se está viendo, con la cuenta con la que se ve: dos cuentas pueden compartirla y paga la que está en pantalla.
+   */
+  const billingFor = (transport: EdgeTransport, sub?: string) => (org: string) => scoped(transport, () => {
+    const now = current();
+    return now?.org === org ? now : of(org, now?.sub)() ?? of(org, sub)() ?? of(org)();
+  });
   /** El Free router de un workspace del motor: su account de plataforma en el contexto del workspace abierto. */
   const freeRouterIdentity = (accountOf: (context: string, engine: string) => string | null) => async (workspace?: string) => {
     const group = current();

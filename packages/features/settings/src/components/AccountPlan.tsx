@@ -144,7 +144,7 @@ export default function AccountPlan(props: {
                 <Button
                   size="sm"
                   variant="secondary"
-                  onClick={() => void openDeskUrl(createOrganizationHref(webOrigin))}
+                  onClick={() => void openDeskUrl(createOrganizationHref(webOrigin, state().org))}
                   data-create-organization=""
                 >
                   {t("settings.account.create_organization")}
