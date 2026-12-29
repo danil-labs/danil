@@ -1328,8 +1328,10 @@ jobs:
 
       # Sube los artefactos a la prerelease `v<versión>`. Si la prerelease ya
       # existe (por otro SO), sube solo los archivos de esta corrida con
-      # `upload --clobber` sin borrar ni tocar los demás SO.
+      # `upload --clobber` sin borrar ni tocar los demás SO, y pone al día en las
+      # notas la línea de descargas: solo se citan instaladores que están ahí.
       - name: Publicar en staging (prerelease)
+        id: staging
         env:
           GH_TOKEN: ${{ github.token }}
           V: ${{ needs.check.outputs.version }}
@@ -1343,19 +1345,21 @@ jobs:
 
           [ -n "$NOTE_EN" ] || NOTE_EN="Improvements and fixes."
 
+          ASSETS=(release-assets/*)
+          DOWNLOADS=$(node apps/desktop/scripts/release-manifest.mjs downloads-line --assets "$(printf '%s\n' "${ASSETS[@]##*/}")")
+
           # shellcheck disable=SC2016  # Los backticks son Markdown literal.
           BODY=$(
             printf '%s\n\n' "$NOTE_EN"
-            printf 'Windows: `Danil-Windows-Setup.exe` · macOS Apple Silicon: `Danil-macOS.dmg` · Linux x86_64: `Danil-Linux-x86_64.AppImage`\n\n'
+            printf '%s\n\n' "$DOWNLOADS"
             printf 'If you already have it installed there is nothing to download: the app notifies you on its own.\n\n'
             printf 'Built from `%s` in run `%s`.\n\n---\n\n' "$SHA" "$GITHUB_RUN_ID"
             printf '%s\n\n' "$NOTE_ES"
-            printf 'Windows: `Danil-Windows-Setup.exe` · macOS Apple Silicon: `Danil-macOS.dmg` · Linux x86_64: `Danil-Linux-x86_64.AppImage`\n\n'
+            printf '%s\n\n' "$DOWNLOADS"
             printf 'Quien ya la tenga instalada no necesita bajar nada: la app avisa sola.\n\n'
             printf 'Construida desde `%s` en `%s`.\n' "$SHA" "$GITHUB_RUN_ID"
           )
 
-          ASSETS=(release-assets/*)
           if [ "${DRY_RUN:-false}" = "true" ]; then
             echo "Ensayo ($PLATFORMS): no se crea ni modifica v$V."
             echo "Archivos listos: ${ASSETS[*]}"
@@ -1366,6 +1370,12 @@ jobs:
           if gh release view "v$V" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "v$V ya existe en staging; subiendo artefactos de $PLATFORMS sin tocar otros SO."
             gh release upload "v$V" --repo "$GITHUB_REPOSITORY" --clobber "${ASSETS[@]}"
+            gh release view "v$V" --repo "$GITHUB_REPOSITORY" --json body --jq .body > "$RUNNER_TEMP/notas.md"
+            node apps/desktop/scripts/release-manifest.mjs refresh-notes \
+              --notes "$RUNNER_TEMP/notas.md" \
+              --assets "$(gh release view "v$V" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')" \
+              > "$RUNNER_TEMP/notas-al-dia.md"
+            gh release edit "v$V" --repo "$GITHUB_REPOSITORY" --notes-file "$RUNNER_TEMP/notas-al-dia.md"
             printf '### Staging actualizado\n\n`gh release upload v%s --clobber` (%s)\n' "$V" "$PLATFORMS" >> "$GITHUB_STEP_SUMMARY"
           else
             echo "Creando prerelease v$V para $PLATFORMS."
