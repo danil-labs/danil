@@ -14,7 +14,7 @@ import { prosa } from "../../../../packages/ui/src/lib/prose.ts";
 const motor = (clave: string, detail: string) => ({ what: { clave }, detail });
 
 test("un fallo del motor del navegador se lee como frase y conserva el detalle para reportarlo", () => {
-  // El error real de una VM sin las librerías de Chromium (2026-12-19).
+  // Error típico de una VM cuando faltan las librerías compartidas de Chromium.
   const err = motor(
     "browser.error.spawn_failed",
     "chrome-headless-shell: error while loading shared libraries: libnspr4.so: cannot open shared object file",

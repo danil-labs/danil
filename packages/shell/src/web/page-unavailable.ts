@@ -1,3 +1,5 @@
+import { isChunkLoadError } from "./chunk-reload";
+
 /** Regla 10: si el trozo de la página no carga (y no se recargó solo), se dice y se ofrece reintentar. Sin otro trozo. */
 export function pageUnavailable(root: HTMLElement) {
   const es = (navigator.language || "es").toLowerCase().startsWith("es");
@@ -16,4 +18,15 @@ export function pageUnavailable(root: HTMLElement) {
   retry.addEventListener("click", () => window.location.reload());
   alert.append(message, retry);
   root.replaceChildren(alert);
+}
+
+/** Maneja el fallo al cargar `web/main`: trozo faltante sin otra descarga, o prosa del error. */
+export async function reportBootstrapFailure(error: unknown) {
+  console.error(error);
+  const root = document.getElementById("root");
+  if (!root) return;
+  if (isChunkLoadError(error)) return pageUnavailable(root);
+  root.setAttribute("role", "alert");
+  const { prosaDe } = await import("../../../ui/src/Failure");
+  root.textContent = prosaDe(error);
 }
