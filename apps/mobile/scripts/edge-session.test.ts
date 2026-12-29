@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { EdgeError, type EdgePerson } from "../../../packages/platform-client/src/edge.ts";
 import { edgeSession } from "../src/lib/edgeSession.ts";
 import { opensLoginAlone } from "../src/lib/authGuard.ts";
-import { contextFor, type EdgeContext, type EdgeSessionSet, NO_SESSIONS, readSessionSet, sessionSetOf } from "../src/lib/edge-sessions.ts";
+import { callContext, contextFor, type EdgeContext, type EdgeSessionSet, NO_SESSIONS, readSessionSet, sessionSetOf } from "../src/lib/edge-sessions.ts";
 import { startingContext } from "../../../packages/session/src/starting-context.ts";
 import { catalogPage, placeWorkspaces, workspaceRead } from "../src/lib/edge-workspaces.ts";
 import type { Computer } from "../../../packages/platform-client/src/api.ts";
@@ -137,13 +137,14 @@ const PERSONAL: EdgeContext = { id: "ctx_p", org: "org_p", personal: true };
 const ACME: EdgeContext = { id: "ctx_a", org: "org_a", personal: false };
 const BETA: EdgeContext = { id: "ctx_b", org: "org_b", personal: false };
 /** Un identity con ese conjunto; `answer(contexto)` contesta `me` (`null`, sin encabezado) con la persona o un código. */
-function identity(set: () => EdgeSessionSet | null, answer: (context: string | null) => number) {
+function identity(set: () => EdgeSessionSet | null, answer: (context: string | null) => number | string) {
   const asked: (string | null)[] = [];
   return {
     asked,
     me: async (context?: EdgeContext | null) => {
       asked.push(context?.id ?? null);
       const status = answer(context?.id ?? null);
+      if (typeof status === "string") throw new EdgeError(status === "organization_access_denied" ? 403 : 401, null, status);
       if (status !== 200) throw new EdgeError(status, null);
       return ANA;
     },
@@ -154,10 +155,10 @@ function identity(set: () => EdgeSessionSet | null, answer: (context: string | n
 
 test("con el contexto por omisión cerrado y otro vigente, entra con el otro en el orden de la web y salta los que no sirven", async () => {
   const set = (contexts: EdgeContext[]): EdgeSessionSet => ({ defaultContext: null, contexts, people: ["user_A"] });
-  const cases: [string, EdgeContext[], (context: string | null) => number, string, (string | null)[]][] = [
+  const cases: [string, EdgeContext[], (context: string | null) => number | string, string, (string | null)[]][] = [
     ["la personal antes que la primera", [ACME, PERSONAL], (c) => (c ? 200 : 401), "ctx_p", [null, "ctx_p"]],
     ["la personal venció: la siguiente", [ACME, PERSONAL, BETA], (c) => (c === "ctx_a" ? 200 : 401), "ctx_a", [null, "ctx_p", "ctx_a"]],
-    ["la sacaron de la de omisión (403)", [ACME], (c) => (c ? 200 : 403), "ctx_a", [null, "ctx_a"]],
+    ["la sacaron de la de omisión (403)", [ACME], (c) => (c ? 200 : "organization_access_denied"), "ctx_a", [null, "ctx_a"]],
   ];
   for (const [name, contexts, answer, context, asked] of cases) {
     const c = clock();
@@ -196,6 +197,35 @@ test("sin ningún contexto vigente se va a iniciar sesión, sin reintentar: el c
     assert.deepEqual(s.state(), { kind: "signed_out", people }, name);
     assert.deepEqual(c.pending(), [], name);
   }
+});
+
+test("la organización por omisión pide otro login (SSO): va al login, no entra en otra en silencio", async () => {
+  const c = clock();
+  const who = identity(() => ({ defaultContext: "ctx_a", contexts: [ACME, PERSONAL], people: ["user_A"] }), (context) => (context ? 200 : "session_expired"));
+  const s = edgeSession(who, { schedule: c.schedule });
+  await s.load();
+  assert.deepEqual(s.state(), { kind: "signed_out", people: ["user_A"] });
+  assert.deepEqual(who.asked, [null, null]);
+});
+
+test("elegir otra organización con la de omisión cerrada vuelve a esa tras recargar, no a la personal", async () => {
+  const s = edgeSession(identity(() => ({ defaultContext: null, contexts: [PERSONAL, ACME, BETA], people: ["user_A"] }), (c) => (c ? 200 : 401)), { schedule: clock().schedule, remembered: () => "org_b" });
+  await s.load();
+  assert.equal(s.context()?.id, "ctx_b");
+});
+
+test("ya dentro, las llamadas llevan el contexto con el que se entró y nunca el de otra cuenta de la cookie", () => {
+  const set = sessionSetOf({ default_context: null, items: [
+    { sub: "user_A", contexts: [{ context_id: "ctx_a", org: "org_a" }] },
+    { sub: "user_B", contexts: [{ context_id: "ctx_b", org: "org_b" }, { context_id: "ctx_p", org: "org_p", personal: true }] },
+  ] });
+  const at = { person: "user_A", activeOrg: null, entered: null };
+  assert.equal(callContext(set, at), "ctx_a");
+  assert.equal(callContext(set, { ...at, person: "user_sin_organizacion" }), null);
+  assert.equal(callContext(set, { ...at, person: "user_B", entered: BETA }), "ctx_b");
+  assert.equal(callContext(set, { ...at, person: "user_B", entered: BETA, activeOrg: "org_p" }), "ctx_p");
+  assert.equal(callContext(null, { ...at, entered: ACME }), "ctx_a", "sin poder leer el conjunto se conserva");
+  assert.equal(callContext(null, at), null);
 });
 
 test("una caída no es «sin sesión», tampoco a medias: sigue reintentando y entra cuando vuelve", async () => {

@@ -24,13 +24,17 @@ type Identity = {
 };
 /** Lo que se espera antes de la segunda pregunta si cerrar borraría algo: un tropiezo del borde no saca a nadie. */
 const CONFIRM_MS = 2_000;
-type Options = { schedule?: (run: () => void, ms: number) => () => void; first?: number; max?: number; copies?: () => boolean };
+type Options = { schedule?: (run: () => void, ms: number) => () => void; first?: number; max?: number; copies?: () => boolean; /** La última organización elegida en esta pestaña. */ remembered?: () => string | null };
 
 const FIRST_MS = 2_000;
 const MAX_MS = 60_000;
 const unauthorized = (error: unknown) => error instanceof EdgeError && error.status === 401;
-/** Ese contexto no sirve: cerrado o vencido (401), o la persona ya no está en su organización (403). */
-const refused = (error: unknown) => unauthorized(error) || (error instanceof EdgeError && error.status === 403);
+/** La persona ya no está en la organización de ese contexto. Otro 403 puede ser una cuenta que aún se prepara. */
+const removed = (error: unknown) => error instanceof EdgeError && error.status === 403 && error.code === "organization_access_denied";
+/** Ese contexto no sirve: cerrado, vencido o de una organización de la que salió. */
+const refused = (error: unknown) => unauthorized(error) || removed(error);
+/** Venció y identity no pudo renovarlo: esa organización pide otro login (SSO). Se entra ahí, no en otra en silencio. */
+const expired = (error: unknown) => unauthorized(error) && (error as EdgeError).code === "session_expired";
 const defaultSchedule = (run: () => void, ms: number) => {
   const timer = setTimeout(run, ms);
   return () => clearTimeout(timer);
@@ -71,13 +75,13 @@ export function edgeSession(identity: Identity, options: Options = {}) {
 
   /**
    * Entra con el primer contexto del conjunto que identity acepte, en el orden de la web. `null` si ninguno sirve.
-   * El de omisión va sin encabezado: así identity lo renueva si solo venció.
+   * El de omisión va sin encabezado: así identity lo renueva si solo venció. `only`: solo ese.
    */
-  async function enter(set: EdgeSessionSet): Promise<{ person: EdgePerson; context: EdgeContext | null } | null> {
-    const tries: (EdgeContext | null)[] = set.defaultContext || !set.contexts.length ? [null] : [];
-    let left = set.contexts.filter((context) => context.id !== set.defaultContext);
+  async function enter(set: EdgeSessionSet, only: boolean): Promise<{ person: EdgePerson; context: EdgeContext | null } | null> {
+    const tries: (EdgeContext | null)[] = only || set.defaultContext || !set.contexts.length ? [null] : [];
+    let left = only ? [] : set.contexts.filter((context) => context.id !== set.defaultContext);
     while (left.length) {
-      const next = contextFor({ ...set, defaultContext: null, contexts: left }, null);
+      const next = contextFor({ ...set, defaultContext: null, contexts: left }, null, options.remembered?.());
       tries.push(left.find((context) => context.id === next)!);
       left = left.filter((context) => context.id !== next);
     }
@@ -107,7 +111,7 @@ export function edgeSession(identity: Identity, options: Options = {}) {
       const alive = refused(error) ? await live() : null;
       if (stopped || mine !== epoch) return;
       // `undefined`: identity dejó de contestar a medias; no es «sin sesión».
-      const found = alive?.people.length ? await enter(alive).catch(() => undefined) : null;
+      const found = alive?.people.length ? await enter(alive, expired(error)).catch(() => undefined) : null;
       if (stopped || mine !== epoch) return;
       if (found) {
         wait = first;
@@ -115,8 +119,7 @@ export function edgeSession(identity: Identity, options: Options = {}) {
         signedIn(found.person);
         return;
       }
-      // Un 403 sin otra organización puede ser una cuenta que aún se prepara: se reintenta.
-      if (alive && found === null && (unauthorized(error) || !alive.people.length)) {
+      if (alive && found === null) {
         wait = first;
         entered = null;
         set({ kind: "signed_out", people: alive.people });
