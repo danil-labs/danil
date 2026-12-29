@@ -1,5 +1,4 @@
 import { For, type JSX, Show } from "solid-js";
-import { createCopied } from "../../host/src/clipboard.ts";
 import { manifiesto, t } from "./lib/i18n";
 import { reloadForNewVersion } from "./lib/new-version";
 import { prosa } from "./lib/prose";
@@ -48,7 +47,7 @@ function toneClass(clase: Status["clase"]): string {
 
 /**
  * Componente único por clase de estado para Desk y Web (`row` en el hilo, `block` en pantallas/paneles, `toast`).
- * Solo `clase === "error"` lleva rojo, «Hubo un error:», `role="alert"` y «Copiar detalle»: el detalle nunca se pinta.
+ * Solo `clase === "error"` lleva rojo, «Hubo un error:» y `role="alert"`: el detalle nunca se pinta.
  * @layer molecule — Estado o error de una operación en fila, bloque o toast; el único aviso de estado.
  */
 export function StatusNote(props: StatusNoteProps) {
@@ -57,8 +56,6 @@ export function StatusNote(props: StatusNoteProps) {
 
   const lang = (): "es" | "en" => (manifiesto().codigo.startsWith("en") ? "en" : "es");
   const locale = () => manifiesto().formato;
-
-  const { copied, copy } = createCopied();
 
   const message = () => {
     const given = props.text === undefined ? null : plainSentence(props.text);
@@ -97,13 +94,6 @@ export function StatusNote(props: StatusNoteProps) {
     return out;
   };
 
-  const detailText = () => {
-    if (props.status.clase !== "error") return "";
-    const raw = [props.text, props.status.what].find((text) => typeof text === "string" && text.trim() && !plainSentence(text));
-    const d = props.status.detail.trim() || (raw as string | undefined) || "";
-    return d !== message() ? d : "";
-  };
-
   const showSpinner = () => ui().icon === "spinner" && !resolvedActions().some((item) => item.action === "retry");
 
   const body = () => (
@@ -139,13 +129,6 @@ export function StatusNote(props: StatusNoteProps) {
           {props.extra}
         </span>
       </span>
-      <Show when={detailText()}>
-        {(detail) => (
-          <Pressable class="cursor-pointer font-sans text-caption text-neutral-500 underline underline-offset-2" data-status-detail="" onClick={() => void copy(detail())}>
-            {t(copied() ? "chat.actions.copied" : "common.failure.detail")}
-          </Pressable>
-        )}
-      </Show>
     </span>
   );
 

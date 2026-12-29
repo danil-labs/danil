@@ -326,7 +326,11 @@ export function createSendGates(deps: SendGatesDeps) {
     }
     if (queueBusy() || cola().length > 0) {
       // El motor manda lo encolado tal como está guardado: con sus adjuntos ya en su máquina.
-      const abierta = sessionId(), listos = engineCanDispatch(abierta) ? await attachmentsFor(attachments, deLaTarea(abierta), project()).catch((e) => void setError(prosaDe(e))) : attachments;
+      const abierta = sessionId();
+      const destino = deLaTarea(abierta);
+      const listos = attachments.length > 0 && (Boolean(destino?.headers["x-danil-machine"]) || engineCanDispatch(abierta))
+        ? await attachmentsFor(attachments, destino, project()).catch((e) => void setError(prosaDe(e)))
+        : attachments;
       if (!listos || sessionId() !== abierta) return false;
       encolarYSoltar(prompt, listos, message.task_mentions, message.recipients);
       setInput("");

@@ -6,7 +6,7 @@
  * Recorre `packages/` y `apps/mobile/src/`:
  * - Cero tolerancia (sin cuota):
  *   1. `t("chat.failure.prefix")` / `w("chat.failure.prefix")` fuera de `StatusNote`.
- *   2. `common.failure.detail` / `settings.update.detail` fuera de `StatusNote`.
+ *   2. `common.failure.detail` / `settings.update.detail` en cualquier archivo (claves retiradas).
  * - Ratchet decreciente (`status-render-baseline.json`; la cuota solo baja):
  *   3. `text-error-strong` junto con `role="alert"` en el mismo componente fuera de `StatusNote` / `Toast`.
  *   4. Listas literales `new Set([... "machine_..." ...])` de estados de máquina fuera del catálogo.
@@ -66,9 +66,9 @@ export function checkSource(relPath, rawSource) {
     if (/\b[tw]\(\s*["']chat\.failure\.prefix["']/.test(source)) {
       hardViolations.push(`${relPath}: usa chat.failure.prefix fuera de StatusNote`);
     }
-    if (/["'](?:common\.failure\.detail|settings\.update\.detail)["']/.test(source)) {
-      hardViolations.push(`${relPath}: usa clave de detalle para reportar fuera de StatusNote`);
-    }
+  }
+  if (/["'](?:common\.failure\.detail|settings\.update\.detail)["']/.test(source)) {
+    hardViolations.push(`${relPath}: usa clave de detalle retirada`);
   }
 
   if (relPath.endsWith(".tsx") && !ALLOWED_ALERT_FILES.has(relPath)) {
