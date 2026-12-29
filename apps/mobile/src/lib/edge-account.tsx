@@ -103,14 +103,15 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
       });
     }
     const onVisible = () => { if (document.visibilityState === "visible") void made.resume(); };
-    const onResume = () => void made.resume();
+    const onOnline = () => void made.resume();
+    const onPageShow = (event: PageTransitionEvent) => { if (event.persisted) void made.resume(); };
     document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("online", onResume);
-    window.addEventListener("pageshow", onResume);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("pageshow", onPageShow);
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("online", onResume);
-      window.removeEventListener("pageshow", onResume);
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("pageshow", onPageShow);
       ended.close();
       off();
       made.stop();
