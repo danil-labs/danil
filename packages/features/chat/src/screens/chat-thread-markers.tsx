@@ -4,7 +4,7 @@ import { type SenderTask } from "../../../../ui/src/lib/recipients";
 import { reloadForNewVersion } from "../../../../ui/src/lib/new-version";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { StatusNote, type StatusActionHandlers } from "../../../../ui/src/StatusNote";
-import { prosaDelFallo, statusDelHilo } from "../model/failures";
+import { prosaDelFallo, statusDelHilo, threadStatusHandlers } from "../model/failures";
 import { citaInforme, idDeLaEntregaAntigua, prosaDeLaFila } from "../model/inboxRows";
 import type { Msg } from "../model/messageTypes";
 import { OpenSenderTask } from "../components/OpenSenderTask";
@@ -77,20 +77,15 @@ function HitoDelHilo(props: {
   onOpenTask?: (folder: string, task: string, machine?: string | null) => void;
 }) {
   const status = () => statusDelHilo(props.msg);
-  const actions = (): StatusActionHandlers => {
-    const buy = props.onComprarCreditos ?? props.onCuentas;
-    return {
-      retry: props.onReintentar,
-      switch_account: props.onCuentas,
-      reauth: props.onCuentas,
-      top_up: buy,
-      manage_plan: props.onComprarCreditos,
-      raise_spend_limit: props.onComprarCreditos,
-      reclaim_storage: props.onLiberarEspacio,
-      settings: props.onAjustes,
-      reload: reloadForNewVersion,
-    };
-  };
+  const actions = (): StatusActionHandlers =>
+    threadStatusHandlers({
+      onReintentar: props.onReintentar,
+      onCuentas: props.onCuentas,
+      onComprarCreditos: props.onComprarCreditos,
+      onLiberarEspacio: props.onLiberarEspacio,
+      onAjustes: props.onAjustes,
+      onRecargar: reloadForNewVersion,
+    });
   return (
     <StatusNote
       variant="row"

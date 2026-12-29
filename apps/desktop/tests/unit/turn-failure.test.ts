@@ -16,6 +16,7 @@ import {
   prosaDelCambioPorCupo as quotaChangeText,
   prosaDelFallo as failureText,
   statusDelHilo,
+  threadStatusHandlers,
 } from "../../../../packages/features/chat/src/model/failures.ts";
 import {
   esFilaDeLaBandeja as isInboxRow,
@@ -61,11 +62,12 @@ test("cada clase de fallo dice algo distinto", () => {
 });
 
 test("un turno que acabó sin disco ofrece liberar espacio, y el hilo tiene quien lo atienda", () => {
-  const status = statusDelHilo({ role: "system", text: "crudo", meta: "fallo", fallo: { clase: "sin_espacio", detail: "os error 122" } });
+  const status = statusDelHilo({ text: "crudo", meta: "fallo", fallo: { clase: "sin_espacio", detail: "os error 122" } });
   assert.equal(status.clase, "action_required");
   assert.equal(status.action, "reclaim_storage");
-  const markers = readFileSync(join(root, "../../packages/features/chat/src/screens/chat-thread-markers.tsx"), "utf8");
-  assert.match(markers, /reclaim_storage: props\.onLiberarEspacio/, "sin manejador, StatusNote no pinta el botón");
+  const onLiberarEspacio = () => {};
+  const handlers = threadStatusHandlers({ onLiberarEspacio });
+  assert.equal(handlers.reclaim_storage, onLiberarEspacio, "sin manejador, StatusNote no pinta el botón");
 });
 
 test("un fallo sin clase conserva el texto que ya se enseñaba", () => {
