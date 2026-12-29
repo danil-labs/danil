@@ -1,6 +1,6 @@
-Danil 0.3.9 restablece el Free AI Router con descubrimiento dinámico de modelos, obtiene la lista real de modelos de cada cuenta conectada, refuerza la seguridad y el control del Navegador y reanuda automáticamente tareas pausadas por cupo.
+Danil 0.3.10 arregla las tareas de Codex con servidores MCP y cuida los mensajes en cola.
 
-- **Free AI Router y catálogo vivo por cuenta.** Los modelos disponibles de cada proveedor y del Free AI Router salen directamente de su catálogo vivo (con respaldo en disco marcado si el proveedor no responde), evitando errores cuando un modelo rota.
-- **Navegador más seguro y ligero.** Aísla el control del navegador tras un proxy autenticado sin puertos expuestos, avisa cuando un agente está navegando, permite tomar el control o aprobar dominios sensibles y pausa la vista en vivo al ocultarse para ahorrar memoria y CPU.
-- **Reanudación automática por cupo.** Si una cuenta alcanza su límite temporal, el motor cambia automáticamente a otra cuenta conectada del mismo proveedor con cupo disponible o reprograma el turno para la hora de reinicio.
-- **Actualización verificada de sesión.** Verifica automáticamente la conservación y migración de la sesión en el llavero del sistema al actualizar en Windows y Linux.
+- **Codex vuelve a trabajar con tus servidores MCP.** Con las versiones recientes de Codex, una tarea con servidores MCP se cerraba antes de empezar. Ahora arranca con normalidad.
+- **Los fallos de Codex dicen por qué.** Si Codex no puede arrancar, la tarea muestra el motivo en lugar de un error genérico.
+- **La cola no pierde mensajes.** Lo que queda en espera mientras una tarea trabaja se conserva, aunque la tengas abierta en más de un lugar.
+- **Mensajes a una tarea ocupada.** Escribir mientras el agente trabaja es más fiable: el mensaje llega al turno en curso o espera su lugar.
