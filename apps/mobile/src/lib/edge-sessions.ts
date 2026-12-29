@@ -4,7 +4,8 @@
  */
 import { startingContext } from "../../../../packages/session/src/starting-context.ts";
 
-export type EdgeContext = { id: string; org: string; personal: boolean };
+/** `sub`: la cuenta de la cookie a la que pertenece. */
+export type EdgeContext = { id: string; org: string; personal: boolean; sub?: string };
 
 export type EdgeSessionSet = {
   defaultContext: string | null;
@@ -43,18 +44,34 @@ export function sessionSetOf(body: unknown): EdgeSessionSet {
       const id = typeof context?.context_id === "string" ? context.context_id : "";
       const org = typeof context?.org === "string" ? context.org : "";
       if (!id || !org) continue;
-      contexts.push({ id, org, personal: context?.personal === true });
+      contexts.push({ id, org, personal: context?.personal === true, ...(typeof family?.sub === "string" && family.sub ? { sub: family.sub } : {}) });
     }
   }
   const named = typeof raw?.default_context === "string" ? raw.default_context : null;
   return { defaultContext: named && contexts.some((context) => context.id === named) ? named : null, contexts, people };
 }
 
-/** Qué contexto llevan las llamadas: el de la organización activa y, sin ella, el que elegiría la web (`startingContext`). */
-export function contextFor(set: EdgeSessionSet, activeOrg: string | null): string | null {
+/**
+ * Qué contexto llevan las llamadas: el de la organización activa y, sin ella, el que elegiría la web (`startingContext`).
+ * `remembered`: la última organización elegida en esta pestaña.
+ */
+export function contextFor(set: EdgeSessionSet, activeOrg: string | null, remembered: string | null = null): string | null {
   if (activeOrg) {
     const match = set.contexts.find((context) => context.org === activeOrg);
     if (match) return match.id;
   }
-  return startingContext(set.contexts, { server: set.contexts.find((context) => context.id === set.defaultContext) })?.id ?? null;
+  return startingContext(set.contexts, {
+    server: set.contexts.find((context) => context.id === set.defaultContext),
+    remembered: set.contexts.find((context) => context.org === remembered),
+  })?.id ?? null;
+}
+
+/**
+ * El contexto de las llamadas de `person` ya dentro. Con el de omisión cerrado (`entered`), el que identity aceptó al
+ * entrar: el conjunto también lista los vencidos. Nunca el de otra cuenta de la cookie. `set` nulo: no se pudo leer.
+ */
+export function callContext(set: EdgeSessionSet | null, at: { person: string; activeOrg: string | null; entered: EdgeContext | null }): string | null {
+  const { entered, activeOrg } = at;
+  if (entered && (!activeOrg || activeOrg === entered.org) && (!set || set.contexts.some((context) => context.id === entered.id))) return entered.id;
+  return set && contextFor({ ...set, contexts: set.contexts.filter((context) => !context.sub || context.sub === at.person) }, activeOrg);
 }

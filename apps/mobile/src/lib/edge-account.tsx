@@ -8,17 +8,19 @@ import { createOrganizationSelection, type OrganizationState } from "../../../..
 import { sessionEndedChannel } from "../../../../packages/session/src/session-ended.ts";
 import { clearSessionCopies, hasSessionCopies } from "../../../../packages/session/src/session-storage.ts";
 import { sealSessionCopies } from "../../../../packages/ui/src/lib/session-copies.ts";
-import { removeCompatStorage, writeCompatStorage } from "../../../../packages/ui/src/lib/legacyCompat.ts";
+import { readCompatStorage, removeCompatStorage, writeCompatStorage } from "../../../../packages/ui/src/lib/legacyCompat.ts";
 import { useCallback, useEffect, useMemo, useRef, useState, type Context, type ReactNode } from "react";
 import type { Account, AccountSession } from "./account";
 import { edgeMachinesPlane } from "./controlPlane";
 import { edgeControlPlane, relayOriginsOf } from "./edge";
-import { contextFor } from "./edge-sessions";
+import { callContext } from "./edge-sessions";
 import { type EdgeSession, type EdgeSessionState, edgeSession } from "./edgeSession";
 import { clearMobileGithubCache } from "./githubCache";
 
 /** Marca de «salió a propósito»: la entrada no vuelve a abrir WorkOS sola (`signin.tsx`). */
 export const SIGNED_OUT = "danil.web.signed-out";
+/** La última organización elegida en esta pestaña: si identity no la deja por omisión, la recarga vuelve a ella. */
+const CHOSEN_ORG = "danil.web.chosen-org";
 /** Cuándo se abrió WorkOS sola por última vez, hasta que alguien entra (`opensLoginAlone`). */
 export const AUTO_LOGIN = "danil.web.auto-login";
 
@@ -50,7 +52,7 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
   const plane = useMemo(() => edgeMachinesPlane(edge, contextId), [edge, contextId]);
 
   useEffect(() => {
-    const made = edgeSession({ ...edge.identity, signedIn: edge.signedIn }, { copies: hasSessionCopies });
+    const made = edgeSession({ ...edge.identity, signedIn: edge.signedIn }, { copies: hasSessionCopies, remembered: () => readCompatStorage(window.sessionStorage, CHOSEN_ORG) });
     // La sesión pudo terminar en otra pestaña o con la página oculta: al avisar o al volver, se pregunta.
     const ended = sessionEndedChannel(() => void made.check());
     let before: string | null = null;
@@ -100,7 +102,7 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
   // El selector compartido con la web y Desk: con una sola organización la elige; al cambiar, la página se relee entera.
   const personId = person?.id ?? null;
   const selection = useMemo(
-    () => (personId ? createOrganizationSelection(edge.organizations, { onSelected: () => window.location.reload() }) : null),
+    () => (personId ? createOrganizationSelection(edge.organizations, { onSelected: (organization) => { writeCompatStorage(window.sessionStorage, CHOSEN_ORG, organization.id); window.location.reload(); } }) : null),
     [edge, personId],
   );
   const [orgState, setOrgState] = useState<OrganizationState>({ kind: "hidden" });
@@ -131,12 +133,10 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
     setSessionsReady(false);
     void edge.sessions().then((set) => {
       if (gone) return;
-      // Con el contexto por omisión cerrado, el que identity aceptó al entrar: el conjunto también lista los vencidos.
       const entered = current.current?.context() ?? null;
-      const kept = entered && (!activeOrg || activeOrg === entered.org) && set?.contexts.some((context) => context.id === entered.id);
-      const next = kept ? entered.id : set ? contextFor(set, activeOrg) : null;
+      const next = callContext(set, { person: personId, activeOrg, entered });
       contextRef.current = next;
-      orgRef.current = next && set ? (set.contexts.find((context) => context.id === next)?.org ?? null) : null;
+      orgRef.current = next ? ((set?.contexts ?? [entered]).find((context) => context?.id === next)?.org ?? null) : null;
       setContextId(next);
       setContexts([...new Set([next, ...(set?.contexts.map((context) => context.id) ?? [])])].filter((id) => id !== null));
       setSessionsReady(true);
