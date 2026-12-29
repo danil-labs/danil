@@ -129,4 +129,20 @@ test("rewriteStepForWorktree rewrites repo paths and detects tests absent in bas
   const absent = rewriteStepForWorktree(step, headRoot, baseRoot, () => false);
   assert.equal(absent.missing, true);
   assert.equal(absent.missingPath, "apps/desktop/tests/unit/sample.test.mjs");
+
+  const globStep = {
+    name: "Glob tests",
+    isNode: true,
+    cmd: process.execPath,
+    cwd: `${headRoot}/apps/desktop`,
+    args: ["--test", `${headRoot}/packages/ui/test/*.test.ts`],
+    stage: "beforeBuild",
+  };
+  const checkedPaths = [];
+  const globOk = rewriteStepForWorktree(globStep, headRoot, baseRoot, (p) => {
+    checkedPaths.push(p);
+    return p === `${baseRoot}/packages/ui/test`;
+  });
+  assert.equal(globOk.missing, false);
+  assert.deepEqual(checkedPaths, [`${baseRoot}/packages/ui/test`]);
 });

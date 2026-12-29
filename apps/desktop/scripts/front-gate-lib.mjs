@@ -4,7 +4,7 @@
  * absent on the base branch, or for unexpected skips in CI.
  */
 import { existsSync } from "node:fs";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 /**
  * Classifies HEAD verify outcomes against base-branch re-runs of the failing steps.
@@ -112,7 +112,8 @@ export function rewriteStepForWorktree(step, headRepoRoot, baseRepoRoot, fileExi
     if (rewritten.insideRepo) {
       const normalizedRel = rewritten.rel.replaceAll("\\", "/");
       const isGenerated = normalizedRel.includes("/dist/") || normalizedRel.includes("/dist-web/");
-      if (!isGenerated && !fileExists(rewritten.value)) {
+      const checkTarget = /[*?[]/.test(rewritten.value) ? dirname(rewritten.value) : rewritten.value;
+      if (!isGenerated && !fileExists(checkTarget)) {
         return { missing: true, missingPath: normalizedRel, name: step.name };
       }
     }
