@@ -27,7 +27,7 @@ import { Dynamic } from "solid-js/web";
 
 type IconComponent = Component<{ size?: number; "aria-hidden"?: boolean | "true" | "false"; class?: string }>;
 
-const PLUGIN_RAIL_ICONS: Record<string, IconComponent> = {
+export const PLUGIN_ICONS: Readonly<Record<string, IconComponent>> = {
   "book-open": BookOpen,
   bot: Bot,
   briefcase: Briefcase,
@@ -54,8 +54,11 @@ const PLUGIN_RAIL_ICONS: Record<string, IconComponent> = {
   zap: Zap,
 };
 
-/** Resuelve un nombre de icono Lucide declarado en `ui.rail[].icon`, con `Plug` como respaldo seguro. */
-export function PluginRailIcon(props: { name: string; size?: number; class?: string }) {
-  const icon = () => PLUGIN_RAIL_ICONS[props.name] ?? Plug;
+/**
+ * El icono que declara un plugin (`display.icon`, `ui.rail[].icon`), con `Plug` como respaldo.
+ * @layer atom — Icono de un plugin por el nombre que declara su manifiesto; para su tarjeta o diálogo, `PluginMark`.
+ */
+export function PluginIcon(props: { name: string | null | undefined; size?: number; class?: string }) {
+  const icon = () => PLUGIN_ICONS[props.name ?? ""] ?? Plug;
   return <Dynamic component={icon()} size={props.size ?? 16} aria-hidden="true" class={props.class} />;
 }

@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { connectionPermissions } from "../../../../packages/features/settings/src/model/extension-permissions.ts";
+import {
+  extensionMarkSource,
+  extensionOAuthConnections,
+  extensionSecretTitle,
+} from "../../../../packages/features/settings/src/model/extensions.ts";
+import type { ExtensionCatalogItem } from "../../../../packages/platform-client/src/extensions.ts";
+import { pluginMarkOf } from "../../../../packages/ui/src/pluginMark.ts";
+
+/** Los plugins de primera parte con sus permisos: los mismos que abre `scripts/verify-front/plugins-ui.mjs`. */
+const catalog = JSON.parse(
+  readFileSync(new URL("../../../../scripts/verify-front/plugins-ui-catalog.json", import.meta.url), "utf8"),
+).map((item: ExtensionCatalogItem) => ({ ...item, removable: item.slug !== "core", publisher: { id: "danil", tier: "first_party" } })) as ExtensionCatalogItem[];
+const bySlug = (slug: string) => catalog.find((item) => item.slug === slug)!;
+const none = new Set<string>();
+const EVENTS = "https://www.googleapis.com/auth/calendar.events";
+const FREEBUSY = "https://www.googleapis.com/auth/calendar.freebusy";
+const TECHNICAL = /googleapis|[a-z]+[.:_][a-z]+|openid/i;
+
+test("every first-party permission has plain words in both languages", () => {
+  for (const item of catalog) {
+    for (const connection of extensionOAuthConnections(item)) {
+      for (const lang of ["es", "en"] as const) {
+        const shown = connectionPermissions(connection, none, lang);
+        assert.equal(shown.unexplained, false, `${item.slug} (${lang}) pide un permiso sin texto en su manifiesto`);
+        for (const { label } of shown.items) assert.doesNotMatch(label, TECHNICAL, `${item.slug}: «${label}»`);
+      }
+    }
+  }
+});
+
+test("a group is missing when any of its scopes is", () => {
+  const calendar = extensionOAuthConnections(bySlug("google-calendar"))[0];
+  const shown = connectionPermissions(calendar, new Set([FREEBUSY]), "es");
+  assert.equal(shown.items.filter((i) => i.missing).length, 1);
+  assert.match(shown.items.find((i) => i.missing)!.label, /libre/);
+});
+
+test("a scope without words is reported without its technical name", () => {
+  const bare = { scopes: ["openid", "email", EVENTS], permissions: [] };
+  assert.deepEqual(connectionPermissions(bare, none, "es"), { items: [], identity: true, unexplained: true });
+  assert.deepEqual(connectionPermissions({ scopes: [], permissions: [] }, new Set(["erp:orders.read"]), "es"), { items: [], identity: false, unexplained: true });
+  assert.deepEqual(connectionPermissions(null, none, "es"), { items: [], identity: false, unexplained: false });
+});
+
+test("every first-party plugin has a mark, and third-party services their own logo", () => {
+  const own = new Set(["messaging", "inventory"]);
+  for (const item of catalog) {
+    const mark = pluginMarkOf(extensionMarkSource(item), () => true);
+    assert.notEqual(mark.kind, "fallback", `${item.slug} no tiene marca`);
+    if (!own.has(item.slug)) assert.equal(mark.kind, "brand", `${item.slug} no usa el logo de su servicio`);
+  }
+});
+
+test("a private plugin only takes the mark it declares", () => {
+  const isIcon = () => false;
+  assert.deepEqual(pluginMarkOf({ slug: "stripe", isPrivate: true, providers: ["google"] }, isIcon), { kind: "fallback" });
+  assert.deepEqual(pluginMarkOf({ slug: "erp", isPrivate: true, icon: "notion" }, isIcon), { kind: "brand", id: "notion" });
+});
+
+test("the key keeps the name its manifest gives it", () => {
+  assert.match(extensionSecretTitle(bySlug("cloudflare"), "es") ?? "", /Cloudflare/);
+});

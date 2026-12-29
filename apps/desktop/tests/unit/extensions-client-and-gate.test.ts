@@ -50,7 +50,6 @@ import {
   extensionInstallable,
   extensionUsesAgentConnection,
   agentConnectionView,
-  scopeWords,
   extensionRequiresSecretConnection,
   extensionSecretAuthConfig,
   extensionSecretSlot,
@@ -391,7 +390,7 @@ test("settings extensions model partitions installed/needs_review/available, pla
     publisher: { id: "org_acme", name: "Acme", tier: "organization" },
   });
   assert.equal(requiresPlanUpgrade(privateFree, "free"), false);
-  assert.deepEqual(extensionOAuthConnections(github), [{ id: "github_account", title: null, providers: ["github"], scopes: [], prerequisite: null }]);
+  assert.deepEqual(extensionOAuthConnections(github), [{ id: "github_account", title: null, providers: ["github"], scopes: [], permissions: [], prerequisite: null }]);
   assert.deepEqual(extensionOAuthConnections(inv), []);
 
   // Cloudflare declara una cuenta OAuth y token: la cuenta se conecta por OAuth mientras el servidor la ofrezca
@@ -448,10 +447,6 @@ test("settings extensions model partitions installed/needs_review/available, pla
   assert.equal(extensionInstallable(oauthOnly), true);
   assert.equal(extensionInstallable({ ...oauthOnly, installable: false }), false);
 
-  // Scopes en palabras, sin tabla por proveedor.
-  assert.deepEqual(scopeWords("openid"), { key: "settings.extensions.scope.openid" });
-  assert.deepEqual(scopeWords("https://www.googleapis.com/auth/calendar.events"), { text: "calendar events" });
-  assert.deepEqual(scopeWords("account:read"), { text: "account read" });
   assert.equal(extensionConnectMode(inv, null), null);
   assert.equal(extensionHasMessagingChannels(messaging), true);
   assert.equal(extensionHasMessagingChannels(github), false);

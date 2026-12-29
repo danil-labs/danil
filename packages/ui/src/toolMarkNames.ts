@@ -13,7 +13,7 @@
  */
 
 export type ToolMarkId =
-  | "github" | "git" | "bitbucket" | "atlassian" | "notion" | "figma" | "mcp" | "drive" | "zotero" | "libreoffice" | "cua" | "danil" | "supabase" | "slack" | "linear" | "sentry" | "vercel" | "docker" | "postgresql" | "playwright" | "stripe" | "cloudflare" | "googlecloud" | "aws" | "workos";
+  | "github" | "git" | "bitbucket" | "atlassian" | "notion" | "figma" | "mcp" | "drive" | "googlecalendar" | "gmail" | "google" | "zotero" | "libreoffice" | "cua" | "danil" | "supabase" | "slack" | "linear" | "sentry" | "vercel" | "docker" | "postgresql" | "playwright" | "stripe" | "cloudflare" | "googlecloud" | "aws" | "workos";
 
 export type ToolMarkPath = { d: string; fill: string | null };
 
@@ -40,6 +40,9 @@ export const TOOL_LABELS: Record<ToolMarkId, string> = {
   figma: "Figma",
   mcp: "MCP",
   drive: "Google Drive",
+  googlecalendar: "Google Calendar",
+  gmail: "Gmail",
+  google: "Google",
   zotero: "Zotero",
   libreoffice: "LibreOffice",
   cua: "Computer Use",
@@ -74,6 +77,9 @@ const ALIASES: Record<ToolMarkId, readonly string[]> = {
   figma: ["figma"],
   mcp: ["mcp"],
   drive: ["drive", "gdrive", "google-drive", "googledrive"],
+  googlecalendar: ["googlecalendar", "google-calendar", "gcal"],
+  gmail: ["gmail", "google-mail"],
+  google: ["google"],
   zotero: ["zotero"],
   libreoffice: ["libreoffice", "soffice"],
   cua: ["cua", "computer-use", "cua-driver"],
@@ -109,12 +115,12 @@ const CLAUDE_AI = /^claude[-_.]ai[-_.]/;
 
 /**
  * Las formas en que se puede leer una clave: tal cual, con guiones en vez de
- * guiones bajos (`google_drive` es `google-drive`), sin sufijo y su primera
- * palabra.
+ * guiones bajos o espacios (`google_drive` y «Google Drive» son `google-drive`),
+ * sin sufijo y su primera palabra.
  */
 function keysOf(server: string) {
   const base = server.trim().toLowerCase().replace(CLAUDE_AI, "");
-  const hyphen = base.replaceAll("_", "-");
+  const hyphen = base.replace(/[_\s]+/g, "-");
   const bare = base.replace(SUFFIX, "");
   const first = base.split(/[^\p{L}\p{N}]+/u).filter(Boolean)[0] ?? base;
   return [base, hyphen, bare, first];

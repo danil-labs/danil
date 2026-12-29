@@ -120,7 +120,7 @@ Clase: `text-<token>`.
 | `body` | `0.875rem` |
 | `lead` | `0.9375rem` |
 
-## Átomos (93)
+## Átomos (97)
 
 Un elemento con variantes, sin dominio ni red.
 
@@ -130,11 +130,11 @@ Un elemento con variantes, sin dominio ni red.
 | `AnsiText` | `AnsiText.tsx:13` | Salida de terminal con colores ANSI y enlaces opcionales. | `text`, `enlaces?` | 2 |
 | `AstroShape` | `AstroShape.tsx:8` | Dibujo de un astro o una cara de agente a partir de su árbol de formas. | `node` | 3 |
 | `Back` | `icons.tsx:55` | Icono de atrás. | `size?` | 1 |
-| `Badge` | `Badge.tsx:42` | Etiqueta corta de estado o categoría; elige `tone` y `forma`. | `forma`: **etiqueta**, dato; `tone`: **neutral**, active, info, success, warning, danger, terminal | 95 |
+| `Badge` | `Badge.tsx:42` | Etiqueta corta de estado o categoría; elige `tone` y `forma`. | `forma`: **etiqueta**, dato; `tone`: **neutral**, active, info, success, warning, danger, terminal | 86 |
 | `BarButton` | `BarButton.tsx:11` | El conmutador de una barra con texto (visor, sesiones de terminal): | `pressed`, `title?`, `onClick`, `disabled?`, `class?`, `role?`, `children` | 5 |
 | `BitbucketMark` | `icons.tsx:110` | Marca de Bitbucket. | `size?` | 1 |
 | `BordeDeColumna` | `MarkdownTable.tsx:170` | Borde arrastrable de una columna de `MarkdownTable`. | — | 1 |
-| `Button` | `Button.tsx:117` | Toda acción con aspecto de botón; elige `variant`, `size` y `muted`, nunca pises su aspecto con `class`. | `variant`: **primary**, secondary, outline, ghost, chrome, danger, terminal, soft, attention, send; `size`: xs, compact, sm, **md**, lg, iconCompact, iconBar, icon, iconMini, pill, pillIcon, composer, composerIcon; `muted`: true | 581 |
+| `Button` | `Button.tsx:117` | Toda acción con aspecto de botón; elige `variant`, `size` y `muted`, nunca pises su aspecto con `class`. | `variant`: **primary**, secondary, outline, ghost, chrome, danger, terminal, soft, attention, send; `size`: xs, compact, sm, **md**, lg, iconCompact, iconBar, icon, iconMini, pill, pillIcon, composer, composerIcon; `muted`: true | 584 |
 | `CancelButton` | `IconAction.tsx:10` | Botón circular «×» para cancelar lo que está en curso. | `label`, `onClick`, `disabled?`, `class?` | 2 |
 | `CarouselContent` | `Carousel.tsx:159` | Pista del `Carousel` que contiene los elementos. | `ComponentProps` | 1 |
 | `CarouselItem` | `Carousel.tsx:173` | Una diapositiva dentro de `CarouselContent`. | `ComponentProps` | 1 |
@@ -149,35 +149,39 @@ Un elemento con variantes, sin dominio ni red.
 | `DanilWordmark` | `icons.tsx:153` | «Danil.» en letras, del color del texto; `height` en px. | `height` | 1 |
 | `DashedRing` | `Spinner.tsx:55` | Anillo punteado de una tarea que el motor aún registra. | `size?` | 2 |
 | `DeclaredEmpty` | `DeclaredViewParts.tsx:64` | Texto de vacío de una vista declarada. | `children` | 1 |
-| `DialogTitle` | `Dialog.tsx:37` | Título accesible de un `Dialog`. | = `Kobalte.Title` | 34 |
+| `DialogTitle` | `Dialog.tsx:37` | Título accesible de un `Dialog`. | = `Kobalte.Title` | 30 |
 | `DropdownMenuContent` | `DropdownMenu.tsx:20` | Panel flotante de un `DropdownMenu`. | — | 5 |
 | `DropdownMenuGroup` | `DropdownMenu.tsx:17` | Grupo de renglones dentro de un `DropdownMenu`. | = `Kobalte.Group` | 1 |
 | `DropdownMenuGroupLabel` | `DropdownMenu.tsx:37` | Título de un grupo de un `DropdownMenu`. | — | 1 |
 | `DropdownMenuItem` | `DropdownMenu.tsx:31` | Renglón accionable de un `DropdownMenu`. | — | 8 |
 | `DropdownMenuSeparator` | `DropdownMenu.tsx:45` | Raya entre grupos de un `DropdownMenu`. | — | 3 |
 | `DropdownMenuTrigger` | `DropdownMenu.tsx:15` | Botón que abre un `DropdownMenu`. | = `Kobalte.Trigger` | 5 |
-| `ExternalLink` | `ExternalLink.tsx:10` | Enlace que abre fuera de la app con su estilo de enlace. | `url`, `class?`, `children` | 3 |
+| `ExternalLink` | `ExternalLink.tsx:10` | Enlace que abre fuera de la app con su estilo de enlace. | `url`, `class?`, `children` | 4 |
+| `FieldNote` | `Field.tsx:41` | Ayuda o error de un campo o de un grupo de opciones. | `id?`, `hint?`, `error?` | 2 |
 | `Formula` | `markdown-widgets.tsx:165` | Fórmula matemática del Markdown. | `tex`, `bloque` | 2 |
 | `GitHubMark` | `icons.tsx:94` | Marca de GitHub. | `size?` | 2 |
 | `GitMark` | `icons.tsx:101` | Marca de git. | `size?` | 1 |
 | `GoogleDriveMark` | `toolMarks.tsx:13` | Marca de Google Drive. | `size?` | 1 |
 | `IconButton` | `IconButton.tsx:11` | El botón de icono de una barra (visor, terminal, navegador): | `label`, `onClick`, `disabled?`, `class?`, `children` | 19 |
+| `IconTile` | `IconTile.tsx:8` | Recuadro con el icono o la marca de una tarjeta o de la cabecera de un diálogo. | `Omit` | 3 |
 | `IconoDeArchivo` | `FileIcon.tsx:11` | Icono de un archivo según su nombre o extensión. | `ruta`, `size?`, `class?` | 7 |
 | `Input` | `Input.tsx:49` | Campo de texto de una línea. | `variant`: **default**, ghost, range, picker, filePicker, plain; `density`: **md**, sm | 71 |
 | `KeyedList` | `KeyedList.tsx:5` | Lista que conserva cada fila por su clave al reordenar. | `each`, `by`, `children` | 14 |
 | `MachineIcon` | `MachineIcon.tsx:9` | Icono de una máquina: VM que Danil despierta o máquina de la persona. | `wakes?`, `size?`, `class?` | 7 |
 | `MarcaAgente` | `icons.tsx:210` | Marca de un agente por su id. | `id`, `size?` | 31 |
-| `MarcaConector` | `toolMarks.tsx:62` | Marca de un conector o servidor MCP por su nombre. | `name`, `mark?`, `size?` | 3 |
+| `MarcaConector` | `toolMarks.tsx:62` | Marca de un conector o servidor MCP por su nombre. | `name`, `mark?`, `size?` | 1 |
 | `MarcaFuente` | `sources.tsx:24` | Marca del origen de un material: GitHub, Bitbucket, repo o carpeta. | `location`, `kind` | 2 |
 | `MarcaGitHost` | `icons.tsx:245` | Marca de un servicio de código. | `id`, `size?` | 12 |
 | `MarcaHerramienta` | `toolMarks.tsx:46` | Marca de una herramienta con dueño, o baldosa con su inicial. | `source`, `size?`, `fallback?` | 1 |
 | `MarcaPlugin` | `toolMarks.tsx:99` | Marca de un plugin por su id. | `id`, `size?` | 2 |
 | `MarcaProveedor` | `icons.tsx:237` | Marca de un proveedor de código o conexión. | `id`, `size?` | 1 |
-| `MarcaServicio` | `marcas.tsx:27` | Marca de un servicio por su id, cargada al verse. | `id`, `size?`, `class?`, `fallback?` | 15 |
+| `MarcaServicio` | `marcas.tsx:27` | Marca de un servicio por su id, cargada al verse. | `id`, `size?`, `class?`, `fallback?` | 16 |
 | `McpMark` | `icons.tsx:89` | Marca de un servidor MCP. | `size?` | 1 |
 | `MessagingChannelIcon` | `MessagingChannelIcon.tsx:27` | Icono de un canal de mensajería con su color de marca. | `type`, `size?`, `class?` | 1 |
 | `Miniatura` | `EnlargeableImage.tsx:179` | Botón-miniatura que abre el visor de imágenes. | `src`, `alt`, `marcada`, `onOpen` | 3 |
 | `Next` | `icons.tsx:64` | Icono de siguiente. | `size?` | 1 |
+| `PluginIcon` | `PluginIcon.tsx:61` | Icono de un plugin por el nombre que declara su manifiesto; para su tarjeta o diálogo, `PluginMark`. | `name`, `size?`, `class?` | 4 |
+| `PluginMark` | `PluginMark.tsx:15` | Marca de un plugin en su tarjeta, su fila o la cabecera de su diálogo. | `source` | 5 |
 | `PopoverAnchor` | `Popover.tsx:34` | Referencia de alineación de un `Popover` cuando el disparador no sirve. | = `Kobalte.Anchor` | 4 |
 | `PopoverContent` | `Popover.tsx:48` | Panel flotante de un `Popover`. | — | 33 |
 | `PopoverTrigger` | `Popover.tsx:29` | Disparador de un `Popover`. | = `Kobalte.Trigger` | 25 |
@@ -200,8 +204,8 @@ Un elemento con variantes, sin dominio ni red.
 | `SidebarMenuButton` | `sidebar.tsx:95` | Botón de una entrada del riel con su globo cuando está plegado. | `type?`, `as?`, `isActive?`, `selectionMark?`, `tooltip?` | 7 |
 | `SidebarMenuItem` | `sidebar.tsx:68` | Una entrada de `SidebarMenu`. | `JSX.HTMLAttributes` | 5 |
 | `SignalDot` | `SignalDot.tsx:12` | Punto de señal de estado con su tono. | `tone`, `pulse?`, `class?`, `title?` | 28 |
-| `Skeleton` | `Skeleton.tsx:19` | Bloque que late mientras llega un contenido de forma conocida. | `class?`, `tone?`, `filas?`, `live?` | 23 |
-| `Spinner` | `Spinner.tsx:14` | El loader de toda la app. | `size?`, `class?`, `label?`, `speed?` | 52 |
+| `Skeleton` | `Skeleton.tsx:19` | Bloque que late mientras llega un contenido de forma conocida. | `class?`, `tone?`, `filas?`, `live?` | 26 |
+| `Spinner` | `Spinner.tsx:14` | El loader de toda la app. | `size?`, `class?`, `label?`, `speed?` | 53 |
 | `TabsContent` | `Tabs.tsx:11` | Contenido de una pestaña de `Tabs`. | = `Kobalte.Content` | 5 |
 | `TabsList` | `Tabs.tsx:14` | Fila de pestañas de `Tabs`. | — | 2 |
 | `TabsTrigger` | `Tabs.tsx:20` | Una pestaña de `TabsList`. | — | 5 |
@@ -212,7 +216,7 @@ Un elemento con variantes, sin dominio ni red.
 | `TerminusMark` | `toolMarks.tsx:35` | Marca de Danil en el color del texto. | `size?` | 0 |
 | `Textarea` | `Textarea.tsx:31` | Campo de texto de varias líneas. | `variant`: **default**, ghost | 8 |
 | `ToastPortal` | `Toast.tsx:12` | Portal donde se montan los toasts. | `children?` | 11 |
-| `Toggle` | `Toggle.tsx:6` | Interruptor de encendido y apagado. | `checked`, `onChange`, `label`, `disabled?`, `class?` | 7 |
+| `Toggle` | `Toggle.tsx:6` | Interruptor de encendido y apagado. | `checked`, `onChange`, `label`, `disabled?`, `class?` | 6 |
 | `TooltipContent` | `Tooltip.tsx:22` | Globo de ayuda. | — | 14 |
 | `TooltipRoot` | `Tooltip.tsx:17` | Raíz de un globo de ayuda; compón con `TooltipTrigger` y `TooltipContent`. | = `Kobalte` | 14 |
 | `TooltipTrigger` | `Tooltip.tsx:19` | Elemento que muestra el globo de ayuda. | = `Kobalte.Trigger` | 14 |
@@ -220,7 +224,7 @@ Un elemento con variantes, sin dominio ni red.
 | `WorkdirIcon` | `WorkdirIcon.tsx:17` | Icono del tipo de carpeta de trabajo. | `kind`, `cloud?`, `size?`, `class?` | 0 |
 | `ZoteroMark` | `toolMarks.tsx:22` | Marca de Zotero. | `size?` | 1 |
 
-## Moléculas (37)
+## Moléculas (40)
 
 Átomos combinados con un propósito.
 
@@ -229,15 +233,16 @@ Un elemento con variantes, sin dominio ni red.
 | `ApprovalCard` | `ApprovalCard.tsx:23` | Tarjeta de aprobación en el chat: algo que pidió un agente y que una persona | `icon`, `title`, `subtitle?`, `detail?`, `facts?`, `abra`, `more?`, `actual` … | 1 |
 | `BloqueDeCodigo` | `markdown-widgets.tsx:84` | Bloque de código del Markdown con copiar y resaltado. | `texto`, `children` | 2 |
 | `BotonConAtajo` | `Shortcut.tsx:41` | Botón con su atajo de teclado a la derecha. | `Omit` | 5 |
-| `Callout` | `Callout.tsx:55` | Aviso en recuadro de una sección o encima del composer: tono, icono, título, texto y acciones. | `tone`: **neutral**, raised, warning, error; `layout`: **inline**, stacked | 18 |
+| `Callout` | `Callout.tsx:55` | Aviso en recuadro de una sección o encima del composer: tono, icono, título, texto y acciones. | `tone`: **neutral**, raised, warning, error; `layout`: **inline**, stacked | 28 |
 | `Carousel` | `Carousel.tsx:53` | Carrusel horizontal con flechas; envuelve `CarouselContent` e `CarouselItem`. | `options?`, `plugins?`, `orientation?`, `setApi?` | 2 |
 | `ContextMenu` | `ContextMenu.tsx:11` | Menú de clic derecho; compón con `ContextMenuTrigger`, `ContextMenuContent` y `ContextMenuItem`. | = `Kobalte` | 1 |
 | `DeclaredActions` | `DeclaredViewParts.tsx:31` | Botones de acción declarados por un plugin. | `actions`, `locale`, `busyId`, `onRun` | 2 |
-| `DialogContent` | `Dialog.tsx:40` | Panel centrado de un `Dialog` con su capa de fondo. | — | 36 |
+| `DialogContent` | `Dialog.tsx:40` | Panel centrado de un `Dialog` con su capa de fondo. | — | 32 |
 | `DownloadButton` | `DownloadButton.tsx:14` | «Descargar» en la cabecera de un visor; lee los bytes al pulsar. | `name`, `read` | 3 |
 | `DropdownMenu` | `DropdownMenu.tsx:13` | Menú que abre un botón; compón con `DropdownMenuTrigger`, `DropdownMenuContent` y `DropdownMenuItem`. | = `Kobalte` | 5 |
 | `EmptyState` | `EmptyState.tsx:19` | Lista o panel vacío: icono, título, texto y acción opcional. | `title`, `description?` | 9 |
 | `EnlargeableImage` | `EnlargeableImage.tsx:26` | Miniatura de imagen que se agranda al hacer clic. | `src`, `alt?`, `path?` | 2 |
+| `Field` | `Field.tsx:11` | Campo de formulario: etiqueta, control, ayuda y error unidos para el lector de pantalla. | `label`, `aside?`, `hint?`, `error?`, `children` | 3 |
 | `FinishTaskButton` | `FinishTaskButton.tsx:43` | Acción «Terminar tarea» con su animación de cierre. | `label`, `description`, `busy`, `onFinish`, `compact?` | 1 |
 | `Governed` | `Governed.tsx:25` | Envuelve una sección para dejarla de solo lectura mientras Harness la bloquee. | `section`, `children` | 2 |
 | `GovernedNotice` | `Governed.tsx:9` | Aviso de una sección que gobierna Harness. | `section` | 3 |
@@ -249,6 +254,7 @@ Un elemento con variantes, sin dominio ni red.
 | `MenuDeEnlaceRemoto` | `markdown-tunnel.tsx:27` | Menú de un `localhost` de una tarea que corre en otra máquina. | `remoto`, `path?`, `onClose?` | 2 |
 | `MermaidDiagram` | `Mermaid.tsx:48` | Diagrama Mermaid dibujado a partir de su texto. | `definition` | 1 |
 | `Panel` | `Panel.tsx:12` | Sección de página con fondo sólido sobre el área de trabajo. | `Omit` | 3 |
+| `PermissionList` | `PermissionList.tsx:13` | Lista de permisos con su título: qué se podrá hacer y cuál falta. | `title`, `items`, `missingLabel`, `note?` | 1 |
 | `Popover` | `Popover.tsx:27` | Panel flotante anclado a un disparador; compón con `PopoverTrigger` y `PopoverContent`. | = `Kobalte` | 33 |
 | `ScreenBar` | `ScreenBar.tsx:10` | La barra superior de una pantalla del área principal (terminal, navegador, pantallas de plugins): | `JSX.HTMLAttributes` | 2 |
 | `ScreenState` | `ScreenState.tsx:10` | Lo que ocupa una pantalla mientras no hay contenido: | `children`, `action?`, `role?` | 6 |
@@ -261,15 +267,17 @@ Un elemento con variantes, sin dominio ni red.
 | `Terminal` | `Terminal.tsx:20` | Ventana de terminal con su barra; compón con `TerminalName` y `TerminalBody`. | `JSX.HTMLAttributes` | 2 |
 | `Toast` | `Toast.tsx:64` | Un aviso de la pila con su cierre. | `tone`: **status**, error | 26 |
 | `ToastStack` | `Toast.tsx:24` | Pila de avisos que no interrumpen, abajo a la derecha. | `children?` | 3 |
+| `ToggleRow` | `ToggleRow.tsx:9` | Renglón con nombre e interruptor dentro de una lista de opciones. | `Omit` | 2 |
 | `ToolResultBlock` | `DeclaredViewParts.tsx:263` | Resultado crudo de una herramienta de plugin. | `result` | 2 |
 | `TooltipAction` | `TooltipAction.tsx:9` | Botón de icono con su globo de ayuda. | — | 1 |
 
-## Organismos (17)
+## Organismos (18)
 
 Sección con layout propio que recibe datos por props.
 
 | Componente | Dónde | Cuándo usarlo | Variantes o props | Usos |
 |---|---|---|---|---:|
+| `ActionDialog` | `ActionDialog.tsx:46` | Diálogo con cabecera, cuerpo y pie de acciones; úsalo antes que armar un `Dialog` a mano. | `open`, `onClose`, `busy?`, `size?`, `lead?`, `title`, `badge?`, `entera` … | 5 |
 | `CarruselDeImagenes` | `EnlargeableImage.tsx:34` | Visor ampliado de varias imágenes con navegación. | `srcs`, `alt?`, `paths?` | 1 |
 | `ChannelsUpgradeNotice` | `ChannelsUpgradeNotice.tsx:19` | Aviso de plan cuando el servidor rechaza conectar un canal por `plan_upgrade_required`. | `onSwitchOrganization?`, `onUpgradePlan`, `compact?`, `class?` | 1 |
 | `DataTable` | `DataTable.tsx:12` | La tabla de datos: | `headers`, `rows`, `cell`, `mono?`, `truncatedNote?`, `class?` | 2 |
@@ -278,7 +286,7 @@ Sección con layout propio que recibe datos por props.
 | `DeclaredList` | `DeclaredViewParts.tsx:181` | Lista de registros de una vista declarada. | `view`, `records` | 1 |
 | `DeclaredPluginView` | `DeclaredPluginView.tsx:46` | Pantalla de un plugin declarado a partir de su manifiesto de UI. | `view`, `title?`, `locale?`, `data?`, `sheetRows?`, `truncated?`, `compact?`, `onInvokeTool?` | 4 |
 | `DeclaredTable` | `DeclaredViewParts.tsx:69` | Tabla de registros de una vista declarada. | `columns`, `records`, `locale`, `truncated?` | 1 |
-| `Dialog` | `Dialog.tsx:35` | Ventana modal con foco atrapado y cierre con Escape; compón con `DialogContent` y `DialogTitle`. | = `Kobalte` | 47 |
+| `Dialog` | `Dialog.tsx:35` | Ventana modal con foco atrapado y cierre con Escape; compón con `DialogContent` y `DialogTitle`. | = `Kobalte` | 39 |
 | `Documento` | `Document.tsx:21` | Visor de un documento con su hoja y su escala. | `html`, `nombre`, `onFilas`, `web`, `aSangre?` | 0 |
 | `EntryPage` | `EntryPage.tsx:97` | Pantalla de entrada sin sesión; las acciones de acceso van en `children`. | `children` | 1 |
 | `FilePreview` | `FilePreview.tsx:71` | Tarjeta de un archivo nombrado en una respuesta, con su vista previa (invoca al motor: deuda R4). | `path`, `alt?` | 2 |

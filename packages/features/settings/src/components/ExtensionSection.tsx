@@ -1,9 +1,10 @@
 import Plus from "lucide-solid/icons/plus";
 import Puzzle from "lucide-solid/icons/puzzle";
-import { Show, type JSX } from "solid-js";
+import { For, Show, type JSX } from "solid-js";
 import { Button } from "../../../../ui/src/Button";
 import { t } from "../../../../ui/src/lib/i18n";
 import { EmptyState } from "../../../../ui/src/EmptyState";
+import { Skeleton } from "../../../../ui/src/Skeleton";
 
 /**
  * Una sección de Configuración › Plugins (Propuestas, Instaladas, Catálogo):
@@ -12,6 +13,8 @@ import { EmptyState } from "../../../../ui/src/EmptyState";
 export function ExtensionSection(props: {
   title: string;
   empty?: string;
+  /** Qué hacer mientras está vacía. */
+  emptyHint?: string;
   count: number;
   /** `grid`: tarjetas en dos columnas; `rows`: filas con divisor. */
   layout: "grid" | "rows";
@@ -26,7 +29,7 @@ export function ExtensionSection(props: {
       {...{ [`data-extensions-${props.marker}`]: "" }}
     >
       <h3 class="m-0 text-base font-semibold text-neutral-950">{props.title}</h3>
-      <Show when={props.count > 0} fallback={<EmptyState title={props.empty ?? ""} />}>
+      <Show when={props.count > 0} fallback={<EmptyState title={props.empty ?? ""} description={props.emptyHint} />}>
         <ul
           class={
             props.layout === "grid"
@@ -41,6 +44,17 @@ export function ExtensionSection(props: {
   );
 }
 
+/** El hueco de las tarjetas mientras llega el catálogo. */
+export function ExtensionsLoading() {
+  return (
+    <div role="status" aria-label={t("settings.extensions.loading")} data-extensions-loading="">
+      <div class="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+        <For each={[0, 1, 2, 3]}>{() => <Skeleton class="h-44 rounded-lg" />}</For>
+      </div>
+    </div>
+  );
+}
+
 /** Plugins privados de la org: registrar uno (solo admin) y, con Mensajería, abrir sus conectores HTTP. */
 export function PrivateExtensionsSection(props: {
   isAdmin: boolean;
@@ -50,7 +64,7 @@ export function PrivateExtensionsSection(props: {
   return (
     <section class="grid min-w-0 gap-3 border-t border-border pt-6" data-extensions-private="">
       <header class="flex min-w-0 flex-wrap items-start justify-between gap-3">
-        <div class="grid min-w-0 flex-1 gap-0.5">
+        <div class="grid min-w-0 flex-1 basis-60 gap-0.5">
           <h3 class="m-0 text-base font-semibold text-neutral-950">
             {t("settings.extensions.section.private")}
           </h3>
@@ -58,7 +72,7 @@ export function PrivateExtensionsSection(props: {
             {t("settings.extensions.private.summary")}
           </p>
         </div>
-        <div class="flex shrink-0 flex-wrap items-center gap-2">
+        <div class="flex min-w-0 flex-wrap items-center gap-2">
           <Show when={props.onOpenConnectors}>
             <Button type="button" variant="outline" size="sm" onClick={() => props.onOpenConnectors?.()}>
               <Puzzle size={14} aria-hidden="true" />
