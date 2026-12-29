@@ -188,7 +188,7 @@ async function attach(page, state) {
 
     if (path === "/v1/extensions" && method === "GET") {
       if (state.hold === "catalog") return new Promise(() => {});
-      if (state.catalogStatus) return problem(state.catalogStatus, "internal_error");
+      if (state.catalogStatus) return problem(state.catalogStatus, state.catalogStatus === 429 ? "rate_limited" : "internal_error");
       return json({ organization_id: ORG, is_admin: state.admin !== false, plan: state.plan ?? "team", edition: null, items: state.items ?? [...INSTALLED(), ...AVAILABLE()] });
     }
     if (path === "/v1/extensions/proposals") return json({ items: state.proposals ?? [] });
@@ -204,13 +204,16 @@ async function attach(page, state) {
         return json({ connections: [own] });
       }
       if (method === "POST") return state.startFails ? problem(502, "provider_unavailable") : json({ authorize_url: "https://accounts.example.com/authorize", expires_at: null });
-      return json({});
+      return state.disconnectFails ? problem(502, "provider_unavailable") : json({});
     }
     if (path === "/v1/connectors/connections" && method === "POST") return problem(422, "invalid_credentials");
     if (path.endsWith("/installation") && method === "POST") return json({ organization_id: ORG, extension: "x", status: "active" });
     return json({ items: [] });
   });
 }
+
+/** Una propuesta de un plugin privado que el catálogo ya no trae: no puede llevar la marca de Stripe. */
+const ORPHAN = { proposal_id: "prop_3", extension_id: "org.org01abc.stripe", status: "pending", reason: null, requested_by_actor: "agent" };
 
 const failures = [];
 const wait = (page, ms = 250) => page.waitForTimeout(ms);
@@ -220,46 +223,54 @@ const click = async (page, scope, name) => {
   await wait(page, 350);
 };
 const L = {
-  es: { connect: /^Conectar$/, manage: /^Administrar$/, reconnect: /^(Reconectar|Volver a conectar)$/, token: /^(Token de API|Usar una clave)$/, remove: /^Quitar$/, change: /^Cambiar$/, register: /plugin privado$/, disconnect: /^Desconectar$/, submitToken: /^(Guardar e instalar|Conectar)$/, all: /^Todos los workspaces$/, registerSubmit: /^(Registrar e instalar|Agregar plugin)$/, sign: /^Conectar/ },
-  en: { connect: /^Connect$/, manage: /^Manage$/, reconnect: /^Reconnect$/, token: /^(API token|Use a key)$/, remove: /^Remove$/, change: /^Change$/, register: /private plugin$/, disconnect: /^Disconnect$/, submitToken: /^(Save and install|Connect)$/, all: /^All workspaces$/, registerSubmit: /^(Register and install|Add plugin)$/, sign: /^Connect/ },
+  es: { connect: /^Conectar$/, manage: /^Administrar$/, reconnect: /^(Reconectar|Volver a conectar)$/, token: /^(Token de API|Usar una clave)$/, remove: /^Quitar$/, change: /^Cambiar$/, register: /plugin privado$/, disconnect: /^Desconectar$/, submitToken: /^(Guardar e instalar|Conectar)$/, all: /^Todos los workspaces$/, registerSubmit: /^(Registrar e instalar|Agregar plugin)$/, sign: /^Conectar/, failed: /Hubo un error/, missing: /^Falta$/, back: /Abrir la página otra vez/ },
+  en: { connect: /^Connect$/, manage: /^Manage$/, reconnect: /^Reconnect$/, token: /^(API token|Use a key)$/, remove: /^Remove$/, change: /^Change$/, register: /private plugin$/, disconnect: /^Disconnect$/, submitToken: /^(Save and install|Connect)$/, all: /^All workspaces$/, registerSubmit: /^(Register and install|Add plugin)$/, sign: /^Connect/, failed: /An error occurred/, missing: /^Missing$/, back: /Open the page again/ },
 };
 
+/**
+ * Lo que tiene que verse, además de lo que no: un diálogo sin lista de permisos o sin su aviso tampoco enseña nombres
+ * técnicos. `grants` pide los textos del manifiesto; `failed`, `missing` y `back`, esa frase de `L`.
+ */
 /** Cada estado: qué responde el borde y qué se pulsa. `page: true` captura la página entera; si no, el diálogo. */
 const only = (slug, over, conn) => ({ items: [row("core", { status: "active" }), row(slug, { status: "active", ...over })], ...(conn ? { connections: { [slug]: conn } } : {}) });
 const calendar = (status, over) => only("google-calendar", {}, connection("google-calendar", status, over));
 const FREEBUSY = "https://www.googleapis.com/auth/calendar.freebusy";
 const STATES = [
   { name: "01-catalogo", page: true, state: {} },
-  { name: "02-propuestas", page: true, state: { proposals: PROPOSALS, items: [row("core", { status: "active" }), row("gmail"), row("notion")] } },
+  { name: "02-propuestas", page: true, state: { proposals: [...PROPOSALS, ORPHAN], items: [row("core", { status: "active" }), row("gmail"), row("notion")] }, orphan: true },
   { name: "03-sin-permiso-de-admin", page: true, state: { admin: false, proposals: PROPOSALS.slice(0, 1), items: [row("core", { status: "active" }), row("google-calendar", { status: "active" }), row("gmail"), row("stripe")] } },
   { name: "04-plan-free", page: true, state: { plan: "free", items: [row("core", { status: "active" }), row("gmail"), row("cloudflare")] } },
   { name: "05-vacio", page: true, state: { items: [] } },
   { name: "06-cargando", page: true, state: { hold: "catalog" } },
-  { name: "07-error-al-cargar", page: true, state: { catalogStatus: 500 } },
+  { name: "07-error-al-cargar", page: true, state: { catalogStatus: 500 }, failed: true },
   { name: "08-quitar", page: true, state: calendar("connected"), do: (p, l) => click(p, card("google-calendar"), l.remove) },
-  { name: "10-conectar", state: calendar("not_connected"), do: (p, l) => click(p, card("google-calendar"), l.connect) },
-  { name: "11-esperando", state: calendar("not_connected"), do: async (p, l) => { await click(p, card("google-calendar"), l.connect); await click(p, '[role="dialog"]', l.sign); } },
-  { name: "12-conectado", state: calendar("connected"), do: (p, l) => click(p, card("google-calendar"), l.manage) },
+  { name: "09-limite-al-cargar", page: true, state: { catalogStatus: 429 }, notText: /catálogo de plugins\.|plugin catalog\./ },
+  { name: "10-conectar", grants: "google-calendar", state: calendar("not_connected"), do: (p, l) => click(p, card("google-calendar"), l.connect) },
+  { name: "11-esperando", grants: "google-calendar", back: true, state: calendar("not_connected"), do: async (p, l) => { await click(p, card("google-calendar"), l.connect); await click(p, '[role="dialog"]', l.sign); } },
+  { name: "12-conectado", grants: "google-calendar", state: calendar("connected"), do: (p, l) => click(p, card("google-calendar"), l.manage) },
   { name: "13-desconectar", state: calendar("connected"), do: async (p, l) => { await click(p, card("google-calendar"), l.manage); await click(p, '[role="dialog"]', l.disconnect); } },
-  { name: "14-reconectar", state: calendar("needs_reconnect"), do: (p, l) => click(p, card("google-calendar"), l.reconnect) },
-  { name: "15-faltan-permisos", state: calendar("needs_reconnect", { missing_scopes: [FREEBUSY] }), do: (p, l) => click(p, card("google-calendar"), l.reconnect) },
+  { name: "14-reconectar", grants: "google-calendar", state: calendar("needs_reconnect"), do: (p, l) => click(p, card("google-calendar"), l.reconnect) },
+  { name: "15-faltan-permisos", grants: "google-calendar", missing: true, state: calendar("needs_reconnect", { missing_scopes: [FREEBUSY] }), do: (p, l) => click(p, card("google-calendar"), l.reconnect) },
   { name: "16-no-habilitado", state: calendar("not_offered"), do: (p, l) => click(p, card("google-calendar"), l.connect) },
   { name: "17-revisando", state: { ...calendar("not_connected"), hold: "google-calendar" }, do: (p, l) => click(p, card("google-calendar"), l.connect) },
   { name: "18-no-se-pudo-revisar", state: { ...calendar("not_connected"), connStatus: { "google-calendar": 500 } }, do: (p, l) => click(p, card("google-calendar"), l.connect) },
-  { name: "19-fallo-al-conectar", state: { ...calendar("not_connected"), startFails: true }, do: async (p, l) => { await click(p, card("google-calendar"), l.connect); await click(p, '[role="dialog"]', l.sign); } },
-  { name: "20-conectar-cloudflare", state: only("cloudflare", {}, connection("cloudflare", "not_connected")), do: (p, l) => click(p, card("cloudflare"), l.connect) },
-  { name: "21-conectar-atlassian", state: only("atlassian", {}, connection("atlassian", "not_connected")), do: (p, l) => click(p, card("atlassian"), l.connect) },
+  { name: "19-fallo-al-conectar", grants: "google-calendar", failed: true, state: { ...calendar("not_connected"), startFails: true }, do: async (p, l) => { await click(p, card("google-calendar"), l.connect); await click(p, '[role="dialog"]', l.sign); } },
+  { name: "20-conectar-cloudflare", grants: "cloudflare", state: only("cloudflare", {}, connection("cloudflare", "not_connected")), do: (p, l) => click(p, card("cloudflare"), l.connect) },
+  { name: "21-conectar-atlassian", grants: "atlassian", state: only("atlassian", {}, connection("atlassian", "not_connected")), do: (p, l) => click(p, card("atlassian"), l.connect) },
   { name: "22-conectar-sin-textos", state: { items: [PRIVATE], connections: { erp: connection("erp", "not_connected") } }, do: (p, l) => click(p, card("erp"), l.connect) },
+  { name: "23-fallo-al-desconectar", failed: true, state: { ...calendar("connected"), disconnectFails: true }, do: async (p, l) => { await click(p, card("google-calendar"), l.manage); await click(p, '[role="dialog"]', l.disconnect); await click(p, '[role="dialog"]', l.disconnect); } },
+  { name: "24-consulta-falla-esperando", back: true, state: calendar("not_connected"), do: async (p, l, state) => { await click(p, card("google-calendar"), l.connect); await click(p, '[role="dialog"]', l.sign); state.connStatus = { "google-calendar": 500 }; await wait(p, 2600); } },
+  { name: "25-falta-identidad", missing: true, state: { items: [PRIVATE], connections: { erp: connection("erp", "needs_reconnect", { missing_scopes: ["email"] }) } }, do: (p, l) => click(p, card("erp"), l.reconnect) },
   { name: "30-token", state: only("cloudflare", {}, connection("cloudflare", "not_connected")), do: (p, l) => click(p, card("cloudflare"), l.token) },
   { name: "31-token-vacio", state: only("cloudflare", {}, connection("cloudflare", "not_connected")), do: async (p, l) => { await click(p, card("cloudflare"), l.token); await p.locator('[role="dialog"] input').press("Enter"); await wait(p, 300); } },
-  { name: "32-token-rechazado", state: only("cloudflare", {}, connection("cloudflare", "not_connected")), do: async (p, l) => { await click(p, card("cloudflare"), l.token); await p.locator('[role="dialog"] input').fill("clave-de-prueba"); await click(p, '[role="dialog"]', l.submitToken); await wait(p, 500); } },
+  { name: "32-token-rechazado", failed: true, state: only("cloudflare", {}, connection("cloudflare", "not_connected")), do: async (p, l) => { await click(p, card("cloudflare"), l.token); await p.locator('[role="dialog"] input').fill("clave-de-prueba"); await click(p, '[role="dialog"]', l.submitToken); await wait(p, 500); } },
   { name: "40-workspaces-todos", state: calendar("connected"), do: (p, l) => click(p, card("google-calendar"), l.change) },
   { name: "41-workspaces-algunos", state: only("inventory", { workspace_ids: ["1", "2", "99"] }), do: (p, l) => click(p, card("inventory"), l.change) },
   { name: "42-workspaces-cargando", state: { ...only("inventory", { workspace_ids: ["1", "2"] }), workspacesHold: true }, do: (p, l) => click(p, card("inventory"), l.change) },
-  { name: "43-workspaces-error", state: { ...only("inventory", { workspace_ids: ["1", "2"] }), workspacesFail: true }, do: (p, l) => click(p, card("inventory"), l.change) },
+  { name: "43-workspaces-error", failed: true, state: { ...only("inventory", { workspace_ids: ["1", "2"] }), workspacesFail: true }, do: (p, l) => click(p, card("inventory"), l.change) },
   { name: "50-privado", state: { items: [row("core", { status: "active" })] }, do: (p, l) => click(p, "[data-extensions-private]", l.register) },
   { name: "51-privado-no-valido", state: { items: [row("core", { status: "active" })] }, do: async (p, l) => { await click(p, "[data-extensions-private]", l.register); await p.locator("[data-private-extension-manifest]").fill("{ esto no es"); await wait(p); } },
-  { name: "52-privado-rechazado", state: { items: [row("core", { status: "active" })] }, do: async (p, l) => { await click(p, "[data-extensions-private]", l.register); await p.locator("[data-private-extension-manifest]").fill(JSON.stringify({ manifest_version: 1, id: "org.acme.crm", version: "1.0.0", display: { name: { es: "CRM" }, summary: { es: "CRM" } }, servers: [{ id: "main", runtime: "remote_mcp" }] })); await click(p, '[role="dialog"]', l.registerSubmit); await wait(p, 500); } },
+  { name: "52-privado-rechazado", failed: true, state: { items: [row("core", { status: "active" })] }, do: async (p, l) => { await click(p, "[data-extensions-private]", l.register); await p.locator("[data-private-extension-manifest]").fill(JSON.stringify({ manifest_version: 1, id: "org.acme.crm", version: "1.0.0", display: { name: { es: "CRM" }, summary: { es: "CRM" } }, servers: [{ id: "main", runtime: "remote_mcp" }] })); await click(p, '[role="dialog"]', l.registerSubmit); await wait(p, 500); } },
 ];
 
 /** Los scopes de todos los plugins, enteros y como los recortaba la pantalla («calendar freebusy»). */
@@ -269,7 +280,7 @@ const RAW = [...new Set([...CATALOG.flatMap(scopesOf), ...scopesOf(PRIVATE)].fla
 }))].filter((s) => /[._: /-]/.test(s));
 const THIRD_PARTY = ["google-calendar", "gmail", "google-drive", "cloudflare", "stripe", "atlassian", "notion", "github", "libreoffice"].map((s) => bySlug[s].id);
 
-async function audit(page, spec) {
+async function audit(page, spec, lang) {
   const found = await page.evaluate(({ raw, thirdParty, isPage }) => {
     const root = isPage ? document.querySelector("[data-extensions-panel]") : document.querySelector('[role="dialog"]:not([data-settings-dialog]) [data-dialog-footer]')?.closest('[role="dialog"]');
     if (!root) return ["no se encontró la superficie"];
@@ -277,7 +288,12 @@ async function audit(page, spec) {
     const own = [...root.querySelectorAll("*")];
     const texts = [root.innerText, ...own.flatMap((el) => [el.getAttribute("title"), el.getAttribute("aria-label")])].filter(Boolean).join("\n").toLowerCase();
     for (const s of raw) if (texts.includes(s.toLowerCase())) out.push(`permiso técnico a la vista: ${s}`);
-    for (const el of own) if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).textOverflow === "ellipsis" && el.matches("p, h2, h3, h4")) out.push(`texto cortado: ${el.textContent.slice(0, 60)}`);
+    for (const el of own) {
+      if (!el.innerText?.trim() || el.matches("textarea, input, svg *") || el.closest(".sr-only")) continue;
+      const { overflowX, overflowY } = getComputedStyle(el);
+      const hidden = (value) => value === "hidden" || value === "clip";
+      if ((hidden(overflowX) && el.scrollWidth > el.clientWidth + 1) || (hidden(overflowY) && el.scrollHeight > el.clientHeight + 1)) out.push(`texto cortado: ${el.textContent.slice(0, 60)}`);
+    }
     for (const c of root.querySelectorAll("[data-extension-card]")) {
       const mark = c.querySelector("[data-plugin-mark]")?.getAttribute("data-plugin-mark");
       if (!mark) out.push(`tarjeta sin marca: ${c.dataset.extensionCard}`);
@@ -299,9 +315,32 @@ async function audit(page, spec) {
     return /tokens? en claro|raw tokens|remote_mcp|http_template|ai\.danil\.|\bMCP\b(?! )|manifiesto|scope/i.exec([...root.querySelectorAll("[data-extensions-proposals],[data-extensions-installed],[data-extensions-catalog],[data-extensions-private]")].map((e) => e.innerText).join("\n") || (isPage ? "" : root.innerText))?.[0] ?? null;
   }, Boolean(spec.page));
   if (jargon) found.push(`jerga a la vista: ${jargon}`);
+  found.push(...(await expected(page, spec, lang)));
   found.push(...(await contrast(page, Boolean(spec.page))));
   if (!spec.page) found.push(...(await keyboard(page)));
   return found;
+}
+
+/** Lo que el estado tiene que enseñar (`grants`, `failed`, `missing`, `back`, `orphan`). */
+async function expected(page, spec, lang) {
+  const root = spec.page ? page.locator("[data-extensions-panel]") : page.locator('[role="dialog"]').last();
+  const out = [];
+  if (spec.grants) {
+    const shown = await root.locator("[data-permission-list]").allInnerTexts();
+    for (const group of bySlug[spec.grants].manifest.auth.flatMap((a) => a.permissions ?? [])) {
+      if (!shown.join("\n").includes(group.label[lang])) out.push(`no se lee el permiso: ${group.label[lang]}`);
+    }
+  }
+  for (const key of ["failed", "missing", "back"]) {
+    if (spec[key] && !(await root.getByText(L[lang][key]).first().isVisible())) out.push(`no se ve: ${L[lang][key].source}`);
+  }
+  if (spec.notText && (await root.getByText(spec.notText).count()) > 0) out.push(`aviso genérico: ${spec.notText.source}`);
+  if (spec.orphan) {
+    const orphan = root.locator(`[data-extension-proposal="${ORPHAN.proposal_id}"]`);
+    if ((await orphan.locator("[data-plugin-mark]").getAttribute("data-plugin-mark")) !== "fallback") out.push("propuesta sin ficha con la marca de otro servicio");
+    if ((await orphan.getByRole("button").count()) !== 1) out.push("propuesta sin ficha que se puede aprobar");
+  }
+  return out;
 }
 
 /** Texto activo con menos de 4.5:1 contra su fondo real (3:1 si es grande). Lo deshabilitado no cuenta (WCAG 1.4.3). */
@@ -393,14 +432,14 @@ async function runState(view, spec) {
     if (state.hold !== "catalog" && !state.catalogStatus) await page.locator("[data-extensions-installed]").waitFor({ timeout: 10000 });
     await wait(page, 600);
     state.armed = true;
-    if (spec.do) await spec.do(page, L[lang]);
+    if (spec.do) await spec.do(page, L[lang], state);
     await wait(page, 300);
     if (SHOTS) {
       if (spec.page) await tall(page, viewport);
       const target = page.locator('[role="dialog"]').last();
       await target.screenshot({ path: join(SHOTS, `${view}--${spec.name}.png`) });
     }
-    if (AUDIT) for (const f of await audit(page, spec)) failures.push(`${label}: ${f}`);
+    if (AUDIT) for (const f of await audit(page, spec, lang)) failures.push(`${label}: ${f}`);
     if (errors.length) failures.push(`${label}: ${errors[0]}`);
   } catch (e) {
     failures.push(`${label}: ${String(e).split("\n")[0]}`);

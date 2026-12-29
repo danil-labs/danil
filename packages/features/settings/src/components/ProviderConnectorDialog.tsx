@@ -100,10 +100,7 @@ export function ProviderConnectorDialog(props: {
     isConnected() ? new Set([...(props.connection?.missing_scopes ?? []), ...(props.reconnect?.missing_scopes ?? [])]) : new Set<string>(),
   );
   const permissions = createMemo(() => connectionPermissions(props.declared, missing(), lengua()));
-  const failOf = (code: string | null): Failure => ({
-    what: t("settings.connectors.provider.failed", { name: props.name }),
-    detail: code ?? "",
-  });
+  const failOf = (what: string, code: string | null): Failure => ({ what, detail: code ?? "" });
   const settled = (c: ExtensionConnection | null) => c?.status === "connected" && c.missing_scopes.length === 0;
 
   async function beginOAuth() {
@@ -116,7 +113,7 @@ export function ProviderConnectorDialog(props: {
     setBusy(false);
     if (!alive) return;
     if (!answer.ok) {
-      setFailure(failOf(answer.code));
+      setFailure(failOf(t("settings.connectors.provider.failed", { name: props.name }), answer.code));
       return;
     }
     const mine = ++attemptSeq;
@@ -154,7 +151,7 @@ export function ProviderConnectorDialog(props: {
     if (!alive) return;
     setBusy(false);
     if (!answer.ok) {
-      setFailure(failOf(answer.code));
+      setFailure(failOf(t("settings.connectors.provider.disconnect_failed", { name: props.name }), answer.code));
       return;
     }
     setConfirming(false);
@@ -180,7 +177,7 @@ export function ProviderConnectorDialog(props: {
 
   const permissionItems = () => [
     ...permissions().items,
-    ...(permissions().identity ? [{ label: t("settings.extensions.scope.identity"), missing: false }] : []),
+    ...(permissions().identity ? [{ label: t("settings.extensions.scope.identity"), missing: permissions().identityMissing }] : []),
   ];
   const permissionNote = () => {
     if (!permissions().unexplained) return undefined;
@@ -201,7 +198,7 @@ export function ProviderConnectorDialog(props: {
       }
     >
       <Match when={confirming()}>
-        <Button variant="outline" size="sm" disabled={busy()} onClick={() => setConfirming(false)}>{t("settings.connectors.cancel")}</Button>
+        <Button variant="outline" size="sm" disabled={busy()} onClick={() => { setFailure(null); setConfirming(false); }}>{t("settings.connectors.cancel")}</Button>
         <Button variant="danger" size="sm" disabled={busy()} onClick={() => void disconnect()}>{t("settings.connectors.disconnect")}</Button>
       </Match>
       <Match when={waitingUrl()}>
@@ -247,6 +244,16 @@ export function ProviderConnectorDialog(props: {
         </Show>
       }
     >
+      <Show when={failure()}>{(f) => <StatusNote class="py-0 pr-0" status={statusFromFailure(f())} />}</Show>
+      {/* Fuera de los estados: si una consulta falla mientras se espera, el enlace para volver sigue aquí. */}
+      <Show when={waitingUrl()}>
+        {(url) => (
+          <Callout title={t("settings.connectors.provider.waiting", { name: props.name })} role="status" data-connector-waiting="">
+            {t("settings.connectors.provider.waiting_hint")}{" "}
+            <ExternalLink url={url()}>{t("settings.connectors.provider.open")}</ExternalLink>
+          </Callout>
+        )}
+      </Show>
       <Show
         when={!confirming()}
         fallback={
@@ -273,22 +280,9 @@ export function ProviderConnectorDialog(props: {
             <Callout>{t("settings.connectors.provider.not_offered", { name: props.name })}</Callout>
           </Match>
           <Match when={true}>
-            <Show when={waitingUrl()}>
-              {(url) => (
-                <Callout
-                  title={t("settings.connectors.provider.waiting", { name: props.name })}
-                  role="status"
-                  data-connector-waiting=""
-                >
-                  {t("settings.connectors.provider.waiting_hint")}{" "}
-                  <ExternalLink url={url()}>{t("settings.connectors.provider.open")}</ExternalLink>
-                </Callout>
-              )}
-            </Show>
             <Show when={timedOut()}>
               <Callout tone="warning" role="status">{t("settings.connectors.provider.timed_out")}</Callout>
             </Show>
-            <Show when={failure()}>{(f) => <StatusNote class="py-0 pr-0" status={statusFromFailure(f())} />}</Show>
             <Show when={view() === "needs_reconnect" && !waitingUrl()}>
               <Callout tone="warning">{t("settings.connectors.provider.needs_reconnect_body", { name: props.name })}</Callout>
             </Show>

@@ -41,9 +41,20 @@ test("a group is missing when any of its scopes is", () => {
 
 test("a scope without words is reported without its technical name", () => {
   const bare = { scopes: ["openid", "email", EVENTS], permissions: [] };
-  assert.deepEqual(connectionPermissions(bare, none, "es"), { items: [], identity: true, unexplained: true });
-  assert.deepEqual(connectionPermissions({ scopes: [], permissions: [] }, new Set(["erp:orders.read"]), "es"), { items: [], identity: false, unexplained: true });
-  assert.deepEqual(connectionPermissions(null, none, "es"), { items: [], identity: false, unexplained: false });
+  assert.deepEqual(connectionPermissions(bare, none, "es"), { items: [], identity: true, identityMissing: false, unexplained: true });
+  assert.deepEqual(connectionPermissions({ scopes: [], permissions: [] }, new Set(["erp:orders.read"]), "es"), { items: [], identity: false, identityMissing: false, unexplained: true });
+  assert.deepEqual(connectionPermissions(null, none, "es"), { items: [], identity: false, identityMissing: false, unexplained: false });
+});
+
+test("a missing identity scope is reported as missing even without words", () => {
+  const shown = connectionPermissions({ scopes: ["openid", "email"], permissions: [] }, new Set(["email"]), "es");
+  assert.deepEqual(shown, { items: [], identity: true, identityMissing: true, unexplained: false });
+});
+
+test("a malformed permissions field counts as no words, not as a crash", () => {
+  const item = structuredClone(bySlug("google-calendar"));
+  for (const auth of item.manifest!.auth!) (auth as { permissions: unknown }).permissions = {};
+  assert.deepEqual(extensionOAuthConnections(item)[0].permissions, []);
 });
 
 test("every first-party plugin has a mark, and third-party services their own logo", () => {

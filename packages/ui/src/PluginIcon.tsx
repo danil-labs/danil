@@ -3,6 +3,7 @@ import Bot from "lucide-solid/icons/bot";
 import Briefcase from "lucide-solid/icons/briefcase";
 import Calendar from "lucide-solid/icons/calendar";
 import Clock from "lucide-solid/icons/clock";
+import Cloud from "lucide-solid/icons/cloud";
 import Compass from "lucide-solid/icons/compass";
 import Database from "lucide-solid/icons/database";
 import FileText from "lucide-solid/icons/file-text";
@@ -33,6 +34,7 @@ export const PLUGIN_ICONS: Readonly<Record<string, IconComponent>> = {
   briefcase: Briefcase,
   calendar: Calendar,
   clock: Clock,
+  cloud: Cloud,
   compass: Compass,
   database: Database,
   "file-text": FileText,

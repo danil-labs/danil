@@ -69,7 +69,7 @@ export function ExtensionProposalRow(props: {
   return (
     <li class="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center" data-extension-proposal={props.proposal.proposal_id}>
       <div class="flex min-w-0 flex-1 items-start gap-3">
-        <PluginMark source={props.item ? extensionMarkSource(props.item) : { slug: props.proposal.extension_id.split(".").pop() ?? "" }} />
+        <PluginMark source={props.item ? extensionMarkSource(props.item) : { slug: "" }} />
         <div class="grid min-w-0 flex-1 gap-0.5">
           <span class="text-ui font-semibold wrap-anywhere text-neutral-950">{props.title}</span>
           <span class="text-xs text-neutral-500">{actorLabel(props.proposal.requested_by_actor)}</span>
@@ -86,9 +86,12 @@ export function ExtensionProposalRow(props: {
           <Button type="button" variant="outline" size="sm" disabled={props.busy} onClick={() => props.onReject()}>
             {t("settings.extensions.action.reject")}
           </Button>
-          <Button type="button" size="sm" disabled={props.busy} onClick={() => props.onApprove()}>
-            {props.working ? t("settings.extensions.action.installing") : t("settings.extensions.action.approve_install")}
-          </Button>
+          {/* Sin su ficha no se sabe qué se instalaría: solo se puede rechazar. */}
+          <Show when={props.item}>
+            <Button type="button" size="sm" disabled={props.busy} onClick={() => props.onApprove()}>
+              {props.working ? t("settings.extensions.action.installing") : t("settings.extensions.action.approve_install")}
+            </Button>
+          </Show>
         </div>
       </Show>
     </li>

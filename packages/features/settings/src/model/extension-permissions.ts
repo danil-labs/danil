@@ -12,6 +12,8 @@ export type ConnectionPermissions = {
   items: { label: string; missing: boolean }[];
   /** Pide además `openid`, `email` o `profile`, sin texto del manifiesto. */
   identity: boolean;
+  /** El servidor dice que falta alguno de esos. */
+  identityMissing: boolean;
   /** Pide algo que el manifiesto no explica: se avisa sin enseñar el nombre técnico. */
   unexplained: boolean;
 };
@@ -40,6 +42,7 @@ export function connectionPermissions(
   return {
     items,
     identity: rest.some((scope) => OIDC_SCOPES.has(scope.toLowerCase())),
+    identityMissing: rest.some((scope) => missing.has(scope) && OIDC_SCOPES.has(scope.toLowerCase())),
     unexplained: rest.some((scope) => !OIDC_SCOPES.has(scope.toLowerCase())),
   };
 }

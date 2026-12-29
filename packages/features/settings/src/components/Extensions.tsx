@@ -117,7 +117,9 @@ export default function Extensions(props: {
       setPlan(snap.catalog.plan ?? null);
     } catch (error) {
       if (!alive || gen !== loadGen || controller.signal.aborted) return;
-      setLoadFailure({ what: t("settings.extensions.error.unavailable"), detail: asFailure(error).detail });
+      // Sesión vencida, límite o versión nueva ya dicen qué hacer; el resto, que no cargó y cómo reintentar.
+      const failure = asFailure(error);
+      setLoadFailure(failure.code === "unknown" ? { what: t("settings.extensions.error.unavailable"), detail: failure.detail } : failure);
     } finally {
       if (alive && gen === loadGen) setLoading(false);
     }
@@ -231,7 +233,7 @@ export default function Extensions(props: {
         <Show
           when={!loadFailure()}
           fallback={
-            <StatusNote status={{ ...statusFromFailure(loadFailure()!), action: "retry" }} actions={{ retry: () => void reload(true) }} />
+            <StatusNote status={loadFailure()!.status ? statusFromFailure(loadFailure()!) : { ...statusFromFailure(loadFailure()!), action: "retry" }} actions={{ retry: () => void reload(true) }} />
           }
         >
           <Show when={!isAdmin()}>

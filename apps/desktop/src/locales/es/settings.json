@@ -374,6 +374,7 @@
   "settings.connectors.provider.waiting": "Termina en la página de {name}",
   "settings.connectors.provider.open": "Abrir la página otra vez",
   "settings.connectors.provider.failed": "No se pudo conectar {name}. Inténtalo otra vez.",
+  "settings.connectors.provider.disconnect_failed": "No se pudo desconectar {name}. Inténtalo otra vez.",
   "settings.connectors.provider.needs_reconnect_body": "{name} ya no acepta el acceso que le diste a Danil. Conecta tu cuenta otra vez para que tus agentes puedan usarla.",
   "settings.connectors.provider.disconnect_body": "Tus agentes dejarán de usar esta cuenta. Puedes volver a conectarla cuando quieras.",
   "settings.connectors.provider.account": "Cuenta {account}. Solo tú la usas.",

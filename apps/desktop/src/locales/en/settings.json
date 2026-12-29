@@ -374,6 +374,7 @@
   "settings.connectors.provider.waiting": "Finish on the {name} page",
   "settings.connectors.provider.open": "Open the page again",
   "settings.connectors.provider.failed": "Couldn't connect {name}. Try again.",
+  "settings.connectors.provider.disconnect_failed": "Couldn't disconnect {name}. Try again.",
   "settings.connectors.provider.needs_reconnect_body": "{name} no longer accepts the access you gave Danil. Connect your account again so your agents can use it.",
   "settings.connectors.provider.disconnect_body": "Your agents will stop using this account. You can reconnect it anytime.",
   "settings.connectors.provider.account": "Account {account}. Only you use it.",

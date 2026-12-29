@@ -15,7 +15,7 @@ export type ActionDialogProps = Omit<JSX.HTMLAttributes<HTMLElement>, "title" | 
   title: JSX.Element;
   /** El estado, junto al título (`Badge`). */
   badge?: JSX.Element;
-  /** Se lee entera: nunca se recorta. */
+  /** Nunca se recorta. */
   description?: JSX.Element;
   /** Con esto el cuerpo y el pie son un formulario: el botón principal lleva `type="submit"`. */
   onSubmit?: () => void;
@@ -47,25 +47,28 @@ export function ActionDialog(props: ActionDialogProps) {
   const [own, rest] = splitProps(props, [
     "open", "onClose", "busy", "size", "lead", "title", "badge", "description", "onSubmit", "actions", "aside", "children",
   ]);
-  const body = children(() => own.children);
-  const present = () => body.toArray().some((node) => node !== null && node !== undefined && node !== false && node !== "");
   const close = () => {
     if (!own.busy) own.onClose();
   };
-  const inside = () => (
-    <>
-      <Show when={present()}>
-        {/* El margen negativo deja sitio al contorno de foco, que un cuerpo que se desplaza recortaría. */}
-        <div class="-mx-1 grid min-h-0 content-start gap-4 overflow-y-auto px-1 py-1">{body()}</div>
-      </Show>
-      <div class="flex flex-wrap items-center justify-end gap-2" data-dialog-footer="">
-        <Show when={own.aside}>
-          <div class="mr-auto flex items-center">{own.aside}</div>
+  /** El cuerpo se resuelve aquí y no arriba: dentro del diálogo, un desplegable suyo sabe que va por encima. */
+  const Inside = () => {
+    const body = children(() => own.children);
+    const present = () => body.toArray().some((node) => node !== null && node !== undefined && node !== false && node !== "");
+    return (
+      <>
+        <Show when={present()}>
+          {/* El margen negativo deja sitio al contorno de foco, que un cuerpo que se desplaza recortaría. */}
+          <div class="-mx-1 grid min-h-0 content-start gap-4 overflow-y-auto px-1 py-1">{body()}</div>
         </Show>
-        {own.actions}
-      </div>
-    </>
-  );
+        <div class="flex flex-wrap items-center justify-end gap-2" data-dialog-footer="">
+          <Show when={own.aside}>
+            <div class="mr-auto flex items-center">{own.aside}</div>
+          </Show>
+          {own.actions}
+        </div>
+      </>
+    );
+  };
   const frame = "flex min-h-0 flex-col gap-4";
   return (
     <Dialog open={own.open} onOpenChange={(open) => { if (!open) close(); }}>
@@ -82,7 +85,7 @@ export function ActionDialog(props: ActionDialogProps) {
             </Show>
           </div>
         </header>
-        <Show when={own.onSubmit} fallback={<div class={frame}>{inside()}</div>}>
+        <Show when={own.onSubmit} fallback={<div class={frame}><Inside /></div>}>
           <form
             class={frame}
             novalidate
@@ -91,7 +94,7 @@ export function ActionDialog(props: ActionDialogProps) {
               own.onSubmit?.();
             }}
           >
-            {inside()}
+            <Inside />
           </form>
         </Show>
       </DialogContent>

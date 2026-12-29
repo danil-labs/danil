@@ -76,7 +76,7 @@ export function extensionOAuthConnections(item: ExtensionCatalogItem): Extension
       title: conn.title ?? null,
       providers: texts(conn.providers),
       scopes: texts(method?.scopes),
-      permissions: (method?.permissions ?? []).flatMap((group) => (group?.label ? [{ scopes: texts(group.scopes), label: group.label }] : [])),
+      permissions: (Array.isArray(method?.permissions) ? method.permissions : []).flatMap((group) => (group?.label ? [{ scopes: texts(group.scopes), label: group.label }] : [])),
       prerequisite: connectionPrerequisiteOf(conn.prerequisite),
     });
   }

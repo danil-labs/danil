@@ -180,7 +180,7 @@ Un elemento con variantes, sin dominio ni red.
 | `MessagingChannelIcon` | `MessagingChannelIcon.tsx:27` | Icono de un canal de mensajería con su color de marca. | `type`, `size?`, `class?` | 1 |
 | `Miniatura` | `EnlargeableImage.tsx:179` | Botón-miniatura que abre el visor de imágenes. | `src`, `alt`, `marcada`, `onOpen` | 3 |
 | `Next` | `icons.tsx:64` | Icono de siguiente. | `size?` | 1 |
-| `PluginIcon` | `PluginIcon.tsx:61` | Icono de un plugin por el nombre que declara su manifiesto; para su tarjeta o diálogo, `PluginMark`. | `name`, `size?`, `class?` | 4 |
+| `PluginIcon` | `PluginIcon.tsx:63` | Icono de un plugin por el nombre que declara su manifiesto; para su tarjeta o diálogo, `PluginMark`. | `name`, `size?`, `class?` | 4 |
 | `PluginMark` | `PluginMark.tsx:15` | Marca de un plugin en su tarjeta, su fila o la cabecera de su diálogo. | `source` | 5 |
 | `PopoverAnchor` | `Popover.tsx:34` | Referencia de alineación de un `Popover` cuando el disparador no sirve. | = `Kobalte.Anchor` | 4 |
 | `PopoverContent` | `Popover.tsx:48` | Panel flotante de un `Popover`. | — | 33 |
@@ -277,7 +277,7 @@ Sección con layout propio que recibe datos por props.
 
 | Componente | Dónde | Cuándo usarlo | Variantes o props | Usos |
 |---|---|---|---|---:|
-| `ActionDialog` | `ActionDialog.tsx:46` | Diálogo con cabecera, cuerpo y pie de acciones; úsalo antes que armar un `Dialog` a mano. | `open`, `onClose`, `busy?`, `size?`, `lead?`, `title`, `badge?`, `entera` … | 5 |
+| `ActionDialog` | `ActionDialog.tsx:46` | Diálogo con cabecera, cuerpo y pie de acciones; úsalo antes que armar un `Dialog` a mano. | `open`, `onClose`, `busy?`, `size?`, `lead?`, `title`, `badge?`, `description?` … | 5 |
 | `CarruselDeImagenes` | `EnlargeableImage.tsx:34` | Visor ampliado de varias imágenes con navegación. | `srcs`, `alt?`, `paths?` | 1 |
 | `ChannelsUpgradeNotice` | `ChannelsUpgradeNotice.tsx:19` | Aviso de plan cuando el servidor rechaza conectar un canal por `plan_upgrade_required`. | `onSwitchOrganization?`, `onUpgradePlan`, `compact?`, `class?` | 1 |
 | `DataTable` | `DataTable.tsx:12` | La tabla de datos: | `headers`, `rows`, `cell`, `mono?`, `truncatedNote?`, `class?` | 2 |

@@ -46,7 +46,7 @@ en claro y oscuro, español e inglés y a 390 px. Falla si aparece el nombre té
 marca o un servicio de terceros sin su logo, si un texto se corta, si un diálogo no lleva el pie de acciones estándar o
 no cabe, si hay jerga, si un texto no llega a 4.5:1 de contraste, o si con Tab no se alcanza cada acción o Escape no
 cierra. `plugins-ui-catalog.json` son los manifiestos de primera parte; al cambiar uno en el Hub se
-actualiza aquí. `PLUGINS_ONLY=connect` corre solo esos estados y `PLUGINS_SHOTS=<carpeta>` guarda las pantallas.
+actualiza aquí. Cada estado dice además qué tiene que verse (los permisos, el error, «Falta»). `PLUGINS_ONLY=connect` corre solo esos estados y `PLUGINS_SHOTS=<carpeta>` guarda las pantallas.
 
 ## Peticiones por carga (`requests.mjs`)
 
