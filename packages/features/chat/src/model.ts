@@ -7,7 +7,7 @@ export * from "./model/danil-credits.ts";
 export * from "./model/deltaFrames.ts";
 export * from "./model/diff.ts";
 export * from "./model/failures.ts";
-export * from "./model/free-mcp-notice.ts";
+export * from "./model/mcp-notice.ts";
 export * from "./model/handover.ts";
 export * from "./model/history.ts";
 export * from "./model/inboxRows.ts";
