@@ -1,4 +1,4 @@
-import { anexarImagen, anexarRazonamiento, mcpCallFromName, tramoGuardado, type ChatEvent } from "./transcript.ts";
+import { anexarImagen, anexarRazonamiento, cerrarPasosCorriendo, mcpCallFromName, tramoGuardado, type ChatEvent } from "./transcript.ts";
 import { markAnswered } from "./answerEnds.ts";
 import type { Msg } from "../screens/Chat.tsx";
 import { toolCancel } from "../../../../ui/src/lib/chat/cancel.ts";
@@ -19,7 +19,7 @@ export function transcriptEvent(messages: Msg[], event: ChatEvent, metadata: Tra
         return result;
       }
 
-      if (kind === "background") return markAnswered(messages);
+      if (kind === "background") return markAnswered(cerrarPasosCorriendo(messages));
       if (kind === "segment_saved") {
         if (id) append((messages) => tramoGuardado(messages, id));
         return result;
@@ -64,7 +64,19 @@ export function transcriptEvent(messages: Msg[], event: ChatEvent, metadata: Tra
               : p.mcpApp ?? mcpCallFromName(text),
           });
           let i = m.length - 1;
-          while (i >= 0 && !(id !== undefined && m[i].paso && m[i].paso?.id === id && (segment_id ? m[i].tramo === segment_id : m[i].paso?.corriendo))) i--;
+          while (
+            i >= 0 &&
+            !(
+              id !== undefined &&
+              m[i].paso &&
+              m[i].paso?.id === id &&
+              (segment_id && m[i].tramo
+                ? m[i].tramo === segment_id
+                : segment_id
+                  ? m[i].paso?.corriendo || m[i].paso?.ok === null
+                  : m[i].paso?.corriendo)
+            )
+          ) i--;
           const conPaso: Msg[] =
             i < 0
               ? [
