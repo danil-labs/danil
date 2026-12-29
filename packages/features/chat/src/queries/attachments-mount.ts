@@ -245,9 +245,12 @@ export function createAttachmentsMount(deps: AttachmentsMountDeps) {
     ),
   );
 
+  // El último cierre de cada tarea: es el que la deja libre, aunque su lectura ya no se pinte.
+  const closings = new Map<string, symbol>();
   async function settleTurn(session: string, ok?: boolean | null, unsaved = false, statusClass?: string | null) {
     const generation = workspaceContext.generation();
-    const revision = advanceTurn(session);
+    const revision = advanceTurn(session), closing = Symbol();
+    closings.set(session, closing);
     finishedTurns.set(session, { ok, statusClass });
     batch(() => {
       setSettlingTurns((ids) => [...new Set([...ids, session])]);
@@ -276,9 +279,11 @@ export function createAttachmentsMount(deps: AttachmentsMountDeps) {
     } catch {
       // El fallo de lectura conserva lo recibido en vivo y no revive el proceso.
     } finally {
+      const last = closings.get(session) === closing;
+      if (last) closings.delete(session);
+      if (last && generation === workspaceContext.generation()) setSettlingTurns((ids) => ids.filter((id) => id !== session));
       if (generation === workspaceContext.generation() && revision === turnRevisions.get(session)) {
         batch(() => {
-          setSettlingTurns((ids) => ids.filter((id) => id !== session));
           void refreshSessions(grupos());
           void releerProyectos();
         });

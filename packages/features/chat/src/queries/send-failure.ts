@@ -64,6 +64,7 @@ export function handleSendFailure(
     turnoPropio: Msg;
     entrando: Msg[];
     m: Omit<Encolado, "id">;
+    movedAttachments?: string[] | null;
     clientMessageId: string;
     respuestas: boolean;
     deLaCola: string | undefined;
@@ -73,7 +74,7 @@ export function handleSendFailure(
   },
 ): boolean {
   const { activeView, agents, conversationScope, handoff, marcarQuieta, retirarNaciendo, sessionId, setArrancando, taskQueues, threads, workspaceContext } = deps;
-  const { error: e, carryStopped, outboxAhead, intento, abierta, provisional, dormida, naceDormida, enviado, generation, proyecto, clave, turnoPropio, entrando, m, clientMessageId, respuestas, deLaCola, waitsTurn, destination } = state;
+  const { error: e, carryStopped, outboxAhead, intento, abierta, provisional, dormida, naceDormida, enviado, generation, proyecto, clave, turnoPropio, entrando, m, movedAttachments, clientMessageId, respuestas, deLaCola, waitsTurn, destination } = state;
 
   if (abierta && dormida) threads.markMachineWait(abierta, null);
   if (provisional && naceDormida) threads.markMachineWait(provisional, null);
@@ -118,7 +119,7 @@ export function handleSendFailure(
     batch(() => {
       retirarProvisional();
       threads.rejectOptimistic(clave, [turnoPropio, ...entrando]);
-      taskQueues.enqueue({ ...m, id: clientMessageId }, true);
+      taskQueues.enqueue({ ...m, attachments: movedAttachments ?? m.attachments, id: clientMessageId }, true);
       if (!abierta) { threads.finishActivity("", undefined, "failed"); setArrancando(false); }
       if (abierta) marcarQuieta(abierta);
     });

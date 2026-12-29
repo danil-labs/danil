@@ -12,7 +12,7 @@ import {
   type SlashMenu,
 } from "@danil/protocol";
 import { replaceSlash, slashAt } from "@danil/chat";
-import { canonicalAgentId, creditsBalanceState, DANIL_CREDITS_MODEL, danilServiceOf, FREE_ROUTER_MODEL_PREFIX, isDanilCreditsModel, isDanilFreeRouterModel, isFreeRouterAgent, menuSurfaces, modelName, modelPresentation, previewLabel, type CreditsBalanceState, type RouterOfferState, type Surface, surfaceHas, surfaceOf } from "@danil/tasks";
+import { canonicalAgentId, creditsBalanceState, DANIL_CREDITS_MODEL, danilServiceOf, FREE_ROUTER_MODEL_PREFIX, isDanilCreditsModel, isDanilFreeRouterModel, isFreeRouterAgent, menuSurfaces, modelName, modelPresentation, previewLabel, supportsLiveTurnSettings, supportsSteer, type CreditsBalanceState, type RouterOfferState, type Surface, surfaceHas, surfaceOf } from "@danil/tasks";
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
@@ -330,6 +330,7 @@ export function Composer({
   const effectiveProviders = providers.length > 0 ? providers : (cachedCatalog?.providers ?? []);
   const usable = usableProviders(effectiveProviders);
   const current = resolveProvider(provider, effectiveProviders, surfaces);
+  const noSteer = steerRefused || !supportsSteer(initialProvider ?? current, surfaces);
   // Cambiar de CLI es de una tarea abierta; en una nueva se elige sin confirmar.
   const locked = providerLocked || (Boolean(session) && !canHandoff);
   const providerLabel = (id: string | null) => (id ? effectiveProviders.find((p) => p.id === id)?.label ?? id : "");
@@ -527,7 +528,7 @@ export function Composer({
   }
 
   async function injectQueued(item: Queued) {
-    if (!onInject || claimedQueue.current.has(item.id)) return;
+    if (!onInject || noSteer || claimedQueue.current.has(item.id)) return;
     // El ref cierra el paso antes del siguiente render, también entre toques rápidos.
     claimedQueue.current.add(item.id);
     setInjecting((old) => new Set(old).add(item.id));
@@ -814,8 +815,8 @@ export function Composer({
         <View style={styles.queue}>
           {queue.map((q, i) => (
             <QueuedRow key={q.id} testID={`queued-${i}`} text={q.text} onRemove={() => setQueue((old) => old.filter((x) => x.id !== q.id))}>
-              {onInject && !steerRefused ? <QueueAction label={w("chat.queue.send_now")} busy={injecting.has(q.id)} onPress={() => void injectQueued(q)} /> : null}
-              {steerRefused && running && onStopAndSend ? (
+              {onInject && !noSteer ? <QueueAction label={w("chat.queue.send_now")} busy={injecting.has(q.id)} onPress={() => void injectQueued(q)} /> : null}
+              {noSteer && running && onStopAndSend ? (
                 <QueueAction
                   testID={`stop-and-send-${i}`}
                   label={w("chat.queue.stop_and_send")}
@@ -1094,6 +1095,9 @@ export function Composer({
                     />
                   ))}
                 </>
+              ) : null}
+              {running && current && !supportsLiveTurnSettings(current) && (efforts.length > 0 || modes.length > 0) ? (
+                <Text style={[styles.hint, { color: theme.textMuted }]}>{w("chat.mode.next_turn_hint")}</Text>
               ) : null}
             </>
           );

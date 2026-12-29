@@ -10,6 +10,8 @@ export type ConversationHandoffDeps = {
   runtime: {
     active: (scope: ConversationScope) => boolean;
     stop: (scope: ConversationScope) => Promise<unknown>;
+    /** The task's engine sends its queue by itself: the turn that starts after the stopped one is the message's. */
+    dispatches?: (scope: ConversationScope) => boolean;
     onStopSettled?: (scope: ConversationScope, outcome: "acknowledged" | "declined" | "failed") => void;
   };
   queue: { message: (scope: ConversationScope, id: string) => { text: string; attachments?: readonly string[] } | undefined; select: (scope: ConversationScope, id: string) => boolean; release: (scope: ConversationScope, id: string) => void; failed: (scope: ConversationScope, id: string, error: unknown) => void };

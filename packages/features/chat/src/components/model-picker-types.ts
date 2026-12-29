@@ -58,6 +58,8 @@ type SelectorDeModeloProps = {
   modoLimite?: { source: string; mode: string } | null;
   modoDisabled?: boolean;
   onModo?: (id: string) => void;
+  /** Hay un turno corriendo en un agente sin cambio en caliente: esfuerzo y permisos aplican en el siguiente turno. */
+  appliesNextTurn?: boolean;
 };
 
 /** Los niveles que el catálogo sabe nombrar; otro sale como lo llama el agente. */

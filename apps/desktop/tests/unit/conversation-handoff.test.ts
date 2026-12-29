@@ -101,6 +101,13 @@ for (const phase of ["submitting", "awaiting-start"] as const) test(`an authorit
   assert.equal(f.handoff.presentation(scope), null); f.dispose();
 });
 
+test("an engine that does not send the queue keeps the chosen message pending when another turn starts", async () => {
+  const f = fixture(), pending = f.handoff.replaceWithQueued(scope, "one");
+  f.resolve(); await pending; f.handoff.observe({ kind: "terminal", scope });
+  f.handoff.observe({ kind: "started", scope });
+  assert.equal(f.handoff.view(scope).pending?.queueItemId, "one"); f.dispose();
+});
+
 test("onStopSettled observes the updated barrier synchronously for declined and failed stops", async () => {
   for (const mode of ["declined", "failed"] as const) {
     const observed: { outcome: string; stopping: boolean; hasError: boolean }[] = [];

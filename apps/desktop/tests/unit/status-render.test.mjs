@@ -21,18 +21,24 @@ test("G3 rechaza chat.failure.prefix y claves de detalle fuera de StatusNote", (
   );
   assert.equal(mobileDetailHit.hardViolations.length, 1);
 
-  // `StatusNote` (Desk/Web y Móvil) sí puede usar ambas claves.
+  // `StatusNote` (Desk/Web y Móvil) sí puede usar `chat.failure.prefix`, pero no claves de detalle retiradas.
   const allowedDesktop = checkSource(
     "packages/ui/src/StatusNote.tsx",
-    'const a = t("chat.failure.prefix"); const b = t("common.failure.detail");',
+    'const a = t("chat.failure.prefix");',
   );
   assert.equal(allowedDesktop.hardViolations.length, 0);
 
   const allowedMobile = checkSource(
     "apps/mobile/src/ui/StatusNote.tsx",
-    'const a = w("chat.failure.prefix"); const b = w("common.failure.detail");',
+    'const a = w("chat.failure.prefix");',
   );
   assert.equal(allowedMobile.hardViolations.length, 0);
+
+  const retiredDetailInStatusNote = checkSource(
+    "packages/ui/src/StatusNote.tsx",
+    'const b = t("common.failure.detail");',
+  );
+  assert.equal(retiredDetailInStatusNote.hardViolations.length, 1);
 });
 
 test("G3 detecta role='alert' + text-error-strong, sets literales machine_* y lazy() de Solid", () => {

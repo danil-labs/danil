@@ -14,13 +14,19 @@ export function createTaskQueues(deps: Dependencies) {
   const known = new Map<string, Map<string, Encolado>>();
   // Queues whose engine copy holds something the hand does not show yet.
   const behind = new Set<string>();
+  // Queues whose last save failed: the hand holds what the engine does not.
+  const unsaved = new Set<string>();
+  // Written during a first turn, before its task has an id: by provisional id, once the person looks elsewhere.
+  const waiting = new Map<string, Encolado[]>();
+  let nascent: string | null = null;
   let epoch = 0, readRevision = 0, disposed = false, hydrating = false;
   const currentScope = () => untrack(deps.scope);
   const current = (scope: QueueScope) => {
     const now = currentScope();
     return !disposed && now.workspace === scope.workspace && now.generation === scope.generation;
   };
-  const keyOf = (scope: QueueScope & { session: string }) => JSON.stringify([scope.workspace, scope.project, scope.session]);
+  // Without the project: a task moved to another one keeps what this window has seen of its queue.
+  const keyOf = (scope: QueueScope & { session: string }) => JSON.stringify([scope.workspace, scope.session]);
   function persist(scope: QueueScope & { session: string }, queued: Encolado[]) {
     if (disposed) return Promise.resolve();
     const key = keyOf(scope);
@@ -30,7 +36,7 @@ export function createTaskQueues(deps: Dependencies) {
     const route = deps.route?.(scope);
     known.set(key, seen);
     // The engine replaces the whole queue: what it queued by itself, or another window did, has to go back in.
-    const run = async () => {
+    const save = async () => {
       const stored = await deps.readQueue(scope, true, route);
       const merged = mergeQueue(seen, snapshot, stored);
       // What gets in between that read and this write, only the engine can keep: it is told what was seen. It says
@@ -39,6 +45,7 @@ export function createTaskQueues(deps: Dependencies) {
       for (const item of snapshot) seen.set(item.id, item);
       if (merged.length !== snapshot.length || merged.some((item, i) => item.id !== snapshot[i].id)) behind.add(key);
     };
+    const run = () => save().then(() => { unsaved.delete(key); }, (error) => { unsaved.add(key); throw error; });
     const previous = writes.get(key);
     const promise = previous ? previous.then(run, run) : run();
     writes.set(key, promise);
@@ -66,32 +73,80 @@ export function createTaskQueues(deps: Dependencies) {
     if (before && before[0].length === 0 && queued.length === 0) return;
     void write({ ...scope, session: id }, queued);
   }));
-  async function openSession(session: string, project: string, isCurrent: () => boolean = () => true, fromEngine = false) {
-    const scope = { ...currentScope(), session, project }, requestEpoch = epoch, revision = ++readRevision;
-    const live = () => current(scope) && currentScope().session === session && currentScope().project === project && requestEpoch === epoch && revision === readRevision && isCurrent();
+  /** Puts a queue in hand without saving it. What was queued while it was on its way goes behind it, and is saved. */
+  function show(session: string, queued: Encolado[]) {
+    const early = untrack(owner) === null ? untrack(items).filter((item) => !queued.some((row) => row.id === item.id)) : [];
+    hydrating = true;
     try {
-      const cached = fromEngine ? undefined : saved.get(session);
-      // A reread waits for this window's saves, and one started while it reads is newer than what it brings.
-      if (fromEngine) await writes.get(keyOf(scope))?.catch(() => {});
-      const queued = cached?.items ?? await deps.readQueue(scope);
+      batch(() => { setItems(queued); setOwner(session); });
+    } finally {
+      hydrating = false;
+    }
+    if (early.length) setItems([...queued, ...early]);
+  }
+  /**
+   * `fromEngine`: waits for what the engine has. Without it, the copy in memory shows at once and the engine's
+   * follows. An engine that does not answer leaves the copy in hand: an empty hand would save as "all removed".
+   */
+  async function openSession(session: string, project: string, isCurrent: () => boolean = () => true, fromEngine = false): Promise<void> {
+    const scope = { ...currentScope(), session, project }, key = keyOf(scope), requestEpoch = epoch, revision = ++readRevision;
+    const live = () => current(scope) && currentScope().session === session && currentScope().project === project && requestEpoch === epoch && revision === readRevision && isCurrent();
+    const copy = saved.get(session);
+    if (copy && !fromEngine) {
       if (!live()) return;
-      if (fromEngine && untrack(owner) === session && writes.has(keyOf(scope))) return void behind.add(keyOf(scope));
-      if (!cached) known.set(keyOf(scope), new Map(queued.map((item) => [item.id, item])));
-      const restored = fromEngine ? undefined : saved.get(session);
-      hydrating = true;
-      try {
-        batch(() => { setItems(restored?.items ?? queued); setOwner(session); });
-      } finally {
-        hydrating = false;
+      show(session, copy.items);
+      void openSession(session, project, isCurrent, true).catch(() => {});
+      return;
+    }
+    try {
+      // A reread waits for this window's saves, and one started while it reads is newer than what it brings.
+      const saving = writes.get(key);
+      if (saving) await saving.catch(() => {});
+      // Over a copy, only the engine itself is newer: never a stored answer, nor a read that left before its notice.
+      const queued = await deps.readQueue(scope, copy ? "awake" : undefined);
+      if (!live()) return;
+      if (writes.has(key)) {
+        if (untrack(owner) === session) return void behind.add(key);
+        return await openSession(session, project, isCurrent, true);
+      }
+      const kept = unsaved.has(key) ? saved.get(session)?.items : undefined;
+      const shown = kept ? mergeQueue(known.get(key) ?? new Map(), kept, queued) : queued;
+      known.set(key, new Map(queued.map((item) => [item.id, item])));
+      show(session, shown);
+      if (kept) {
+        // Saved again, and then read again: that save may have arrived with only its answer lost.
+        behind.add(key);
+        void persist(scope, shown).catch(() => {});
       }
     } catch (error) {
-      if (live()) setOwner(session);
+      const memory = saved.get(session);
+      if (!live()) throw error;
+      if (memory) {
+        if (untrack(owner) !== session) show(session, memory.items);
+        return;
+      }
+      // Never read: nothing here says the person removed what the engine has.
+      known.delete(key);
+      setOwner(session);
+      if (!untrack(items).length) saved.delete(session);
       throw error;
     }
   }
   function detach() {
     readRevision++;
+    const left = untrack(items);
+    if (nascent && untrack(owner) === null && left.length) waiting.set(nascent, left);
+    nascent = null;
     batch(() => { setOwner(null); setItems([]); setEditing(false); });
+  }
+  /** The task born as `provisional` has its id: what was queued during its first turn goes to it, in view or not. */
+  function born(provisional: string, session: string, project: string) {
+    const early = waiting.get(provisional);
+    if (!early || !waiting.delete(provisional)) return;
+    if (untrack(owner) === session) { setItems((queued) => [...early, ...queued]); return; }
+    const queued = [...early, ...(saved.get(session)?.items ?? [])];
+    saved.set(session, { project, items: queued });
+    void write({ ...currentScope(), session, project }, queued);
   }
   function remove(id: string, session = currentScope().session) {
     if (session) { const queue = saved.get(session); if (queue) saved.set(session, { ...queue, items: queue.items.filter(item => item.id !== id) }); }
@@ -116,17 +171,23 @@ export function createTaskQueues(deps: Dependencies) {
     saved: (session: string): Readonly<Saved> | undefined => saved.get(session),
     openSession, detach, remove, sent,
     persist: (session: string, project: string, queued: Encolado[]) => persist({ ...currentScope(), session, project }, queued),
-    adopt: (session: string) => setOwner(session),
+    adopt: (session: string) => { nascent = null; return setOwner(session); }, born,
+    /** On opening, asks the engine to dispatch what is in hand. Opening never starts a machine that is off. */
+    handOver: (session: string, project: string) => {
+      const scope = { ...currentScope(), session, project };
+      return deps.asleep?.(scope) || untrack(owner) !== session ? Promise.resolve() : persist(scope, untrack(items));
+    },
     editMode: (value: boolean) => setEditing(value),
     // What joins a queue the engine holds waits with it (`load_queue` marks it on the next read).
     enqueue: (message: Encolado, front = false) => setItems(queued => {
+      if (untrack(owner) === null && !currentScope().session) nascent = deps.unborn?.() ?? null;
       for (const seen of known.values()) seen.delete(message.id);
       const item = queued.some(row => row.held) ? { ...message, held: true } : message;
       return front ? [item, ...queued] : [...queued, item];
     }),
     edit: (id: string, text: string, mentions?: TaskMention[]) => setItems(queued => queued.map(item => item.id === id ? { ...item, text, task_mentions: mentions ?? editMentions(item, text) } : item)),
     prioritize: (id: string) => setItems(queued => { const item = queued.find(row => row.id === id); return item ? [item, ...queued.filter(row => row.id !== id)] : queued; }),
-    workspaceChanged: () => { epoch++; saved.clear(); known.clear(); behind.clear(); },
+    workspaceChanged: () => { epoch++; saved.clear(); known.clear(); behind.clear(); unsaved.clear(); waiting.clear(); nascent = null; },
     dispose: () => { disposed = true; epoch++; },
   };
 }

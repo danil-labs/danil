@@ -341,6 +341,26 @@ test("a live read asks the machine again instead of sharing a read on its way, w
   } finally { router.close(); }
 });
 
+test("a live read the relay answers from its copy starts the VM and asks once more, and an awake one never starts it", async () => {
+  const vm = fakeLink({ load_queue: ["fresh"] }), call = vm.call, woken: string[] = [];
+  let off = true;
+  // La VM se apagó y su `state` llega detrás de la respuesta: el relay contesta su copia.
+  vm.call = (id, command, ...rest) => {
+    if (command !== "load_queue" || !off) return call(id, command, ...rest);
+    vm.setState("offline");
+    return Promise.resolve({ value: ["stale"], cached: { updated_at: "2026-12-29T00:00:00Z" } });
+  };
+  const { router } = web({ cmp_vm: vm }, undefined, async (id) => { woken.push(id); off = false; vm.setState("online"); return true; });
+  const ask = (live: string) => router.handle("load_queue", { project: "p1", session: "cmp_vm~t1" }, { headers: { "x-danil-machine": "cmp_vm", "x-danil-live": live } });
+  const isOff = (e: { detail: string }) => e.detail === "machine_off";
+  try {
+    await router.handle("list_workspaces");
+    await assert.rejects(ask("awake"), isOff); await assert.rejects(ask("awake"), isOff); assert.deepEqual(woken, []);
+    vm.setState("online"); assert.deepEqual(await ask("1"), ["fresh"]); assert.deepEqual(woken, ["cmp_vm"]);
+    assert.deepEqual(await ask("awake"), ["fresh"]);
+  } finally { router.close(); }
+});
+
 /** El motor por el relay: sin `workspace` en el sobre no hay activo ni política (`active_opt` de `danil-engine`). */
 function freeRouterWeb() {
   const calls: { machine: string; command: string; workspace: string | null; args: Args }[] = [];
