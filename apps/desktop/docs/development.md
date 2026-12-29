@@ -341,8 +341,10 @@ needs a network on a Windows 10 without WebView2).
 
 ## Releases
 
-GitHub Actions no longer run: `publish.yml` does not build or publish
-anything. Desktop releases are built and checked by hand on the VMs, following
+`publish.yml` does not build or publish desktop releases automatically: GitHub Actions
+runs the PR gates (`front-gate.yml`, `requests-gate.yml`, `rust-gate.yml` on Linux and
+Windows, and `typing-lag-gate.yml` on `dev`), while desktop releases are built and checked
+by hand on the VMs, following
 [docs/release/desktop-manual.md](https://github.com/danil-labs/danil-workspace/blob/main/docs/release/desktop-manual.md)
 in `danil-workspace`. Every publication, pre-release or release, needs the
 person's explicit confirmation of the version and its type.

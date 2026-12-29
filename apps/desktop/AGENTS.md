@@ -78,6 +78,10 @@ check. A fix reproduces its defect first; if it could not be reproduced, say so.
 ## Pull requests
 
 Open them against `dev` from a branch of your fork; `dev` goes to `main` after
-QA. Run `pnpm verify` locally before asking for a merge: GitHub Actions is not
-the gate. Don't touch signing or publishing steps unless a
-maintainer asked for it.
+QA. GitHub Actions runs `front-gate.yml` (`scripts/front-gate.mjs`, failing only
+for regressions or new failing tests introduced by the PR), `requests-gate.yml`
+and `rust-gate.yml` (Linux and Windows) on every PR to `dev` and `main`, plus
+`typing-lag-gate.yml` (informational) on PRs to `dev`. Also run `pnpm verify`
+locally on every platform your change touches (especially macOS) before asking
+for a merge. Don't touch signing or publishing steps unless a maintainer asked
+for it.
