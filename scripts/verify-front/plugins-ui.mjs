@@ -107,6 +107,26 @@ const PRIVATE = {
   workspace_ids: ["1"],
 };
 
+/** Atlassian con su cuenta y la de Bitbucket, que es opcional. */
+const TWO_ACCOUNTS = row("atlassian", {
+  status: "active",
+  manifest: {
+    auth: [
+      { id: "atlassian_oauth", kind: "oauth2", provider: "atlassian", scopes: ["read:jira-work"], permissions: [{ scopes: ["read:jira-work"], label: { es: "Ver tus proyectos y tickets de Jira", en: "See your Jira projects and issues" } }] },
+      { id: "bitbucket_oauth", kind: "oauth2", provider: "bitbucket", scopes: ["repository:write"], permissions: [{ scopes: ["repository:write"], label: { es: "Ver y cambiar el código de tus repositorios", en: "See and change the code in your repositories" } }] },
+    ],
+    connections: [
+      { id: "atlassian_account", kind: "oauth_account", title: { es: "Jira y Confluence", en: "Jira and Confluence" }, auth: "atlassian_oauth", providers: ["atlassian"] },
+      { id: "bitbucket_account", kind: "oauth_account", title: { es: "Bitbucket", en: "Bitbucket" }, auth: "bitbucket_oauth", providers: ["bitbucket"] },
+    ],
+  },
+});
+const twoAccounts = (bitbucket, over) => ({
+  items: [TWO_ACCOUNTS],
+  // Bitbucket primero: la pantalla las busca por `id`, no por posición.
+  connectionList: { atlassian: [["bitbucket_account", bitbucket, over], ["atlassian_account", "connected"]].map(([id, status, more]) => ({ ...connection("atlassian", status, more), prerequisite: undefined, id })) },
+});
+
 const INSTALLED = () => [
   row("core", { status: "active" }),
   row("messaging", { status: "active" }),
@@ -202,7 +222,7 @@ async function attach(page, state) {
         if (state.hold === slug) return new Promise(() => {});
         if (state.connStatus?.[slug]) return problem(state.connStatus[slug], "internal_error");
         const own = state.connections?.[slug] ?? (slug === "google-calendar" ? connection(slug, "connected") : slug === "cloudflare" ? connection(slug, "needs_reconnect") : connection(slug, "not_connected"));
-        return json({ connections: [own] });
+        return json({ connections: state.connectionList?.[slug] ?? [own] });
       }
       if (method === "POST") return state.startFails ? problem(502, "provider_unavailable") : json({ authorize_url: "https://accounts.example.com/authorize", expires_at: null });
       return state.disconnectFails ? problem(502, "provider_unavailable") : json({});
@@ -224,8 +244,8 @@ const click = async (page, scope, name) => {
   await wait(page, 350);
 };
 const L = {
-  es: { connect: /^Conectar$/, manage: /^Administrar$/, reconnect: /^(Reconectar|Volver a conectar)$/, token: /^(Token de API|Usar una clave)$/, remove: /^Quitar$/, change: /^Cambiar$/, register: /plugin privado$/, disconnect: /^Desconectar$/, submitToken: /^(Guardar e instalar|Conectar)$/, all: /^Todos los workspaces$/, registerSubmit: /^(Registrar e instalar|Agregar plugin)$/, can: /^Qué puede hacer Danil/, will: /^Qué podrá hacer Danil/, retry: /^Reintentar$/, limit: /Demasiados intentos/, offered: /no habilitó/, check: /No se pudo revisar/, there: /te mostrará los permisos/, empty: /^Pega la clave/, json: /no es JSON/, sign: /^Conectar/, failed: /Hubo un error/, missing: /^Falta$/, back: /Abrir la página otra vez/ },
-  en: { connect: /^Connect$/, manage: /^Manage$/, reconnect: /^Reconnect$/, token: /^(API token|Use a key)$/, remove: /^Remove$/, change: /^Change$/, register: /private plugin$/, disconnect: /^Disconnect$/, submitToken: /^(Save and install|Connect)$/, all: /^All workspaces$/, registerSubmit: /^(Register and install|Add plugin)$/, can: /^What Danil can do/, will: /^What Danil will be able/, retry: /^(Retry|Try again)$/, limit: /Too many attempts/, offered: /disabled Google/, check: /Couldn.t check/, there: /will show you the permissions/, empty: /^Paste the key to/, json: /not valid JSON/, sign: /^Connect/, failed: /An error occurred/, missing: /^Missing$/, back: /Open the page again/ },
+  es: { connect: /^Conectar$/, manage: /^Administrar$/, reconnect: /^(Reconectar|Volver a conectar)$/, token: /^(Token de API|Usar una clave)$/, remove: /^Quitar$/, change: /^Cambiar$/, register: /plugin privado$/, disconnect: /^Desconectar$/, submitToken: /^(Guardar e instalar|Conectar)$/, all: /^Todos los workspaces$/, registerSubmit: /^(Registrar e instalar|Agregar plugin)$/, optional: /^Opcional\./, connected: /^Conectado$/, optionalBody: /funciona sin ella/, code: /código de tus repositorios/, can: /^Qué puede hacer Danil/, will: /^Qué podrá hacer Danil/, retry: /^Reintentar$/, limit: /Demasiados intentos/, offered: /no habilitó/, check: /No se pudo revisar/, there: /te mostrará los permisos/, empty: /^Pega la clave/, json: /no es JSON/, sign: /^Conectar/, failed: /Hubo un error/, missing: /^Falta$/, back: /Abrir la página otra vez/ },
+  en: { connect: /^Connect$/, manage: /^Manage$/, reconnect: /^Reconnect$/, token: /^(API token|Use a key)$/, remove: /^Remove$/, change: /^Change$/, register: /private plugin$/, disconnect: /^Disconnect$/, submitToken: /^(Save and install|Connect)$/, all: /^All workspaces$/, registerSubmit: /^(Register and install|Add plugin)$/, optional: /^Optional\./, connected: /^Connected$/, optionalBody: /works without it/, code: /code in your repositories/, can: /^What Danil can do/, will: /^What Danil will be able/, retry: /^(Retry|Try again)$/, limit: /Too many attempts/, offered: /disabled Google/, check: /Couldn.t check/, there: /will show you the permissions/, empty: /^Paste the key to/, json: /not valid JSON/, sign: /^Connect/, failed: /An error occurred/, missing: /^Missing$/, back: /Open the page again/ },
 };
 
 /**
@@ -262,6 +282,9 @@ const STATES = [
   { name: "23-fallo-al-desconectar", sees: ["failed"], state: { ...calendar("connected"), disconnectFails: true }, do: async (p, l) => { await click(p, card("google-calendar"), l.manage); await click(p, '[role="dialog"]', l.disconnect); await click(p, '[role="dialog"]', l.disconnect); } },
   { name: "24-consulta-falla-esperando", grants: "google-calendar", sees: ["back"], state: calendar("not_connected"), do: async (p, l, state) => { await click(p, card("google-calendar"), l.connect); await click(p, '[role="dialog"]', l.sign); state.connStatus = { "google-calendar": 500 }; await wait(p, 2600); } },
   { name: "25-falta-identidad", sees: ["missing"], state: { items: [PRIVATE], connections: { erp: connection("erp", "needs_reconnect", { missing_scopes: ["email"] }) } }, do: (p, l) => click(p, card("erp"), l.reconnect) },
+  { name: "26-cuenta-opcional", page: true, sees: ["optional", "connected"], state: twoAccounts("not_connected"), do: (p, l) => p.locator("[data-extension-optional-account=bitbucket_account]").getByRole("button", { name: l.connect }).waitFor({ timeout: 4000 }) },
+  { name: "27-conectar-opcional", sees: ["optionalBody", "code"], state: twoAccounts("not_connected"), do: (p, l) => click(p, "[data-extension-optional-account=bitbucket_account]", l.connect) },
+  { name: "28-opcional-conectada", sees: ["code"], state: twoAccounts("connected", { account_label: "ana-acme" }), do: (p, l) => click(p, "[data-extension-optional-account=bitbucket_account]", l.manage) },
   { name: "30-token", state: only("cloudflare", {}, connection("cloudflare", "not_connected")), do: (p, l) => click(p, card("cloudflare"), l.token) },
   { name: "31-token-vacio", sees: ["empty"], state: only("cloudflare", {}, connection("cloudflare", "not_connected")), do: async (p, l) => { await click(p, card("cloudflare"), l.token); await p.locator('[role="dialog"] input').press("Enter"); await wait(p, 300); } },
   { name: "32-token-rechazado", sees: ["failed"], state: only("cloudflare", {}, connection("cloudflare", "not_connected")), do: async (p, l) => { await click(p, card("cloudflare"), l.token); await p.locator('[role="dialog"] input').fill("clave-de-prueba"); await click(p, '[role="dialog"]', l.submitToken); await wait(p, 500); } },

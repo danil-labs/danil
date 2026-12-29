@@ -5,12 +5,18 @@
  */
 import { createEffect, createSignal, type Accessor } from "solid-js";
 import type { ExtensionReconnectRequest } from "../../../../platform-client/src/extension-connections.ts";
+import { optionalAccountFor } from "../model/extension-accounts";
 import { extensionConnectMode, findExtensionByIntent } from "../model/extensions";
 import { clearConnectorIntent, connectorIntent } from "../queries/connector-intent";
 import type { createExtensionConnections } from "../queries/extension-connections";
 import type { ExtensionCatalogItem } from "../queries/extensions";
 
-export type OAuthTarget = { extensionId: string; reconnect: ExtensionReconnectRequest | null };
+export type OAuthTarget = {
+  extensionId: string;
+  /** Una de las cuentas opcionales del plugin; `null` es la principal. */
+  connectionId: string | null;
+  reconnect: ExtensionReconnectRequest | null;
+};
 
 export function createExtensionConnect(deps: {
   items: Accessor<ExtensionCatalogItem[]>;
@@ -25,10 +31,10 @@ export function createExtensionConnect(deps: {
   const modeOf = (item: ExtensionCatalogItem) => extensionConnectMode(item, deps.connections.itemsOf(item.id));
 
   /** «Conectar»: la cuenta OAuth si el manifiesto la declara y se ofrece; si no, el token sellado (solo admin). */
-  const openConnect = (item: ExtensionCatalogItem, reconnect: ExtensionReconnectRequest | null = null) => {
+  const openConnect = (item: ExtensionCatalogItem, reconnect: ExtensionReconnectRequest | null = null, connectionId: string | null = null) => {
     const mode = modeOf(item);
-    if (mode === "oauth") {
-      setOauthTarget({ extensionId: item.id, reconnect });
+    if (connectionId || mode === "oauth") {
+      setOauthTarget({ extensionId: item.id, connectionId, reconnect });
       void deps.connections.load(item.id, true);
     } else if (mode === "secret" && deps.isAdmin()) {
       setSecretTarget(item);
@@ -39,7 +45,7 @@ export function createExtensionConnect(deps: {
   const openReconnect = (request: ExtensionReconnectRequest, fallback?: ExtensionCatalogItem): boolean => {
     const item = (request.extension_id && deps.items().find((i) => i.id === request.extension_id)) || fallback;
     if (!item || modeOf(item) !== "oauth") return false;
-    openConnect(item, request);
+    openConnect(item, request, optionalAccountFor(item, request.provider));
     return true;
   };
 
@@ -47,7 +53,7 @@ export function createExtensionConnect(deps: {
     const requested = connectorIntent();
     if (!requested || deps.loading()) return;
     const matched = findExtensionByIntent(deps.items(), requested);
-    if (matched && (matched.installed || !deps.isPlanLocked(matched))) openConnect(matched);
+    if (matched && (matched.installed || !deps.isPlanLocked(matched))) openConnect(matched, null, optionalAccountFor(matched, requested));
     clearConnectorIntent(requested);
   });
 

@@ -157,6 +157,8 @@ export function InstalledExtensionCard(props: {
   confirming: boolean;
   /** La conexión de cuenta del plugin resuelta por el servidor (`null` sin cargar o sin cuenta OAuth). */
   oauthConnection?: ExtensionConnection | null;
+  /** Las cuentas opcionales (`ExtensionOptionalAccounts`). */
+  optionalAccounts?: JSX.Element;
   /** «Cuenta para los canales»; `null` si el plugin no tiene cara Canal con `oauth2`. */
   agentConnection?: Omit<ExtensionAgentConnectionProps, "busy"> | null;
   activeWorkspaceId?: string | null;
@@ -307,6 +309,7 @@ export function InstalledExtensionCard(props: {
       <Show when={oauthAccount()}>
         {(account) => <ExtensionFact label={t("settings.extensions.account")} value={account()} />}
       </Show>
+      {props.optionalAccounts}
       <Show when={extensionHasWorkspaceScope(props.item)}>
         <div data-extension-workspace-scope="">
           <ExtensionFact
