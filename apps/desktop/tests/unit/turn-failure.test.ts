@@ -24,6 +24,7 @@ import {
   TOPE_DE_SALTOS as MAX_HOPS,
 } from "../../../../packages/features/chat/src/model/inboxRows.ts";
 import { transcripcion as transcript } from "../../../../packages/features/chat/src/model/transcript.ts";
+import { statusPresentation } from "../../../../packages/ui/src/lib/status/index.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -38,6 +39,7 @@ test("cada clase de fallo dice algo distinto", () => {
     "sin_espacio",
     "max_tokens",
     "max_turn_requests",
+    "respuesta_cortada",
     "tope_de_gasto",
     "credencial",
     "proveedor_caido",
@@ -386,4 +388,29 @@ test("un trozo que ya no existe se dice como versión nueva, con «Recargar» y 
   const otro = mensajeDeFallo(new TypeError("Cannot read properties of undefined (reading 'x')"));
   assert.equal(otro.fallo.clase, "desconocido");
   assert.match(otro.fallo.detail, /Cannot read properties/);
+});
+
+test("respuesta_cortada muestra frase limpia en es y en, sin spinner y con «Reintentar»", () => {
+  const row = {
+    role: "system",
+    meta: "fallo",
+    text: "crudo",
+    fallo: {
+      clase: "respuesta_cortada",
+      status_class: "error" as const,
+      action: "retry",
+      detail: "x",
+    },
+  };
+  const st = statusDelHilo(row);
+  assert.equal(st.code, "respuesta_cortada");
+  assert.equal(st.clase, "error");
+  assert.equal(st.action, "retry");
+  assert.equal(statusPresentation(st).icon, "none");
+  assert.equal(failureText(row), "La respuesta se cortó antes de terminar.");
+  assert.deepEqual(rowAction(row, true), { accion: "reintentar", clave: "chat.failure.retry" });
+  const es = JSON.parse(readFileSync(join(root, "src/locales/es/chat.json"), "utf8")) as Record<string, string>;
+  const en = JSON.parse(readFileSync(join(root, "src/locales/en/chat.json"), "utf8")) as Record<string, string>;
+  assert.equal(es["chat.failure.respuesta_cortada"], "La respuesta se cortó antes de terminar.");
+  assert.equal(en["chat.failure.respuesta_cortada"], "The answer was cut off before it finished.");
 });
