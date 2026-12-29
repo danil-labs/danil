@@ -58,7 +58,7 @@ export { type AttentionRow, delegatedAttention, delegatedFamilies, withFamilyAct
 export { type TaskTreeRow, type TaskBranch, taskIdentity, taskParent, buildTaskTree, withTaskAncestors, taskDescendants, familySubtasks } from "./tree.ts";
 
 export { type WorkState, WORK_STATES, workStateOf } from "./workState.ts";
-export { type ModelSession, type Surface, type SurfaceModel, chipModel, defaultSurfaceModel, menuSurfaces, surfaceHas, surfaceOf } from "./surfaces.ts";
+export { type ModelSession, type Surface, type SurfaceCapabilities, type SurfaceModel, chipModel, defaultSurfaceModel, menuSurfaces, surfaceHas, surfaceOf } from "./surfaces.ts";
 
 export {
   DANIL_CREDITS_CLAUDE_SURFACE,
@@ -82,10 +82,13 @@ export {
   FREE_ROUTER_OPENCODE,
   FREE_ROUTER_PREFIX,
   OPENCODE,
+  QUEUE_ONLY_STEER_AGENTS,
   RETIRED_AGENTS,
   canonicalAgentId,
   isDanilFreeRouterModel,
   isFreeRouterAgent,
   isFreeRouterModel,
   isRetiredAgent,
+  supportsLiveTurnSettings,
+  supportsSteer,
 } from "./agents.ts";

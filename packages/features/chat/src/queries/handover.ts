@@ -7,7 +7,7 @@ import { capabilities } from "../../../../host/src/platform";
 import { claveDe, prosaDe } from "../../../../ui/src/Failure";
 import { canHandOverTask, handoverMatches, shellCli, type HandoverPending } from "../model/handover";
 import { type HandoverState } from "../model/handover.ts";
-import { MODO_AUTOMATICO } from "../model/modes";
+import { MODO_AUTOMATICO, restringePermisos } from "../model/modes";
 import { saveTaskMode } from "./task-mode.ts";
 import { type Session } from "../model/transcript";
 import { PROVIDER_HANDOFF_FEATURE, SESSION_MODEL_FEATURE } from "../../../../engine-client/src/index.ts";
@@ -37,6 +37,7 @@ export type HandoverDeps = {
   model: Accessor<string>;
   modo: Accessor<string>;
   notifyProfiles: () => void;
+  onModeUnconfirmed?: (sesion: string) => void;
   opcionesDeLaTarea: (id: string | null | undefined, workspace: string | null | undefined) => { headers: { [k: string]: string; }; };
   permissions: ReturnType<typeof createThreadStream>["permissions"];
   project: Accessor<string>;
@@ -56,7 +57,7 @@ export type HandoverDeps = {
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 4591–4883, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createHandover(deps: HandoverDeps) {
-  const { activeView, agent, avisar, borrador, busy, claveAbierta, composer, deLaTarea, draftMachine, drafts, esChatDeAgente, filaDe, machines, model, modo, notifyProfiles, opcionesDeLaTarea, permissions, project, reatarVistaPrevia, responderPermiso, sessionId, setDraftBases, setError, setNaciendo, setTraspasoPendiente, threads, traspasoPendiente, traspasos, vivas, workspaceActivo } = deps;
+  const { activeView, agent, avisar, borrador, busy, claveAbierta, composer, deLaTarea, draftMachine, drafts, esChatDeAgente, filaDe, machines, model, modo, notifyProfiles, onModeUnconfirmed, opcionesDeLaTarea, permissions, project, reatarVistaPrevia, responderPermiso, sessionId, setDraftBases, setError, setNaciendo, setTraspasoPendiente, threads, traspasoPendiente, traspasos, vivas, workspaceActivo } = deps;
   /**
    * Elegir en el único menú del chat: la fila ya trae agente,
    * superficie y modelo, que forman una sola elección. Actualizarlos
@@ -256,6 +257,7 @@ export function createHandover(deps: HandoverDeps) {
    * cambiar con qué arrancan las próximas.
    */
   function elegirModo(id: string) {
+    const previo = modo();
     composer.chooseMode(id);
     const sesion = sessionId();
     if (!sesion) {
@@ -273,7 +275,15 @@ export function createHandover(deps: HandoverDeps) {
       mode: id,
       destino: deLaTarea(sesion),
       saved: () => { if (busy() && id === MODO_AUTOMATICO) void aprobarPendientes(sesion); },
-      failed: avisar(sesion),
+      failed: (e) => {
+        const clave = claveDe(e);
+        if (clave === "chat.mode.unsupported" || clave === "chat.mode.not_running") return;
+        if (clave === "chat.mode.unconfirmed") {
+          if (restringePermisos(previo, id)) onModeUnconfirmed?.(sesion);
+          return;
+        }
+        avisar(sesion)(e);
+      },
       applied: (state) => { if (sessionId() === sesion) composer.taskMode(state); },
     });
   }

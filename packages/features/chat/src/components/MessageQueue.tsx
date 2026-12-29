@@ -22,6 +22,8 @@ export type ColaDeMensajesProps = {
   compact?: boolean;
   items: Encolado[];
   pending?: string[];
+  /** Mensajes cuya entrega a mitad del turno no se confirmó y siguen en la cola. */
+  unconfirmed?: string[];
   /** The transcript already presents this pending input; omit it from the queue list while handoff owns it. */
   handoffItemId?: string;
   /** True while a turn or stop barrier is active so direct resend actions stay disabled. */
@@ -186,6 +188,11 @@ export default function ColaDeMensajes(props: ColaDeMensajesProps) {
                       >
                         {it.text}
                       </span>
+                      <Show when={!it.uncertain && props.unconfirmed?.includes(it.id)}>
+                        <span class="mt-0.5 text-xs text-warning-strong" data-queue-steer-unconfirmed="">
+                          {t("chat.queue.steer_unconfirmed")}
+                        </span>
+                      </Show>
                     </span>
 
                     {/* Solo cuando difiere de lo que hay puesto ahora: eso es lo

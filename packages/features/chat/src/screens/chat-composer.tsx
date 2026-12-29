@@ -11,7 +11,9 @@ import { StatusNote } from "../../../../ui/src/StatusNote";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { MARCA_SIN_ELEGIR } from "../../../../ui/src/lib/surfaceMarks";
 import { sharedLazy } from "../../../../ui/src/lib/sharedLazy";
+import { supportsLiveTurnSettings } from "../../../../ui/src/lib/tasks/index.ts";
 import VentanaDeContexto from "../components/ContextWindow";
+import { ComposerNotices } from "../components/ComposerNotices";
 import { ComposerAction } from "../components/composer/ComposerAction";
 
 const FilaDeAdjuntos = sharedLazy(async () => ({ default: (await import("./Attachments")).FilaDeAdjuntos }));
@@ -42,6 +44,8 @@ export type ChatComposerDeps = { CampoDeLaCaja: ReturnType<typeof createChatComp
 /** Movido tal cual de Chat.tsx (el componente `Chat`, tarea 2.6). Lo que usa del cuerpo de Chat llega por `deps`. */
 export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
   const { CampoDeLaCaja, MenuDeSugerencias, PermisoDeLaCaja, PreguntaDeLaCaja, actual, attachmentFailure, bloqueoDeSuperficie, cambiarModo, composerBuffer, efforts, elegido, elegirArchivos, entradaActiva, faltaUnanime, listo, mandar, modoAlMargen, modoTerminal, mostrarProyecto, opciones, preguntaPendiente, preguntaPlegada, presentation, setSoltadoDe, cajasVisibles, cancelarCaja, ordenesOcultas } = deps;
+  let modelPickerSlot: HTMLDivElement | undefined;
+  const openModelPicker = () => modelPickerSlot?.querySelector<HTMLButtonElement>("button")?.click();
   const hasMessage = createMemo(() => composerBuffer.hasText() || props.adjuntos.length > 0);
   const sinModelos = createMemo(() => proveedoresSinModelos(props.superficies ?? [], props.catalogos));
   // Una cuenta que contestó sin modelos ya no está cargando: el selector se abre y lo dice.
@@ -128,6 +132,7 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
                     imposible buscar Claude, Codex y OpenCode en el mismo menú.
                     La marca sale del agente que sirve la superficie: «OpenCode»
                     y «Modelos gratuitos» son dos entradas del mismo proveedor. */}
+                <div ref={modelPickerSlot} class="contents">
                 <SelectorDeModelo
                   pildora
                   alerta={Boolean(cuentaBloqueada())}
@@ -154,7 +159,9 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
                   modoLimite={props.modoLimite ?? null}
                   modoDisabled={!listo()}
                   onModo={cambiarModo}
+                  appliesNextTurn={Boolean(props.busy && (actual()?.provider ?? props.agent) && !supportsLiveTurnSettings(actual()?.provider ?? props.agent))}
                 />
+                </div>
               </Show>
             </Show>
 
@@ -203,6 +210,14 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
 
       {/* Pegada a la caja y encima: lo que va a salir después está donde se
           escribió, no en una columna aparte. */}
+      <ComposerNotices
+        banners={props.composerBanners ?? []}
+        busy={Boolean(props.busy)}
+        onDismiss={(id) => props.onDismissBanner?.(id)}
+        onStopTurn={() => void props.onStop()}
+        onChangeModel={!props.modelLocked ? openModelPicker : undefined}
+        onOpenMcpSettings={props.onAbrirAjustes ? () => props.onAbrirAjustes?.("mcp") : undefined}
+      />
       <Show when={props.cola.items.length > 0 || (props.cola.pending?.length ?? 0) > 0}>
         <ColaDeMensajes {...props.cola} handoffItemId={props.handoff?.queueItemId} blocked={Boolean(props.cola.blocked || props.busy || props.stopping || props.handoff)} canInterrupt={props.cola.canInterrupt ?? Boolean(props.busy || props.stopping)} compact={presentation().compactQueue} onOpenTask={props.onOpenTask} />
       </Show>

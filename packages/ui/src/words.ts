@@ -224,6 +224,7 @@ const es = {
   "chat.effort.level.xhigh": "Muy alto",
   "chat.effort.level.max": "Máx",
   "chat.mode.listbox": "Permisos",
+  "chat.mode.next_turn_hint": "Aplica en el siguiente turno",
   "chat.mode.none": "sin elegir",
   "chat.commands.skills": "Skills",
   "chat.commands.no_match": "Nada coincide.",
