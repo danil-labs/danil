@@ -106,7 +106,10 @@ export function webSessionCommands(transport: EdgeTransport, options: { expired:
   // Un conjunto con las mismas sesiones conserva las lecturas cacheadas; un cambio real sí las invalida.
   const readSet = async () => {
     const epoch = sessionSigEpoch;
-    const read = parseStatus(await (await transport.call("identity/sessions")).json());
+    const body = await (await transport.call("identity/sessions")).json() as { items?: unknown } | null;
+    // identity cerró todas las sesiones y el conjunto sigue: es «sin sesión», no una respuesta a medias.
+    if (Array.isArray(body?.items) && !body.items.length) throw new EdgeError(401, null, "session_not_in_set");
+    const read = parseStatus(body);
     if (epoch === sessionSigEpoch) {
       const sig = sessionSetSignature(read);
       if (lastSessionSig !== null && sig !== lastSessionSig) reads.invalidate();
