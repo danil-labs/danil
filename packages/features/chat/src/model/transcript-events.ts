@@ -106,7 +106,8 @@ export function transcriptEvent(messages: Msg[], event: ChatEvent, metadata: Tra
       }
       if (kind === "notice") {
         const message = clavesConocidas().has(text) ? t(text) : text;
-        append((m) => [...m, { role: "system", text: message, meta: meta?.startsWith("handler_") ? meta : "aviso" }]);
+        const preservedMeta = meta?.startsWith("handler_") || meta === "task_loop_detected" ? meta : "aviso";
+        append((m) => [...m, { role: "system", text: message, meta: preservedMeta }]);
         return result;
       }
 

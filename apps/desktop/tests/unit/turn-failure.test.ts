@@ -187,7 +187,7 @@ test("la línea del cupo dice a qué cuenta pasó y por qué", () => {
   assert.doesNotMatch(today, /\d{4}/, `sobra la fecha: ${today}`);
   assert.equal(
     quotaChangeText({ from: "Cuenta 1", to: "Cuenta 2" }),
-    "Se acabó el cupo de Cuenta 1; la tarea siguió con Cuenta 2.",
+    "Límite alcanzado en Cuenta 1 · continuó con Cuenta 2",
   );
   assert.equal(
     quotaChangeText({ from: "Cuenta 1" }),
@@ -279,7 +279,8 @@ test("la entrega guardada antes nombra su tarea por el id de su prosa", () => {
 test("un fallo antes de arrancar conserva el diagnóstico y ofrece instrucciones", () => {
   const message = mensajeDeFallo({ code: "launch_failed", message: "spawn failed" });
   assert.match(failureText(message), /No se pudo completar la acción/);
-  assert.match(failureText(message), /soporte/);
+  assert.match(failureText(message), /Inténtalo de nuevo/);
+  assert.doesNotMatch(failureText(message), /soporte/i);
   assert.match(message.fallo.detail, /launch_failed/);
   assert.match(message.fallo.detail, /spawn failed/);
   assert.doesNotMatch(failureText(message), /object Object/);
@@ -288,7 +289,8 @@ test("un fallo antes de arrancar conserva el diagnóstico y ofrece instrucciones
 test("el historial con object Object ofrece una salida al volver a abrirlo", () => {
   for (const fallo of [undefined, { clase: "desconocido", detail: "" }, { clase: "future_class", detail: "" }]) {
     const text = failureText({ text: "[object Object]", fallo });
-    assert.match(text, /soporte/);
+    assert.match(text, /Inténtalo de nuevo/);
+    assert.doesNotMatch(text, /soporte/i);
     assert.doesNotMatch(text, /object Object/);
   }
 });

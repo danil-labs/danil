@@ -37,11 +37,11 @@ import { HostError } from "../../../../../lib/hosts";
 import { keepAnswered, rememberAnswered } from "../../../../../lib/answerEnds";
 import { type ChatLine, type Line, type LivePiece, type WorkLine, applyLive, lineMatches, liveAfterRead, runClock, savesLive, workRuns } from "../../../../../lib/steps";
 import { nextConcreteCaption, presentMobileActivity } from "../../../../../lib/activityLabels";
-import { failureSentence, failureStatus, mobileErrorStatus, retryTarget } from "../../../../../lib/failureNotice";
+import { failureKey, failureSentence, failureStatus, mobileErrorStatus, retryTarget } from "../../../../../lib/failureNotice";
 import { StatusNote } from "../../../../../ui/StatusNote";
 import { type QueueTarget, dropQueued, engineQueueView, readEngineQueue, releaseQueue, resendQueued } from "../../../../../lib/engineQueue";
 import type { Encolado } from "../../../../../../../../packages/ui/src/lib/queue.ts";
-import { QueueMemory, steerMemory, steerNotice, steerRefusal, queueMemory, taskBusy } from "../../../../../lib/steer";
+import { QueueMemory, canSteer, steerMemory, steerNotice, steerRefusal, queueMemory, taskBusy } from "../../../../../lib/steer";
 import { handoverGate, livePending, sendWithHandover, type PendingHandover } from "../../../../../lib/handover";
 import { publishWork, releaseWork } from "../../../../../lib/workSheet";
 import { hasKey, lang, sayPhrase, t, w } from "../../../../../lib/i18n";
@@ -678,7 +678,8 @@ export default function TaskScreen() {
     return switchLiveMode(host, workspace, folder, id, mode, () => chosenMode.current === mode)
       .then(() => refresh().then(() => true, () => true))
       .catch((error) => {
-        fail(error);
+        const key = failureKey(error);
+        if (key !== "chat.mode.unsupported" && key !== "chat.mode.not_running") fail(error);
         return refresh().then(() => false, () => false);
       });
   };
@@ -1337,7 +1338,7 @@ export default function TaskScreen() {
           onResend: (item) => void onQueue((at) => resendQueued(at, item.id)),
           onRemove: host?.power() === "on" ? (item) => void onQueue((at) => dropQueued(at, item.id)) : undefined,
         }}
-        steerRefused={steerMemory.refuses(params.host, view?.session.provider)}
+        steerRefused={!canSteer(params.host, view?.session.provider ?? taskRow?.provider, steerMemory)}
         onStopAndSend={waiting || questions.length ? undefined : stop}
         choice={choice}
         onModelChoice={saveModel}

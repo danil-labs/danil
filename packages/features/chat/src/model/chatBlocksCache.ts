@@ -141,6 +141,7 @@ function buildRawBlocks(
     if (m.meta === "shell_reply") continue;
     const anterior = out.at(-1);
     if (m.meta === "cupo" && anterior?.tipo === "msg" && cupoResuelveElFallo(anterior.msg.fallo?.clase)) out.pop();
+    if (m.meta === "cupo" && !m.quota?.from && !m.quota?.to) continue;
     if (esFalloReal(m) && !helpers.isInterruption(m) && anterior?.tipo === "pasos") {
       anterior.failedBeforeError = true;
     }
@@ -155,6 +156,7 @@ function buildRawBlocks(
       || m.meta === "engine_updated"
       || m.meta === "provider_handover"
       || m.meta === "steer_refused"
+      || m.meta === "task_loop_detected"
       || esFilaDeLaBandeja(m.meta)
       || esSalidaDeComando(m.meta)
       || m.contexto
