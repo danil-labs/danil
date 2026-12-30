@@ -1,6 +1,4 @@
-Danil 0.3.10 fixes Codex tasks that use MCP servers and protects queued messages.
+Danil 0.3.11 updates the engine to prevent long Danil Credits responses from being cut short and ensures tool executions close cleanly with their command output.
 
-- **Codex works with your MCP servers again.** With recent Codex versions, a task with MCP servers closed before it could start. It now starts normally.
-- **Codex failures say why.** If Codex cannot start, the task shows the reason instead of a generic error.
-- **The queue keeps your messages.** Messages waiting while a task works are kept, even when the task is open in more than one place.
-- **Messages to a busy task.** Writing while the agent works is more reliable: the message reaches the current turn or waits for its place.
+- **Long Danil Credits replies finish without timing out.** Responses that take longer than two minutes while streaming keep going cleanly instead of cutting off mid-reply.
+- **Tool executions close with their full output.** Commands and tools in OpenCode and ACP agents now finish cleanly and always display their output.

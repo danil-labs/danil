@@ -1,6 +1,4 @@
-Danil 0.3.10 arregla las tareas de Codex con servidores MCP y cuida los mensajes en cola.
+Danil 0.3.11 actualiza el motor para que las respuestas largas con Danil Credits no se corten y para que cada herramienta cierre correctamente con la salida de su comando.
 
-- **Codex vuelve a trabajar con tus servidores MCP.** Con las versiones recientes de Codex, una tarea con servidores MCP se cerraba antes de empezar. Ahora arranca con normalidad.
-- **Los fallos de Codex dicen por qué.** Si Codex no puede arrancar, la tarea muestra el motivo en lugar de un error genérico.
-- **La cola no pierde mensajes.** Lo que queda en espera mientras una tarea trabaja se conserva, aunque la tengas abierta en más de un lugar.
-- **Mensajes a una tarea ocupada.** Escribir mientras el agente trabaja es más fiable: el mensaje llega al turno en curso o espera su lugar.
+- **Las respuestas largas con Danil Credits terminan sin cortarse.** Las respuestas que tardan más de dos minutos mientras se generan continúan hasta el final en lugar de interrumpirse a la mitad.
+- **Las herramientas cierran con su salida completa.** Los comandos y herramientas en OpenCode y agentes ACP ahora cierran correctamente y muestran siempre su salida.
