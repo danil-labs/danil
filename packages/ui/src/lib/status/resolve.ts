@@ -1,9 +1,6 @@
 import { isDiskFull } from "../disk-space.ts";
 import { isChunkLoadError, isChunkReloading } from "../new-version.ts";
-import {
-  type DanilCreditsAffordableModel,
-  isDanilCreditsAffordableModel,
-} from "../tasks/danil-services.ts";
+import { isDanilCreditsAffordableModel } from "../tasks/danil-services.ts";
 import {
   CLASS_FALLBACK_MESSAGE_KEY,
   STATUS_CATALOG,
@@ -62,7 +59,7 @@ function readValidAmountMicro(value: unknown): string | undefined {
   return AMOUNT_MICRO_RE.test(trimmed) ? trimmed : undefined;
 }
 
-function readValidAffordableModel(value: unknown): DanilCreditsAffordableModel | undefined {
+function readValidAffordableModel(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const trimmed = value.trim();
   return isDanilCreditsAffordableModel(trimmed) ? trimmed : undefined;
@@ -177,7 +174,7 @@ type ProducerMeta = {
   canWake?: boolean;
   availableMxnMicro?: string;
   model?: string;
-  affordableModel?: DanilCreditsAffordableModel;
+  affordableModel?: string;
 };
 
 function readProducerMeta(error: unknown, now: number, depth = 0): ProducerMeta {

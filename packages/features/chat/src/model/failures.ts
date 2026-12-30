@@ -13,7 +13,7 @@ import { isInterruptionText, statusOf, statusOfTurn } from "../../../../ui/src/l
 import type { Status, StatusClass } from "../../../../ui/src/lib/status/types.ts";
 import {
   DANIL_CREDITS_CLAUDE_SURFACE,
-  isDanilCreditsTierMoreCapable,
+  normalizeDanilCreditsModelId,
   parseAffordableDanilCreditsModel,
 } from "../../../../ui/src/lib/tasks/index.ts";
 
@@ -378,9 +378,10 @@ export function prosaDelCambioPorCupo(c: CambioPorCupo) {
 }
 
 /**
- * Resuelve la opción de modelo sugerida por el servidor (`affordable_model`, lista cerrada),
- * solo si existe en el catálogo utilizable y el modelo actual es estrictamente más capaz.
- * La app nunca deduce qué modelo cabe: sin `affordableModel` devuelve `null`.
+ * Resuelve la opción de modelo sugerida por el servidor (`affordable_model`),
+ * solo si ese modelo está en la lista de modelos que la app muestra y es utilizable
+ * (y sin ofrecer el mismo nivel ni uno más capaz cuando el modelo actual también está en el catálogo).
+ * La app nunca deduce qué modelo cabe ni fija una lista de niveles en código.
  */
 export function lighterCreditsOption(params: {
   affordableModel?: string | null;
@@ -391,21 +392,33 @@ export function lighterCreditsOption(params: {
   lockedAgent?: string;
 }): OpcionDeModelo | null {
   if (params.modelLocked) return null;
-  const targetTier = parseAffordableDanilCreditsModel(params.affordableModel);
-  if (!targetTier) return null;
-  if (!isDanilCreditsTierMoreCapable(params.currentModel, targetTier)) return null;
-  const candidates = (params.options ?? []).filter(
-    (option) =>
-      option.usable &&
-      (!params.lockedAgent || option.agent === params.lockedAgent) &&
-      option.model.id === targetTier,
+  const targetId = parseAffordableDanilCreditsModel(params.affordableModel);
+  if (!targetId) return null;
+  const currentId = normalizeDanilCreditsModelId(params.currentModel);
+  if (!currentId || currentId === targetId) return null;
+
+  const usableOptions = (params.options ?? []).filter(
+    (option) => option.usable && (!params.lockedAgent || option.agent === params.lockedAgent),
   );
+  const candidates = usableOptions.filter((option) => option.model.id === targetId);
   if (candidates.length === 0) return null;
-  return (
+
+  const chosen =
     candidates.find((option) => params.currentSurface && option.superficie === params.currentSurface) ??
     candidates.find((option) => option.superficie === DANIL_CREDITS_CLAUDE_SURFACE) ??
-    candidates[0]
-  );
+    candidates[0];
+
+  // Exige comprobar el orden relativo en la lista ordenada del catálogo de la misma superficie:
+  // si el modelo actual no aparece en `sameSurface` (orden no demostrable) o el sugerido no es
+  // estrictamente anterior, falla cerrado para nunca ofrecer un nivel igual o más capaz.
+  const sameSurface = usableOptions.filter((option) => option.superficie === chosen.superficie);
+  const currentIndex = sameSurface.findIndex((option) => option.model.id === currentId);
+  const targetIndex = sameSurface.findIndex((option) => option.model.id === targetId);
+  if (currentIndex === -1 || targetIndex === -1 || targetIndex >= currentIndex) {
+    return null;
+  }
+
+  return chosen;
 }
 
 /** Manejadores de `StatusNote` para un hito de fallo en el hilo. */

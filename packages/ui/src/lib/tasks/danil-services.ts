@@ -1,16 +1,7 @@
 import { isDanilFreeRouterModel } from "./agents.ts";
 
-/** Niveles canónicos del catálogo de inferencia de Danil Credits (`GET /v1/credits/inference/v1/models`). */
-/** Orden de presentación de menor a mayor capacidad; el predeterminado sigue siendo `DANIL_CREDITS_MODEL`. */
-export const DANIL_CREDITS_TIERS = [
-  "danil-credits/danil/ligero",
-  "danil-credits/danil/equilibrado",
-  "danil-credits/danil/avanzado",
-] as const;
-
-export type DanilCreditsTierId = (typeof DANIL_CREDITS_TIERS)[number];
-
-const DANIL_CREDITS_TIER_LABELS: Record<"es" | "en", Record<DanilCreditsTierId, string>> = {
+/** Etiquetas localizadas conocidas para niveles actuales; niveles nuevos usan su `label` de catálogo. */
+const DANIL_CREDITS_TIER_LABELS: Record<"es" | "en", Record<string, string>> = {
   es: {
     "danil-credits/danil/ligero": "Ligero",
     "danil-credits/danil/equilibrado": "Equilibrado",
@@ -31,64 +22,44 @@ export function isDanilCreditsSurface(surfaceId: string | null | undefined): boo
   return surfaceId === DANIL_CREDITS_SURFACE || surfaceId === DANIL_CREDITS_CLAUDE_SURFACE;
 }
 
-/** Modelo predeterminado de Danil Credits; el motor solo anuncia los niveles vigentes del servicio. */
-export const DANIL_CREDITS_MODEL: DanilCreditsTierId = "danil-credits/danil/equilibrado";
+/** Preferencia predeterminada cuando existe en el catálogo vivo; si no, se elige el primero anunciado. */
+export const DANIL_CREDITS_MODEL = "danil-credits/danil/equilibrado";
 
-export function normalizeDanilCreditsModelId(modelId: string | null | undefined): DanilCreditsTierId | null {
+/** Patrón canónico de un nivel de Danil Credits en `affordable_model` (`^danil/[a-z0-9-]{1,40}$`), sin lista fija. */
+export const DANIL_CREDITS_MODEL_PATTERN = /^danil\/[a-z0-9-]{1,40}$/;
+
+/** Patrón canónico de un id de catálogo de Danil Credits (`danil-credits/danil/<slug>`), sin lista fija. */
+export const DANIL_CREDITS_CATALOG_PATTERN = /^danil-credits\/danil\/[a-z0-9-]{1,40}$/;
+
+/** Normaliza cualquier id de nivel de Danil Credits (`danil/<slug>` o `danil-credits/danil/<slug>`) por forma, sin lista fija. */
+export function normalizeDanilCreditsModelId(modelId: string | null | undefined): string | null {
   if (typeof modelId !== "string") return null;
   const trimmed = modelId.trim();
-  if ((DANIL_CREDITS_TIERS as readonly string[]).includes(trimmed)) return trimmed as DanilCreditsTierId;
-  const prefixed = `danil-credits/${trimmed}`;
-  if ((DANIL_CREDITS_TIERS as readonly string[]).includes(prefixed)) return prefixed as DanilCreditsTierId;
-  return null;
+  const bare = trimmed.startsWith("danil-credits/") ? trimmed.slice("danil-credits/".length) : trimmed;
+  if (!DANIL_CREDITS_MODEL_PATTERN.test(bare)) return null;
+  return `danil-credits/${bare}`;
 }
 
-export function isDanilCreditsModel(modelId: string | null | undefined): modelId is DanilCreditsTierId {
-  return typeof modelId === "string" && (DANIL_CREDITS_TIERS as readonly string[]).includes(modelId);
+export function isDanilCreditsModel(modelId: string | null | undefined): boolean {
+  return typeof modelId === "string" && DANIL_CREDITS_CATALOG_PATTERN.test(modelId);
 }
 
-/** Rótulo del nivel de Danil Credits para mostrarlo en el selector incluso antes de cargar el catálogo. */
+/** Rótulo localizado del nivel si existe; `null` para niveles nuevos (el selector usa el `label` del catálogo). */
 export function danilCreditsTierLabel(modelId: string | null | undefined, lang: "es" | "en" = "es"): string | null {
   const normalized = normalizeDanilCreditsModelId(modelId);
-  return normalized ? DANIL_CREDITS_TIER_LABELS[lang][normalized] : null;
+  return normalized ? (DANIL_CREDITS_TIER_LABELS[lang][normalized] ?? null) : null;
 }
 
-/** Niveles que el servidor puede sugerir en `affordable_model` (lista cerrada; la app nunca deduce niveles). */
-export const DANIL_CREDITS_AFFORDABLE_MODELS = [
-  "danil/ligero",
-  "danil/equilibrado",
-] as const;
-
-export type DanilCreditsAffordableModel = (typeof DANIL_CREDITS_AFFORDABLE_MODELS)[number];
-
-export function isDanilCreditsAffordableModel(
-  modelId: unknown,
-): modelId is DanilCreditsAffordableModel {
-  return (
-    typeof modelId === "string" &&
-    (DANIL_CREDITS_AFFORDABLE_MODELS as readonly string[]).includes(modelId.trim())
-  );
+export function isDanilCreditsAffordableModel(modelId: unknown): modelId is string {
+  return typeof modelId === "string" && DANIL_CREDITS_MODEL_PATTERN.test(modelId.trim());
 }
 
-/** Valida `affordable_model` contra la lista cerrada del contrato y devuelve su id de catálogo, o `null`. */
-export function parseAffordableDanilCreditsModel(
-  modelId: string | null | undefined,
-): DanilCreditsTierId | null {
+/** Valida `affordable_model` por forma y devuelve su id de catálogo (`danil-credits/<nivel>`), o `null`. */
+export function parseAffordableDanilCreditsModel(modelId: string | null | undefined): string | null {
   if (typeof modelId !== "string") return null;
   const trimmed = modelId.trim();
-  if (!(DANIL_CREDITS_AFFORDABLE_MODELS as readonly string[]).includes(trimmed)) return null;
-  return `danil-credits/${trimmed}` as DanilCreditsTierId;
-}
-
-/** `true` solo si `currentModel` es un nivel de Danil Credits estrictamente más capaz que `suggestedModel`. */
-export function isDanilCreditsTierMoreCapable(
-  currentModel: string | null | undefined,
-  suggestedModel: string | null | undefined,
-): boolean {
-  const current = normalizeDanilCreditsModelId(currentModel);
-  const suggested = normalizeDanilCreditsModelId(suggestedModel);
-  if (!current || !suggested) return false;
-  return DANIL_CREDITS_TIERS.indexOf(current) > DANIL_CREDITS_TIERS.indexOf(suggested);
+  if (!DANIL_CREDITS_MODEL_PATTERN.test(trimmed)) return null;
+  return `danil-credits/${trimmed}`;
 }
 
 export type DanilService = "credits" | "router";
