@@ -141,7 +141,10 @@ async function windowAt(t, name, { orgs = 1 } = {}) {
     increment((byContext[key] ??= {}), new Headers(init.headers).get("X-Danil-Session") ?? "none");
     counts.httpRequestPayloadBytes += Buffer.byteLength(init.body ?? "");
     const response = await edge(input, init);
-    counts.httpResponsePayloadBytes += (await response.clone().arrayBuffer()).byteLength;
+    // Leer `byteLength` antes de sumar: `+= await` evalúa el lado izquierdo antes de suspender y
+    // pierde bytes cuando salen varios `fetch` en paralelo.
+    const responseBytes = (await response.clone().arrayBuffer()).byteLength;
+    counts.httpResponsePayloadBytes += responseBytes;
     return response;
   };
   request.__jsdomApp = true;
