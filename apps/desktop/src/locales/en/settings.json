@@ -605,6 +605,5 @@
   "settings.extensions.limitations.title": "What it can't do",
   "settings.extensions.limitations.reason_provider": "{name} limit",
   "settings.extensions.limitations.reason_provider_generic": "Service limit",
-  "settings.extensions.limitations.reason_decision": "Not yet available in Danil",
   "settings.extensions.limitations.doc_link": "View documentation"
 }
