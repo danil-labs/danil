@@ -152,6 +152,9 @@ diagramApp.w.close();
 
 let activeIds = ["s1"];
 let childWaiting = true;
+const realDateNowFondo = Date.now;
+let fondoNowOffset = 0;
+Date.now = () => realDateNowFondo() + fondoNowOffset;
 const backgroundApp = await boot("listo", "hija-en-segundo-plano", {
   ...TASK_AFTER_QUEUE,
   list_projects: [{ id: "p", name: "Proyecto", kind: "folder", working_directory: "/lab", sources: [] }],
@@ -159,15 +162,29 @@ const backgroundApp = await boot("listo", "hija-en-segundo-plano", {
   load_session: ({ id }) => ({ ...TASK_AFTER_QUEUE.load_session, id, turns: [] }),
   list_live_turns: () => activeIds.map((session) => ({
     session, workspace: "w", project: "p",
-    started_at: Date.now() - 3_640_000, background: childWaiting,
+    started_at: realDateNowFondo() - 3_605_000, background: childWaiting,
   })),
   list_active_turns: () => activeIds,
 });
 const docFondo = backgroundApp.w.document;
-const turnState = () => docFondo.querySelector('[role="status"]');
-const labelText = () => turnState()?.getAttribute("aria-label") ?? null;
-const late = () => (turnState()?.querySelector('span[aria-hidden="true"]')?.className ?? "").includes("danil-pulse");
-const reconcile = async () => { backgroundApp.w.dispatchEvent(new backgroundApp.w.Event("focus")); await sleep(400); };
+const convFondo = () => docFondo.querySelector("[data-conversacion]");
+const turnState = () => convFondo()?.querySelector('[role="status"][aria-label]') ?? [...(convFondo()?.querySelectorAll('[role="status"]') ?? [])].find((el) => el.textContent.trim().length > 0)?.parentElement ?? null;
+const labelText = () => {
+  const labeled = convFondo()?.querySelector('[role="status"][aria-label]');
+  if (labeled) return labeled.getAttribute("aria-label");
+  const live = [...(convFondo()?.querySelectorAll('[role="status"]') ?? [])].find((el) => el.textContent.trim().length > 0);
+  return live ? live.textContent.trim() : null;
+};
+const late = () => {
+  const dots = convFondo()?.querySelector("[data-activity-dots]");
+  return Boolean(dots && !dots.classList.contains("activity-motion-paused"));
+};
+const reconcile = async () => {
+  fondoNowOffset += 31_000;
+  backgroundApp.w.dispatchEvent(new backgroundApp.w.Event("focus"));
+  await sleep(400);
+};
+try {
 docFondo.querySelector('[data-sesion="s1"]').click();
 await sleep(350);
 assert.equal(
@@ -200,7 +217,10 @@ backgroundApp.emit("chat", { kind: "started", session: "s1", workspace: "w" });
 await sleep(250);
 assert.equal(labelText(), "El agente está trabajando", "el turno nuevo no hereda la espera del anterior");
 assert.deepEqual(backgroundApp.failures, []);
-backgroundApp.w.close();
+} finally {
+  Date.now = realDateNowFondo;
+  backgroundApp.w.close();
+}
 
 // Un primer turno que Rust niega deja su aviso en el blanco, y solo ahí: la
 // tarea nueva siguiente, de este proyecto o de otro, sale limpia.
