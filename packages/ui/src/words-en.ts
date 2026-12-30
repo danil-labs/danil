@@ -443,6 +443,7 @@ export const en: Record<WordKey, Word> = {
   "chat.failure.reconnect": "Reconnect the account",
   "chat.failure.top_up": "Buy credits",
   "chat.failure.switch_lighter_model": "Switch to {model}",
+  "chat.failure.switched_model": "Switched to {model}.",
   "chat.failure.balance_left": "You have {count} credits left.",
   "chat.failure.balance_left_one": "You have {count} credit left.",
   "chat.failure.sin_cupo": "This account is out of quota.",

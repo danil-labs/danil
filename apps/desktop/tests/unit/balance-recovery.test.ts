@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createRoot, createSignal } from "solid-js";
 
+import "../helpers/catalog.ts";
 import {
   balanceFailureToRestore,
   createBalanceDraftRecovery,
   createTurnRetry,
   isDraftEmpty,
   lastUserPrompt,
+  switchedModelNotice,
 } from "../../../../packages/features/chat/src/model/balance-recovery.ts";
 import { resolveModelSelection } from "../../../../packages/features/chat/src/model/handover.ts";
 import type { Msg } from "../../../../packages/features/chat/src/model/messageTypes.ts";
@@ -249,7 +251,7 @@ test("Req 1c: si elegirModelo abre confirmación de traspaso, NO aplica ni reenv
   h.dispose();
 });
 
-test("Req 1d: cola pendiente, tarea ocupada, caja con texto o caja con archivo nuevo — cambia el modelo, no toca la caja y no envía", async () => {
+test("Req 1d: cola pendiente, tarea ocupada, caja con texto o caja con archivo nuevo — cambia el modelo, avisa en pantalla, no toca la caja y no envía", async () => {
   const msgs: Msg[] = [
     { role: "user", text: "Mensaje rechazado", attachments: ["/ws/foto.png"] },
     { ...FAILURE_ROW },
@@ -259,6 +261,7 @@ test("Req 1d: cola pendiente, tarea ocupada, caja con texto o caja con archivo n
   {
     const h = handoverFixture({ initialAgent: "claude", initialModel: "danil-credits/danil/avanzado" });
     let sendCalls = 0;
+    const notices: string[] = [];
     const turnRetry = createTurnRetry({
       msgs: () => msgs,
       sessionKey: () => "s1",
@@ -267,10 +270,12 @@ test("Req 1d: cola pendiente, tarea ocupada, caja con texto o caja con archivo n
       hasQueued: () => true,
       currentSendConfig: () => ({ provider: h.agent(), model: h.model() || null, effort: null, permission_mode: null }),
       sendDirect: async () => { sendCalls++; return true; },
+      onModelChangedOnly: (_opt, text) => notices.push(text),
     });
     assert.equal(await turnRetry.switchModelAndRetry(h.elegirModelo, OPT_EQUILIBRADO, msgs[1]), false);
     assert.equal(h.model(), "danil-credits/danil/equilibrado", "el modelo sí debe cambiar");
     assert.equal(sendCalls, 0, "con cola pendiente no debe enviar");
+    assert.deepEqual(notices, ["Cambiado a Equilibrado."]);
     h.dispose();
   }
 
@@ -278,6 +283,7 @@ test("Req 1d: cola pendiente, tarea ocupada, caja con texto o caja con archivo n
   {
     const h = handoverFixture({ initialAgent: "claude", initialModel: "danil-credits/danil/avanzado" });
     let sendCalls = 0;
+    const notices: string[] = [];
     const turnRetry = createTurnRetry({
       msgs: () => msgs,
       sessionKey: () => "s1",
@@ -286,10 +292,12 @@ test("Req 1d: cola pendiente, tarea ocupada, caja con texto o caja con archivo n
       hasQueued: () => false,
       currentSendConfig: () => ({ provider: h.agent(), model: h.model() || null, effort: null, permission_mode: null }),
       sendDirect: async () => { sendCalls++; return true; },
+      onModelChangedOnly: (_opt, text) => notices.push(text),
     });
     assert.equal(await turnRetry.switchModelAndRetry(h.elegirModelo, OPT_EQUILIBRADO, msgs[1]), false);
     assert.equal(h.model(), "danil-credits/danil/equilibrado", "el modelo sí debe cambiar");
     assert.equal(sendCalls, 0, "con tarea ocupada no debe enviar");
+    assert.deepEqual(notices, ["Cambiado a Equilibrado."]);
     h.dispose();
   }
 
@@ -298,6 +306,7 @@ test("Req 1d: cola pendiente, tarea ocupada, caja con texto o caja con archivo n
     const h = handoverFixture({ initialAgent: "claude", initialModel: "danil-credits/danil/avanzado" });
     h.drafts.changeText("Borrador nuevo que no debe perderse");
     let sendCalls = 0;
+    const notices: string[] = [];
     const turnRetry = createTurnRetry({
       msgs: () => msgs,
       sessionKey: () => "s1",
@@ -306,11 +315,13 @@ test("Req 1d: cola pendiente, tarea ocupada, caja con texto o caja con archivo n
       hasQueued: () => false,
       currentSendConfig: () => ({ provider: h.agent(), model: h.model() || null, effort: null, permission_mode: null }),
       sendDirect: async () => { sendCalls++; return true; },
+      onModelChangedOnly: (_opt, text) => notices.push(text),
     });
     assert.equal(await turnRetry.switchModelAndRetry(h.elegirModelo, OPT_EQUILIBRADO, msgs[1]), false);
     assert.equal(h.model(), "danil-credits/danil/equilibrado");
     assert.equal(h.drafts.input(), "Borrador nuevo que no debe perderse");
     assert.equal(sendCalls, 0, "con texto en la caja no debe enviar");
+    assert.deepEqual(notices, ["Cambiado a Equilibrado."]);
     h.dispose();
   }
 
@@ -319,6 +330,7 @@ test("Req 1d: cola pendiente, tarea ocupada, caja con texto o caja con archivo n
     const h = handoverFixture({ initialAgent: "claude", initialModel: "danil-credits/danil/avanzado" });
     h.drafts.replaceFiles(["/staged/archivo-nuevo.pdf"]);
     let sendCalls = 0;
+    const notices: string[] = [];
     const turnRetry = createTurnRetry({
       msgs: () => msgs,
       sessionKey: () => "s1",
@@ -327,12 +339,14 @@ test("Req 1d: cola pendiente, tarea ocupada, caja con texto o caja con archivo n
       hasQueued: () => false,
       currentSendConfig: () => ({ provider: h.agent(), model: h.model() || null, effort: null, permission_mode: null }),
       sendDirect: async () => { sendCalls++; return true; },
+      onModelChangedOnly: (_opt, text) => notices.push(text),
     });
     assert.equal(isDraftEmpty(h.drafts.peek("s1")), false);
-    assert.equal(await turnRetry.switchModelAndRetry(h.elegirModelo, OPT_EQUILIBRADO, msgs[1]), false);
-    assert.equal(h.model(), "danil-credits/danil/equilibrado");
+    assert.equal(await turnRetry.switchModelAndRetry(h.elegirModelo, OPT_LIGERO, msgs[1]), false);
+    assert.equal(h.model(), "danil-credits/danil/ligero");
     assert.deepEqual(h.drafts.files(), ["/staged/archivo-nuevo.pdf"]);
     assert.equal(sendCalls, 0, "con archivo nuevo en la caja no debe enviar");
+    assert.deepEqual(notices, ["Cambiado a Ligero."]);
     h.dispose();
   }
 });
@@ -394,6 +408,7 @@ test("Req 1f: compositor inline valida cola, asentamiento, traspaso/handoff y ca
           let savedItems: Array<{ id: string }> = [];
           let draftState = { input: "", archivos: [] as string[], task_mentions: [], recipients: [] };
           const sentPayloads: Array<{ text: string; attachments: string[]; model: string | null }> = [];
+          const avisos: Array<{ texto: string } | null> = [];
           const msgs: Msg[] = [
             { role: "user", text: "", attachments: ["/ws/sub1/captura.png"] },
             { ...FAILURE_ROW, clave: "sub:1" },
@@ -438,6 +453,7 @@ test("Req 1f: compositor inline valida cola, asentamiento, traspaso/handoff y ca
               marcarQuieta: () => {},
               model: () => "danil-credits/danil/avanzado",
               reponerGates: async () => {},
+              setAviso: ((v: { texto: string } | null) => { avisos.push(v); }) as never,
               settlingTurns: settling,
               taskQueues: {
                 owner: () => queuedOwner,
@@ -451,16 +467,18 @@ test("Req 1f: compositor inline valida cola, asentamiento, traspaso/handoff y ca
             { session: () => "sub1", project: () => "p1", msgs: () => msgs },
           );
 
-          // 1) Cambio de CLI sin traspaso en subtarea abierta: no aplica ni envía.
+          // 1) Cambio de CLI sin traspaso en subtarea abierta: no aplica, no avisa y no envía.
           assert.equal(await inline.cambiarModeloYReenviar(OPT_CODEX, msgs[1]), false);
           assert.equal(inline.agent(), "claude");
           assert.equal(sentPayloads.length, 0);
+          assert.equal(avisos.length, 0);
 
-          // 2) Cola pendiente (guardada para sub1): cambia modelo pero NO envía.
+          // 2) Cola pendiente (guardada para sub1): cambia modelo, muestra aviso y NO envía.
           savedItems = [{ id: "q1" }];
           assert.equal(await inline.cambiarModeloYReenviar(OPT_EQUILIBRADO, msgs[1]), false);
           assert.equal(inline.model(), "danil-credits/danil/equilibrado");
           assert.equal(sentPayloads.length, 0);
+          assert.deepEqual(avisos.at(-1), { texto: "Cambiado a Equilibrado." });
           savedItems = [];
 
           // 3) Cola en mano (owner === sub1): tampoco envía.
@@ -515,11 +533,8 @@ test("Req 1f: compositor inline valida cola, asentamiento, traspaso/handoff y ca
   });
 });
 
-test("Req 1g: «Reintentar» manual con texto o archivo en la caja reenvía sin tocar la caja", async () => {
+test("Req 1g: «Reintentar» manual con solo texto, solo archivo o ambos en la caja reenvía sin tocar la caja", async () => {
   const h = handoverFixture({ initialAgent: "claude", initialModel: "danil-credits/danil/avanzado" });
-  h.drafts.changeText("Otro borrador que estoy escribiendo");
-  h.drafts.replaceFiles(["/staged/borrador-nuevo.pdf"]);
-
   const mentions = [{ target: { kind: "task" as const, projectId: "p1", sessionId: "t1" }, start: 0, end: 8, text: "@Resumen" }];
   const recipients = [{ name: "ventas", start: 9, end: 16, text: "@Ventas" }];
   const msgs: Msg[] = [
@@ -568,16 +583,34 @@ test("Req 1g: «Reintentar» manual con texto o archivo en la caja reenvía sin 
     },
   });
 
-  assert.equal(await turnRetry.retry(), true, "«Reintentar» manual debe funcionar aunque la caja tenga texto y archivo");
+  // 1) Solo texto en la caja (sin archivos)
+  h.drafts.changeText("Borrador de texto pendiente");
+  h.drafts.replaceFiles([]);
+  assert.equal(await turnRetry.retry(), true, "«Reintentar» manual debe funcionar con texto en la caja");
+  assert.equal(h.drafts.input(), "Borrador de texto pendiente");
+  assert.deepEqual(h.drafts.files(), []);
+
+  // 2) Solo archivo en la caja (sin texto)
+  h.drafts.changeText("");
+  h.drafts.replaceFiles(["/staged/solo-archivo.pdf"]);
+  assert.equal(await turnRetry.retry(), true, "«Reintentar» manual debe funcionar con archivo en la caja");
+  assert.equal(h.drafts.input(), "");
+  assert.deepEqual(h.drafts.files(), ["/staged/solo-archivo.pdf"]);
+
+  // 3) Texto y archivo en la caja
+  h.drafts.changeText("Otro borrador que estoy escribiendo");
+  h.drafts.replaceFiles(["/staged/borrador-nuevo.pdf"]);
+  assert.equal(await turnRetry.retry(), true, "«Reintentar» manual debe funcionar con texto y archivo en la caja");
   assert.equal(enqueued, 0);
-  assert.deepEqual(sent, [
-    {
+  assert.equal(sent.length, 3);
+  for (const s of sent) {
+    assert.deepEqual(s, {
       text: "@Resumen @Ventas revisa la factura",
       attachments: ["/ws/sessions/s1/attachments/factura.png"],
       task_mentions: mentions,
       recipients: recipients,
-    },
-  ]);
+    });
+  }
   assert.equal(h.drafts.input(), "Otro borrador que estoy escribiendo", "la caja no se limpia ni se pisa");
   assert.deepEqual(h.drafts.files(), ["/staged/borrador-nuevo.pdf"], "los archivos de la caja quedan intactos");
   h.dispose();
@@ -783,22 +816,26 @@ test("Req 1h: «Reintentar» manual con tarea ocupada o cola pendiente ENCOLA el
   });
 });
 
-test("Req 1i: retryDeliveries solo corre en «Reintentar» manual, nunca en «Cambiar a <nivel>»", async () => {
+test("Req 1i: retryDeliveries corre después de las guardas y solo en «Reintentar» manual, nunca en «Cambiar a <nivel>»", async () => {
   const h = handoverFixture({ initialAgent: "claude", initialModel: "danil-credits/danil/avanzado" });
   const msgs: Msg[] = [
     { role: "user", text: "Continúa con el análisis" },
     { role: "system", meta: "fallo", text: "", resume: "deliveries" },
     { ...FAILURE_ROW, clave: "t:bal" },
   ];
+  let busy = false;
+  let queued = false;
   let deliveryCalls = 0;
+  let enqueueCalls = 0;
+  const notices: string[] = [];
   const sent: Array<{ text: string; model: string | null }> = [];
 
   const turnRetry = createTurnRetry({
     msgs: () => msgs,
     sessionKey: () => "s1",
     peekDraft: () => h.drafts.peek("s1"),
-    isBusy: () => false,
-    hasQueued: () => false,
+    isBusy: () => busy,
+    hasQueued: () => queued,
     currentSendConfig: () => ({
       provider: h.agent(),
       model: h.model() || null,
@@ -809,21 +846,40 @@ test("Req 1i: retryDeliveries solo corre en «Reintentar» manual, nunca en «Ca
       sent.push({ text: m.text, model: m.model });
       return true;
     },
+    enqueueRetry: () => {
+      enqueueCalls++;
+      return true;
+    },
     retryDeliveries: async () => {
       deliveryCalls++;
       return true;
     },
+    onModelChangedOnly: (_opt, text) => notices.push(text),
   });
 
-  // «Cambiar a <nivel>» NO debe correr retryDeliveries; aplica el modelo y reenvía el turno.
+  // «Cambiar a <nivel>» NO debe correr retryDeliveries; aplica el modelo y reenvía el turno (sin aviso de «solo cambio»).
   assert.equal(await turnRetry.switchModelAndRetry(h.elegirModelo, OPT_EQUILIBRADO, msgs[2]), true);
   assert.equal(deliveryCalls, 0, "switchModelAndRetry nunca debe invocar retryDeliveries");
+  assert.equal(notices.length, 0, "cuando sí reenvió no debe emitir aviso de solo cambio");
   assert.deepEqual(sent, [{ text: "Continúa con el análisis", model: "danil-credits/danil/equilibrado" }]);
 
-  // «Reintentar» manual SÍ corre retryDeliveries cuando hay fallo resume=deliveries.
+  // Con tarea ocupada o cola pendiente: retryDeliveries queda bloqueado por las guardas (y no encola un turno viejo).
+  busy = true;
+  assert.equal(await turnRetry.retry(), false);
+  assert.equal(deliveryCalls, 0, "retryDeliveries no corre mientras la tarea está ocupada");
+  assert.equal(enqueueCalls, 0);
+  busy = false;
+  queued = true;
+  assert.equal(await turnRetry.retry(), false);
+  assert.equal(deliveryCalls, 0, "retryDeliveries no corre mientras hay cola pendiente");
+  assert.equal(enqueueCalls, 0);
+  queued = false;
+
+  // Libre y sin cola: «Reintentar» manual SÍ corre retryDeliveries.
   assert.equal(await turnRetry.retry(), true);
-  assert.equal(deliveryCalls, 1, "retry manual sí debe invocar retryDeliveries");
+  assert.equal(deliveryCalls, 1, "retry manual sí debe invocar retryDeliveries tras pasar guardas");
   assert.equal(sent.length, 1);
+  assert.equal(switchedModelNotice(OPT_EQUILIBRADO), "Cambiado a Equilibrado.");
   h.dispose();
 });
 

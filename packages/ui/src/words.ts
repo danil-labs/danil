@@ -454,6 +454,7 @@ const es = {
   "chat.failure.reconnect": "Reconectar la cuenta",
   "chat.failure.top_up": "Comprar créditos",
   "chat.failure.switch_lighter_model": "Cambiar a {model}",
+  "chat.failure.switched_model": "Cambiado a {model}.",
   "chat.failure.balance_left": "Te quedan {count} créditos.",
   "chat.failure.balance_left_one": "Te queda {count} crédito.",
   "chat.failure.sin_cupo": "Se acabó el cupo de esta cuenta.",

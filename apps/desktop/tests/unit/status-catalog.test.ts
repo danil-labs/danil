@@ -82,6 +82,7 @@ const NON_CODE_CHAT_FAILURE_KEYS = new Set([
   "balance_left",
   "balance_left_one",
   "switch_lighter_model",
+  "switched_model",
   "retries",
   "saved",
   "resumes_at",

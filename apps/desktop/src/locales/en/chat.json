@@ -153,6 +153,7 @@
   "chat.failure.balance_left": "You have {count} credits left.",
   "chat.failure.balance_left_one": "You have {count} credit left.",
   "chat.failure.switch_lighter_model": "Switch to {model}",
+  "chat.failure.switched_model": "Switched to {model}.",
   "chat.failure.top_up": "Buy credits",
   "chat.failure.tope_de_gasto": "The configured spend limit was reached.",
   "chat.questions.skipped": "No answer",

@@ -12,8 +12,10 @@
  *    sola vez al fallar en vivo.
  */
 import type { Draft, HistoryEntry } from "../../../../ui/src/lib/draft.ts";
+import { manifiesto, t } from "../../../../ui/src/lib/i18n.ts";
 import type { OpcionDeModelo } from "../../../../ui/src/lib/models.ts";
 import type { Encolado } from "../../../../ui/src/lib/queue.ts";
+import { danilCreditsTierLabel } from "../../../../ui/src/lib/tasks/index.ts";
 import { lighterCreditsOption, statusDelHilo } from "./failures.ts";
 import type { Msg } from "./messageTypes.ts";
 import { relevoDe } from "./transcript-render.ts";
@@ -48,6 +50,24 @@ export function lastUserPrompt(msgs: readonly Msg[]): Msg | null {
   return null;
 }
 
+/** Frase localizada para confirmar en pantalla que el modelo sí cambió cuando no se pudo reenviar. */
+export function switchedModelNotice(opcion: OpcionDeModelo): string {
+  const lang: "es" | "en" = manifiesto().codigo.startsWith("en") ? "en" : "es";
+  const label = danilCreditsTierLabel(opcion.model.id, lang) ?? opcion.model.label;
+  return t("chat.failure.switched_model", { model: label });
+}
+
+function hasDeliveriesResumeFailure(msgs: readonly Msg[]): boolean {
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    const m = msgs[i];
+    if (m.meta === "fallo" && m.resume === "deliveries") return true;
+    if (m.role === "user" && !m.permission && !m.respuestas?.length && (m.text.trim() || m.attachments?.length)) {
+      return false;
+    }
+  }
+  return false;
+}
+
 export type TurnRetryDeps = {
   msgs: () => readonly Msg[];
   sessionKey: () => string;
@@ -72,15 +92,19 @@ export type TurnRetryDeps = {
   enqueueRetry?: (m: Omit<Encolado, "id">) => Promise<boolean> | boolean;
   /** Caso especial exclusivo de «Reintentar» manual ante fallo de reanudación por entregas pendientes. */
   retryDeliveries?: () => Promise<boolean>;
+  /** Aviso visible cuando «Cambiar a <nivel>» aplicó el modelo pero no pudo reenviar. */
+  onModelChangedOnly?: (opcion: OpcionDeModelo, noticeText: string) => void;
 };
 
 /**
  * Camino único de reintento compartido por «Reintentar» y «Cambiar a <nivel>»,
  * con política diferenciada según quién entra:
- * - `retry`: nunca se bloquea por contenido en la caja (reenvía sin tocarla), atiende
- *   `retryDeliveries` y, si la tarea está ocupada o tiene cola, encola el reintento.
- * - `switchModelAndRetry`: aplica el modelo, no corre `retryDeliveries` y solo reenvía si
- *   no hay tarea ocupada, cola ni contenido en la caja (si no, deja el modelo aplicado).
+ * - `retry`: nunca se bloquea por contenido en la caja (reenvía sin tocarla); si la tarea
+ *   está ocupada o tiene cola encola el reintento; `retryDeliveries` corre solo aquí y
+ *   después de las guardas.
+ * - `switchModelAndRetry`: aplica el modelo, nunca corre `retryDeliveries`, solo reenvía si
+ *   no hay tarea ocupada, cola ni contenido en la caja, y si no puede reenviar avisa en
+ *   pantalla que el modelo sí cambió.
  */
 export function createTurnRetry(deps: TurnRetryDeps) {
   const inFlight = new Set<string>();
@@ -99,28 +123,25 @@ export function createTurnRetry(deps: TurnRetryDeps) {
       return false;
     }
 
-    if (mode === "manual" && deps.retryDeliveries) {
-      const previos = deps.msgs();
-      for (let i = previos.length - 1; i >= 0; i--) {
-        const m = previos[i];
-        if (m.meta === "fallo" && m.resume === "deliveries") {
-          inFlight.add(key);
-          try {
-            return await deps.retryDeliveries();
-          } finally {
-            inFlight.delete(key);
-          }
+    const busyOrQueued = deps.isBusy() || deps.hasQueued();
+    if (mode === "switch_model") {
+      if (busyOrQueued || !isDraftEmpty(deps.peekDraft())) return false;
+    } else if (deps.retryDeliveries && hasDeliveriesResumeFailure(deps.msgs())) {
+      // `retryDeliveries` corre solo en «Reintentar» manual y después de las guardas.
+      if (busyOrQueued) return false;
+      inFlight.add(key);
+      try {
+        const resumed = await deps.retryDeliveries();
+        if (resumed && sourceRow) {
+          retriedMsgRefs.add(sourceRow);
+          if (rowKey !== null) retriedRowKeys.add(rowKey);
         }
-        if (m.role === "user" && !m.permission && !m.respuestas?.length && (m.text.trim() || m.attachments?.length)) {
-          break;
-        }
+        return resumed;
+      } finally {
+        inFlight.delete(key);
       }
     }
 
-    const busyOrQueued = deps.isBusy() || deps.hasQueued();
-    if (mode === "switch_model" && (busyOrQueued || !isDraftEmpty(deps.peekDraft()))) {
-      return false;
-    }
     const last = lastUserPrompt(deps.msgs());
     if (!last) return false;
 
@@ -159,9 +180,9 @@ export function createTurnRetry(deps: TurnRetryDeps) {
   /**
    * «Cambiar a <nivel>»: aplica el modelo primero y delega el reenvío al mismo camino
    * en modo `switch_model` (sin `retryDeliveries`). Si el modelo no quedó aplicado
-   * (p. ej. abrió confirmación de traspaso), no envía. Si no es seguro reenviar
-   * (cola, tarea ocupada o caja con contenido), el modelo queda cambiado, la caja
-   * no se toca y no envía.
+   * (p. ej. abrió confirmación de traspaso), no envía ni avisa. Si quedó aplicado pero
+   * no se puede reenviar (cola, tarea ocupada o caja con contenido), deja el modelo
+   * cambiado, no toca la caja y muestra aviso de que sí cambió.
    */
   async function switchModelAndRetry(
     applyModel: (opcion: OpcionDeModelo) => boolean,
@@ -176,7 +197,9 @@ export function createTurnRetry(deps: TurnRetryDeps) {
     }
     const applied = applyModel(opcion);
     if (!applied) return false;
-    return dispatchRetry({ mode: "switch_model", sourceRow });
+    const sent = await dispatchRetry({ mode: "switch_model", sourceRow });
+    if (!sent) deps.onModelChangedOnly?.(opcion, switchedModelNotice(opcion));
+    return sent;
   }
 
   return { retry, switchModelAndRetry };

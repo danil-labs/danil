@@ -1,4 +1,4 @@
-import { batch, createEffect, createSignal, type Accessor } from "solid-js";
+import { batch, createEffect, createSignal, type Accessor, type Setter } from "solid-js";
 import { trimDraft } from "../../../ui/src/lib/recipients.ts";
 import type { OpcionDeModelo } from "../../../ui/src/lib/models.ts";
 import type { TextEdit, MentionTarget } from "../../../ui/src/lib/taskMentions.ts";
@@ -26,6 +26,7 @@ export type InlineComposerDeps = {
   marcarQuieta: ReturnType<typeof createThreadStream>["marcarQuieta"];
   model: Accessor<string>;
   reponerGates: (session: string) => Promise<void>;
+  setAviso?: Setter<{ texto: string; boton?: string; ir?: () => void } | null>;
   settlingTurns?: ReturnType<typeof createThreadStream>["settlingTurns"];
   taskQueues?: Pick<ReturnType<typeof createThreadStream>["taskQueues"], "items" | "owner" | "saved"> &
     Partial<Pick<ReturnType<typeof createThreadStream>["taskQueues"], "enqueue" | "persist">>;
@@ -47,7 +48,7 @@ export function createInlineComposer(
   const {
     agent, configDeLaSesion, conversationScope, createTurnRetry: makeTurnRetry, drafts, effort, enviar,
     filaDe, handoff, hilos, injecting, loadThread, marcarQuieta, model, reponerGates,
-    settlingTurns, taskQueues, threads, traspasos, vivas, workspaceContext,
+    setAviso, settlingTurns, taskQueues, threads, traspasos, vivas, workspaceContext,
   } = deps;
 
   const [overrideProvider, setOverrideProvider] = createSignal<string | null>(null);
@@ -187,6 +188,7 @@ export function createInlineComposer(
       }
       return enviar(m, undefined, { project: projectId, session: id }, undefined, undefined, true);
     },
+    onModelChangedOnly: (_opcion, texto) => setAviso?.({ texto }),
   });
 
   const reintentar = () => (turnRetry ? turnRetry.retry().then(() => {}) : Promise.resolve());

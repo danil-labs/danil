@@ -30,14 +30,14 @@ export type SendNowDeps = { agent: Accessor<string>; attachmentsFor: ReturnType<
   filaDe: (id: string) => SessionRow | undefined; handoff: ReturnType<typeof createThreadStream>["handoff"]; handoffAt: ReturnType<typeof createThreadStream>["handoffAt"];
   hilos: Accessor<Record<string, Hilo>>; injecting: ReturnType<typeof createThreadStream>["injecting"]; mandar?: ReturnType<typeof createSendGates>["mandar"]; model: Accessor<string>;
   modo: Accessor<string>; msgs: Accessor<Msg[]>; project: Accessor<string>; queueBusy: ReturnType<typeof createThreadStream>["queueBusy"];
-  resumeQueue: ReturnType<typeof createThreadStream>["resumeQueue"]; sessionId: Accessor<string | null>; setDesdeDeTurno: ReturnType<typeof createThreadStream>["setDesdeDeTurno"];
+  resumeQueue: ReturnType<typeof createThreadStream>["resumeQueue"]; sessionId: Accessor<string | null>; setAviso?: Setter<{ texto: string; boton?: string; ir?: () => void; } | null>; setDesdeDeTurno: ReturnType<typeof createThreadStream>["setDesdeDeTurno"];
   setError: Setter<string | null>; setInjecting: ReturnType<typeof createThreadStream>["setInjecting"]; setSinSteer: ReturnType<typeof createThreadStream>["setSinSteer"]; setSteerUnconfirmed?: ReturnType<typeof createThreadStream>["setSteerUnconfirmed"];
   sinSteer: ReturnType<typeof createThreadStream>["sinSteer"]; superficies?: Accessor<readonly Pick<Surface, "provider" | "capabilities">[] | null>; taskQueues: ReturnType<typeof createThreadStream>["taskQueues"]; threads: ReturnType<typeof createThreadsStore>;
   workspaceActivo: Accessor<string | null>; };
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 5514–5723, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createSendNow(deps: SendNowDeps) {
-  const { agent, attachmentsFor, claveAbierta, cola, conversationScope, deLaTarea, drafts, effortDelTurno, elegirModelo, enFondo, engineCanDispatch, enviar, filaDe, handoff, handoffAt, hilos, injecting, model, modo, msgs, project, queueBusy, resumeQueue, sessionId, setDesdeDeTurno, setError, setInjecting, setSinSteer, setSteerUnconfirmed, sinSteer, superficies, taskQueues, threads, workspaceActivo } = deps;
+  const { agent, attachmentsFor, claveAbierta, cola, conversationScope, deLaTarea, drafts, effortDelTurno, elegirModelo, enFondo, engineCanDispatch, enviar, filaDe, handoff, handoffAt, hilos, injecting, model, modo, msgs, project, queueBusy, resumeQueue, sessionId, setAviso, setDesdeDeTurno, setError, setInjecting, setSinSteer, setSteerUnconfirmed, sinSteer, superficies, taskQueues, threads, workspaceActivo } = deps;
   const clearSteerUnconfirmed = (session: string | null, id: string) => {
     if (!session) return;
     setSteerUnconfirmed?.((items) =>
@@ -112,6 +112,7 @@ export function createSendNow(deps: SendNowDeps) {
       encolarYSoltar(m.text, m.attachments, m.task_mentions, m.recipients);
       return true;
     },
+    onModelChangedOnly: (_opcion, texto) => setAviso?.({ texto }),
     retryDeliveries: async () => {
       const abierta = sessionId();
       if (!abierta) return false;
