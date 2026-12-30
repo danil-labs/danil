@@ -170,7 +170,7 @@ export function createChatAttachments(props: ChatProps, deps: ChatAttachmentsDep
     let ok = false;
     try {
       const datos = await base64De(img);
-      const ruta = await props.onPegarImagen(img.type, datos);
+      const ruta = await props.onSavePastedAttachment(img.type, datos);
       ok = await agregar([ruta], false);
       if (ok && conversation === props.conversacion) descartar(reserva.ordenesCanceladas());
     } catch (err) {
@@ -183,12 +183,12 @@ export function createChatAttachments(props: ChatProps, deps: ChatAttachmentsDep
   /** En la web: el archivo viaja como bytes y el motor lo guarda en su máquina (`browserFiles.ts`). */
   const enNavegador = (m: typeof import("../model/browserFiles")) => m.adjuntador({
     puede: () => !props.soloLectura && puedeAdjuntar(),
-    documentos: props.aceptaDocumentos,
-    grandes: () => props.aceptaGrandes?.() === true,
+    documentos: props.acceptsDocumentAttachments,
+    grandes: () => props.supportsLargeUpload?.() === true,
     marcar: setSoltando,
     conversacion: () => props.conversacion,
-    pegar: props.onPegarImagen,
-    subirGrande: props.onSubirGrande,
+    pegar: props.onSavePastedAttachment,
+    uploadLargeAttachment: props.onUploadLargeAttachment,
     agregar,
     fallo: setAttachmentFailure,
     reservar: (formas) => reservarCajas(formas, props.adjuntos.length),

@@ -835,6 +835,16 @@ test("regression: on the web a workspace of the personal machine is created ther
   assert.equal(router.createsOn("ws_acme")?.machine, "cmp_org", "and the organization's workspace goes to its server");
 });
 
+test("the machine list says nothing of what an engine announces until its relay greets", async () => {
+  let greet!: (engine: { contract: string; host_version: null; service_features: string[] }) => void;
+  const vm = Object.assign(fakeLink({ list_workspaces: { workspaces: [{ id: "cloud" }], active: "cloud" } }), { onEngine: (listener: typeof greet) => { greet = listener; return () => {}; } });
+  const { router } = setup({ cmp_vm: vm });
+  const features = async () => ((await router.handle("machine_list")) as { id: string; features?: string[] }[]).find((m) => m.id === "cmp_vm")?.features;
+  assert.equal(await features(), undefined, "unknown, not absent: whoever reads it must not refuse for it");
+  greet({ contract: "1", host_version: null, service_features: ["attachment_url_v1"] });
+  assert.deepEqual(await features(), ["attachment_url_v1"]);
+});
+
 test("the files of this computer are read here even when the open workspace only lives in the cloud", async () => {
   const files = { prepare_attachments: ["/Users/ana/a.png"], preview_file: { text: "hola" }, file_size: 4, attachment_upload_part: { etag: "e" } };
   const vm = fakeLink({ list_workspaces: { workspaces: [{ id: "cloud" }], active: "cloud" }, ...Object.fromEntries(Object.keys(files).map((c) => [c, "vm"])) });

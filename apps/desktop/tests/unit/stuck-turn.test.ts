@@ -32,7 +32,7 @@ const rest = <T,>(given: Record<string, unknown>): T => new Proxy(given, { get: 
 const scopeOf = (session: string) => ({ workspace: "A", generation: 1, project: "p", session, route: { headers: session.startsWith("vm~") ? { "x-danil-machine": "vm" } : {} } });
 
 /** The window with tasks it takes for busy, and what each machine answers about its running turns. */
-function windowWith(busy: string[], machines: Record<string, string[] | "off">, features = ["light_state_v1"], stopping: string[] = []) {
+function windowWith(busy: string[], machines: Record<string, string[] | "off">, features = ["light_state_v1"], stopping: string[] = [], drawn: string[] = []) {
   const calls: string[] = [];
   f.setCapabilities({ ...f.capabilities(), windowMachine: () => ({ id: "local", name: "Mac", local: true }) });
   f.setMachineRoute((async (command: string, _args: unknown, options?: Headers) => {
@@ -46,20 +46,20 @@ function windowWith(busy: string[], machines: Record<string, string[] | "off">, 
   }) as never);
   return f.createRoot((dispose) => {
     const [alive, setAlive] = f.createSignal(busy);
-    const settled: string[] = [], verified: string[] = [], pendingStarts = new Map<string, symbol>();
+    const settled: string[] = [], stopped: string[] = [], verified: string[] = [], pendingStarts = new Map<string, symbol>();
     const deps = { lifecycleRevision: 0 };
     const handoff = { observe() {}, view: () => ({ stopping: false }), presenceSnapshot: () => 0, stopsToVerify: () => stopping, hasPendingStopVerification: () => false,
       presenceApplied: (_: number, known?: (id: string) => boolean) => { verified.push(...stopping.filter((id) => !known || known(id))); } };
     const given = {
       handoff, liveThreads: new Set(), conversationScope: scopeOf, workspaceActivo: () => "A", workspaceContext: { generation: () => 1 }, sessionId: () => busy[0] ?? null,
       marcarViva: (id: string) => setAlive((ids) => [...new Set([...ids, id])]), vivas: alive, settlingTurns: () => [], pendingStarts, terminales: () => ({}),
-      machines: () => [{ id: "local", local: true, on: true, features }, { id: "vm", on: true, features }], threads: { rows: () => ({}), resetService() {}, flush() {} },
+      machines: () => [{ id: "local", local: true, on: true, features }, { id: "vm", on: true, features }], threads: { rows: () => ({}), resetService() {}, flush() {}, runningActivities: () => drawn, finishActivity: (id: string) => { stopped.push(id); } },
       settleTurn: async (id: string) => { settled.push(id); setAlive((ids) => ids.filter((x) => x !== id)); },
       createServiceStream: () => ({ start() {}, dispose() {}, filterChanged() {} }), serviceListenersReady: Promise.resolve(),
     };
     Object.defineProperty(given, "lifecycleRevision", { get: () => deps.lifecycleRevision, set: (value) => { deps.lifecycleRevision = value; } });
     const resync = f.createResync(rest(given));
-    return { ...resync, alive, settled, verified, calls, pendingStarts, deps, dispose };
+    return { ...resync, alive, settled, stopped, verified, calls, pendingStarts, deps, dispose };
   });
 }
 
@@ -128,7 +128,7 @@ async function send(during: (w: { pendingStarts: Map<string, symbol> }) => void)
       pendingStarts, finishedTurns: new Map(), sessionId: () => "t1", project: () => "p", claveAbierta: () => "t1", workspaceActivo: () => "A", workspaceContext: { generation: () => 1 },
       conversationScope: scopeOf, sourceIds: () => [], excludedSourceIds: () => [], taskSources: () => [], draftBases: () => ({}), machines: () => [{ id: "local", local: true, on: true, features: [] }],
       machineWaits: () => ({}), apagadas: () => ({}), traspasos: () => ({}), catalogos: () => ({}), firmas: {}, modelosEnVivo: {}, drafts: { peek: () => undefined, sentSources() {}, acceptSources() {} },
-      threads: { rows: () => ({}), appendOptimistic() {}, acknowledgeOptimistic() {}, reviseOptimistic() {}, rejectOptimistic() {}, outboxHas: () => false, markMachineWait() {}, appendLive() {} },
+      threads: { rows: () => ({}), activityCloser: () => () => {}, appendOptimistic() {}, acknowledgeOptimistic() {}, reviseOptimistic() {}, rejectOptimistic() {}, outboxHas: () => false, markMachineWait() {}, appendLive() {} },
       handoff: { observe() {} }, taskQueues: { born() {}, adopt() {} }, attachmentsFor: async (paths: string[]) => paths, leerTarea: async () => ({ turns: [] }), reconcileActiveTurns: async () => {},
       activeView: { workspaceProjectId: () => null, sessionId: () => "t1" }, hablandoCon: () => null, grupos: () => [], vivas: () => ["t1"],
     }));
@@ -166,7 +166,7 @@ test("changing workspace while a first turn starts leaves the new one free", asy
   await f.createRoot(async (dispose) => {
     const { aplicar } = f.createAttachments(rest({
       pendingStarts, setArrancando: (value: boolean) => { starting.push(value); }, finishedTurns: new Map(), sesiones: () => ({}), grupos: () => [], machines: () => [], enCache: () => false,
-      workspaceActivo: () => "A", sessionId: () => null, pegadasEn: new Map(), adjuntosEn: new Map(), handoff: { reset() {} }, sessionLists: { reset() {} }, taskQueues: { workspaceChanged() {} },
+      workspaceActivo: () => "A", sessionId: () => null, pastedMachineByPath: new Map(), attachmentMachineByPath: new Map(), handoff: { reset() {} }, sessionLists: { reset() {} }, taskQueues: { workspaceChanged() {} },
       threads: { saveWorkspace() {}, activateWorkspace() {} }, drafts: { reset() {}, replaceAttached() {} }, activeView: { reset() {}, view: () => ({ kind: "draft" }) }, composer: { refreshSurfaces: async () => {} },
       projectCatalog: { workspaceChanged() {}, readyScope: () => null }, shellCache: null, guardarCache: { cancel() {}, save() {}, flush() {} }, lifecycleRevision: 0,
       workspaceContext: { classify: () => "switch", beginTransition: () => ({ previous: "A" }), generation: () => 2, activate() {} },
@@ -176,4 +176,63 @@ test("changing workspace while a first turn starts leaves the new one free", asy
   });
   assert.deepEqual(starting, [false]);
   assert.equal(pendingStarts.size, 0);
+});
+
+/** `enviar` with the real conversation store, an attachment that fails, and what happens while it travels. */
+async function failedSend(during: (w: { setWorkspace: (id: string) => void; setGeneration: (n: number) => void; setAlive: (ids: string[]) => void; threads: ReturnType<Fixture["createThreadsStore"]> }) => void) {
+  return f.createRoot(async (dispose) => {
+    const [workspace, setWorkspace] = f.createSignal("A"), [generation, setGeneration] = f.createSignal(1), [alive, setAlive] = f.createSignal<string[]>([]);
+    const threads = f.createThreadsStore({ scope: { workspace, generation, paged: () => false }, activeSession: () => "vm~t1", project: () => "p",
+      invoke: async <T,>() => ({ turns: [] }) as T, route: () => undefined, liveThreads: () => new Set() });
+    const running = () => threads.activities("vm~t1", threads.messages()).filter((row) => row.active).length;
+    const { enviar } = f.createSend(rest({
+      threads, vivas: alive, workspaceActivo: workspace, workspaceContext: { generation },
+      marcarViva: (id: string, at?: number) => { setAlive((ids) => [...new Set([...ids, id])]); threads.beginActivity(id, at ?? null); },
+      marcarQuieta: (id: string, outcome?: "failed") => { threads.finishActivity(id, undefined, outcome); setAlive((ids) => ids.filter((x) => x !== id)); },
+      attachmentsFor: async () => { assert.equal(running(), 1, "the clock runs while the file travels"); during({ setWorkspace, setGeneration, setAlive, threads }); throw { what: "No such file", detail: "io" }; },
+      pendingStarts: new Map(), finishedTurns: new Map(), sessionId: () => "vm~t1", project: () => "p", claveAbierta: () => "vm~t1", conversationScope: scopeOf,
+      sourceIds: () => [], excludedSourceIds: () => [], taskSources: () => [], draftBases: () => ({}), machines: () => [], agents: () => [], machineWaits: () => ({}), apagadas: () => ({}), traspasos: () => ({}), catalogos: () => ({}),
+      firmas: {}, modelosEnVivo: {}, drafts: { peek: () => undefined }, handoff: { observe() {} }, reconcileActiveTurns: async () => {}, activeView: { workspaceProjectId: () => null, sessionId: () => "vm~t1" }, hablandoCon: () => null,
+    }));
+    assert.equal(await enviar({ text: "mira", provider: "codex", model: null, effort: null, permission_mode: null, attachments: ["/Users/ana/protocolo.pdf"] } as never), false);
+    return { running, threads, setWorkspace, dispose: () => { threads.dispose(); dispose(); } };
+  });
+}
+
+test("a send whose attachment fails stops its clock under the error", async () => {
+  const w = await failedSend(() => {});
+  assert.equal(w.running(), 0);
+  assert.equal(w.threads.messages().at(-1)?.meta, "fallo"); w.dispose();
+});
+
+test("a send that fails after moving to another workspace has no clock running on the way back", async () => {
+  const w = await failedSend(({ setWorkspace, setGeneration, setAlive, threads }) => {
+    threads.saveWorkspace("A"); setWorkspace("B"); setGeneration(2); threads.activateWorkspace("B"); setAlive([]);
+  });
+  w.threads.saveWorkspace("B"); w.setWorkspace("A"); w.threads.activateWorkspace("A");
+  assert.equal(w.running(), 0); w.dispose();
+});
+
+test("a send that fails after moving to another organization has no clock running on the way back", async () => {
+  f.setDisplayWorkspaceContext("org-a");
+  const w = await failedSend(({ setWorkspace, setGeneration, setAlive, threads }) => {
+    threads.saveWorkspace("A"); f.setDisplayWorkspaceContext("org-b"); setWorkspace("B"); setGeneration(2); threads.activateWorkspace("B"); setAlive([]);
+  });
+  w.threads.saveWorkspace("B"); f.setDisplayWorkspaceContext("org-a"); w.setWorkspace("A"); w.threads.activateWorkspace("A");
+  assert.equal(w.running(), 0); w.dispose(); f.setDisplayWorkspaceContext(null);
+});
+
+test("a turn started here again after coming back keeps its clock when the old send fails", async () => {
+  const w = await failedSend(({ setGeneration }) => { setGeneration(3); });
+  assert.equal(w.running(), 1); w.dispose();
+});
+
+test("a clock nobody keeps alive stops with the next answer of its machine, and not before", async () => {
+  const w = windowWith([], { local: [], vm: [] }, ["light_state_v1"], [], ["vm~t1"]);
+  await settle(); w.stopped.length = 0; await w.reconcileActiveTurns();
+  assert.deepEqual(w.stopped, ["vm~t1"]);
+  w.pendingStarts.set("vm~t1", Symbol()); w.stopped.length = 0; await w.reconcileActiveTurns();
+  assert.deepEqual(w.stopped, [], "a send on its way keeps it"); w.dispose();
+  const off = windowWith([], { local: [], vm: "off" }, ["light_state_v1"], [], ["vm~t1"]);
+  await settle(); await off.reconcileActiveTurns(); assert.deepEqual(off.stopped, []); off.dispose();
 });

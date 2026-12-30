@@ -103,6 +103,7 @@ export function createSend(deps: SendDeps) {
     const selectedBase = draftBases()[claveBorrador] ?? null;
     const pendientes = destination ? drafts.peek(claveBorrador)?.sourceIds ?? [] : sourceIds();
     const excluidas = destination ? drafts.peek(claveBorrador)?.excludedSourceIds ?? [] : excludedSourceIds();
+    const closeActivity = threads.activityCloser(clave);
     const marcarArranque = () => {
       if (abierta) {
         marcarViva(abierta, Date.now());
@@ -378,8 +379,8 @@ export function createSend(deps: SendDeps) {
     } catch (e) {
       if (!enviado && abierta) onTurnAttachmentsCleared?.(abierta);
       return handleSendFailure(
-        { activeView, agents, conversationScope, handoff, marcarQuieta, retirarNaciendo, sessionId, setArrancando, taskQueues, threads, workspaceContext },
-        { error: e, carryStopped: CARRY_STOPPED, outboxAhead: OUTBOX_AHEAD, intento, abierta, provisional, dormida, naceDormida, enviado, generation, initialWorkspace, initialContext, proyecto, clave, turnoPropio, entrando, m, movedAttachments, clientMessageId, respuestas: Boolean(respuestas), deLaCola, waitsTurn, destination },
+        { activeView, agents, conversationScope, handoff, marcarQuieta, retirarNaciendo, sessionId, setArrancando, taskQueues, threads, vivas, workspaceActivo, workspaceContext },
+        { closeActivity, error: e, carryStopped: CARRY_STOPPED, outboxAhead: OUTBOX_AHEAD, intento, abierta, provisional, dormida, naceDormida, enviado, generation, initialWorkspace, initialContext, proyecto, clave, turnoPropio, entrando, m, movedAttachments, clientMessageId, respuestas: Boolean(respuestas), deLaCola, waitsTurn, destination },
       );
     } finally {
       if (!enviado && abierta && pendingStarts.get(abierta) === start) pendingStarts.delete(abierta);

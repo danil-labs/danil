@@ -193,7 +193,7 @@ Cuándo se usa cada camino:
 
 | Qué | Hasta aquí, como antes | Arriba (o de otro tipo) | Dónde |
 |---|---|---|---|
-| Adjuntar desde el navegador | ≤ 11 MiB (`MAX_UPLOAD_BYTES`) y de un tipo admitido: `guardar_adjunto` | Por partes a S3 y `attachment_fetch_*`, si la máquina anuncia `attachment_url_v1`; si no, aviso «se está actualizando» por archivo | `packages/features/chat/src/model/attachmentRoute.ts` (`caminoDeArchivo`); en `/m`, `apps/mobile/src/lib/largeAttachments.ts` (#1328) |
+| Adjuntar desde el navegador | ≤ 11 MiB (`MAX_UPLOAD_BYTES`) y de un tipo admitido: `guardar_adjunto` | Por partes a S3 y `attachment_fetch_*`, si la máquina anuncia `attachment_url_v1`; si no, aviso «se está actualizando» por archivo | `packages/features/chat/src/model/attachmentRoute.ts` (`resolveAttachmentRoute`); en `/m`, `apps/mobile/src/lib/largeAttachments.ts` (#1328) |
 | Descargar un artefacto de otra máquina o de la web | ≤ 256 MiB (`IN_MEMORY_DOWNLOAD_BYTES`): `artifact_read_part` en memoria | `artifact_upload_part` por S3 | `packages/features/artifacts/src/model/download.ts`, `screens/PreviewActions.ts` |
 | Descargar un archivo del árbol | ≤ 200 MiB (`MAX_TREE_FILE_BYTES`, `packages/engine-client/src/treeParts.ts`): `tree_read_part` | `tree_upload_part` por S3 (tras `tree_file_too_large`) | `packages/host/src/tree-download.ts` (`descargar`), visor de `features/code` y `features/viewers` |
 
@@ -390,7 +390,7 @@ función se apaga. Las de archivos sin tope:
 - Los tres `*_upload_part` llevan el plazo largo de la flota, no el de una acción (`SLOW_ACTIONS` y `deadlineOf` en
   `packages/features/machines/src/model/fleet/deadlines.ts`, usado por `fleet.ts`); `artifact_upload_part` y
   `tree_upload_part` además son pasivos (`PASSIVE`: no encienden una VM apagada; fallan con `machine_off`).
-- Quien llama sabe si la máquina las tiene por `features` de la fila de máquina (`aceptaGrandes`,
+- Quien llama sabe si la máquina las tiene por `features` de la fila de máquina (`supportsLargeUpload`,
   `ATTACHMENT_URL_FEATURE`) o probando la orden (`engineUploadsParts`, `packages/host/src/large-download.ts`).
 
 ### Comandos por paquete

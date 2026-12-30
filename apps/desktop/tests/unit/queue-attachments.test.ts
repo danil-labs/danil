@@ -34,20 +34,38 @@ const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((don
 const noop = () => {};
 /** Lo que el bloque recibe y esta prueba no usa. */
 const rest = <T,>(given: Args): T => new Proxy(given, { get: (target, key) => (key in target ? target[key as string] : noop) }) as T;
+const PDF_BYTES = 386 * 1024;
 const at = (machine: string) => ({ headers: { "x-danil-machine": machine } });
 
+type EdgeCall = { path: string; body?: { name: string; size: number; part_numbers?: number[] } };
+/** The account's edge: the workspace catalog and its upload routes. `created` collects the name of each upload. */
+function edge({ path, body }: EdgeCall, created: string[]) {
+  const expires_at = "2999-01-01T00:00:00Z";
+  if (path.startsWith("/v1/workspaces?") || path === "/v1/workspaces") return { status: 200, body: { items: [{ id: "42", engine_workspace_id: "w" }] } };
+  if (path.endsWith("/parts")) return { status: 200, body: { parts: body!.part_numbers!.map((part_number) => ({ part_number, url: "https://s3.example/part", expires_at })) } };
+  if (path.endsWith("/complete")) return { status: 200, body: { file: { name: "f", size: PDF_BYTES, url: "https://s3.example/file" } } };
+  created.push(body!.name);
+  return { status: 201, body: { upload: { id: "up_1", name: body!.name, size: body!.size, part_size: 16 * 1024 * 1024, part_count: 1, expires_at } } };
+}
+
 /** Dos motores con sus discos. Lo que no nombra máquina va a la VM, como en un workspace que solo vive en la nube. */
-function desk(options: { dispatches?: boolean; vmFiles?: string[] } = {}) {
+type Row = { id: string; local: boolean; active?: boolean; on: boolean; features?: string[] };
+function desk(options: { dispatches?: boolean; vmFiles?: string[]; macFiles?: string[]; rows?: Row[]; previewFails?: unknown } = {}) {
   const calls: { command: string; machine: string; args: Args }[] = [];
-  const disk: Record<string, Set<string>> = { local: new Set(["/Users/ana/a.png", "/tmp/shot.png"]), vm: new Set(options.vmFiles ?? []) };
+  const disk: Record<string, Set<string>> = { local: new Set(["/Users/ana/a.png", "/tmp/shot.png", ...(options.macFiles ?? [])]), vm: new Set(options.vmFiles ?? []) };
+  const created: string[] = [];
   let gate: Promise<void> | null = null, localWorkspace = true;
   f.setCapabilities({ ...f.capabilities(), windowMachine: () => ({ id: "local", name: "Mac", local: true }) });
   f.setMachineRoute((async (command: string, args: Args = {}, opts?: { headers?: Record<string, string> }) => {
+    if (command === "danil_edge_fetch") return edge(args as EdgeCall, created);
     const machine = opts?.headers?.["x-danil-machine"] ?? "vm";
     calls.push({ command, machine, args });
     const has = (path: unknown) => { if (!disk[machine].has(path as string)) throw { what: "No such file", detail: "io" }; };
-    if (command === "preview_file") { has(args.path); await gate; return { data_url: "data:image/png;base64,AAAA" }; }
-    if (command === "file_size") { has(args.path); return 3; }
+    if (command === "preview_file") { if (options.previewFails) throw options.previewFails; has(args.path); await gate; const doc = macFiles.includes(args.path as string); return { data_url: doc ? null : "data:image/png;base64,AAAA", pdf: String(args.path).endsWith(".pdf") ? "JVBERg==" : null }; }
+    if (command === "file_size") { has(args.path); return PDF_BYTES; }
+    if (command === "attachment_upload_part") { has(args.path); return { etag: '"e1"' }; }
+    if (command === "attachment_fetch_start") { disk[machine].add(`/vm/fetched/${args.nombre}`); return { id: args.nombre }; }
+    if (command === "attachment_fetch_status") return { state: "done", path: `/vm/fetched/${args.id}` };
     if (command === "guardar_adjunto") { const path = `/vm/tmp/${args.nombre}`; disk[machine].add(path); return path; }
     if (command === "prepare_attachments") {
       if (machine === "local" && !localWorkspace) throw { what: "Todavía no hay ningún workspace.", detail: "io" };
@@ -58,28 +76,28 @@ function desk(options: { dispatches?: boolean; vmFiles?: string[] } = {}) {
   }) as never);
   return f.createRoot((dispose) => {
     const [sessionId, setSessionId] = f.createSignal<string | null>("vm~t1");
-    const adjuntosEn = new Map<string, string>(), pegadasEn = new Map<string, string>(), errors: unknown[] = [];
+    const attachmentMachineByPath = new Map<string, string>(), pastedMachineByPath = new Map<string, string>(), errors: unknown[] = [];
     const queued: { session: string | null; text: string; attachments: string[] }[] = [];
-    const machines = () => [{ id: "local", local: true, on: true, features: ["attachment_documents_v1"] }, { id: "vm", local: false, active: true, on: true, features: ["attachment_documents_v1"] }];
+    const machines = () => options.rows ?? [{ id: "local", local: true, on: true, features: ["attachment_documents_v1"] }, { id: "vm", local: false, active: true, on: true, features: ["attachment_documents_v1"] }];
     const deLaTarea = (id: string | null | undefined) => (id?.startsWith("vm~") ? at("vm") : undefined);
     const workspaceContext = { generation: () => 1 };
     let drafts!: ReturnType<Fixture["createDraftsStore"]>;
     const stub = () => new Proxy({}, { get: () => noop });
     f.createDeskStrip(rest({
-      activeView: { recentTaskIds: () => [], recentTasks: () => [] }, adjuntosEn, pegadasEn, composerMachine: () => "vm", deLaTarea, grupos: () => [], hablandoCon: () => null, machines, naciendo: () => [],
+      activeView: { recentTaskIds: () => [], recentTasks: () => [] }, attachmentMachineByPath, pastedMachineByPath, composerMachine: () => "vm", deLaTarea, grupos: () => [], hablandoCon: () => null, machines, naciendo: () => [],
       createComposerStore: stub, createThreadsStore: stub, project: () => "", projectList: () => [], sesiones: () => ({}), sessionId, taskSources: () => [], vivas: () => [], workspaceActivo: () => "w", workspaceContext,
       createDraftsStore: (deps: Parameters<Fixture["createDraftsStore"]>[0]) => (drafts = f.createDraftsStore({ ...deps, keep: null })),
     }));
     const { attachmentsFor } = f.createAttachments(rest({
-      activeView: {}, adjuntosEn, pegadasEn, deLaTarea, draftOptions: () => at("vm"), enMaquina: (id?: string) => (id ? at(id) : undefined), machines, machineName: (id: string) => id,
-      documentosEn: () => true, sessionId, workspaceActivo: () => "w", workspaceContext, grupos: () => [], sesiones: () => ({}),
+      activeView: {}, attachmentMachineByPath, pastedMachineByPath, deLaTarea, draftOptions: () => at("vm"), enMaquina: (id?: string) => (id ? at(id) : undefined), machines, machineName: (id: string) => id,
+      supportsDocumentAttachments: (route?: { headers: Record<string, string> }) => f.announcesFeature(machines(), route, "attachment_documents_v1") === true, sessionId, workspaceActivo: () => "w", workspaceContext, grupos: () => [], sesiones: () => ({}),
     }));
     const { mandar } = f.createSendGates(rest({
       attachmentsFor, archivos: drafts.files, borrador: drafts.current, claveAbierta: () => sessionId() ?? "", cola: () => [], deLaTarea, drafts, engineCanDispatch: () => options.dispatches ?? true,
       input: drafts.input, project: () => "", queueBusy: () => true, sessionId, setArchivos: drafts.replaceFiles, setError: (e: unknown) => void errors.push(e), setInput: drafts.changeText, sideCommand: () => null,
       workspaceActivo: () => "w", workspaceContext, encolarYSoltar: (text: string, attachments: string[]) => void queued.push({ session: sessionId(), text, attachments }),
     }));
-    return { mandar, drafts, attachmentsFor, adjuntosEn, pegadasEn, setSessionId, queued, errors, calls, disk, dispose, hold: (until: Promise<void> | null) => { gate = until; }, withoutWorkspace: () => { localWorkspace = false; } };
+    return { mandar, drafts, attachmentsFor, attachmentMachineByPath, pastedMachineByPath, setSessionId, queued, errors, calls, created, disk, dispose, hold: (until: Promise<void> | null) => { gate = until; }, withoutWorkspace: () => { localWorkspace = false; } };
   });
 }
 const type = (d: ReturnType<typeof desk>, text: string) => d.drafts.changeText(text);
@@ -95,10 +113,10 @@ test("without a workspace on this computer a dropped file still reaches the clou
   assert.deepEqual(d.queued.map((q) => q.attachments), [["/vm/attachments/a.png"]]); d.dispose();
 });
 test("a batch with an image pasted on the VM and a local file prepares each one where it is, in order", async () => {
-  const d = desk({ vmFiles: ["/vm/tmp/pegada.png"] }); d.pegadasEn.set("/vm/tmp/pegada.png", "vm");
+  const d = desk({ vmFiles: ["/vm/tmp/pegada.png"] }); d.pastedMachineByPath.set("/vm/tmp/pegada.png", "vm");
   await d.drafts.addFiles(["/vm/tmp/pegada.png", "/tmp/shot.png"]);
   assert.deepEqual(d.drafts.files(), ["/vm/attachments/pegada.png", "/local/attachments/shot.png"]);
-  assert.equal(d.adjuntosEn.get("/vm/attachments/pegada.png"), "vm"); assert.notEqual(d.adjuntosEn.get("/local/attachments/shot.png"), "vm"); d.dispose();
+  assert.equal(d.attachmentMachineByPath.get("/vm/attachments/pegada.png"), "vm"); assert.notEqual(d.attachmentMachineByPath.get("/local/attachments/shot.png"), "vm"); d.dispose();
 });
 test("while its files travel a message leaves the box once, and what is typed next waits behind it", async () => {
   const d = desk(); await d.drafts.addFiles(["/Users/ana/a.png"]); type(d, "uno");
@@ -129,4 +147,39 @@ test("a queue item read back after a restart keeps the files that are already on
   const d = desk({ vmFiles: ["/vm/attachments/old.zip"] });
   assert.deepEqual(await d.attachmentsFor(["/vm/attachments/old.zip"], at("vm"), ""), ["/vm/attachments/old.zip"]);
   assert.equal(d.calls.some((c) => c.command === "guardar_adjunto"), false); d.dispose();
+});
+
+const DOCUMENTS = ["protocolo.pdf", "informe.docx", "tabla.xlsx", "laminas.pptx", "todo.zip"];
+const macFiles = DOCUMENTS.map((name) => `/Users/ana/${name}`);
+
+for (const [when, rows] of [
+  ["its VM has not greeted yet and this computer is not listed", [{ id: "vm", local: false, active: true, on: true }]],
+  ["no machine is listed", []],
+  ["both machines are listed with what they announce", [{ id: "local", local: true, on: true, features: ["attachment_url_v1"] }, { id: "vm", local: false, active: true, on: true, features: ["attachment_documents_v1", "attachment_url_v1"] }]],
+] as [string, Row[]][]) {
+  test(`any document reaches the cloud task of another organization in parts when ${when}`, async () => {
+    const d = desk({ macFiles, rows });
+    assert.deepEqual(await d.attachmentsFor(macFiles, at("vm"), "p"), DOCUMENTS.map((name) => `/vm/attachments/${name}`));
+    assert.deepEqual(d.created, DOCUMENTS);
+    assert.equal(d.calls.some((c) => c.command === "preview_file"), false, "a document is not read through its preview");
+    for (const call of d.calls.filter((c) => c.command === "attachment_upload_part")) assert.equal(call.machine, "local");
+    for (const call of d.calls.filter((c) => c.command === "attachment_fetch_start")) assert.equal(call.machine, "vm");
+    d.dispose();
+  });
+}
+test("a file that cannot be read says why, and never that its type cannot travel", async () => {
+  const denied = { what: "Permission denied", detail: "io" };
+  const old: Row[] = [{ id: "vm", local: false, active: true, on: true, features: ["attachment_documents_v1"] }];
+  const d = desk({ macFiles, rows: old, previewFails: denied });
+  await assert.rejects(d.attachmentsFor([macFiles[0]], at("vm"), "p"), (e: unknown) => e === denied); d.dispose();
+  const gone = desk({ rows: [] });
+  await assert.rejects(gone.attachmentsFor([macFiles[0]], at("vm"), "p"), { what: "No such file", detail: "io" }); gone.dispose();
+});
+test("only an engine known to lack uploads by URL is named as not updated yet", async () => {
+  const d = desk({ macFiles, rows: [{ id: "vm", local: false, active: true, on: true, features: ["attachment_documents_v1"] }] });
+  await assert.rejects(d.attachmentsFor([macFiles[1]], at("vm"), "p"), { detail: "remote_unsupported" }); d.dispose();
+});
+test("a file of this computer stays here for a local task even when its row is missing", async () => {
+  const d = desk({ macFiles, rows: [] });
+  assert.deepEqual(await d.attachmentsFor([macFiles[0]], at("local"), "p"), [macFiles[0]]); assert.deepEqual(d.calls, []); d.dispose();
 });

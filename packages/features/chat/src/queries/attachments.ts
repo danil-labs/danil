@@ -3,7 +3,6 @@ import { lista } from "../../../../ui/src/lib/format";
 import { afterIdle, yieldToBrowser } from "../../../../ui/src/lib/idle";
 import { t } from "../../../../ui/src/lib/i18n";
 import { type Source } from "../../../../ui/src/lib/model";
-import { NotMovable, attachmentsOn } from "./remoteAttachments";
 import { shellCacheMatches } from "../../../../session/src/shellCache";
 import { displayWorkspaceContext } from "../../../../session/src/workspace-context.ts";
 import { resolveRestorableLastTask } from "../../../../session/src/lastTask.ts";
@@ -23,44 +22,51 @@ export type { AttachmentsDeps } from "./attachments-deps.ts";
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 1724–2004, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createAttachments(deps: AttachmentsDeps) {
-  const { activeView, adjuntosEn, asleep, composer, confirmContext, deLaTarea, documentosEn, draftOptions, drafts, enCache, enMaquina, finishedTurns, grupos, guardarCache, handoff, machineName, machines, pegadasEn, projectCatalog, refetchMachines, refreshSessions, sesiones, sessionId, sessionLists, pendingStarts, setAlta, setArrancando, setAviso, setBloqueo, setCuentasTocadas, setDesdeDeTurno, setDraftBases, setEnCache, setError, setFolder, setMaterialError, setProjectReadError, setSesiones, setSettlingTurns, setSources, setStartupReadError, setTaskSourcesError, setVentana, setVivas, shellCache, taskQueues, threads, workspaceActivo, workspaceContext } = deps;
+  const { activeView, attachmentMachineByPath, asleep, composer, confirmContext, deLaTarea, supportsDocumentAttachments, draftOptions, drafts, enCache, enMaquina, finishedTurns, grupos, guardarCache, handoff, machineName, machines, pastedMachineByPath, projectCatalog, refetchMachines, refreshSessions, sesiones, sessionId, sessionLists, pendingStarts, setAlta, setArrancando, setAviso, setBloqueo, setCuentasTocadas, setDesdeDeTurno, setDraftBases, setEnCache, setError, setFolder, setMaterialError, setProjectReadError, setSesiones, setSettlingTurns, setSources, setStartupReadError, setTaskSourcesError, setVentana, setVivas, shellCache, taskQueues, threads, workspaceActivo, workspaceContext } = deps;
   const abrirSesion: AttachmentsDeps["abrirSesion"] = (...a: Parameters<AttachmentsDeps["abrirSesion"]>) => deps.abrirSesion(...a);
   const reconcileActiveTurns: AttachmentsDeps["reconcileActiveTurns"] = (...a: Parameters<AttachmentsDeps["reconcileActiveTurns"]>) => deps.reconcileActiveTurns(...a);
   const soltarCola: AttachmentsDeps["soltarCola"] = (...a: Parameters<AttachmentsDeps["soltarCola"]>) => deps.soltarCola(...a);
   /**
    * Los adjuntos con las rutas de la máquina donde corre el turno. Un archivo
    * soltado o elegido se prepara en el motor de la ventana; una imagen pegada,
-   * en la máquina del turno (`pegarImagen`). Lo que no está ya allá viaja
+   * en la máquina del turno (`savePastedAttachment`). Lo que no está ya allá viaja
    * antes de mandar (`lib/remoteAttachments.ts`).
    */
   async function attachmentsFor(paths: string[], options: { headers: Record<string, string> } | undefined, proyecto: string): Promise<string[]> {
     const machine = options?.headers["x-danil-machine"];
-    const local = (id: string | undefined) => !id || !!machines().find((x) => x.id === id)?.local;
-    const alla = (path: string) => adjuntosEn.get(path) === machine || (local(adjuntosEn.get(path)) && local(machine));
-    const documentos = documentosEn(options);
-    const origen = (path: string) => enMaquina(adjuntosEn.get(path)) ?? windowMachineOptions();
+    const here = windowMachineOptions();
+    // La lista puede no traer la fila de esta computadora (otra organización, una lectura fallida): su id basta.
+    const local = (id: string | undefined) => !id || id === here?.headers["x-danil-machine"] || !!machines().find((x) => x.id === id)?.local;
+    const alreadyThere = (path: string) => attachmentMachineByPath.get(path) === machine || (local(attachmentMachineByPath.get(path)) && local(machine));
+    const documents = supportsDocumentAttachments(options);
+    const originOf = (path: string) => enMaquina(attachmentMachineByPath.get(path)) ?? here;
     // Lo que se leyó de la cola de otra máquina ya trae rutas de allá: tras reabrir la ventana nadie lo recuerda.
     if (machine && !local(machine)) {
-      const esta = (path: string, donde: typeof options) => callEngine<number>("file_size", { path }, donde).then(() => true, () => false);
-      await Promise.all(paths.filter((path) => !adjuntosEn.has(path)).map(async (path) => {
-        const aqui = windowMachineOptions();
-        if (!(aqui && await esta(path, aqui)) && await esta(path, options)) adjuntosEn.set(path, machine);
+      const exists = (path: string, where: typeof options) => callEngine<number>("file_size", { path }, where).then(() => true, () => false);
+      await Promise.all(paths.filter((path) => !attachmentMachineByPath.has(path)).map(async (path) => {
+        if (!(here && await exists(path, here)) && await exists(path, options)) attachmentMachineByPath.set(path, machine);
       }));
     }
+    if (paths.every(alreadyThere)) {
+      if (machine) for (const path of paths) attachmentMachineByPath.set(path, machine);
+      return paths;
+    }
+    // Solo cuando algo viaja: no pesa en el arranque de la web.
+    const { NotMovable, attachmentsOn } = await import("./remoteAttachments.ts");
     try {
-      const listas = await attachmentsOn(paths, alla, {
-        documentos,
-        read: (path) => callEngine<Preview>("preview_file", { path, rel: path }, origen(path)),
-        save: (mime, datos, nombre) => {
-          if (documentos) return callEngine<string>("guardar_adjunto", { mime, nombre: nombre ?? null, datos }, options);
-          return callEngine<string>("guardar_imagen_pegada", { mime, datos }, options);
+      const moved = await attachmentsOn(paths, alreadyThere, {
+        documents,
+        read: (path) => callEngine<Preview>("preview_file", { path, rel: path }, originOf(path)),
+        save: (mime, data, name) => {
+          if (documents) return callEngine<string>("guardar_adjunto", { mime, nombre: name, datos: data }, options);
+          return callEngine<string>("guardar_imagen_pegada", { mime, datos: data }, options);
         },
         prepare: (saved) => callEngine<string[]>("prepare_attachments", { project: proyecto, paths: saved }, options),
-        // Lo que no cabe en bytes va por partes si las dos máquinas saben (`attachment_url_v1`).
-        large: grandesEn(options) ? (path) => llevarGrande(path, origen(path), options) : undefined,
+        // Cualquier documento va por partes (`attachment_url_v1`), salvo que conste que esa máquina no sabe.
+        large: lacksLargeAttachments(options) ? undefined : (path) => transferLargeAttachment(path, originOf(path), options),
       });
-      if (machine) for (const path of listas) adjuntosEn.set(path, machine);
-      return listas;
+      if (machine) for (const path of moved) attachmentMachineByPath.set(path, machine);
+      return moved;
     } catch (e) {
       if (!(e instanceof NotMovable)) throw e;
       throw { what: t("chat.attachments.remote_unsupported", { names: lista(e.names), machine: machineName(machine ?? "local") }), detail: "remote_unsupported" };
@@ -68,18 +74,18 @@ export function createAttachments(deps: AttachmentsDeps) {
   }
 
   /** Los bytes ya están en la ventana: van directo a la máquina del turno, sin pasar por la miniatura de 4 MB. */
-  async function pegarImagen(mime: string, datos: string, nombre?: string, targetSession?: string | null): Promise<string> {
-    const abierta = targetSession !== undefined ? targetSession : sessionId();
-    const opciones = abierta ? deLaTarea(abierta) : draftOptions();
-    const ruta = documentosEn(opciones)
-      ? await callEngine<string>("guardar_adjunto", { mime, nombre: nombre ?? null, datos }, opciones)
-      : await callEngine<string>("guardar_imagen_pegada", { mime, datos }, opciones);
-    const machine = opciones?.headers["x-danil-machine"];
-    if (machine) pegadasEn.set(ruta, machine);
-    return ruta;
+  async function savePastedAttachment(mime: string, data: string, name?: string, targetSession?: string | null): Promise<string> {
+    const session = targetSession !== undefined ? targetSession : sessionId();
+    const options = session ? deLaTarea(session) : draftOptions();
+    const path = supportsDocumentAttachments(options)
+      ? await callEngine<string>("guardar_adjunto", { mime, nombre: name ?? null, datos: data }, options)
+      : await callEngine<string>("guardar_imagen_pegada", { mime, datos: data }, options);
+    const machine = options?.headers["x-danil-machine"];
+    if (machine) pastedMachineByPath.set(path, machine);
+    return path;
   }
 
-  const { grandesEn, llevarGrande, subirGrande } = createLargeAttachments({ deLaTarea, draftOptions, machines, pegadasEn, sessionId, workspaceActivo });
+  const { lacksLargeAttachments, supportsLargeAttachments, transferLargeAttachment, uploadLargeAttachment } = createLargeAttachments({ deLaTarea, draftOptions, machines, pastedMachineByPath, sessionId, workspaceActivo });
 
   // La carpeta de trabajo de la tarea: se abre afuera desde la cabecera y la
   // columna, y resuelve lo que el hilo anuncia por su ruta relativa
@@ -349,5 +355,5 @@ export function createAttachments(deps: AttachmentsDeps) {
     const restorable = resolveRestorableLastTask(active, sesiones());
     if (restorable) void abrirSesion(restorable.project, restorable.id);
   }
-  return { aplicar, attachmentsFor, catalogReady, grandesEn, loadingWorkspace, pegarImagen, recargarMaterial, refreshFolder, retryStartupRead, subirGrande };
+  return { aplicar, attachmentsFor, catalogReady, supportsLargeAttachments, loadingWorkspace, savePastedAttachment, recargarMaterial, refreshFolder, retryStartupRead, uploadLargeAttachment };
 }

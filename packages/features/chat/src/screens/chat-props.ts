@@ -3,7 +3,7 @@ import type { InvokeOptions } from "../../../../host/src/native.ts";
 import { type JSX } from "solid-js";
 import type { ThreadSearchTarget } from "./ThreadSearch";
 import type { OlderState } from "../model/history";
-import type { SubirGrande } from "../model/browserFiles";
+import type { UploadLargeAttachment } from "../model/browserFiles";
 import type { ObservedTurnActivity as TurnActivity } from "../model/activityObservation";
 import { type Lectura } from "../model/threadWindow";
 import { type MentionTarget, type PlaceCandidate, type TextEdit, type TaskCandidate, type TaskMention } from "../../../../ui/src/lib/taskMentions";
@@ -283,13 +283,13 @@ export type ChatProps = {
   onMiniatura: (rel: string) => Promise<string | null>;
   /** El archivo entero, para abrir un PDF o un texto sin salir de la ventana. */
   onPreview: (rel: string) => Promise<Preview | null>;
-  onPegarImagen: (mime: string, datos: string, nombre?: string) => Promise<string>;
+  onSavePastedAttachment: (mime: string, datos: string, nombre?: string) => Promise<string>;
   /** La máquina del turno acepta documentos además de imágenes. */
-  aceptaDocumentos: () => boolean;
+  acceptsDocumentAttachments: () => boolean;
   /** La máquina del turno anuncia `attachment_url_v1`: cualquier archivo, de cualquier tamaño, va por partes. */
-  aceptaGrandes?: () => boolean;
+  supportsLargeUpload?: () => boolean;
   /** Sube un archivo grande a S3 y lo lleva a la máquina del turno; devuelve su ruta allá. */
-  onSubirGrande?: SubirGrande;
+  onUploadLargeAttachment?: UploadLargeAttachment;
   /**
    * Hay una pregunta del agente sin contestar. Cierra la caja a propósito:
    * el agente se quedó esperando en vez de elegir por su cuenta, y seguir

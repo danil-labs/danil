@@ -73,7 +73,7 @@
   "chat.attachments.paste_empty": "The file is empty.",
   "chat.attachments.paste_too_large": "The file is {size} MB and the limit is {tope} MB.",
   "chat.attachments.paste_save_failed": "Could not save the file.",
-  "chat.attachments.remote_unsupported": "Images up to 4 MB can be taken to {machine} and, when that engine already accepts documents, PDFs up to 11 MB and text files (.md, .txt, .csv, .json) up to 512 KB. Word, Excel and PowerPoint files cannot travel yet. Could not take: {names}.",
+  "chat.attachments.remote_unsupported": "{machine} has not been updated yet to receive this kind of file. Try again in a few minutes. Could not take: {names}.",
   "chat.attachments.machine_updating": "This task's machine is being updated to receive large files; try again in a few minutes. Not attached: {names}.",
   "chat.attachments.uploads_unavailable": "Uploading large files is not available in your organization yet; try again in a few minutes. Not attached: {names}.",
   "chat.attachments.uploading": "Uploading… {pct}%",

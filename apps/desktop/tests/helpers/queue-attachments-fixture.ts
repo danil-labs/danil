@@ -6,3 +6,4 @@ export { createSendGates } from "../../../../packages/features/chat/src/queries/
 export { createDraftsStore } from "../../../../packages/features/drafts/src/index.ts";
 export { createDeskStrip } from "../../../../packages/features/projects/src/queries/desk-strip.ts";
 export { capabilities, setCapabilities } from "../../../../packages/host/src/platform.ts";
+export { announcesFeature } from "../../../../packages/host/src/machine.ts";

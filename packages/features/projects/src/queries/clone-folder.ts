@@ -1,7 +1,7 @@
 import { ATTACHMENT_DOCUMENTS_FEATURE } from "../../../../engine-client/src/index.ts";
 import { createEffect, createMemo, createSignal, onCleanup, untrack, type Accessor, type Setter } from "solid-js";
 import { callEngine } from "../../../../engine-client/src/client.ts";
-import { windowMachineOptions } from "../../../../host/src/machine.ts";
+import { announcesFeature, windowMachineOptions } from "../../../../host/src/machine.ts";
 import { sessionRefresh } from "../../../../session/src/sessionRefresh.ts";
 import { withRemoteLaunchers, type RemoteScope } from "../../../../ui/src/lib/tasks/remote.ts";
 import { mayHaveImageThumbnail } from "../../../../ui/src/lib/attachment-mime.ts";
@@ -273,17 +273,15 @@ export function createCloneFolder(deps: CloneFolderDeps) {
   }
 
   /** Si la máquina de esas opciones anuncia la extensión de documentos. */
-  function documentosEn(options: { headers: Record<string, string> } | undefined): boolean {
-    const machine = options?.headers["x-danil-machine"];
-    const fila = machines().find((m) => (machine ? m.id === machine : m.local));
-    return fila?.features?.includes(ATTACHMENT_DOCUMENTS_FEATURE) === true;
+  function supportsDocumentAttachments(options: { headers: Record<string, string> } | undefined): boolean {
+    return announcesFeature(machines(), options, ATTACHMENT_DOCUMENTS_FEATURE) === true;
   }
 
-  /** Las opciones de la conversación abierta o del borrador, como en `pegarImagen`. */
+  /** Las opciones de la conversación abierta o del borrador, como en `savePastedAttachment`. */
   function opcionesDeAdjunto() {
     const abierta = sessionId();
     return abierta ? deLaTarea(abierta) : draftOptions();
   }
   const sessionsRetrying = () => retryingFolders() > 0;
-  return { clonEnCurso, setClonEnCurso, cuentasTocadas, setCuentasTocadas, firmas, modelosEnVivo, esperando, preguntadas, sesionesConEstado, sessionLists, refreshSessions, sessionsRetrying, carpetasDeTarea, refreshSessionsOnEvent, releerTrasHueco, previewDeAdjunto, miniaturaDeAdjunto, documentosEn, opcionesDeAdjunto, };
+  return { clonEnCurso, setClonEnCurso, cuentasTocadas, setCuentasTocadas, firmas, modelosEnVivo, esperando, preguntadas, sesionesConEstado, sessionLists, refreshSessions, sessionsRetrying, carpetasDeTarea, refreshSessionsOnEvent, releerTrasHueco, previewDeAdjunto, miniaturaDeAdjunto, supportsDocumentAttachments, opcionesDeAdjunto, };
 }

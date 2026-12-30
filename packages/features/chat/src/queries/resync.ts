@@ -132,7 +132,7 @@ export function createResync(deps: ResyncDeps) {
       return { active: await callEngine<string[]>("list_active_turns", { workspace }), known: () => true };
     } catch (error) {
       const abierta = sessionId(), groups = new Map<string, { headers: Record<string, string>; ids: string[] }>();
-      for (const id of new Set([...vivas(), ...handoff.stopsToVerify(), ...(abierta ? [abierta] : [])])) {
+      for (const id of new Set([...vivas(), ...threads.runningActivities(), ...handoff.stopsToVerify(), ...(abierta ? [abierta] : [])])) {
         const headers = { ...windowMachineOptions()?.headers, ...conversationScope(id).route?.headers }, machine = headers["x-danil-machine"];
         if (!machine) continue;
         const group = groups.get(machine);
@@ -193,7 +193,11 @@ export function createResync(deps: ResyncDeps) {
       const abierta = sessionId();
       if (abierta && known(abierta) && !active.includes(abierta) && !vivas().includes(abierta) && !pendingStarts.has(abierta) && !settlingTurns().includes(abierta)
         && handoff.view(conversationScope(abierta)).stopping) finished.push(abierta);
+      // Pintada en marcha y sin nadie que la tenga viva (se cambió de workspace a mitad del envío o del turno): su reloj no paraba nunca.
+      const orphaned = threads.runningActivities().filter((id) => id && !esProvisional(id) && known(id) && !active.includes(id) && !vivas().includes(id)
+        && !pendingStarts.has(id) && !settlingTurns().includes(id));
       batch(() => {
+        for (const id of orphaned) threads.finishActivity(id);
         for (const id of active) {
           if (settlingTurns().includes(id)) continue;
           handoff.observe({ kind: "started", scope: conversationScope(id) });

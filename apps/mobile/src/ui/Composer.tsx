@@ -40,7 +40,7 @@ import type { Host } from "../lib/hosts";
 import { useAccountMaybe } from "../lib/account";
 import { useMachinesMaybe } from "../lib/machines";
 import type { EdgeWorkspace } from "../lib/edge";
-import { aceptaGrandes, base64OfBlob, type BrowserFile, LargeUploadError, routeOf, uploadLargeAttachment } from "../lib/largeAttachments";
+import { supportsLargeUpload, base64OfBlob, type BrowserFile, LargeUploadError, routeOf, uploadLargeAttachment } from "../lib/largeAttachments";
 import { commitModeSelection, creditsSurfaceOf, effectiveMode, enterAction, hasSomethingToSend, resolveProvider, resolveSurfaceModel } from "../lib/composer";
 import { readComposerCatalog } from "../lib/composer-cache";
 import { busyWait, promote, type Queued, queueMemory } from "../lib/steer";
@@ -617,11 +617,11 @@ export function Composer({
     if (!host || !workspace || folder === null) return;
     for (const file of files) {
       const route = routeOf(file, host, aceptaDocumentos(), !!file.file);
-      if (route === "partes" && file.file) {
+      if (route === "parts" && file.file) {
         addLarge(file.file);
         continue;
       }
-      if (route === "actualizando" && file.file) {
+      if (route === "updating" && file.file) {
         setNote(t("composer.machine_updating", { name: file.name }));
         continue;
       }
@@ -668,7 +668,7 @@ export function Composer({
   async function pickFiles() {
     setSheet(null);
     // En la web, con `attachment_url_v1`, se adjunta cualquier archivo: sin filtro de tipo.
-    const anyFile = Platform.OS === "web" && aceptaGrandes(host?.features?.());
+    const anyFile = Platform.OS === "web" && supportsLargeUpload(host?.features?.());
     const result = await DocumentPicker.getDocumentAsync({ type: anyFile ? "*/*" : [...(aceptaDocumentos() ? ATTACHMENT_MIMES : IMAGE_MIMES)], multiple: true, copyToCacheDirectory: true, base64: Platform.OS === "web" && !anyFile });
     if (result.canceled) return;
     await addFiles(

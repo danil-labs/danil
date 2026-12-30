@@ -13,11 +13,11 @@ import { AUTO_PAGE_PREVIEW_MAX_BYTES, shouldAutoPreviewPage } from "../../../../
 {
 {
 /** Dos motores: la Mac de la ventana tiene los archivos; la VM, lo que se le sube. */
-function motores(mac: Record<string, { data_url?: string | null; pdf?: string | null; text?: string | null; truncated?: boolean }>, documentos = true) {
+function motores(mac: Record<string, { data_url?: string | null; pdf?: string | null; text?: string | null; truncated?: boolean }>, documents = true) {
   const vm: Record<string, string> = {};
   const llamadas: string[] = [];
   const c: AttachmentMover = {
-    documentos,
+    documents,
     async read(ruta) {
       llamadas.push(`mac:preview_file ${ruta}`);
       if (!(ruta in mac)) throw new Error("No se pudo leer");
@@ -37,16 +37,22 @@ function motores(mac: Record<string, { data_url?: string | null; pdf?: string | 
   return { c, vm, llamadas };
 }
 
-test("un archivo que no es imagen ni PDF, o que ya no está, no sale", async () => {
+test("a un motor sin subidas por URL, un archivo que no es imagen ni PDF no sale", async () => {
   const { c, vm } = motores({
     "/Users/alberto/a.png": { data_url: "data:image/png;base64,AAAA" },
     "/Users/alberto/informe.docx": { data_url: null },
     "/Users/alberto/logo.svg": { data_url: "data:image/svg+xml;base64,PHN2Zz4=" },
   });
   await assert.rejects(
-    moveAttachments(["/Users/alberto/a.png", "/Users/alberto/informe.docx", "/Users/alberto/logo.svg", "/Users/alberto/borrada.png"], c),
-    (e: unknown) => e instanceof NotMovable && e.names.join() === "informe.docx,logo.svg,borrada.png",
+    moveAttachments(["/Users/alberto/a.png", "/Users/alberto/informe.docx", "/Users/alberto/logo.svg"], c),
+    (e: unknown) => e instanceof NotMovable && e.names.join() === "informe.docx,logo.svg",
   );
+  assert.deepEqual(vm, {});
+});
+
+test("un archivo que no se pudo leer dice su propio error y no sube nada", async () => {
+  const { c, vm } = motores({ "/Users/alberto/a.png": { data_url: "data:image/png;base64,AAAA" } });
+  await assert.rejects(moveAttachments(["/Users/alberto/a.png", "/Users/alberto/borrada.png"], c), (e: unknown) => !(e instanceof NotMovable) && (e as Error).message === "No se pudo leer");
   assert.deepEqual(vm, {});
 });
 
