@@ -1,10 +1,9 @@
 import { Show } from "solid-js";
 import { openOrganizationSelector } from "../../../../host/src/channels-upgrade";
-import { manifiesto, t } from "../../../../ui/src/lib/i18n";
+import { t } from "../../../../ui/src/lib/i18n";
 import type { OpcionDeModelo } from "../../../../ui/src/lib/models";
 import { type SenderTask } from "../../../../ui/src/lib/recipients";
 import { reloadForNewVersion } from "../../../../ui/src/lib/new-version";
-import { danilCreditsTierLabel } from "../../../../ui/src/lib/tasks/index.ts";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { StatusNote, type StatusActionHandlers } from "../../../../ui/src/StatusNote";
 import { lighterCreditsOption, prosaDelFallo, statusDelHilo, threadStatusHandlers } from "../model/failures";
@@ -113,9 +112,7 @@ function HitoDelHilo(props: {
   const actionLabels = () => {
     const opt = lighterOption();
     if (!opt) return undefined;
-    const lang: "es" | "en" = manifiesto().codigo.startsWith("en") ? "en" : "es";
-    const label = danilCreditsTierLabel(opt.model.id, lang) ?? opt.model.label;
-    return { pick_model: t("chat.failure.switch_lighter_model", { model: label }) };
+    return { pick_model: t("chat.failure.switch_lighter_model", { model: opt.model.label }) };
   };
   const actions = (): StatusActionHandlers => {
     const opt = lighterOption();

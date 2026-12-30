@@ -46,8 +46,8 @@ export type Status = {
   availableMxnMicro?: string;
   /** Modelo usado en el turno que falló, cuando el productor lo informa explícitamente. */
   model?: string;
-  /** Modelo más capaz por debajo del pedido para el que sí alcanza el saldo (`danil/ligero` | `danil/equilibrado`). */
-  affordableModel?: "danil/ligero" | "danil/equilibrado";
+  /** Modelo más ligero para el que sí alcanza el saldo (`^danil/[a-z0-9-]{1,40}$`), decidido por el servidor. */
+  affordableModel?: string;
   autoRetry?: AutoRetry;
   retryable?: boolean;
   /** Solo se muestra en interfaz si `clase === "error"`. */

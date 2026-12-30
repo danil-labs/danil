@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFAULT_SIDEBAR_VIEW, GROUPINGS, agentOptions, applySidebarView, groupKey, groupLabel, groupingLabel, providerDisplayLabel, sanitizeSidebarView, scopeLabel } from "../../src/lib/tasks/index.ts";
-import { DANIL_CREDITS_MODEL, DANIL_CREDITS_TIERS, creditsBalanceState, danilCreditsTierLabel, danilServiceOf, formatCreditsCount, formatCreditsFromMicro, formatCreditsInteger, isDanilCreditsModel, isDanilCreditsTierMoreCapable, isDanilFreeRouterModel, normalizeDanilCreditsModelId, parseAffordableDanilCreditsModel } from "../../src/lib/tasks/index.ts";
+import { DANIL_CREDITS_MODEL, DANIL_CREDITS_TIERS, creditsBalanceState, danilCreditsTierLabel, danilServiceOf, formatCreditsCount, formatCreditsFromMicro, formatCreditsInteger, isDanilCreditsModel, isDanilFreeRouterModel, normalizeDanilCreditsCatalogId, normalizeDanilCreditsModelId, parseAffordableDanilCreditsModel } from "../../src/lib/tasks/index.ts";
 import { delegatedAttention, delegatedFamilies, delegatedOf, flattenTasks, launcherOf, withFamilyActivity } from "../../src/lib/tasks/index.ts";
 import { modelPresentation, routerAvailable, routerOfferState } from "../../src/lib/tasks/model-presentation.ts";
 import { modelName } from "../../src/lib/tasks/preview.ts";
@@ -215,30 +215,27 @@ test("formatCreditsFromMicro formats exact micro-MXN strings without losing posi
   assert.equal(formatCreditsFromMicro(undefined), null);
 });
 
-test("parseAffordableDanilCreditsModel validates the closed list and isDanilCreditsTierMoreCapable compares tiers strictly", () => {
+test("parseAffordableDanilCreditsModel validates pattern without a hardcoded tier list", () => {
   assert.equal(normalizeDanilCreditsModelId("danil/avanzado"), "danil-credits/danil/avanzado");
   assert.equal(danilCreditsTierLabel("danil-credits/danil/equilibrado", "en"), "Balanced");
   assert.equal(danilCreditsTierLabel("danil-credits/danil/ligero", "en"), "Light");
   assert.equal(danilCreditsTierLabel("danil/avanzado", "en"), "Advanced");
 
-  // Closed server-provided list: only danil/ligero and danil/equilibrado.
+  // Pattern ^danil/[a-z0-9-]{1,40}$ accepts existing and future catalog tiers, rejects malformed values.
   assert.equal(parseAffordableDanilCreditsModel("danil/ligero"), "danil-credits/danil/ligero");
   assert.equal(parseAffordableDanilCreditsModel("danil/equilibrado"), "danil-credits/danil/equilibrado");
-  assert.equal(parseAffordableDanilCreditsModel("danil/avanzado"), null);
+  assert.equal(parseAffordableDanilCreditsModel("danil/mini-2027"), "danil-credits/danil/mini-2027");
+  assert.equal(parseAffordableDanilCreditsModel("danil/avanzado"), "danil-credits/danil/avanzado");
   assert.equal(parseAffordableDanilCreditsModel("danil-credits/danil/ligero"), null);
+  assert.equal(parseAffordableDanilCreditsModel("danil/MAYUS"), null);
+  assert.equal(parseAffordableDanilCreditsModel(`danil/${"a".repeat(41)}`), null);
   assert.equal(parseAffordableDanilCreditsModel("opencode-go/kimi"), null);
   assert.equal(parseAffordableDanilCreditsModel(""), null);
   assert.equal(parseAffordableDanilCreditsModel(undefined), null);
 
-  // Strict capability comparison: only true when currentModel is strictly above suggestedModel.
-  assert.equal(isDanilCreditsTierMoreCapable("danil-credits/danil/avanzado", "danil-credits/danil/equilibrado"), true);
-  assert.equal(isDanilCreditsTierMoreCapable("danil-credits/danil/avanzado", "danil-credits/danil/ligero"), true);
-  assert.equal(isDanilCreditsTierMoreCapable("danil-credits/danil/equilibrado", "danil-credits/danil/ligero"), true);
-  assert.equal(isDanilCreditsTierMoreCapable("danil-credits/danil/equilibrado", "danil-credits/danil/equilibrado"), false);
-  assert.equal(isDanilCreditsTierMoreCapable("danil-credits/danil/ligero", "danil-credits/danil/equilibrado"), false);
-  assert.equal(isDanilCreditsTierMoreCapable("danil-credits/danil/ligero", "danil-credits/danil/ligero"), false);
-  assert.equal(isDanilCreditsTierMoreCapable("opencode-go/kimi", "danil-credits/danil/ligero"), false);
-  assert.equal(isDanilCreditsTierMoreCapable(undefined, "danil-credits/danil/ligero"), false);
+  assert.equal(normalizeDanilCreditsCatalogId("danil/mini-2027"), "danil-credits/danil/mini-2027");
+  assert.equal(normalizeDanilCreditsCatalogId("danil-credits/danil/mini-2027"), "danil-credits/danil/mini-2027");
+  assert.equal(normalizeDanilCreditsCatalogId("opencode-go/kimi"), null);
 });
 }
 

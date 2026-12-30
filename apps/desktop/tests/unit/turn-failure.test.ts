@@ -509,8 +509,8 @@ test("insufficient_funds_for_request muestra saldo restante en es y en, acción 
   assert.equal(formatStatusPhrase(noBalanceStatus, "en"), "Your balance isn't enough for this answer.");
 
   // Botón de modelo más ligero: solo aparece cuando el servidor manda `affordable_model`
-  // (lista cerrada `danil/ligero` | `danil/equilibrado`) y el modelo actual es estrictamente más capaz.
-  // La app nunca deduce qué modelo cabe.
+  // válido por forma (`^danil/[a-z0-9-]{1,40}$`), existe en la lista de modelos de la app
+  // y no es igual ni más capaz que el actual. La app nunca fija nombres ni deduce niveles.
   const rowWithAffordable = {
     role: "system",
     meta: "fallo",
@@ -528,17 +528,31 @@ test("insufficient_funds_for_request muestra saldo restante en es y en, acción 
   };
   assert.equal(statusDelHilo(rowWithAffordable).affordableModel, "danil/ligero");
   assert.equal(statusDelHilo(row).affordableModel, undefined);
+  // Nivel futuro con forma válida pasa sin lista fija en código.
+  const rowWithFutureTier = {
+    ...rowWithAffordable,
+    fallo: { ...rowWithAffordable.fallo, affordable_model: "danil/rapido" },
+  };
+  assert.equal(statusDelHilo(rowWithFutureTier).affordableModel, "danil/rapido");
+  // Valor mal formado se ignora sin romper el mensaje de error.
+  const rowWithMalformed = {
+    ...rowWithAffordable,
+    fallo: { ...rowWithAffordable.fallo, affordable_model: "otro/modelo" },
+  };
+  assert.equal(statusDelHilo(rowWithMalformed).affordableModel, undefined);
+  assert.equal(statusDelHilo(rowWithMalformed).code, "insufficient_funds_for_request");
+  assert.match(failureText(rowWithMalformed), /1\.2/);
   assert.equal(
     statusDelHilo({
       ...rowWithAffordable,
-      fallo: { ...rowWithAffordable.fallo, affordable_model: "danil/avanzado" },
+      fallo: { ...rowWithAffordable.fallo, affordable_model: "danil/MAYUS" },
     }).affordableModel,
     undefined,
   );
   assert.equal(
     statusDelHilo({
       ...rowWithAffordable,
-      fallo: { ...rowWithAffordable.fallo, affordable_model: "otro/modelo" },
+      fallo: { ...rowWithAffordable.fallo, affordable_model: `danil/${"a".repeat(41)}` },
     }).affordableModel,
     undefined,
   );
@@ -652,7 +666,31 @@ test("insufficient_funds_for_request muestra saldo restante en es y en, acción 
     }),
     null,
   );
-  // 5) Valor fuera de lista cerrada, bloqueado o no disponible -> sin botón.
+  // 5) Nivel futuro presente en el catálogo pasa con su nombre de catálogo;
+  //    desconocido (ausente del catálogo), mal formado, bloqueado o no utilizable -> sin botón.
+  const futureOptions = [
+    mkOpt("danil-credits/danil/rapido", "Rápido"),
+    ...options,
+  ];
+  const futureHit = lighterCreditsOption({
+    affordableModel: "danil/rapido",
+    currentModel: "danil-credits/danil/avanzado",
+    currentSurface: "danil-credits-claude",
+    options: futureOptions,
+  });
+  assert.equal(futureHit?.model.id, "danil-credits/danil/rapido");
+  assert.equal(futureHit?.model.label, "Rápido");
+
+  // Nivel con forma válida pero ausente de la lista de modelos de la app -> sin botón y sin romper error.
+  assert.equal(
+    lighterCreditsOption({
+      affordableModel: "danil/fantasma",
+      currentModel: "danil-credits/danil/avanzado",
+      currentSurface: "danil-credits-claude",
+      options,
+    }),
+    null,
+  );
   assert.equal(
     lighterCreditsOption({
       affordableModel: "danil/avanzado",
