@@ -89,10 +89,10 @@ export function resumen(fila: Fila): Rotulo {
 }
 
 /** Una fila de un solo paso que sigue corriendo se nombra en presente, como su loader. */
-export function rotuloDeFila(fila: Fila): Rotulo {
+export function rotuloDeFila(fila: Fila, active = true): Rotulo {
   const [uno] = fila.pasos;
   if (fila.pasos.length === 1 && uno.cancel) return intento(uno);
-  return fila.pasos.length === 1 && uno.corriendo ? enCurso(uno) : resumen(fila);
+  return fila.pasos.length === 1 && active && uno.corriendo ? enCurso(uno) : resumen(fila);
 }
 
 /** Lo que se intentó y se canceló, en infinitivo: «Editó pago.ts · rechazada» afirmaría un cambio que no se hizo. */

@@ -21,6 +21,7 @@ import { FleetError } from "../../../../packages/features/machines/src/model/fle
 import { chunkReloadGuard } from "../../../../packages/shell/src/web/chunk-reload.ts";
 import { imagenLocal } from "../../../../packages/ui/src/lib/chat/links.ts";
 import { asFailure } from "../../../../packages/ui/src/lib/failure.ts";
+import { pasoDe } from "../../../../packages/ui/src/lib/steps.ts";
 import {
   isChunkReloading,
   notifyChunkFailure,
@@ -33,9 +34,11 @@ import {
   statusPresentation,
 } from "../../../../packages/ui/src/lib/status/index.ts";
 
+const mcpNoticeLabels = { "chat.notice.free_router_mcp_unavailable": "mcp", "chat.notice.mcp_reserved_env": "mcp" };
+
 const blockHelpers = {
   isInterruption: (m: Msg) => esInterrupcionDelHilo(m),
-  systemStep: (m: Msg) => ({ tipo: "otro" as const, texto: m.text }),
+  systemStep: (m: Msg) => pasoDe(m.text),
 };
 
 test("G2 Caso 1: machine_starting entra a la cola en tarea existente y nunca produce bloque de error ni pasos", () => {
@@ -142,7 +145,7 @@ test("G2 camino completo chatBlocksCache + activity: toda clase sale como bloque
     const row = filaDeRechazo(c.err);
     const msgs: Msg[] = [
       { role: "user", text: "prueba" },
-      { role: "system", meta: "usó", text: "read_file", paso: { tipo: "leer", texto: "a.ts" } },
+      { role: "system", meta: "usó", text: "read_file", paso: pasoDe("read_file", "a.ts") },
       row,
     ];
     const blocks = cache.build(
@@ -152,7 +155,7 @@ test("G2 camino completo chatBlocksCache + activity: toda clase sale como bloque
         activityOwners: new Map(),
         busy: false,
         hasHandoff: false,
-        freeNoticeLabel: "",
+        mcpNoticeLabels,
         helpers: blockHelpers,
       },
       undefined,
@@ -172,7 +175,7 @@ test("G2 camino completo chatBlocksCache + activity: toda clase sale como bloque
     proj.begin("w1", "s1", 1000, []);
     proj.observe("w1", "s1", [], msgs);
     proj.finish("w1", "s1", "done");
-    const projected = proj.project("w1", "s1", msgs, 2000);
+    const projected = proj.project("w1", "s1", msgs);
     assert.equal(
       projected.at(-1)?.outcome === "failed",
       c.realFailure,
@@ -190,7 +193,7 @@ test("G2 camino completo chatBlocksCache + activity: toda clase sale como bloque
       activityOwners: new Map(),
       busy: false,
       hasHandoff: false,
-      freeNoticeLabel: "",
+      mcpNoticeLabels,
       helpers: blockHelpers,
     },
     undefined,
@@ -450,7 +453,7 @@ test("G2 contrato aditivo: Turn.status_class y ChatEvent.status_class mandan sie
       activityOwners: new Map(),
       busy: false,
       hasHandoff: false,
-      freeNoticeLabel: "",
+      mcpNoticeLabels,
       helpers: blockHelpers,
     },
     undefined,
@@ -488,6 +491,47 @@ test("G2 contrato aditivo: Turn.status_class y ChatEvent.status_class mandan sie
   proj.begin("w1", "s1", 1000, []);
   proj.observe("w1", "s1", [], quotaTurnMsgs);
   proj.finish("w1", "s1", doneOutcome(false, "quota_limit"));
-  const projected = proj.project("w1", "s1", quotaTurnMsgs, 2000);
+  const projected = proj.project("w1", "s1", quotaTurnMsgs);
   assert.notEqual(projected.at(-1)?.outcome, "failed");
+});
+
+test("Fallos permanentes de reanudación (chat.resume.home_changed / missing) nunca ofrecen Reintentar y sí Continuar en nueva tarea", async () => {
+  const { threadStatusHandlers } = await import(
+    "../../../../packages/features/chat/src/model/failures-actions.ts"
+  );
+  const { RESUME_FAILURE_PHRASES } = await import(
+    "../../../../packages/ui/src/lib/status/resume-phrases.ts"
+  );
+
+  for (const code of ["chat.resume.home_changed", "chat.resume.missing"] as const) {
+    for (const row of [
+      { role: "system" as const, meta: "fallo", status_class: "error", text: code },
+      { role: "system" as const, meta: "fallo", text: code },
+      { role: "system" as const, meta: "fallo", status_class: "error", text: RESUME_FAILURE_PHRASES.es[code] },
+      { role: "system" as const, meta: "fallo", status_class: "error", text: RESUME_FAILURE_PHRASES.en[code] },
+      { role: "system" as const, meta: "fallo", status_class: "error", text: code, fallo: { clase: "desconocido", detail: "" } },
+      { role: "system" as const, meta: "fallo", text: code, fallo: { clase: code, detail: "" } },
+    ]) {
+      const st = statusDelHilo(row);
+      assert.equal(st.code, code);
+      assert.equal(st.clase, "action_required");
+      assert.equal(st.action, "new_task");
+      assert.equal(st.reportable, false);
+      assert.equal(esFalloReal(row), false);
+
+      const gesto = gestoDeLaFila(row, true);
+      assert.deepEqual(gesto, { accion: "nueva_tarea", clave: "chat.resume.continue_new_task" });
+      assert.notEqual(gesto?.accion, "reintentar");
+      assert.ok(prosaDelFallo(row).length > 0);
+    }
+  }
+
+  let called = 0;
+  const handlers = threadStatusHandlers({
+    onNuevaTarea: () => {
+      called += 1;
+    },
+  });
+  handlers.new_task?.();
+  assert.equal(called, 1);
 });

@@ -1,5 +1,5 @@
 import { batch, createMemo, createSignal, type Setter, untrack } from "solid-js";
-import { anexarDeltas, anexarRazonamientos, type ChatEvent, mensajesDelHilo, type Session, type TranscriptOrigin, transcripcion } from "../model/transcript.ts";
+import { type ChatEvent, mensajesDelHilo, type Session, type TranscriptOrigin, transcripcion } from "../model/transcript.ts";
 import type { HandoverState } from "../model/handover.ts";
 import { HistoryPager, hasOlder, hasRecentGap, type OlderState } from "../model/history.ts";
 import { lotesDeDeltas, type FrameChunk } from "../model/deltaFrames.ts";
@@ -13,15 +13,9 @@ import { markAnswered } from "../model/answerEnds.ts";
 import { sealLiveIntoBase } from "../model/turnSeal.ts";
 import { MAX_CACHED_HIDDEN } from "../model/threadLru.ts";
 import { createThreadCache } from "./thread-cache.ts";
+import { aplicarLote, pruneResolvedMachineWaits, waitEnded, type MachineReadinessRow, type MachineWait } from "./threads-store-helpers.ts";
 
-export type MachineWait = { machine: string; phase: "waking" | "connecting" };
-export type MachineReadinessRow = { id: string; local?: boolean; on?: boolean; connection?: string };
-
-/** Una máquina anunciada como `online` por el relay deja atrás «Encendiendo…» sin esperar a que resuelva `send_message`. */
-export function isMachineReadyForWait(machineId: string, rows: readonly MachineReadinessRow[]): boolean {
-  const row = rows.find((m) => m.id === machineId);
-  return Boolean(row && (row.local || (row.on && row.connection !== "unknown")));
-}
+export { isMachineReadyForWait, waitEnded, type MachineReadinessRow, type MachineWait } from "./threads-store-helpers.ts";
 
 type Options = { headers: Record<string, string> };
 type Invoke = <T>(command: string, args?: Record<string, unknown>, options?: Options) => Promise<T>;
@@ -74,22 +68,6 @@ export function createThreadsCore(deps: {
       activity.observe(workspace, session, h.vivo, next);
       return { ...hs, [session]: { ...h, vivo: next } };
     });
-  };
-  const aplicarLote = (mensajes: Msg[], chunks: FrameChunk[], afters: (() => void)[]): Msg[] => {
-    let current = mensajes;
-    let pendingDeltas: Extract<FrameChunk, { kind: "delta" }>[] = [];
-    let pendingReasoning: Extract<FrameChunk, { kind: "reasoning" }>[] = [];
-    const flushPending = () => {
-      if (pendingDeltas.length) { current = anexarDeltas(current, pendingDeltas); pendingDeltas = []; }
-      if (pendingReasoning.length) { current = anexarRazonamientos(current, pendingReasoning); pendingReasoning = []; }
-    };
-    for (const chunk of chunks) {
-      if (chunk.kind === "delta") { if (pendingReasoning.length) flushPending(); pendingDeltas.push(chunk); }
-      else if (chunk.kind === "reasoning") { if (pendingDeltas.length) flushPending(); pendingReasoning.push(chunk); }
-      else { flushPending(); current = chunk.apply(current); if (chunk.after) afters.push(chunk.after); }
-    }
-    flushPending();
-    return current;
   };
   const deltasPorCuadro = lotesDeDeltas<FrameChunk>(
     (session, workspace, chunks) => { const afters: (() => void)[] = []; escribirVivo(session, (m) => aplicarLote(m, chunks, afters), workspace); for (const fn of afters) fn(); },
@@ -361,6 +339,11 @@ export function createThreadsCore(deps: {
     const result = await leerTarea(proyectosDeHistoria.get(id) ?? deps.project(), id);
     loadResult(id, result, false, generation, true);
   }
+  function finishActivity(id: string, workspace = deps.scope.workspace(), outcome: Exclude<TurnOutcome, "running"> = "done", binding?: ActivityTurnBinding) {
+    if (disposed) return;
+    if (activity.finish(workspace, id, outcome, binding)) { if (workspace === deps.scope.workspace()) assistantHistory.finish(id); activityChanged(); }
+    cache.prune();
+  }
   function dropSaved(workspace: string, id: string) {
     const saved = workspaceThreads.get(workspace);
     if (!saved || !(id in saved)) return;
@@ -382,10 +365,10 @@ export function createThreadsCore(deps: {
       const thread = untrack(hilos)[id];
       if (activity.continueWith(deps.scope.workspace(), id, startedAt, thread ? mensajesDelHilo(thread) : null, inputTurnId)) activityChanged();
     },
-    finishActivity: (id: string, workspace = deps.scope.workspace(), outcome: Exclude<TurnOutcome, "running"> = "done", binding?: ActivityTurnBinding) => {
-      if (!disposed && activity.finish(workspace, id, outcome, binding)) { if (workspace === deps.scope.workspace()) assistantHistory.finish(id); activityChanged(); }
-      if (!disposed) cache.prune();
-    },
+    finishActivity,
+    /** Closes the activity of `id` in the workspace and organization open now, whichever are open when it is called. */
+    activityCloser: (id: string) => { const workspace = deps.scope.workspace(); return () => finishActivity(id, workspace, "failed"); },
+    runningActivities: () => activity.running(deps.scope.workspace()),
     /** Releases the hidden, unprotected threads beyond the cache capacity; returns their ids. */
     pruneHidden: () => (disposed ? [] : cache.prune()),
     /** The open tab shows `id` from memory (a cache hit): it becomes the newest hidden thread later. */
@@ -400,19 +383,8 @@ export function createThreadsCore(deps: {
     reconcileMachineWaits: (rows: readonly MachineReadinessRow[]) => {
       if (disposed) return;
       const current = untrack(machineWaits);
-      const stale = Object.entries(current).filter(([, wait]) => wait && isMachineReadyForWait(wait.machine, rows));
-      if (!stale.length) return;
-      setMachineWaits((prev) => {
-        let changed = false;
-        const next: Record<string, MachineWait> = { ...prev };
-        for (const [id, wait] of Object.entries(prev)) {
-          if (wait && isMachineReadyForWait(wait.machine, rows)) {
-            delete next[id];
-            changed = true;
-          }
-        }
-        return changed ? next : prev;
-      });
+      if (!Object.values(current).some((wait) => waitEnded(wait, rows))) return;
+      setMachineWaits((prev) => pruneResolvedMachineWaits(prev, rows));
     },
     markAwake: (id: string) => { if (!disposed) anotar(setApagadas, id, null); },
     startLoading: (id: string) => { if (!disposed) setCargandoHilo(id); },

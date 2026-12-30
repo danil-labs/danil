@@ -1,5 +1,6 @@
 import { createEffect, on, onCleanup, type Accessor } from "solid-js";
 import { callEngine } from "../../../../engine-client/src/client.ts";
+import { windowMachineOptions } from "../../../../host/src/machine.ts";
 import { prosaDe } from "../../../../ui/src/Failure.tsx";
 import { claveDeBorrador } from "../../../../ui/src/lib/taskDraft.ts";
 import { chipModel as modeloDeSubtarea } from "../../../../ui/src/lib/tasks/surfaces.ts";
@@ -12,7 +13,7 @@ const enMaquina = (machine: string | undefined) => (machine ? { headers: { "x-da
 
 export type DeskStripDeps = {
   activeView: ActiveViewStore;
-  adjuntosEn: Map<string, string>;
+  attachmentMachineByPath: Map<string, string>;
   composerMachine: Accessor<string | null>;
   connected: Accessor<boolean>;
   createComposerStore: typeof createComposerStore;
@@ -29,7 +30,7 @@ export type DeskStripDeps = {
   recordarModo: (id: string) => void;
   naciendo: Accessor<{ project: string; row: SessionRow }[]>;
   olvidarTarea: (session: string) => void;
-  pegadasEn: Map<string, string>;
+  pastedMachineByPath: Map<string, string>;
   /** Threads shown outside the open tab (split cells, delegated subtasks, pending permissions): the threads store never releases them. */
   protectedSessions?: () => Iterable<string>;
   project: Accessor<string>;
@@ -55,7 +56,7 @@ export function createDeskStrip(deps: DeskStripDeps) {
   const serviceStream = { paged: () => deps.serviceStream.paged() };
   const liveThreads = { has: (key: string) => deps.liveThreads.has(key) } as Set<string>;
 
-  const { activeView, adjuntosEn, connected, createComposerStore, createDraftsStore, deLaTarea, grupos, hablandoCon, machines, modoInicial, modoRecordado, recordarModo, naciendo, pegadasEn, peekLastAnswer, project, projectList, sesiones, sessionId, taskSources, withLastAnswer, workspaceActivo, workspaceContext, workspaceMode, createThreadsStore } = deps;
+  const { activeView, attachmentMachineByPath, connected, createComposerStore, createDraftsStore, deLaTarea, grupos, hablandoCon, machines, modoInicial, modoRecordado, recordarModo, naciendo, pastedMachineByPath, peekLastAnswer, project, projectList, sesiones, sessionId, taskSources, withLastAnswer, workspaceActivo, workspaceContext, workspaceMode, createThreadsStore } = deps;
 
   /** Las tareas activas o recientes en el LRU: la lista viva las trae aunque estén archivadas. */
   const sesionesAbiertas = activeView.recentTaskIds;
@@ -95,16 +96,22 @@ export function createDeskStrip(deps: DeskStripDeps) {
   );
 
   // Cuando el LRU suelta una tarea que no está contestando, libera su hilo y lecturas.
+  // En una mudanza de workspace (`activeView.reset`), `threads.saveWorkspace`/`activateWorkspace`
+  // ya gestionan qué hilos viven: soltar aquí borraría un hilo recién restaurado del workspace nuevo.
+  let recentWorkspaceGeneration = workspaceContext.generation();
   createEffect(
     on(
       activeView.recentTasks,
       (actuales, previas) => {
+        const generation = workspaceContext.generation();
+        const switchedWorkspace = generation !== recentWorkspaceGeneration;
+        recentWorkspaceGeneration = generation;
         if (!previas?.length) return;
         const presentes = new Set(actuales.map((entry) => entry.id));
         for (const entry of previas) {
           if (presentes.has(entry.id) || entry.id === sessionId()) continue;
           olvidarTarea(entry.id);
-          if (!vivas().includes(entry.id)) soltarHilo(entry.id);
+          if (!switchedWorkspace && !vivas().includes(entry.id)) soltarHilo(entry.id);
         }
       },
       { defer: true },
@@ -169,14 +176,28 @@ export function createDeskStrip(deps: DeskStripDeps) {
   const drafts = createDraftsStore({
     key: claveAbierta, workspace: workspaceActivo, generation: workspaceContext.generation,
     project, projects: projectList, sources: taskSources,
+    // Cada ruta se prepara donde está: lo pegado, en la máquina del turno; lo soltado o elegido, en esta computadora.
     prepareAttachments: async (paths, project) => {
-      const machine = paths.length ? pegadasEn.get(paths[0]) : undefined;
-      const routed = machine && paths.every(path => pegadasEn.get(path) === machine) ? enMaquina(machine) : undefined;
       const workspace = workspaceActivo();
-      const options = { headers: { ...routed?.headers, ...(workspace ? { "x-danil-workspace": workspace } : {}) } };
-      const prepared = await callEngine<string[]>("prepare_attachments", { project, paths }, options);
-      if (machine) for (const path of prepared) adjuntosEn.set(path, machine);
-      return prepared;
+      const destination = deLaTarea(sessionId())?.headers["x-danil-machine"] ?? composerMachine();
+      const remote = !!destination && machines().find((row) => row.id === destination)?.local !== true;
+      const prepare = async (machine: string | undefined, group: string[]) => {
+        const routed = enMaquina(machine) ?? windowMachineOptions();
+        const options = { headers: { ...routed?.headers, ...(workspace ? { "x-danil-workspace": workspace } : {}) } };
+        try {
+          const prepared = await callEngine<string[]>("prepare_attachments", { project, paths: group }, options);
+          if (machine) for (const path of prepared) attachmentMachineByPath.set(path, machine);
+          return prepared;
+        } catch (error) {
+          // Sin workspace en esta computadora no hay dónde guardar la copia: sale desde donde está al mandar.
+          if (machine || !routed || !remote) throw error;
+          return group;
+        }
+      };
+      const machinesOf = [...new Set(paths.map((path) => pastedMachineByPath.get(path)))];
+      const groups = new Map(await Promise.all(machinesOf.map(async (machine) =>
+        [machine, await prepare(machine, paths.filter((path) => pastedMachineByPath.get(path) === machine))] as const)));
+      return paths.map((path) => groups.get(pastedMachineByPath.get(path))!.shift()!);
     },
   });
   onCleanup(drafts.dispose);

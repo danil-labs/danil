@@ -19,7 +19,7 @@ import type { ActiveViewStore } from "../../../../ui/src/lib/activeView.ts";
 import type { createResync } from "./resync.ts";
 import type { createShellCommand } from "./shell-command.ts";
 import { createThreadMentions } from "./thread-mentions.ts";
-import { isMachineReadyForWait } from "./threads-store-core.ts";
+import { waitEnded } from "./threads-store-core.ts";
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
@@ -78,7 +78,7 @@ export function createThreadStream(deps: ThreadStreamDeps) {
   const esperaMaquinaEn = (sesion: string | null | undefined) => {
     const id = sesion ?? (sessionId() ? null : activeView.provisionalId());
     const wait = (id ? machineWaits()[id] : undefined) ?? (sesion || sessionId() ? undefined : machineWaits()[claveAbierta()]);
-    if (!wait || isMachineReadyForWait(wait.machine, machines())) return null;
+    if (!wait || waitEnded(wait, machines())) return null;
     return { phase: wait.phase, name: machineName(wait.machine), wakes: machineWakes(wait.machine) };
   };
   // Encendida por otra vía (otra ventana, otra acción), la tarea se vuelve a leer de su motor.
@@ -248,10 +248,12 @@ export function createThreadStream(deps: ThreadStreamDeps) {
   const taskQueues = createTaskQueues({
     scope: () => ({ workspace: workspaceActivo(), generation: workspaceContext.generation(), session: sessionId(), project: project() }),
     route: (scope) => opcionesDeLaTarea(scope.session, scope.workspace),
-    readQueue: (scope, live, route = opcionesDeLaTarea(scope.session, scope.workspace)) => { const { headers } = route; return callEngine<Encolado[]>("load_queue", { project: scope.project, session: scope.session }, { headers: live ? { ...headers, "x-danil-live": "1" } : headers }); },
+    readQueue: (scope, live, route = opcionesDeLaTarea(scope.session, scope.workspace)) => { const { headers } = route; return callEngine<Encolado[]>("load_queue", { project: scope.project, session: scope.session }, { headers: live ? { ...headers, "x-danil-live": live === true ? "1" : live } : headers }); },
     // Siempre: un motor que no lo conoce ignora el argumento, y el que sí no toma esta ventana por una vieja.
     writeQueue: (scope, queued, route = opcionesDeLaTarea(scope.session, scope.workspace), known) => callEngine("save_queue", { project: scope.project, session: scope.session, queued, engineDispatch: true, known }, route),
     onSaveFailure: () => { setError?.(t("shell.queue.save_failed")); },
+    asleep: (scope) => { const machine = machineOf(scope.session)?.headers["x-danil-machine"]; return !!machine && machines().find((row) => row.id === machine)?.on === false; },
+    unborn: () => activeView.provisionalId(),
   });
   onCleanup(taskQueues.dispose);
   const conversationScope = (id: string, projectId = id === sessionId() ? project() : taskQueues.saved(id)?.project ?? activeView.taskProject(id) ?? tareaDelRiel(id)?.folder ?? project()): ConversationScope => ({
@@ -268,7 +270,7 @@ export function createThreadStream(deps: ThreadStreamDeps) {
   };
   const handoffCore = createConversationHandoff({
     current: () => ({ workspace: workspaceActivo(), generation: workspaceContext.generation() }),
-    runtime: { active: (scope) => vivas().includes(scope.session), stop: async (scope) => {
+    runtime: { active: (scope) => vivas().includes(scope.session), dispatches: (scope) => engineCanDispatch(scope.session), stop: async (scope) => {
       const id = scope.session, shell = Boolean(terminales()[id] || lanzados.has(id));
       const current = () => scope.workspace === workspaceActivo() && scope.generation === workspaceContext.generation();
       if (shell) { detenidos.add(id); shellStops.add(scope); }
@@ -309,10 +311,12 @@ export function createThreadStream(deps: ThreadStreamDeps) {
     },
     presenceSnapshot: () => stopVerifySeq,
     hasPendingStopVerification: () => reconcilingStops().length > 0,
-    presenceApplied: (snapshot: number) => {
+    stopsToVerify: () => reconcilingStops(),
+    /** `known`: las tareas cuya máquina contestó; el Detener de las demás sigue sin comprobarse. */
+    presenceApplied: (snapshot: number, known: (id: string) => boolean = () => true) => {
       const remaining: string[] = [];
       for (const [id, mark] of [...stopVerifyMarks]) {
-        if (mark <= snapshot) stopVerifyMarks.delete(id);
+        if (mark <= snapshot && known(id)) stopVerifyMarks.delete(id);
         else remaining.push(id);
       }
       setReconcilingStops((ids) => (ids.length === remaining.length && ids.every((id, i) => id === remaining[i]) ? ids : remaining));

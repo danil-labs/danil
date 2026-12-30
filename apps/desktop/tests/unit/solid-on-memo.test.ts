@@ -29,9 +29,9 @@ test("createPlatformFreeRouterHydration ignores machines updates that preserve t
     edge: async () => ({ status: 503, body: null }),
     identity: async () => null,
     engine: () => async () => ({}),
+    policy: async () => { hydrateCalls += 1; return null; },
   });
   setMachineRoute(async (command) => {
-    if (command === "workspaces_startup") hydrateCalls += 1;
     return { active: null };
   });
 

@@ -7,8 +7,8 @@ export default function PreviousAgentChat(props: { name: string | null; onContin
   return (
     <div data-previous-agent-chat class="flex w-full max-w-[860px] items-center justify-between gap-3 p-3 text-sm">
       <p class="m-0 text-neutral-500">
-        <Show when={props.name} fallback={t("chat.previous_chat.note_unnamed")}>
-          {(name) => t("chat.previous_chat.note", { agent: name() })}
+        <Show when={props.name} fallback={t("chat.previous_chat.status_unnamed")}>
+          {(name) => t("chat.previous_chat.status", { agent: name() })}
         </Show>
       </p>
       <Show when={props.name && props.onContinue ? props.name : null}>

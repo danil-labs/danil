@@ -51,7 +51,10 @@ async function engine(command: string, args: Record<string, unknown> = {}, optio
 const window = Object.assign(new EventTarget(), { CustomEvent, __TAURI_INTERNALS__: { invoke: engine } });
 globalThis.window = window as unknown as Window & typeof globalThis;
 const element = { lang: "", dataset: {}, style: { setProperty() {}, removeProperty() {} }, classList: { add() {}, remove() {}, toggle() {} }, setAttribute() {}, removeAttribute() {} };
-globalThis.document = { documentElement: element, getElementsByTagName: () => [] } as unknown as Document;
+globalThis.document = Object.assign(new EventTarget(), {
+  documentElement: element,
+  getElementsByTagName: () => [],
+}) as unknown as Document;
 
 const f: Fixture = await import(pathToFileURL(join(out, "fixture.mjs")).href);
 
@@ -90,13 +93,13 @@ function harness(view: { kind: "draft" | "task"; sessionId: string | null }) {
   const threads = { saveWorkspace: () => {}, activateWorkspace: spy("threads.activateWorkspace"), replay: () => {} };
   const attachments = f.createAttachments({
     abrirSesion: async (_project: string, id: string) => { opened.push(id); },
-    activeView, adjuntosEn: new Map(), asleep: () => false, composer,
+    activeView, attachmentMachineByPath: new Map(), asleep: () => false, composer,
     confirmContext: (token: Parameters<typeof store.confirmContext>[0], root: string | null, listed: { id: string; root: boolean; missing: boolean }[]) => { store.confirmContext(token, root, listed); },
-    deLaTarea: () => undefined, documentosEn: () => false, draftOptions: () => undefined,
+    deLaTarea: () => undefined, supportsDocumentAttachments: () => false, draftOptions: () => undefined,
     drafts: { reset: spy("drafts.reset"), replaceAttached: () => {} },
     enCache: () => false, enMaquina: () => undefined, finishedTurns: { clear: spy("finishedTurns.clear") }, grupos,
     guardarCache: { save: () => {}, flush: () => {}, cancel: () => {} },
-    handoff: { reset: () => {} }, lifecycleRevision: 0, machineName: (id: string) => id, machines: () => [], pegadasEn: new Map(), projectCatalog,
+    handoff: { reset: () => {} }, lifecycleRevision: 0, machineName: (id: string) => id, machines: () => [], pastedMachineByPath: new Map(), projectCatalog,
     reconcileActiveTurns: async () => {}, refetchMachines: async () => {}, refreshSessions,
     sesiones, sessionId: () => view.sessionId, sessionLists: { reset: spy("sessionLists.reset") },
     setAlta: () => {}, setAviso: () => {}, setBloqueo: () => {}, setCuentasTocadas: () => {}, setDesdeDeTurno: () => {}, setDraftBases: () => {},

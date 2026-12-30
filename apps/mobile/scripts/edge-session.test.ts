@@ -294,6 +294,66 @@ test("la regla de arranque que comparten la web y /m/", () => {
   assert.equal(startingContext([]), null);
 });
 
+test("initialAttempts absorbe fallos breves al despertar la PWA antes de mostrar unavailable", async () => {
+  const c = clock();
+  let calls = 0;
+  const s = edgeSession(
+    {
+      async me() {
+        calls++;
+        if (calls < 3) throw new TypeError("Failed to fetch");
+        return ANA;
+      },
+      async logout() {},
+      async signedIn() {
+        return null;
+      },
+    },
+    { schedule: c.schedule, initialAttempts: 3, initialRetryMs: 500 },
+  );
+  await s.load();
+  assert.equal(s.state().kind, "loading");
+  assert.equal(await c.tick(), 500);
+  assert.equal(s.state().kind, "loading");
+  assert.equal(await c.tick(), 500);
+  assert.equal(s.state().kind, "signed_in");
+});
+
+test("retry cancela una solicitud colgada y resume reintenta cuando está unavailable", async () => {
+  const c = clock();
+  let abortedFirst = false;
+  let calls = 0;
+  const s = edgeSession(
+    {
+      me(_context, signal) {
+        calls++;
+        if (calls === 1) {
+          return new Promise<EdgePerson>((_resolve, reject) => {
+            signal?.addEventListener("abort", () => {
+              abortedFirst = true;
+              reject(new DOMException("aborted", "AbortError"));
+            });
+          });
+        }
+        if (calls === 2) return Promise.reject(new EdgeError(503, null));
+        return Promise.resolve(ANA);
+      },
+      async logout() {},
+      async signedIn() {
+        return null;
+      },
+    },
+    { schedule: c.schedule },
+  );
+  const firstLoad = s.load();
+  await s.retry();
+  await firstLoad;
+  assert.equal(abortedFirst, true);
+  assert.equal(s.state().kind, "unavailable");
+  await s.resume();
+  assert.equal(s.state().kind, "signed_in");
+});
+
 }
 
 // Merged from edge-workspaces.test.ts

@@ -3,6 +3,7 @@
  * (`PUT`/`DELETE …/installation/agent-connection`). Solo para plugins con cara Canal y `oauth2`.
  */
 import type { Accessor } from "solid-js";
+import { accountConnection, connectionById } from "../model/extension-accounts";
 import { agentConnectionView, extensionUsesAgentConnection } from "../model/extensions";
 import type { createExtensionConnections } from "../queries/extension-connections";
 import type { ExtensionCatalogItem } from "../queries/extensions";
@@ -27,7 +28,7 @@ export function createExtensionAgentConnection(deps: {
   return (item: ExtensionCatalogItem): Omit<ExtensionAgentConnectionProps, "busy"> | null => {
     if (!item.installed || item.status !== "active" || !extensionUsesAgentConnection(item)) return null;
     const view = agentConnectionView(item, deps.personId());
-    const mine = deps.connections.itemsOf(item.id)?.[0];
+    const mine = connectionById(deps.connections.itemsOf(item.id), accountConnection(item, null));
     return {
       view,
       // Designarse exige ser admin (lo valida el Hub) y tener la cuenta propia conectada.

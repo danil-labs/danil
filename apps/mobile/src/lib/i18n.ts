@@ -3,7 +3,6 @@ import { getLocales } from "expo-localization";
 
 const es = {
   "github.title": "GitHub",
-  "github.open": "Conectar GitHub",
   "github.subtitle": "Tu cuenta y acceso a repositorios",
   "github.connect": "Conectar con GitHub",
   "github.reconnect": "Volver a conectar",
@@ -14,10 +13,6 @@ const es = {
   "github.quota_reached": "Esta cuenta de GitHub alcanzó el límite de 10 organizaciones conectadas en Danil. Desconecta GitHub en una organización que ya no uses o conecta otra cuenta de GitHub.",
   "github.error": "No se pudo completar la operación. Inténtalo de nuevo.",
   "github.signed_out": "Inicia sesión de nuevo para conectar GitHub.",
-  "github.accounts": "Cuentas y organizaciones",
-  "github.accounts_help": "Dónde está instalada la App de Danil. Toca una para cambiarla en GitHub.",
-  "github.install": "Instalar Danil en otra cuenta",
-  "github.empty": "Instala Danil en una cuenta de GitHub para elegir repositorios.",
   "github.refresh": "Actualizar estado",
   "github.disconnect": "Desconectar GitHub",
   "github.disconnect_confirm": "Se revocará el acceso de GitHub en esta organización; tus otras organizaciones no se ven afectadas.",
@@ -28,7 +23,7 @@ const es = {
   "github.default": "Predeterminada",
   "github.make_default": "Hacer predeterminada",
   "github.disconnect_account_confirm": "¿Desconectar @{login}? Los workspaces que la usan se quedan sin GitHub.",
-  "github.workspace_account": "Cuenta de GitHub",
+  "github.workspace_account": "Cuenta en este workspace",
   "github.workspace_default": "Predeterminada (@{login})",
   "github.workspace_none": "Ninguna",
   "github.workspace_blocked": "Este workspace no tiene cuenta de GitHub. Elige una.",
@@ -186,6 +181,8 @@ const es = {
   "update.reload": "Recarga ahora",
   "update.later": "Para después",
 
+  "chat.notice.free_router_mcp_unavailable": "Estas integraciones MCP no están disponibles con Router IA gratis. Este modo restringe comandos, argumentos, variables de entorno y cabeceras, aunque no contengan secretos.",
+  "chat.notice.mcp_reserved_env": "Estos servidores MCP no se cargaron porque piden una variable reservada de Danil. Quita esa variable de su configuración para volver a usarlos.",
   "activity.dismiss": "Cerrar aviso",
   "activity.title": "Registros de actividad",
   "chat.work.details": "Ver actividad completa",
@@ -766,7 +763,6 @@ type Key = keyof typeof es;
 
 const en: Record<Key, string> = {
   "github.title": "GitHub",
-  "github.open": "Connect GitHub",
   "github.subtitle": "Your account and repository access",
   "github.connect": "Connect with GitHub",
   "github.reconnect": "Reconnect",
@@ -777,10 +773,6 @@ const en: Record<Key, string> = {
   "github.quota_reached": "This GitHub account reached the limit of 10 connected Danil organizations. Disconnect GitHub in an unused organization or connect a different GitHub account.",
   "github.error": "The operation could not be completed. Try again.",
   "github.signed_out": "Sign in again to connect GitHub.",
-  "github.accounts": "Accounts and organizations",
-  "github.accounts_help": "Where the Danil App is installed. Tap one to change it on GitHub.",
-  "github.install": "Install Danil on another account",
-  "github.empty": "Install Danil on a GitHub account to choose repositories.",
   "github.refresh": "Refresh status",
   "github.disconnect": "Disconnect GitHub",
   "github.disconnect_confirm": "GitHub access will be revoked for this organization; your other organizations are unaffected.",
@@ -791,7 +783,7 @@ const en: Record<Key, string> = {
   "github.default": "Default",
   "github.make_default": "Make default",
   "github.disconnect_account_confirm": "Disconnect @{login}? Workspaces that use it are left without GitHub.",
-  "github.workspace_account": "GitHub account",
+  "github.workspace_account": "Account in this workspace",
   "github.workspace_default": "Default (@{login})",
   "github.workspace_none": "None",
   "github.workspace_blocked": "This workspace has no GitHub account. Choose one.",
@@ -948,6 +940,8 @@ const en: Record<Key, string> = {
   "update.reload": "Reload now",
   "update.later": "Later",
 
+  "chat.notice.free_router_mcp_unavailable": "These MCP integrations are unavailable with Free AI Router. This mode restricts commands, arguments, environment variables and headers, even when they contain no secrets.",
+  "chat.notice.mcp_reserved_env": "These MCP servers were not loaded because they ask for a variable reserved by Danil. Remove that variable from their configuration to use them again.",
   "activity.dismiss": "Dismiss notice",
   "activity.title": "Activity logs",
   "chat.work.details": "View full activity",

@@ -3,8 +3,7 @@ import test from "node:test";
 import { freeOnlyGroups, pendingPlanWelcome, sessionDestination } from "../../../../packages/shell/src/shell/session-rail-view.ts";
 import { pickerDestination, webWorkspacePicker } from "../../src/web/workspace-picker.ts";
 
-// P1 de Alejandro y regla 11 de AGENTS.md (2026-11-30): el «+» no lista organizaciones deshabilitadas, y Free sin
-// máquina local no ve nada parecido a un workspace (solo el mensaje de Danil Desk y «Contratar un plan»).
+// El selector «+» excluye organizaciones deshabilitadas; Free sin máquina local solo ofrece Desk y «Contratar un plan».
 const base = { admission_required: false, catalog_state: "empty" as const, plan: null, role: null, status: null };
 
 test("organización bloqueada (suspendida o terminada): no aparece, aunque tenga workspaces", () => {

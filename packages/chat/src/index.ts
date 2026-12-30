@@ -7,6 +7,7 @@ export * from "../../ui/src/lib/chat/cancel.ts";
 export * from "../../ui/src/lib/chat/command.ts";
 export * from "../../ui/src/lib/chat/inlineVisual.ts";
 export * from "../../ui/src/lib/chat/links.ts";
+export * from "../../ui/src/lib/chat/mcpNotice.ts";
 export * from "../../ui/src/lib/chat/nextSteps.ts";
 export * from "../../ui/src/lib/chat/sandbox.ts";
 export * from "../../ui/src/lib/chat/slash.ts";

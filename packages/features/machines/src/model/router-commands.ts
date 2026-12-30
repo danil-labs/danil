@@ -47,6 +47,9 @@ export const UNKNOWN = new Set(["command", "unsupported", "command_not_allowed"]
 /** El relay no deja usar ese workspace en esa máquina. */
 export const REFUSED_WORKSPACE = new Set(["workspace_not_linked", "workspace_mismatch"]);
 
+/** Lo que lee un archivo del disco de esta computadora: con ella en la cabecera corre aquí, viva donde viva el workspace. */
+export const WINDOW_FILES = new Set(["prepare_attachments", "preview_file", "file_size", "attachment_upload_part"]);
+
 /** Lo que abre un archivo en esta computadora: el de una tarea de otra máquina está allá. */
 export const FILES = /^site_|^(open_file_external|tree_open_external)$/;
 

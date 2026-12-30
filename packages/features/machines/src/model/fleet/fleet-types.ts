@@ -86,9 +86,11 @@ export type Link = {
   kick?(): void;
   /** La página entra al bfcache: suelta el socket; `kick()` lo reabre. */
   pause?(): void;
+  /** Renueva la admisión de la sesión abierta (en el canal o por relevo) tras cambiar los workspaces accesibles. */
+  refreshAdmission?(): Promise<boolean>;
 };
 
-type LivenessKeys = "onLink" | "connected" | "reconnecting" | "kick" | "pause";
+type LivenessKeys = "onLink" | "connected" | "reconnecting" | "kick" | "pause" | "refreshAdmission";
 
 /** Una sesión de relay como enlace de la flota, con su estado leído aparte: hasta que el relay lo diga vale el de la fila. */
 export function relayLink(relay: Required<Omit<Link, LivenessKeys>> & Pick<Link, LivenessKeys>, state: Link["state"]): Link {
@@ -98,6 +100,7 @@ export function relayLink(relay: Required<Omit<Link, LivenessKeys>> & Pick<Link,
     reconnecting: () => relay.reconnecting?.() ?? false,
     kick: () => relay.kick?.(),
     pause: () => relay.pause?.(),
+    refreshAdmission: () => relay.refreshAdmission?.() ?? Promise.resolve(false),
     state,
     call: (id, command, workspace, folder, args, timeout) => relay.call(id, command, workspace, folder, args, timeout),
     onState: (listener) => relay.onState(listener),

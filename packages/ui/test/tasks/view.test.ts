@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFAULT_SIDEBAR_VIEW, GROUPINGS, agentOptions, applySidebarView, groupKey, groupLabel, groupingLabel, providerDisplayLabel, sanitizeSidebarView, scopeLabel } from "../../src/lib/tasks/index.ts";
-import { DANIL_CREDITS_MODEL, DANIL_CREDITS_TIERS, creditsBalanceState, danilCreditsTierLabel, danilServiceOf, formatCreditsCount, formatCreditsInteger, isDanilCreditsModel, isDanilFreeRouterModel } from "../../src/lib/tasks/index.ts";
+import { DANIL_CREDITS_MODEL, creditsBalanceState, danilCreditsTierLabel, danilServiceOf, formatCreditsCount, formatCreditsFromMicro, formatCreditsInteger, isDanilCreditsModel, isDanilFreeRouterModel, normalizeDanilCreditsModelId, parseAffordableDanilCreditsModel } from "../../src/lib/tasks/index.ts";
 import { delegatedAttention, delegatedFamilies, delegatedOf, flattenTasks, launcherOf, withFamilyActivity } from "../../src/lib/tasks/index.ts";
 import { modelPresentation, routerAvailable, routerOfferState } from "../../src/lib/tasks/model-presentation.ts";
 import { modelName } from "../../src/lib/tasks/preview.ts";
@@ -149,21 +149,25 @@ test("el grupo Chat (clave vacía) se rotula «Chat», sobrevive al filtro guard
 
 // Merged from danil-services.test.ts
 {
-test("only the canonical Danil Credits tiers and Free Router are presented as services", () => {
+test("only valid Danil Credits pattern models and Free Router are presented as services", () => {
   assert.equal(DANIL_CREDITS_MODEL, "danil-credits/danil/equilibrado");
-  assert.deepEqual(DANIL_CREDITS_TIERS, [
-    "danil-credits/danil/ligero",
-    "danil-credits/danil/equilibrado",
-    "danil-credits/danil/avanzado",
-  ]);
   assert.equal(danilCreditsTierLabel("danil-credits/danil/ligero"), "Ligero");
   assert.equal(danilCreditsTierLabel("danil-credits/danil/equilibrado"), "Equilibrado");
   assert.equal(danilCreditsTierLabel("danil-credits/danil/avanzado"), "Avanzado");
+  assert.equal(danilCreditsTierLabel("danil-credits/danil/rapido"), null, "new tier delegates label to live catalog");
   assert.equal(danilCreditsTierLabel("opencode-go/kimi"), null);
-  for (const tier of DANIL_CREDITS_TIERS) {
+  for (const tier of [
+    "danil-credits/danil/ligero",
+    "danil-credits/danil/equilibrado",
+    "danil-credits/danil/avanzado",
+  ]) {
     assert.equal(isDanilCreditsModel(tier), true);
     assert.equal(danilServiceOf(tier), "credits");
   }
+  assert.equal(isDanilCreditsModel("danil-credits/danil/rapido"), true, "new tier matching canonical pattern is accepted");
+  assert.equal(normalizeDanilCreditsModelId("danil/rapido"), "danil-credits/danil/rapido");
+  assert.equal(danilServiceOf("danil-credits/danil/rapido"), "credits");
+  assert.equal(isDanilCreditsModel("danil-credits/danil/"), false, "empty tier slug is rejected");
   assert.equal(isDanilCreditsModel("danil-credits/deepseek/deepseek-v4.1-flash"), false, "retired pilot id is rejected");
   assert.equal(danilServiceOf("danil-credits/deepseek/deepseek-v4.1-flash"), null);
   assert.equal(danilServiceOf("danil-free/reflection/beam-free"), "router", "compatible con motor viejo");
@@ -200,6 +204,42 @@ test("formatCreditsInteger truncates decimals to whole numbers without overstati
   assert.equal(formatCreditsInteger(0), "0");
   assert.equal(formatCreditsInteger(-5), "0");
   assert.equal(formatCreditsInteger(Number.NaN), "0");
+});
+
+test("formatCreditsFromMicro formats exact micro-MXN strings without losing positive micro-balances", () => {
+  assert.equal(formatCreditsFromMicro("0"), "0");
+  assert.equal(formatCreditsFromMicro("1000000"), "1");
+  assert.equal(formatCreditsFromMicro("3500000"), "3.5");
+  assert.equal(formatCreditsFromMicro("12340000"), "12.34");
+  assert.equal(formatCreditsFromMicro("5000"), "<0.01");
+  assert.equal(formatCreditsFromMicro("10000"), "0.01");
+  assert.equal(formatCreditsFromMicro("-1"), null);
+  assert.equal(formatCreditsFromMicro("1.5"), null);
+  assert.equal(formatCreditsFromMicro(""), null);
+  assert.equal(formatCreditsFromMicro(undefined), null);
+});
+
+test("parseAffordableDanilCreditsModel validates pattern without a hardcoded tier list", () => {
+  assert.equal(normalizeDanilCreditsModelId("danil/avanzado"), "danil-credits/danil/avanzado");
+  assert.equal(danilCreditsTierLabel("danil-credits/danil/equilibrado", "en"), "Balanced");
+  assert.equal(danilCreditsTierLabel("danil-credits/danil/ligero", "en"), "Light");
+  assert.equal(danilCreditsTierLabel("danil/avanzado", "en"), "Advanced");
+
+  // Pattern ^danil/[a-z0-9-]{1,40}$ accepts existing and future catalog tiers, rejects malformed values.
+  assert.equal(parseAffordableDanilCreditsModel("danil/ligero"), "danil-credits/danil/ligero");
+  assert.equal(parseAffordableDanilCreditsModel("danil/equilibrado"), "danil-credits/danil/equilibrado");
+  assert.equal(parseAffordableDanilCreditsModel("danil/mini-2027"), "danil-credits/danil/mini-2027");
+  assert.equal(parseAffordableDanilCreditsModel("danil/avanzado"), "danil-credits/danil/avanzado");
+  assert.equal(parseAffordableDanilCreditsModel("danil-credits/danil/ligero"), null);
+  assert.equal(parseAffordableDanilCreditsModel("danil/MAYUS"), null);
+  assert.equal(parseAffordableDanilCreditsModel(`danil/${"a".repeat(41)}`), null);
+  assert.equal(parseAffordableDanilCreditsModel("opencode-go/kimi"), null);
+  assert.equal(parseAffordableDanilCreditsModel(""), null);
+  assert.equal(parseAffordableDanilCreditsModel(undefined), null);
+
+  assert.equal(normalizeDanilCreditsModelId("danil/mini-2027"), "danil-credits/danil/mini-2027");
+  assert.equal(normalizeDanilCreditsModelId("danil-credits/danil/mini-2027"), "danil-credits/danil/mini-2027");
+  assert.equal(normalizeDanilCreditsModelId("opencode-go/kimi"), null);
 });
 }
 
@@ -427,6 +467,16 @@ test("Danil Credits elige Equilibrado por omisión aunque Ligero aparezca primer
   assert.equal(defaultSurfaceModel(claude, [{ id: "sonnet" }, { id: "opus" }])?.id, "sonnet");
   const creditsClaude: Surface = { id: "danil-credits-claude", provider: "claude", label: "Danil Credits", catalogo: "todo", usable: true, marca: null, porque: null };
   assert.equal(surfaceHas(creditsClaude, tiers[0]), true);
+  assert.equal(
+    surfaceHas(creditsClaude, { id: "danil-credits/danil/rapido", gratis: false }),
+    true,
+    "surfaceHas must accept new Danil Credits tiers by pattern",
+  );
+  assert.equal(
+    surfaceHas(creditsClaude, { id: "danil-credits/deepseek/deepseek-v4.1-flash", gratis: false }),
+    false,
+    "surfaceHas still rejects retired pilot ids",
+  );
   assert.equal(surfaceHas(creditsClaude, { id: "sonnet", gratis: false }), false);
   assert.equal(surfaceHas(claude, tiers[0]), false);
   assert.equal(defaultSurfaceModel(creditsClaude, tiers)?.id, "danil-credits/danil/equilibrado");

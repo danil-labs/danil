@@ -460,6 +460,7 @@ const modes = [
   { id: "manual", label: { clave: "agents.mode.manual" }, falta: null, por_omision: true },
   { id: "auto", label: { clave: "agents.mode.auto" }, falta: null, por_omision: false },
 ];
+const savedMode = { s1: "manual", s2: "manual" };
 const WINDOW_STATE = {
   ...TASK_AFTER_QUEUE,
   list_live_sessions: [
@@ -470,10 +471,15 @@ const WINDOW_STATE = {
     ...TASK_AFTER_QUEUE.load_session,
     id,
     provider: "codex",
-    permission_mode: "manual",
+    permission_mode: savedMode[id] ?? "manual",
     turns: [],
   }),
+  set_permission_mode: ({ session, mode }) => {
+    savedMode[session] = mode;
+    return null;
+  },
   list_permission_modes: modes,
+  list_live_turns: () => [{ session: "s1", workspace: "w", started_at: 0, background: false }],
   list_active_turns: ["s1"],
   pending_requests: ({ session }) =>
     session === "s1"
@@ -525,6 +531,8 @@ windowApp.w.close();
 // Pasar a automático con un permiso a la vista lo aprueba, y solo si el
 // turno aceptó el cambio: sin él las peticiones siguientes se seguirían pidiendo.
 for (const changeKind of ["acepta", "rechaza"]) {
+  savedMode.s1 = "manual";
+  savedMode.s2 = "manual";
   const responses = [];
   const auto = await boot("listo", `automatico-aprueba-${changeKind}`, {
     ...WINDOW_STATE,
@@ -631,11 +639,11 @@ await sleep(50);
 const defaultSelect = defaultDoc.querySelector('select[aria-label="Permisos por defecto"]');
 assert.ok(defaultSelect, "General shows the default permissions select");
 assert.equal(defaultSelect.value, "auto");
-const contextHeading = [...defaultDoc.querySelectorAll("h3")].find((h) => h.textContent.trim() === "Contexto");
-assert.ok(contextHeading, "General shows the context section");
+const languageHeading = [...defaultDoc.querySelectorAll("h3")].find((h) => h.textContent.trim() === "Idioma");
+assert.ok(languageHeading, "General shows the language section");
 assert.ok(
-  defaultSelect.compareDocumentPosition(contextHeading) & defaultApp.w.Node.DOCUMENT_POSITION_FOLLOWING,
-  "the default permissions setting goes before the context section",
+  defaultSelect.compareDocumentPosition(languageHeading) & defaultApp.w.Node.DOCUMENT_POSITION_FOLLOWING,
+  "the default permissions setting goes before the language section",
 );
 defaultSelect.value = "manual";
 defaultSelect.dispatchEvent(new defaultApp.w.Event("change", { bubbles: true }));

@@ -160,7 +160,7 @@ test("context router lists workspaces in a 0-machine context without throwing ma
 // Merged from merge-by-machine.test.ts
 {
 // La forma real de `/v1/machines` (machine-provisioning): la Mac conectada, una fila por organización.
-const mac = (id: string, org: string) => ({ machine_id: id, name: "Mac de Alberto", state: "running", kind: "connected", person_id: "per_alberto", organization_id: org });
+const mac = (id: string, org: string) => ({ machine_id: id, name: "Mac de Alberto", state: "running" as const, kind: "connected" as const, person_id: "per_alberto", organization_id: org }) as unknown as Parameters<typeof mergeByMachineId>[0][number]["machine"];
 const personal = { id: "org_personal", name: "Cuenta de Alberto" };
 const danil = { id: "org_danil", name: "Danil" };
 

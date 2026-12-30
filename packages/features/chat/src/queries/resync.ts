@@ -4,17 +4,18 @@ import { type SenderTask } from "../../../../ui/src/lib/recipients.ts";
 import { esProvisional } from "../../../../ui/src/lib/taskDraft";
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { isNoMachines } from "../../../../host/src/platform.ts";
+import { windowMachineOptions } from "../../../../host/src/machine.ts";
 import { claveDe } from "../../../../ui/src/Failure";
 import { type Session } from "../model/transcript.ts";
 import { type LiveTurn } from "./sleepSession.ts";
-import { batch, createEffect, on, onCleanup, onMount, type Accessor, type Setter } from "solid-js";
+import { batch, createEffect, createMemo, on, onCleanup, onMount, type Accessor, type Setter } from "solid-js";
 import type { CreateServiceStream, MachinesPort, ServicePage, WorkspaceContextPort, createThreadsStore } from "./types.ts";
 import type { ActiveViewStore } from "../../../../ui/src/lib/activeView.ts";
 import type { createAttachmentsMount } from "./attachments-mount.ts";
 import type { createAttachments } from "./attachments.ts";
 import type { createResyncCommands } from "./resync-commands.ts";
 import type { createSendGates } from "./send-gates.ts";
-import { coalesce, createCooldown, eventDrivenTurns, RETURN_COOLDOWN_MS, tabVisible } from "./resync-policy.ts";
+import { coalesce, createCooldown, createStartGuard, eventDrivenTurns, LIVE_CHECK_MS, RETURN_COOLDOWN_MS, tabVisible } from "./resync-policy.ts";
 import type { createThreadStream } from "./thread-stream.ts";
 
 
@@ -121,6 +122,33 @@ export function createResync(deps: ResyncDeps) {
   let reconcileSeq = 0;
   let lastAppliedReconcile = 0;
 
+  const arrancando = createStartGuard(pendingStarts);
+  /**
+   * Los turnos en marcha y de qué tareas consta. La lectura de todas las máquinas falla entera si una está apagada, y
+   * entonces ninguna tarea terminaba, tampoco las de esta computadora: se pregunta a cada una por las suyas.
+   */
+  async function readActive(workspace: string): Promise<{ active: string[]; known: (id: string) => boolean }> {
+    try {
+      return { active: await callEngine<string[]>("list_active_turns", { workspace }), known: () => true };
+    } catch (error) {
+      const abierta = sessionId(), groups = new Map<string, { headers: Record<string, string>; ids: string[] }>();
+      for (const id of new Set([...vivas(), ...threads.runningActivities(), ...handoff.stopsToVerify(), ...(abierta ? [abierta] : [])])) {
+        const headers = { ...windowMachineOptions()?.headers, ...conversationScope(id).route?.headers }, machine = headers["x-danil-machine"];
+        if (!machine) continue;
+        const group = groups.get(machine);
+        if (group) group.ids.push(id);
+        else groups.set(machine, { headers, ids: [id] });
+      }
+      const active: string[] = [], known = new Set<string>();
+      await Promise.all([...groups.values()].map(({ headers, ids }) => callEngine<string[]>("list_active_turns", { workspace }, { headers }).then((turns) => {
+        active.push(...turns);
+        for (const id of ids) known.add(id);
+      }, () => {})));
+      if (!known.size) throw error;
+      return { active, known: (id) => known.has(id) };
+    }
+  }
+
   async function reconcileActiveTurns() {
     const workspace = workspaceActivo();
     if (!workspace || isNoMachines()) return;
@@ -129,11 +157,13 @@ export function createResync(deps: ResyncDeps) {
     const generation = workspaceContext.generation();
     const presenceSnapshot = handoff.presenceSnapshot();
     try {
-      const [active, timing] = await Promise.all([
-        callEngine<string[]>("list_active_turns", { workspace }),
+      const [{ active, known }, timing] = await Promise.all([
+        readActive(workspace),
         callEngine<LiveTurn[]>("list_live_turns").catch(() => []),
       ]);
-      if (generation !== workspaceContext.generation() || revision !== deps.lifecycleRevision || seq < lastAppliedReconcile) return;
+      if (generation !== workspaceContext.generation() || seq < lastAppliedReconcile) return;
+      // Otro turno empezó o cerró mientras se leía: la respuesta no vale, y sin sondeo nadie volvía a preguntar.
+      if (revision !== deps.lifecycleRevision) return void reconcileSoon();
       lastAppliedReconcile = seq;
       const enVuelo = timing.filter((turn) => turn.workspace === workspace && active.includes(turn.session));
       setDesdeDeTurno((previous) => ({ ...previous, ...Object.fromEntries(
@@ -153,14 +183,28 @@ export function createResync(deps: ResyncDeps) {
         const siguiente = [...new Set([...ids.filter((id) => !conocidas.has(id) || esperandoHijas.has(id)), ...esperandoHijas])];
         return siguiente.length === ids.length && siguiente.every((id) => ids.includes(id)) ? ids : siguiente;
       });
-      for (const id of active) pendingStarts.delete(id);
+      const lanzadasAqui = new Set(active.filter((id) => pendingStarts.delete(id)));
       const nuevas = active.filter((id) => !vivas().includes(id));
-      const finished = vivas().filter((id) => !active.includes(id) && !pendingStarts.has(id));
+      const finished = vivas().filter((id) => known(id) && !active.includes(id) && !arrancando(id));
       for (const id of nuevas) void reponerGates(id);
+      // Su `started` no llegó: lo que lo abrió (un mensaje que el motor sacó de la cola) está en disco y no en el hilo.
+      for (const id of nuevas) if (!lanzadasAqui.has(id) && threads.rows()[id]) releerUna(id);
+      // Detenido aquí y ya no corre: su `done` se perdió, y sin él Detener no termina nunca.
+      const abierta = sessionId();
+      if (abierta && known(abierta) && !active.includes(abierta) && !vivas().includes(abierta) && !pendingStarts.has(abierta) && !settlingTurns().includes(abierta)
+        && handoff.view(conversationScope(abierta)).stopping) finished.push(abierta);
+      // Pintada en marcha y sin nadie que la tenga viva (se cambió de workspace a mitad del envío o del turno): su reloj no paraba nunca.
+      const orphaned = threads.runningActivities().filter((id) => id && !esProvisional(id) && known(id) && !active.includes(id) && !vivas().includes(id)
+        && !pendingStarts.has(id) && !settlingTurns().includes(id));
       batch(() => {
-        for (const id of active) if (!settlingTurns().includes(id) && !handoff.view(conversationScope(id)).stopping) { marcarViva(id, undefined, true); handoff.observe({ kind: "started", scope: conversationScope(id) }); }
-        for (const id of finished) void settleTurn(id);
-        handoff.presenceApplied(presenceSnapshot);
+        for (const id of orphaned) threads.finishActivity(id);
+        for (const id of active) {
+          if (settlingTurns().includes(id)) continue;
+          handoff.observe({ kind: "started", scope: conversationScope(id) });
+          if (!handoff.view(conversationScope(id)).stopping) marcarViva(id, undefined, true);
+        }
+        for (const id of finished) { pendingStarts.delete(id); void settleTurn(id); }
+        handoff.presenceApplied(presenceSnapshot, known);
       });
     } catch {
       // Un IPC fallido no demuestra que el turno haya terminado.
@@ -182,11 +226,13 @@ export function createResync(deps: ResyncDeps) {
     }, Math.max(300, 2_000 - (Date.now() - lastReconcile)));
   }
   onCleanup(() => clearTimeout(reconcileTimer));
+  const hayVivas = createMemo(() => vivas().length > 0);
   createEffect(() => {
     const verifyingStop = handoff.hasPendingStopVerification();
-    if (!verifyingStop && turnosPorEventos()) return;
+    const porEventos = !verifyingStop && turnosPorEventos();
+    if (porEventos && !hayVivas()) return;
     // Una pestaña oculta no sondea: al volver se reconcilia una vez (`alHacerseVisible`).
-    const timer = setInterval(() => { if (tabVisible()) void reconcileActiveTurns(); }, verifyingStop ? 1000 : 5000);
+    const timer = setInterval(() => { if (tabVisible()) void reconcileActiveTurns(); }, verifyingStop ? 1000 : porEventos ? LIVE_CHECK_MS : 5000);
     onCleanup(() => clearInterval(timer));
   });
 

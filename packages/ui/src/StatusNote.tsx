@@ -2,14 +2,9 @@ import { For, type JSX, Show } from "solid-js";
 import { manifiesto, t } from "./lib/i18n";
 import { reloadForNewVersion } from "./lib/new-version";
 import { prosa } from "./lib/prose";
-import {
-  ACTION_LABEL_KEY,
-  formatStatusPhrase,
-  plainSentence,
-  type Status,
-  type StatusAction,
-  statusPresentation,
-} from "./lib/status/index";
+import { ACTION_LABEL_KEY, formatStatusPhraseWith, statusPresentation } from "./lib/status/format-core";
+import { plainSentence } from "./lib/status/plain";
+import type { Status, StatusAction } from "./lib/status/types";
 import { cn } from "./lib/utils";
 import { Pressable } from "./Pressable";
 import { QuotaRing } from "./QuotaRing";
@@ -26,6 +21,8 @@ export type StatusNoteProps = {
   /** En filas viejas del hilo, `false` oculta el botón «Reintentar». */
   allowRetry?: boolean;
   actions?: StatusActionHandlers;
+  /** Rótulos específicos por acción cuando dependen de contexto (p. ej. cambiar a un modelo más ligero). */
+  actionLabels?: Partial<Record<StatusAction, string>>;
   onAction?: (action: StatusAction) => void;
   extra?: JSX.Element;
   class?: string;
@@ -61,10 +58,10 @@ export function StatusNote(props: StatusNoteProps) {
     const given = props.text === undefined ? null : plainSentence(props.text);
     if (given) return given;
     const st = props.status;
-    if (typeof st.what !== "string" && st.resumesAt === undefined && !st.retries) {
+    if (typeof st.what !== "string" && st.resumesAt === undefined && !st.retries && !st.availableMxnMicro) {
       return prosa(st.what);
     }
-    return formatStatusPhrase(st, lang(), { say: t, locale: locale() });
+    return formatStatusPhraseWith(st, lang(), t, { locale: locale() });
   };
 
   const prefix = () => t("chat.failure.prefix");
@@ -121,7 +118,7 @@ export function StatusNote(props: StatusNoteProps) {
                   data-status-action={item.action}
                   onClick={item.run}
                 >
-                  {t(ACTION_LABEL_KEY[item.action])}
+                  {props.actionLabels?.[item.action] ?? t(ACTION_LABEL_KEY[item.action])}
                 </Pressable>
               </>
             )}

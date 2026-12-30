@@ -1,4 +1,5 @@
 import { enfocar } from "../../../../ui/src/lib/focus";
+import { openOrganizationSelector } from "../../../../host/src/channels-upgrade";
 import { isNoMachines } from "../../../../host/src/platform";
 import { sendInterceptor } from "../../../../host/src/send-guard";
 import { t } from "../../../../ui/src/lib/i18n";
@@ -296,7 +297,7 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
         <Show when={!preguntaPendiente() || props.permission}>
 
         <Show when={attachmentFailure()}>
-          {(failure) => <StatusNote status={statusFromFailure(failure(), AVISOS_DE_ADJUNTO.has(failure().detail) ? "notice" : "error")} />}
+          {(failure) => <StatusNote status={statusFromFailure(failure(), AVISOS_DE_ADJUNTO.has(failure().detail) ? "notice" : "error")} actions={{ select_workspace: openOrganizationSelector, select_org: openOrganizationSelector }} />}
         </Show>
 
         {/* El disco de la máquina, donde van los demás avisos de la máquina: no tapa ningún control. */}

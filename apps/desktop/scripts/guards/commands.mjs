@@ -110,7 +110,7 @@ const SIN_INTERFAZ = {
   // Los pide el conector al recibir `credentials.changed` y `credentials.reseal` del relay (danil-engine #144, #145).
   sync_account_credentials: "la reconciliación de las credenciales la programa el conector; ninguna pantalla la pide",
   reseal_account_credential: "sellar para otra máquina lo pide el relay al conector; ninguna pantalla lo hace",
-  github_account_changed: "tirar la caché del token de GitHub lo pide el conector con `credentials.changed`; ninguna pantalla lo hace",
+  github_account_installations: "las instalaciones de la GitHub App se retiraron de la ventana, la web y el teléfono; queda en el contrato congelado del motor",
   // El backend prepara los árboles; esta lectura aún no tiene pantalla.
   session_worktree: "el árbol y sus notas aún no se pintan en ninguna pantalla",
   // El renombre lo hace hoy el agente con `git branch -m`; la app lo reconcilia.
@@ -184,6 +184,35 @@ const SIN_INTERFAZ = {
   set_memory_provider: "la pestaña Memoria de Configuración › Conectores se retiró; queda en el contrato del motor",
   // El interruptor «Usar el GitHub de esta computadora» se retiró de Control git; queda en el contrato del motor.
   set_workspace_host_github: "el interruptor de GitHub local se retiró de Control git; queda en el contrato del motor",
+  // Llamadores indirectos (inyectados o pasados como parámetro de transporte) y comandos retirados del front que siguen en el contrato congelado.
+  set_permission_mode: "lo invoca `saveTaskMode` por el parámetro `call` (`packages/features/chat/src/queries/task-mode.ts`) y `apps/mobile/src/lib/engine.ts`",
+  artifact_upload_part: "lo pasa `PreviewActions.ts` como comando a `downloadThroughMachine` (`packages/host/src/large-download.ts`, extensión `download_url_v1`)",
+  tree_upload_part: "lo pasa `tree-download.ts` como comando a `downloadThroughMachine` (`packages/host/src/large-download.ts`, extensión `download_url_v1`) y `apps/mobile`",
+  add_workspace: "lo invoca el Rust del invitado (`guests/child.rs`) y `apps/mobile`; Desk crea/agrega workspaces desde el borde y el catálogo",
+  queue_ready: "reemplazado por `chat_queue_dispatch_v1` (despacho en motor o envío manual); queda en el contrato congelado",
+  site_open_local: "auxiliar de webview local en `sites.rs`; queda registrado junto a `site_open`",
+  site_zoom: "auxiliar de zoom de webview en `sites.rs`; queda registrado junto a `site_open`",
+  local_extension_install: "extensión `local_extensions_v1`; la UI de Desk hoy usa `local_extension_sync` y `local_extension_uninstall`",
+  local_extension_list: "extensión `local_extensions_v1`; la UI de Desk hoy usa `local_extension_sync` y `local_extension_uninstall`",
+  ...Object.fromEntries([
+    "account_relay_token", "danil_account_refresh", "danil_account_remove_photo", "danil_account_set_photo",
+    "danil_connect_start", "danil_connect_status", "danil_disconnect", "danil_sessions",
+    "danil_set_default_account", "danil_workspace_account",
+  ].map(command => [command, "flujo legacy de conexión de cuenta Danil retirado de la UI en favor de `danil_session_*`; queda en el contrato congelado y `proxy.rs`"])),
+  ...Object.fromEntries([
+    "get_radiant_identity", "list_governed_mcp_logins", "list_radiant_connections", "list_radiant_workspaces",
+    "mcp_logout", "radiant_cancel_login", "radiant_connect_account", "radiant_govern_disable",
+    "radiant_govern_enable", "radiant_govern_refresh", "radiant_login", "radiant_logout",
+    "radiant_select_organization", "radiant_select_workspace", "radiant_set_server", "radiant_status",
+    "radiant_usage_set_opt_in", "radiant_usage_status",
+  ].map(command => [command, "flujo Radiant/gobernado retirado de Ajustes de Desk; queda en el contrato congelado del motor"])),
+  ...Object.fromEntries([
+    "list_source_branches", "remove_source", "set_root", "set_source_branch",
+    "source_detail", "source_freshness", "update_source",
+  ].map(command => [command, "UI de fuentes/contexto secundario retirada de Ajustes, compositor y proyectos; queda en el contrato congelado del motor"])),
+  ...Object.fromEntries([
+    "start_browser_login", "finish_browser_login", "cancel_browser_login",
+  ].map(command => [command, "flujo de login git por navegador reemplazado por la GitHub App; queda en el contrato congelado del motor"])),
   // `docs/agents.md` § Estado observable: el comando de agregación existe
   // para que el riel deje de sondear; el riel mismo no está construido.
 };

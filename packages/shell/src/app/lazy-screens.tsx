@@ -67,6 +67,7 @@ export const PlanWelcomeResume = lazy(() => withOnboardingPorts(() => import("..
 export const CloseGuard = lazy(() => import("../shell/CloseGuard"));
 export const AvisoDeVersion = lazy(() => import("../shell/VersionNotice"));
 export const ControlesDeVentana = sharedLazy(() => import("../shell/WindowControls"));
+export const SidebarUsageBar = sharedLazy(() => import("../shell/SidebarUsageBar"));
 // El menú de Conexiones baja en segundo plano tras montar el riel, sin bloquear `main`.
 export const ConexionesMenu = sharedLazy(
   async () => ({ default: (await import("../../../features/settings/src/connections")).ConexionesMenu }),
@@ -125,3 +126,6 @@ export const SubtaskSidePanel = onDemand(() => import("./SubtaskSidePanel"));
 export const PantallaDeBloqueo = onDemand(() => import("../shell/LockScreen"));
 export const BaseBranchPicker = onDemand(() => import("../../../features/projects/src/screens/BaseBranchPicker"));
 export const PluginFrame = onDemand(() => import("../shell/PluginFrame"));
+export const DeclaredPluginView = onDemand(async () => ({
+  default: (await import("../../../ui/src/DeclaredPluginView")).DeclaredPluginView,
+}));

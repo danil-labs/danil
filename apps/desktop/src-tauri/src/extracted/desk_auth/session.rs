@@ -352,8 +352,7 @@ pub(crate) fn allowed(method: &str, path: &str) -> bool {
         // se acepta con el del destino.
         ("POST", ["", "v1", "workspaces", id, "transfers"]) => opaque_id(id),
         ("POST", ["", "v1", "workspaces", "transfers", id, "accept"]) => opaque_transfer(id),
-        // Archivos de tareas sin límite (`terminus-workspace` plan 2026-11-29): los bytes van a S3,
-        // por aquí solo pasan los JSON pequeños de crear, pedir URLs, leer, cerrar y abortar.
+        // Subidas multipart de tareas: los bytes van directo a S3; aquí solo pasan JSON de control.
         ("POST", ["", "v1", "workspaces", id, "uploads"]) => numeric_id(id),
         ("POST", ["", "v1", "workspaces", id, "uploads", up, "parts" | "complete"]) => {
             numeric_id(id) && upload_id(up)
@@ -1082,6 +1081,10 @@ impl<V: Vault> Desk<V> {
         let mut session = lock(&self.session);
         session.clear();
         self.vault.clear();
+    }
+
+    pub(super) fn has_stored_session(&self) -> bool {
+        self.vault.load().is_some()
     }
 
     pub(super) fn install(&self, issued: (String, i64, String, String)) {

@@ -275,6 +275,7 @@ comentario allí:
 | Cola que guarda el motor (`chat_queue_dispatch_v1`): lo que quedó en pausa se ve y se manda; lo que quizá salió ofrece «Enviar de nuevo» | `load_queue` | `queue_resume` (suelta la cola), `save_queue` (quitar un mensaje) |
 | Reloj del turno en curso | `list_live_turns` | — |
 | OpenCode como en la ventana: superficies («OpenCode» con Go, «Modelos gratuitos») y su consentimiento | `list_surfaces`, `consent_text` (el texto y su versión; el sí guardado se lee de `list_workspaces`) | `set_provider_consent` (aceptar o retirar los gratuitos en el workspace; la clave de Go queda en la ventana) |
+| El pase del Router IA gratis en un workspace de organización (`free_router_platform_v1`): el teléfono lo pide y lo renueva solo, con el cliente de la web (`apps/mobile/src/lib/free-router-pass.ts`); nada de esto enciende la máquina | `list_workspaces` (la política, solo con la máquina encendida) | `set_free_router_union`, `free_router_binding`, `prove_free_router_binding`, `set_free_router_grant`, `release_free_router_owner` (al cerrar sesión) |
 | Identidad de agentes | `list_agent_profiles`, `preview_file` | — |
 | Cuentas de IA | `list_accounts`, `account_status`, `account_limits` | `add_account`, `login_account`, `submit_login_code`, `cancel_login`, `discard_account`, `remove_account`, `set_active_account` (el próximo turno corre con esta cuenta; no enciende la máquina) |
 | Fondo del chat | `chat_background` | — |

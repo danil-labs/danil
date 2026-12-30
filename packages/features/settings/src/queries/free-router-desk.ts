@@ -4,6 +4,7 @@ import { me, type Me } from "../../../../platform-client/src/identity.ts";
 import { workspaceCatalog, workspaces } from "../../../../platform-client/src/workspaces.ts";
 import type { Workspace, WorkspaceList } from "../../../../platform-client/src/workspaces.ts";
 import { freeModelScope, type FreeModelPolicy } from "../../../../session/src/free-model-policy.ts";
+import { loadFreeModelPolicy } from "../../../../session/src/free-model-policy-load.ts";
 import { activeWorkspaceContext } from "../../../../session/src/workspace-context.ts";
 import { createFreeRouterDeskEdge, freeRouterEngine } from "./free-router-adapters.ts";
 import { setFreeRouterHost, type FreeRouterHost } from "./free-router-session.ts";
@@ -125,6 +126,7 @@ export function createDeskFreeRouterHost(deps: DeskFreeRouterDeps = {}): FreeRou
       }
       return { sub: who.id, list };
     },
+    policy: (captured) => loadFreeModelPolicy(captured, true),
     engine: deps.engine ?? ((policy) => freeRouterEngine(policy ? freeModelScope(policy) : undefined)),
   };
 }

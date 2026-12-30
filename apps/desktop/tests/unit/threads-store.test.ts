@@ -1,3 +1,4 @@
+import { waitEnded } from "../../../../packages/features/chat/src/queries/threads-store-core.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createRoot, createSignal } from "solid-js";
@@ -10,7 +11,7 @@ const session = (turns: Session["turns"] = [], extra: Partial<Session> = {}): Se
 import commentaryFixture from "../fixtures/assistant-durable-commentary.json" with { type: "json" };
 
 const metadata = { author: null };
-const event = (kind: ChatEvent["kind"], text: string, extra: Partial<ChatEvent> = {}): ChatEvent => ({ kind, text, session: "s", meta: null, ...extra });
+const event = (kind: ChatEvent["kind"], text: string, extra: Partial<ChatEvent> = {}): ChatEvent => ({ kind, text, session: "s", meta: null, ...extra }) as ChatEvent;
 function fixture(read?: Parameters<typeof createThreadsStore>[0]["invoke"], extra: Partial<Parameters<typeof createThreadsStore>[0]> = {}) {
   return createRoot(dispose => {
     const [workspace, setWorkspace] = createSignal<string | null>("A");
@@ -18,7 +19,7 @@ function fixture(read?: Parameters<typeof createThreadsStore>[0]["invoke"], extr
     let generation = 1;
     const live = new Set<string>(); const calls: unknown[] = [];
     const store = createThreadsStore({ scope: { workspace, generation: () => generation, paged: () => false }, activeSession, project: () => "p",
-      invoke: async <T>(command: string, args?: Record<string, unknown>, options?: { headers?: Record<string, string> }) => { calls.push({ command, args, options }); return read ? read<T>(command, args, options) : session() as T; },
+      invoke: async <T>(command: string, args?: Record<string, unknown>, options?: Parameters<Parameters<typeof createThreadsStore>[0]["invoke"]>[2]) => { calls.push({ command, args, options }); return read ? read<T>(command, args, options) : session() as T; },
       route: () => ({ headers: { "x-danil-machine": "m1" } }), liveThreads: () => live, ...extra });
     return { store, live, calls, setActive, generation: () => generation,
       move: (id: string) => { store.saveWorkspace(workspace()); generation++; setWorkspace(id); store.activateWorkspace(id); },
@@ -54,6 +55,12 @@ test("metadata, loading and waking belong to the accepted task; finishing anothe
   assert.equal(f.store.acceptSession("s", session([], { offline: { machine: "m1" }, can_hand_over: true }), false, f.generation()), true);
   assert.equal(f.store.offline().s, "m1"); assert.equal(f.store.handovers().s.can, true);
   f.store.markMachineWait("s", { machine: "m1", phase: "waking" }); assert.deepEqual(f.store.machineWaits().s, { machine: "m1", phase: "waking" }); f.store.markAwake("s"); assert.equal(f.store.offline().s, undefined); f.dispose();
+});
+
+test("a machine that is ready ends the wait for it, not the wait for the Router pass", () => {
+  const rows = [{ id: "m1", on: true, state: "online" }] as unknown as Parameters<typeof waitEnded>[1];
+  assert.equal(waitEnded({ machine: "m1", phase: "waking" }, rows), true);
+  assert.equal(waitEnded({ machine: "m1", phase: "router" }, rows), false);
 });
 
 test("presence and empty painting facts do not create conversation rows", () => {

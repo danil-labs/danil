@@ -98,7 +98,7 @@ test("readGithubAccount parses github_account_status and returns null on error",
     setMachineRoute(async (command, args) => {
       assert.equal(command, "github_account_status");
       assert.deepEqual(args, { scope: "w_1" });
-      return { connected: true, status: "active", login: "nosoypoot", avatar: null, avatar_data: null, version: 2, install_url: "https://github.com/apps/danil/installations/new" };
+      return { connected: true, status: "active", login: "nosoypoot", avatar: null, avatar_data: null, version: 2 };
     });
     const ok = await readGithubAccount("w_1");
     assert.equal(ok?.connected, true);
@@ -113,18 +113,18 @@ test("readGithubAccount parses github_account_status and returns null on error",
   }
 });
 
-test("onboarding GitHub connect authorizes, opens URL when !opened, polls until connected, installs gh, and opens install_url once when 0 installations", async () => {
+test("onboarding GitHub connect authorizes, opens URL when !opened, polls until connected, and installs gh without opening anything else", async () => {
   let polls = 0;
   const h = harness({
     github_account_authorize: () => ({ url: "https://github.com/login/oauth/authorize?state=s", expires_at: null, opened: false }),
     open_external: () => null,
     github_account_status: () => {
       polls += 1;
-      if (polls < 2) return { connected: false, status: null, login: null, avatar: null, avatar_data: null, version: null, install_url: "https://github.com/apps/danil/installations/new" };
-      return { connected: true, status: "active", login: "nosoypoot", avatar: null, avatar_data: null, version: 2, install_url: "https://github.com/apps/danil/installations/new" };
+      if (polls < 2) return { connected: false, status: null, login: null, avatar: null, avatar_data: null, version: null };
+      return { connected: true, status: "active", login: "nosoypoot", avatar: null, avatar_data: null, version: 2 };
     },
-    github_account_installations: () => ({ installations: [], install_url: "https://github.com/apps/danil/installations/new?state=i" }),
     install_gh: () => null,
+    github_account_changed: () => null,
   });
 
   try {
@@ -138,12 +138,10 @@ test("onboarding GitHub connect authorizes, opens URL when !opened, polls until 
     assert.equal(h.calls.filter((c) => c.command === "start_browser_login").length, 0);
     assert.equal(h.calls.filter((c) => c.command === "finish_browser_login").length, 0);
     assert.equal(h.calls.filter((c) => c.command === "install_gh").length, 1);
-    assert.equal(h.calls.filter((c) => c.command === "github_account_installations").length, 1);
+    assert.equal(h.calls.filter((c) => c.command === "github_account_installations").length, 0);
+    assert.deepEqual(h.calls.filter((c) => c.command === "github_account_changed").map((c) => c.args), [{ id: "w_1" }], "the engine learns about the new account");
     const openedUrls = h.calls.filter((c) => c.command === "open_external").map((c) => c.args?.target);
-    assert.deepEqual(openedUrls, [
-      "https://github.com/login/oauth/authorize?state=s",
-      "https://github.com/apps/danil/installations/new?state=i",
-    ]);
+    assert.deepEqual(openedUrls, ["https://github.com/login/oauth/authorize?state=s"]);
     assert.ok(h.cargarCount() >= 1);
     assert.deepEqual(h.cambios, [1]);
   } finally {
@@ -152,13 +150,13 @@ test("onboarding GitHub connect authorizes, opens URL when !opened, polls until 
   }
 });
 
-test("onboarding GitHub connect skips open_external when opened=true and skips install_url when install_pending=true", async () => {
+test("onboarding GitHub connect skips open_external when opened=true", async () => {
   const h = harness({
     github_account_authorize: () => ({ url: "https://github.com/login/oauth/authorize?state=s", expires_at: null, opened: true }),
     open_external: () => null,
-    github_account_status: () => ({ connected: true, status: "active", login: "octocat", avatar: null, avatar_data: null, version: 2, install_url: "https://github.com/apps/danil/installations/new" }),
-    github_account_installations: () => ({ installations: [], install_pending: true, install_url: "https://github.com/apps/danil/installations/new?state=i" }),
+    github_account_status: () => ({ connected: true, status: "active", login: "octocat", avatar: null, avatar_data: null, version: 2 }),
     install_gh: () => null,
+    github_account_changed: () => null,
   });
 
   try {
@@ -166,7 +164,7 @@ test("onboarding GitHub connect skips open_external when opened=true and skips i
     await sleep(60);
 
     assert.deepEqual(h.estados.github, { k: "conectada", detalle: "@octocat" });
-    assert.equal(h.calls.filter((c) => c.command === "open_external").length, 0, "neither auth url nor install url opened");
+    assert.equal(h.calls.filter((c) => c.command === "open_external").length, 0);
     assert.equal(h.calls.filter((c) => c.command === "install_gh").length, 1);
   } finally {
     h.close();
@@ -180,7 +178,7 @@ test("cancelar stops onboarding GitHub polling immediately", async () => {
     github_account_authorize: () => ({ url: "https://github.com/login/oauth/authorize?state=s", expires_at: null, opened: true }),
     github_account_status: () => {
       polls += 1;
-      return { connected: false, status: null, login: null, avatar: null, avatar_data: null, version: null, install_url: null };
+      return { connected: false, status: null, login: null, avatar: null, avatar_data: null, version: null };
     },
   });
 

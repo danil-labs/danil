@@ -16,7 +16,6 @@ import { ExtensionsApiError, reconnectRequestOf } from "../../../../platform-cli
 import {
   extensionActionErrorKind,
   extensionInstallable,
-  extensionMarkSource,
   extensionOAuthConnections,
   extensionIsLocalStdio,
   localizedExtensionText,
@@ -26,6 +25,7 @@ import {
   requiresPlanUpgrade,
   type PlatformScopeResolver,
 } from "../model/extensions";
+import { accountConnection, connectionById } from "../model/extension-accounts";
 import { type ConnectionsScope, NO_SCOPE, sameScope } from "../queries/connections-store";
 import { createExtensionConnections } from "../queries/extension-connections";
 import {
@@ -43,13 +43,14 @@ import {
 import { createExtensionAgentConnection } from "./extension-agent-connection";
 import { createExtensionConnect } from "./extension-connect";
 import { actionFailure, isExtensionNotice } from "./extension-failures";
+import { ExtensionAccount } from "./ExtensionAccount";
 import { AvailableExtensionCard, ExtensionProposalRow, InstalledExtensionCard } from "./ExtensionCards";
+import { ExtensionOptionalAccounts } from "./ExtensionOptionalAccounts";
 import { ExtensionSecretDialog } from "./ExtensionSecretDialog";
 import { ExtensionWorkspaceScope } from "./ExtensionWorkspaceScope";
 import { ExtensionSection, ExtensionsLoading, PrivateExtensionsSection } from "./ExtensionSection";
 import { McpServersSection } from "./McpServersSection";
 import { PrivateExtensionDialog } from "./PrivateExtensionDialog";
-import { ProviderConnectorDialog } from "./ProviderConnectorDialog";
 
 export default function Extensions(props: {
   workspace?: string | null;
@@ -147,11 +148,11 @@ export default function Extensions(props: {
     Boolean(planLockedIds()[item.id]) || requiresPlanUpgrade(item, plan());
 
   const connect = createExtensionConnect({ items, loading, isAdmin, isPlanLocked, connections });
-  const { oauthTarget, setOauthTarget, secretTarget, setSecretTarget, openConnect, openReconnect } = connect;
+  const { accountKey, oauthTarget, setOauthTarget, secretTarget, setSecretTarget, openConnect, openReconnect } = connect;
   const connectModeOf = connect.modeOf;
 
   /** La primera conexión de cuenta del plugin, ya resuelta por el servidor. */
-  const oauthConnectionOf = (item: ExtensionCatalogItem) => connections.itemsOf(item.id)?.[0] ?? null;
+  const oauthConnectionOf = (item: ExtensionCatalogItem) => connectionById(connections.itemsOf(item.id), accountConnection(item, null));
 
   /**
    * Una acción sobre un plugin (`busyKey` = el plugin o la propuesta): un solo «ocupado» a la vez. Si
@@ -283,6 +284,14 @@ export default function Extensions(props: {
                     working={busyId() === item.id}
                     confirming={confirmRemoveId() === item.id}
                     oauthConnection={oauthConnectionOf(item)}
+                    optionalAccounts={
+                      <ExtensionOptionalAccounts
+                        item={item}
+                        connections={connections.itemsOf(item.id)}
+                        busy={Boolean(busyId())}
+                        onOpen={(id) => openConnect(item, null, id)}
+                      />
+                    }
                     agentConnection={agentConnectionOf(item)}
                     activeWorkspaceId={scope().workspaceId}
                     onEditWorkspaces={() => setWorkspacesTarget(item)}
@@ -368,23 +377,20 @@ export default function Extensions(props: {
         )}
       </Show>
 
-      <Show when={oauthTarget() && byId().get(oauthTarget()!.extensionId)}>
-        {(it) => (
-          <ProviderConnectorDialog
-            extensionId={it().id}
-            name={itemName(it())}
-            summary={itemSummary(it())}
-            mark={extensionMarkSource(it())}
-            declared={extensionOAuthConnections(it())[0] ?? null}
-            state={connections.stateOf(it().id)}
-            connection={oauthConnectionOf(it())}
-            reconnect={oauthTarget()?.reconnect ?? null}
-            refresh={() => connections.load(it().id, true)}
-            start={(c) => connections.start(it().id, c)}
-            disconnect={(c) => connections.disconnect(it().id, c)}
-            onClose={() => setOauthTarget(null)}
-          />
-        )}
+      {/* Por cuenta: al cambiar a otra, la espera o la confirmación de la anterior no pasan a la nueva. */}
+      <Show when={accountKey()} keyed>
+        <Show when={byId().get(oauthTarget()?.extensionId ?? "")}>
+          {(it) => (
+            <ExtensionAccount
+              item={it()}
+              name={itemName(it())}
+              summary={itemSummary(it())}
+              target={oauthTarget()!}
+              connections={connections}
+              onClose={() => setOauthTarget(null)}
+            />
+          )}
+        </Show>
       </Show>
     </div>
   );

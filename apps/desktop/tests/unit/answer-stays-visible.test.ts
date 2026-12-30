@@ -11,13 +11,15 @@ import { createChatEvents } from "../../../../packages/features/chat/src/queries
 import { createThreadsStore } from "../../../../packages/features/chat/src/queries/threads-store.ts";
 import { pasoDe } from "../../../../packages/ui/src/lib/steps.ts";
 
+const mcpNoticeLabels = { "chat.notice.free_router_mcp_unavailable": "mcp", "chat.notice.mcp_reserved_env": "mcp" };
+
 const NARRATION = "Reviso el servidor.";
 const ANSWER = "## Primero: qué es la atención cruzada\n\n![Diagrama](salida/atencion.png)\n\n¿Cuál prefieres?";
 const NOTICE = "Novedades del procesamiento.";
 const user: Msg = { role: "user", text: "hola", turno: "u1" };
 
 function split(msgs: readonly Msg[], activities: Parameters<ReturnType<typeof createChatBlocksCache>["build"]>[0]["activities"], busy: boolean) {
-  const blocks = createChatBlocksCache().build({ msgs, activities, busy, hasHandoff: false, freeNoticeLabel: "",
+  const blocks = createChatBlocksCache().build({ msgs, activities, busy, hasHandoff: false, mcpNoticeLabels,
     activityOwners: new Map(activities.flatMap((a) => a.messages.map((m) => [m, a] as const))),
     helpers: { isInterruption: () => false, systemStep: (m) => pasoDe(m.text) } }, undefined);
   return {

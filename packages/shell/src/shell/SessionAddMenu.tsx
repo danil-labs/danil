@@ -2,7 +2,7 @@ import { createSignal, For, Show } from "solid-js";
 import { capabilities } from "../../../host/src/platform";
 import { t } from "../../../ui/src/lib/i18n";
 import { cn } from "../../../ui/src/lib/utils";
-import { TITULO_DE_GRUPO } from "../../../ui/src/ContextMenu";
+import { TITULO_DE_GRUPO } from "../../../ui/src/menu-styles";
 import { KeyedList } from "../../../ui/src/KeyedList";
 import { RAIL_MENU_ITEM } from "./rail-menu";
 import { organizationDisplayLabel } from "./organization-label";
@@ -55,6 +55,7 @@ export function SessionAddStep(props: { sessions: Rail; context?: string | null;
     try {
       const send = (method: string, path: string, body?: unknown, key?: string) => props.sessions.sessions.send(context, method, path, body, key);
       await planOnboardingVia(send as Parameters<typeof planOnboardingVia>[0]).createWorkspace(name, attemptKey);
+      if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("danil:workspace-created", { detail: { context } }));
       attemptKey = crypto.randomUUID();
       setNaming(undefined);
       setNotice("shell.workspaces.create_first_preparing");

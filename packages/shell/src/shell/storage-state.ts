@@ -13,6 +13,7 @@ import { USAGE_FEATURE, hasUsage, remember, worst } from "./machineUsage";
 import { noteStorage } from "../../../features/machines/src/queries/storage-alerts";
 import type { Almacen, Machine, Summary, TareaConPeso, Target } from "./storage-model";
 import { fleetMachines, machineName } from "./storage-model";
+import { pendingMachineDisk, takeMachineDisk } from "./open-machine-disk";
 
 export type StorageProps = {
 workspace: string | null;
@@ -309,6 +310,20 @@ export function createStorageState(props: StorageProps) {
     setExpanded(true);
     resetDetail();
     if (abierto() && !clearing()) void openInventory();
+  }));
+  createEffect(on(pendingMachineDisk, () => {
+    const asked = takeMachineDisk();
+    if (!asked) return;
+    setAbierto(true);
+    if (clearing()) return;
+    const id = asked.machine ?? fleetMachines().find((m) => m.local)?.id ?? null;
+    if (id && id !== machine()) {
+      setMachine(id);
+      resetDetail();
+    }
+    setExpanded(true);
+    setTabChoice("disk");
+    void openInventory();
   }));
   createEffect(on(abierto, (open) => {
     if (!open) return;

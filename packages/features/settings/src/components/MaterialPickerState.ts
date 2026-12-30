@@ -1,8 +1,9 @@
-import { createSignal, onMount } from "solid-js";
+import { createSignal, onCleanup, onMount } from "solid-js";
 import { addFolder, gitHostAreas, gitHostProjects, repoBranches } from "../queries/engine-git";
 import { open } from "@tauri-apps/plugin-dialog";
 import { asFailure, type Failure } from "../../../../ui/src/Failure";
-import { listGitHosts } from "../../../../session/src/gitHosts";
+import { listReadyGitHosts } from "../../../../session/src/gitHosts";
+import { createMachineRetry } from "../../../../session/src/machineRetry";
 import type { Proveedor, Area, RepoRemoto, ObjetivoRamas, RamasRemotas } from "./MaterialPickerTypes";
 import type MaterialPicker from "./MaterialPickerView";
 
@@ -46,25 +47,32 @@ export function createSelectorDeMaterial(props: Parameters<typeof MaterialPicker
     }
   }
 
-  onMount(() => {
-    void (async () => {
-      try {
-        const ps = await listGitHosts();
-        setSinConectar(ps);
-        // Solo los conectados: uno sin conexión no puede listar nada, y
-        // ofrecerlo es un clic que acaba en un error que ya se sabía.
-        const vivos = ps.filter((p) => p.connected);
-        setProveedores(vivos);
-        // Con uno solo no hay nada que elegir: se entra directo a sus
-        // organizaciones. Un paso cuya única opción es la siguiente es un paso
-        // de más.
-        if (vivos.length === 1) void verAreas(vivos[0].id);
-      } catch (e) {
-        setProveedores([]);
-        setFallo(asFailure(e));
+  // Con la máquina dormida, los servicios se vuelven a leer en cuanto despierta.
+  const retry = createMachineRetry(async () => {
+    setFallo(null);
+    try {
+      const { hosts: ps, failure } = await listReadyGitHosts();
+      if (failure) {
+        setFallo(failure);
+        retry.missed(failure);
       }
-    })();
+      setSinConectar(ps);
+      // Solo los conectados: uno sin conexión no puede listar nada, y
+      // ofrecerlo es un clic que acaba en un error que ya se sabía.
+      const vivos = ps.filter((p) => p.connected);
+      setProveedores(vivos);
+      // Con uno solo no hay nada que elegir: se entra directo a sus
+      // organizaciones. Un paso cuya única opción es la siguiente es un paso
+      // de más.
+      if (vivos.length === 1) await verAreas(vivos[0].id);
+    } catch (e) {
+      setProveedores([]);
+      setFallo(asFailure(e));
+      retry.missed(e);
+    }
   });
+  onMount(() => void retry.run());
+  onCleanup(retry.stop);
 
   async function verAreas(id: string) {
     setProveedor(id);
@@ -74,9 +82,10 @@ export function createSelectorDeMaterial(props: Parameters<typeof MaterialPicker
     try {
       const as = await gitHostAreas<Area[]>({ id });
       setAreas(as);
-      if (as.length === 1) void verRepos(id, as[0].key);
+      if (as.length === 1) await verRepos(id, as[0].key);
     } catch (e) {
       setFallo(asFailure(e));
+      retry.missed(e);
     }
   }
 
@@ -88,6 +97,7 @@ export function createSelectorDeMaterial(props: Parameters<typeof MaterialPicker
       setRepos(await gitHostProjects<RepoRemoto[]>({ id, area: a }));
     } catch (e) {
       setFallo(asFailure(e));
+      retry.missed(e);
     }
   }
 

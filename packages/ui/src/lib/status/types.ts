@@ -42,6 +42,12 @@ export type Status = {
   resumesAt?: number;
   resumesKind?: "resumes" | "back";
   retries?: number;
+  /** Saldo disponible exacto en micro-MXN (`1 crédito = 1_000_000`) cuando el productor lo informa. */
+  availableMxnMicro?: string;
+  /** Modelo usado en el turno que falló, cuando el productor lo informa explícitamente. */
+  model?: string;
+  /** Modelo más ligero para el que sí alcanza el saldo (`^danil/[a-z0-9-]{1,40}$`), decidido por el servidor. */
+  affordableModel?: string;
   autoRetry?: AutoRetry;
   retryable?: boolean;
   /** Solo se muestra en interfaz si `clase === "error"`. */
@@ -73,6 +79,14 @@ export type TurnFailureInput = {
   action?: string;
   retry_at?: number;
   retry_after_s?: number;
+  /** Motivo específico del productor (p. ej. `insufficient_funds_for_request` bajo `clase: sin_saldo`). */
+  motivo?: string;
+  /** Saldo disponible exacto en micro-MXN (`1 crédito = 1_000_000`) enviado por el productor. */
+  available_mxn_micro?: string;
+  /** Modelo solicitado en el turno que falló, si el motor lo selló. */
+  model?: string;
+  /** Modelo más capaz por debajo del pedido para el que sí alcanza el saldo (`danil/ligero` | `danil/equilibrado`). */
+  affordable_model?: string;
 };
 
 export type StatusPresentation = {

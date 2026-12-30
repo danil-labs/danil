@@ -6,6 +6,7 @@ import { t } from "./i18n";
 import type { ProviderInfo, Workspace } from "@danil/protocol";
 import { DEFAULT_SIDEBAR_VIEW, type SidebarView } from "@danil/tasks";
 import { store } from "./store";
+import { useFreeRouter } from "./useFreeRouter";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   type Agent,
@@ -823,6 +824,7 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
 
   const current = list.find((w) => w.id === currentId) ?? null;
   const hostsOfCurrent = useMemo(() => hosts.filter((h) => current?.members.has(h.id)), [hosts, current]);
+  useFreeRouter(current);
 
   // Abrir un workspace cuya VM administrada está detenida la despierta en segundo plano con reintento programado acotado.
   useEffect(() => {

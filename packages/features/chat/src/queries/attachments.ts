@@ -3,113 +3,70 @@ import { lista } from "../../../../ui/src/lib/format";
 import { afterIdle, yieldToBrowser } from "../../../../ui/src/lib/idle";
 import { t } from "../../../../ui/src/lib/i18n";
 import { type Source } from "../../../../ui/src/lib/model";
-import { type Frase } from "../../../../ui/src/lib/prose.ts";
-import { NotMovable, attachmentsOn } from "./remoteAttachments";
 import { shellCacheMatches } from "../../../../session/src/shellCache";
-import { type ShellSnapshot } from "../../../../session/src/shellCache.ts";
 import { displayWorkspaceContext } from "../../../../session/src/workspace-context.ts";
 import { resolveRestorableLastTask } from "../../../../session/src/lastTask.ts";
 import { displayWorkspaceSnapshot, callEngine, requestedWorkspaceSnapshot, workspaceSnapshotContext } from "../../../../engine-client/src/client.ts";
 import { capabilities, isNoMachines } from "../../../../host/src/platform";
+import { windowMachineOptions } from "../../../../host/src/machine.ts";
 import { prosaDe } from "../../../../ui/src/Failure";
-import { batch, createSignal, type Accessor, type Setter } from "solid-js";
+import { batch, createEffect, createSignal, on } from "solid-js";
 import { createWorkspaceLoading } from "./workspace-loading.ts";
 import { createLargeAttachments } from "./largeAttachments.ts";
 import { createSameWorkspace } from "./same-workspace.ts";
-import type { ComposerPort, ContextSourcePort, DraftsPort, MachinesPort, ProjectsPort, ScopedReadErrorSetter, SessionRow, Startup, WorkspaceContextPort, createThreadsStore } from "./types.ts";
-import type { ActiveViewStore } from "../../../../ui/src/lib/activeView.ts";
-import type { sessionRefresh } from "../../../../session/src/sessionRefresh.ts";
-import type { createResync } from "./resync.ts";
-import type { createThreadStream } from "./thread-stream.ts";
+import type { Startup } from "./types.ts";
 import type { Preview } from "../../../../ui/src/lib/preview.ts";
+import type { AttachmentsDeps } from "./attachments-deps.ts";
 
-
-/** Lo que el bloque usaba del cuerpo de App. */
-export type AttachmentsDeps = {
-  abrirSesion: (proyecto: string, id: string, propagateError?: boolean) => Promise<void>;
-  activeView: ActiveViewStore;
-  adjuntosEn: Map<string, string>;
-  asleep: (error: unknown) => boolean;
-  composer: ComposerPort;
-  confirmContext: (token: Parameters<WorkspaceContextPort["confirmContext"]>[0], root: string | null, listed: Source[]) => void;
-  deLaTarea: (id: string | null | undefined) => { headers: { "x-danil-machine": string; }; } | undefined;
-  documentosEn: (options: { headers: Record<string, string>; } | undefined) => boolean;
-  draftOptions: () => { headers: { "x-danil-machine": string; }; } | undefined;
-  drafts: DraftsPort;
-  enCache: Accessor<boolean>;
-  enMaquina: (machine: string | undefined) => { headers: { "x-danil-machine": string; }; } | undefined;
-  finishedTurns: ReturnType<typeof createThreadStream>["finishedTurns"];
-  grupos: Accessor<string[]>;
-  guardarCache: { save(snapshot: ShellSnapshot): void; flush: () => void; cancel(): void; };
-  handoff: ReturnType<typeof createThreadStream>["handoff"];
-  lifecycleRevision: number;
-  machineName: (id: string, local?: boolean) => string;
-  machines: MachinesPort;
-  pegadasEn: Map<string, string>;
-  projectCatalog: ProjectsPort;
-  reconcileActiveTurns: ReturnType<typeof createResync>["reconcileActiveTurns"];
-  refetchMachines: () => Promise<void | never[]>;
-  refreshSessions: (proyectos: string[]) => Promise<void>;
-  sesiones: Accessor<Record<string, SessionRow[]>>;
-  sessionId: Accessor<string | null>;
-  sessionLists: ReturnType<typeof sessionRefresh>;
-  setAlta: Setter<boolean>;
-  setAviso: Setter<{ texto: string; boton?: string; ir?: () => void; } | null>;
-  setBloqueo: Setter<Frase | null>;
-  setCuentasTocadas: Setter<number>;
-  setDesdeDeTurno: ReturnType<typeof createThreadStream>["setDesdeDeTurno"];
-  setDraftBases: Setter<Record<string, string>>;
-  setEnCache: Setter<boolean>;
-  setError: Setter<string | null>;
-  setFolder: ReturnType<typeof createThreadStream>["setFolder"];
-  setMaterialError: Setter<string | null>;
-  setProjectReadError: ScopedReadErrorSetter;
-  setSesiones: Setter<Record<string, SessionRow[]>>;
-  setSettlingTurns: ReturnType<typeof createThreadStream>["setSettlingTurns"];
-  setSources: Setter<Source[]>;
-  setStartupReadError: ScopedReadErrorSetter;
-  setTaskSourcesError: Setter<string | null>;
-  setVentana: ReturnType<typeof createThreadStream>["setVentana"];
-  setVivas: ReturnType<typeof createThreadStream>["setVivas"];
-  shellCache: ShellSnapshot | null;
-  soltarCola: ContextSourcePort["soltarCola"];
-  taskQueues: ReturnType<typeof createThreadStream>["taskQueues"];
-  threads: ReturnType<typeof createThreadsStore>;
-  workspaceActivo: Accessor<string | null>;
-  workspaceContext: WorkspaceContextPort;
-};
+export type { AttachmentsDeps } from "./attachments-deps.ts";
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 1724–2004, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createAttachments(deps: AttachmentsDeps) {
-  const { activeView, adjuntosEn, asleep, composer, confirmContext, deLaTarea, documentosEn, draftOptions, drafts, enCache, enMaquina, finishedTurns, grupos, guardarCache, handoff, machineName, machines, pegadasEn, projectCatalog, refetchMachines, refreshSessions, sesiones, sessionId, sessionLists, setAlta, setAviso, setBloqueo, setCuentasTocadas, setDesdeDeTurno, setDraftBases, setEnCache, setError, setFolder, setMaterialError, setProjectReadError, setSesiones, setSettlingTurns, setSources, setStartupReadError, setTaskSourcesError, setVentana, setVivas, shellCache, taskQueues, threads, workspaceActivo, workspaceContext } = deps;
+  const { activeView, attachmentMachineByPath, asleep, composer, confirmContext, deLaTarea, supportsDocumentAttachments, draftOptions, drafts, enCache, enMaquina, finishedTurns, grupos, guardarCache, handoff, machineName, machines, pastedMachineByPath, projectCatalog, refetchMachines, refreshSessions, sesiones, sessionId, sessionLists, pendingStarts, setAlta, setArrancando, setAviso, setBloqueo, setCuentasTocadas, setDesdeDeTurno, setDraftBases, setEnCache, setError, setFolder, setMaterialError, setProjectReadError, setSesiones, setSettlingTurns, setSources, setStartupReadError, setTaskSourcesError, setVentana, setVivas, shellCache, taskQueues, threads, workspaceActivo, workspaceContext } = deps;
   const abrirSesion: AttachmentsDeps["abrirSesion"] = (...a: Parameters<AttachmentsDeps["abrirSesion"]>) => deps.abrirSesion(...a);
   const reconcileActiveTurns: AttachmentsDeps["reconcileActiveTurns"] = (...a: Parameters<AttachmentsDeps["reconcileActiveTurns"]>) => deps.reconcileActiveTurns(...a);
   const soltarCola: AttachmentsDeps["soltarCola"] = (...a: Parameters<AttachmentsDeps["soltarCola"]>) => deps.soltarCola(...a);
   /**
    * Los adjuntos con las rutas de la máquina donde corre el turno. Un archivo
    * soltado o elegido se prepara en el motor de la ventana; una imagen pegada,
-   * en la máquina del turno (`pegarImagen`). Lo que no está ya allá viaja
+   * en la máquina del turno (`savePastedAttachment`). Lo que no está ya allá viaja
    * antes de mandar (`lib/remoteAttachments.ts`).
    */
   async function attachmentsFor(paths: string[], options: { headers: Record<string, string> } | undefined, proyecto: string): Promise<string[]> {
     const machine = options?.headers["x-danil-machine"];
-    const local = (id: string | undefined) => !id || !!machines().find((x) => x.id === id)?.local;
-    const alla = (path: string) => adjuntosEn.get(path) === machine || (local(adjuntosEn.get(path)) && local(machine));
-    const documentos = documentosEn(options);
+    const here = windowMachineOptions();
+    // La lista puede no traer la fila de esta computadora (otra organización, una lectura fallida): su id basta.
+    const local = (id: string | undefined) => !id || id === here?.headers["x-danil-machine"] || !!machines().find((x) => x.id === id)?.local;
+    const alreadyThere = (path: string) => attachmentMachineByPath.get(path) === machine || (local(attachmentMachineByPath.get(path)) && local(machine));
+    const documents = supportsDocumentAttachments(options);
+    const originOf = (path: string) => enMaquina(attachmentMachineByPath.get(path)) ?? here;
+    // Lo que se leyó de la cola de otra máquina ya trae rutas de allá: tras reabrir la ventana nadie lo recuerda.
+    if (machine && !local(machine)) {
+      const exists = (path: string, where: typeof options) => callEngine<number>("file_size", { path }, where).then(() => true, () => false);
+      await Promise.all(paths.filter((path) => !attachmentMachineByPath.has(path)).map(async (path) => {
+        if (!(here && await exists(path, here)) && await exists(path, options)) attachmentMachineByPath.set(path, machine);
+      }));
+    }
+    if (paths.every(alreadyThere)) {
+      if (machine) for (const path of paths) attachmentMachineByPath.set(path, machine);
+      return paths;
+    }
+    // Solo cuando algo viaja: no pesa en el arranque de la web.
+    const { NotMovable, attachmentsOn } = await import("./remoteAttachments.ts");
     try {
-      const listas = await attachmentsOn(paths, alla, {
-        documentos,
-        read: (path) => callEngine<Preview>("preview_file", { path, rel: path }, enMaquina(adjuntosEn.get(path))),
-        save: (mime, datos, nombre) => {
-          if (documentos) return callEngine<string>("guardar_adjunto", { mime, nombre: nombre ?? null, datos }, options);
-          return callEngine<string>("guardar_imagen_pegada", { mime, datos }, options);
+      const moved = await attachmentsOn(paths, alreadyThere, {
+        documents,
+        read: (path) => callEngine<Preview>("preview_file", { path, rel: path }, originOf(path)),
+        save: (mime, data, name) => {
+          if (documents) return callEngine<string>("guardar_adjunto", { mime, nombre: name, datos: data }, options);
+          return callEngine<string>("guardar_imagen_pegada", { mime, datos: data }, options);
         },
         prepare: (saved) => callEngine<string[]>("prepare_attachments", { project: proyecto, paths: saved }, options),
-        // Lo que no cabe en bytes va por partes si las dos máquinas saben (`attachment_url_v1`).
-        large: grandesEn(options) ? (path) => llevarGrande(path, enMaquina(adjuntosEn.get(path)), options) : undefined,
+        // Cualquier documento va por partes (`attachment_url_v1`), salvo que conste que esa máquina no sabe.
+        large: lacksLargeAttachments(options) ? undefined : (path) => transferLargeAttachment(path, originOf(path), options),
       });
-      if (machine) for (const path of listas) adjuntosEn.set(path, machine);
-      return listas;
+      if (machine) for (const path of moved) attachmentMachineByPath.set(path, machine);
+      return moved;
     } catch (e) {
       if (!(e instanceof NotMovable)) throw e;
       throw { what: t("chat.attachments.remote_unsupported", { names: lista(e.names), machine: machineName(machine ?? "local") }), detail: "remote_unsupported" };
@@ -117,18 +74,18 @@ export function createAttachments(deps: AttachmentsDeps) {
   }
 
   /** Los bytes ya están en la ventana: van directo a la máquina del turno, sin pasar por la miniatura de 4 MB. */
-  async function pegarImagen(mime: string, datos: string, nombre?: string, targetSession?: string | null): Promise<string> {
-    const abierta = targetSession !== undefined ? targetSession : sessionId();
-    const opciones = abierta ? deLaTarea(abierta) : draftOptions();
-    const ruta = documentosEn(opciones)
-      ? await callEngine<string>("guardar_adjunto", { mime, nombre: nombre ?? null, datos }, opciones)
-      : await callEngine<string>("guardar_imagen_pegada", { mime, datos }, opciones);
-    const machine = opciones?.headers["x-danil-machine"];
-    if (machine) pegadasEn.set(ruta, machine);
-    return ruta;
+  async function savePastedAttachment(mime: string, data: string, name?: string, targetSession?: string | null): Promise<string> {
+    const session = targetSession !== undefined ? targetSession : sessionId();
+    const options = session ? deLaTarea(session) : draftOptions();
+    const path = supportsDocumentAttachments(options)
+      ? await callEngine<string>("guardar_adjunto", { mime, nombre: name ?? null, datos: data }, options)
+      : await callEngine<string>("guardar_imagen_pegada", { mime, datos: data }, options);
+    const machine = options?.headers["x-danil-machine"];
+    if (machine) pastedMachineByPath.set(path, machine);
+    return path;
   }
 
-  const { grandesEn, llevarGrande, subirGrande } = createLargeAttachments({ deLaTarea, draftOptions, machines, pegadasEn, sessionId, workspaceActivo });
+  const { lacksLargeAttachments, supportsLargeAttachments, transferLargeAttachment, uploadLargeAttachment } = createLargeAttachments({ deLaTarea, draftOptions, machines, pastedMachineByPath, sessionId, workspaceActivo });
 
   // La carpeta de trabajo de la tarea: se abre afuera desde la cabecera y la
   // columna, y resuelve lo que el hilo anuncia por su ruta relativa
@@ -175,20 +132,19 @@ export function createAttachments(deps: AttachmentsDeps) {
       return;
     }
     const projectToken = setProjectReadError.begin();
+    let reachedProjects = false;
     try {
       const arranque = await callEngine<Startup>("list_workspaces");
       if (!workspaceContext.currentMaterial(request)) return;
       const current = arranque.workspaces.find((w: { id: string }) => w.id === workspace);
       if (!current) throw { what: t("projects.context.unavailable"), detail: "context_unavailable" };
       const root = current.context_root;
+      reachedProjects = true;
       const [, fuentes] = await Promise.all([
-        projectCatalog.changed().then(rows => {
-          if (workspaceContext.currentMaterial(request)) {
-            setProjectReadError.setFor(projectToken, null);
-            setCatalogReady(true);
-          }
-          return rows;
-        }),
+        projectCatalog.changed().then(
+          rows => { if (workspaceContext.currentMaterial(request)) { setProjectReadError.setFor(projectToken, null); setCatalogReady(true); } return rows; },
+          e => { if (workspaceContext.currentMaterial(request) && !asleep(e) && !isNoMachines()) setProjectReadError.setFor(projectToken, prosaDe(e)); throw e; },
+        ),
         callEngine<Source[]>("list_sources"),
       ]);
       if (!workspaceContext.currentMaterial(request)) return;
@@ -197,7 +153,8 @@ export function createAttachments(deps: AttachmentsDeps) {
       confirmContext(request, root, fuentes);
     } catch (e) {
       if (!workspaceContext.currentMaterial(request) || asleep(e) || isNoMachines()) return;
-      setMaterialError(prosaDe(e));
+      const message = prosaDe(e);
+      setMaterialError(message); if (!reachedProjects) setProjectReadError.setFor(projectToken, message);
     }
   }
 
@@ -233,6 +190,14 @@ export function createAttachments(deps: AttachmentsDeps) {
   const loadingWorkspace = workspaceLoading.loadingWorkspace;
   const [catalogReady, setCatalogReady] = createSignal(false);
   const mismo = createSameWorkspace({ composer, grupos, recargarMaterial, refetchMachines, refreshSessions, workspaceContext, reconcileActiveTurns: () => reconcileActiveTurns() });
+  // Una carpeta que llega después del arranque (su máquina despertó, o la caché no la tenía) trae sus tareas:
+  // los avisos de la máquina solo releen las carpetas que ya se conocían. Durante la mudanza las lee `aplicar`.
+  createEffect(on([grupos, loadingWorkspace, enCache, workspaceActivo], ([folders, loading, cached, workspace]) => {
+    if (workspace === null || loading || cached || isNoMachines()) return;
+    const known = sesiones();
+    const unread = folders.filter((folder) => !(folder in known));
+    if (unread.length) void refreshSessions(unread);
+  }));
   async function aplicar(a: Startup) {
     if (!requestedWorkspaceSnapshot(a)) return;
     const activo = a.workspaces.find((w: { id: string }) => w.id === a.active);
@@ -285,6 +250,9 @@ export function createAttachments(deps: AttachmentsDeps) {
       setVivas([]);
       setSettlingTurns([]);
       finishedTurns.clear();
+      // El primer turno que salía en el otro workspace ya no libera esta ventana: su borrador quedaba «pensando».
+      setArrancando(false);
+      pendingStarts.clear();
       deps.lifecycleRevision++;
       setFolder(null);
       setVentana(null);
@@ -323,6 +291,7 @@ export function createAttachments(deps: AttachmentsDeps) {
       } else {
         // Con las carpetas de la caché, sus tareas se leen a la vez que la lista de carpetas.
         const primeras = desdeCache ? refreshSessions(grupos()) : null;
+        const projectToken = setProjectReadError.begin();
         try {
           // Las carpetas primero; las fuentes (el material para adjuntar) no las pinta el arranque: salen en
           // reposo (7b.5) y no retienen ni la lista de carpetas ni la lectura de tareas.
@@ -345,7 +314,7 @@ export function createAttachments(deps: AttachmentsDeps) {
             }
           });
           await projectCatalog.refresh().then((rows) => {
-            if (generation === workspaceContext.generation()) setCatalogReady(true);
+            if (generation === workspaceContext.generation()) { setProjectReadError.setFor(projectToken, null); setCatalogReady(true); }
             return rows;
           });
           if (generation !== workspaceContext.generation()) return;
@@ -355,8 +324,8 @@ export function createAttachments(deps: AttachmentsDeps) {
           // de la caché, la ventana se queda inerte con la foto de la vez anterior
           // y no restaura pestañas ni se entera de cuando la máquina enciende.
           if (!asleep(e) && !isNoMachines()) {
-            setSources([]);
-            setMaterialError(prosaDe(e));
+            const message = prosaDe(e);
+            setSources([]); setMaterialError(message); setProjectReadError.setFor(projectToken, message);
           }
         }
         if (primeras) {
@@ -394,5 +363,5 @@ export function createAttachments(deps: AttachmentsDeps) {
     const restorable = resolveRestorableLastTask(active, sesiones());
     if (restorable) void abrirSesion(restorable.project, restorable.id);
   }
-  return { aplicar, attachmentsFor, catalogReady, grandesEn, loadingWorkspace, pegarImagen, recargarMaterial, refreshFolder, retryStartupRead, subirGrande };
+  return { aplicar, attachmentsFor, catalogReady, supportsLargeAttachments, loadingWorkspace, savePastedAttachment, recargarMaterial, refreshFolder, retryStartupRead, uploadLargeAttachment };
 }

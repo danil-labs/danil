@@ -50,7 +50,10 @@ test('identity and workspaces mount the real window without any compute or relay
   await until(() => app.w.document.querySelector('[data-sidebar-header]'));
   await until(() => app.w.document.querySelector('[data-danil-foot]'));
   assert.ok(app.w.document.querySelector('[data-machines-unavailable]'));
-  assert.ok(calls.every(path => ['/v1/identity/me', '/v1/workspaces', '/v1/capabilities', '/v1/identity/organizations', '/v1/machines'].includes(path)), calls.join(', '));
+  assert.ok(calls.every(path => [
+    '/v1/identity/me', '/v1/workspaces', '/v1/capabilities', '/v1/identity/organizations', '/v1/machines',
+    '/v1/identity/sessions/catalog', '/v1/workspaces/preferences', '/v1/credits/balance', '/v1/extensions/resolved',
+  ].includes(path)), calls.join(', '));
   assert.deepEqual(sockets, []);
   assert.deepEqual(app.failures, []);
 });
@@ -107,10 +110,9 @@ test('machines 404 shows the cloud as unavailable, retries by itself and never f
   await until(() => app.w.document.querySelector('[data-sidebar-header]'));
   await until(() => app.w.document.querySelector('[data-machines-unavailable]'));
   await until(() => calls.filter(call => call === 'GET /v1/machines').length >= 2);
-  await until(() => app.w.document.querySelector('[data-task-location-machine]'));
-  const label = app.w.document.querySelector('[data-task-location-machine]').textContent;
-  assert.ok(!/This computer|Este equipo|Este Mac|This Mac/.test(label), `the task header names a local computer: ${label}`);
-  assert.match(label, /Machines unavailable|Máquinas no disponibles/);
+  const notice = app.w.document.querySelector('[data-machines-unavailable]').textContent;
+  assert.ok(!/This computer|Este equipo|Este Mac|This Mac/.test(app.w.document.body.textContent), `the window names a local computer: ${app.w.document.body.textContent}`);
+  assert.match(notice, /Machines unavailable|Máquinas no disponibles/);
   assert.deepEqual(app.failures, []);
 });
 
@@ -306,7 +308,7 @@ test('sign out stays active and stable through the retries, and a click during a
   assert.equal(doc.querySelector('[data-web-loading]'), screen, 'the loading screen is not painted again on each retry');
   assert.equal(screen.querySelector('[data-web-sign-out]'), button, 'the same button keeps its place and focus');
   assert.equal(button.disabled, false, 'sign out stays active during the retries');
-  assert.equal(screen.getAttribute('aria-busy'), null);
+  assert.equal(screen.getAttribute('aria-busy'), 'true');
   hold = true;
   await until(() => release);
   assert.equal(button.disabled, false, 'still active while a read is in flight');
@@ -488,11 +490,6 @@ for (const end of ['logout', '401']) test(`${end} revokes the mounted person's c
   };
   fetcher.__jsdomApp = true;
   globalThis.fetch = fetcher;
-  // El BroadcastChannel de Node no acepta los eventos de JSDOM.
-  const tabs = new Set();
-  const NodeChannel = globalThis.BroadcastChannel;
-  globalThis.BroadcastChannel = class { onmessage = null; constructor() { tabs.add(this); } postMessage() {} close() { tabs.delete(this); } };
-  t.after(() => { globalThis.BroadcastChannel = NodeChannel; });
   const app = await open(t, 'listo', `cache-${end}`, {}, undefined, {
     'danil.web.user_A.11.tasks': 'private', 'danil.web.user_A.12.tasks': 'other workspace',
     'danil.web.user_B.11.tasks': 'another person',
@@ -506,7 +503,9 @@ for (const end of ['logout', '401']) test(`${end} revokes the mounted person's c
   } else {
     expired = true;
     // Otra pestaña cerró la sesión: esta lo confirma con identity y se cierra.
-    for (const tab of tabs) tab.onmessage?.({ data: 'ended' });
+    const otherTab = new app.w.BroadcastChannel('danil.web.session');
+    otherTab.postMessage('ended');
+    otherTab.close();
   }
   await until(() => doc.querySelector('a[href*="/v1/identity/login"]'));
   assert.equal(doc.querySelector('[data-sidebar-header]'), null);
@@ -540,15 +539,18 @@ test('automatic material failure stays local and recovers through the beta machi
     w.WebSocket = fake.Socket;
     globalThis.WebSocket = fake.Socket;
   } });
-  await until(() => app.w.document.querySelector('[data-material-status]'));
+  await until(() => app.w.document.querySelector('[data-sidebar-header]'));
+  await until(() => fake.calls.some(call => call.command === 'list_sources'));
+  await new Promise(resolve => setTimeout(resolve, 100));
   assert.equal(app.w.document.querySelector('[data-toast-error]'), null);
+  assert.equal(app.w.document.querySelector('[data-read-status]'), null);
   table.list_sources = [];
   const before = fake.calls.filter(call => call.command === 'list_sources').length;
-  app.w.document.querySelector('[data-material-status] button').click();
+  app.w.dispatchEvent(new app.w.CustomEvent('harness:sources'));
   await until(() => fake.calls.filter(call => call.command === 'list_sources').length > before);
   await new Promise(resolve => setTimeout(resolve, 100));
-  assert.equal(app.w.document.querySelector('[data-material-status]'), null);
   assert.equal(app.w.document.querySelector('[data-toast-error]'), null);
+  assert.equal(app.w.document.querySelector('[data-read-status]'), null);
   assert.deepEqual(app.failures, []);
 });
 
@@ -694,6 +696,7 @@ for (const redirect of [false, true]) test(`the picker ${redirect ? 'redirects w
   await until(() => doc.querySelector('[data-add-danil-step]'));
   holdCatalog = new Promise(resolve => { releaseCatalog = resolve; });
   doc.querySelector('[data-add-danil-step]').click();
+  await until(() => doc.querySelector('[data-web-workspace-picker]'));
   const panel = doc.querySelector('[data-web-workspace-picker]');
   assert.ok(panel.querySelector('[role="status"].animate-pulse'));
   releaseCatalog();
@@ -701,7 +704,8 @@ for (const redirect of [false, true]) test(`the picker ${redirect ? 'redirects w
   await until(pending);
   assert.equal(panel.querySelectorAll('[data-picker-workspace]').length, 1);
   assert.match(pending().textContent, /Azul.*Habilitar para ver sus workspaces/);
-  assert.match(doc.querySelector('[data-picker-state="empty"]').textContent, /Sin workspaces accesibles/);
+  assert.equal(panel.querySelector('[data-picker-organization="org_C"]'), null);
+  assert.doesNotMatch(panel.textContent, /Cero/);
   const beforeFocus = catalogReads;
   holdCatalog = new Promise(resolve => { releaseCatalog = resolve; });
   app.w.dispatchEvent(new app.w.Event('focus'));
@@ -743,7 +747,8 @@ test('the workspace tooltip is suppressed while the add menu is open and returns
   const fetcher = async input => {
     const { pathname } = new URL(String(input));
     if (pathname === '/v1/identity/me') {
-      return Response.json({ id: 'user_A', workspace: '41', organizations: [{ id: 'org_A', name: 'Danil' }] });
+      // Sin `welcome_seen_at` se abre la bienvenida, toma el foco y cierra el menú.
+      return Response.json({ id: 'user_A', workspace: '41', welcome_seen_at: '2026-11-01T00:00:00Z', organizations: [{ id: 'org_A', name: 'Danil' }] });
     }
     if (pathname === '/v1/workspaces') {
       return Response.json({ items: [{ id: '41', org: 'org_A', name: 'Catálogo' }], next_cursor: null });
@@ -915,8 +920,8 @@ test('web Free without a plan mounts the real app with the plans dialog inside d
       assert.equal(surface.contains(plans), true, 'the plans dialog lives inside data-surface');
       assert.equal(surface.contains(railAdd), false, 'WorkspaceColumn stays outside data-surface');
       assert.ok(surface.querySelector('[data-conversacion]'), 'the real app is mounted under the dialog');
-      assert.match(plans.querySelector('[data-free-plans-choose="pro"]').getAttribute('href'), /billing\?create=1&plan=pro$/);
-      assert.match(plans.querySelector('[data-free-plans-choose="team"]').getAttribute('href'), /billing\?create=1&plan=team$/);
+      assert.match(plans.querySelector('[data-free-plans-choose="pro"]').getAttribute('href'), /billing\?create=1(?:&account=[^&]+)?&plan=pro$/);
+      assert.match(plans.querySelector('[data-free-plans-choose="team"]').getAttribute('href'), /billing\?create=1(?:&account=[^&]+)?&plan=team$/);
       assert.match(plans.querySelector('[data-free-plans-download]').textContent, /Descargar Danil Desktop/);
       plans.querySelector('[data-free-plans-close]').click();
       await until(() => !doc.querySelector('[data-free-plans]'));

@@ -4,8 +4,9 @@
  * `multipartUpload.ts` ni `partsDownload.ts` en el arranque inicial.
  */
 import { t } from "../../../../ui/src/lib/i18n";
+import { MAX_UPLOAD_BYTES } from "../../../../engine-client/src/attachments.ts";
 import { callEngine } from "../../../../engine-client/src/client.ts";
-import { activeWorkspaceContext } from "../../../../session/src/workspace-context.ts";
+import { activeWorkspaceContext, displayWorkspaceContext } from "../../../../session/src/workspace-context.ts";
 import { currentEdgeSession } from "../../../../platform-client/src/client.ts";
 import { accountWorkspaceOf, edgeUploadSend, putUploadPart, uploadsClient } from "../../../../platform-client/src/uploads.ts";
 import { FetchFailure, fetchToMachine, uploadMultipart, type UploadPorts, type UploadSource } from "../model/multipartUpload.ts";
@@ -14,61 +15,63 @@ import { NotMovable } from "./remoteAttachments.ts";
 import { enginePut } from "../../../../platform-client/src/partsDownload.ts";
 import { holdReload } from "../../../../ui/src/lib/new-version.ts";
 
-export type OpcionesAdjunto = { headers: Record<string, string> } | undefined;
-export type AlcanceAdjunto = { context?: string | null; workspace?: string | null };
-export type ProgresoAdjunto = (p: Omit<ProgresoDeCaja, "nombre">) => void;
+export type AttachmentOptions = { headers: Record<string, string> } | undefined;
+export type AttachmentScope = { context?: string | null; workspace?: string | null };
+export type AttachmentProgress = (p: Omit<ProgresoDeCaja, "nombre">) => void;
 
-const FRASES_DEL_MOTOR = new Set(["chat.attachments.fetch_failed", "chat.attachments.upload_failed"]);
-function fraseDelMotor(what: unknown, name: string): string {
+const ENGINE_PHRASES = new Set(["chat.attachments.fetch_failed", "chat.attachments.upload_failed"]);
+function enginePhrase(what: unknown, name: string): string {
   const w = what as { Frase?: unknown; clave?: unknown } | string | null | undefined;
   const clave = typeof w === "string" ? w : typeof w?.Frase === "string" ? w.Frase : typeof w?.clave === "string" ? w.clave : "";
-  return t(FRASES_DEL_MOTOR.has(clave) ? clave : "chat.attachments.large_failed", { name });
+  return t(ENGINE_PHRASES.has(clave) ? clave : "chat.attachments.large_failed", { name });
 }
 
-const recuerdo: UploadPorts["store"] = {
+const resumeStore: UploadPorts["store"] = {
   get: (k) => { try { return globalThis.localStorage?.getItem(k) ?? null; } catch { return null; } },
   set: (k, v) => { try { globalThis.localStorage?.setItem(k, v); } catch { /* lleno o sin permiso: sin reanudación */ } },
   remove: (k) => { try { globalThis.localStorage?.removeItem(k); } catch { /* idem */ } },
 };
 
-async function porPartes(
+async function uploadInParts(
   source: UploadSource,
   put: UploadPorts["put"],
-  destino: OpcionesAdjunto,
-  scope: AlcanceAdjunto,
-  progreso: ProgresoAdjunto,
+  target: AttachmentOptions,
+  scope: AttachmentScope,
+  progress: AttachmentProgress,
   workspaceActivo: () => string | null,
-  pegadasEn: Map<string, string>,
+  pastedMachineByPath: Map<string, string>,
   signal?: AbortSignal,
+  store: UploadPorts["store"] = resumeStore,
 ): Promise<string> {
   // Una subida a medias no sobrevive a recargar: mientras dura, la página no se recarga sola.
-  const soltar = holdReload();
+  const release = holdReload();
   try {
-    return await porPartesSinRecargar(source, put, destino, scope, progreso, workspaceActivo, pegadasEn, signal);
+    return await uploadInPartsHeld(source, put, target, scope, progress, workspaceActivo, pastedMachineByPath, signal, store);
   } finally {
-    soltar();
+    release();
   }
 }
 
-async function porPartesSinRecargar(
+async function uploadInPartsHeld(
   source: UploadSource,
   put: UploadPorts["put"],
-  destino: OpcionesAdjunto,
-  scope: AlcanceAdjunto,
-  progreso: ProgresoAdjunto,
+  target: AttachmentOptions,
+  scope: AttachmentScope,
+  progress: AttachmentProgress,
   workspaceActivo: () => string | null,
-  pegadasEn: Map<string, string>,
+  pastedMachineByPath: Map<string, string>,
   signal?: AbortSignal,
+  store: UploadPorts["store"] = resumeStore,
 ): Promise<string> {
-  const context = scope.context ?? activeWorkspaceContext() ?? currentEdgeSession();
+  const context = scope.context ?? activeWorkspaceContext() ?? displayWorkspaceContext() ?? currentEdgeSession();
   const workspace = scope.workspace ?? await accountWorkspaceOf(context, workspaceActivo());
   if (!workspace) throw { what: t("chat.attachments.uploads_unavailable", { names: source.name }), detail: "uploads_unavailable" };
   const api = uploadsClient(edgeUploadSend(context), workspace);
-  let subido;
+  let uploaded;
   try {
-    subido = await uploadMultipart(source, workspace, { ...api, put, store: recuerdo }, {
+    uploaded = await uploadMultipart(source, workspace, { ...api, put, store }, {
       signal,
-      onProgress: (hecho, total) => progreso({ fase: "subiendo", hecho, total }),
+      onProgress: (done, total) => progress({ fase: "subiendo", hecho: done, total }),
     });
   } catch (e) {
     if (signal?.aborted) throw e;
@@ -77,50 +80,53 @@ async function porPartesSinRecargar(
     }
     throw { what: t("chat.attachments.large_failed", { name: source.name }), detail: String((e as { detail?: unknown } | null)?.detail ?? (e instanceof Error ? e.message : "upload_failed")) };
   }
-  progreso({ fase: "llevando", hecho: 0, total: source.size });
+  progress({ fase: "llevando", hecho: 0, total: source.size });
   try {
-    const ruta = await fetchToMachine({ url: subido.url, name: source.name, size: source.size }, undefined, {
-      start: (args) => callEngine<{ id: string }>("attachment_fetch_start", args, destino),
-      status: (id) => callEngine("attachment_fetch_status", { id }, destino),
-      cancel: async (id) => { await callEngine("attachment_fetch_cancel", { id }, destino); },
-    }, { signal, onProgress: (hecho, total) => progreso({ fase: "llevando", hecho, total }) });
-    const machine = destino?.headers["x-danil-machine"];
-    if (machine) pegadasEn.set(ruta, machine);
-    return ruta;
+    const remotePath = await fetchToMachine({ url: uploaded.url, name: source.name, size: source.size }, undefined, {
+      start: (args) => callEngine<{ id: string }>("attachment_fetch_start", args, target),
+      status: (id) => callEngine("attachment_fetch_status", { id }, target),
+      cancel: async (id) => { await callEngine("attachment_fetch_cancel", { id }, target); },
+    }, { signal, onProgress: (done, total) => progress({ fase: "llevando", hecho: done, total }) });
+    const machine = target?.headers["x-danil-machine"];
+    if (machine) pastedMachineByPath.set(remotePath, machine);
+    return remotePath;
   } catch (e) {
     if (signal?.aborted) throw e;
     if (e instanceof FetchFailure) {
       if (e.detail === "disk_quota_exceeded") throw { what: t("chat.attachments.disk_full"), detail: e.detail };
-      throw { what: fraseDelMotor(e.what, source.name), detail: e.detail };
+      throw { what: enginePhrase(e.what, source.name), detail: e.detail };
     }
     throw e;
   }
 }
 
-export async function runSubirGrande(
+export async function runUploadLargeAttachment(
   file: File,
-  opciones: OpcionesAdjunto,
-  progreso: ProgresoAdjunto,
+  options: AttachmentOptions,
+  progress: AttachmentProgress,
   signal: AbortSignal,
-  scope: AlcanceAdjunto,
+  scope: AttachmentScope,
   workspaceActivo: () => string | null,
-  pegadasEn: Map<string, string>,
+  pastedMachineByPath: Map<string, string>,
 ): Promise<string> {
-  return porPartes(file, putUploadPart, opciones, scope, progreso, workspaceActivo, pegadasEn, signal);
+  return uploadInParts(file, putUploadPart, options, scope, progress, workspaceActivo, pastedMachineByPath, signal);
 }
 
-export async function runLlevarGrande(
+export async function runTransferLargeAttachment(
   path: string,
-  origen: OpcionesAdjunto,
-  destino: OpcionesAdjunto,
-  grandesEnOrigen: boolean,
+  origin: AttachmentOptions,
+  target: AttachmentOptions,
+  originSupportsParts: boolean,
   workspaceActivo: () => string | null,
-  pegadasEn: Map<string, string>,
+  pastedMachineByPath: Map<string, string>,
 ): Promise<string> {
   const name = path.split(/[\\/]/).pop() || path;
-  if (!grandesEnOrigen) throw new NotMovable([name]);
-  const size = await callEngine<number>("file_size", { path }, origen);
+  if (!originSupportsParts) throw new NotMovable([name]);
+  const size = await callEngine<number>("file_size", { path }, origin);
   const source: UploadSource = { name, size, type: "", lastModified: 0, slice: () => new Blob() };
-  const put = enginePut((part) => callEngine<{ etag: string }>("attachment_upload_part", { path, ...part }, origen));
-  return porPartes(source, put, destino, {}, () => {}, workspaceActivo, pegadasEn);
+  const put = enginePut((part) => callEngine<{ etag: string }>("attachment_upload_part", { path, ...part }, origin));
+  // La clave de reanudación no lleva fecha aquí: un documento corregido con el mismo nombre y tamaño saldría con lo de antes.
+  // Uno que cabía en un mensaje sube entero en segundos y no se retoma; uno grande sí.
+  const store = size <= MAX_UPLOAD_BYTES ? { get: () => null, set: () => {}, remove: () => {} } : resumeStore;
+  return uploadInParts(source, put, target, {}, () => {}, workspaceActivo, pastedMachineByPath, undefined, store);
 }

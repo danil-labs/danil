@@ -43,7 +43,7 @@ function fixture() {
       prefs.set(c, new Set([path.split("/").at(-1)!]));
       return new Response(null, { status: 204, headers: headers(c) });
     },
-  }, { store: { getItem: (k: string) => store.get(k), setItem: (k: string, v: string) => store.set(k,v), removeItem: (k: string) => store.delete(k) } as Storage,
+  }, { store: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) } as unknown as Storage,
     connect: async () => { connections++; }, added: () => { added++; } });
   return { picker, writes, families, mismatch: () => { mismatch = true; }, deny: () => { deny = true; }, connections: () => connections, added: () => added };
 }
@@ -101,8 +101,8 @@ test("an organization without a context is listed once and admitted on its own",
     async call(path) { assert.equal(path, "identity/sessions/catalog"); return Response.json(body); },
     async mutation(path, init) {
       assert.equal(path, "identity/contexts");
-      admitted = JSON.parse(String(init.body));
-      assert.match(new Headers(init.headers).get("Idempotency-Key") ?? "", /./);
+      admitted = JSON.parse(String(init?.body));
+      assert.match(new Headers(init?.headers).get("Idempotency-Key") ?? "", /./);
       events.push("admitted");
       return Response.json({ context_id: "c9", org: "org_B" });
     },
@@ -124,6 +124,60 @@ test("an organization without a context is listed once and admitted on its own",
     "una admisión sin salir de la página no reabre el selector al recargar",
   );
   assert.equal(picker.resume(), false);
+});
+
+test("createFirst invokes onWorkspaceCreated for its context and tolerates refresh failure", async () => {
+  const refreshed: string[] = [];
+  const store = new Map<string, string>();
+  const createdRow = { account_id: "55", engine_workspace_id: "eng55", name: "Segundo" };
+  let listedAfterCreate = false;
+  const picker = webWorkspacePicker(
+    {
+      async call(path) {
+        assert.equal(path, "identity/sessions/catalog");
+        return Response.json({
+          version: 1,
+          items: [
+            {
+              session_id: "s1",
+              sub: "user_A",
+              email: "a@example.test",
+              contexts: [
+                {
+                  context_id: "ctx_team",
+                  org: "org_team",
+                  org_name: "Acme",
+                  workspaces: listedAfterCreate ? [createdRow] : [],
+                  catalog_state: listedAfterCreate ? "listed" : "empty",
+                },
+              ],
+            },
+          ],
+        });
+      },
+      async mutation(path, init) {
+        assert.equal(path, "workspaces");
+        assert.equal(new Headers(init?.headers).get("X-Danil-Session"), "ctx_team");
+        listedAfterCreate = true;
+        return Response.json({ id: "55", name: "Segundo", engine_workspace_id: "eng55" }, { status: 201 });
+      },
+    },
+    {
+      store: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => void store.set(k, v), removeItem: (k) => void store.delete(k) } as Storage,
+      onWorkspaceCreated: async (context) => {
+        refreshed.push(context);
+        throw new Error("transient_relay_refresh_error");
+      },
+    },
+  );
+  const { row } = await picker.createFirst(
+    { session: "s1", sub: "user_A", email: "a@example.test", org: "org_team", organization: "Acme", context: "ctx_team", admission_required: false, catalog_state: "empty" },
+    "Segundo",
+    "idem-55",
+  );
+  assert.deepEqual(refreshed, ["ctx_team"]);
+  assert.equal(row?.account_id, "55");
+  assert.equal(row?.engine_workspace_id, "eng55");
 });
 }
 

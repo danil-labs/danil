@@ -51,11 +51,12 @@ export function BillingCard(props: { title: JSX.Element; aside?: JSX.Element; cl
  * y ofrece «Reintentar»; uno definitivo (403) solo lo dice. `urgent` (rol `alert`) es para lo que impide usar la
  * página entera o una acción que la persona acaba de pedir; una sección que se reintenta sola es `status`.
  */
-export function BillingNotice(props: { title?: string; message: string; onRetry?: () => void; urgent?: boolean; class?: string }) {
+/** `manual`: la página no reintenta sola, así que no lo promete. */
+export function BillingNotice(props: { title?: string; message: string; onRetry?: () => void; manual?: boolean; urgent?: boolean; class?: string }) {
   return <Callout role={props.urgent ? "alert" : "status"} class={props.class} title={props.title}
     actions={<Show when={props.onRetry}>{retry => <Button variant="secondary" size="sm" onClick={() => retry()()}>{t("web.computers.retry")}</Button>}</Show>}>
     <p class="m-0">{props.message}</p>
-    <Show when={props.onRetry}><p class="m-0">{t("web.billing_v2.retrying_alone")}</p></Show>
+    <Show when={props.onRetry && !props.manual}><p class="m-0">{t("web.billing_v2.retrying_alone")}</p></Show>
   </Callout>;
 }
 

@@ -128,6 +128,12 @@ pub fn stop_engine() -> i32 {
     }
 }
 
+/// `--check-desk-session [archivo]`, para la compuerta de actualización de Desk:
+/// comprueba fuera de línea que el binario lee la sesión del llavero, sin red ni tokens.
+pub fn check_desk_session(out_path: Option<&std::ffi::OsStr>) -> i32 {
+    desk_auth::check_desk_session(out_path)
+}
+
 /// Lo de las máquinas locales (`guests/`) toca disco, red y `wsl.exe`: corre
 /// fuera del hilo de la ventana.
 async fn blocking<T: Send + 'static>(

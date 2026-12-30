@@ -9,6 +9,8 @@ import { createDraftsStore } from "../../../../packages/features/drafts/src/inde
 import { reasoningHeadline } from "../../../../packages/ui/src/lib/chat/activityNarration.ts";
 import { pasoDe } from "../../../../packages/ui/src/lib/steps.ts";
 
+const mcpNoticeLabels = { "chat.notice.free_router_mcp_unavailable": "mcp", "chat.notice.mcp_reserved_env": "mcp" };
+
 test("anexarRazonamientos matches sequential anexarRazonamiento and coalesces matching chunks", () => {
   const agentAuthor = { kind: "agent", name: null, verified_by: null, account: null };
   const chunks = [
@@ -55,7 +57,7 @@ test("activity.project reuses closed TurnActivity references across live reasoni
     activityOwners: new Map(acts1.flatMap((a) => a.messages.map((m) => [m, a] as const))),
     busy: true,
     hasHandoff: false,
-    freeNoticeLabel: "mcp",
+    mcpNoticeLabels,
     helpers,
   }, undefined);
 
@@ -73,7 +75,7 @@ test("activity.project reuses closed TurnActivity references across live reasoni
     activityOwners: new Map(acts2.flatMap((a) => a.messages.map((m) => [m, a] as const))),
     busy: true,
     hasHandoff: false,
-    freeNoticeLabel: "mcp",
+    mcpNoticeLabels,
     helpers,
   }, prevBlocks);
   assert.equal(nextBlocks[1], prevBlocks[1]);

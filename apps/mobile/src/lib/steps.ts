@@ -3,7 +3,7 @@
  * y `features/chat/transcript.ts`): sus avances, las herramientas que usó (qué leyó,
  * qué ejecutó) y la respuesta. Sin React Native: se prueba en Node.
  */
-import { bareCommand, toolCancel, classify, fileName, isQuestionFile, type StepKind, commandSource, type CommandSource } from "@danil/chat";
+import { bareCommand, toolCancel, classify, fileName, isQuestionFile, type StepKind, commandSource, type CommandSource, mcpNoticeAt, type McpNoticeRow } from "@danil/chat";
 import { stepOf, groupSteps, linesOfLive, overlaySavedActivity, type LivePiece, type Step, type StepRow } from "./activityStream.ts";
 import { answeredPieces } from "./answerEnds.ts";
 export { stepOf, groupSteps, applyLive, liveAfterRead, linesOfLive, type LivePiece, type Step, type StepRow } from "./activityStream.ts";
@@ -51,6 +51,8 @@ export type Line =
       status_class?: string | null;
       fallo?: TurnFailure | null;
       quota?: QuotaChange | null;
+      /** Servidores MCP que no entraron en el turno: la frase se arma al pintar. */
+      mcpNotice?: McpNoticeRow;
     }
   /** Lo que el agente dijo antes de su respuesta, mientras trabajaba. */
   | { key: string; kind: "progress"; text: string }
@@ -413,8 +415,12 @@ function deriveRun(stretch: Stretch, pieces: readonly LivePiece[], open: boolean
   const savedReasoningBySegment = new Map<string, number>();
   const lastTurn = stretch.turns.at(-1)?.index;
   let launch: Pick<Turn, "reported_model" | "model_vendor"> | null = null;
-  for (const { turn, index } of stretch.turns) {
+  const turns = stretch.turns.map(({ turn }) => turn);
+  for (const [at, { turn, index }] of stretch.turns.entries()) {
     if (turn.role === "user") launch = turn;
+    // La lista del aviso anterior ya salió con su frase.
+    if (at > 0 && mcpNoticeAt(turns, at - 1)?.names) continue;
+    const mcpNotice = mcpNoticeAt(turns, at);
     const decision = decisionOf(turn);
     if (decision) {
       addStep(decision);
@@ -429,6 +435,7 @@ function deriveRun(stretch: Stretch, pieces: readonly LivePiece[], open: boolean
     const stillRunning = open && index === lastTurn;
     for (const line of linesOfTurn(turn, key, imagesOf(turn), launch)) {
       if (line.kind === "reasoning") seenReasoningKeys.add(line.key);
+      if (mcpNotice && line.kind === "message") line.mcpNotice = mcpNotice;
       addLine(line.kind === "reasoning" && stillRunning ? { ...line, live: true } : line, isSegment(turn));
     }
   }

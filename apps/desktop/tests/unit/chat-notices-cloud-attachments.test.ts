@@ -197,9 +197,10 @@ test("send.ts passes moved cloud attachments to taskQueues.enqueue when send_mes
         openTask: () => {},
       } as unknown as SendDeps["activeView"],
       adoptarNacida: () => {},
-      advanceTurn: () => {},
+      advanceTurn: () => 0,
       agents: () => [],
       apagadas: () => ({}),
+      vivas: () => [],
       attachmentsFor: async (paths) => paths.map(() => movedPath),
       carryModule: () => null,
       catalogos: () => ({}),
@@ -243,6 +244,7 @@ test("send.ts passes moved cloud attachments to taskQueues.enqueue when send_mes
       } as unknown as SendDeps["taskQueues"],
       taskSources: () => [],
       threads: {
+        activityCloser: () => () => {},
         rows: () => ({}),
         appendOptimistic: () => {},
         acknowledgeOptimistic: () => {},
@@ -291,9 +293,12 @@ test("handleSendFailure falls back to original attachments when movedAttachments
       setArrancando: (() => {}) as never,
       taskQueues: { enqueue: (item: unknown) => { enqueued.push(item); } } as never,
       threads: { rejectOptimistic: () => {}, markMachineWait: () => {}, finishActivity: () => {}, outboxEnqueue: () => {} } as never,
+      vivas: () => [],
+      workspaceActivo: () => "A",
       workspaceContext: { generation: () => 1 } as never,
     },
     {
+      closeActivity: () => {},
       error: { what: { clave: "history.error.busy" }, detail: "" },
       carryStopped: Symbol("carry"),
       abierta: "t1",
@@ -331,9 +336,9 @@ test("send-gates.ts moves attachments before enqueuing on remote tasks even when
     abrirConComando: async () => true,
     agent: () => "claude",
     archivos: () => draftFiles,
-    attachmentsFor: async (paths, options) => {
+    attachmentsFor: async (paths: string[], options: unknown) => {
       movedCalls.push({ paths, options });
-      return paths.map((p) => `/home/vm/.danil/attachments/${p.split("/").pop()}`);
+      return paths.map((p: string) => `/home/vm/.danil/attachments/${p.split("/").pop()}`);
     },
     borrador: () => ({ input: draftText, task_mentions: [], recipients: [] } as never),
     busy: () => true,
@@ -345,14 +350,14 @@ test("send-gates.ts moves attachments before enqueuing on remote tasks even when
     effortDelTurno: () => null,
     ejecutarComando: async () => null,
     encolar: () => {},
-    encolarYSoltar: (text, attachments) => { queuedCalls.push({ text, attachments }); },
+    encolarYSoltar: (text: string, attachments: string[]) => { queuedCalls.push({ text, attachments }); },
     engineCanDispatch: () => canDispatch,
     enviar: async () => true,
     filaDe: () => undefined,
     gateSeq: 0,
     input: () => draftText,
     leerTarea: async () => ({ turns: [] } as never),
-    machineName: (id) => id,
+    machineName: (id: string) => id,
     machines: () => [],
     model: () => "",
     modo: () => "auto",
@@ -366,10 +371,10 @@ test("send-gates.ts moves attachments before enqueuing on remote tasks even when
     queueBusy: () => true,
     runOn: () => null,
     sessionId: () => "cmp_cloud~t1",
-    setArchivos: (files) => { draftFiles = files; },
+    setArchivos: (files: string[]) => { draftFiles = files; },
     setAviso: (() => {}) as never,
     setError: (() => {}) as never,
-    setInput: (value) => { draftText = value; },
+    setInput: (value: string) => { draftText = value; },
     setPermissions: (() => {}) as never,
     setRunOn: () => {},
     sideCommand: () => null,
@@ -378,7 +383,7 @@ test("send-gates.ts moves attachments before enqueuing on remote tasks even when
     vivas: () => [],
     workspaceActivo: () => "ws1",
     workspaceContext: { generation: () => 1 } as never,
-  } as SendGatesDeps);
+  } as unknown as SendGatesDeps);
 
   // Remota + engineCanDispatch=false + adjuntos -> DEBE mover adjuntos antes de encolar.
   assert.equal(await gates.mandar(["/Users/alice/foto.png"]), true);
@@ -410,9 +415,9 @@ test("send-gates.ts moves attachments before enqueuing on remote tasks even when
   assert.deepEqual(queuedCalls[3].attachments, ["/home/vm/.danil/attachments/local2.png"]);
 });
 
-test("pegarImagen routes to targetSession when provided (split inline view) and defaults to sessionId()", async () => {
+test("savePastedAttachment routes to targetSession when provided (split inline view) and defaults to sessionId()", async () => {
   const calls: { command: string; machine?: string }[] = [];
-  const pegadasEn = new Map<string, string>();
+  const pastedMachineByPath = new Map<string, string>();
   const routes: Record<string, { headers: { "x-danil-machine": string } } | undefined> = {
     local_main: undefined,
     "cmp_cloud~sub1": { headers: { "x-danil-machine": "cmp_cloud" } },
@@ -428,12 +433,12 @@ test("pegarImagen routes to targetSession when provided (split inline view) and 
     const att = f.createAttachments({
       abrirSesion: async () => {},
       activeView: {} as never,
-      adjuntosEn: pegadasEn,
+      attachmentMachineByPath: pastedMachineByPath,
       asleep: () => false,
       composer: {} as never,
       confirmContext: () => {},
-      deLaTarea: (id) => (id ? routes[id] : undefined),
-      documentosEn: () => true,
+      deLaTarea: (id: string | null | undefined) => (id ? routes[id] : undefined),
+      supportsDocumentAttachments: () => true,
       draftOptions: () => undefined,
       drafts: {} as never,
       enCache: () => false,
@@ -443,9 +448,9 @@ test("pegarImagen routes to targetSession when provided (split inline view) and 
       guardarCache: { save: () => {}, flush: () => {}, cancel: () => {} },
       handoff: {} as never,
       lifecycleRevision: 0,
-      machineName: (id) => id,
+      machineName: (id: string) => id,
       machines: () => [],
-      pegadasEn,
+      pastedMachineByPath,
       projectCatalog: {} as never,
       reconcileActiveTurns: async () => {},
       refetchMachines: async () => {},
@@ -477,17 +482,17 @@ test("pegarImagen routes to targetSession when provided (split inline view) and 
       threads: {} as never,
       workspaceActivo: () => "ws1",
       workspaceContext: { generation: () => 1 } as never,
-    } as AttachmentsDeps);
+    } as unknown as AttachmentsDeps);
 
-    const cloudPath = await att.pegarImagen("image/png", "AAAA", "cap.png", "cmp_cloud~sub1");
+    const cloudPath = await att.savePastedAttachment("image/png", "AAAA", "cap.png", "cmp_cloud~sub1");
     assert.equal(cloudPath, "/home/vm/.danil/paste-1.png");
     assert.deepEqual(calls[0], { command: "guardar_adjunto", machine: "cmp_cloud" });
-    assert.equal(pegadasEn.get(cloudPath), "cmp_cloud");
+    assert.equal(pastedMachineByPath.get(cloudPath), "cmp_cloud");
 
-    const localPath = await att.pegarImagen("image/png", "BBBB", "local.png");
+    const localPath = await att.savePastedAttachment("image/png", "BBBB", "local.png");
     assert.equal(localPath, "/Users/alice/paste-2.png");
     assert.deepEqual(calls[1], { command: "guardar_adjunto", machine: undefined });
-    assert.equal(pegadasEn.has(localPath), false);
+    assert.equal(pastedMachineByPath.has(localPath), false);
   } finally {
     f.setMachineRoute(null);
   }
@@ -540,7 +545,7 @@ test("elegirModo silencia chat.mode.unsupported/not_running y solo avisa en bann
       notifyProfiles: () => {},
       onModeUnconfirmed: (sesion) => { modeBanners.push(sesion); },
       opcionesDeLaTarea: () => ({ headers: {} }),
-      permissions: () => [{ session: "t1", requestId: "p1", tool: "Bash", target: "ls", llegada: 1 }],
+      permissions: () => [{ session: "t1", requestId: "p1", tool: "Bash", target: "ls", llegada: 1, origin: { etiqueta: "local", kind: "folder", location: "/tmp", foreign: false } }],
       project: () => "p1",
       reatarVistaPrevia: async () => {},
       responderPermiso: async (p) => { approved.push(p); },
@@ -799,14 +804,14 @@ test("cupo sin cambio de cuenta no pinta fila en chatBlocksCache ni en SiguioTra
     activityOwners: new Map(),
     busy: false,
     hasHandoff: false,
-    freeNoticeLabel: "",
+    mcpNoticeLabels: {},
     helpers: { isInterruption: () => false, systemStep: () => null },
   } as never, undefined);
 
-  const cupoBlocks = blocks.filter((b) => b.msg?.meta === "cupo");
+  const cupoBlocks = blocks.filter((b): b is Extract<typeof b, { msg: unknown }> => "msg" in b && b.msg.meta === "cupo");
   assert.equal(cupoBlocks.length, 1, "solo debe conservarse el cupo con cambio de cuenta");
-  assert.deepEqual(cupoBlocks[0]?.msg?.quota, { from: "Cuenta A", to: "Cuenta B" });
-  assert.equal(blocks.some((b) => b.msg?.meta === "fallo"), false, "el fallo sin_cupo resuelto sigue desapareciendo");
+  assert.deepEqual(cupoBlocks[0]?.msg.quota, { from: "Cuenta A", to: "Cuenta B" });
+  assert.equal(blocks.some((b) => "msg" in b && b.msg.meta === "fallo"), false, "el fallo sin_cupo resuelto sigue desapareciendo");
 
   const host = document.createElement("div");
   document.body.appendChild(host);
@@ -833,6 +838,9 @@ test("task_loop_detected conserva meta y HitoDelHilo ofrece botón Detener cuand
   document.body.appendChild(host);
   const dispose = f.render(() => f.HitoDelHilo({
     msg: msgs[0]!,
+    vigente: true,
+    onReintentar: () => {},
+    onCuentas: () => {},
     onDetener: () => { stopped++; },
     onAjustes: () => { openedSettings++; },
   }), host);
@@ -851,7 +859,7 @@ test("task_loop_detected conserva meta y HitoDelHilo ofrece botón Detener cuand
   // Sin onDetener (tarea quieta) no muestra el botón Detener.
   const quietHost = document.createElement("div");
   document.body.appendChild(quietHost);
-  const disposeQuiet = f.render(() => f.HitoDelHilo({ msg: msgs[0]! }), quietHost);
+  const disposeQuiet = f.render(() => f.HitoDelHilo({ msg: msgs[0]!, vigente: true, onReintentar: () => {}, onCuentas: () => {} }), quietHost);
   try {
     assert.equal(quietHost.querySelector("[data-loop-stop]"), null);
   } finally {
@@ -943,12 +951,15 @@ test("chat.steer.unconfirmed adjunta estado al ítem en MessageQueue sin inyecta
       items: [{ id: "q1", text: "revisa el diff", provider: "claude", model: null, effort: null, permission_mode: null, attachments: [] }],
       unconfirmed: steerUnconfirmed().map((x) => x.id),
       blocked: true,
+      retenida: null,
       agentes: [],
       actual: { agent: "claude", model: "" },
       onEditar: () => {},
       onBorrar: () => {},
       onEditando: () => {},
       onMandar: () => {},
+      onDetenerYEnviar: async () => {},
+      onReenviar: async () => {},
     }), host);
     try {
       const note = host.querySelector("[data-queue-steer-unconfirmed]");
@@ -1142,7 +1153,7 @@ test("fallos de acciones de UI (stop_failed, queue save/load, source remove) van
       leerTarea: async () => ({ turns: [] } as never),
       lifecycleRevision: 0,
       loadResult: () => {},
-      machineName: (id) => id,
+      machineName: (id: string) => id,
       machineOf: () => undefined,
       machineWaits: () => ({}),
       machineWakes: () => false,
@@ -1167,14 +1178,14 @@ test("fallos de acciones de UI (stop_failed, queue save/load, source remove) van
       watchProfiles: () => () => [],
       workspaceActivo: () => "ws1",
       workspaceContext: { generation: () => 1 } as never,
-    } as ThreadStreamDeps);
+    } as unknown as ThreadStreamDeps);
 
     capturedOnSaveFailure?.(new Error("raw-disk-error"), { session: "t1" });
     dispose();
   });
 
   await assert.rejects(() => capturedStop!({ workspace: "ws1", generation: 1, project: "p1", session: "t1", route: undefined }));
-  assert.deepEqual(errors, ["No se pudo guardar la cola.", "No se pudo detener el turno."]);
+  assert.deepEqual(errors, ["No se pudo guardar la cola.", "No se pudo detener el turno."] as Array<string | null>);
   assert.equal(appended.length, 0, "stop_failed y queue.save_failed no deben inyectarse en el hilo");
 
   // 2) context-source: shell.queue.load_failed -> setError
@@ -1304,4 +1315,132 @@ test("fallos de acciones de UI (stop_failed, queue save/load, source remove) van
   } finally {
     f.setMachineRoute(null);
   }
+});
+
+test("recargarMaterial marks projectReadError only when projectCatalog.changed fails, regardless of source/project order", async () => {
+  const deferred = <T,>() => {
+    let resolve!: (value: T) => void;
+    let reject!: (reason: unknown) => void;
+    const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+    return { promise, resolve, reject };
+  };
+
+  async function runScenario(order: "sources-fail-projects-first" | "sources-fail-sources-first" | "projects-fail-sources-first" | "workspaces-fail") {
+    let projectReadError: string | null = null;
+    let materialError: string | null = null;
+    let tokenSeq = 0;
+    const setProjectReadError = Object.assign(
+      (value: string | null) => { projectReadError = value; },
+      {
+        begin: () => ++tokenSeq,
+        setFor: (tok: number, value: string | null) => { if (tok === tokenSeq) projectReadError = value; },
+      },
+    );
+    const projectsD = deferred<unknown[]>();
+    const sourcesD = deferred<unknown[]>();
+
+    f.setMachineRoute(async (command) => {
+      if (command === "list_workspaces") {
+        if (order === "workspaces-fail") throw new Error("no machine has this workspace");
+        return { workspaces: [{ id: "ws1", context_root: "/tmp/ws1" }], active: "ws1" };
+      }
+      if (command === "list_sources") return sourcesD.promise;
+      return [];
+    });
+
+    try {
+      const att = f.createAttachments({
+        abrirSesion: async () => {},
+        activeView: {} as never,
+        attachmentMachineByPath: new Map(),
+        asleep: () => false,
+        composer: {} as never,
+        confirmContext: () => {},
+        deLaTarea: () => undefined,
+        supportsDocumentAttachments: () => true,
+        draftOptions: () => undefined,
+        drafts: {} as never,
+        enCache: () => false,
+        enMaquina: () => undefined,
+        finishedTurns: new Map(),
+        grupos: () => [],
+        guardarCache: { save: () => {}, flush: () => {}, cancel: () => {} },
+        handoff: {} as never,
+        lifecycleRevision: 0,
+        machineName: (id) => id,
+        machines: () => [{ id: "m1", local: false, active: true, on: true, hosts: true }],
+        pastedMachineByPath: new Map(),
+        pendingStarts: new Map(),
+        projectCatalog: { changed: () => projectsD.promise, setReady: () => {} } as never,
+        reconcileActiveTurns: async () => {},
+        refetchMachines: async () => {},
+        refreshSessions: async () => {},
+        sesiones: () => ({}),
+        sessionId: () => "t1",
+        sessionLists: {} as never,
+        setAlta: (() => {}) as never,
+        setArrancando: (() => {}) as never,
+        setAviso: (() => {}) as never,
+        setBloqueo: (() => {}) as never,
+        setCuentasTocadas: (() => {}) as never,
+        setDesdeDeTurno: (() => {}) as never,
+        setDraftBases: (() => {}) as never,
+        setEnCache: (() => {}) as never,
+        setError: (() => {}) as never,
+        setFolder: (() => {}) as never,
+        setMaterialError: ((v: string | null) => { materialError = v; }) as never,
+        setProjectReadError: setProjectReadError as never,
+        setSesiones: (() => {}) as never,
+        setSettlingTurns: (() => {}) as never,
+        setSources: (() => {}) as never,
+        setStartupReadError: (() => {}) as never,
+        setTaskSourcesError: (() => {}) as never,
+        setVentana: (() => {}) as never,
+        setVivas: (() => {}) as never,
+        shellCache: null,
+        soltarCola: () => {},
+        taskQueues: {} as never,
+        threads: {} as never,
+        workspaceActivo: () => "ws1",
+        workspaceContext: { beginMaterial: () => 1, currentMaterial: (r: number) => r === 1, generation: () => 1 } as never,
+      } as AttachmentsDeps);
+
+      const pending = att.recargarMaterial();
+      await new Promise((r) => setTimeout(r, 0));
+      if (order === "sources-fail-projects-first") {
+        projectsD.resolve([]);
+        await new Promise((r) => setTimeout(r, 0));
+        sourcesD.reject(new Error("sources down"));
+      } else if (order === "sources-fail-sources-first") {
+        sourcesD.reject(new Error("sources down"));
+        await new Promise((r) => setTimeout(r, 0));
+        projectsD.resolve([]);
+      } else if (order === "projects-fail-sources-first") {
+        sourcesD.resolve([]);
+        await new Promise((r) => setTimeout(r, 0));
+        projectsD.reject(new Error("projects down"));
+      }
+      await pending;
+      await new Promise((r) => setTimeout(r, 0));
+      return { projectReadError, materialError };
+    } finally {
+      f.setMachineRoute(null);
+    }
+  }
+
+  const s1 = await runScenario("sources-fail-projects-first");
+  assert.equal(s1.projectReadError, null, "source failure after projects resolve must not set projectReadError");
+  assert.match(s1.materialError ?? "", /sources down/);
+
+  const s2 = await runScenario("sources-fail-sources-first");
+  assert.equal(s2.projectReadError, null, "source failure before projects resolve must not set projectReadError");
+  assert.match(s2.materialError ?? "", /sources down/);
+
+  const s3 = await runScenario("projects-fail-sources-first");
+  assert.match(s3.projectReadError ?? "", /projects down/, "project failure after sources resolve must set projectReadError");
+  assert.match(s3.materialError ?? "", /projects down/);
+
+  const s4 = await runScenario("workspaces-fail");
+  assert.match(s4.projectReadError ?? "", /no machine has this workspace/, "list_workspaces failure before projects must set projectReadError");
+  assert.match(s4.materialError ?? "", /no machine has this workspace/);
 });

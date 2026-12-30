@@ -226,7 +226,14 @@ export function createActivityProjection() {
     } else records.set(scopeKey(workspace, to), draft?.active || !running?.active ? [...existing, ...previous] : [...previous, ...existing]);
     records.delete(scopeKey(workspace, from));
   }
-  return { begin, observe, finish, continueWith, reconcile, project, adopt,
+  /** The sessions of `workspace` whose turn is still drawn as running. */
+  function running(workspace: string | null): string[] {
+    return [...records].flatMap(([key, rows]) => {
+      const [owner, session] = JSON.parse(key) as [string | null, string];
+      return owner === workspace && rows.at(-1)?.active ? [session] : [];
+    });
+  }
+  return { begin, observe, finish, running, continueWith, reconcile, project, adopt,
     drop: (workspace: string | null, session: string) => records.delete(scopeKey(workspace, session)),
     clear: () => records.clear() };
 }

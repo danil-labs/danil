@@ -586,6 +586,26 @@ test("regression: a machine whose session last said offline or starting is on on
   }
 });
 
+/** The relay reads the disk of a VM that is off (`offline-disk-read-v1`) and answers without the `cached` mark. */
+test("regression: tasks read from the disk of a stopped VM show up without marking it as on, so it can still be woken", async () => {
+  for (const off of ["stopped", "suspended"] as const) {
+    const link = answeringLink(off, { list_workspaces: { workspaces: [{ id: "w", name: "Product" }], active: "w" }, list_live_sessions: [row("t1")] });
+    let wakes = 0;
+    const fleet = new Fleet({ self: null, connect: () => link, wake: async () => { wakes++; link.setState("online"); return true; }, deadlines: { read: 40, action: 200, intent: 400 } });
+    fleet.setMachines([VM]);
+    await fleet.read({ machine: "cmp_vm", workspace: null, command: "list_workspaces" });
+    assert.equal(fleet.lists("cmp_vm", "w"), true, `${off}: what its disk lists still says where the workspace lives`);
+    const slice = await fleet.read({ machine: "cmp_vm", workspace: "w", command: "list_live_sessions", args: { project: "" } });
+    assert.deepEqual([slice.has, slice.value], [true, [row("t1")]], `${off}: its tasks are listed`);
+    assert.equal(fleet.power("cmp_vm"), "off", `${off}: a disk read does not turn the machine on`);
+    assert.equal(slice.status, "cached", `${off}: as saved, not live`);
+    await assert.rejects(fleet.call({ machine: "cmp_vm", workspace: "w", command: "check_git_host", args: { id: "github" } }), (e: FleetError) => e.code === "machine_off");
+    await fleet.wake("cmp_vm");
+    assert.equal(wakes, 1, `${off}: it can still be woken`);
+    assert.equal(fleet.power("cmp_vm"), "on");
+  }
+});
+
 test("regression: an organization endpoint is always on: no «Encender», no wake, and a stale starting never blocks it", async () => {
   const org = { id: "ws_org", name: "Danil Foundation" };
   // La fila de un endpoint dice `wakeable: true` (el plano de control enciende su servidor).

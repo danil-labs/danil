@@ -1,10 +1,12 @@
 import { Show } from "solid-js";
+import { openOrganizationSelector } from "../../../../host/src/channels-upgrade";
 import { t } from "../../../../ui/src/lib/i18n";
+import type { OpcionDeModelo } from "../../../../ui/src/lib/models";
 import { type SenderTask } from "../../../../ui/src/lib/recipients";
 import { reloadForNewVersion } from "../../../../ui/src/lib/new-version";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { StatusNote, type StatusActionHandlers } from "../../../../ui/src/StatusNote";
-import { prosaDelFallo, statusDelHilo } from "../model/failures";
+import { lighterCreditsOption, prosaDelFallo, statusDelHilo, threadStatusHandlers } from "../model/failures";
 import { citaInforme, idDeLaEntregaAntigua, prosaDeLaFila } from "../model/inboxRows";
 import type { Msg } from "../model/messageTypes";
 import { OpenSenderTask } from "../components/OpenSenderTask";
@@ -67,34 +69,87 @@ function HitoDelHilo(props: {
   onCuentas: () => void;
   /** Llevar a comprar créditos o revisar plan (todos los planes, Free incluido). */
   onComprarCreditos?: () => void;
+  /** Abrir el disco de «Máquinas», donde se libera espacio. */
+  onLiberarEspacio?: () => void;
+  /** Abrir el selector de espacios/organizaciones (p. ej. ante `workspace_forbidden`). */
+  onElegirEspacio?: () => void;
   /** Abrir configuración (p. ej. revisar cambios del encargado). */
   onAjustes?: () => void;
   /** Detener la tarea activa (p. ej. al detectar un bucle entre tareas). */
   onDetener?: () => void;
+  /** Continuar la conversación en una tarea nueva (p. ej. ante `chat.resume.home_changed` o `chat.resume.missing`). */
+  onNuevaTarea?: () => void;
   /** Abre la tarea que firmó la fila (`Turn::from_task`). */
   onOpenTask?: (folder: string, task: string, machine?: string | null) => void;
+  /** Opciones de modelos disponibles en el compositor (para ofrecer un nivel más ligero cuando aplica). */
+  opciones?: readonly OpcionDeModelo[];
+  /** Modelo actual del compositor. */
+  model?: string;
+  /** Superficie actual del compositor. */
+  superficie?: string;
+  /** Impide cambiar el modelo cuando la tarea tiene el modelo bloqueado. */
+  modelLocked?: boolean;
+  /** Restringe opciones al agente de la tarea cuando aplica. */
+  agentLocked?: boolean;
+  agent?: string;
+  /** Cambia el modelo de la tarea usando el flujo del compositor. */
+  onModel?: (opcion: OpcionDeModelo) => void;
+  /** Cambia el modelo y reenvía el último mensaje del usuario si el cambio quedó aplicado. */
+  onCambiarModeloYReintentar?: (opcion: OpcionDeModelo, sourceMsg?: Msg) => void | Promise<boolean>;
 }) {
   const status = () => statusDelHilo(props.msg);
+  const lighterOption = () =>
+    props.vigente && status().code === "insufficient_funds_for_request" && (props.onCambiarModeloYReintentar || props.onModel)
+      ? lighterCreditsOption({
+          affordableModel: status().affordableModel,
+          currentModel: props.model,
+          currentSurface: props.superficie,
+          options: props.opciones,
+          modelLocked: props.modelLocked,
+          lockedAgent: props.agentLocked ? props.agent : undefined,
+        })
+      : null;
+  const effectiveStatus = () => {
+    const base = status();
+    return lighterOption() ? { ...base, secondaryAction: "pick_model" as const } : base;
+  };
+  const actionLabels = () => {
+    const labels: Partial<Record<"pick_model" | "new_task", string>> = {};
+    const opt = lighterOption();
+    if (opt) labels.pick_model = t("chat.failure.switch_lighter_model", { model: opt.model.label });
+    const code = status().code;
+    if (code === "chat.resume.home_changed" || code === "chat.resume.missing") {
+      labels.new_task = t("chat.resume.continue_new_task");
+    }
+    return Object.keys(labels).length > 0 ? labels : undefined;
+  };
   const actions = (): StatusActionHandlers => {
-    const buy = props.onComprarCreditos ?? props.onCuentas;
-    return {
-      retry: props.onReintentar,
-      switch_account: props.onCuentas,
-      reauth: props.onCuentas,
-      top_up: buy,
-      manage_plan: props.onComprarCreditos,
-      raise_spend_limit: props.onComprarCreditos,
-      settings: props.onAjustes,
-      reload: reloadForNewVersion,
-    };
+    const opt = lighterOption();
+    return threadStatusHandlers({
+      onReintentar: props.onReintentar,
+      onCuentas: props.onCuentas,
+      onComprarCreditos: props.onComprarCreditos,
+      onElegirModelo: opt
+        ? () => {
+            if (props.onCambiarModeloYReintentar) void props.onCambiarModeloYReintentar(opt, props.msg);
+            else props.onModel?.(opt);
+          }
+        : undefined,
+      onLiberarEspacio: props.onLiberarEspacio,
+      onElegirEspacio: props.onElegirEspacio ?? openOrganizationSelector,
+      onAjustes: props.onAjustes,
+      onRecargar: reloadForNewVersion,
+      onNuevaTarea: props.onNuevaTarea,
+    });
   };
   return (
     <StatusNote
       variant="row"
-      status={status()}
+      status={effectiveStatus()}
       text={prosaDelFallo(props.msg)}
       allowRetry={props.vigente}
       actions={actions()}
+      actionLabels={actionLabels()}
       extra={
         <>
           <Show when={props.msg.meta === "task_loop_detected" && props.onDetener}>

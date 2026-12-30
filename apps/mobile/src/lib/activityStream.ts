@@ -78,6 +78,12 @@ const carryClaimed = (from: readonly LivePiece[], to: readonly LivePiece[]) => {
   return to;
 };
 
+/** Cierra pasos que quedaron `running` al terminar el turno o empezar un bloque nuevo del modelo. */
+const settleSteps = (live: readonly LivePiece[]): readonly LivePiece[] =>
+  live.some((piece) => "step" in piece && piece.step.running)
+    ? live.map((piece) => ("step" in piece && piece.step.running ? { ...piece, step: { ...piece.step, running: false } } : piece))
+    : live;
+
 /**
  * Incorpora un evento del stream vivo preservando identidades (`id`, `segment_id`, `message_id`),
  * fronteras de ráfaga cuando falta `message_id`, y el progreso de reconciliación (`consumed`/`savedAt`).
@@ -92,7 +98,7 @@ export function applyLive(
     order: nextOrder(live),
   };
 
-  if (event.kind === "background" || event.kind === "done") return carryClaimed(live, markAnswered(live));
+  if (event.kind === "background" || event.kind === "done") return carryClaimed(live, markAnswered(settleSteps(live)));
 
   if (event.kind === "delta" || event.kind === "reasoning") {
     const isReasoning = event.kind === "reasoning";
@@ -128,17 +134,26 @@ export function applyLive(
           ...carried,
           text: (previous && "text" in previous ? previous.text : "") + event.text,
         };
-    return carryClaimed(live, index < 0 ? [...live, piece] : live.map((p, i) => (i === index ? piece : p)));
+    // Cuando llega texto o razonamiento del modelo, cualquier herramienta previa ya devolvió resultado.
+    const base = settleSteps(live);
+    return carryClaimed(live, index < 0 ? [...base, piece] : base.map((p, i) => (i === index ? piece : p)));
   }
 
   if (event.kind === "tool" || event.kind === "tool_done") {
     const claimed = claimedToolsOf.get(live);
-    const index = live.findLastIndex(
-      (piece) =>
-        "step" in piece &&
+    const index = live.findLastIndex((piece) => {
+      if (!("step" in piece)) return false;
+      if (event.id) {
+        return piece.step.id === event.id && (!event.segment_id || !piece.segmentId || piece.segmentId === event.segment_id);
+      }
+      return (
+        event.kind === "tool_done" &&
         sameScope(piece, { segment_id: event.segment_id }) &&
-        (event.id ? piece.step.id === event.id : event.kind === "tool_done" && piece.step.running && piece.step.name === event.text),
-    );
+        piece.step.id === undefined &&
+        piece.step.ok === null &&
+        piece.step.name === event.text
+      );
+    });
     const previous = index >= 0 ? live[index] : undefined;
     const cancel = toolCancel(event);
     const step: Step = {
@@ -146,7 +161,8 @@ export function applyLive(
       ...(event.target != null ? { target: event.target } : {}),
       ...(event.id ? { id: event.id } : {}),
       ...(event.segment_id ? { segmentId: event.segment_id } : {}),
-      running: event.kind === "tool",
+      // Igual que escritorio (`transcript-events.ts`): sin `id` no hay `tool_done` emparejable que lo cierre.
+      running: event.kind === "tool" && Boolean(event.id),
       ok: event.kind === "tool_done" ? (event.ok ?? null) : null,
       ...(cancel ? { cancel } : {}),
     };

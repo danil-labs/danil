@@ -56,8 +56,13 @@ type ContractPresentation = {
 const CONTRACT_PRESENTATION: Readonly<Record<string, ContractPresentation>> = {
   // Turno e inferencia
   sin_cupo: { messageKey: "chat.failure.sin_cupo" },
+  sin_espacio: { messageKey: "chat.failure.sin_espacio" },
+  max_tokens: { messageKey: "chat.failure.max_tokens" },
+  max_turn_requests: { messageKey: "chat.failure.max_turn_requests" },
   sin_saldo: { messageKey: "chat.failure.sin_saldo" },
+  insufficient_credits: { messageKey: "chat.failure.sin_saldo" },
   insufficient_funds: { messageKey: "chat.failure.sin_saldo" },
+  insufficient_funds_for_request: { messageKey: "chat.failure.insufficient_funds_for_request" },
   inference_not_admitted: { messageKey: "chat.failure.sin_saldo" },
   tope_de_gasto: { messageKey: "chat.failure.tope_de_gasto" },
   credencial: { messageKey: "chat.failure.credencial" },
@@ -199,7 +204,7 @@ const CONTRACT_PRESENTATION: Readonly<Record<string, ContractPresentation>> = {
   owner_not_authorized: { messageKey: "web.machines.org_mismatch", fallbackAction: "select_org" },
   not_a_member: { messageKey: "web.machines.org_mismatch", fallbackAction: "select_org" },
   workspace_selection_required: { messageKey: "web.billing_v2.error_org_not_ready" },
-  workspace_forbidden: { messageKey: "web.billing_v2.error_org_not_ready" },
+  workspace_forbidden: { messageKey: "web.machines.workspace_forbidden" },
   billing_unavailable: { messageKey: "web.billing_v2.error_unavailable" },
   idempotency_key_reused: { messageKey: "web.billing_v2.error_checkout_in_progress", fallbackAction: "reload" },
   idempotency_conflict: { messageKey: "web.billing_v2.error_checkout_in_progress", fallbackAction: "reload" },
@@ -218,6 +223,8 @@ export const CLIENT_ONLY_STATUS_CODES: Readonly<Record<string, StatusEntry>> = /
   chunk_stale: mk("action_required", "common.failure.new_version", { action: "reload", autoRetry: "reload" }),
   nueva_version: mk("action_required", "common.failure.new_version", { action: "reload", autoRetry: "reload" }),
   cancelled: mk("info", "chat.failure.interrupted"),
+  respuesta_cortada: mk("error", "chat.failure.respuesta_cortada", { action: "retry", retryable: true }),
+  saldo_incompleto: mk("action_required", "chat.failure.saldo_incompleto", { action: "top_up", retryable: false }),
   stop_failed: mk("error", "common.failure.generic"),
   turn_unsaved: mk("error", "chat.turn.unsaved"),
   // El motor esperó su turno y lo rechazó antes de guardar nada: el mismo envío se puede repetir.
@@ -254,6 +261,12 @@ export const CLIENT_ONLY_STATUS_CODES: Readonly<Record<string, StatusEntry>> = /
   subscription_exists: mk("action_required", "web.billing_v2.error_already_active", { action: "manage_plan" }),
   payment_link_price_changed: mk("action_required", "web.billing_v2.error_link_price_changed"),
   checkout_disabled: mk("action_required", "web.billing_v2.error_checkout_disabled"),
+  connection_not_offered: mk("action_required", "providers.error.connection_changed", { action: "reload", refused: true }),
+  extension_connection_not_found: mk("action_required", "providers.error.connection_changed", { action: "reload", refused: true }),
+  extension_not_found: mk("action_required", "web.platform.unavailable", { action: "reload", refused: true }),
+  integrations_unavailable: mk("transient", "web.platform.unavailable", { autoRetry: "backoff", retryable: true }),
+  idempotency_key_required: mk("error", "web.billing_v2.error_invalid_request"),
+  invalid_return_to: mk("error", "web.billing_v2.error_invalid_request"),
   // `cli.error.*` locales que aún no están en `registry.json`
   handler_identity_mismatch: mk("action_required", "cli.error.handler_identity_mismatch", { action: "new_task", refused: true }),
   handler_quarantine_unreadable: mk("error", "cli.error.handler_quarantine_unreadable"),
@@ -280,6 +293,8 @@ export const CLIENT_ONLY_STATUS_CODES: Readonly<Record<string, StatusEntry>> = /
   pending_owner_lost: mk("error", "cli.error.pending_owner_lost"),
   pending_closed: mk("info", "cli.error.pending_closed"),
   model_required: mk("action_required", "cli.error.model_required", { action: "pick_model", refused: true }),
+  "chat.resume.missing": mk("action_required", "chat.resume.missing", { action: "new_task", retryable: false, refused: true }),
+  "chat.resume.home_changed": mk("action_required", "chat.resume.home_changed", { action: "new_task", retryable: false, refused: true }),
 }))();
 
 /**

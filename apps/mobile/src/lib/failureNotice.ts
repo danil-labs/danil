@@ -7,6 +7,7 @@ import {
   CLASS_FALLBACK_MESSAGE_KEY,
   STATUS_CATALOG,
   STORAGE_NOTICE_KEYS,
+  WORDS,
   codeOf,
   formatQuotaResume,
   formatQuotaTime,
@@ -15,6 +16,7 @@ import {
   isInterruptionText,
   isStatusClass,
   plainSentence,
+  resumeFailureCode,
   statusOf,
   statusOfTurn,
   type Status,
@@ -113,13 +115,20 @@ export function failureStatus(msg: Notice, ctx: StatusContext = {}): Status | nu
   ) {
     return statusOf({ code: "interrupted" }, ctx);
   }
+  const resumeCode = resumeFailureCode(text);
   if (msg.fallo) {
     const fallo = explicitClass && !msg.fallo.status_class ? { ...msg.fallo, status_class: explicitClass } : msg.fallo;
     const st = statusOfTurn(fallo, ctx);
+    if ((st.code === "unknown" || st.code === "desconocido") && resumeCode) {
+      return statusOf({ code: resumeCode }, ctx);
+    }
     if ((st.code === "unknown" || st.code === "desconocido") && text.trim()) {
       return { ...st, what: plainSentence(text) ?? st.what, detail: st.detail || text.trim() };
     }
     return st;
+  }
+  if (resumeCode) {
+    return statusOf({ code: resumeCode }, ctx);
   }
   if (explicitClass) {
     return {
@@ -230,6 +239,8 @@ export function mobileErrorStatus(
   if (clave && opts.hasKey(clave)) {
     return { ...st, what: opts.translate(clave) };
   }
+  // Una clave del catálogo compartido la escribe `formatStatusPhrase`.
+  if (clave && Object.hasOwn(WORDS.es, clave)) return { ...st, what: { clave } };
   const sentence = plainSentence(error instanceof Error ? error.message : error);
   return sentence ? { ...st, what: opts.translate("task.error", { detail: sentence }) } : st;
 }

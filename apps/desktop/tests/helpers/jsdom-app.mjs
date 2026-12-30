@@ -32,7 +32,7 @@ registerHooks({
     const assetsUrl = assetsUrls.find((url) => context.parentURL?.startsWith(url));
     const pass = assetsUrl && new URL(context.parentURL).searchParams.get("v");
     if (!pass || !resolved.url.startsWith(assetsUrl) || resolved.url.includes("?")) return resolved;
-    return { ...resolved, url: `${resolved.url}?v=${pass}` };
+    return { ...resolved, url: `${resolved.url}?v=${encodeURIComponent(pass)}` };
   },
 });
 
@@ -53,14 +53,84 @@ let accountRegistry;
 /** Lo que se copió a `globalThis` en la pasada anterior, para poder pisarlo. */
 let copiedKeys = [];
 
+const rawSetTimeout = globalThis.setTimeout.bind(globalThis);
+const rawClearTimeout = globalThis.clearTimeout.bind(globalThis);
+const rawSetInterval = globalThis.setInterval.bind(globalThis);
+const rawClearInterval = globalThis.clearInterval.bind(globalThis);
+
+/** Alcance de timers por montaje; aísla los relojes de la app sin tocar los del arnés de pruebas. */
+const bootTimerScope = new AsyncLocalStorage();
+let activeBootTimers = null;
+function disposeActiveBootTimers() {
+  if (!activeBootTimers) return;
+  activeBootTimers.disposed = true;
+  for (const id of activeBootTimers.timeouts) rawClearTimeout(id);
+  for (const id of activeBootTimers.intervals) rawClearInterval(id);
+  activeBootTimers.timeouts.clear();
+  activeBootTimers.intervals.clear();
+  activeBootTimers = null;
+}
+
+globalThis.setTimeout = (fn, ms, ...args) => {
+  const scope = bootTimerScope.getStore();
+  if (!scope) return rawSetTimeout(fn, ms, ...args);
+  if (scope.disposed) return rawSetTimeout(() => {}, 0);
+  const handle = rawSetTimeout((...cbArgs) => {
+    scope.timeouts.delete(handle);
+    if (scope.disposed) return;
+    if (typeof fn === "function") bootTimerScope.run(scope, () => fn(...cbArgs));
+  }, ms, ...args);
+  scope.timeouts.add(handle);
+  return handle;
+};
+globalThis.clearTimeout = (id) => {
+  bootTimerScope.getStore()?.timeouts.delete(id);
+  activeBootTimers?.timeouts.delete(id);
+  rawClearTimeout(id);
+};
+globalThis.setInterval = (fn, ms, ...args) => {
+  const scope = bootTimerScope.getStore();
+  if (!scope) return rawSetInterval(fn, ms, ...args);
+  if (scope.disposed) return rawSetTimeout(() => {}, 0);
+  const handle = rawSetInterval((...cbArgs) => {
+    if (scope.disposed) {
+      rawClearInterval(handle);
+      scope.intervals.delete(handle);
+      return;
+    }
+    if (typeof fn === "function") bootTimerScope.run(scope, () => fn(...cbArgs));
+  }, ms, ...args);
+  scope.intervals.add(handle);
+  return handle;
+};
+globalThis.clearInterval = (id) => {
+  bootTimerScope.getStore()?.intervals.delete(id);
+  activeBootTimers?.intervals.delete(id);
+  rawClearInterval(id);
+};
+
 /** El arranque son promesas ya resueltas: basta con dejar correr la cola. */
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Sondea hasta que `check()` sea verdadero usando tiempo monotónico real, sin esperas fijas. */
+export async function waitFor(check, { timeout = 3000, interval = 15, message = "condition timed out" } = {}) {
+  const deadline = process.hrtime.bigint() + BigInt(timeout) * 1_000_000n;
+  for (;;) {
+    const value = check();
+    if (value) return value;
+    if (process.hrtime.bigint() >= deadline) throw new Error(message);
+    await new Promise((r) => rawSetTimeout(r, interval));
+  }
+}
 
 /** Con qué causa se emitió un evento, para atribuirle lo que dispare. */
 export const cause = new AsyncLocalStorage();
 
 /** Mounts the built app; environment chooses the native setup response, and web chooses the browser bundle. */
 export async function boot(environment, version, responses, userAgent, storage = {}, { web = false, beforeImport, workspaces } = {}) {
+  disposeActiveBootTimers();
+  const timerScope = { timeouts: new Set(), intervals: new Set(), disposed: false };
+  activeBootTimers = timerScope;
   // El registro de workspaces de la cuenta (`GET /v1/workspaces`): sin `workspaces`, un plano de control que no lo tiene.
   accountRegistry = workspaces;
   const dir = web ? distWeb : dist;
@@ -79,6 +149,10 @@ export async function boot(environment, version, responses, userAgent, storage =
   // la añade y espera un `load` que jsdom no emite. jsdom no la pide.
   const dom = new JSDOM(web ? page.replace(/<script\b[^>]*><\/script>/g, "") : HTML, { url: "http://localhost/", pretendToBeVisual: true, virtualConsole: virtualConsole });
   const w = dom.window;
+  const rawDispatch = w.EventTarget.prototype.dispatchEvent;
+  w.EventTarget.prototype.dispatchEvent = function dispatchEvent(event) {
+    return bootTimerScope.run(timerScope, () => rawDispatch.call(this, event));
+  };
   // Un trozo perezoso con hoja propia (la actividad del chat) la añade y espera su `load`: jsdom no la baja ni lo emite.
   // Toda hoja que se añade se da por cargada, sea o no de un trozo perezoso.
   if (web) new w.MutationObserver(changes => {
@@ -242,10 +316,46 @@ export async function boot(environment, version, responses, userAgent, storage =
    * nueva que lo mire —abrir la columna de artefactos, por ejemplo— habría
    * fallado por esto y habría señalado al sitio equivocado.
    */
-  for (const storageKey of ["Event", "CustomEvent", "KeyboardEvent", "MouseEvent", "PointerEvent", "InputEvent"]) {
+  for (const storageKey of ["Event", "CustomEvent", "KeyboardEvent", "MouseEvent", "PointerEvent", "InputEvent", "MessageEvent"]) {
     globalThis[storageKey] = w[storageKey];
     if (!copiedKeys.includes(storageKey)) copiedKeys.push(storageKey);
   }
+  const channelsByName = new Map();
+  class JsdomBroadcastChannel extends w.EventTarget {
+    constructor(name) {
+      super();
+      this.name = String(name);
+      this.onmessage = null;
+      this.onmessageerror = null;
+      this._closed = false;
+      let peers = channelsByName.get(this.name);
+      if (!peers) {
+        peers = new Set();
+        channelsByName.set(this.name, peers);
+      }
+      peers.add(this);
+    }
+    postMessage(data) {
+      if (this._closed) return;
+      const peers = [...(channelsByName.get(this.name) ?? [])];
+      const payload = structuredClone(data);
+      queueMicrotask(() => {
+        for (const peer of peers) {
+          if (peer === this || peer._closed) continue;
+          const event = new w.MessageEvent("message", { data: payload });
+          peer.onmessage?.(event);
+          peer.dispatchEvent(event);
+        }
+      });
+    }
+    close() {
+      this._closed = true;
+      channelsByName.get(this.name)?.delete(this);
+    }
+  }
+  w.BroadcastChannel = JsdomBroadcastChannel;
+  globalThis.BroadcastChannel = JsdomBroadcastChannel;
+  if (!copiedKeys.includes("BroadcastChannel")) copiedKeys.push("BroadcastChannel");
 
   // El chat pide getComputedStyle sobre su caja en el tick en que la crea,
   // antes de insertarla (chat/paste.ts, ponScrollTop): el nodo viene del
@@ -344,10 +454,12 @@ export async function boot(environment, version, responses, userAgent, storage =
   // La query hace que Node vuelva a evaluar el módulo en la segunda pasada; sin
   // ella devuelve el de la caché y no monta nada sobre este documento nuevo.
   beforeImport?.(w);
-  await import(`${pathToFileURL(join(dir, entry)).href}?v=${version}`).catch((e) =>
-    failures.push(`al evaluar el módulo: ${e?.stack ?? e}`),
+  await bootTimerScope.run(timerScope, () =>
+    import(`${pathToFileURL(join(dir, entry)).href}?v=${encodeURIComponent(String(version))}`).catch((e) =>
+      failures.push(`al evaluar el módulo: ${e?.stack ?? e}`),
+    ),
   );
   await sleep(500);
 
-  return { w, failures, commands, commandsForCause: (scope) => commandsByCause.get(scope) ?? [], storageQueries, emit: (event, payload) => { for (const id of [...(events.get(event)?.values() ?? [])]) callbacks.get(id)?.({ event, payload }); }, painted: w.document.querySelector("#root")?.innerHTML ?? "" };
+  return { w, failures, commands, commandsForCause: (scope) => commandsByCause.get(scope) ?? [], storageQueries, emit: (event, payload) => bootTimerScope.run(timerScope, () => { for (const id of [...(events.get(event)?.values() ?? [])]) callbacks.get(id)?.({ event, payload }); }), painted: w.document.querySelector("#root")?.innerHTML ?? "" };
 }

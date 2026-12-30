@@ -112,3 +112,25 @@ export function handoverProviderLabel(
   if (isDanilCreditsModel(modelId)) return creditsLabel;
   return agents.find((a) => a.id === agentId)?.label ?? agentId;
 }
+
+export type ModelSelectionOutcome = "apply" | "revert_handover" | "confirm_handover" | "blocked";
+
+/**
+ * Decide si elegir otra opción de modelo se aplica de inmediato (`apply` o
+ * `revert_handover`), abre confirmación de traspaso (`confirm_handover`) o queda
+ * bloqueado (`blocked`). Solo los dos primeros dejan el cambio aplicado.
+ */
+export function resolveModelSelection(params: {
+  session: string | null;
+  agentChat: boolean;
+  chosenAgent: string;
+  currentDraftAgent: string;
+  sessionProvider: string | null;
+  canHandOver: boolean;
+}): ModelSelectionOutcome {
+  if (!params.session || params.agentChat || params.chosenAgent === params.currentDraftAgent) {
+    return "apply";
+  }
+  if (params.chosenAgent === params.sessionProvider) return "revert_handover";
+  return params.canHandOver ? "confirm_handover" : "blocked";
+}

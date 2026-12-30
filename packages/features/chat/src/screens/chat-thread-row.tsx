@@ -35,7 +35,7 @@ import type { createChatUserRow } from "./chat-user-row";
 import { createMemo, Match, Show, Switch } from "solid-js";
 
 /** Lo que el bloque usa del cuerpo de Chat. */
-export type ChatThreadRowDeps = { abrirFork: ReturnType<typeof createChatAttachments>["abrirFork"]; activityBlocked: ReturnType<typeof createChatBlocks>["activityBlocked"]; bloques: ReturnType<typeof createChatBlocks>["bloques"]; copiado: ReturnType<typeof createChatComposerState>["copiado"]; copiando: ReturnType<typeof createChatComposerState>["copiando"]; copiarMensaje: ReturnType<typeof createChatAttachments>["copiarMensaje"]; esElVivo: ReturnType<typeof createChatComposerState>["esElVivo"]; filaDeUsuario: ReturnType<typeof createChatUserRow>["filaDeUsuario"]; forkeando: ReturnType<typeof createChatComposerState>["forkeando"]; handoffStarting: ReturnType<typeof createChatBlocks>["handoffStarting"]; isCurrentActivity: ReturnType<typeof createChatBlocks>["isCurrentActivity"]; origen: ReturnType<typeof createChatThreadWindow>["origen"]; pieDeTerminal: ReturnType<typeof createChatTurnState>["pieDeTerminal"]; preguntasPlegadas: ReturnType<typeof createChatComposerState>["preguntasPlegadas"]; respondido: ReturnType<typeof createChatTurnState>["respondido"]; respuestaRapida: ReturnType<typeof createChatComposerState>["respuestaRapida"]; setPreguntasPlegadas: ReturnType<typeof createChatComposerState>["setPreguntasPlegadas"]; setTrabajos: ReturnType<typeof createChatComposerState>["setTrabajos"]; shownFrom: ReturnType<typeof createChatThreadWindow>["shownFrom"]; trabajos: ReturnType<typeof createChatComposerState>["trabajos"]; ultimoEscrito: ReturnType<typeof createChatAttachments>["ultimoEscrito"]; visualBudget: ReturnType<typeof createChatComposerState>["visualBudget"]; volverAReciente: ReturnType<typeof createChatThreadWindow>["volverAReciente"] };
+export type ChatThreadRowDeps = { abrirFork: ReturnType<typeof createChatAttachments>["abrirFork"]; activityBlocked: ReturnType<typeof createChatBlocks>["activityBlocked"]; bloques: ReturnType<typeof createChatBlocks>["bloques"]; copiado: ReturnType<typeof createChatComposerState>["copiado"]; copiando: ReturnType<typeof createChatComposerState>["copiando"]; copiarMensaje: ReturnType<typeof createChatAttachments>["copiarMensaje"]; esElVivo: ReturnType<typeof createChatComposerState>["esElVivo"]; filaDeUsuario: ReturnType<typeof createChatUserRow>["filaDeUsuario"]; forkeando: ReturnType<typeof createChatComposerState>["forkeando"]; handoffStarting: ReturnType<typeof createChatBlocks>["handoffStarting"]; isCurrentActivity: ReturnType<typeof createChatBlocks>["isCurrentActivity"]; opciones: ReturnType<typeof createChatComposerState>["opciones"]; origen: ReturnType<typeof createChatThreadWindow>["origen"]; pieDeTerminal: ReturnType<typeof createChatTurnState>["pieDeTerminal"]; preguntasPlegadas: ReturnType<typeof createChatComposerState>["preguntasPlegadas"]; respondido: ReturnType<typeof createChatTurnState>["respondido"]; respuestaRapida: ReturnType<typeof createChatComposerState>["respuestaRapida"]; setPreguntasPlegadas: ReturnType<typeof createChatComposerState>["setPreguntasPlegadas"]; setTrabajos: ReturnType<typeof createChatComposerState>["setTrabajos"]; shownFrom: ReturnType<typeof createChatThreadWindow>["shownFrom"]; trabajos: ReturnType<typeof createChatComposerState>["trabajos"]; ultimoEscrito: ReturnType<typeof createChatAttachments>["ultimoEscrito"]; visualBudget: ReturnType<typeof createChatComposerState>["visualBudget"]; volverAReciente: ReturnType<typeof createChatThreadWindow>["volverAReciente"] };
 
 const EMPTY_CONNECT_URLS: ReadonlySet<string> = new Set();
 const EMPTY_CONNECT_CONTEXT: ReturnType<typeof connectContextBefore> = {
@@ -82,7 +82,7 @@ function connectContextBefore(
 
 /** Movido tal cual de Chat.tsx (el componente `Chat`, tarea 2.6). Lo que usa del cuerpo de Chat llega por `deps`. */
 export function createChatThreadRow(props: ChatProps, deps: ChatThreadRowDeps) {
-  const { abrirFork, activityBlocked, bloques, copiado, copiando, copiarMensaje, esElVivo, filaDeUsuario, forkeando, handoffStarting, isCurrentActivity, origen, pieDeTerminal, preguntasPlegadas, respondido, respuestaRapida, setPreguntasPlegadas, setTrabajos, shownFrom, trabajos, ultimoEscrito, visualBudget, volverAReciente } = deps;
+  const { abrirFork, activityBlocked, bloques, copiado, copiando, copiarMensaje, esElVivo, filaDeUsuario, forkeando, handoffStarting, isCurrentActivity, opciones, origen, pieDeTerminal, preguntasPlegadas, respondido, respuestaRapida, setPreguntasPlegadas, setTrabajos, shownFrom, trabajos, ultimoEscrito, visualBudget, volverAReciente } = deps;
   const hasConnectCalls = createMemo(() => bloques().some(blockHasMcpApp));
   const filaDelHilo = (bloque: () => Bloque, indice: () => number) => {
               const b = () => bloque();
@@ -284,18 +284,45 @@ export function createChatThreadRow(props: ChatProps, deps: ChatThreadRowDeps) {
                       : null
                   }
                 >
-                  {(m) => (
-                    <HitoDelHilo
-                      msg={m()}
-                      vigente={(mensaje()?.i ?? -1) > ultimoEscrito()}
-                      onReintentar={props.onReintentar}
-                      onCuentas={props.onConectar}
-                      onComprarCreditos={props.onComprarCreditos}
-                      onAjustes={props.onAbrirAjustes}
-                      onDetener={props.busy ? () => void props.onStop() : undefined}
-                      onOpenTask={props.onOpenTask}
-                    />
-                  )}
+                  {(m) => {
+                    const turnoParaContinuar = () => {
+                      const hasta = mensaje()?.i ?? props.msgs.length;
+                      for (let i = Math.min(hasta - 1, props.msgs.length - 1); i >= 0; i -= 1) {
+                        const prev = props.msgs[i];
+                        if (prev && prev.role === "agent" && prev.turno) return prev.turno;
+                      }
+                      return null;
+                    };
+                    return (
+                      <HitoDelHilo
+                        msg={m()}
+                        vigente={(mensaje()?.i ?? -1) > ultimoEscrito()}
+                        onReintentar={props.onReintentar}
+                        onCuentas={props.onConectar}
+                        onComprarCreditos={props.onComprarCreditos}
+                        onLiberarEspacio={props.onLiberarEspacio}
+                        onAjustes={props.onAbrirAjustes}
+                        onDetener={props.busy ? () => void props.onStop() : undefined}
+                        onNuevaTarea={
+                          props.onForkDesde && turnoParaContinuar()
+                            ? () => {
+                                const turno = turnoParaContinuar();
+                                if (turno) abrirFork(turno);
+                              }
+                            : undefined
+                        }
+                        onOpenTask={props.onOpenTask}
+                        opciones={opciones()}
+                        model={props.model}
+                        superficie={props.superficie}
+                        modelLocked={props.modelLocked}
+                        agentLocked={props.agentLocked}
+                        agent={props.agent}
+                        onModel={props.onModel}
+                        onCambiarModeloYReintentar={props.onCambiarModeloYReintentar}
+                      />
+                    );
+                  }}
                 </Match>
 
                 <Match when={mensaje()?.msg.role === "user" ? mensaje()!.msg : null}>

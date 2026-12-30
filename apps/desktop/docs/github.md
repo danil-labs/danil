@@ -1,18 +1,16 @@
 # GitHub de la persona
 
-La persona conecta GitHub una vez con la GitHub App de Danil. La conexión vive en
-el servicio `credentials` (contrato `platform/credentials-v1`) detrás del borde,
-no en un workspace. El alcance lo dan las instalaciones de la App en GitHub:
-Danil no elige áreas ni repositorios. Para ampliarlo o reducirlo se cambia la
-instalación en GitHub.
+La persona conecta una o varias cuentas de GitHub por organización con OAuth. Las
+conexiones viven en el servicio `credentials` (contrato `platform/credentials-v1`)
+detrás del borde, y cada workspace usa la predeterminada, una cuenta o ninguna.
+Danil no elige áreas ni repositorios: el alcance es el de la cuenta en GitHub.
 
 ## Rutas
 
 | Ruta | Respuesta |
 |---|---|
-| `GET /v1/credentials/github` | `{connected, status, login, avatar, version, install_url}` (plano) |
+| `GET /v1/credentials/github` | `{connected, status, login, avatar, version}` (plano) |
 | `POST /v1/credentials/github/authorize` (`{return_to?}`) | `{url, expires_at}` |
-| `GET /v1/credentials/github/installations` | `{installations: [{key, installation_id, account, repository_selection, html_url}], install_url}` |
 | `DELETE /v1/credentials/github` | `{ok: true}` |
 | `GET /v1/credentials/github/accounts` | `{accounts: [{credential_id, login, avatar_data_url, status, is_default, app_kind}], github_user_connections}` |
 | `PUT /v1/credentials/github/accounts/{id}/default` | `{account}` |
@@ -27,39 +25,34 @@ workspace no pasan por el motor: la web usa la cookie y la ventana
 `danil_edge_fetch` (`packages/features/settings/src/queries/github-accounts.ts`). La web llama al borde con la cookie
 (`packages/session/src/github-account.ts`, sobre `webCredentialSource`). La
 ventana llama a los comandos del motor `github_account_status`,
-`github_account_authorize`, `github_account_installations` y
-`github_account_disconnect`, que devuelven ese mismo JSON. El cliente y sus
-lectores están en `packages/platform-client/src/github.ts`.
+`github_account_authorize` y `github_account_disconnect`, que devuelven ese mismo
+JSON. El cliente y sus lectores están en `packages/platform-client/src/github.ts`.
+Ningún cliente lee `/v1/credentials/github/installations` ni `install_url`: la
+interfaz de instalaciones de la GitHub App se retiró.
 
 ## Conectar
 
 1. Abre Configuración → Control git → GitHub y conecta la cuenta.
-2. El selector oficial de GitHub permite instalar o configurar la App en una
-   cuenta personal u organización, aunque existan instalaciones previas.
-3. Al volver a Danil, la tarjeta lista dónde está instalada la App.
+2. Aprueba en el navegador.
+3. Al volver a Danil, la tarjeta lista la cuenta.
 
 ## La tarjeta
 
-Con sesión de Danil, la tarjeta de GitHub es la de la cuenta y refleja GitHub.
-La fila de la cuenta tiene un menú «Más acciones de GitHub» con «Comprobar
-conexión» y «Desconectar». «Desconectar» es la única baja: revoca los tokens y
-no desinstala la App en GitHub. No hay quitar ni volver a poner una máquina.
-«Organizaciones» lista las cuentas y organizaciones donde está instalada la App
-(`github_account_installations`): cada una dice «Todos» o «Algunos repos», y
-«Cambiar» abre esa instalación en GitHub (`html_url`, o `install_url` si no
-llega). «Añadir» abre `install_url`. Al conectar sin ninguna instalación se abre
-`install_url` una vez. Al volver el foco a la ventana se vuelven a pedir las
-instalaciones. Con una conexión local y la cuenta vacía, la tarjeta ofrece
-«Conectar con tu cuenta».
+«Cuentas de la organización» lista cada cuenta (`GET /v1/credentials/github/accounts`)
+con «Predeterminada» o «Reconectar» y un menú con «Hacer predeterminada» y
+«Desconectar»; «Conectar otra cuenta» abre GitHub y espera a que aparezca una
+cuenta nueva. «Cuenta en este workspace» elige la del workspace activo:
+«Predeterminada (@login)», una cuenta o «Ninguna». Un borde o una ventana que aún
+no sirven el pool dejan una sola fila con «Comprobar conexión» y «Desconectar».
 
-Con el pool (`GET /v1/credentials/github/accounts`), «Cuentas de la
-organización» lista cada cuenta con «Predeterminada» o «Reconectar» y un menú
-con «Hacer predeterminada» y «Desconectar»; «Conectar otra cuenta» abre GitHub y
-espera a que aparezca una cuenta nueva. «Cuenta de GitHub» elige la del
-workspace activo: «Predeterminada (@login)», una cuenta o «Ninguna». Las
-instalaciones y «Agregar organización» solo se muestran si la cuenta es de la
-GitHub App legada (`app_kind: "github_app"`); con `oauth_app` ni se piden. Un
-borde o una ventana que aún no sirven el pool dejan la fila única de antes.
+En Desk, al elegir la cuenta del workspace, cambiar la predeterminada, desconectar
+una cuenta o conectar otra, la ventana llama `github_account_changed` con el
+workspace del motor en cuanto el borde confirma el cambio
+(`notifyGithubAccountChanged`, `packages/session/src/gitHosts.ts`).
+El motor tira su token guardado, y `git` y `gh` usan la cuenta nueva sin esperar a
+que venza. Si el aviso falla no se muestra: el cambio ya está guardado y el motor
+también lo recibe por `credentials.changed`, que es el único camino desde la web y
+el teléfono.
 
 Sin sesión, la conexión local de la App Danil (`source = "device"`) dice «Solo
 en esta máquina» y ofrece «Iniciar sesión». Una conexión de la App anterior

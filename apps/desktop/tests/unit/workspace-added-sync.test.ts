@@ -258,10 +258,10 @@ test('the read goes through the app cache: overlapping and later syncs reuse one
   w.available = [{ id: 'acme' }, { id: 'ops' }];
   const second = sync.sync();
   await Promise.all([first, second]);
-  assert.deepEqual(svc.calls, ['GET']);
+  assert.deepEqual(svc.calls, ['GET'] as string[]);
   assert.deepEqual(list(sync.added()), ['acme']);
   await sync.sync();
-  assert.deepEqual(svc.calls, ['GET']);
+  assert.deepEqual(svc.calls, ['GET'] as string[]);
   // Una escritura invalida la lectura: la siguiente vuelta pregunta.
   sync.add('ops');
   await sync.sync();
@@ -274,12 +274,12 @@ test('an organization that is not being viewed is not read: it paints what the a
   let away = true;
   const d = device(svc, world(), { deferred: () => away });
   await d.sync.sync();
-  assert.deepEqual(svc.calls, []);
+  assert.deepEqual(svc.calls, [] as string[]);
   assert.equal(d.sync.settled(), true);
   assert.deepEqual(list(d.sync.added()), ['acme', 'labs'], 'without anything seen here: all but the hidden');
   away = false;
   await d.sync.sync();
-  assert.deepEqual(svc.calls, ['GET']);
+  assert.deepEqual(svc.calls, ['GET'] as string[]);
   assert.deepEqual(list(d.sync.added()), ['acme']);
   assert.deepEqual(d.records.get('user_1:org_A')?.seen, ['acme']);
   // De vuelta sin verse: lo último que dijo la cuenta en este equipo, sin leer; un cambio de la persona sí se sube.
@@ -288,7 +288,7 @@ test('an organization that is not being viewed is not read: it paints what the a
   for (const [k, r] of d.records) again.records.set(k, r);
   await again.sync.sync();
   assert.deepEqual(list(again.sync.added()), ['acme']);
-  assert.deepEqual(svc.calls, ['GET']);
+  assert.deepEqual(svc.calls, ['GET'] as string[]);
   again.sync.add('labs');
   await again.sync.sync();
   assert.ok(svc.calls.includes('PUT labs'), svc.calls.join(' '));

@@ -1,11 +1,10 @@
 import { callEngine } from "../../../../engine-client/src/client.ts";
+import { notifyGithubAccountChanged } from "../../../../session/src/gitHosts.ts";
 import { githubAccountFailureOf } from "../../../../ui/src/lib/github-account-failures.ts";
 import {
   authorizeGithubAccount,
-  getGithubAccountInstallations,
   getGithubAccountStatus,
   githubAuthorizeOf,
-  githubInstallationsOf,
   githubStatusOf,
   installGh,
   type GithubStatus,
@@ -31,7 +30,7 @@ export async function readGithubAccount(scope: string): Promise<GithubStatus | n
   }
 }
 
-/** Conecta GitHub en la cuenta de Danil desde el alta: autoriza, espera aprobación, instala `gh` y abre instalaciones si falta alguna. */
+/** Conecta GitHub en la cuenta de Danil desde el alta: autoriza, espera aprobación e instala `gh`. */
 export function createGithubConnector(
   estado: GithubConnectorState,
   opts: {
@@ -76,11 +75,9 @@ export function createGithubConnector(
             setEstados(i.id, guardado(i));
             return;
           }
-          let rawStatus: unknown = null;
           let next: GithubStatus | null = null;
           try {
-            rawStatus = await getGithubAccountStatus(sc);
-            next = githubStatusOf(rawStatus);
+            next = githubStatusOf(await getGithubAccountStatus(sc));
           } catch {
             // Fallo transitorio al preguntar: seguimos esperando hasta que responda o caduque.
           }
@@ -90,22 +87,7 @@ export function createGithubConnector(
             setEstados(i.id, guardado(i));
             contarConectadas();
             installGh().catch(() => {});
-            try {
-              const rawInstalls = await getGithubAccountInstallations(sc);
-              if (!opts.cerrada()) {
-                const listed = githubInstallationsOf(rawInstalls);
-                const installPending = Boolean(
-                  (rawInstalls as { install_pending?: unknown } | null)?.install_pending ||
-                    (rawStatus as { install_pending?: unknown } | null)?.install_pending,
-                );
-                const installUrl = listed.install_url ?? next.install_url;
-                if (listed.installations.length === 0 && !installPending && installUrl) {
-                  openExternalUrl(installUrl).catch(() => {});
-                }
-              }
-            } catch {
-              // No poder listar instalaciones no revierte la cuenta ya conectada.
-            }
+            await notifyGithubAccountChanged(sc);
             if (!opts.cerrada()) void opts.cargar();
             return;
           }

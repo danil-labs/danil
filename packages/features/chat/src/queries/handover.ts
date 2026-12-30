@@ -5,7 +5,7 @@ import { callEngine } from "../../../../engine-client/src/client.ts";
 import { isOwnMachine } from "../../../../host/src/machine.ts";
 import { capabilities } from "../../../../host/src/platform";
 import { claveDe, prosaDe } from "../../../../ui/src/Failure";
-import { canHandOverTask, handoverMatches, shellCli, type HandoverPending } from "../model/handover";
+import { canHandOverTask, handoverMatches, resolveModelSelection, shellCli, type HandoverPending } from "../model/handover";
 import { type HandoverState } from "../model/handover.ts";
 import { MODO_AUTOMATICO, restringePermisos } from "../model/modes";
 import { saveTaskMode } from "./task-mode.ts";
@@ -191,35 +191,41 @@ export function createHandover(deps: HandoverDeps) {
     return nivel;
   }
 
-  function elegirModelo(opcion: OpcionDeModelo) {
+  function elegirModelo(opcion: OpcionDeModelo): boolean {
     const abierta = sessionId();
     const fila = abierta ? filaDe(abierta) : undefined;
-    const chatDeAgente = fila && esChatDeAgente(fila);
+    const chatDeAgente = Boolean(fila && esChatDeAgente(fila));
+    const actual = abierta ? (traspasos()[abierta]?.provider ?? fila?.provider ?? null) : null;
     // Cambiar de AGENTE en una tarea abierta es un traspaso —la conversación
     // viaja como texto—, no un ajuste del selector: se confirma antes de tocar
     // la caja. El modelo dentro del mismo agente sí cambia, y cada turno guarda
     // con cuál se contestó.
-    if (abierta && !chatDeAgente && opcion.agent !== agent()) {
-      const actual = traspasos()[abierta]?.provider ?? filaDe(abierta)?.provider ?? null;
-      // Volver al CLI que la sesión tiene no es traspaso: solo suelta el
-      // pendiente que se hubiera confirmado antes.
-      if (opcion.agent === actual) {
-        guardarModeloEnLaTarea(abierta, opcion.agent, opcion.model.id, aplicarOpcionDeModelo(opcion, claveAbierta(), null) || null);
-        return;
-      }
-      if (!puedeTraspasar(abierta)) return;
+    const outcome = resolveModelSelection({
+      session: abierta,
+      agentChat: chatDeAgente,
+      chosenAgent: opcion.agent,
+      currentDraftAgent: agent(),
+      sessionProvider: actual,
+      canHandOver: Boolean(abierta && puedeTraspasar(abierta)),
+    });
+    if (outcome === "revert_handover" && abierta) {
+      guardarModeloEnLaTarea(abierta, opcion.agent, opcion.model.id, aplicarOpcionDeModelo(opcion, claveAbierta(), null) || null);
+      return true;
+    }
+    if (outcome === "blocked") return false;
+    if (outcome === "confirm_handover" && abierta) {
       setTraspasoPendiente({
         clave: claveAbierta(),
         sesion: abierta,
         desde: actual ?? agent(),
-        desdeModelo: traspasos()[abierta]?.model ?? filaDe(abierta)?.model ?? model() ?? null,
+        desdeModelo: traspasos()[abierta]?.model ?? fila?.model ?? model() ?? null,
         opcion,
       });
-      return;
+      return false;
     }
     const nivel = aplicarOpcionDeModelo(opcion, claveAbierta());
     if (abierta) guardarModeloEnLaTarea(abierta, opcion.agent, opcion.model.id, nivel || null);
-    if (chatDeAgente && fila.agent) {
+    if (chatDeAgente && fila?.agent) {
       void callEngine("set_agent_model", {
         project: project(),
         name: fila.agent,
@@ -228,6 +234,7 @@ export function createHandover(deps: HandoverDeps) {
         effort: nivel || null,
       }).then(notifyProfiles).catch((error) => setError(prosaDe(error)));
     }
+    return true;
   }
 
   /**

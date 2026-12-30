@@ -18,6 +18,7 @@ import { freeRouterEngine } from "../../../../packages/features/settings/src/que
 import { freeModelScope } from "../../../../packages/session/src/free-model-policy.ts";
 import { loadFreeModelPolicy } from "../../../../packages/session/src/free-model-policy-load.ts";
 import { setDisplayWorkspaceContext } from "../../../../packages/session/src/workspace-context.ts";
+import { formatStatusPhrase } from "../../../../packages/ui/src/lib/status/index.ts";
 
 type Args = Record<string, unknown>;
 type Call = { command: string; args: Args; workspace: string | null };
@@ -86,8 +87,10 @@ function web(links: Record<string, ReturnType<typeof fakeLink>>, storage = memor
 
 const on = (machine: string) => ({ headers: { "x-danil-machine": machine } });
 
+const WS_W = { workspaces: [{ id: "w" }], active: "w" };
+
 test("a machine of another contract shows outdated in its slice and the page still answers with the others", async () => {
-  const vm = fakeLink({ list_live_sessions: [row("t1")] });
+  const vm = fakeLink({ list_workspaces: WS_W, list_live_sessions: [row("t1")] });
   const mac = fakeLink({}, "online", true);
   const { router, fleet } = web({ cmp_vm: vm, cmp_mac: mac });
   await router.handle("list_workspaces");
@@ -155,10 +158,12 @@ test("on the web a prefixed task id goes to that machine when the call has no ma
 test("on the web a login follows the account id's machine, not the workspace lead", async () => {
   const account = (id: string, plan: string) => ({ id, identity: "ana", plan, authenticated_at: 1 });
   const vm = fakeLink({
+    list_workspaces: WS_W,
     list_accounts: { accounts: [account("a1", "personal")], active: null },
     login_account: null,
   });
   const mac = fakeLink({
+    list_workspaces: WS_W,
     list_accounts: { accounts: [account("a2", "team")], active: null },
     login_account: null,
   });
@@ -177,7 +182,7 @@ test("on the web a login follows the account id's machine, not the workspace lea
 });
 
 test("web Git from an offline machine stays stale for fan and scoped reads", async () => {
-  const mac = fakeLink({ list_session_git: { task: { kind: "branch", branch: "feature", head: "head", stale: false, pull_known: true, pull: { number: 371, state: "merged", head_sha: "head" } } } });
+  const mac = fakeLink({ list_workspaces: WS_W, list_session_git: { task: { kind: "branch", branch: "feature", head: "head", stale: false, pull_known: true, pull: { number: 371, state: "merged", head_sha: "head" } } } });
   const { router } = web({ cmp_mac: mac });
   await router.handle("list_workspaces");
   const args = { project: "p", remote: false, priority: ["cmp_mac~task"] };
@@ -237,11 +242,14 @@ test("web publishes available slices while a cold machine is still pending, then
     assert.ok(Date.now() - started < 800, "the slow machine's deadline is outside the initial render");
     assert.deepEqual(initial.map(r => r.id), ["cmp_mac~fast"]);
     const listing = pending.find(read => read.command === "list_workspaces")!;
-    const tasks = pending.find(read => read.command === "list_live_sessions")!;
     listing.resolve({ value: { workspaces: [{ id: "w" }], active: "w" }, cached: null });
-    tasks.resolve({ value: [row("late")], cached: null });
     await new Promise(resolve => setTimeout(resolve, 250));
     assert.ok(changes.includes("workspaces"));
+    const whileSlow = await router.handle("list_live_sessions", { project: "p1", open: [] }) as { id: string }[];
+    assert.deepEqual(whileSlow.map(r => r.id), ["cmp_mac~fast"]);
+    const tasks = pending.find(read => read.command === "list_live_sessions")!;
+    tasks.resolve({ value: [row("late")], cached: null });
+    await new Promise(resolve => setTimeout(resolve, 250));
     assert.ok(changes.includes("sessions"));
     const retained = await router.handle("list_live_sessions", { project: "p1", open: ["cmp_vm~late"] }) as { id: string }[];
     assert.ok(retained.some(r => r.id === "cmp_vm~late"), "a pending open slice retains the machine's last rows");
@@ -338,6 +346,26 @@ test("a live read asks the machine again instead of sharing a read on its way, w
     // Una sesión detenida se reintenta, como al guardar: si no, la cola no podría escribirse hasta «Reintentar».
     let stopped = true; mac.blocked = () => (stopped ? "machine_unreachable" : null); mac.retry = () => { stopped = false; mac.setState("online"); return true; };
     assert.deepEqual(await router.handle("load_queue", { project: "p1", session: "cmp_mac~t2" }, live("cmp_mac")), ["old", "new"]);
+  } finally { router.close(); }
+});
+
+test("a live read the relay answers from its copy starts the VM and asks once more, and an awake one never starts it", async () => {
+  const vm = fakeLink({ load_queue: ["fresh"] }), call = vm.call, woken: string[] = [];
+  let off = true;
+  // La VM se apagó y su `state` llega detrás de la respuesta: el relay contesta su copia.
+  vm.call = (id, command, ...rest) => {
+    if (command !== "load_queue" || !off) return call(id, command, ...rest);
+    vm.setState("offline");
+    return Promise.resolve({ value: ["stale"], cached: { updated_at: "2026-12-29T00:00:00Z" } });
+  };
+  const { router } = web({ cmp_vm: vm }, undefined, async (id) => { woken.push(id); off = false; vm.setState("online"); return true; });
+  const ask = (live: string) => router.handle("load_queue", { project: "p1", session: "cmp_vm~t1" }, { headers: { "x-danil-machine": "cmp_vm", "x-danil-live": live } });
+  const isOff = (e: { detail: string }) => e.detail === "machine_off";
+  try {
+    await router.handle("list_workspaces");
+    await assert.rejects(ask("awake"), isOff); await assert.rejects(ask("awake"), isOff); assert.deepEqual(woken, []);
+    vm.setState("online"); assert.deepEqual(await ask("1"), ["fresh"]); assert.deepEqual(woken, ["cmp_vm"]);
+    assert.deepEqual(await ask("awake"), ["fresh"]);
   } finally { router.close(); }
 });
 
@@ -462,6 +490,90 @@ test("on the web every Free Router order reaches the organization machine of its
   } finally {
     setMachineRoute(null);
     setDisplayWorkspaceContext(null);
+    router.close();
+  }
+});
+
+test("on the web a machine whose workspace list excludes the target workspace refuses workspace-scoped reads even with an explicit machine header", async () => {
+  const vm = fakeLink({ list_workspaces: { workspaces: [{ id: "wx1", name: "Cloud" }], active: "wx1" }, list_providers: [{ id: "codex" }] }, "offline");
+  const laptop = fakeLink({ list_workspaces: { workspaces: [{ id: "w_other", name: "Local" }], active: "w_other" }, list_providers: [{ id: "claude" }] }, "online");
+  const { router } = web({ cmp_vm: vm, cmp_mac: laptop });
+  try {
+    await router.handle("list_workspaces");
+    await assert.rejects(
+      router.handle("list_providers", {}, { headers: { "x-danil-machine": "cmp_mac", "x-danil-workspace": "wx1" } }),
+      (e: { detail?: string }) => e.detail === "workspace_missing",
+    );
+    assert.deepEqual(
+      laptop.calls.filter((c) => c.workspace === "wx1").map((c) => c.command),
+      [],
+      "personal PC without wx1 must never be queried for wx1",
+    );
+  } finally {
+    router.close();
+  }
+});
+
+test("in an organization catalog a non-hosted PC with an unread workspace list probes list_workspaces first instead of falsely rejecting", async () => {
+  const hostedVm: MachineInfo = { id: "cmp_vm", name: "Nube", wakes: true, kind: "organization", hosted: true, organizationId: "org_x" };
+  const pcWithWs: MachineInfo = { id: "cmp_pc_ok", name: "PC Con WS", wakes: false, kind: "organization", hosted: false, organizationId: "org_x" };
+  const pcWithoutWs: MachineInfo = { id: "cmp_pc_no", name: "PC Sin WS", wakes: false, kind: "organization", hosted: false, organizationId: "org_x" };
+  const links = {
+    cmp_vm: fakeLink({ list_workspaces: { workspaces: [{ id: "wx1", name: "Cloud" }], active: "wx1" } }, "offline"),
+    cmp_pc_ok: fakeLink({
+      list_workspaces: { workspaces: [{ id: "wx1", name: "Cloud" }], active: "wx1" },
+      load_session: { id: "t1", turns: [] },
+      list_providers: [{ id: "claude" }],
+    }, "online"),
+    cmp_pc_no: fakeLink({
+      list_workspaces: { workspaces: [{ id: "w_other", name: "Local" }], active: "w_other" },
+      list_providers: [{ id: "claude" }],
+    }, "online"),
+  };
+  const fleet = new Fleet({ self: null, connect: (info) => links[info.id as keyof typeof links], storage: memoryStorage(), deadlines: { read: 40, action: 200, intent: 400 } });
+  const router = createRouter({ self: null, fleet, native: null, organizationCatalog: true });
+  fleet.setMachines([hostedVm, pcWithWs, pcWithoutWs]);
+  try {
+    // Lists are intentionally unread (`null`) before these explicit machine calls.
+    assert.equal(fleet.lists("cmp_pc_ok", "wx1"), null);
+    assert.equal(fleet.lists("cmp_pc_no", "wx1"), null);
+
+    const session = await router.handle("load_session", { project: "p1", id: "t1" }, { headers: { "x-danil-machine": "cmp_pc_ok", "x-danil-workspace": "wx1" } }) as { id: string };
+    assert.equal(session.id, "cmp_pc_ok~t1");
+    const providers = await router.handle("list_providers", {}, { headers: { "x-danil-machine": "cmp_pc_ok", "x-danil-workspace": "wx1" } }) as { id: string }[];
+    assert.deepEqual(providers.map((p) => p.id), ["claude"]);
+
+    await assert.rejects(
+      router.handle("list_providers", {}, { headers: { "x-danil-machine": "cmp_pc_no", "x-danil-workspace": "wx1" } }),
+      (e: { detail?: string }) => e.detail === "workspace_missing",
+    );
+    assert.deepEqual(
+      links.cmp_pc_no.calls.filter((c) => c.workspace === "wx1").map((c) => c.command),
+      [],
+      "non-hosting PC must still never receive wx1 reads after probing list_workspaces",
+    );
+  } finally {
+    router.close();
+  }
+});
+
+test("a read to a starting VM updates both what and status.what to calm non-waking copy", async () => {
+  const vm = fakeLink({ list_surfaces: [] }, "starting");
+  const { router } = web({ cmp_vm: vm });
+  try {
+    await router.handle("list_workspaces");
+    await assert.rejects(
+      router.handle("list_surfaces"),
+      (e: { detail: string; what: string; status: Parameters<typeof formatStatusPhrase>[0] }) => {
+        const rendered = formatStatusPhrase(e.status, "es");
+        return e.detail === "machine_starting"
+          && e.what.length > 0
+          && !/Encendiendo/.test(e.what)
+          && rendered.length > 0
+          && !/Encendiendo/.test(rendered);
+      },
+    );
+  } finally {
     router.close();
   }
 });

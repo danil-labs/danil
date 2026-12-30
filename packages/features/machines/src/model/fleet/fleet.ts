@@ -341,6 +341,15 @@ export class Fleet {
     this.config.onChange?.(member.info.id, member.info.context);
   }
 
+  /**
+   * Con la VM apagada (`stopped`, `suspended`), el relay lee su disco (`offline-disk-read-v1`) y contesta sin la marca
+   * `cached`: es lo guardado, no la prueba de que encendió. Al encender, el relay manda antes su `online`.
+   */
+  private readFromDisk(member: Member, command: string): boolean {
+    const state = member.link.state();
+    return classOf(command) === "read" && (state === "stopped" || state === "suspended");
+  }
+
   /** El relay dijo que no la alcanza: la evidencia en vivo ya no vale. */
   private unanswered(member: Member) {
     if (!member.live) return;
@@ -516,7 +525,11 @@ export class Fleet {
   async readLive(envelope: Envelope): Promise<unknown> {
     const { machine, command, context } = envelope;
     const { value, cached } = await this.send(envelope);
-    if (cached !== null) throw new FleetError("machine_off", envelope.machine, envelope.command);
+    if (cached !== null) {
+      const member = this.member(machine, context);
+      if (member) this.unanswered(member);
+      throw new FleetError("machine_off", machine, command);
+    }
     return this.encode(machine, value, command, context);
   }
 
@@ -625,6 +638,16 @@ export class Fleet {
   /** La página entra al bfcache: suelta los sockets sin olvidar las máquinas; `kick()` los reabre. */
   pause() {
     for (const m of this.members.values()) m.link.pause?.();
+  }
+
+  /** Renueva la admisión de las sesiones abiertas (opcionalmente de un contexto) tras crear o recibir acceso a un workspace. */
+  refreshAdmission(context?: string): Promise<void> {
+    const runs: Promise<unknown>[] = [];
+    for (const m of this.members.values()) {
+      if (context !== undefined && m.info.context !== context) continue;
+      if (m.link.refreshAdmission) runs.push(m.link.refreshAdmission().catch(() => false));
+    }
+    return Promise.all(runs).then(() => undefined);
   }
 
   close() {
@@ -747,8 +770,12 @@ export class Fleet {
     };
     const result = await attempt(false);
     if (this.member(machine, context) !== member) throw new FleetError("unknown_machine", machine);
-    if (!result.cached && !result.deferred) this.answered(member);
-    return { value: linkedOnly(member.info, command, result.value), cached: result.cached };
+    const fromDisk = !result.cached && !result.deferred && this.readFromDisk(member, command);
+    if (!result.cached && !result.deferred && !fromDisk) this.answered(member);
+    const value = linkedOnly(member.info, command, result.value);
+    // Su disco es la fuente de lo que tiene: esa lista vale aunque no la conteste el motor.
+    if (fromDisk && command === "list_workspaces") this.noteListing(machine, value, context);
+    return { value, cached: fromDisk ? { updated_at: new Date().toISOString() } : result.cached };
   }
 
   /** Si el relay guarda esta acción con la máquina apagada. */

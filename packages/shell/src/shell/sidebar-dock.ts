@@ -1,7 +1,10 @@
+import { sameAgent } from "../../../ui/src/lib/tasks/index";
 import { createEffect, createMemo, createSignal, mapArray, onCleanup } from "solid-js";
+import { machines } from "../../../features/machines/src/queries/store";
 import { watchHandlerStatuses } from "../../../features/projects/src/queries/handlerPresence";
 import { notifyProfiles, watchProfiles } from "../../../features/projects/src/queries/profiles";
 import { agentEntryKey, agentOrigin, agentProject, agentShadowedBy, declaredIcon, type LeveledAgent, packageAgentLabelKey, resolveAgentsInContext, winnersIn } from "../../../features/settings/src/agent-packages.ts";
+import { capabilities } from "../../../host/src/platform";
 import { callShellEngine } from "../../../session/src/shell-queries.ts";
 import { activeWorkspaceContext, displayWorkspaceContext } from "../../../session/src/workspace-context.ts";
 import { watchRoster } from "../../../ui/src/lib/handlerRoster.ts";
@@ -42,12 +45,14 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
   });
   const carpetasConTareas = createMemo(() => {
     const faltantes = carpetasFaltantes();
+    const list = machines();
+    const defaultMachine = list.find((m) => m.local)?.id ?? (!capabilities().nativeWindow && list.length === 1 ? list[0].id : null);
     const sources = new Set<string>(["\n"]);
     for (const project of props.projects) {
       if (!faltantes.has(project.id)) sources.add(`${project.id}\n`);
     }
     for (const { project, row } of todas()) {
-      const machine = row.machine ?? "";
+      const machine = row.machine && row.machine !== defaultMachine ? row.machine : "";
       if (project && !faltantes.has(project)) sources.add(`${project}\n${machine}`);
       sources.add(`\n${machine}`);
     }
@@ -246,6 +251,7 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
     get view() { return vistaEfectiva(); },
     onChange: cambiarVista,
     get machines() { return variasMaquinas(); },
+    get agentLabel() { return agentesDelDock().find((a) => sameAgent(a.name, vistaEfectiva().agent))?.displayName; },
   };
 
   return { carpetaActual, agentesDelDock, carpetasDelAgente, rosterListo, filtro };

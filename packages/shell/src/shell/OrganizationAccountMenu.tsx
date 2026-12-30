@@ -3,7 +3,7 @@ import { type GroupAccount, type GroupSend, redeemGroupCode } from "../../../ses
 import { t } from "../../../ui/src/lib/i18n";
 import { canRedeemPromo } from "../../../session/src/promo-role";
 import { cn } from "../../../ui/src/lib/utils";
-import { SEPARADOR_DE_MENU } from "../../../ui/src/ContextMenu";
+import { SEPARADOR_DE_MENU } from "../../../ui/src/menu-styles";
 import { openHarnessWorkspaces, RAIL_MENU_ITEM } from "./rail-menu";
 import { organizationDisplayLabel } from "./organization-label";
 import PromoRedeem from "./PromoRedeem";

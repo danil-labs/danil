@@ -27,6 +27,19 @@ ignoran en R1–R5, R8 y R10 (no en R6 ni R9).
 - **R14:** sin `__TAURI__` ni `navigator.userAgent` fuera de `packages/host` y `apps/*`: la plataforma la dice `host.kind`.
 - **R2** cubre también `packages/shell` y `packages/session`.
 
+## La segunda cuenta del navegador (`second-account.mjs`)
+
+Con dos cuentas en la misma cookie, Configuración › Cuenta enseña a la persona del workspace abierto y pasar a una
+organización de la segunda cuenta la elige con su contexto. `SECOND_SHOTS=<carpeta>` guarda la pantalla.
+
+## `/billing` con dos cuentas (`billing-accounts.mjs`)
+
+Dos cuentas en la misma cookie, con el borde y Stripe simulados: comprar un plan, comprar créditos, abrir el portal,
+volver del pago y pagar un link llevan siempre la organización pedida (`?org=`, `?account=`). Si ninguna cuenta la
+tiene, la página pide entrar y no lee ni cobra nada. También el código de Enterprise (`?agreement=1`, con el código escrito en la página y nunca en la dirección): gratis
+y con precio, vencido, anulado, de otro correo, sin sesión, con dos cuentas y a medias; aceptar abre una sola empresa. `ONLY=credits,portal` corre solo esos casos y
+`BILLING_SHOTS=<carpeta>` guarda las pantallas.
+
 ## Configuración › Plugins (`plugins-ui.mjs`)
 
 Abre cada estado de Plugins (tarjetas, conectar, reconectar, clave, plugin privado, workspaces, vacío, carga y error)
@@ -35,13 +48,6 @@ marca o un servicio de terceros sin su logo, si un texto se corta, si un diálog
 no cabe, si hay jerga, si un texto no llega a 4.5:1 de contraste, o si con Tab no se alcanza cada acción o Escape no
 cierra. `plugins-ui-catalog.json` son los manifiestos de primera parte; al cambiar uno en el Hub se
 actualiza aquí. Cada estado dice además qué tiene que verse (los permisos, el error, «Falta»). `PLUGINS_ONLY=connect` corre solo esos estados y `PLUGINS_SHOTS=<carpeta>` guarda las pantallas.
-
-## `/billing` con dos cuentas (`billing-accounts.mjs`)
-
-Dos cuentas en la misma cookie, con el borde y Stripe simulados: comprar un plan, comprar créditos, abrir el portal,
-volver del pago y pagar un link llevan siempre la organización pedida (`?org=`, `?account=`). Si ninguna cuenta la
-tiene, la página pide entrar y no lee ni cobra nada. `ONLY=credits,portal` corre solo esos casos y
-`BILLING_SHOTS=<carpeta>` guarda las pantallas.
 
 ## Peticiones por carga (`requests.mjs`)
 

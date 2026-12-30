@@ -9,7 +9,8 @@ import { t } from "../../../../ui/src/lib/i18n";
 import { enfocar } from "../../../../ui/src/lib/focus";
 import { mergeRepositories, repositoryCloneUrl, repositoryIdentity, type ProjectRepository } from "../model/projectRepositories";
 import { MarcaGitHost } from "../../../../ui/src/icons";
-import { listGitHosts, type GitHost } from "../../../../session/src/gitHosts";
+import { listReadyGitHosts, type GitHost } from "../../../../session/src/gitHosts";
+import { createMachineRetry } from "../../../../session/src/machineRetry";
 import { Input } from "../../../../ui/src/Input";
 import { Button } from "../../../../ui/src/Button";
 import { Select } from "../../../../ui/src/Select";
@@ -30,6 +31,8 @@ export default function RepositoryPicker(props: {
   /** Sin él no se ofrece empezar vacía: la fuente de contexto del alta no crea carpetas. */
   onEmpty?: () => void;
   onRepository: (repo: ProjectRepository) => void;
+  /** Abre el control de código de Configuración; sin él, solo se dice que falta conectar GitHub. */
+  onConnectGithub?: () => void;
 }) {
   const [query, setQuery] = createSignal("");
   const [provider, setProvider] = createSignal<string | null>(null);
@@ -39,38 +42,70 @@ export default function RepositoryPicker(props: {
   const [available, setAvailable] = createSignal<AvailableRepository[]>([]);
   const [loading, setLoading] = createSignal(true);
   const [failures, setFailures] = createSignal<Failure[]>([]);
+  const [githubMissing, setGithubMissing] = createSignal(false);
   let active = true;
+  let loadingRemote = false;
   let list: HTMLDivElement | undefined;
   onCleanup(() => { active = false; });
 
-  const fail = (error: unknown) => { if (active) setFailures(previous => [...previous, asFailure(error)]); };
-  onMount(() => {
-    const scope = props.workspace;
-    const local = listProjectRepositories(scope)
-      .then(repos => { if (active) setHistory(repos); }).catch(fail);
-    const remote = (async () => {
-      const connections = await listGitHosts<Provider>(scope);
+  const fail = (error: unknown) => {
+    if (!active) return;
+    setFailures(previous => [...previous, asFailure(error)]);
+    retry.missed(error);
+  };
+  async function loadRemote(scope: string) {
+    loadingRemote = true;
+    try {
+      const { hosts, failure } = await listReadyGitHosts<Provider>(scope);
       if (!active) return;
-      setProviders(connections);
-      if (props.initialProvider && connections.some(p => p.id === props.initialProvider && p.connected)) {
+      if (failure) fail(failure);
+      setProviders(hosts);
+      setGithubMissing(hosts.some(p => p.id === "github" && !p.connected));
+      if (props.initialProvider && hosts.some(p => p.id === props.initialProvider && p.connected)) {
         setProvider(props.initialProvider);
       }
-      await Promise.all(connections.filter(p => p.connected).map(async p => {
+      setAvailable([]);
+      await Promise.all(hosts.filter(p => p.connected).map(p => loadRepositories(p, scope)));
+    } catch (error) { fail(error); } finally { loadingRemote = false; }
+  }
+
+  async function loadRepositories(p: Provider, scope: string) {
+    try {
+      for (const a of await getGitHostAreas(p.id, scope)) {
+        if (!active) return;
         try {
-          const areas = await getGitHostAreas(p.id, scope);
-          for (const a of areas) {
-            if (!active) return;
-            try {
-              const repos = await getGitHostProjects({ id: p.id, area: a.key, scope, includeSkills: true });
-              if (active) setAvailable(previous => [...previous, ...repos.filter(r => r.clone_url).map(r => ({
-                name: repositoryIdentity(r.clone_url).split("/").slice(1).join("/") || `${a.name}/${r.slug || r.name}`, url: repositoryCloneUrl(r.clone_url), git_host: p.id, area: a.key, last_used: 0,
-              }))]);
-            } catch (error) { fail(error); }
-          }
+          const repos = await getGitHostProjects({ id: p.id, area: a.key, scope, includeSkills: true });
+          if (active) setAvailable(previous => [...previous, ...repos.filter(r => r.clone_url).map(r => ({
+            name: repositoryIdentity(r.clone_url).split("/").slice(1).join("/") || `${a.name}/${r.slug || r.name}`, url: repositoryCloneUrl(r.clone_url), git_host: p.id, area: a.key, last_used: 0,
+          }))]);
         } catch (error) { fail(error); }
-      }));
-    })().catch(fail);
-    void Promise.all([local, remote]).finally(() => { if (active) setLoading(false); });
+      }
+    } catch (error) { fail(error); }
+  }
+
+  // Con la máquina dormida, la lista se completa sola en cuanto despierta: no hace falta mandarle un mensaje.
+  const retry = createMachineRetry(async () => {
+    const scope = props.workspace;
+    setLoading(true);
+    setFailures([]);
+    const local = listProjectRepositories(scope).then(repos => { if (active) setHistory(repos); }).catch(fail);
+    await Promise.all([local, loadRemote(scope)]);
+    if (active) setLoading(false);
+  });
+  onCleanup(retry.stop);
+
+  onMount(() => {
+    const scope = props.workspace;
+    void retry.run();
+    // Al volver de conectar GitHub en el navegador, la lista se completa sin cerrar el diálogo.
+    const onFocus = () => {
+      if (!githubMissing() || loadingRemote) return;
+      setLoading(true);
+      setFailures([]);
+      void loadRemote(scope).finally(() => { if (active) setLoading(false); });
+    };
+    window.addEventListener("focus", onFocus);
+    onCleanup(() => window.removeEventListener("focus", onFocus));
   });
 
   const choices = () => [
@@ -156,6 +191,13 @@ export default function RepositoryPicker(props: {
       </Show>
     </div>
     <Show when={loading()}><p role="status" class="m-0 text-xs text-neutral-500">{t("projects.add.loading_repositories")}</p></Show>
+    <Show when={!loading() && githubMissing()}>
+      <div class="flex items-center gap-3 px-3 py-2" data-github-missing="">
+        <MarcaGitHost id="github" size={18} />
+        <p role="status" class="m-0 min-w-0 flex-1 text-xs text-neutral-500">{failures().length ? "GitHub" : t("projects.add.github_missing")}</p>
+        <Show when={props.onConnectGithub}>{connect => <Button size="sm" variant="outline" onClick={() => connect()()}>{t("projects.add.github_connect")}</Button>}</Show>
+      </div>
+    </Show>
     <For each={failures()}>{failure => <StatusNote status={statusFromFailure(failure)} />}</For>
   </div>;
 }

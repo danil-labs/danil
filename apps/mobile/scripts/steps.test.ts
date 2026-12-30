@@ -575,3 +575,43 @@ test("una herramienta cancelada lleva su causa, guardada y en vivo, y no se junt
   const [closed] = applyLive(open, { kind: "tool_done", id: "x", text: "Bash", ok: false, cancel_phase: "en_ejecucion" });
   assert.deepEqual("step" in closed && closed.step.cancel, { cause: null, phase: "en_ejecucion" });
 });
+
+test("un aviso MCP es un solo renglón con sus servidores; su lista cruda no sale", () => {
+  const notice = "chat.notice.mcp_reserved_env";
+  const row = (text: string): Turn => ({ role: "system", meta: "aviso", text }) as Turn;
+  const { lines } = workRuns([user("u"), row(notice), row('["acme: DANIL_MCP_KEY"]'), row("otro aviso")], [], false);
+  const system = lines.flatMap((line) => (line.kind === "message" && line.role === "system" ? [line] : []));
+  assert.deepEqual(system.map((line) => line.mcpNotice ?? line.text), [{ notice, names: ["acme: DANIL_MCP_KEY"] }, "otro aviso"]);
+});
+
+test("herramientas sin id no quedan girando y un bloque nuevo o done cierra pasos anteriores sin tool_done", () => {
+  // Sin `id`, no hay `tool_done` garantizado: nace cerrada (como `transcript-events.ts`), pero `tool_done` tardío aún graba `ok`.
+  let live = applyLive([], { kind: "tool", text: "Read", target: "AGENTS.md" });
+  assert.equal("step" in live[0] ? live[0].step.running : null, false);
+  live = applyLive(live, { kind: "tool_done", text: "Read", ok: true });
+  assert.equal("step" in live[0] ? live[0].step.ok : null, true);
+
+  // Con `id`, herramientas paralelas corren juntas hasta `tool_done`, o se cierran al empezar un nuevo razonamiento / `done`.
+  let batch = applyLive([], { kind: "tool", id: "t1", text: "Bash", target: "git log" });
+  batch = applyLive(batch, { kind: "tool", id: "t2", text: "Read", target: "a.ts" });
+  assert.deepEqual(batch.map((p) => ("step" in p ? p.step.running : null)), [true, true]);
+
+  // `tool_done` con `segment_id` cierra `t1` aunque `tool` llegó sin `segment_id`.
+  batch = applyLive(batch, { kind: "tool_done", id: "t1", text: "Bash", ok: true, segment_id: "s1" });
+  assert.deepEqual(batch.map((p) => ("step" in p ? p.step.running : null)), [false, true]);
+
+  // Si empieza un nuevo bloque de razonamiento después, `t2` sin `tool_done` deja de girar.
+  batch = applyLive(batch, { kind: "reasoning", text: "Analizando resultado", segment_id: "s1" });
+  assert.deepEqual(batch.flatMap((p) => ("step" in p ? [p.step.running] : [])), [false, false]);
+
+  // También si `reasoning` reutiliza un `message_id` previo tras un `tool` sin `tool_done`.
+  let reused = applyLive([], { kind: "reasoning", text: "Paso 1. ", segment_id: "s1", message_id: "m1" });
+  reused = applyLive(reused, { kind: "tool", id: "t2b", text: "Read", target: "b.ts", segment_id: "s1" });
+  reused = applyLive(reused, { kind: "reasoning", text: "Paso 2.", segment_id: "s1", message_id: "m1" });
+  assert.deepEqual(reused.flatMap((p) => ("step" in p ? [p.step.running] : [])), [false]);
+
+  // Y `done` también cierra cualquier paso pendiente.
+  let ending = applyLive([], { kind: "tool", id: "t3", text: "Bash", target: "npm test" });
+  ending = applyLive(ending, { kind: "done", text: "" });
+  assert.deepEqual(ending.flatMap((p) => ("step" in p ? [p.step.running] : [])), [false]);
+});

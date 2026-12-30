@@ -1,28 +1,33 @@
 import assert from "node:assert/strict";
-import test from "node:test";
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 // El catálogo primero: sin él `t()` devuelve la clave, y lo que se afirmaría
 // abajo son identificadores en vez de frases.
 import "../helpers/catalog.ts";
 import {
-  avisoDeEncargado as handlerNotice,
-  mensajeDeFallo,
-  cupoResuelveElFallo as quotaResolves,
   gestoDelFallo as failureAction,
-  gestoDeLaFila as rowAction,
-  prosaDelCambioPorCupo as quotaChangeText,
   prosaDelFallo as failureText,
+  avisoDeEncargado as handlerNotice,
+  lighterCreditsOption,
+  mensajeDeFallo,
+  prosaDelCambioPorCupo as quotaChangeText,
+  cupoResuelveElFallo as quotaResolves,
+  gestoDeLaFila as rowAction,
+  statusDelHilo,
+  threadStatusHandlers,
 } from "../../../../packages/features/chat/src/model/failures.ts";
 import {
   esFilaDeLaBandeja as isInboxRow,
+  TOPE_DE_SALTOS as MAX_HOPS,
   idDeLaEntregaAntigua as oldDeliveryId,
   prosaDeLaFila as rowText,
-  TOPE_DE_SALTOS as MAX_HOPS,
 } from "../../../../packages/features/chat/src/model/inboxRows.ts";
 import { transcripcion as transcript } from "../../../../packages/features/chat/src/model/transcript.ts";
+import { opcionesDeModelos } from "../../../../packages/ui/src/lib/models.ts";
+import { formatStatusPhrase, statusPresentation } from "../../../../packages/ui/src/lib/status/index.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -34,6 +39,11 @@ test("cada clase de fallo dice algo distinto", () => {
   const classes = [
     "sin_cupo",
     "sin_saldo",
+    "saldo_incompleto",
+    "sin_espacio",
+    "max_tokens",
+    "max_turn_requests",
+    "respuesta_cortada",
     "tope_de_gasto",
     "credencial",
     "proveedor_caido",
@@ -54,6 +64,27 @@ test("cada clase de fallo dice algo distinto", () => {
     texts.add(text);
   }
   assert.equal(texts.size, classes.length, "dos clases dicen lo mismo");
+});
+
+test("un turno que acabó sin disco ofrece liberar espacio, y el hilo tiene quien lo atienda", () => {
+  const status = statusDelHilo({ text: "crudo", meta: "fallo", fallo: { clase: "sin_espacio", detail: "os error 122" } });
+  assert.equal(status.clase, "action_required");
+  assert.equal(status.action, "reclaim_storage");
+  const onLiberarEspacio = () => {};
+  const handlers = threadStatusHandlers({ onLiberarEspacio });
+  assert.equal(handlers.reclaim_storage, onLiberarEspacio, "sin manejador, StatusNote no pinta el botón");
+});
+
+test("workspace_forbidden ofrece elegir otro espacio y el hilo tiene manejador para abrir el selector", () => {
+  const fila = mensajeDeFallo({ code: "workspace_forbidden" });
+  const status = statusDelHilo({ text: fila.text, meta: "fallo", fallo: fila.fallo });
+  assert.equal(status.clase, "action_required");
+  assert.equal(status.action, "select_workspace");
+  assert.match(fila.text, /No tienes acceso a este workspace/i);
+  const onElegirEspacio = () => {};
+  const handlers = threadStatusHandlers({ onElegirEspacio });
+  assert.equal(handlers.select_workspace, onElegirEspacio, "sin manejador, StatusNote no pinta «Elegir workspace»");
+  assert.equal(handlers.select_org, onElegirEspacio);
 });
 
 test("un fallo sin clase conserva el texto que ya se enseñaba", () => {
@@ -331,6 +362,7 @@ test("a notice the engine saves as a catalog key reads as its phrase", () => {
 });
 
 import { handlerMutation, pendingHandlerOperation, resumeHandlerOperation, staleReason } from "../../../../packages/features/projects/src/queries/handlerOperations.ts";
+
 test("an uncertain handler mutation survives scope switches and resumes without repeating", async () => {
   let mutations = 0;
   const unknown = { detail: { detail: { operation: "op-7" } } };
@@ -374,4 +406,415 @@ test("un trozo que ya no existe se dice como versión nueva, con «Recargar» y 
   const otro = mensajeDeFallo(new TypeError("Cannot read properties of undefined (reading 'x')"));
   assert.equal(otro.fallo.clase, "desconocido");
   assert.match(otro.fallo.detail, /Cannot read properties/);
+});
+
+test("respuesta_cortada muestra frase limpia en es y en, sin spinner y con «Reintentar»", () => {
+  const row = {
+    role: "system",
+    meta: "fallo",
+    text: "crudo",
+    fallo: {
+      clase: "respuesta_cortada",
+      status_class: "error" as const,
+      action: "retry",
+      detail: "x",
+    },
+  };
+  const st = statusDelHilo(row);
+  assert.equal(st.code, "respuesta_cortada");
+  assert.equal(st.clase, "error");
+  assert.equal(st.action, "retry");
+  assert.equal(statusPresentation(st).icon, "none");
+  assert.equal(failureText(row), "La respuesta se cortó antes de terminar.");
+  assert.deepEqual(rowAction(row, true), { accion: "reintentar", clave: "chat.failure.retry" });
+  const es = JSON.parse(readFileSync(join(root, "src/locales/es/chat.json"), "utf8")) as Record<string, string>;
+  const en = JSON.parse(readFileSync(join(root, "src/locales/en/chat.json"), "utf8")) as Record<string, string>;
+  assert.equal(es["chat.failure.respuesta_cortada"], "La respuesta se cortó antes de terminar.");
+  assert.equal(en["chat.failure.respuesta_cortada"], "The answer was cut off before it finished.");
+});
+
+test("insufficient_funds_for_request muestra saldo restante en es y en, acción de compra y conserva el modelo usado", () => {
+  // Forma aditiva del motor: mantiene clase="sin_saldo" para compatibilidad con apps publicadas
+  // y manda el motivo exacto + saldo + modelo en campos aditivos.
+  const row = {
+    role: "system",
+    meta: "fallo",
+    text: "crudo",
+    fallo: {
+      clase: "sin_saldo",
+      motivo: "insufficient_funds_for_request",
+      status_class: "action_required" as const,
+      action: "top_up",
+      detail: "x",
+      available_mxn_micro: "3500000",
+      model: "danil-credits/danil/avanzado",
+    },
+  };
+  const st = statusDelHilo(row);
+  assert.equal(st.code, "insufficient_funds_for_request");
+  assert.equal(st.clase, "action_required");
+  assert.equal(st.action, "top_up");
+  assert.equal(st.availableMxnMicro, "3500000");
+  assert.equal(st.model, "danil-credits/danil/avanzado");
+  assert.equal(
+    failureText(row),
+    "Tu saldo no alcanza para esta respuesta. Te quedan 3.5 créditos.",
+  );
+  assert.deepEqual(rowAction(row, true), { accion: "creditos", clave: "chat.failure.top_up" });
+
+  // Saldo cero (clase="sin_saldo" + motivo="insufficient_credits") mantiene la frase habitual.
+  const zeroRow = {
+    role: "system",
+    meta: "fallo",
+    text: "crudo",
+    fallo: {
+      clase: "sin_saldo",
+      motivo: "insufficient_credits",
+      status_class: "action_required" as const,
+      action: "top_up",
+      detail: "x",
+      available_mxn_micro: "0",
+    },
+  };
+  assert.equal(statusDelHilo(zeroRow).code, "sin_saldo");
+  assert.equal(failureText(zeroRow), "Se acabó el saldo de esta cuenta.");
+
+  const es = JSON.parse(readFileSync(join(root, "src/locales/es/chat.json"), "utf8")) as Record<string, string>;
+  const en = JSON.parse(readFileSync(join(root, "src/locales/en/chat.json"), "utf8")) as Record<string, string>;
+  assert.equal(es["chat.failure.insufficient_funds_for_request"], "Tu saldo no alcanza para esta respuesta.");
+  assert.equal(en["chat.failure.insufficient_funds_for_request"], "Your balance isn't enough for this answer.");
+  assert.equal(es["chat.failure.balance_left"], "Te quedan {count} créditos.");
+  assert.equal(en["chat.failure.balance_left"], "You have {count} credits left.");
+
+  // Singular, inglés y ausencia de saldo (la pantalla nunca adivina).
+  const oneCreditStatus = statusDelHilo({
+    meta: "fallo",
+    text: "",
+    fallo: {
+      clase: "sin_saldo",
+      motivo: "insufficient_funds_for_request",
+      detail: "402",
+      available_mxn_micro: "1000000",
+    },
+  });
+  assert.equal(formatStatusPhrase(oneCreditStatus, "es"), "Tu saldo no alcanza para esta respuesta. Te queda 1 crédito.");
+  assert.equal(formatStatusPhrase(oneCreditStatus, "en"), "Your balance isn't enough for this answer. You have 1 credit left.");
+  assert.equal(formatStatusPhrase(st, "en"), "Your balance isn't enough for this answer. You have 3.5 credits left.");
+
+  const noBalanceStatus = statusDelHilo({
+    meta: "fallo",
+    text: "",
+    fallo: { clase: "sin_saldo", motivo: "insufficient_funds_for_request", detail: "402" },
+  });
+  assert.equal(formatStatusPhrase(noBalanceStatus, "es"), "Tu saldo no alcanza para esta respuesta.");
+  assert.equal(formatStatusPhrase(noBalanceStatus, "en"), "Your balance isn't enough for this answer.");
+
+  // Botón de modelo más ligero: solo aparece cuando el servidor manda `affordable_model`
+  // válido por forma (`^danil/[a-z0-9-]{1,40}$`), existe en la lista de modelos de la app
+  // y no es igual ni más capaz que el actual. La app nunca fija nombres ni deduce niveles.
+  const rowWithAffordable = {
+    role: "system",
+    meta: "fallo",
+    text: "crudo",
+    fallo: {
+      clase: "sin_saldo",
+      motivo: "insufficient_funds_for_request",
+      status_class: "action_required" as const,
+      action: "top_up",
+      detail: "402",
+      available_mxn_micro: "1200000",
+      model: "danil-credits/danil/avanzado",
+      affordable_model: "danil/ligero",
+    },
+  };
+  assert.equal(statusDelHilo(rowWithAffordable).affordableModel, "danil/ligero");
+  assert.equal(statusDelHilo(row).affordableModel, undefined);
+  // Nivel futuro con forma válida pasa sin lista fija en código.
+  const rowWithFutureTier = {
+    ...rowWithAffordable,
+    fallo: { ...rowWithAffordable.fallo, affordable_model: "danil/rapido" },
+  };
+  assert.equal(statusDelHilo(rowWithFutureTier).affordableModel, "danil/rapido");
+  // Valor mal formado se ignora sin romper el mensaje de error.
+  const rowWithMalformed = {
+    ...rowWithAffordable,
+    fallo: { ...rowWithAffordable.fallo, affordable_model: "otro/modelo" },
+  };
+  assert.equal(statusDelHilo(rowWithMalformed).affordableModel, undefined);
+  assert.equal(statusDelHilo(rowWithMalformed).code, "insufficient_funds_for_request");
+  assert.match(failureText(rowWithMalformed), /1\.2/);
+  assert.equal(
+    statusDelHilo({
+      ...rowWithAffordable,
+      fallo: { ...rowWithAffordable.fallo, affordable_model: "danil/MAYUS" },
+    }).affordableModel,
+    undefined,
+  );
+  assert.equal(
+    statusDelHilo({
+      ...rowWithAffordable,
+      fallo: { ...rowWithAffordable.fallo, affordable_model: `danil/${"a".repeat(41)}` },
+    }).affordableModel,
+    undefined,
+  );
+
+  const creditsClaudeSurface = {
+    id: "danil-credits-claude",
+    provider: "claude",
+    label: "Danil Credits",
+    catalogo: "de_pago" as const,
+    usable: true,
+    marca: null,
+    porque: null,
+  };
+  const claudeCatalog = (models: { id: string; label: string; gratis?: boolean }[]) => ({
+    claude: {
+      provider: "claude",
+      fallback: false,
+      models: models.map((m) => ({
+        id: m.id,
+        label: m.label,
+        note: null,
+        efforts: [],
+        default_effort: null,
+        gratis: m.gratis ?? false,
+      })),
+    },
+  });
+  const options = opcionesDeModelos(
+    [creditsClaudeSurface],
+    claudeCatalog([
+      { id: "danil-credits/danil/ligero", label: "Ligero" },
+      { id: "danil-credits/danil/equilibrado", label: "Equilibrado" },
+      { id: "danil-credits/danil/avanzado", label: "Avanzado" },
+    ]),
+  );
+  assert.equal(options.length, 3);
+  // 1) Alcanza para Ligero y no para Equilibrado: ofrece Ligero directamente (salta Equilibrado).
+  assert.equal(
+    lighterCreditsOption({
+      affordableModel: "danil/ligero",
+      currentModel: "danil-credits/danil/avanzado",
+      currentSurface: "danil-credits-claude",
+      options,
+    })?.model.id,
+    "danil-credits/danil/ligero",
+  );
+  // Alcanza para Equilibrado desde Avanzado -> ofrece Equilibrado.
+  assert.equal(
+    lighterCreditsOption({
+      affordableModel: "danil/equilibrado",
+      currentModel: "danil-credits/danil/avanzado",
+      currentSurface: "danil-credits-claude",
+      options,
+    })?.model.id,
+    "danil-credits/danil/equilibrado",
+  );
+  // Alcanza para Ligero desde Equilibrado -> ofrece Ligero.
+  assert.equal(
+    lighterCreditsOption({
+      affordableModel: "danil/ligero",
+      currentModel: "danil-credits/danil/equilibrado",
+      currentSurface: "danil-credits-claude",
+      options,
+    })?.model.id,
+    "danil-credits/danil/ligero",
+  );
+  // 2) No alcanza para ninguno (servidor omite `affordable_model`) -> sin botón, solo «Comprar créditos».
+  assert.equal(
+    lighterCreditsOption({
+      affordableModel: null,
+      currentModel: "danil-credits/danil/avanzado",
+      currentSurface: "danil-credits-claude",
+      options,
+    }),
+    null,
+  );
+  // 3) Sin campo `affordable_model` -> nunca deduce un nivel más ligero.
+  assert.equal(
+    lighterCreditsOption({
+      affordableModel: undefined,
+      currentModel: "danil-credits/danil/avanzado",
+      currentSurface: "danil-credits-claude",
+      options,
+    }),
+    null,
+  );
+  assert.equal(
+    lighterCreditsOption({
+      affordableModel: undefined,
+      currentModel: "danil-credits/danil/equilibrado",
+      currentSurface: "danil-credits-claude",
+      options,
+    }),
+    null,
+  );
+  // 4) Modelo actual igual o menos capaz que el sugerido -> sin botón.
+  assert.equal(
+    lighterCreditsOption({
+      affordableModel: "danil/equilibrado",
+      currentModel: "danil-credits/danil/equilibrado",
+      currentSurface: "danil-credits-claude",
+      options,
+    }),
+    null,
+  );
+  assert.equal(
+    lighterCreditsOption({
+      affordableModel: "danil/equilibrado",
+      currentModel: "danil-credits/danil/ligero",
+      currentSurface: "danil-credits-claude",
+      options,
+    }),
+    null,
+  );
+  assert.equal(
+    lighterCreditsOption({
+      affordableModel: "danil/ligero",
+      currentModel: "danil-credits/danil/ligero",
+      currentSurface: "danil-credits-claude",
+      options,
+    }),
+    null,
+  );
+  assert.equal(
+    lighterCreditsOption({
+      affordableModel: "danil/ligero",
+      currentModel: "opencode-go/kimi",
+      currentSurface: "opencode",
+      options,
+    }),
+    null,
+  );
+  // 5) Si currentModel no está en `sameSurface` (orden no demostrable, p. ej. retirado del
+  //    catálogo o renombrado), falla cerrado y nunca ofrece un nivel que podría ser más capaz.
+  assert.equal(
+    lighterCreditsOption({
+      affordableModel: "danil/avanzado",
+      currentModel: "danil-credits/danil/ultra-ligero",
+      currentSurface: "danil-credits-claude",
+      options,
+    }),
+    null,
+  );
+  assert.equal(
+    lighterCreditsOption({
+      affordableModel: "danil/ligero",
+      currentModel: "danil-credits/danil/retirado",
+      currentSurface: "danil-credits-claude",
+      options,
+    }),
+    null,
+  );
+  // 6) Nivel futuro que llega por el catálogo real pasando por `opcionesDeModelos()` (no a mano)
+  //    se conserva y se ofrece con su nombre de catálogo; el id de piloto retirado sigue descartado.
+  const futureOptions = opcionesDeModelos(
+    [creditsClaudeSurface],
+    claudeCatalog([
+      { id: "danil-credits/danil/rapido", label: "Rápido" },
+      { id: "danil-credits/danil/ligero", label: "Ligero" },
+      { id: "danil-credits/danil/equilibrado", label: "Equilibrado" },
+      { id: "danil-credits/danil/avanzado", label: "Avanzado" },
+      { id: "danil-credits/deepseek/deepseek-v4.1-flash", label: "Retirado" },
+    ]),
+  );
+  assert.deepEqual(
+    futureOptions.map((o) => o.model.id),
+    [
+      "danil-credits/danil/rapido",
+      "danil-credits/danil/ligero",
+      "danil-credits/danil/equilibrado",
+      "danil-credits/danil/avanzado",
+    ],
+  );
+  const futureHit = lighterCreditsOption({
+    affordableModel: "danil/rapido",
+    currentModel: "danil-credits/danil/avanzado",
+    currentSurface: "danil-credits-claude",
+    options: futureOptions,
+  });
+  assert.equal(futureHit?.model.id, "danil-credits/danil/rapido");
+  assert.equal(futureHit?.model.label, "Rápido");
+
+  // Nivel con forma válida pero ausente de la lista de modelos de la app -> sin botón y sin romper error.
+  assert.equal(
+    lighterCreditsOption({
+      affordableModel: "danil/fantasma",
+      currentModel: "danil-credits/danil/avanzado",
+      currentSurface: "danil-credits-claude",
+      options,
+    }),
+    null,
+  );
+  assert.equal(
+    lighterCreditsOption({
+      affordableModel: "danil/avanzado",
+      currentModel: "danil-credits/danil/avanzado",
+      currentSurface: "danil-credits-claude",
+      options,
+    }),
+    null,
+  );
+  assert.equal(
+    lighterCreditsOption({
+      affordableModel: "danil-credits/danil/ligero",
+      currentModel: "danil-credits/danil/avanzado",
+      currentSurface: "danil-credits-claude",
+      options,
+    }),
+    null,
+  );
+  assert.equal(
+    lighterCreditsOption({
+      affordableModel: "danil/ligero",
+      currentModel: "danil-credits/danil/avanzado",
+      currentSurface: "danil-credits-claude",
+      options,
+      modelLocked: true,
+    }),
+    null,
+  );
+  const unusableOptions = opcionesDeModelos(
+    [{ ...creditsClaudeSurface, usable: false }],
+    claudeCatalog([
+      { id: "danil-credits/danil/ligero", label: "Ligero" },
+      { id: "danil-credits/danil/avanzado", label: "Avanzado" },
+    ]),
+  );
+  assert.equal(
+    lighterCreditsOption({
+      affordableModel: "danil/ligero",
+      currentModel: "danil-credits/danil/avanzado",
+      currentSurface: "danil-credits-claude",
+      options: unusableOptions,
+    }),
+    null,
+  );
+});
+
+test("saldo_incompleto muestra frase limpia en es y en, sin prefijo de error ni spinner, con «Comprar créditos»", () => {
+  const row = {
+    role: "system",
+    meta: "fallo",
+    text: "crudo",
+    fallo: {
+      clase: "saldo_incompleto",
+      status_class: "action_required" as const,
+      action: "top_up",
+      detail: "x",
+    },
+  };
+  const st = statusDelHilo(row);
+  assert.equal(st.code, "saldo_incompleto");
+  assert.equal(st.clase, "action_required");
+  assert.equal(st.action, "top_up");
+  const ui = statusPresentation(st);
+  assert.equal(ui.icon, "none");
+  assert.equal(ui.showPrefix, false);
+  assert.equal(failureText(row), "Tu saldo no alcanzó para la respuesta completa.");
+  assert.deepEqual(rowAction(row, true), { accion: "creditos", clave: "chat.failure.top_up" });
+  const es = JSON.parse(readFileSync(join(root, "src/locales/es/chat.json"), "utf8")) as Record<string, string>;
+  const en = JSON.parse(readFileSync(join(root, "src/locales/en/chat.json"), "utf8")) as Record<string, string>;
+  assert.equal(es["chat.failure.saldo_incompleto"], "Tu saldo no alcanzó para la respuesta completa.");
+  assert.equal(en["chat.failure.saldo_incompleto"], "Your balance wasn't enough for the full answer.");
 });

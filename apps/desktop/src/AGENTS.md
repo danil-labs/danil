@@ -7,7 +7,7 @@ catalogs.
   does not end its task or its turn.
 - `packages/engine-client/src/client.ts` calls the engine with the captured workspace and keeps the
   shape of the errors the bridge returns.
-- `lib/tabs.ts` and `lib/panels.ts` separate view state from saved data. An
+- `packages/ui/src/lib/activeView.ts` separates active-view state from saved data. An
   internal rename does not change persisted keys.
 - `features/` holds screens; `ui/` holds shared controls. Read
   [the visual system](../docs/visual-system.md) before changing controls.

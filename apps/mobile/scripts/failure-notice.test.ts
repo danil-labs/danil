@@ -15,6 +15,7 @@ import {
   latestFailureSentence,
   quotaResolves,
   retryTarget,
+  retryable,
 } from "../src/lib/failureNotice.ts";
 
 let mockedLocale = "es";
@@ -49,6 +50,75 @@ const es: Record<string, string> = {
 
 const say = (key: string, vars: Record<string, string | number> = {}) =>
   (es[key] ?? key).replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? ""));
+
+test("un turno cortado por límite, pasos, respuesta cortada o disco dice su causa y no la frase genérica", () => {
+  for (const clase of ["max_tokens", "max_turn_requests", "respuesta_cortada", "sin_espacio"]) {
+    const said = failureSentence({ text: "crudo", meta: "fallo", fallo: { clase, detail: "x" } }, say, 0);
+    assert.equal(said, WORDS.es[`chat.failure.${clase}` as keyof typeof WORDS.es], clase);
+    assert.ok(said, clase);
+  }
+  assert.equal(
+    failureSentence({ text: "crudo", meta: "fallo", fallo: { clase: "respuesta_cortada", detail: "x" } }, say, 0, "en"),
+    "The answer was cut off before it finished.",
+  );
+  assert.equal(retryable({ meta: "fallo", fallo: { clase: "respuesta_cortada", detail: "x" } }), true);
+
+  // Saldo insuficiente para esta respuesta (clase sin_saldo + motivo aditivo): frase + saldo restante en es y en; saldo cero sigue igual.
+  assert.equal(
+    failureSentence(
+      {
+        text: "crudo",
+        meta: "fallo",
+        fallo: {
+          clase: "sin_saldo",
+          motivo: "insufficient_funds_for_request",
+          detail: "402",
+          available_mxn_micro: "2500000",
+        },
+      },
+      say,
+      0,
+      "es",
+    ),
+    "Tu saldo no alcanza para esta respuesta. Te quedan 2.5 créditos.",
+  );
+  assert.equal(
+    failureSentence(
+      {
+        text: "crudo",
+        meta: "fallo",
+        fallo: {
+          clase: "sin_saldo",
+          motivo: "insufficient_funds_for_request",
+          detail: "402",
+          available_mxn_micro: "1000000",
+        },
+      },
+      say,
+      0,
+      "en",
+    ),
+    "Your balance isn't enough for this answer. You have 1 credit left.",
+  );
+  assert.equal(
+    failureSentence(
+      {
+        text: "crudo",
+        meta: "fallo",
+        fallo: {
+          clase: "sin_saldo",
+          motivo: "insufficient_credits",
+          detail: "402",
+          available_mxn_micro: "0",
+        },
+      },
+      say,
+      0,
+      "es",
+    ),
+    "Se acabó el saldo de esta cuenta.",
+  );
+});
 
 test("el cupo agotado dice la frase aprobada, sin '..' ni año <12m, y cuándo sigue sola", () => {
   const now = new Date(2026, 11, 9, 10, 0).getTime();
@@ -95,6 +165,15 @@ test("la hora de otro día lleva día, omite el año dentro de 12 meses y lo mue
 test("el gesto del cupo es otra cuenta, sin_saldo es comprar créditos y reintentar no se ofrece", () => {
   assert.deepEqual(failureGesture("sin_cupo"), { action: "switch_account", key: "chat.failure.other_account" });
   assert.deepEqual(failureGesture("sin_saldo"), { action: "top_up", key: "chat.failure.top_up" });
+  assert.deepEqual(failureGesture("saldo_incompleto"), { action: "top_up", key: "chat.failure.top_up" });
+  assert.equal(
+    failureSentence({ text: "crudo", meta: "fallo", fallo: { clase: "saldo_incompleto", detail: "x" } }, say, 0, "es"),
+    "Tu saldo no alcanzó para la respuesta completa.",
+  );
+  assert.equal(
+    failureSentence({ text: "crudo", meta: "fallo", fallo: { clase: "saldo_incompleto", detail: "x" } }, say, 0, "en"),
+    "Your balance wasn't enough for the full answer.",
+  );
   assert.deepEqual(failureGesture("credencial"), { action: "reauth", key: "chat.failure.reconnect" });
   for (const clase of ["proveedor_caido", "sin_red", "tope_de_gasto", "desconocido", undefined]) {
     assert.equal(failureGesture(clase), null);
@@ -245,4 +324,24 @@ test("/m/ no enseña JSON, pilas ni códigos: una frase, y lo crudo al detalle",
   const line = failureStatus({ text: '{"code":"x"}', meta: "fallo" })!;
   assert.doesNotMatch(formatStatusPhrase(line, "es"), /[{}]/);
   assert.equal(line.detail, '{"code":"x"}');
+});
+
+test("fallos permanentes de reanudación (chat.resume.home_changed / missing) nunca ofrecen Reintentar en /m/", () => {
+  for (const code of ["chat.resume.home_changed", "chat.resume.missing"] as const) {
+    for (const msg of [
+      { text: code, meta: "fallo", status_class: "error" as const },
+      { text: code, meta: "fallo" },
+      { text: WORDS.es[code], meta: "fallo", status_class: "error" as const },
+      { text: WORDS.en[code], meta: "fallo", status_class: "error" as const },
+      { text: code, meta: "fallo", status_class: "error" as const, fallo: { clase: "desconocido", detail: "" } },
+    ]) {
+      const st = failureStatus(msg, { lang: "es" });
+      assert.ok(st, code);
+      assert.equal(st.code, code);
+      assert.equal(st.clase, "action_required");
+      assert.equal(st.action, "new_task");
+      assert.equal(st.reportable, false);
+      assert.equal(retryable(msg), false);
+    }
+  }
 });

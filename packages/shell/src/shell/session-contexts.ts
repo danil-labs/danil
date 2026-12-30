@@ -6,6 +6,7 @@ export type { ContextGroup, ContextInvoke, ContextReply, SessionStatus } from ".
 
 import type { ContextGroup, ContextInvoke, ContextReply, SessionFamily, SessionStatus } from "./session-context-types.ts";
 import { WORKSPACES_ADOPT_PATH } from "../../../platform-client/src/workspaces.ts";
+import { signOutPlatform } from "../../../features/settings/src/queries/free-router-session.ts";
 
 function contextGroups(status: SessionStatus | null): ContextGroup[] | null {
   if (!status || !Array.isArray(status.sessions)) return null;
@@ -97,7 +98,12 @@ export function createSessionContexts(rpc: ContextInvoke, changed: () => void, o
     }
   };
   async function close(target: { context: string } | { family: string }) {
-    await rpc("danil_sign_out", target);
+    // El Router gratis suelta antes a quien sale, y solo a quien sale: las demás cuentas de la ventana conservan el suyo.
+    const family = "family" in target ? target.family : groups?.find((g) => g.context_id === target.context)?.family;
+    const sub = families.find((f) => f.family === family)?.sub;
+    const org = "context" in target ? groups?.find((g) => g.context_id === target.context)?.org : undefined;
+    const logout = () => rpc("danil_sign_out", target);
+    await (sub ? signOutPlatform(logout, { sub, ...(org ? { org } : {}) }) : logout());
     ++epoch;
     const closing = groups?.filter((g) => "context" in target ? g.context_id === target.context : g.family === target.family) ?? [];
     const persons = "family" in target ? families.filter((f) => f.family === target.family && f.sub).map((f) => f.sub as string) : [];

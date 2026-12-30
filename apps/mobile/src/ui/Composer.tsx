@@ -40,7 +40,7 @@ import type { Host } from "../lib/hosts";
 import { useAccountMaybe } from "../lib/account";
 import { useMachinesMaybe } from "../lib/machines";
 import type { EdgeWorkspace } from "../lib/edge";
-import { aceptaGrandes, base64OfBlob, type BrowserFile, LargeUploadError, routeOf, uploadLargeAttachment } from "../lib/largeAttachments";
+import { supportsLargeUpload, base64OfBlob, type BrowserFile, LargeUploadError, routeOf, uploadLargeAttachment } from "../lib/largeAttachments";
 import { commitModeSelection, creditsSurfaceOf, effectiveMode, enterAction, hasSomethingToSend, resolveProvider, resolveSurfaceModel } from "../lib/composer";
 import { readComposerCatalog } from "../lib/composer-cache";
 import { busyWait, promote, type Queued, queueMemory } from "../lib/steer";
@@ -48,6 +48,7 @@ import { EngineQueueList, type EngineQueueProps, QueueAction, QueuedRow } from "
 import { lang, phrase, t, w } from "../lib/i18n";
 import { modelLabel, surfacePresentation, selectedModelMark } from "../lib/model-presentation";
 import { freeRouterState } from "../lib/free-router";
+import { useAwaitsPass } from "../lib/useFreeRouter";
 import { BrandMark } from "./BrandMark";
 import { FreeConsentSheet, type FreeRouterRow } from "./FreeModels";
 import { Icon } from "./Icon";
@@ -454,7 +455,7 @@ export function Composer({
   const selectedMark = selectedModelMark(current, sentModel, selectedSurface);
   const selectedProviderLabel = isDanilCreditsModel(sentModel) ? t("services.credits") : (selectedSurface ? surfacePresentation(selectedSurface, { free: t("composer.free_models"), credits: t("services.credits") }).label : providerLabel(current));
   const serviceLabels = { credits: t("services.label"), router: t("composer.free_models") };
-  const modelText = sentModel ? modelLabel(sentModel, serviceLabels, models) : previewLabel(lang, "default_model");
+  const modelText = sentModel ? modelLabel(sentModel, serviceLabels, models, lang) : previewLabel(lang, "default_model");
   // El Router y Danil Credits viven en la sección Danil: ni su superficie ni sus modelos se repiten abajo.
   const isRouterSurface = (s: Surface<Frase>) => s.catalogo === "gratuitos" && isFreeRouterAgent(canonicalAgentId(s.provider, FREE_ROUTER_MODEL_PREFIX));
   // Solo el agente propio del Router; `opencode-zen` sigue siendo OpenCode de pago aunque también sirva el Router.
@@ -469,7 +470,10 @@ export function Composer({
   const uploading = attachments.some((a) => !a.path && !a.error);
   // Con la VM detenida que puede despertar (navegador frío sin caché), nunca bloqueamos Enviar antes de despertar y preguntar al motor.
   const canWakeWithoutProvider = Boolean(host && host.canAct() === "wakes" && host.power() !== "on");
-  const ready = Boolean(host && workspace !== null && folder !== null && (current || canWakeWithoutProvider)) && !disabled && !busy && !uploading;
+  // Encendida y a falta solo del pase del Router IA gratis, tampoco: mandar lo pide y lo espera.
+  const awaitsRouter = useAwaitsPass(host?.id, workspace);
+  const canSend = Boolean(current) || canWakeWithoutProvider || awaitsRouter;
+  const ready = Boolean(host && workspace !== null && folder !== null && canSend) && !disabled && !busy && !uploading;
   const hasText = Boolean(text.trim()) || attachments.some((a) => a.path);
   useEffect(() => {
     if (choice) choice.current = current ? { provider: current, model: sentModel, effort, permissionMode: sentMode } : null;
@@ -515,7 +519,7 @@ export function Composer({
   }
 
   async function submit(body: string, paths: string[], clientMessageId?: string) {
-    if (!current && !canWakeWithoutProvider) return false;
+    if (!canSend) return false;
     const providerToSend = current ?? "";
     if (body.startsWith("!")) {
       return onSubmit({ shell: true, command: body.slice(1).trim(), provider: providerToSend, model: sentModel, effort, permissionMode: sentMode });
@@ -613,11 +617,11 @@ export function Composer({
     if (!host || !workspace || folder === null) return;
     for (const file of files) {
       const route = routeOf(file, host, aceptaDocumentos(), !!file.file);
-      if (route === "partes" && file.file) {
+      if (route === "parts" && file.file) {
         addLarge(file.file);
         continue;
       }
-      if (route === "actualizando" && file.file) {
+      if (route === "updating" && file.file) {
         setNote(t("composer.machine_updating", { name: file.name }));
         continue;
       }
@@ -664,7 +668,7 @@ export function Composer({
   async function pickFiles() {
     setSheet(null);
     // En la web, con `attachment_url_v1`, se adjunta cualquier archivo: sin filtro de tipo.
-    const anyFile = Platform.OS === "web" && aceptaGrandes(host?.features?.());
+    const anyFile = Platform.OS === "web" && supportsLargeUpload(host?.features?.());
     const result = await DocumentPicker.getDocumentAsync({ type: anyFile ? "*/*" : [...(aceptaDocumentos() ? ATTACHMENT_MIMES : IMAGE_MIMES)], multiple: true, copyToCacheDirectory: true, base64: Platform.OS === "web" && !anyFile });
     if (result.canceled) return;
     await addFiles(
@@ -960,7 +964,6 @@ export function Composer({
       <Sheet visible={sheet === "attach"} title={w("chat.attachments.add")} onClose={() => setSheet(null)}>
         <SheetOption testID="attach-photos" icon="image" label={t("composer.attach_photos")} onPress={() => void pickPhotos()} />
         <SheetOption testID="attach-files" icon="file" label={t("composer.attach_files")} onPress={() => void pickFiles()} />
-        <Text style={[styles.hint, { color: theme.textMuted, paddingHorizontal: 18, paddingTop: 8 }]}>{t("composer.unsupported_file")}</Text>
       </Sheet>
 
       <FreeConsentSheet row={routerAsking} theme={theme} onClose={() => setRouterAsking(null)} onSaved={() => setRouterAsking(null)} />

@@ -2,31 +2,32 @@
  * Los adjuntos de un turno que corre en otra máquina. Al adjuntar, la copia
  * queda en el motor de la ventana (`prepare_attachments`), y una ruta de esta
  * Mac no le sirve a la VM: el agente de allá no la puede abrir. Antes de
- * mandar, cada imagen o PDF viaja como bytes al motor de la tarea
- * (`guardar_adjunto`) y allá se prepara su copia, igual que en el teléfono
- * (`apps/mobile/src/lib/engine.ts`).
+ * mandar, cada archivo viaja: lo que no es imagen, por partes a S3, de cualquier
+ * tipo y tamaño (`attachment_url_v1`); una imagen, como bytes al motor de la
+ * tarea (`guardar_adjunto`), y si no cabe, también por partes. Solo un motor
+ * que consta que no trae archivos por URL recibe PDF y textos como bytes.
  */
 import { IMAGE_MIMES, isImageMime, MAX_UPLOAD_BYTES, mimeOfAttachment } from "../../../../engine-client/src/index.ts";
 
 export type AttachmentMover = {
   /** La máquina del turno anuncia `attachment_documents_v1`. */
-  documentos: boolean;
+  documents: boolean;
   /** La miniatura o los bytes del archivo en la máquina de la ventana (`preview_file`). */
-  read: (path: string) => Promise<Leido>;
+  read: (path: string) => Promise<PreviewPayload>;
   /** Guarda los bytes en la máquina de la tarea y devuelve su ruta allá. */
-  save: (mime: string, datos: string, nombre: string) => Promise<string>;
+  save: (mime: string, data: string, name: string) => Promise<string>;
   /** `prepare_attachments` en la máquina de la tarea. */
   prepare: (paths: string[]) => Promise<string[]>;
   /**
-   * Lo que no cabe en bytes, si las dos máquinas anuncian `attachment_url_v1`:
-   * el motor de aquí sube el archivo por partes a S3 (`attachment_upload_part`)
+   * El camino sin tope, salvo que conste que la máquina de la tarea no lo tiene
+   * (`attachment_url_v1`): el motor de aquí sube el archivo por partes a S3 (`attachment_upload_part`)
    * y el de la tarea lo trae. Devuelve la ruta allá. Sin ella, `NotMovable`.
    */
   large?: (path: string) => Promise<string>;
 };
 
 /** Lo que `preview_file` devuelve y sirve para llevar el archivo. */
-type Leido = { data_url?: string | null; pdf?: string | null; text?: string | null; truncated?: boolean };
+type PreviewPayload = { data_url?: string | null; pdf?: string | null; text?: string | null; truncated?: boolean };
 
 /**
  * Los de texto que el motor de la tarea acepta (`DOCUMENT_MIMES`). `preview_file`
@@ -36,10 +37,9 @@ type Leido = { data_url?: string | null; pdf?: string | null; text?: string | nu
 const TEXT_MIMES = new Set(["text/plain", "text/markdown", "text/csv", "application/json"]);
 
 /**
- * Lo que no se pudo llevar: no es una imagen, un PDF ni un texto, ya no está,
- * pasa del tope de la miniatura (4 MB), del de un PDF (25 MB), del de un texto
- * (512 KB) o del mensaje (11 MB en base64), o la máquina del turno no acepta
- * documentos.
+ * Lo que no se puede llevar a un motor sin `attachment_url_v1`: no cabe en un
+ * mensaje o no es de un tipo que acepte. Un archivo que no se pudo leer no es
+ * esto: sale su propio error.
  */
 export class NotMovable extends Error {
   readonly names: string[];
@@ -58,15 +58,21 @@ function base64Utf8(text: string): string {
   return btoa(bin);
 }
 
-function payload(preview: Leido | null | undefined, name: string): { mime: string; datos: string } | null {
+function payload(preview: PreviewPayload | null | undefined, name: string): { mime: string; data: string } | null {
   const m = /^data:([^;,]+);base64,(.*)$/s.exec(preview?.data_url ?? "");
-  if (m && (IMAGE_MIMES as readonly string[]).includes(m[1])) return { mime: m[1], datos: m[2] };
-  if (preview?.pdf) return { mime: "application/pdf", datos: preview.pdf };
+  if (m && (IMAGE_MIMES as readonly string[]).includes(m[1])) return { mime: m[1], data: m[2] };
+  if (preview?.pdf) return { mime: "application/pdf", data: preview.pdf };
   const mime = mimeOfAttachment("", name);
   if (mime && TEXT_MIMES.has(mime) && typeof preview?.text === "string" && !preview.truncated) {
-    return { mime, datos: base64Utf8(preview.text) };
+    return { mime, data: base64Utf8(preview.text) };
   }
   return null;
+}
+
+/** Una imagen puede ir como bytes; sin extensión, puede ser una pegada y lo dice su contenido. */
+function mayTravelAsImage(name: string): boolean {
+  const mime = mimeOfAttachment("", name);
+  return mime ? isImageMime(mime) : !name.includes(".");
 }
 
 /**
@@ -76,14 +82,24 @@ function payload(preview: Leido | null | undefined, name: string): { mime: strin
  */
 export async function moveAttachments(paths: string[], c: AttachmentMover): Promise<string[]> {
   if (paths.length === 0) return [];
-  const read = await Promise.all(paths.map(async (path) => ({ path, file: payload((await c.read(path).catch(() => null)) ?? null, nameOf(path)) })));
+  const read = await Promise.all(paths.map(async (path) => {
+    const name = nameOf(path);
+    if (c.large && !mayTravelAsImage(name)) return { path, file: null };
+    try {
+      return { path, file: payload(await c.read(path), name) };
+    } catch (error) {
+      // Por partes no hace falta la vista previa, y si el archivo ya no está, ese camino dice su propio error.
+      if (c.large) return { path, file: null };
+      throw error;
+    }
+  }));
   const bytes = (r: (typeof read)[number]) => !!r.file
-    && (c.documentos || isImageMime(r.file.mime))
-    && r.file.datos.length * 0.75 <= MAX_UPLOAD_BYTES;
+    && (c.documents || isImageMime(r.file.mime))
+    && r.file.data.length * 0.75 <= MAX_UPLOAD_BYTES;
   const refused = read.filter((r) => !bytes(r)).map((r) => nameOf(r.path));
   if (refused.length && !c.large) throw new NotMovable(refused);
   const saved: string[] = [];
-  for (const r of read) saved.push(bytes(r) ? await c.save(r.file!.mime, r.file!.datos, nameOf(r.path)) : await c.large!(r.path));
+  for (const r of read) saved.push(bytes(r) ? await c.save(r.file!.mime, r.file!.data, nameOf(r.path)) : await c.large!(r.path));
   return c.prepare(saved);
 }
 

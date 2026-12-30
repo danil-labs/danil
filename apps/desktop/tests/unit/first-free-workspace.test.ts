@@ -62,7 +62,7 @@ test("a session status that fails once is retried, not taken as signed out", asy
   const e = engine({ statusFailsOnce: true });
   const waits: number[] = [];
   const w = await sealFirstFreeWorkspace(e.invoke, { wait: async (ms) => void waits.push(ms) });
-  assert.equal(w.id, "ws_free");
+  assert.equal(w?.id, "ws_free");
   assert.deepEqual(waits, [FIRST_FREE_DELAYS[0]]);
 });
 

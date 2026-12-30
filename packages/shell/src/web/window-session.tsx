@@ -1,8 +1,6 @@
 import { createEffect, createRoot, createSignal, getOwner, on, runWithOwner, Show } from 'solid-js';
 import { render } from 'solid-js/web';
-import { webCredentialSource } from '../../../platform-client/src/credentials';
 import { clearCsrfCache } from '../../../platform-client/src/csrf-cache';
-import { webAccountProfile } from '../../../session/src/account';
 import { SessionLoading } from '../../../session/src/auth/SessionLoading';
 import { signInError, WorkosAuthPage } from '../../../session/src/auth/workos';
 import { forgetMachineNames } from '../../../session/src/known-machine-names';
@@ -21,34 +19,25 @@ import { setShellCacheScope } from '../../../session/src/shellCache';
 import { UpdateNotice } from '../../../session/src/UpdateNotice';
 import { keepApprovalLink } from "../../../session/src/approval-link";
 import { keepWorkspaceAddLink, openWorkspaceAddLink } from "../../../session/src/workspace-add-link";
-import { webEdgeWorkspaceAssets } from '../../../session/src/workspace-assets';
-import { webWorkspacePicker } from '../../../session/src/workspace-picker';
-import { webEdgeWorkspaceProjects } from '../../../session/src/workspace-projects';
-import { webWorkspaceDirectory } from '../../../session/src/workspace-directory';
 import { Button } from '../../../ui/src/Button';
 import { aplicarLengua, t } from '../../../ui/src/lib/i18n';
 import { seguirElTema } from '../../../ui/src/lib/theme';
 import { restablecerEscala } from '../../../ui/src/lib/window-zoom';
 import { ToastStack } from '../../../ui/src/Toast';
-import { webDanilCreditsSource } from './danil-credits-source';
-import { mountWindow } from './window';
 import '../../../ui/src/phrases';
 import { contextMachinesQuery } from '../../../features/machines/src/queries/machines-query';
-import { freeRouterEngine, freeRouterWebEdge } from '../../../features/settings/src/queries/free-router-adapters';
-import { setFreeRouterHost, signOutPlatform } from '../../../features/settings/src/queries/free-router-session';
 import { clearGithubAccountCache } from '../../../features/settings/src/model/github-account-cache';
-import { billingHref, payingScope, reactivateHref, setBillingScope } from '../../../platform-client/src/billing-route';
+import { setBillingScope } from '../../../platform-client/src/billing-route';
 import { platformFetch, setEdgeContext } from '../../../platform-client/src/client';
 import { EdgeError, warmEdgeCsrf } from '../../../platform-client/src/edge';
-import { freeModelScope } from '../../../session/src/free-model-policy';
 import { isWorkosOrganizationId, readLastLoginOrg, readLastWorkspace, requestedWorkspaceFromSearch, writeLastLoginOrg } from '../../../session/src/last-workspace';
 import { DEFAULT_RAIL_RETRY_DELAYS_MS, webRailCatalog } from '../../../session/src/web-rail-catalog';
 import { mutatesSessionReads, type WebSessionStatus, webSessionCommands } from '../../../session/src/web-session-contexts';
 import { windowActiveContext } from '../../../session/src/window-active-context';
-import { organizationMachine, windowBilling } from '../../../session/src/window-billing';
-import { sessionRailState } from '../shell/session-groups';
 import { clearEngineQueries, queryClient } from '../app/query-client';
 import { invalidateAfterWrite, QueryObserver } from '../../../platform-client/src/queries';
+import { chunkReloadPending } from './chunk-reload';
+import type { MountedAuthenticatedWindow } from './window-mount';
 
 declare const __DANIL_WEB_RELAY_ORIGINS__: string[];
 const FIRST_RETRY_MS = 1000;
@@ -87,9 +76,8 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     const [reauthFailed, setReauthFailed] = createSignal(false);
     const returnError = signInError(window.location.search);
     if (returnError) writeLastLoginOrg(null);
-    let windowApp: ReturnType<typeof mountWindow> | undefined;
+    let windowApp: MountedAuthenticatedWindow | undefined;
     let mountedPerson: string | null = null;
-    let unsubscribePicker: (() => void) | undefined;
     let disposeGate: (() => void) | undefined;
     let cache: ReturnType<typeof workspaceCache> | undefined;
     let stopped = false;
@@ -152,8 +140,6 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     const readCaps = () => queryClient.fetchQuery(capsQuery);
     const transport = active.scoped(plain);
     function gate() {
-      unsubscribePicker?.();
-      unsubscribePicker = undefined;
       windowApp?.close();
       windowApp = undefined;
       disposeGate?.();
@@ -290,7 +276,10 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       stopPolling = () => { for (const stop of stops.splice(0)) stop(); };
     }
     const exit = sessionExit({
-      closed: () => stopped || signedOut(), cancel: () => clearTimeout(timer), logout: async () => { await signOutPlatform().catch(() => {}); await api.logout(); }, signedOut: () => { writeLastLoginOrg(null); addLink = null; returnSearch.delete('org'); expired(); },
+      closed: () => stopped || signedOut(),
+      cancel: () => clearTimeout(timer),
+      logout: () => import('../../../features/settings/src/queries/free-router-session').then(m => m.signOutPlatform(() => api.logout()), () => api.logout()),
+      signedOut: () => { writeLastLoginOrg(null); addLink = null; returnSearch.delete('org'); expired(); },
       unavailable: () => { if (!gone()) { setPreparing(false); setError('web.platform.unavailable'); gate(); } },
     });
     /** La persona según el conjunto de sesiones: monta sin esperar `me`, que solo trae nombre y correo. */
@@ -312,16 +301,19 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       setError('');
       try {
         // Arranque progresivo (7b.1/7b.2): estado y capacidades salen a la vez; con la sesión confirmada, el catálogo del
-        // riel sale en cuanto llega el estado. Antes de confirmarla no sale nada más (una cookie muerta no paga el
-        // catálogo). Ni el catálogo ni `me` bloquean el montaje: `me` llena nombre y correo después (`mount`).
+        // riel y el montaje post-sesión salen en cuanto llega el estado. Antes de confirmarla no sale nada más (una cookie
+        // muerta no paga el catálogo ni descarga el runtime de máquinas).
         const statusP = sessions.handle('danil_session_status') as Promise<WebSessionStatus>;
         const capsP = readCaps().catch(() => caps());
         // La app se evalúa mientras la red contesta; evaluarla no monta nada (`mountApp` lo hace `mountWindow`).
         // Su fallo de trozo lo atiende `mountWindow`, que la vuelve a pedir.
         void import('../app/main').catch(() => {});
+        let mountModP: Promise<typeof import('./window-mount')> | null = null;
         const profileP = statusP.then(status => {
           if (status.state !== 'connected' || !status.sessions.length || gone()) return null;
           bootRail = rail.refresh();
+          mountModP = import('./window-mount');
+          void mountModP.catch(() => {});
           return person(status);
         });
         const [status, capabilities, profile] = await Promise.all([statusP, capsP, profileP]);
@@ -329,9 +321,11 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         setCaps(capabilities);
         if (!status.sessions.length || !profile) throw new PlatformSessionError(503, null);
         if (capabilities !== null && supports(capabilities, 'machines.session')) void warmEdgeCsrf(options.origin, raw, lifetime.signal);
-        mount(profile);
+        const { mountAuthenticatedWindow } = await (mountModP ?? import('./window-mount'));
+        if (gone() || mounted) return;
+        mount(profile, mountAuthenticatedWindow);
       } catch (cause) {
-        if (gone()) return;
+        if (gone() || chunkReloadPending()) return;
         const status = cause instanceof PlatformSessionError ? cause.status : (cause as { status?: number } | null)?.status ?? 0;
         const shown = preparing() && !error();
         if (FIRST_MOUNT_TRANSIENT.includes(status) || (cause as { detail?: string } | null)?.detail === 'unavailable') {
@@ -344,15 +338,17 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         later();
       }
     }
-    function mount(profile: PlatformProfile) {
+    function mount(profile: PlatformProfile, mountAuthenticated: typeof import('./window-mount').mountAuthenticatedWindow) {
       if (gone()) return;
       mounted = true;
-      // Abrir un workspace de otra organización la deja como la activa en el servidor (identity
-      // `organizations/select` fija `default_context`): la siguiente carga abre esa y solo esa (ADR 2026-12-06).
+      // Abrir un workspace de otra organización la deja como la activa de su cuenta (identity `organizations/select`). La de la
+      // cuenta principal es el `default_context` del conjunto: la siguiente carga abre esa y solo esa (ADR 2026-12-06).
+      // Sin contexto la elige la cuenta principal del navegador; la de otra persona va con el suyo.
       runWithOwner(owner, () => createEffect(on(() => active.current()?.context ?? null, (context, previous) => {
         const org = active.current()?.org;
+        const other = active.current()?.sub !== sessions.last()?.primary;
         if (!context || !org || !previous || context === previous || context === sessions.last()?.active_context) return;
-        clearEngineQueries(queryClient); void raw.mutation('identity/organizations/select', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() }, body: JSON.stringify({ organization_id: org }) })
+        clearEngineQueries(queryClient); void raw.mutation('identity/organizations/select', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID(), ...(other ? { 'X-Danil-Session': context } : {}) }, body: JSON.stringify({ organization_id: org }) })
           .then(() => queryClient.invalidateQueries({ queryKey: ['identity', 'sessions', 'set'], exact: true, refetchType: 'none' }))
           .catch(() => {});
       }, { defer: true })));
@@ -364,86 +360,27 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         const storedOrg = readLastLoginOrg();
         if (storedOrg && !active.groups().some((g) => !g.personal && g.org === storedOrg)) writeLastLoginOrg(null);
       }
-      const [account, setAccount] = createSignal({ user_id: profile.id, name: profile.name, email: typeof profile.email === 'string' ? profile.email : null, extra: false });
       mountedPerson = profile.id;
       sealSessionCopies(false);
       cache = workspaceCache(localStorage, profile.id, 'contexts');
       setShellCacheScope({ mine: () => false, prefer: null });
-      const picker = webWorkspacePicker(plain, {
-        // Plan, rol y estado de los grupos de sesión ya leídos: el picker no repite `identity/sessions`.
-        details: (session, org) => sessionRailState()?.groups()?.find((g) => g.family === session && g.org === org),
-        store: window.sessionStorage,
-        takeHarnessWorkspace: () => { const link = harnessWorkspace; harnessWorkspace = null; return link; },
-        // Usado, un login posterior desde esta página ya no lo repite.
-        added: () => { addLink = null; },
-        signIn: organization => { keepLink(); window.location.assign(api.loginUrl(home, organization, undefined, "add")); },
-        connect: () => {
-          keepLink();
-          window.location.assign(api.loginUrl(home, undefined, undefined, "add"));
-          return new Promise<void>(() => {});
-        },
-      });
-      unsubscribePicker = picker.subscribe(() => {
-        void sessionRailState()?.sessions.refresh();
-        void rail.refresh();
-      });
-      const organizations = active.organizations(() => sessions.handle('danil_session_status'));
-      const webIdentity = active.freeRouterIdentity(rail.accountOf);
-      setFreeRouterHost({
-        edge: freeRouterWebEdge(transport),
-        engine: policy => freeRouterEngine(policy ? freeModelScope(policy) : undefined),
-        identity: async (workspace) => { if (!rail.settled() && !rail.retrying()) await rail.refresh().catch(() => {}); return webIdentity(workspace); },
-      });
-      const billing = windowBilling(active.scoped(plain, () => { const paid = payingScope(); return (paid?.account ? active.of(paid.org, paid.account)() : null) ?? active.of(profile.active_organization_id, profile.id)(); }), profile, organizations, () => undefined, async (id, signal) => {
-        const group = active.of(id)();
-        const listed = group ? await machines(group.context).list(signal) : null;
-        return listed?.kind === 'ok' ? organizationMachine(id, listed.value) : null;
-      }, active.billingFor(plain, profile.id), () => active.current()?.org ?? null);
-      const current = async () => { const group = active.current(); return group ? { context: group.context, org: group.org, name: group.name, plan: group.plan, role: group.role, personal: group.personal } : null; };
       // Las frases de ajustes y del alta que la app pinta al montar bajan ya, en paralelo con su trozo.
       void Promise.all([import('../../../ui/src/locales/settingsPhrases'), import('../../../ui/src/locales/onboardingPhrases')]).catch(() => {});
-      // El directorio de workspaces de la persona: una lectura con el contexto activo para los logos y los proyectos.
-      const directory = webWorkspaceDirectory(plain, queryClient, { personOf: context => sessions.scopeOf(context)?.sub ?? null, activeContext: () => active.current()?.context ?? null });
-      windowApp = mountWindow({ sessions, rail, contextMachines: machines, permits, relayOrigin: __DANIL_WEB_RELAY_ORIGINS__[0], origin: options.origin, transport, assets: webEdgeWorkspaceAssets(plain, () => active.current()?.context ?? null, {
-        directory, viewing: () => active.current()?.context ?? null,
-        accountOf: (ctx, ws) => rail.accountOf(ctx, ws),
-        catalogWorkspaces: (ctx) => rail.workspaces(ctx),
-        waitCatalog: () => (rail.settled() || rail.retrying() ? Promise.resolve() : rail.refresh()),
-        onMutated: ({ context, workspace }) => { void import('../shell/logo-src').then((m) => m.invalidateWorkspaceLogo({ context, workspace })).catch(() => {}); },
-      }), projects: webEdgeWorkspaceProjects(plain, () => active.current()?.context ?? null, {
-        directory, queries: queryClient,
-        accountOf: (ctx, ws) => rail.accountOf(ctx, ws),
-        waitCatalog: () => (rail.settled() || rail.retrying() ? Promise.resolve() : rail.refresh()),
-      }), credentials: webCredentialSource(options.origin, transport),
-        profile: webAccountProfile(transport), active,
+      windowApp = mountAuthenticated({
+        options, relayOrigin: __DANIL_WEB_RELAY_ORIGINS__[0], home, profile, api, plain, transport,
+        sessions, active, rail, machines, permits, storage: cache.storage,
+        takeHarnessWorkspace: () => { const link = harnessWorkspace; harnessWorkspace = null; return link; },
+        onAdded: () => { addLink = null; },
+        keepLink,
         onAppMounted: () => { disposeGate?.(); disposeGate = undefined; },
         onUnavailable: () => { setError('web.platform.unavailable'); mounted = false; gate(); later(); },
-        services: {
-          webWorkspacePicker: picker,
-          danilCredits: webDanilCreditsSource({
-            current: () => active.current(),
-            read: (org, signal, context) => api.creditsBalance(org, signal, context),
-            clearCache: () => api.clearCreditsCache(),
-            onSessionChange: picker.subscribe,
-            billingFor: org => (org ? reactivateHref(org) : billingHref()),
-            navigate: href => window.location.assign(href),
-          }),
-        },
-        // W4: una organización con la sesión vencida ofrece volver a entrar a esa organización.
-        // Admite solo esa organización (como el «+»): un login completo reemplazaría todo el conjunto de la cookie. Solo
-        // si identity exige SSO o MFA (409 organization_auth_required) el selector manda al login de esa organización.
-        reauth: { needed: () => !!expiredGroup(), failed: reauthFailed, signIn: () => { const g = expiredGroup(); setReauthFailed(false); if (g) void picker.admit({ session: g.family, sub: '', email: g.email ?? '', org: g.org, organization: g.org_name ?? '', context: null, admission_required: true, catalog_state: 'listed' }, { resume: false }).catch(() => setReauthFailed(true)); } },
-        billing, groupAccount: { send: api.groupAccount.send, current, legacy: () => false, contexts: () => active.groups().map(g => g.context) },
-      }, { storage: cache.storage, webAccounts: {
-        // Getter sobre una señal: quien lea `capabilities().webAccounts.current` ve el nombre de `me` al llegar.
-        get current() { return account(); },
-        others: () => [], open: () => {}, remove: async () => {}, signOut: () => void exit.leave(),
-      } });
-      void named(profile).then(read => { if (read && !gone()) setAccount(a => ({ ...a, name: read.name, email: typeof read.email === 'string' ? read.email : a.email })); });
+        onSignOut: () => void exit.leave(),
+        reauthFailed, setReauthFailed,
+      });
+      void named(profile).then(read => { if (read && !gone()) windowApp?.setAccountName(read); });
       void refresh();
     }
-    const expiredGroup = () => sessionRailState()?.groups()?.find(g => g.empty_reason === 'session_expired') ?? null;
-    function stopServices() { stopPolling?.(); stopPolling = null; unsubscribePicker?.(); unsubscribePicker = undefined; clearTimeout(timer); waitingForVisible = false; document.removeEventListener('visibilitychange', onVisibility); lifetime.abort(); }
+    function stopServices() { stopPolling?.(); stopPolling = null; clearTimeout(timer); waitingForVisible = false; document.removeEventListener('visibilitychange', onVisibility); lifetime.abort(); }
     const close = () => { window.removeEventListener('pagehide', onPageHide); stopped = true; tabs.close(); stopServices(); setEdgeContext(null); setBillingScope(null); windowApp?.close(); disposeGate?.(); dispose(); };
     // Al bfcache (`persisted`) la página vuelve tal cual: `window.tsx` solo suelta y reabre sus sockets.
     const onPageHide = (event: PageTransitionEvent) => { if (!event.persisted) close(); };

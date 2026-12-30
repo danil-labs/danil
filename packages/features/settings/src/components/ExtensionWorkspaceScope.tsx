@@ -9,7 +9,7 @@ import { Button } from "../../../../ui/src/Button";
 import { asFailure, type Failure, statusFromFailure } from "../../../../ui/src/Failure";
 import { FieldNote } from "../../../../ui/src/Field";
 import { t } from "../../../../ui/src/lib/i18n";
-import { PluginMark } from "../../../../ui/src/PluginMark";
+import { PluginMark } from "../../../../ui/src/PluginMark.tsx";
 import { Skeleton } from "../../../../ui/src/Skeleton";
 import { StatusNote } from "../../../../ui/src/StatusNote";
 import { ToggleRow } from "../../../../ui/src/ToggleRow";

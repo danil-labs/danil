@@ -7,7 +7,6 @@ import { type Superficie } from "../../../ui/src/lib/surfaces.ts";
 import { panelAddressSuggestions } from "../../../ui/src/lib/taskLinks.ts";
 import { filesTabActive, taskSideLayout, taskSideUsesSplitWidth, type TaskFiles } from "../../../ui/src/lib/taskFiles.ts";
 import { invokeExtensionTool, pluginFrameBaseKey } from "../../../platform-client/src/extensions.ts";
-import { DeclaredPluginView } from "../../../ui/src/DeclaredPluginView";
 import { manifiesto } from "../../../ui/src/lib/i18n";
 import { type PermissionRequest } from "../../../features/chat/src/screens/Chat.tsx";
 import { taskSideWidth } from "../../../features/code/src/screens/TaskFilesRow";
@@ -21,7 +20,7 @@ import { resolveActiveBridgeOrgContext } from "../shell/organization-label";
 import { resolveActivePlatformContext } from "../shell/session-groups";
 import type { createUsage } from "../shell/usage";
 import { createFreeRouterConsent } from "./chatSlots";
-import { BrowserScreen, PluginFrame, TaskFilesCard, TaskToolDock, TerminalScreen, UsagePanel, VistaDeProyecto } from "./lazy-screens";
+import { BrowserScreen, DeclaredPluginView, PluginFrame, TaskFilesCard, TaskToolDock, TerminalScreen, UsagePanel, VistaDeProyecto } from "./lazy-screens";
 
 
 export type CeldasDeContenidoDeps = {

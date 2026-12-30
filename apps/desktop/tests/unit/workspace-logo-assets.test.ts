@@ -174,4 +174,85 @@ describe("deskEdgeWorkspaceAssets", () => {
       "ctx_desk:GET:/v1/workspaces/99/logo?v=2",
     ]);
   });
+
+  it("invalida la caché negativa de logotipos del riel cuando accountAssets llega en diferido en Desk", async () => {
+    const { existsSync } = await import("node:fs");
+    const { registerHooks } = await import("node:module");
+    const { fileURLToPath } = await import("node:url");
+    const hook = registerHooks({
+      resolve(specifier, context, next) {
+        if ((specifier.startsWith("./") || specifier.startsWith("../")) && !/\.[a-z0-9]+$/i.test(specifier) && context.parentURL?.startsWith("file:")) {
+          const candidate = new URL(`${specifier}.ts`, context.parentURL);
+          if (existsSync(fileURLToPath(candidate))) return next(candidate.href, context);
+        }
+        return next(specifier, context);
+      },
+    });
+    const prevWindow = (globalThis as { window?: unknown }).window;
+    const target = new EventTarget();
+    Object.assign(globalThis, {
+      window: Object.assign(target, {
+        __TAURI_INTERNALS__: {
+          invoke: async (cmd: string) => {
+            if (cmd === "list_workspaces") {
+              return { workspaces: [{ id: "wsdesk02", name: "Acme", logo: null }], active: "wsdesk02" };
+            }
+            return null;
+          },
+        },
+      }),
+    });
+    const { capabilities, setCapabilities } = await import("../../../../packages/host/src/platform.ts");
+    const logoSrc = await import("../../../../packages/shell/src/shell/logo-src.ts");
+    const { readOrganizationLogo } = await import("../../../../packages/shell/src/shell/organization-logo.ts");
+    const { hydrateDeskAccountCapabilities } = await import("../../../../packages/shell/src/shell/session-groups.ts");
+    const workspaceAssets = await import("../../../../packages/session/src/workspace-assets.ts");
+    const workspaceProjects = await import("../../../../packages/session/src/workspace-projects.ts");
+    const prevCaps = capabilities();
+    try {
+      setCapabilities({ ...prevCaps, nativeWindow: true, accountAssets: undefined, accountProjects: undefined });
+      const before = await readOrganizationLogo("ctx_late", "wsdesk02", null);
+      assert.deepEqual(before, { ok: true, url: null });
+
+      let logoFetches = 0;
+      const send = async (_context: string, _method: string, path: string) => {
+        if (path === "/v1/workspaces") {
+          return {
+            status: 200,
+            body: {
+              items: [{ id: "101", org: "org_late", name: "Acme", engine_workspace_id: "wsdesk02", logo_version: 1, logo_url: "/v1/workspaces/101/logo?v=1" }],
+              next_cursor: null,
+            },
+          };
+        }
+        if (path === "/v1/workspaces/101/logo?v=1") {
+          logoFetches += 1;
+          return {
+            status: 200,
+            body: { id: "101", logo_version: 1, content_type: "image/png", data_url: "data:image/png;base64,iVBORw0KGgo=" },
+          };
+        }
+        return { status: 404 };
+      };
+
+      const genBefore = logoSrc.generacionDeLogo();
+      await hydrateDeskAccountCapabilities(
+        send,
+        () => "ctx_late",
+        () => ["ctx_late"],
+        () => new Promise((resolve) => setTimeout(() => resolve([workspaceAssets, workspaceProjects, logoSrc] as const), 40)),
+      );
+      assert.ok(logoSrc.generacionDeLogo() > genBefore, "hydrating Desk accountAssets invalidates rail logos");
+
+      const after = await readOrganizationLogo("ctx_late", "wsdesk02", null);
+      assert.deepEqual(after, { ok: true, url: "data:image/png;base64,iVBORw0KGgo=" });
+      assert.equal(logoFetches, 1);
+    } finally {
+      hook.deregister();
+      setCapabilities(prevCaps);
+      logoSrc.invalidateWorkspaceLogo();
+      if (prevWindow === undefined) delete (globalThis as { window?: unknown }).window;
+      else (globalThis as { window?: unknown }).window = prevWindow;
+    }
+  });
 });

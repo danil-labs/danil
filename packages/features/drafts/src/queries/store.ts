@@ -317,9 +317,19 @@ export function createDraftsStore(deps: Dependencies) {
     retryText: (text: string, mentions?: TaskMention[]) => edit(deps.key(), draft => ({ ...draft, input: text, task_mentions: mentions })),
     takeFiles: (key: string, files: string[]) => edit(key, draft => ({ ...draft, archivos: adjuntosSinMandar(draft.archivos, files) })),
     restoreFailed: (key: string, message: HistoryEntry, files: string[]) => edit(key, draft => ({
-      ...(draft.input ? draft : { ...draft, input: message.text, task_mentions: message.task_mentions, recipients: message.recipients }),
+      ...(draft.input.trim() ? draft : { ...draft, input: message.text, task_mentions: message.task_mentions, recipients: message.recipients }),
       archivos: adjuntosDevueltos(draft.archivos, files),
     })),
+    /** Un mensaje que no llegó a la cola vuelve a su caja, delante de lo que se escribió mientras tanto. */
+    giveBack: (key: string, message: HistoryEntry, files: string[]) => edit(key, draft => {
+      const later = draft.input ? editDraft(entry(draft), [message.text, draft.input].filter(Boolean).join("\n\n"), { start: 0, end: 0 }) : null;
+      return { ...draft,
+        input: later?.text ?? message.text,
+        task_mentions: [...(message.task_mentions ?? []), ...(later?.task_mentions ?? [])],
+        recipients: [...(message.recipients ?? []), ...(later?.recipients ?? [])],
+        archivos: adjuntosDevueltos(draft.archivos, files),
+      };
+    }),
     sentSources: (key: string, ids: string[]) => edit(key, draft => ({ ...draft, sourceIds: draft.sourceIds.filter(id => !ids.includes(id)) })),
     continueFrom: (prompt: string, path: string, sources: string[], excluded: string[]) => edit(deps.key(), draft => ({ ...draft,
       input: [prompt, draft.input].filter(Boolean).join("\n\n"), archivos: [...draft.archivos, path],

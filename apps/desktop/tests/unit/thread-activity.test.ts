@@ -258,11 +258,26 @@ test("an optimistically interrupted turn keeps its interrupted outcome and never
   assert.equal(model.project("A", "s", [persisted, stopFailure])[0].outcome, "interrupted");
 });
 
+test("new live turn after a persisted question turn does not steal the prior user prompt as its anchor", () => {
+  const model = createActivityProjection();
+  const user = message("Empieza", { role: "user", turno: "u-p1", clave: "u-p1:0" });
+  const tool = message("Bash", { role: "system", meta: "usó", turno: "t-antes", clave: "t-antes:0" });
+  const qTurn = message("Antes de seguir", { role: "agent", turno: "t-tres", clave: "t-tres:0", preguntas: [{ id: "q1" } as never] });
+  const answers = message("Hecho", { role: "user", turno: "resp-1", clave: "resp-1:0", respuestas: [{ turn: "t-tres", question: "q1", chosen: ["o1"], text: "Hecho" } as never] });
+  const before = [user, tool, qTurn, answers];
+  model.begin("A", "s", 2_000, before);
+  const nextQuestion = message("", { role: "agent", turno: "t-otra", questionRequestId: "req-p1b", preguntas: [{ id: "q1" } as never] });
+  model.observe("A", "s", before, [...before, nextQuestion]);
+  const activities = model.project("A", "s", [...before, nextQuestion]);
+  assert.equal(activities.length, 1);
+  assert.equal(activities[0].anchorIndex, 4, "new live activity anchors at the new turn, never above the prior persisted question turn");
+});
+
 test("appendOptimistic before beginActivity anchors the new active run after the optimistic user message", () => {
   const model = createActivityProjection();
   const prevUser = message("turno 1", { role: "user", turno: "u1", clave: "u1:0" });
   const prevTool = message("Read a.ts", { role: "system", meta: "usó", tramo: "a1" });
-  const artifacts = message("", { role: "system", artefactos: [{ path: "a.js" }] });
+  const artifacts = message("", { role: "system", artefactos: [{ rel: "a.js", bytes: 10, revision: false }] });
   const nextUser = message("turno 2", { role: "user", inyectado: { tras: "u1" } });
 
   model.begin("A", "s", 1_000, [prevUser]);
@@ -291,7 +306,7 @@ test("first turn of a new task with optimistic user reconciles without leaving a
   const editStep = message("Edit", {
     role: "system",
     meta: "usó",
-    paso: { nombre: "Edit", clase: "editar", corriendo: false, ok: true, objetivo: "prueba-ligero.txt" },
+    paso: { nombre: "Edit", clase: "editar", corriendo: false, ok: true, objetivo: "prueba-ligero.txt", detalle: null },
   });
   model.observe("A", "s", [optimisticUser1], [optimisticUser1, editStep]);
   assert.equal(model.project("A", "s", [optimisticUser1, editStep]).length, 1);
@@ -327,7 +342,7 @@ test("deterministic input_turn_id and done.id correlation binds a turn even when
   const liveStep = message("Read", {
     role: "system",
     meta: "usó",
-    paso: { nombre: "Read", clase: "leer", corriendo: false, ok: true, objetivo: "README.md" },
+    paso: { nombre: "Read", clase: "leer", corriendo: false, ok: true, objetivo: "README.md", detalle: null },
   });
   model.observe("A", "s", [], [liveStep]);
   model.finish("A", "s", "done", { agentTurnId: "a1", inputTurnId: "u1" });
@@ -351,7 +366,7 @@ test("autonomous wakeup without a new user message never steals the previous tur
     meta: "usó",
     tramo: "a1",
     clave: "a1:0",
-    paso: { nombre: "schedule", clase: "accion", corriendo: false, ok: true },
+    paso: { nombre: "schedule", clase: "otro", corriendo: false, ok: true, objetivo: null, detalle: null },
   });
   const agent1 = message("Listo, timer programado.", { role: "agent", turno: "a1", clave: "a1:1", duration_ms: 17_865 });
   model.begin("A", "s", 1_000, [user1], true, "u1");

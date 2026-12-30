@@ -3,7 +3,7 @@ import type { GroupAccount, GroupSend } from "../../../session/src/group-account
 import { t } from "../../../ui/src/lib/i18n";
 import { capabilities } from "../../../host/src/platform";
 import { cn } from "../../../ui/src/lib/utils";
-import { TITULO_DE_GRUPO } from "../../../ui/src/ContextMenu";
+import { TITULO_DE_GRUPO } from "../../../ui/src/menu-styles";
 import { ITEM_DE_MENU, Popover, PopoverAnchor, PopoverContent } from "../../../ui/src/Popover";
 import { SignalDot } from "../../../ui/src/SignalDot";
 import { RETARDO_TOOLTIP, TooltipContent, TooltipRoot, TooltipTrigger } from "../../../ui/src/Tooltip";

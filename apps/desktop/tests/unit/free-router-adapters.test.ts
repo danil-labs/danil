@@ -44,7 +44,7 @@ test("the web edge sends writes with their method, key and CSRF transport, and t
       throw new EdgeError(409, null, "revision_conflict");
     },
   };
-  const { freeRouterWebEdge } = await adapters();
+  const { freeRouterWebEdge } = await import("../../../../packages/features/settings/src/queries/free-router-web-edge.ts");
   const edge = freeRouterWebEdge(transport);
   assert.deepEqual(await edge("GET", "/v1/workspaces/42/free-router"), { status: 200, body: { offered: true } });
   assert.deepEqual(await edge("DELETE", "/v1/workspaces/42/free-router/engine-workspaces/w/bindings/b", undefined, "k2"), { status: 204, body: null });

@@ -76,6 +76,7 @@
     "chat.model.note.opus",
     "chat.model.note.sonnet",
     "chat.notice.free_router_mcp_unavailable",
+    "chat.notice.mcp_reserved_env",
     "chat.resume.home_changed",
     "chat.resume.missing",
     "chat.session_model.agent_changed",

@@ -6,7 +6,6 @@ import {
   type GithubFetch,
   type GithubSource,
   githubAuthorize,
-  githubInstallations,
   githubStatus,
   githubStatusOf,
 } from "../src/github.ts";
@@ -28,12 +27,11 @@ const connected = {
   avatar: "https://avatars.example/42",
   avatar_data: "data:image/png;base64,AAAA",
   version: 3,
-  install_url: "https://github.com/apps/danil-app/installations/new",
 };
 
 test("sin conexión todo es null, y reautorizar se distingue", async () => {
   const none = await githubStatus(source(200, { connected: false, status: null, login: null, avatar: null, avatar_data_url: null, version: null, install_url: null }));
-  assert.deepEqual(none, { kind: "ok", value: { connected: false, status: null, login: null, avatar: null, avatar_data: null, version: null, install_url: null } });
+  assert.deepEqual(none, { kind: "ok", value: { connected: false, status: null, login: null, avatar: null, avatar_data: null, version: null } });
   const stale = await githubStatus(source(200, { ...connected, status: "reauthorize" }));
   assert.equal(stale.kind === "ok" ? stale.value.status : null, "reauthorize");
 });
@@ -52,41 +50,11 @@ test("autorizar manda return_to solo si lo hay; sin él credentials usa su pági
   assert.deepEqual(bad, { kind: "failed", status: 400, code: "invalid_return_to" });
 });
 
-test("instalaciones y desconectar van a sus rutas", async () => {
+test("desconectar va a su ruta", async () => {
   const seen: Seen[] = [];
-  const list = await githubInstallations(
-    source(200, {
-      installations: [
-        {
-          key: "danil-labs",
-          installation_id: 7,
-          account: { login: "danil-labs", type: "Organization", avatar: null, avatar_data_url: "data:image/png;base64,BBBB" },
-          repository_selection: "all",
-          html_url: "https://github.com/organizations/danil-labs/settings/installations/7",
-        },
-        { key: "nosoypoot", installation_id: 8, account: { avatar_data_url: "https://avatars.githubusercontent.com/u/8" }, repository_selection: "selected" },
-        { nope: true },
-      ],
-      install_url: "https://github.com/apps/danil-app/installations/new",
-    }, seen),
-  );
-  assert.equal(seen[0]?.url, "https://edge.example/v1/credentials/github/installations");
-  assert.equal(list.kind, "ok");
-  if (list.kind === "ok") {
-    assert.deepEqual(list.value.installations.map((i) => [i.key, i.installation_id, i.account.login, i.repository_selection, i.html_url]), [
-      ["danil-labs", 7, "danil-labs", "all", "https://github.com/organizations/danil-labs/settings/installations/7"],
-      ["nosoypoot", 8, "nosoypoot", "selected", null],
-    ]);
-    assert.equal(list.value.install_url, "https://github.com/apps/danil-app/installations/new");
-    // Solo un `data:image/…` cuenta como foto incrustada; una URL remota no se pinta.
-    assert.deepEqual(list.value.installations.map((i) => i.account.avatar_data), ["data:image/png;base64,BBBB", null]);
-  }
-  const empty = await githubInstallations(source(200, { installations: [], install_url: null }));
-  assert.deepEqual(empty, { kind: "ok", value: { installations: [], install_url: null } });
-
   assert.deepEqual(await disconnectGithub(source(200, { ok: true }, seen)), { kind: "ok", value: null });
-  assert.equal(seen[1]?.method, "DELETE");
-  assert.equal(seen[1]?.url, "https://edge.example/v1/credentials/github");
+  assert.equal(seen[0]?.method, "DELETE");
+  assert.equal(seen[0]?.url, "https://edge.example/v1/credentials/github");
 });
 
 test("cada fallo conserva el code de problem+json; la red caída no es una respuesta", async () => {
@@ -97,7 +65,7 @@ test("cada fallo conserva el code de problem+json; la red caída no es una respu
   assert.deepEqual(await githubStatus(source(502, problem(502, "github_unavailable"))), { kind: "failed", status: 502, code: "github_unavailable" });
   assert.deepEqual(await githubStatus(source(503, problem(503, "github_disabled"))), { kind: "failed", status: 503, code: "github_disabled" });
   // El transporte del borde convierte su error a `{ error: { code } }`.
-  assert.deepEqual(await githubInstallations(source(404, { error: { code: "github_not_connected" } })), { kind: "failed", status: 404, code: "github_not_connected" });
+  assert.deepEqual(await githubStatus(source(404, { error: { code: "github_not_connected" } })), { kind: "failed", status: 404, code: "github_not_connected" });
   assert.deepEqual(await githubStatus(source(200, ["nope"])), { kind: "failed", status: 200, code: "bad_response" });
   const down: GithubSource = { endpoint: "x.example", getToken: async () => "t", fetch: async () => Promise.reject(new Error("red")) };
   assert.deepEqual(await githubStatus(down), { kind: "failed", status: null, code: null });

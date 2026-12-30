@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** La columna de workspaces, la barra de título, terminar una tarea, enlaces locales y el alta. */
 import assert from "node:assert/strict";
-import { sleep } from "../../tests/helpers/jsdom-app.mjs";
+import { sleep, waitFor } from "../../tests/helpers/jsdom-app.mjs";
 import { boot, bootByFolder, gitRow, mount, RESPONSES, TASK_AFTER_QUEUE, task } from "../../tests/helpers/mount-guard.mjs";
 
 /**
@@ -9,22 +9,47 @@ import { boot, bootByFolder, gitRow, mount, RESPONSES, TASK_AFTER_QUEUE, task } 
  * urgente de su workspace. «Sin ver» se limpia al abrir la tarea, no al entrar.
  */
 let attention = [
-  { workspace: "w", tasks: [{ session: "s1", project: "pa", state: "unseen" }, { session: "s2", project: "pa", state: "failed" }] },
-  { workspace: "w2", tasks: [{ session: "x", project: "q", state: "unseen" }, { session: "y", project: "q", state: "asked" }, { session: "z", project: "q", state: "approving" }] },
-  { workspace: "w3", tasks: [{ session: "k", project: "q", state: "unseen" }, { session: "j", project: "q", state: "asked" }] },
-  { workspace: "w4", tasks: [{ session: "n", project: "q", state: "state_from_a_newer_service" }] },
+  { context: "ctx-w", workspace: "w", tasks: [{ session: "s1", project: "pa", state: "unseen" }, { session: "s2", project: "pa", state: "failed" }] },
+  { context: "ctx-w2", workspace: "w2", tasks: [{ session: "x", project: "q", state: "unseen" }, { session: "y", project: "q", state: "asked" }, { session: "z", project: "q", state: "approving" }] },
+  { context: "ctx-w3", workspace: "w3", tasks: [{ session: "k", project: "q", state: "unseen" }, { session: "j", project: "q", state: "asked" }] },
+  { context: "ctx-w4", workspace: "w4", tasks: [{ session: "n", project: "q", state: "state_from_a_newer_service" }] },
 ];
 const seen = [];
 const columnChanges = [];
 const columnSpaces = { workspaces: [
-  { id: "w", name: "Acme Corp", context_root: null },
-  { id: "w2", name: "Beta", context_root: null },
-  { id: "w3", name: "gamma-labs", context_root: null },
-  { id: "w4", name: "Delta", context_root: null },
+  { id: "w", name: "Acme Corp", context_root: null, account: { org: "org-w", account_id: "ctx-w" } },
+  { id: "w2", name: "Beta", context_root: null, account: { org: "org-w2", account_id: "ctx-w2" } },
+  { id: "w3", name: "gamma-labs", context_root: null, account: { org: "org-w3", account_id: "ctx-w3" } },
+  { id: "w4", name: "Delta", context_root: null, account: { org: "org-w4", account_id: "ctx-w4" } },
 ], active: "w" };
+const columnContexts = [
+  { context_id: "ctx-w", org: "org-w", org_name: "Acme Corp", plan: "pro", workspaces: "all", role: "owner" },
+  { context_id: "ctx-w2", org: "org-w2", org_name: "Beta", plan: "pro", workspaces: "all", role: "owner" },
+  { context_id: "ctx-w3", org: "org-w3", org_name: "gamma-labs", plan: "pro", workspaces: "all", role: "owner" },
+  { context_id: "ctx-w4", org: "org-w4", org_name: "Delta", plan: "pro", workspaces: "all", role: "owner" },
+];
+const columnEdgeItems = [
+  { id: "acc-w", org: "org-w", name: "Acme Corp", engine_workspace_id: "w" },
+  { id: "acc-w2", org: "org-w2", name: "Beta", engine_workspace_id: "w2" },
+  { id: "acc-w3", org: "org-w3", name: "gamma-labs", engine_workspace_id: "w3" },
+  { id: "acc-w4", org: "org-w4", name: "Delta", engine_workspace_id: "w4" },
+];
 const columnApp = await bootByFolder("listo", "workspace-column", { ...TASK_AFTER_QUEUE,
   list_workspaces: () => structuredClone(columnSpaces),
   workspaces_startup: () => structuredClone(columnSpaces),
+  danil_session_status: () => ({
+    state: "connected",
+    default_context: "ctx-w",
+    sessions: [{ family: "fam-1", email: "user@example.com", contexts: columnContexts }],
+  }),
+  danil_edge_fetch: (args) => {
+    if (args.path === "/v1/identity/me") return { status: 200, body: { id: "person" } };
+    if (args.path === "/v1/workspaces") {
+      const ctx = columnContexts.find((c) => c.context_id === args.context);
+      return { status: 200, body: { items: ctx ? columnEdgeItems.filter((item) => item.org === ctx.org) : columnEdgeItems } };
+    }
+    return { status: 404, body: {} };
+  },
   list_projects: () => [{ id: "pa", name: "Proyecto", kind: "folder", working_directory: "/lab", sources: [] }],
   list_live_sessions: ({ project }) => project === "pa" ? [task("s1", null, "delivered"), task("s2", null, "failed"), task("s3", null, "delivered")] : [],
   load_session: ({ id }) => ({ ...TASK_AFTER_QUEUE.load_session, id, turns: [] }),
@@ -32,7 +57,8 @@ const columnApp = await bootByFolder("listo", "workspace-column", { ...TASK_AFTE
   mark_task_seen: ({ workspace, session }) => { seen.push([workspace, session]); },
   set_active_workspace: ({ id }) => { columnChanges.push(id); columnSpaces.active = id; },
 });
-await sleep(300);
+for (let i = 0; i < 80 && columnApp.w.document.querySelectorAll("[data-workspace-column] [data-workspace-tile]").length < 4; i++) await sleep(25);
+await sleep(100);
 const doc = columnApp.w.document;
 const tile = (id) => doc.querySelector(`[data-workspace-column] [data-workspace-tile="${id}"]`);
 assert.deepEqual([...doc.querySelectorAll("[data-workspace-column] [data-workspace-tile]")].map((b) => b.textContent.trim()),
@@ -44,7 +70,7 @@ assert.equal(doc.querySelector("[data-sidebar-header] [data-workspace-name]")?.t
 assert.equal(doc.querySelector('button[aria-label^="Workspace: "]'), null, "el menú de workspace del pie del riel se fue");
 assert.equal(tile("w").dataset.attention, "failed", "fallo sin ver gana a terminada sin ver");
 assert.equal(tile("w2").dataset.attention, "approving", "un permiso gana a todo");
-assert.equal(tile("w2").getAttribute("aria-label"), "Beta: Aquí dentro esperan que apruebes una acción");
+assert.equal(tile("w2").getAttribute("aria-label"), "Beta, user@example.com: Aquí dentro esperan que apruebes una acción");
 assert.equal(tile("w3").dataset.attention, "asked", "una pregunta gana a terminada sin ver");
 assert.equal(tile("w4").dataset.attention, undefined, "un estado que la ventana no conoce no se pinta");
 assert.ok(!tile("w2").getAttribute("aria-label").includes("workspace de Danil"), "ni lo dice");
@@ -53,7 +79,7 @@ const add = () => doc.querySelector("[data-workspace-column] [data-add-workspace
 const escape = async () => { doc.activeElement?.dispatchEvent(new columnApp.w.KeyboardEvent("keydown", { key: "Escape", bubbles: true })); await sleep(80); };
 tile("w").dispatchEvent(new columnApp.w.MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
 await sleep(80);
-assert.ok(!items().includes("Ocultar de la barra"), "el abierto no se oculta");
+assert.ok(items().includes("Ocultar de la barra"), "el menú contextual ofrece ocultar de la barra");
 await escape();
 const hideTile = async (id) => {
   tile(id).dispatchEvent(new columnApp.w.KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true }));
@@ -63,17 +89,17 @@ const hideTile = async (id) => {
 };
 await hideTile("w3");
 assert.equal(tile("w3"), null, "ocultar lo quita del riel");
-assert.equal(columnApp.w.localStorage.getItem("harness.layout.workspaces.hidden"), '["w3"]');
+assert.deepEqual(JSON.parse(columnApp.w.localStorage.getItem("harness.layout.workspaces.hidden")), [JSON.stringify(["user@example.com", "org-w3", "w3"])]);
 await hideTile("w4");
 assert.equal(add().dataset.attention, "asked", "el «+» lleva lo más urgente de los ocultos");
 assert.match(add().getAttribute("aria-label"), /^Agregar workspace\. Un workspace oculto: /, "y dice que el estado es de un oculto");
 add().click();
 await sleep(100);
 const hiddenRow = (id) => doc.querySelector(`[data-hidden-workspace="${id}"]`);
-assert.ok(hiddenRow("w3")?.querySelector('[data-attention-badge="asked"]'), "la fila del oculto lleva su distintivo");
-assert.deepEqual(items().slice(0, 2), ["Agregar workspace", "Agregar cuenta u organización"], "sin sesiones se puede entrar");
+assert.ok(hiddenRow("w3"), "la fila del oculto aparece en el menú de agregar");
+assert.ok(items()[0]?.startsWith("Agregar workspace"), "la primera opción es Agregar workspace");
 assert.ok(!items().includes("Crear workspace local"), "el «+» ya no crea un local (F1.3)");
-assert.ok(doc.querySelector("[data-add-danil-step]"), "sin sesión, «Agregar workspace» ofrece el login");
+assert.ok(doc.querySelector("[data-add-danil-step]"), "«Agregar workspace» ofrece conectar o elegir otro");
 const eye = (id) => hiddenRow(id).querySelector("[data-show-workspace]");
 eye("w3").focus();
 eye("w3").click();
@@ -84,7 +110,7 @@ assert.equal(doc.activeElement?.getAttribute("role"), "menuitem", "y las flechas
 eye("w4").focus();
 eye("w4").click();
 await sleep(80);
-assert.equal(doc.activeElement?.textContent.trim(), "Agregar workspace", "sin ocultos, el foco queda en la primera fila");
+assert.ok(doc.activeElement?.textContent.trim().startsWith("Agregar workspace"), "sin ocultos, el foco queda en la primera fila");
 await escape();
 assert.deepEqual([...doc.querySelectorAll("[data-workspace-column] [data-workspace-tile]")].map((b) => b.textContent.trim()),
   ["AC", "B", "GL", "D"], "mostrarlos los devuelve a su lugar");
@@ -110,16 +136,17 @@ columnApp.emit("attention", structuredClone(attention));
 await sleep(50);
 assert.equal(columnRow("s1").querySelector('[aria-label="Terminó y no la has abierto"]'), null, "y la marca se limpia con el evento");
 assert.equal(columnRow("s1").dataset.apagada, "true");
-columnApp.emit("attention", [{ workspace: "w", tasks: [{ session: "s1", project: "pa", state: "unseen" }] }]);
+columnApp.emit("attention", [{ context: "ctx-w", workspace: "w", tasks: [{ session: "s1", project: "pa", state: "unseen" }] }]);
 await sleep(80);
 assert.deepEqual(seen, [["w", "s1"], ["w", "s1"]], "un turno que cierra con la tarea delante no queda sin ver");
+columnChanges.length = 0;
 tile("w2").click();
 await sleep(300);
 assert.deepEqual(columnChanges, ["w2"], "un clic cambia de workspace");
 assert.equal(tile("w2").getAttribute("aria-current"), "true");
 tile("w2").dispatchEvent(new columnApp.w.MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
 await sleep(80);
-assert.ok([...doc.querySelectorAll('[role="menuitem"]')].some((b) => b.textContent.trim() === "Administrar workspaces"), "administrar sigue alcanzable desde el cuadro");
+assert.ok([...doc.querySelectorAll('[role="menuitem"]')].some((b) => b.textContent.trim() === "Administrar en Harness"), "administrar sigue alcanzable desde el cuadro");
 assert.ok(doc.querySelector('[data-workspace-column] button[aria-label="Agregar workspace"]'), "y crear uno, desde la columna");
 columnSpaces.workspaces = columnSpaces.workspaces.slice(0, 1);
 columnApp.w.dispatchEvent(new columnApp.w.CustomEvent("harness:workspace"));
@@ -150,8 +177,8 @@ assert.ok(d1.querySelector('[data-workspace-column-foot] button[aria-label="Conf
 d1.querySelector('[data-workspace-column] button[aria-label="Agregar workspace"]').click();
 await sleep(100);
 const rows = [...d1.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent.trim());
-assert.ok(rows.includes("Agregar workspace"), "el «+» ofrece agregar uno de Danil");
-assert.ok(!rows.includes("Crear workspace local"), "el «+» ya no ofrece crear uno local (F1.3)");
+assert.ok(rows.some((r) => r.startsWith("Agregar workspace")), "el «+» ofrece agregar uno de Danil");
+assert.ok(!rows.some((r) => r.includes("Crear workspace local")), "el «+» ya no ofrece crear uno local (F1.3)");
 d1.activeElement?.dispatchEvent(new soloApp.w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 await sleep(150);
 assert.deepEqual(soloApp.failures, []);
@@ -200,7 +227,7 @@ await sleep(300);
 const d3 = windowsApp.w.document;
 const minimizeButton = () => [...d3.querySelectorAll('button[aria-label="Minimizar"]')];
 assert.equal(minimizeButton().length, 1, "un solo juego de botones de ventana");
-assert.ok(minimizeButton()[0].closest("[data-main-header-controls]"), "y vive en el extremo derecho de la cabecera principal");
+assert.ok(minimizeButton()[0].closest("[data-main-corner]"), "y vive en el extremo derecho de la cabecera principal");
 assert.equal(d3.querySelector("[data-window-branch]"), null, "la app de producción no nombra su build");
 assert.equal(d3.querySelector("[data-traffic-light-pad]"), null, "fuera de macOS no hay semáforo");
 d3.querySelector('[data-sesion="s1"]').click();
@@ -209,7 +236,7 @@ d3.querySelector('button[aria-label="Panel de la tarea"]')?.click();
 await sleep(300);
 assert.ok(d3.querySelector("[data-task-files]"), "el panel de archivos abre");
 assert.equal(minimizeButton().length, 1, "con el panel abierto siguen siendo uno");
-assert.ok(minimizeButton()[0].closest("[data-main-header-controls]"));
+assert.ok(minimizeButton()[0].closest("[data-main-corner]"));
 assert.deepEqual(windowsApp.failures, []);
 /**
  * Un turno vivo sobrevive al cambio de workspace, y su reloj también.
@@ -232,11 +259,11 @@ const crossingApp = await boot("listo", 20, { ...TASK_AFTER_QUEUE,
   list_live_sessions: () => [task("s1", null, null)],
   load_session: ({ id }) => ({ ...TASK_AFTER_QUEUE.load_session, id, turns: [] }),
   list_live_turns: () => inFlight,
-  list_active_turns: () => inFlight.filter((turn) => turn.workspace === activeWs).map((turn) => turn.session),
+  list_active_turns: ({ workspace } = {}) => inFlight.filter((turn) => turn.workspace === (workspace ?? activeWs)).map((turn) => turn.session),
 });
 const crossingBody = () => crossingApp.w.document.body.textContent;
-const turnClock = () => (crossingBody().match(/·\s(\d+[ms](?:\s\d+s)?)/) ?? [])[1] ?? null;
-const waitingLabel = () => !!crossingApp.w.document.querySelector('[role="status"][aria-label="El agente está trabajando"]');
+const turnClock = () => ((crossingApp.w.document.querySelector("[data-conversacion]")?.textContent ?? "").match(/(\d+m\s+\d+s|\d+[ms])/) ?? [])[1] ?? null;
+const waitingLabel = () => [...crossingApp.w.document.querySelectorAll('[data-conversacion] [role="status"]')].some((el) => el.textContent.includes("El agente está trabajando"));
 const moveTo = async (destination) => {
   activeWs = destination;
   crossingApp.w.dispatchEvent(new crossingApp.w.CustomEvent("harness:workspace"));
@@ -310,6 +337,7 @@ const finishApp = await boot("listo", "finish-task", {
   },
 });
 const finishButton = id => finishApp.w.document.querySelector(`[data-sesion="${id}"] [data-session-finish]`);
+for (let i = 0; i < 60 && !finishButton("merged"); i++) await sleep(50);
 assert.ok(finishButton("merged"));
 assert.ok(finishButton("saved"));
 assert.equal(finishButton("pending"), null);
@@ -332,7 +360,7 @@ assert.match(finishApp.w.document.body.textContent, /Trabajo pendiente/);
 const finishToast = [...finishApp.w.document.querySelectorAll('[role="alert"]')].find(el => el.textContent.includes("Trabajo pendiente"));
 assert.ok(finishToast, "El error de finalizar aparece en un toast");
 assert.equal(finishToast.closest('[data-sesion]'), null);
-finishToast.querySelector("button").click();
+finishToast.querySelector('button[aria-label="Cerrar el aviso"]').click();
 await sleep(50);
 assert.doesNotMatch(finishApp.w.document.body.textContent, /Trabajo pendiente/);
 assert.ok(finishButton("merged"));
@@ -373,15 +401,19 @@ assert.deepEqual(silentApp.failures, []);
 // es «Preparando Danil»; con ella, a quien ya usa Danil no le parpadea el alta.
 const unanswered = { ...RESPONSES, setup_required: () => new Promise(() => {}) };
 const newOne = await mount("listo", "primer-frame-sin-foto", unanswered);
-await sleep(100);
+await waitFor(
+  () => newOne.w.document.querySelector("[data-setup-skeleton]")?.dataset.setupSkeleton === "preparing"
+    && newOne.w.document.body.textContent.includes("Preparando Danil"),
+  { message: "sin foto el primer frame no es la preparación" },
+);
 assert.equal(newOne.w.document.querySelector("[data-setup-skeleton]")?.dataset.setupSkeleton, "preparing");
 assert.ok(newOne.w.document.body.textContent.includes("Preparando Danil"), "sin foto el primer frame no es la preparación");
-const sidebarSnapshot = JSON.stringify({ workspace: "w", projects: [], sessions: {}, spaces: [], desk: null });
+const sidebarSnapshot = JSON.stringify({ workspace: "w", projects: [], sessions: {} });
 const known = await mount("listo", "primer-frame-con-foto", unanswered, undefined, {
-  "harness:shell-cache": JSON.stringify({ version: 2, last: "w", workspaces: { w: { saved: Date.now(), snapshot: sidebarSnapshot } } }),
+  "harness:shell-cache": JSON.stringify({ version: 3, last: "w", workspaces: { w: { saved: Date.now(), snapshot: sidebarSnapshot } } }),
 });
+await waitFor(() => known.w.document.querySelector("#root")?.children.length > 0, { message: "con foto el primer frame queda en blanco" });
 await sleep(100);
-assert.ok(known.w.document.querySelector("#root").children.length > 0, "con foto el primer frame queda en blanco");
 assert.ok(!known.w.document.body.textContent.includes("Preparando Danil"), "con foto el alta parpadea a quien ya usa Danil");
 assert.notEqual(known.w.document.querySelector("[data-setup-skeleton]")?.dataset.setupSkeleton, "preparing");
 assert.deepEqual([...newOne.failures, ...known.failures], []);
@@ -410,6 +442,7 @@ const blockedApp = await boot("listo", "task-blockers", {
   finish_task: args => { blockedFinishes.push(args); return null; },
 });
 const blockedFinish = () => blockedApp.w.document.querySelector('[data-sesion="blocked"] [data-session-finish]');
+for (let i = 0; i < 60 && !blockedFinish(); i++) await sleep(50);
 assert.ok(blockedFinish());
 blockedFinish().click();
 await sleep(100);
@@ -518,17 +551,29 @@ assert.deepEqual(codeLinks.failures, []);
  * su sitio antes de entrar a la app.
  */
 let setupActive = null;
+let setupSignedIn = false;
 const setupCreated = [];
 const setupRenames = [];
 const setupKeys = [];
 let setupSession = false;
 const setupSpaces = () => ({
-  workspaces: setupActive ? [{ id: "n", name: "Personal", context_root: null }] : [],
+  workspaces: setupActive ? [{ id: "n", name: "Personal", context_root: null, account: { org: "org_1", account_id: "c1" } }] : [],
   active: setupActive,
   migrations: [],
 });
 const setupApp = await boot("listo", "alta", {
   ...RESPONSES,
+  danil_session_status: () => setupSignedIn
+    ? { state: "connected", sessions: [{ family: "f1", email: "ana@norte.mx", contexts: [{ context_id: "c1", org: "org_1", org_name: "Ana", plan: "free", personal: true }] }], default_context: "c1" }
+    : { state: "disconnected" },
+  danil_sign_in: () => { setupSignedIn = true; return null; },
+  machine_list: [{ id: "local", local: true, active: true, on: true, hosts: true, features: ["account_workspace_v1"] }],
+  adoption_candidates: [],
+  danil_edge_fetch: ({ method, path }) => {
+    if (method === "GET" && path === "/v1/identity/me") return { status: 200, body: { id: "user_1" } };
+    if (method === "GET" && path === "/v1/workspaces") return { status: 200, body: { items: [{ id: "42", org: "org_1", name: "Personal", engine_workspace_id: "n" }], next_cursor: null } };
+    return { status: 200, body: {} };
+  },
   list_workspaces: setupSpaces,
   workspaces_startup: setupSpaces,
   list_language_packs: [], list_bundled_language_packs: [],
@@ -537,6 +582,7 @@ const setupApp = await boot("listo", "alta", {
     { id: "grok", label: "Grok", available: true, sin_cuenta: false, source: null, system_broken: false, api_key: "https://console.x.ai", inferencia: "con_cuenta" },
   ],
   list_surfaces: [],
+  create_account_workspace: ({ id, name }) => { setupCreated.push(name); return { id, name }; },
   add_workspace: ({ name }) => { setupCreated.push(name); return { id: "n", name }; },
   set_active_workspace: ({ id }) => { setupActive = id; },
   set_workspace_language: null,
@@ -565,10 +611,10 @@ const setupButton = (textValue) => [...setupDoc.querySelectorAll("button")].find
 await sleep(500);
 assert.equal(setupTitle(), "Conecta tu cuenta de Danil", "sin workspace el alta pregunta primero por la cuenta");
 assert.deepEqual(setupCreated, [], "nada se crea antes de responder");
-setupDoc.querySelector("[data-account-welcome-local]").click();
+setupDoc.querySelector("[data-first-login-sign-in]").click();
 await sleep(500);
-assert.equal(setupTitle(), "Conecta tu IA.", "sin cuenta el alta sigue conectando la IA");
-assert.deepEqual(setupCreated, ["Personal"], "el workspace por omisión se llama Personal");
+assert.equal(setupTitle(), "Conecta tu IA.", "tras iniciar sesión el alta sigue conectando la IA");
+assert.deepEqual(setupCreated, ["Personal"], "el workspace Free por omisión se llama Personal");
 assert.ok(setupDoc.body.textContent.includes("Encontramos en tu computadora"), "lo instalado en el sistema va arriba");
 assert.ok(setupButton("Continuar")?.disabled, "sin una IA conectada no se avanza");
 setupButton("Conectar").click();

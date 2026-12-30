@@ -343,6 +343,8 @@
   "projects.add.git_url": "Git URL",
   "projects.add.git_url_help": "HTTPS o SSH",
   "projects.add.loading_repositories": "Buscando repositorios…",
+  "projects.add.github_missing": "GitHub no está conectado en este workspace.",
+  "projects.add.github_connect": "Conectar GitHub",
   "projects.add.no_repositories": "No se encontraron repositorios. Prueba otro nombre u organización.",
   "projects.add.repository_area": "Organización o workspace",
   "projects.add.search_project": "Buscar proyecto",

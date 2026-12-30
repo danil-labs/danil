@@ -7,6 +7,7 @@
  */
 
 import { en } from "./words-en.ts";
+import { RESUME_FAILURE_PHRASES } from "./lib/status/resume-phrases.ts";
 
 export type Plural = { one: string; other: string };
 export type Word = string | Plural;
@@ -152,6 +153,7 @@ const es = {
   "web.machines.queue_full": "Hay demasiados mensajes esperando a que encienda {name}. Espera a que termine de arrancar.",
   "web.machines.payload_too_large": "El mensaje es demasiado grande para enviarlo mientras enciende {name}.",
   "web.machines.runs_on_denied": "Este workspace no tiene permiso para ejecutarse en {name}.",
+  "web.machines.workspace_forbidden": "No tienes acceso a este workspace. Elige otro o pide acceso a quien administra tu organización.",
   "web.machines.lost_calm": "Se interrumpió la conexión con {name}. Reintenta en un momento.",
   "web.machines.wake_action": "Encender {name}",
   // La tarjeta de vista previa (hover card del escritorio), el cuadro de escribir y las cuentas.
@@ -452,8 +454,18 @@ const es = {
   "chat.failure.other_account": "Usar otra cuenta",
   "chat.failure.reconnect": "Reconectar la cuenta",
   "chat.failure.top_up": "Comprar créditos",
+  "chat.failure.switch_lighter_model": "Cambiar a {model}",
+  "chat.failure.switched_model": "Cambiado a {model}.",
+  "chat.failure.balance_left": "Te quedan {count} créditos.",
+  "chat.failure.balance_left_one": "Te queda {count} crédito.",
   "chat.failure.sin_cupo": "Se acabó el cupo de esta cuenta.",
+  "chat.failure.sin_espacio": "La máquina se quedó sin espacio y la tarea no pudo seguir.",
+  "chat.failure.max_tokens": "El modelo llegó a su límite de texto por respuesta y no terminó.",
+  "chat.failure.max_turn_requests": "El modelo llegó a su máximo de pasos en este turno y no terminó.",
+  "chat.failure.respuesta_cortada": "La respuesta se cortó antes de terminar.",
   "chat.failure.sin_saldo": "Se acabó el saldo de esta cuenta.",
+  "chat.failure.saldo_incompleto": "Tu saldo no alcanzó para la respuesta completa.",
+  "chat.failure.insufficient_funds_for_request": "Tu saldo no alcanza para esta respuesta.",
   "chat.failure.tope_de_gasto": "Se llegó al tope de gasto configurado.",
   "chat.failure.credencial": "El proveedor no aceptó la credencial de esta cuenta: se venció o alguien la revocó.",
   "chat.failure.proveedor_caido": "El proveedor no está respondiendo ahora mismo.",
@@ -462,6 +474,9 @@ const es = {
   "chat.failure.modelo_no_existe": "El modelo elegido no existe para esta cuenta.",
   "chat.failure.politica": "El proveedor rechazó la petición por su política.",
   "chat.failure.memoria_perdida": "El CLI no encontró la sesión de esta tarea. Conservamos su identificador. Revisa la cuenta y vuelve a intentar; para empezar otra sesión con el texto del chat, usa «Continuar en nueva tarea».",
+  "chat.resume.missing": RESUME_FAILURE_PHRASES.es["chat.resume.missing"],
+  "chat.resume.home_changed": RESUME_FAILURE_PHRASES.es["chat.resume.home_changed"],
+  "chat.resume.continue_new_task": "Continuar en nueva tarea",
   "chat.failure.interrupted": "Interrumpido.",
   "chat.failure.resumes_today": "Sigue sola a las {time}.",
   "chat.failure.resumes_day": "Sigue sola el {day} a las {time}.",
@@ -481,7 +496,7 @@ const es = {
   "common.failure.reload": "Recargar",
   "common.status.action.billing": "Ver plan",
   "common.status.action.switch_org": "Cambiar de organización",
-  "common.status.action.select_workspace": "Elegir espacio",
+  "common.status.action.select_workspace": "Elegir workspace",
   "common.status.action.raise_spend_limit": "Ajustar tope",
   "common.status.action.grant_consent": "Revisar permiso",
   "common.status.action.compact_context": "Compactar contexto",
@@ -512,7 +527,9 @@ const es = {
   "web.machines.off_wakes": "{name} está sin conexión: se enciende cuando le mandes un mensaje o hagas algo en ella.",
   "settings.ai_providers.free_detail": "Kilo · Vercel · Reflection",
   "surfaces.label.free": "Router IA gratis",
+  "surfaces.free_late": "El Router IA gratis está tardando más de lo normal en prepararse. Tu mensaje no salió: vuelve a intentarlo en un momento.",
   "surfaces.free_off": "Los modelos gratuitos no están activados en este workspace",
+  "surfaces.free_preparing": "Preparando el Router IA gratis",
   "settings.accounts.consent.accept": "Activar",
   "settings.accounts.consent.cancel": "Cancelar",
   "settings.accounts.consent.title": "Activar Router IA gratis",

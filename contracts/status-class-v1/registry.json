@@ -535,7 +535,25 @@
         "relay"
       ]
     },
+    "insufficient_credits": {
+      "status_class": "action_required",
+      "action": "top_up",
+      "retryable": false,
+      "producers": [
+        "danil-engine",
+        "treasury"
+      ]
+    },
     "insufficient_funds": {
+      "status_class": "action_required",
+      "action": "top_up",
+      "retryable": false,
+      "producers": [
+        "danil-engine",
+        "treasury"
+      ]
+    },
+    "insufficient_funds_for_request": {
       "status_class": "action_required",
       "action": "top_up",
       "retryable": false,
@@ -715,6 +733,22 @@
       "retryable": true,
       "producers": [
         "relay"
+      ]
+    },
+    "max_tokens": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "danil-engine"
+      ]
+    },
+    "max_turn_requests": {
+      "status_class": "error",
+      "action": "retry",
+      "retryable": true,
+      "producers": [
+        "danil-engine"
       ]
     },
     "membership_unavailable": {
@@ -1140,6 +1174,14 @@
         "danil-engine"
       ]
     },
+    "sin_espacio": {
+      "status_class": "action_required",
+      "action": "reclaim_storage",
+      "retryable": false,
+      "producers": [
+        "danil-engine"
+      ]
+    },
     "sin_red": {
       "status_class": "error",
       "action": "retry",
@@ -1205,6 +1247,14 @@
       ],
       "action": "manage_plan"
     },
+    "task_agent_required": {
+      "status_class": "action_required",
+      "retryable": false,
+      "producers": [
+        "machine-provisioning",
+        "relay"
+      ]
+    },
     "task_busy": {
       "status_class": "transient",
       "retryable": true,
@@ -1225,6 +1275,15 @@
       "retryable": false,
       "producers": [
         "danil-engine"
+      ]
+    },
+    "task_workspace_required": {
+      "status_class": "action_required",
+      "action": "select_workspace",
+      "retryable": false,
+      "producers": [
+        "machine-provisioning",
+        "relay"
       ]
     },
     "ticket_already_issued": {

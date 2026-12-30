@@ -21,7 +21,7 @@ export type Account = {
   /** El servicio de identidad no contestó: no hay persona confirmada ni «sin sesión»; se reintenta solo. */
   unavailable: boolean;
   /** Vuelve a preguntar ya (el botón «Reintentar» de la entrada). */
-  retry: () => void;
+  retry: () => void | Promise<void>;
   email: string | null;
   /** El nombre de la persona, si el servicio de identidad lo dice. */
   name: string | null;

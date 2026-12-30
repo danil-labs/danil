@@ -115,6 +115,7 @@ from the engine source at `fdf4dd9863a80363a0dd7b15ea21fd6b69e1f4bd`. The `provi
 `settings.appearance.background.workspace_missing` comes from `1687dbf`, where
 `settings.appearance.background.too_big` also became 700 KB.
 `danil.error.account_not_found` comes from `658cad2`.
+`chat.notice.mcp_reserved_env` comes from danil-engine `fix/mcp-reserved-env-refs`.
 `chat.steer.delivered` comes from `d2266ae` (`fix/mandar-ahora-sin-atoros`).
 `mcp.known.notion.requires` and `mcp.known.notion.after` come from `31774ed`
 (`feat/notion-mcp-conocido`).
@@ -223,7 +224,7 @@ seldon-host `fix/zotero-busqueda-y-bib-vinculado` (`83d6d51`, on dev `15d08e7`) 
 
 seldon-host `feat/account-spaces` shares spaces through the Danil account (377 commands, 32 events, on dev with the Zotero `.bib` links): new `share_space` (`{id}`) → `Space`, which publishes an existing space to the workspace's account so every machine keeps it with the same id; `Space` gains `account` (shared). Spaces created in a workspace linked to its account are shared from birth; spaces that existed before stay on their machine. This copy is that branch's `commands.json` byte for byte; no `seldon-runtime` with it is published yet.
 
-seldon-host `feat/deferred-actions` (`0c867e2`, on dev with `feat/account-spaces`) marks the five light task actions the Danil Machines relay may queue while the machine is off with `deferrable: true`: `set_task_archived`, `delete_session`, `rename_session`, `set_session_pinned` and `move_task_to_space` (377 commands, 32 events; no signature changes). They must match `DEFERRED_COMMANDS` in `packages/computers` and in the danil-labs/computers relay.
+seldon-host `feat/deferred-actions` (`0c867e2`, on dev with `feat/account-spaces`) marks the five light task actions the Danil Machines relay may queue while the machine is off with `deferrable: true`: `set_task_archived`, `delete_session`, `rename_session`, `set_session_pinned` and `move_task_to_space` (377 commands, 32 events; no signature changes). They must match `DEFERRED_COMMANDS` in `packages/platform-client/src/machine.ts` and in the danil-labs/computers relay.
 
 seldon-host dev `e567260` merges the Danil account's credentials (#145) and GitHub in the account (#144), on top of the chat visuals by parts (391 commands, 32 events). Credentials, all with `scope: "workspace"` on the request's workspace: `account_credentials_list` → `{credentials, recipients, local_only: [{slot, kind, provider, label, hint, upload_error?}]}`, `account_credentials_upload` (`{slots}`) → `{uploaded, failed: [{slot, error}]}`, `account_credential_delete` (`{credential}`), and `account_credential_remove_machine` / `account_credential_restore_machine` (`{credential, computer}`) → the credential; `sync_account_credentials` and `reseal_account_credential` are for the connector. GitHub: `github_account_status`, `github_account_authorize`, `github_account_installations`, `github_account_set_areas`, `github_account_disconnect` and `github_account_changed`. Errors are `credentials.error.<code>`. This copy is `git show e567260:crates/engine-protocol/commands.json` byte for byte; no `seldon-runtime` with it is published yet.
 

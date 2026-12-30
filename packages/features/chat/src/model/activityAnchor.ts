@@ -7,7 +7,9 @@ export function savedActivityTurn(message: Msg) {
 }
 
 const acceptedInput = (message: Msg) => message.role === "user" && !message.permission && !message.respuestas && !message.shell;
-const settledAgent = (message: Msg) => message.role === "agent" && message.duration_ms !== undefined;
+const settledAgent = (message: Msg) =>
+  message.role === "agent"
+  && (message.duration_ms !== undefined || (Boolean(message.turno) && Boolean(message.preguntas?.length) && !message.nativeMessageId));
 
 /** Presentation position only: a captured input never grants ownership of saved responses. */
 export class ActivityAnchor {
@@ -32,7 +34,8 @@ export class ActivityAnchor {
     return true;
   }
   observe(message: Msg, previous?: Msg) {
-    if (!acceptedInput(message)) { if (message.role !== "user") this.outputObserved = true; return; }
+    // A system line (sources that joined, a notice) is not the turn answering: the message may still be on its way.
+    if (!acceptedInput(message)) { if (message.role === "agent" || message.paso || message.meta === "usó") this.outputObserved = true; return; }
     if (this.input === previous || !this.outputObserved) {
       this.input = message;
       this.hasAcceptedInput = true;

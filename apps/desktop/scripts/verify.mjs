@@ -2,16 +2,18 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { availableParallelism, freemem, tmpdir, totalmem } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
+import { selectStepsWithPrerequisites } from "./front-gate-lib.mjs";
 import { SKIPPED_EXIT_CODE, walkFiles } from "./git.mjs";
 import { lowerPriority } from "./priority.mjs";
 import { typecheckBin } from "./typescript.mjs";
 import { quickRefusal, quickScope } from "./verify-scope.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const repoRoot = resolve(root, "../..");
 const backend = join(root, "src-tauri");
 const PLATFORM = { win32: "Windows", darwin: "macOS", linux: "Linux" }[process.platform] ?? process.platform;
 const OTHER_PLATFORMS =
@@ -28,6 +30,9 @@ if (process.argv.includes("--remote")) {
 
 const SKIP_RUST = process.argv.includes("--no-cargo");
 const QUICK = process.argv.includes("--quick");
+const CONTINUE_ON_ERROR = process.argv.includes("--continue-on-error");
+const REPORT_JSON = process.argv.find((argument) => argument.startsWith("--report-json="))?.slice(14) ?? null;
+const ONLY_STEPS_FILE = process.argv.find((argument) => argument.startsWith("--only-steps-file="))?.slice(18) ?? null;
 const BASE = process.argv.find((argument) => argument.startsWith("--base="))?.slice(7) ?? "origin/dev";
 const rustBuild = { command: "cargo", env: process.env };
 
@@ -84,10 +89,30 @@ const steps = [
   ["Keyboard shortcuts detect the platform and use a browser-safe new-task shortcut on the web", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/shortcuts.test.ts")], root],
   ["Workspace logo assets go through the web and Desk edge", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/workspace-logo-assets.test.ts")], root],
   ["Package tests: packages/attention/test", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/attention/test/inbox.test.ts")], root],
-  ["Package tests: packages/features/machines/test", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/features/machines/test/links.test.ts")], root],
-  ["Package tests: packages/engine-client/test", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/engine-client/test/chatFileParts.test.ts"), join(root, "../../packages/engine-client/test/computerUse.test.ts"), join(root, "../../packages/engine-client/test/history.test.ts")], root],
-  ["Package tests: packages/platform-client/test", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/platform-client/test/connections.test.ts"), join(root, "../../packages/platform-client/test/memory.test.ts"), join(root, "../../packages/platform-client/test/messaging-events.test.ts"), join(root, "../../packages/platform-client/test/plan-rules.test.ts"), join(root, "../../packages/platform-client/test/registry.test.ts"), join(root, "../../packages/platform-client/test/shared-read.test.ts")], root],
+  ["Package tests: packages/features/machines/test", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/features/machines/test/links.test.ts"), join(root, "../../packages/features/machines/test/fleet-pins.test.ts")], root],
+  ["Package tests: packages/engine-client/test", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/engine-client/test/chatFileParts.test.ts"), join(root, "../../packages/engine-client/test/computerUse.test.ts"), join(root, "../../packages/engine-client/test/history.test.ts"), join(root, "../../packages/engine-client/test/queries.test.ts")], root],
+  ["Package tests: packages/host/test", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/host/test/ipc-dialog.test.ts")], root],
+  ["Package tests: packages/platform-client/test", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/platform-client/test/approval-notices.test.ts"), join(root, "../../packages/platform-client/test/connections.test.ts"), join(root, "../../packages/platform-client/test/memory.test.ts"), join(root, "../../packages/platform-client/test/messaging-events.test.ts"), join(root, "../../packages/platform-client/test/plan-rules.test.ts"), join(root, "../../packages/platform-client/test/registry.test.ts"), join(root, "../../packages/platform-client/test/schema.test.ts"), join(root, "../../packages/platform-client/test/shared-read.test.ts")], root],
   ["Package tests: packages/ui/test", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/ui/test/bundled.test.ts"), join(root, "../../packages/ui/test/command.test.ts"), join(root, "../../packages/ui/test/legacy-compat.test.ts"), join(root, "../../packages/ui/test/machine-status.test.ts"), join(root, "../../packages/ui/test/missing-folder.test.ts"), join(root, "../../packages/ui/test/tasks/view.test.ts"), join(root, "../../packages/ui/test/tool-marks.test.ts")], root],
+  ["Remote loopback helper notifies reactive consumers when resolved later", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "../../packages/ui/test/remote-loopback.test.ts")], root],
+  ["Attachments stay square in the composer", process.execPath, ["--test", join(root, "tests/unit/attachments-square.test.mjs")], root],
+  ["Billing scope routes follow the active workspace and organization", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/billing-scope.test.ts")], root],
+  ["An Enterprise code is read and redeemed once, never in the address", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/agreement-code.test.ts")], root],
+  ["Composer buffer preserves text and selection", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/composer-buffer.test.ts")], root],
+  ["Composer height scales within its bounds", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/composer-height.test.ts")], root],
+  ["Engine query cache deduplicates and invalidates reads", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/engine-query-cache.test.ts")], root],
+  ["Extension permissions and marks match the UI catalog", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/extension-permissions.test.ts")], root],
+  ["Free router wake-on-send retries cleanly and hydrates platform policy", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/free-router-wake.test.ts")], root],
+  ["Front-gate base-diff classification and step selection rules hold", process.execPath, ["--test", join(root, "tests/unit/front-gate-diff.test.mjs")], root],
+  ["MCP sign-in flow tracks login waits and transport routes", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/mcp-sign-in.test.ts")], root],
+  ["Memory account reads follow the workspace organization", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/memory-account.test.ts")], root],
+  ["Onboarding GitHub account flow uses the Danil app", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/onboarding-github-account.test.ts")], root],
+  ["Onboarding MCP sign-in flow updates integration cards cleanly", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/onboarding-mcp-sign-in.test.ts")], root],
+  ["Plain status sentences strip raw error codes and preserve readable copy", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/plain-sentence.test.ts")], root],
+  ["Shared clock ticks once for all subscribers", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/shared-clock.test.ts")], root],
+  ["Thinking lag decoupling isolates streaming updates", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/thinking-lag-decoupling.test.ts")], root],
+  ["Tool cancellation causes keep distinct copy and activity blocks", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/tool-cancel.test.ts")], root],
+  ["Web tasks on another org machine route through its session", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/web-task-other-org-machine.test.ts")], root],
   ["Chat visual directives split the message with the Danil and the old name", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/visual-directive.test.ts")], root],
   ["Startup identity migration gate covers all states, retry, continue-without-migrating and the nothing-to-migrate mark", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/migration-store.test.ts")], root],
   ["Build variables read the Danil name and fall back to the old one", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/build-env.test.ts")], root],
@@ -112,11 +137,12 @@ const steps = [
   ["Drafts own text references attachments and rollback", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/drafts-store.test.ts")], root],
   ["Draft isolation, plain mention highlights and cached scroll behavior avoid redundant work", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/drafts-mentions-scroll-perf.test.ts")], root],
   ["Conversation handoff waits for terminal and stop settlement", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/conversation-handoff.test.ts")], root],
+  ["«Preparing» stays below the message it prepares when the engine sends the queue", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/handoff-order.test.ts")], root],
+  ["A task whose turn ended is free again, with a machine off or a lost notice", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/stuck-turn.test.ts")], root],
   ["Task queues own retention persistence and session scope", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/task-queues-store.test.ts")], root],
   ["Threads own transcript history and streaming reconciliation", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/threads-store.test.ts")], root],
   ["A finished answer never goes back into the activity row, live or from history, while narration still folds", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/answer-stays-visible.test.ts")], root],
   ["With its machine off a task shows its last copy with a notice and pending rows, and swaps to the live thread when it comes back", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/offline-copy-mount.test.mjs")], root],
-  ["A message to an unreachable task waits as pending and leaves once; reopening it shows the last copy with its notice until it answers", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/offline-outbox-window.test.mjs")], root],
   ["The recent read-only copy is bounded, keyed by machine, workspace and context, paints while reading and gives way to the live thread", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/offline-copy.test.ts")], root],
   ["The outbox persists unsent messages and delivers them in order, once, after a restart too", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/outbox.test.ts")], root],
   ["The thread LRU releases the oldest unprotected hidden threads and drains soft overshoot", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/thread-lru.test.ts")], root],
@@ -153,7 +179,7 @@ const steps = [
   ["Messaging connect card opens normal flow without querying billing and renders Pro+ notice only on creation error", process.execPath, ["--test", join(root, "tests/unit/messaging-connect-authority.test.mjs")], root],
   ["Web uses platform without direct database dependencies", process.execPath, [join(root, "scripts/guards/web-platform.mjs")], root],
   ["El consentimiento gratuito conserva su política y destino (free-model-policy.test.ts)", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/free-model-policy.test.ts")], root],
-  ["El aviso MCP no absorbe mensajes ajenos ni modifica el historial", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/free-mcp-notice.test.ts")], root],
+  ["El aviso MCP no absorbe mensajes ajenos ni modifica el historial", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/mcp-notice.test.ts")], root],
   ...(SKIP_RUST ? [] : [engineStep]),
   cliStep,
   ["The Danil launchers keep the CLI and refuse collisions", process.execPath, ["--test", join(root, "tests/unit/cli-path.test.mjs")], root],
@@ -161,6 +187,7 @@ const steps = [
   ["The scope of --quick comes from the diff and stops without a green when in doubt", process.execPath, ["--test", join(root, "tests/unit/verify-scope.test.mjs")], root],
   ["The pre-push hook checks what the push changes", process.execPath, ["--test", join(root, "tests/unit/pre-push.test.mjs")], root],
   ["Installing the hooks keeps a foreign core.hooksPath", process.execPath, ["--test", join(root, "tests/unit/install-hooks.test.mjs")], root],
+  ["Release notes only name installers the release has", process.execPath, ["--test", join(root, "tests/unit/release-notes.test.mjs")], root],
   ["A release package cannot be built without the bundled tools", process.execPath, ["--test", join(root, "tests/unit/desktop-build.test.mjs")], root],
   ["A release artifact without its bundled tools is not published", process.execPath, ["--test", join(root, "tests/unit/desktop-release-verify.test.mjs")], root],
   ["Wave 2 thin danil and kn sidecars are downloaded, verified and pinned without breaking Wave 1 locks", process.execPath, ["--test", join(root, "tests/unit/engine-thin-cli.test.mjs")], root],
@@ -197,6 +224,9 @@ const steps = [
   ["The task rail mounts the rows near view and reserves the height of the rest", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/row-window.test.ts")], root],
   ["The sidebar filters by folder and agent and splits into sections or groups", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/sidebar-view.test.ts")], root],
   ["Desk cold start with the machines router installed after the startup selection reads the open workspace by its organization without a switch", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/workspace-startup-org-context.test.ts")], root],
+  ["The tasks of folders that arrive after startup are read without sending a message", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/initial-tasks-load.test.ts")], root],
+  ["A list a sleeping machine did not answer is read again when it wakes", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/machine-retry.test.ts")], root],
+  ["Files attached from Desk to a cloud task are read here, travel before queueing and never lose the message", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/queue-attachments.test.ts")], root],
   ["The left rail layout orders, toggles, collapses and adopts plugin sections without losing user preferences", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/rail-layout.test.ts")], root],
   ["The viewer keeps navigation and rejects retired channels", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/artifact-viewer.test.ts")], root],
   ["The window lets no material out", process.execPath, [join(root, "scripts/guards/csp.mjs")], root],
@@ -206,7 +236,7 @@ const steps = [
   ["The ui-ratchet guard counts, excludes and only lets the baseline go down", process.execPath, ["--test", join(root, "tests/unit/ui-ratchet.test.mjs")], root],
   ["The UI catalog matches the library and every component declares its layer", process.execPath, ["--experimental-strip-types", join(root, "../../packages/ui/scripts/ui-catalog.mjs"), "--check"], root],
   ["Remote children group by their row and deletion asks the engine when features are unknown", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/remote-children-scope.test.ts")], root],
-  ["The shared packages pass their tests", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/ui/test/*.test.ts"), join(root, "../../packages/ui/test/tasks/*.test.ts")], root],
+  ["The shared packages pass their tests", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "../../packages/ui/test/*.test.ts"), join(root, "../../packages/ui/test/tasks/*.test.ts")], root],
   ["`cn` recognizes the text scale", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/cn-text-scale.test.ts")], root],
   ["The design package says the same as the desktop", process.execPath, ["--experimental-strip-types", join(root, "scripts/guards/shared-design.mjs")], root],
   ["What is already translated does not get hardcoded again", process.execPath, [join(root, "scripts/guards/literals.mjs")], root],
@@ -558,6 +588,12 @@ const steps = [
     root,
   ],
   [
+    "Balance failure switches model and resends or restores rejected text once without losing or duplicating attachments",
+    process.execPath,
+    ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/balance-recovery.test.ts")],
+    root,
+  ],
+  [
     "Status catalog covers every known code, respects producer status_class and formats quota cleanly (G1)",
     process.execPath,
     ["--test", "--experimental-strip-types", join(root, "tests/unit/status-catalog.test.ts")],
@@ -620,6 +656,9 @@ const steps = [
     root,
   ],
   ["Bundles the front", process.execPath, [join(root, "node_modules/vite/bin/vite.js"), "build"], root],
+  ["A message to an unreachable task waits as pending and leaves once; reopening it shows the last copy with its notice until it answers", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/offline-outbox-window.test.mjs")], root],
+  ["Git Control GitHub settings hydrate from SWR cache and revalidate cleanly", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/github-account-settings.test.mjs")], root],
+  ["Markdown renderer and micromark stay in lazy chunks outside the main bundle", process.execPath, ["--test", join(root, "tests/unit/web-lazy-markdown.test.mjs")], root],
   ["Initial load stays under its ceiling", process.execPath, [join(root, "tests/perf/bundle-size.mjs")], root],
   ["Front mounts", process.execPath, [join(root, "scripts/guards/mount-frontend.mjs")], root],
   ["Task notices mount", process.execPath, [join(root, "scripts/guards/mount-task-notices.mjs")], root],
@@ -702,6 +741,7 @@ const steps = [
   ["Danil Machines: account GitHub through the Worker, with its routes and codes", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/platform-client/test/github.test.ts")], root],
   ["GitHub account pool and workspace account: contract routes, Idempotency-Key, fail-closed binding and Desk edge path", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/platform-client/test/github-accounts.test.ts")], root],
   ["On the web account GitHub is answered by the Worker, not a machine", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/web-github-account.test.ts")], root],
+  ["Add project lists a freshly connected GitHub without waiting for an agent", process.execPath, ["--test", "--test-force-exit", join(root, "tests/unit/add-project-github.test.mjs")], root],
   ["GitHub account SWR cache stores only non-secret display metadata and clears with web caches", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/github-account-cache.test.ts")], root],
   ["Account credentials: the Worker client and TERMINUS-SECRET/1 sealing with the engine vectors", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/platform-client/test/credentials.test.ts"), join(root, "../../packages/platform-client/test/seal.test.ts")], root],
   ["The desktop rail takes the other machines' workspaces from this engine, for every session, until it removes them", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/engine-workspaces.test.ts")], root],
@@ -724,22 +764,15 @@ const steps = [
   ...(SKIP_RUST ? [] : rustSteps.slice(1)),
 ];
 
-const undocumented = undocumentedGuards();
-if (undocumented.length) {
-  console.error("Guard catalog out of date in docs/guards.md:");
-  for (const guard of undocumented) console.error(`  ${guard}`);
-  console.error("\nFix the rows of docs/guards.md before verifying.");
-  process.exit(1);
-}
+if (!ONLY_STEPS_FILE) {
+  const undocumented = undocumentedGuards();
+  if (undocumented.length) {
+    console.error("Guard catalog out of date in docs/guards.md:");
+    for (const guard of undocumented) console.error(`  ${guard}`);
+    console.error("\nFix the rows of docs/guards.md before verifying.");
+    process.exit(1);
+  }
 
-/**
- * Pruebas fuera de la cadena a propósito, cada una con su causa: fallan igual en la base del tren y su
- * arreglo no es de este cambio. Se listan en cada corrida; una que vuelva a pasar se registra y sale de aquí.
- */
-const PENDING_REPAIR = new Map([
-]);
-
-{
   const scheduled = new Set(steps.flatMap(([, , args]) => args));
   const packages = join(root, "../../packages");
   const packageTests = ["", "features"].flatMap((group) =>
@@ -749,9 +782,7 @@ const PENDING_REPAIR = new Map([
   const unscheduled = roots.flatMap((dir) => [...walkFiles(dir)])
     .filter((path) => /\.test\.(ts|mjs)$/.test(path))
     .filter((path) => !scheduled.has(path))
-    .map((path) => relative(root, path).replaceAll("\\", "/"))
-    .filter((path) => !PENDING_REPAIR.has(path));
-  for (const [path, why] of PENDING_REPAIR) console.log(`  Outside the chain until repaired: ${path} — ${why}`);
+    .map((path) => relative(root, path).replaceAll("\\", "/"));
   if (unscheduled.length > 0) {
     console.error(
       `\n  Tests outside the chain: ${unscheduled.join(", ")}` +
@@ -859,31 +890,57 @@ async function takeLock() {
 }
 
 let failure = null;
+const failures = [];
+const reportedSteps = [];
 const skipped = [];
 const JOBS = budget();
 const pool = slots(JOBS);
+
+const isCargoLane = (step) => rustSteps.includes(step) && step !== engineStep;
+const isPerf = ([, , args]) => args.some((arg) => typeof arg === "string" && (arg.includes("tests/perf/") || arg.endsWith("verify-front/mount-budget.mjs")));
+const firstBuild = steps.findIndex(isVite);
+function stageOf(step) {
+  if (step === engineStep) return "engine";
+  if (isVite(step)) return "vite";
+  if (isCargoLane(step)) return "cargo";
+  const index = steps.indexOf(step);
+  if (index >= 0 && index < firstBuild) return "beforeBuild";
+  if (isPerf(step) && !step[0].startsWith("Initial load")) return "measured";
+  return "afterBuild";
+}
 
 async function runStep(step, weight = 1) {
   const [name, cmd, args, cwd] = step;
   await pool.acquire(weight);
   try {
-    if (failure) return;
+    if (!CONTINUE_ON_ERROR && failure) return;
+    const baseRecord = { name, stage: stageOf(step), isNode: cmd === process.execPath, cmd, args, cwd };
     if (SKIP_RUST && name === cliStep[0]) {
       console.log(`  ${name.padEnd(50)}SKIPPED`);
-      skipped.push([name, "--no-cargo: needs rustc and the pinned sidecar; it runs in the full chain and verify (rust).", true]);
+      skipped.push([name, "--no-cargo: needs rustc and the pinned sidecar; it runs in the full chain and rust-gate.", true]);
+      reportedSteps.push({ ...baseRecord, status: "skipped", expectedSkip: true });
       return;
     }
     const isCargo = cmd === rustBuild.command;
     const start = Date.now();
     const result = await run(cmd, args, cwd, isCargo && cwd === backend && args[0] !== "fmt" ? rustBuild.env : process.env, isCargo ? CARGO_TIMEOUT_MS : STEP_TIMEOUT_MS);
-    if (result.status === 0) console.log(`  ${name.padEnd(50)}ok   ${((Date.now() - start) / 1000).toFixed(1)}s`);
-    else if (result.status === SKIPPED_EXIT_CODE) {
+    const elapsed = ((Date.now() - start) / 1000).toFixed(1);
+    if (result.status === 0) {
+      console.log(`  ${name.padEnd(50)}ok   ${elapsed}s`);
+      reportedSteps.push({ ...baseRecord, status: "ok", exitStatus: 0 });
+    } else if (result.status === SKIPPED_EXIT_CODE) {
       console.log(`  ${name.padEnd(50)}SKIPPED`);
       skipped.push([name, outputOf(result)]);
-    } else if (!failure) {
-      console.log(`  ${name.padEnd(50)}${result.timedOut ? "TIMEOUT" : "FAILED"}`);
-      failure = { name, cmd, args, e: result };
-      for (const child of running) killGroup(child);
+      reportedSteps.push({ ...baseRecord, status: "skipped", expectedSkip: false });
+    } else {
+      console.log(`  ${name.padEnd(50)}${result.timedOut ? "TIMEOUT" : "FAILED"}  ${elapsed}s`);
+      reportedSteps.push({ ...baseRecord, status: "failed", timedOut: result.timedOut, exitStatus: result.status });
+      const entry = { name, cmd, args, e: result };
+      failures.push(entry);
+      if (!failure) failure = entry;
+      if (!CONTINUE_ON_ERROR) {
+        for (const child of running) killGroup(child);
+      }
     }
   } finally {
     pool.release(weight);
@@ -895,16 +952,23 @@ async function runInOrder(list, weight) {
   for (const step of list) await runStep(step, weight);
 }
 
-const isCargoLane = (step) => rustSteps.includes(step) && step !== engineStep;
-const isPerf = ([, , args]) => args.some((arg) => typeof arg === "string" && (arg.includes("tests/perf/") || arg.endsWith("verify-front/mount-budget.mjs")));
-const firstBuild = steps.findIndex(isVite);
-const scope = QUICK ? quickScope({ root, base: BASE, steps, rustSteps, cliStep, engineStep, isVite, requiresDist: REQUIRES_DIST, skipRust: SKIP_RUST }) : {};
+let missingOnlySteps = [];
+let selectedPlan = null;
+if (ONLY_STEPS_FILE) {
+  const requestedNames = JSON.parse(readFileSync(ONLY_STEPS_FILE, "utf8"));
+  const selection = selectStepsWithPrerequisites(steps, requestedNames, stageOf);
+  selectedPlan = selection.selected;
+  missingOnlySteps = selection.missingNames;
+}
+
+const scope = QUICK && !ONLY_STEPS_FILE ? quickScope({ root, base: BASE, steps, rustSteps, cliStep, engineStep, isVite, requiresDist: REQUIRES_DIST, skipRust: SKIP_RUST }) : {};
 // Sin plan, `--quick` no corre la cadena completa en esta máquina: compite con el motor por la CPU.
 if (scope.reason) {
   for (const line of quickRefusal(scope.reason)) console.error(line);
   process.exit(1);
 }
-const omitted = scope.plan ? steps.filter((step) => !scope.plan.has(step)) : [];
+const activePlan = selectedPlan ?? scope.plan ?? null;
+const omitted = activePlan ? steps.filter((step) => !activePlan.has(step)) : [];
 const planned = (step) => !omitted.includes(step);
 const beforeBuild = steps.slice(0, firstBuild).filter((step) => step !== engineStep && planned(step));
 const afterBuild = steps.slice(firstBuild).filter((step) => !isVite(step) && !isCargoLane(step) && (!isPerf(step) || step[0].startsWith("Initial load")) && planned(step));
@@ -922,35 +986,51 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
 }
 console.log(`  Up to ${JOBS} steps at a time (VERIFY_JOBS changes it).`);
 if (scope.plan) console.log(`  --quick against ${BASE} (${scope.mergeBase}): ${scope.count} files changed, ${steps.length - omitted.length} of ${steps.length} steps. This is NOT a full verification.`);
+if (ONLY_STEPS_FILE) console.log(`  --only-steps-file: running ${steps.length - omitted.length} of ${steps.length} steps (${missingOnlySteps.length} absent in this checkout).`);
 console.log("");
 
+const keepGoing = () => CONTINUE_ON_ERROR || !failure;
 if (steps.includes(engineStep) && planned(engineStep)) await runStep(engineStep);
-if (!failure) await runAll(beforeBuild);
-if (!failure) await runInOrder(steps.filter((step) => isVite(step) && planned(step)), JOBS);
+if (keepGoing()) await runAll(beforeBuild);
+if (keepGoing()) await runInOrder(steps.filter((step) => isVite(step) && planned(step)), JOBS);
 // `generate_context!` lee `dist/`: cargo antes de vite falla en un checkout limpio.
-const cargoLane = SKIP_RUST || failure ? Promise.resolve() : runInOrder(steps.filter((step) => isCargoLane(step) && planned(step)), Math.ceil(JOBS / 2));
-if (!failure) await runAll(afterBuild);
+const cargoLane = SKIP_RUST || !keepGoing() ? Promise.resolve() : runInOrder(steps.filter((step) => isCargoLane(step) && planned(step)), Math.ceil(JOBS / 2));
+if (keepGoing()) await runAll(afterBuild);
 await cargoLane;
 // Miden un techo de gasto; con otros pasos al lado medirían esa carga.
-if (!failure) await runInOrder(measured, JOBS);
+if (keepGoing()) await runInOrder(measured, JOBS);
 releaseLock();
 
-if (failure) {
-  const { name, cmd, args, e } = failure;
-  console.error(`\n  Failed: ${name}`);
-  console.error(`      ${[cmd, ...args].join(" ")}`);
-  if (e?.signal) console.error(`      ended by signal ${e.signal}`);
-  if (e?.timedOut) console.error("      passed its deadline and was killed with its children");
-  console.error("");
-  for (const [stream, output] of [["stdout", e?.stdout], ["stderr", e?.stderr]]) {
-    const text = (output ?? "").toString().trimEnd();
-    if (!text) continue;
-    const lines = text.split("\n");
-    console.error(`      ${stream}:`);
-    for (const line of lines.slice(-40)) console.error(`      ${line}`);
-    if (lines.length > 40) console.error(`\n  (${lines.length - 40} earlier lines of ${stream} — run that command alone again)`);
+if (REPORT_JSON) {
+  const allReported = [
+    ...reportedSteps,
+    ...missingOnlySteps.map((name) => ({ name, status: "missing" })),
+  ];
+  writeFileSync(
+    REPORT_JSON,
+    JSON.stringify({ repoRoot, platform: PLATFORM, skipRust: SKIP_RUST, steps: allReported }, null, 2),
+  );
+}
+
+if (failures.length > 0) {
+  const listToPrint = CONTINUE_ON_ERROR ? failures : [failures[0]];
+  if (CONTINUE_ON_ERROR) console.error(`\n  Failed steps (${failures.length}):`);
+  for (const { name, cmd, args, e } of listToPrint) {
+    console.error(`\n  Failed: ${name}`);
+    console.error(`      ${[cmd, ...args].join(" ")}`);
+    if (e?.signal) console.error(`      ended by signal ${e.signal}`);
+    if (e?.timedOut) console.error("      passed its deadline and was killed with its children");
+    console.error("");
+    for (const [stream, output] of [["stdout", e?.stdout], ["stderr", e?.stderr]]) {
+      const text = (output ?? "").toString().trimEnd();
+      if (!text) continue;
+      const lines = text.split("\n");
+      console.error(`      ${stream}:`);
+      for (const line of lines.slice(-40)) console.error(`      ${line}`);
+      if (lines.length > 40) console.error(`\n  (${lines.length - 40} earlier lines of ${stream} — run that command alone again)`);
+    }
+    console.error("");
   }
-  console.error("");
   process.exit(1);
 }
 

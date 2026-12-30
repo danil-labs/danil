@@ -1,17 +1,14 @@
 import {
   type GithubAccountList,
-  type GithubInstallations,
   type GithubStatus,
   type GithubWorkspaceBinding,
   githubAccountsOf,
-  githubInstallationsOf,
   githubStatusOf,
   githubWorkspaceBindingOf,
 } from "../../../../packages/platform-client/src/github.ts";
 
 export type MobileGithubCacheEntry = {
   status: GithubStatus;
-  installs: GithubInstallations | null;
   /** El pool de la organización y la cuenta de este workspace; `null` si el borde no los sirve. */
   accounts: GithubAccountList | null;
   binding: GithubWorkspaceBinding | null;
@@ -54,7 +51,6 @@ export function writeMobileGithubCache(
   workspace: string | null | undefined,
   next: {
     status: GithubStatus;
-    installs: GithubInstallations | null;
     accounts?: GithubAccountList | null;
     binding?: GithubWorkspaceBinding | null;
     updatedAt?: number;
@@ -67,7 +63,6 @@ export function writeMobileGithubCache(
     if (status.organization_id && status.organization_id !== orgId.trim()) return null;
     const entry: MobileGithubCacheEntry = {
       status,
-      installs: next.installs ? githubInstallationsOf(next.installs) : null,
       accounts: next.accounts ? githubAccountsOf(next.accounts) : null,
       binding: next.binding ? githubWorkspaceBindingOf(next.binding) : null,
       updatedAt: next.updatedAt ?? Date.now(),

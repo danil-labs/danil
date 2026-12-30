@@ -15,7 +15,10 @@ import { edgeMachinesPlane } from "./controlPlane";
 import { edgeControlPlane, relayOriginsOf } from "./edge";
 import { callContext, chosenOrgOf, chosenOrgText, reloadsAfterChoosing } from "./edge-sessions";
 import { type EdgeSession, type EdgeSessionState, edgeSession } from "./edgeSession";
+import { closeSession } from "./free-router-pass";
 import { clearMobileGithubCache } from "./githubCache";
+import { LEGACY_SW_RELOADED, clearLegacyServiceWorkers } from "./update";
+import { WEB_BASE } from "./alpha-mode";
 
 /** Marca de «salió a propósito»: la entrada no vuelve a abrir WorkOS sola (`signin.tsx`). */
 export const SIGNED_OUT = "danil.web.signed-out";
@@ -53,7 +56,10 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
   const plane = useMemo(() => edgeMachinesPlane(edge, contextId), [edge, contextId]);
 
   useEffect(() => {
-    const made = edgeSession({ ...edge.identity, signedIn: edge.signedIn }, { copies: hasSessionCopies, remembered: chosenOrg });
+    const made = edgeSession(
+      { ...edge.identity, signedIn: edge.signedIn },
+      { copies: hasSessionCopies, remembered: chosenOrg, initialAttempts: 3 },
+    );
     // La sesión pudo terminar en otra pestaña o con la página oculta: al avisar o al volver, se pregunta.
     const ended = sessionEndedChannel(() => void made.check());
     let before: string | null = null;
@@ -85,10 +91,27 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
     });
     setSession(made);
     void made.load();
-    const onVisible = () => { if (document.visibilityState === "visible") void made.check(); };
+    // Si una instalación previa (PWA vieja en raíz) dejó otro Service Worker controlando la ventana, se retira.
+    if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
+      void clearLegacyServiceWorkers(navigator.serviceWorker, `${WEB_BASE}m/`, window.location.origin).then((cleaned) => {
+        if (!cleaned) return;
+        try {
+          if (window.sessionStorage.getItem(LEGACY_SW_RELOADED)) return;
+          window.sessionStorage.setItem(LEGACY_SW_RELOADED, "1");
+        } catch {}
+        window.location.reload();
+      });
+    }
+    const onVisible = () => { if (document.visibilityState === "visible") void made.resume(); };
+    const onOnline = () => void made.resume();
+    const onPageShow = (event: PageTransitionEvent) => { if (event.persisted) void made.resume(); };
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("pageshow", onPageShow);
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("pageshow", onPageShow);
       ended.close();
       off();
       made.stop();
@@ -97,9 +120,9 @@ export function EdgeAccountProvider({ children, context: Provided, deployment }:
 
   const person = state.kind === "signed_in" ? state.person : null;
   const unauthorized = useCallback(async () => (session ? session.recheck() : true), [session]);
-  const retry = useCallback(() => void session?.load(), [session]);
+  const retry = useCallback(() => (session ? session.retry() : Promise.resolve()), [session]);
   const signOut = useCallback(async () => {
-    if (!session || !(await session.signOut())) throw new Error("sign_out_unconfirmed");
+    await closeSession(session);
     writeCompatStorage(window.sessionStorage, SIGNED_OUT, "1");
   }, [session]);
 

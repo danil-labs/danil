@@ -205,6 +205,7 @@ export function createContextRelayPool(time: Clock = clock, limit = 4, allowed: 
           if (!closed && entry.wanted && allowed(context, machine) && active(machine) < limit) entry.open();
         },
         pause: () => entry.relay?.pause?.(),
+        refreshAdmission: () => entry.relay?.refreshAdmission?.() ?? Promise.resolve(false),
         blocked: () => entry.relay?.blocked?.() ?? null,
         deferred: () => entry.relay?.deferred?.() ?? { actions: [], done: [] },
         subscribe(value) { after = value; if (recoveringRelay !== entry.relay) entry.relay?.subscribe(value); },

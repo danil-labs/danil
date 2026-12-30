@@ -10,7 +10,8 @@ import { createDraftsStore } from "../../../../packages/features/drafts/src/inde
 import { createLastSentAtCache, lastSentAt } from "../../../../packages/ui/src/lib/chat/nextSteps.ts";
 import { pasoDe } from "../../../../packages/ui/src/lib/steps.ts";
 import { highlightSpans } from "../../../../packages/ui/src/lib/taskMentions.ts";
-import { isTypingActive, markTypingActivity, resetTypingActivity } from "../../../../packages/ui/src/lib/typingActivity.ts";
+
+const mcpNoticeLabels = { "chat.notice.free_router_mcp_unavailable": "mcp", "chat.notice.mcp_reserved_env": "mcp" };
 
 test("createDraftsStore updates input without notifying unrelated draft observers", () => {
   let metaRuns = 0;
@@ -269,23 +270,23 @@ test("createChatBlocksCache matches uncached computation across streaming, tools
     activityOwners: new Map(),
     busy,
     hasHandoff: false,
-    freeNoticeLabel: "mcp",
+    mcpNoticeLabels,
     helpers,
   }, undefined);
 
-  let prev = cached.build({ msgs: [...baseMsgs, { role: "agent", text: "part1" }], activities: [], activityOwners: new Map(), busy: true, hasHandoff: false, freeNoticeLabel: "mcp", helpers }, undefined);
+  let prev = cached.build({ msgs: [...baseMsgs, { role: "agent", text: "part1" }], activities: [], activityOwners: new Map(), busy: true, hasHandoff: false, mcpNoticeLabels, helpers }, undefined);
   assert.deepEqual(prev, fullOnly([...baseMsgs, { role: "agent", text: "part1" }], true));
 
   const streamMsgs: Msg[] = [...baseMsgs, { role: "system", meta: "usó", text: "Read" }, { role: "agent", text: "part1 part2" }];
-  prev = cached.build({ msgs: streamMsgs, activities: [], activityOwners: new Map(), busy: true, hasHandoff: false, freeNoticeLabel: "mcp", helpers }, prev);
+  prev = cached.build({ msgs: streamMsgs, activities: [], activityOwners: new Map(), busy: true, hasHandoff: false, mcpNoticeLabels, helpers }, prev);
   assert.deepEqual(prev, fullOnly(streamMsgs, true));
 
   const withQuota: Msg[] = [...baseMsgs, { role: "system", meta: "fallo", text: "quota", fallo: { clase: "cupo", detail: "limit" } }, { role: "system", meta: "cupo", text: "wait" }];
-  prev = cached.build({ msgs: withQuota, activities: [], activityOwners: new Map(), busy: false, hasHandoff: false, freeNoticeLabel: "mcp", helpers }, prev);
+  prev = cached.build({ msgs: withQuota, activities: [], activityOwners: new Map(), busy: false, hasHandoff: false, mcpNoticeLabels, helpers }, prev);
   assert.deepEqual(prev, fullOnly(withQuota, false));
 
   const prepended: Msg[] = [{ role: "user", text: "older" }, ...streamMsgs];
-  const afterPrepend = cached.build({ msgs: prepended, activities: [], activityOwners: new Map(), busy: true, hasHandoff: false, freeNoticeLabel: "mcp", helpers }, prev);
+  const afterPrepend = cached.build({ msgs: prepended, activities: [], activityOwners: new Map(), busy: true, hasHandoff: false, mcpNoticeLabels, helpers }, prev);
   assert.deepEqual(afterPrepend, fullOnly(prepended, true));
 });
 
@@ -303,14 +304,7 @@ test("createLastSentAtCache reuses Map when only agent messages change", () => {
   assert.equal(third.get("Option B"), 2);
 });
 
-test("typingActivity tracks recent input and lotesDeDeltas preserves transform chunk order", () => {
-  resetTypingActivity();
-  assert.equal(isTypingActive(180, 1000), false);
-  markTypingActivity(950);
-  assert.equal(isTypingActive(180, 1050), true);
-  assert.equal(isTypingActive(180, 1200), false);
-  resetTypingActivity();
-
+test("lotesDeDeltas preserves transform chunk order", () => {
   let seq = 0;
   let frameRun: (() => void) | null = null;
   const events: string[] = [];

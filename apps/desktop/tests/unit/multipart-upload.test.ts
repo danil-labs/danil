@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { caminoDeArchivo } from "../../../../packages/features/chat/src/model/attachmentRoute.ts";
+import { resolveAttachmentRoute } from "../../../../packages/features/chat/src/model/attachmentRoute.ts";
 import { reservar, reservarFija, visibles, cerrar, quitarFija, type CajaEnCamino } from "../../../../packages/features/chat/src/model/attachmentSlots.ts";
 import { FetchFailure, fetchToMachine, partRange, resumeKey, uploadMultipart, type UploadPorts, type UploadSource } from "../../../../packages/features/chat/src/model/multipartUpload.ts";
 import { isUploadRoute, uploadsClient, uploadWorkspaceOf, UploadsUnavailable } from "../../../../packages/platform-client/src/uploads.ts";
@@ -198,16 +198,16 @@ test("cancelling while the machine fetches cancels there too", async () => {
 });
 
 test("route per file: small and admitted as bytes, the rest in parts or a notice", () => {
-  const grandes = { documentos: true, grandes: true };
-  const viejo = { documentos: true, grandes: false };
-  assert.equal(caminoDeArchivo({ name: "a.png", type: "image/png", size: 1 * MiB }, grandes), "bytes");
-  assert.equal(caminoDeArchivo({ name: "a.pdf", type: "application/pdf", size: 11 * MiB }, grandes), "bytes");
-  assert.equal(caminoDeArchivo({ name: "a.pdf", type: "application/pdf", size: 11 * MiB + 1 }, grandes), "partes");
-  assert.equal(caminoDeArchivo({ name: "a.zip", type: "application/zip", size: 10 }, grandes), "partes");
-  assert.equal(caminoDeArchivo({ name: "a.mov", type: "video/quicktime", size: 3 * 1024 * MiB }, grandes), "partes");
-  assert.equal(caminoDeArchivo({ name: "a.mov", type: "video/quicktime", size: 3 * 1024 * MiB }, viejo), "actualizando");
-  assert.equal(caminoDeArchivo({ name: "a.png", type: "image/png", size: 1 * MiB }, viejo), "bytes");
-  assert.equal(caminoDeArchivo({ name: "a.pdf", type: "application/pdf", size: 1 * MiB }, { documentos: false, grandes: true }), "partes");
+  const grandes = { documents: true, large: true };
+  const viejo = { documents: true, large: false };
+  assert.equal(resolveAttachmentRoute({ name: "a.png", type: "image/png", size: 1 * MiB }, grandes), "bytes");
+  assert.equal(resolveAttachmentRoute({ name: "a.pdf", type: "application/pdf", size: 11 * MiB }, grandes), "bytes");
+  assert.equal(resolveAttachmentRoute({ name: "a.pdf", type: "application/pdf", size: 11 * MiB + 1 }, grandes), "parts");
+  assert.equal(resolveAttachmentRoute({ name: "a.zip", type: "application/zip", size: 10 }, grandes), "parts");
+  assert.equal(resolveAttachmentRoute({ name: "a.mov", type: "video/quicktime", size: 3 * 1024 * MiB }, grandes), "parts");
+  assert.equal(resolveAttachmentRoute({ name: "a.mov", type: "video/quicktime", size: 3 * 1024 * MiB }, viejo), "updating");
+  assert.equal(resolveAttachmentRoute({ name: "a.png", type: "image/png", size: 1 * MiB }, viejo), "bytes");
+  assert.equal(resolveAttachmentRoute({ name: "a.pdf", type: "application/pdf", size: 1 * MiB }, { documents: false, large: true }), "parts");
 });
 
 test("a large file's box stays at the end and does not shift the others", () => {
@@ -259,13 +259,13 @@ test("Desk → remote: what does not fit in bytes goes through `large` when both
   const { moveAttachments, NotMovable } = await import("../../../../packages/features/chat/src/queries/remoteAttachments.ts");
   const calls: string[] = [];
   const mover = {
-    documentos: true,
+    documents: true,
     read: async (path: string) => (path.endsWith(".png") ? { data_url: "data:image/png;base64,AAAA" } : { data_url: null }),
     save: async (_mime: string, _datos: string, nombre: string) => { calls.push(`save ${nombre}`); return `/vm/${nombre}`; },
     prepare: async (paths: string[]) => { calls.push(`prepare ${paths.join(",")}`); return paths; },
   };
   await assert.rejects(moveAttachments(["/mac/a.png", "/mac/video.mov"], mover), (e: unknown) => e instanceof NotMovable);
-  assert.deepEqual(calls, [], "without `large` nothing travels");
+  assert.deepEqual(calls, [] as string[], "without `large` nothing travels");
   const out = await moveAttachments(["/mac/a.png", "/mac/video.mov"], { ...mover, large: async (path) => { calls.push(`large ${path}`); return "/vm/attachments/x/video.mov"; } });
   assert.deepEqual(out, ["/vm/a.png", "/vm/attachments/x/video.mov"]);
   assert.deepEqual(calls, ["save a.png", "large /mac/video.mov", "prepare /vm/a.png,/vm/attachments/x/video.mov"]);

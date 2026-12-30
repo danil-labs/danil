@@ -2,6 +2,7 @@ import type { Component } from "solid-js";
 import type { ConnectionDialogProps } from "../../../../ui/src/lib/account-auth.ts";
 import type { Consentimiento } from "../../../../ui/src/lib/freeRouterConsent.ts";
 import type { FreeModelPolicy } from "../../../../session/src/free-model-policy.ts";
+import type { PassStatus } from "../../../../session/src/free-router-wait.ts";
 
 /** Lo que el alta lee de la sesión de Danil de Configuración. */
 type SesionDelAlta = {
@@ -29,7 +30,7 @@ export type PuertosDelAlta = {
   DialogoDeConexion: Component<ConnectionDialogProps>;
   activatePlatformFreeRouter: (policy: FreeModelPolicy) => Promise<void>;
   withdrawPlatformFreeRouter: (policy: FreeModelPolicy) => Promise<void>;
-  syncPlatformFreeRouter: (policy: FreeModelPolicy) => Promise<"accepted" | "unconsented" | "not_offered" | "unavailable">;
+  syncPlatformFreeRouter: (policy: FreeModelPolicy) => Promise<PassStatus>;
   needsPlatformFreeRouter: (error: unknown) => boolean;
   platformFreeRouterError: (error: unknown) => string;
 };

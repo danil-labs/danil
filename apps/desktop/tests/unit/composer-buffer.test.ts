@@ -8,7 +8,6 @@ import {
   isSpecialComposerText,
 } from "../../../../packages/features/chat/src/screens/chat-composer-buffer.ts";
 import { saveBeforeReload } from "../../../../packages/ui/src/lib/new-version.ts";
-import { markTypingActivity, resetTypingActivity } from "../../../../packages/ui/src/lib/typingActivity.ts";
 
 const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -157,8 +156,7 @@ test("clear(), external input updates, and saveBeforeReload keep buffer and DOM 
   }
 });
 
-test("createThreadsStore batches delta, tool, command_output, and tool_done via frame queue without deferring for typing", () => {
-  resetTypingActivity();
+test("createThreadsStore batches delta, tool, command_output, and tool_done via frame queue", () => {
   const f = createRoot((dispose) => {
     const store = createThreadsStore({
       scope: { workspace: () => "W", generation: () => 1, paged: () => false },
@@ -176,7 +174,6 @@ test("createThreadsStore batches delta, tool, command_output, and tool_done via 
     f.store.beginActivity("s1", 1000);
     f.store.acceptSession("s1", { provider: "codex", turns: [{ id: "u1", role: "user", text: "hi" }] } as never, false, 1);
 
-    markTypingActivity();
     f.store.event({ kind: "delta", session: "s1", text: "working...", meta: null } as never, meta);
     f.store.event({ kind: "tool", session: "s1", id: "tool-1", text: "Read", target: "a.ts" } as never, meta);
     f.store.event({ kind: "command_output", session: "s1", text: "ok\n", meta: "command_output" } as never, meta);
@@ -189,13 +186,11 @@ test("createThreadsStore batches delta, tool, command_output, and tool_done via 
     assert.equal(f.store.messages().some((m) => m.text === "working..."), true);
     assert.equal(f.store.rows().s1.vivo.some((r) => r.paso?.ok === true), true);
   } finally {
-    resetTypingActivity();
     f.dispose();
   }
 });
 
-test("lotesDeDeltas default scheduler flushes live on the next frame even while typing is active", async () => {
-  resetTypingActivity();
+test("lotesDeDeltas default scheduler flushes live on the next frame", async () => {
   const prevRaf = globalThis.requestAnimationFrame;
   const prevCancelRaf = globalThis.cancelAnimationFrame;
   const prevDoc = globalThis.document;
@@ -210,12 +205,10 @@ test("lotesDeDeltas default scheduler flushes live on the next frame even while 
     applied.push(chunks.map((c) => ("text" in c ? c.text : "tx")).join(""));
   });
   try {
-    markTypingActivity();
     batches.meter("s1", "w1", { text: "chunk", author: null });
     await sleep(80);
-    assert.deepEqual(applied, ["chunk"], "live stream renders on its frame cadence without waiting for typing to pause");
+    assert.deepEqual(applied, ["chunk"], "live stream renders on its frame cadence");
   } finally {
-    resetTypingActivity();
     batches.vaciar();
     (globalThis as Record<string, unknown>).requestAnimationFrame = prevRaf;
     (globalThis as Record<string, unknown>).cancelAnimationFrame = prevCancelRaf;

@@ -83,9 +83,10 @@ export async function signInWithBrowser(name: string): Promise<DanilConnectStatu
 
 /** Cierra la sesión de esta instalación en `identity` y la borra del llavero; antes, el Free router suelta a la persona. */
 export async function signOut(): Promise<DanilConnectStatus> {
-  await signOutPlatform().catch(() => {});
-  cancelEdgeWrites();
-  forgetMachineNames();
-  clearGithubAccountCache();
-  return callEngine<DanilConnectStatus>("danil_sign_out");
+  return signOutPlatform(() => {
+    cancelEdgeWrites();
+    forgetMachineNames();
+    clearGithubAccountCache();
+    return callEngine<DanilConnectStatus>("danil_sign_out");
+  });
 }

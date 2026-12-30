@@ -1,6 +1,7 @@
 import { ATTACHMENT_DOCUMENTS_FEATURE } from "../../../../engine-client/src/index.ts";
 import { createEffect, createMemo, createSignal, onCleanup, untrack, type Accessor, type Setter } from "solid-js";
 import { callEngine } from "../../../../engine-client/src/client.ts";
+import { announcesFeature, windowMachineOptions } from "../../../../host/src/machine.ts";
 import { sessionRefresh } from "../../../../session/src/sessionRefresh.ts";
 import { withRemoteLaunchers, type RemoteScope } from "../../../../ui/src/lib/tasks/remote.ts";
 import { mayHaveImageThumbnail } from "../../../../ui/src/lib/attachment-mime.ts";
@@ -262,27 +263,25 @@ export function createCloneFolder(deps: CloneFolderDeps) {
   // Lo que se mandó a una tarea de otra máquina vive allá; lo que todavía no
   // salió (el globo mientras se manda) sigue en la de la ventana.
   async function previewOn(path: string, id: string | null): Promise<Preview> {
-    const there = deLaTarea(id);
-    if (!there) return callEngine<Preview>("preview_file", { path, rel: path });
+    const there = id ? deLaTarea(id) : draftOptions(), here = windowMachineOptions();
+    if (!there) return callEngine<Preview>("preview_file", { path, rel: path }, here);
     try {
       return await callEngine<Preview>("preview_file", { path, rel: path }, there);
     } catch {
-      return callEngine<Preview>("preview_file", { path, rel: path });
+      return callEngine<Preview>("preview_file", { path, rel: path }, here);
     }
   }
 
   /** Si la máquina de esas opciones anuncia la extensión de documentos. */
-  function documentosEn(options: { headers: Record<string, string> } | undefined): boolean {
-    const machine = options?.headers["x-danil-machine"];
-    const fila = machines().find((m) => (machine ? m.id === machine : m.local));
-    return fila?.features?.includes(ATTACHMENT_DOCUMENTS_FEATURE) === true;
+  function supportsDocumentAttachments(options: { headers: Record<string, string> } | undefined): boolean {
+    return announcesFeature(machines(), options, ATTACHMENT_DOCUMENTS_FEATURE) === true;
   }
 
-  /** Las opciones de la conversación abierta o del borrador, como en `pegarImagen`. */
+  /** Las opciones de la conversación abierta o del borrador, como en `savePastedAttachment`. */
   function opcionesDeAdjunto() {
     const abierta = sessionId();
     return abierta ? deLaTarea(abierta) : draftOptions();
   }
   const sessionsRetrying = () => retryingFolders() > 0;
-  return { clonEnCurso, setClonEnCurso, cuentasTocadas, setCuentasTocadas, firmas, modelosEnVivo, esperando, preguntadas, sesionesConEstado, sessionLists, refreshSessions, sessionsRetrying, carpetasDeTarea, refreshSessionsOnEvent, releerTrasHueco, previewDeAdjunto, miniaturaDeAdjunto, documentosEn, opcionesDeAdjunto, };
+  return { clonEnCurso, setClonEnCurso, cuentasTocadas, setCuentasTocadas, firmas, modelosEnVivo, esperando, preguntadas, sesionesConEstado, sessionLists, refreshSessions, sessionsRetrying, carpetasDeTarea, refreshSessionsOnEvent, releerTrasHueco, previewDeAdjunto, miniaturaDeAdjunto, supportsDocumentAttachments, opcionesDeAdjunto, };
 }

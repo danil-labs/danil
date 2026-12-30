@@ -137,3 +137,69 @@ test("a save tells the engine what this window has seen, and not what it queues 
   f.queue.enqueue(message("a")); await settled();
   assert.deepEqual(f.writes.at(-1)?.known.sort(), ["b", "other"]); f.dispose();
 });
+/** Lo que pasa al volver a una tarea: el motor siguió trabajando, no contestó o la ventana todavía no le había guardado algo. */
+function revisits(options: { asleep?: () => boolean; unborn?: () => string | null } = {}) {
+  return createRoot(dispose => {
+    const [scope, setScope] = createSignal<QueueScope>({ workspace: "A", generation: 1, session: "s1", project: "p1" });
+    const engine = new Map<string, Encolado[]>(), reads: { session: string; live: unknown }[] = [], failures: unknown[] = [];
+    const down = { reads: false, writes: false };
+    let gate: Promise<void> | null = null;
+    const queue = createTaskQueues({
+      scope,
+      readQueue: async (at, live) => { reads.push({ session: at.session, live }); await gate; if (down.reads) throw new Error("machine_off"); return [...(engine.get(at.session) ?? [])]; },
+      writeQueue: async (at, items) => { if (down.writes) throw new Error("link_down"); engine.set(at.session, [...items]); },
+      onSaveFailure: error => { failures.push(error); },
+      asleep: options.asleep, unborn: options.unborn,
+    } as Parameters<typeof createTaskQueues>[0]);
+    const go = (session: string | null, project = "p1") => { setScope({ ...scope(), session, project }); queue.detach(); };
+    return { queue, scope, setScope, engine, reads, failures, down, go, dispose, hold: (until: Promise<void> | null) => { gate = until; } };
+  });
+}
+test("coming back to a task shows its copy at once and then what the engine has now", async () => {
+  const f = revisits(); await f.queue.openSession("s1", "p1"); f.queue.enqueue(message("a")); await settled();
+  f.go("s2"); await f.queue.openSession("s2", "p1");
+  f.engine.set("s1", [message("other")]); // «a» salió y otra ventana encoló mientras se miraba otra tarea.
+  f.go("s1"); const opening = f.queue.openSession("s1", "p1"); assert.deepEqual(idsOf(f.queue.items()), ["a"]);
+  await opening; await settled(); assert.deepEqual(idsOf(f.queue.items()), ["other"]);
+  f.queue.enqueue(message("b")); await settled(); assert.deepEqual(idsOf(f.engine.get("s1")), ["other", "b"]); f.dispose();
+});
+test("a queue that could not be reread stays in hand, and saving afterwards does not delete it from the engine", async () => {
+  const f = revisits(); await f.queue.openSession("s1", "p1"); f.queue.enqueue(message("a")); await settled(); f.go("s2");
+  f.down.reads = true; f.go("s1"); await f.queue.openSession("s1", "p1", undefined, true).catch(() => {});
+  assert.deepEqual(idsOf(f.queue.items()), ["a"]);
+  f.down.reads = false; f.queue.enqueue(message("b")); await settled(); assert.deepEqual(idsOf(f.engine.get("s1")), ["a", "b"]); f.dispose();
+});
+test("a queue never read is not taken as empty: what is queued on it is added", async () => {
+  const f = revisits(); f.engine.set("s1", [message("a")]); f.down.reads = true;
+  await f.queue.openSession("s1", "p1").catch(() => {}); f.queue.adopt("s1"); f.down.reads = false;
+  f.queue.enqueue(message("b")); await settled(); assert.deepEqual(idsOf(f.engine.get("s1"))?.sort(), ["a", "b"]); assert.deepEqual(idsOf(f.queue.items())?.sort(), ["a", "b"]); f.dispose();
+});
+test("a reread after a failed save keeps what was not saved, and saves it", async () => {
+  const f = revisits(); await f.queue.openSession("s1", "p1"); f.queue.enqueue(message("a")); await settled();
+  f.down.writes = true; f.queue.enqueue(message("b")); await settled(); assert.equal(f.failures.length, 1);
+  f.engine.set("s1", []); f.down.writes = false; // El turno cerró: «a» salió y llega `done`.
+  await f.queue.openSession("s1", "p1", undefined, true); await settled();
+  assert.deepEqual(idsOf(f.queue.items()), ["b"]); assert.deepEqual(idsOf(f.engine.get("s1")), ["b"]); f.dispose();
+});
+test("what is queued while a slow task is still opening is not lost", async () => {
+  const f = revisits(); f.engine.set("s1", [message("a")]); let answer = () => {}; f.hold(new Promise(done => { answer = done; }));
+  const opening = f.queue.openSession("s1", "p1", undefined, true); f.queue.enqueue(message("early"));
+  answer(); await opening; await settled();
+  assert.deepEqual(idsOf(f.queue.items()), ["a", "early"]); assert.deepEqual(idsOf(f.engine.get("s1")), ["a", "early"]); f.dispose();
+});
+test("a task moved to another project does not bring back what the engine already sent", async () => {
+  const f = revisits(); await f.queue.openSession("s1", ""); f.setScope({ ...f.scope(), project: "" }); await f.queue.openSession("s1", ""); f.queue.enqueue(message("a")); await settled();
+  f.setScope({ ...f.scope(), project: "p2" }); f.engine.set("s1", []); f.queue.enqueue(message("b")); await settled();
+  assert.deepEqual(idsOf(f.engine.get("s1")), ["b"]); f.dispose();
+});
+test("what was queued during the first turn reaches the new task even if the person moved on", async () => {
+  let provisional: string | null = "nace-1"; const f = revisits({ unborn: () => provisional }); f.go(null);
+  f.queue.enqueue(message("next")); provisional = null; f.go("s2"); await f.queue.openSession("s2", "p1");
+  f.queue.born("nace-1", "s9", "p1"); await settled();
+  assert.deepEqual(idsOf(f.engine.get("s9")), ["next"]); assert.deepEqual(idsOf(f.queue.items()), []); assert.equal(f.engine.has("s2"), false); f.dispose();
+});
+test("handing the queue over on opening does not touch a machine that is off", async () => {
+  let asleep = true; const f = revisits({ asleep: () => asleep }); f.engine.set("s1", [message("a")]); await f.queue.openSession("s1", "p1");
+  const before = f.reads.length; await f.queue.handOver("s1", "p1"); assert.equal(f.reads.length, before);
+  asleep = false; await f.queue.handOver("s1", "p1"); assert.equal(f.reads.length, before + 1); f.dispose();
+});

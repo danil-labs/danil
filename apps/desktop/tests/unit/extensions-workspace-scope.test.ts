@@ -51,11 +51,11 @@ test("a new installation is born in the active workspace; reactivating keeps its
   assert.equal(initialExtensionWorkspaceScope("ws_local"), null);
   assert.deepEqual(extensionInstallPayload({ installed: false, status: null }, {}, "101"), { workspace_ids: ["101"] });
   assert.deepEqual(
-    extensionInstallPayload({ installed: false, status: "removed" }, { connection_id: "c1" }, "101"),
+    extensionInstallPayload<{ connection_id?: string; workspace_ids?: string[] | null }>({ installed: false, status: "removed" }, { connection_id: "c1" }, "101"),
     { connection_id: "c1", workspace_ids: ["101"] },
   );
   assert.deepEqual(extensionInstallPayload({ installed: false, status: "needs_review" }, {}, "101"), {});
-  assert.deepEqual(extensionInstallPayload({ installed: true, status: "active" }, { connection_id: "c1" }, "101"), {
+  assert.deepEqual(extensionInstallPayload<{ connection_id?: string; workspace_ids?: string[] | null }>({ installed: true, status: "active" }, { connection_id: "c1" }, "101"), {
     connection_id: "c1",
   });
 });

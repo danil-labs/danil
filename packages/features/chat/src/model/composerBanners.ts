@@ -1,6 +1,4 @@
-const MCP_NOTICES = ["chat.notice.free_router_mcp_unavailable", "chat.notice.mcp_reserved_env"] as const;
-export type McpNotice = (typeof MCP_NOTICES)[number];
-const isMcpNotice = (text: string | null | undefined): text is McpNotice => MCP_NOTICES.some((key) => key === text);
+import { isMcpNotice, type McpNotice } from "../../../../ui/src/lib/chat/mcpNotice.ts";
 
 export type ComposerBannerKind =
   | "mode_unconfirmed"

@@ -55,7 +55,7 @@ test("composer skips engine RPCs in no_machines and recovers automatically when 
       store.wantCommands();
       await tick();
 
-      assert.deepEqual(calls, [], "no engine RPCs should fire while machineAvailability is no_machines");
+      assert.deepEqual(calls, [] as string[], "no engine RPCs should fire while machineAvailability is no_machines");
       assert.deepEqual(store.superficies(), [], "surfaces should settle to empty array in no_machines");
 
       setAvailability(DESKTOP_AVAILABILITY);

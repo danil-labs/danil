@@ -285,7 +285,7 @@ export function createContextSource(deps: Deps) {
       // Lo que ya esperaba cuando se le pide al motor queda retenido por él: se relee tras pedírselo.
       if (engineCanDispatch(id) && sessionId() === id) {
         const hadQueued = cola().length > 0;
-        void taskQueues.persist(id, proyecto, cola()).then(() => { if (hadQueued) void releerCola(id); }, () => {});
+        void taskQueues.handOver(id, proyecto).then(() => { if (hadQueued) void releerCola(id); }, () => {});
       }
     } catch {
       if (!current()) return;

@@ -4,5 +4,6 @@
   "chat.notice.handler_memory_unavailable": "Este encargado está trabajando sin memoria guardada.",
   "chat.notice.handler_memory_legacy": "Hay notas de memoria guardadas por nombre que no se cargan para esta identidad.",
   "chat.notice.handler_requires_tool_missing": "Falta instalar la herramienta requerida para este encargado.",
-  "chat.notice.free_router_mcp_unavailable": "Estas integraciones MCP no están disponibles con Router IA gratis. Este modo restringe comandos, argumentos, variables de entorno y cabeceras, aunque no contengan secretos."
+  "chat.notice.free_router_mcp_unavailable": "Estas integraciones MCP no están disponibles con Router IA gratis. Este modo restringe comandos, argumentos, variables de entorno y cabeceras, aunque no contengan secretos.",
+  "chat.notice.mcp_reserved_env": "Estos servidores MCP no se cargaron porque piden una variable reservada de Danil. Quita esa variable de su configuración para volver a usarlos."
 }

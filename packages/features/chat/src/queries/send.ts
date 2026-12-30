@@ -1,106 +1,38 @@
 import { t } from "../../../../ui/src/lib/i18n";
-import { type Agent, type Source } from "../../../../ui/src/lib/model.ts";
-import { type CatalogosDeModelos } from "../../../../ui/src/lib/models.ts";
+import { acceptedStart } from "./resync-policy.ts";
 import { esProvisional, tituloProvisional } from "../../../../ui/src/lib/taskDraft";
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { capabilities } from "../../../../host/src/platform";
 import { prosaDe } from "../../../../ui/src/Failure";
-import { classifyMachineFailure } from "../../../../ui/src/lib/machine-status.ts";
+import { classifyMachineFailure } from "../../../../ui/src/lib/machine-status-core.ts";
 import { type Encolado } from "../components/MessageQueue";
 import { resend, resendKey, sobreDeEnvio } from "../../../../ui/src/lib/queue.ts";
 import { errorKey } from "../model/offline-copy";
 import { type Respuesta, type RespuestaEnviada } from "../components/Questions";
 import { handoverInForce } from "../model/handover";
-import { type HandoverState } from "../model/handover.ts";
-import { type Author } from "../model/messageTypes.ts";
 import { type Signatures } from "../model/transcript";
-import { type Session } from "../model/transcript.ts";
 import { type Msg } from "../screens/Chat";
 import { OPENCODE, canonicalAgentId, isFreeRouterModel } from "../../../../ui/src/lib/tasks/index.ts";
-import { batch, type Accessor, type Setter } from "solid-js";
-import type { CarriedBase, DraftsPort, MachineWait, MachinesPort, SessionRow, WorkspaceContextPort, createThreadsStore } from "./types.ts";
-import type { ActiveViewStore } from "../../../../ui/src/lib/activeView.ts";
-import type { createAttachmentsMount } from "./attachments-mount.ts";
-import type { createAttachments } from "./attachments.ts";
-import type { createHandover } from "./handover.ts";
-import type { createResync } from "./resync.ts";
-import type { createSendGates } from "./send-gates.ts";
-import type { createThreadStream } from "./thread-stream.ts";
+import { batch } from "solid-js";
+import type { CarriedBase, MachineWait } from "./types.ts";
 import { handleSendFailure, readPendingRequests } from "./send-failure.ts";
 import { currentSendOrgContext, isSameSendContext } from "./send-scope.ts";
 import { sendWithFreeRouterRetry } from "./free-router-send.ts";
-import { sendMessageWithWorkspaceProject, type EnsureWorkspaceProjectFn } from "./send-workspace-project.ts";
+import { passLate } from "../../../../session/src/free-router-wait.ts";
+import { sendMessageWithWorkspaceProject } from "./send-workspace-project.ts";
 import { holdReload } from "../../../../ui/src/lib/new-version.ts";
+import type { SendDeps } from "./send-deps.ts";
+
+export type { SendDeps } from "./send-deps.ts";
 
 /** Lo que corta un envío cuya copia se detuvo: el fallo y su arreglo quedan en el encabezado. */
 const CARRY_STOPPED = Symbol("carry-stopped");
 /** La máquina no se alcanza, o lo escrito antes sigue en la salida: este mensaje espera ahí, sin adelantarlo. */
 const OUTBOX_AHEAD = Symbol("outbox-ahead");
 
-/** Lo que el bloque usaba del cuerpo de App. */
-export type SendDeps = {
-  activeView: ActiveViewStore;
-  adoptarNacida: ReturnType<typeof createHandover>["adoptarNacida"];
-  advanceTurn: ReturnType<typeof createThreadStream>["advanceTurn"];
-  agents: Accessor<Agent[]>;
-  apagadas: Accessor<Readonly<Record<string, string>>>;
-  attachmentsFor: ReturnType<typeof createAttachments>["attachmentsFor"];
-  carryModule: ReturnType<typeof createSendGates>["carryModule"];
-  catalogos: Accessor<CatalogosDeModelos>;
-  claveAbierta: () => string;
-  conversationScope: ReturnType<typeof createThreadStream>["conversationScope"];
-  deLaTarea: (id: string | null | undefined) => { headers: { "x-danil-machine": string; }; } | undefined;
-  draftBases: Accessor<Record<string, string>>;
-  draftOptions: () => { headers: { "x-danil-machine": string; }; } | undefined;
-  drafts: DraftsPort;
-  ensureFreeRouterGrant?: (targetMachine?: string) => Promise<boolean>;
-  ensureWorkspaceProjectOnMachine?: EnsureWorkspaceProjectFn;
-  excludedSourceIds: Accessor<string[]>;
-  filaDe: (id: string) => SessionRow | undefined;
-  finishedTurns: ReturnType<typeof createThreadStream>["finishedTurns"];
-  firmas: Record<string, Author | null>;
-  grupos: Accessor<string[]>;
-  hablandoCon: Accessor<{ project: string; name: string; } | null>;
-  handoff: ReturnType<typeof createThreadStream>["handoff"];
-  leerTarea: (project: string, id: string, before?: number | null | undefined) => Promise<Session>;
-  lifecycleRevision: number;
-  loadResult: (id: string, session: Session, clear: boolean, generation: number) => void;
-  machines: MachinesPort;
-  machineWaits: Accessor<Readonly<Record<string, MachineWait>>>;
-  marcarQuieta: ReturnType<typeof createThreadStream>["marcarQuieta"];
-  marcarViva: ReturnType<typeof createThreadStream>["marcarViva"];
-  modelosEnVivo: Record<string, string | null>;
-  onProjectSessionCreated?: (projectId: string, sessionId: string, folderId: string) => void;
-  opcionesDeLaTarea: (id: string | null | undefined, workspace: string | null | undefined) => { headers: { [k: string]: string; }; };
-  pendingStarts: ReturnType<typeof createThreadStream>["pendingStarts"];
-  pintarNaciendo: ReturnType<typeof createHandover>["pintarNaciendo"];
-  project: Accessor<string>;
-  reconcileActiveTurns: ReturnType<typeof createResync>["reconcileActiveTurns"];
-  refetchMachines: () => Promise<void | never[]>;
-  refreshSessions: (proyectos: string[]) => Promise<void>;
-  /** Con VM apagada y sin superficies cacheadas en tarea nueva: despierta primero, valida cuentas y devuelve el proveedor real. */
-  resolveProviderOnWake?: (targetMachine: string | undefined) => Promise<
-    | { provider: string; model: string | null; effort: string | null }
-    | { noAccount: true }
-    | null
-  >;
-  retirarNaciendo: (id: string) => { project: string; row: SessionRow; }[];
-  sessionId: Accessor<string | null>;
-  setArrancando: ReturnType<typeof createThreadStream>["setArrancando"];
-  setError: Setter<string | null>;
-  settleTurn: ReturnType<typeof createAttachmentsMount>["settleTurn"];
-  sourceIds: Accessor<string[]>;
-  taskQueues: ReturnType<typeof createThreadStream>["taskQueues"];
-  taskSources: Accessor<Source[] | null>;
-  threads: ReturnType<typeof createThreadsStore>;
-  traspasos: Accessor<Readonly<Record<string, HandoverState>>>;
-  workspaceActivo: Accessor<string | null>;
-  workspaceContext: WorkspaceContextPort;
-};
-
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 4892–5203, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createSend(deps: SendDeps) {
-  const { activeView, adoptarNacida, advanceTurn, agents, apagadas, attachmentsFor, catalogos, claveAbierta, conversationScope, deLaTarea, draftBases, draftOptions, drafts, ensureWorkspaceProjectOnMachine, excludedSourceIds, filaDe, finishedTurns, firmas, grupos, hablandoCon, handoff, leerTarea, loadResult, machineWaits, machines, marcarQuieta, marcarViva, modelosEnVivo, onProjectSessionCreated, opcionesDeLaTarea, pendingStarts, pintarNaciendo, project, reconcileActiveTurns, refetchMachines, refreshSessions, resolveProviderOnWake, retirarNaciendo, sessionId, setArrancando, setError, settleTurn, sourceIds, taskQueues, taskSources, threads, traspasos, workspaceActivo, workspaceContext } = deps;
+  const { activeView, adoptarNacida, advanceTurn, agents, apagadas, attachmentsFor, catalogos, claveAbierta, conversationScope, deLaTarea, draftBases, draftOptions, drafts, ensureWorkspaceProjectOnMachine, excludedSourceIds, filaDe, finishedTurns, firmas, grupos, hablandoCon, handoff, leerTarea, loadResult, machineWaits, machines, marcarQuieta, marcarViva, modelosEnVivo, onProjectSessionCreated, onTurnAttachmentsCleared, onTurnAttachmentsSent, opcionesDeLaTarea, pendingStarts, pintarNaciendo, project, reconcileActiveTurns, refetchMachines, refreshSessions, resolveProviderOnWake, retirarNaciendo, sessionId, setArrancando, setError, settleTurn, sourceIds, taskQueues, taskSources, threads, traspasos, workspaceActivo, workspaceContext, vivas } = deps;
   const carryModule: SendDeps["carryModule"] = (...a: Parameters<SendDeps["carryModule"]>) => deps.carryModule(...a);
   /**
    * Lanza un turno. Devuelve si llegó a arrancar: con `false`, quien
@@ -171,6 +103,7 @@ export function createSend(deps: SendDeps) {
     const selectedBase = draftBases()[claveBorrador] ?? null;
     const pendientes = destination ? drafts.peek(claveBorrador)?.sourceIds ?? [] : sourceIds();
     const excluidas = destination ? drafts.peek(claveBorrador)?.excludedSourceIds ?? [] : excludedSourceIds();
+    const closeActivity = threads.activityCloser(clave);
     const marcarArranque = () => {
       if (abierta) {
         marcarViva(abierta, Date.now());
@@ -264,17 +197,19 @@ export function createSend(deps: SendDeps) {
         const wakeTarget = targetMachineId ?? targetMachine?.id;
         const waitingId = provisional ?? claveBorrador;
         const showWake = Boolean(wakeTarget && targetMachine && !targetMachine.local && !targetMachine.on);
-        const wait = showWake && wakeTarget ? { machine: wakeTarget, phase: "waking" as const } : null;
+        let wait: MachineWait | null = showWake && wakeTarget ? { machine: wakeTarget, phase: "waking" } : null;
         if (wait) threads.markMachineWait(waitingId, wait);
+        const preparing = () => { wait = { machine: wakeTarget ?? "", phase: "router" }; threads.markMachineWait(waitingId, wait); };
         let resolved: Awaited<ReturnType<NonNullable<SendDeps["resolveProviderOnWake"]>>>;
         try {
-          resolved = await resolveProviderOnWake(wakeTarget);
+          resolved = await resolveProviderOnWake(wakeTarget, preparing);
         } finally {
           if (wait && machineWaits()[waitingId] === wait) threads.markMachineWait(waitingId, null);
         }
         if (resolved && "noAccount" in resolved) {
           throw new Error(t("chat.account.connect_required"));
         }
+        if (resolved && "passLate" in resolved) throw passLate();
         if (resolved) {
           resolvedProvider = resolved.provider;
           resolvedModel = resolved.model;
@@ -284,6 +219,7 @@ export function createSend(deps: SendDeps) {
       }
       const attachments = await attachmentsFor(m.attachments, opciones, proyecto);
       movedAttachments = attachments;
+      if (abierta) onTurnAttachmentsSent?.(abierta, m.attachments);
       if (canonicalAgentId(resolvedProvider) === OPENCODE && !isFreeRouterModel(resolvedModel)) {
         const catalog = catalogos()[resolvedProvider];
         const selected = catalog?.models.find((model) => model.id === resolvedModel);
@@ -300,6 +236,13 @@ export function createSend(deps: SendDeps) {
         agent: agenteDelBorrador, taskFromAgent: !!agenteDelBorrador,
         space: null, clientMessageId,
       };
+      const requestPass = deps.requestFreeRouterPass;
+      const routerWait: MachineWait = { machine: targetMachineId ?? targetMachine?.id ?? "", phase: "router" };
+      const preparingRouter = (waiting: boolean) => {
+        const id = abierta ?? provisional ?? claveBorrador;
+        if (waiting) threads.markMachineWait(id, routerWait);
+        else if (machineWaits()[id] === routerWait) threads.markMachineWait(id, null);
+      };
       const mandarCon = (args: typeof sendArgs) => sendMessageWithWorkspaceProject({
         args,
         options: opciones,
@@ -307,7 +250,7 @@ export function createSend(deps: SendDeps) {
         supportsWorkspaceProjects,
         ensureWorkspaceProject: ensureWorkspaceProjectOnMachine,
         invoke: <T>(cmd: string, args?: Parameters<typeof callEngine>[1], opts?: Parameters<typeof callEngine>[2]) =>
-          sendWithFreeRouterRetry(resolvedModel, targetMachineId, deps.ensureFreeRouterGrant, () => callEngine<T>(cmd, args, opts)),
+          sendWithFreeRouterRetry(resolvedModel, requestPass && ((owned) => requestPass(targetMachineId, owned)), () => callEngine<T>(cmd, args, opts), preparingRouter),
       });
       const mandarTurno = async () => again && abierta ? (await resend(again, errorKey, (key) => mandarCon({ ...sendArgs, clientMessageId: key }))) ?? abierta : mandarCon(sendArgs);
       // El consentimiento del traspaso va justo antes del turno: el motor lo
@@ -348,6 +291,7 @@ export function createSend(deps: SendDeps) {
       });
       enviado = true;
       const id = traspaso.answer;
+      if (!abierta) onTurnAttachmentsSent?.(id, m.attachments);
       if (generation === workspaceContext.generation()) handoff.observe({ kind: "accepted", scope: conversationScope(id, proyecto) });
       threads.acknowledgeOptimistic(clave, [...entrando, turnoPropio]);
       // El gesto quedó consumido: se escribió el consentimiento o el mensaje ya
@@ -384,8 +328,10 @@ export function createSend(deps: SendDeps) {
         if (!finishedTurns.has(id)) {
           // Protege el turno recién aceptado hasta que `started` o `list_active_turns`
           // lo confirme; sin esto, `reconcileActiveTurns()` al salir de `enviar` lo
-          // asentaba antes de tiempo en máquinas lentas o remotas.
-          pendingStarts.set(id, start);
+          // asentaba antes de tiempo en máquinas lentas o remotas. Si ya se confirmó mientras volvía
+          // la respuesta, no: nadie quitaría esa protección y la tarea quedaba «pensando» para siempre.
+          const confirmado = abierta ? pendingStarts.get(abierta) !== start : vivas().includes(id);
+          if (!confirmado) pendingStarts.set(id, acceptedStart());
           marcarViva(id);
         }
         if (!abierta) { threads.finishActivity(""); setArrancando(false); }
@@ -415,6 +361,7 @@ export function createSend(deps: SendDeps) {
             drafts.acceptSources(pendientes);
         }
       });
+      if (provisional) taskQueues.born(provisional, id, proyecto);
       void leerTarea(proyecto, id)
         .then((s) => loadResult(id, s, false, generation))
         // Apagada o encendiendo es un estado neutro que ya pinta la máquina, nunca un aviso rojo (`machineFailureView`).
@@ -430,9 +377,10 @@ export function createSend(deps: SendDeps) {
       if (finished !== undefined) void settleTurn(id, finished.ok, false, finished.statusClass);
       return true;
     } catch (e) {
+      if (!enviado && abierta) onTurnAttachmentsCleared?.(abierta);
       return handleSendFailure(
-        { activeView, agents, conversationScope, handoff, marcarQuieta, retirarNaciendo, sessionId, setArrancando, taskQueues, threads, workspaceContext },
-        { error: e, carryStopped: CARRY_STOPPED, outboxAhead: OUTBOX_AHEAD, intento, abierta, provisional, dormida, naceDormida, enviado, generation, initialWorkspace, initialContext, proyecto, clave, turnoPropio, entrando, m, movedAttachments, clientMessageId, respuestas: Boolean(respuestas), deLaCola, waitsTurn, destination },
+        { activeView, agents, conversationScope, handoff, marcarQuieta, retirarNaciendo, sessionId, setArrancando, taskQueues, threads, vivas, workspaceActivo, workspaceContext },
+        { closeActivity, error: e, carryStopped: CARRY_STOPPED, outboxAhead: OUTBOX_AHEAD, intento, abierta, provisional, dormida, naceDormida, enviado, generation, initialWorkspace, initialContext, proyecto, clave, turnoPropio, entrando, m, movedAttachments, clientMessageId, respuestas: Boolean(respuestas), deLaCola, waitsTurn, destination },
       );
     } finally {
       if (!enviado && abierta && pendingStarts.get(abierta) === start) pendingStarts.delete(abierta);

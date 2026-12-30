@@ -1,7 +1,7 @@
 import { FREE_ROUTER_OPENCODE, isDanilFreeRouterModel, OPENCODE } from "../../../../ui/src/lib/tasks/index.ts";
 import { routerOfferState } from "../../../../ui/src/lib/tasks/index.ts";
 import { createMemo, createSignal } from "solid-js";
-import { t } from "../../../../ui/src/lib/i18n";
+import { manifiesto, t } from "../../../../ui/src/lib/i18n";
 import { listAccounts, getAccountLimits } from "../queries";
 import type { Query } from "../../../../ui/src/lib/limits";
 import { modelPresentation, effortOptions, effortValue, esFavorito, favoritosDeModelos, seccionDeModelo, type GrupoDeModelos, type OpcionDeModelo } from "../../../../ui/src/lib/models";
@@ -78,18 +78,17 @@ export function createSelectorDeModelo(props: SelectorDeModeloProps, deps: { cam
     selected: !!opcion && opcion.key === elegido()?.key,
     onUse: () => { if (opcion) elegir(opcion.key); },
   });
+  const pickerLang = (): "es" | "en" => (manifiesto().codigo.startsWith("en") ? "en" : "es");
   const creditsTiers = () => {
     const byId = creditsByTier();
-    return DANIL_CREDITS.tiers
-      .map((tierId) => byId.get(tierId))
-      .filter((option): option is OpcionDeModelo => !!option)
-      .map((option) => ({
-        id: option.model.id,
-        label: option.model.label,
-        ready: !props.disabled && disponible(option),
-        selected: option.key === elegido()?.key,
-        onUse: () => elegir(option.key),
-      }));
+    const lang = pickerLang();
+    return [...byId.values()].map((option) => ({
+      id: option.model.id,
+      label: danilCreditsTierLabel(option.model.id, lang) ?? option.model.label,
+      ready: !props.disabled && disponible(option),
+      selected: option.key === elegido()?.key,
+      onUse: () => elegir(option.key),
+    }));
   };
   const grupos = createMemo<GrupoDeModelos[]>(() => {
     const busquedaActiva = busqueda().trim().length > 0;
@@ -118,7 +117,7 @@ export function createSelectorDeModelo(props: SelectorDeModeloProps, deps: { cam
     const option = elegido();
     const id = option?.model.id ?? props.model;
     if (isDanilCreditsModel(id)) {
-      return option?.model.label || danilCreditsTierLabel(id) || undefined;
+      return danilCreditsTierLabel(id, pickerLang()) || option?.model.label || undefined;
     }
     const opcion = niveles().find((o) => o.value === nivel());
     return opcion ? nombreDeNivel(opcion.label) : undefined;

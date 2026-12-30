@@ -274,7 +274,6 @@
   "settings.tab.customers": "Atención a clientes",
   "settings.tab.plugins": "Plugins",
   "settings.entry.personal_ai_agent": "Agente IA Personal",
-  "settings.entry.personal_ai_agent_subtitle": "Muse, Grok, Dot, Duet, Hermes…",
   "settings.ai_providers.loading": "Cargando…",
   "settings.ai_providers.retry": "Reintentar",
   "settings.ai_providers.none_installed": "Esta máquina todavía no tiene asistentes de IA instalados.",
@@ -599,5 +598,8 @@
   "settings.extensions.agent_connection.use_mine": "Usar la mía",
   "settings.extensions.agent_connection.clear": "Dejar de usarla",
   "settings.extensions.remove_body": "¿Quitar {name}? Nadie de tu organización podrá usarlo hasta que lo vuelvas a instalar.",
-  "settings.extensions.account": "Cuenta"
+  "settings.extensions.account": "Cuenta",
+  "settings.extensions.optional.value": "Opcional. Conéctala solo si la usas.",
+  "settings.extensions.optional.needs_reconnect": "Dejó de aceptar el acceso. Vuelve a conectarla.",
+  "settings.extensions.optional.body": "Esta cuenta es opcional. Lo demás de {name} funciona sin ella."
 }

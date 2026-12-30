@@ -83,17 +83,21 @@ const sinComentarios = (s) =>
 const usos = new Map();
 /** Prefijos de claves compuestas: `t(\`setup.row.${x}\`)` → `setup.row.` */
 const dinamicas = new Set();
+/** Cadenas literales citadas en código (para claves en mapas, catálogos o ternarios). */
+const literales = new Set();
 
 for (const archivo of CODIGO) {
   if (archivo.startsWith(LENGUAS)) continue;
   const crudo = readFileSync(archivo, "utf8");
   const limpio = sinComentarios(crudo);
-  for (const m of limpio.matchAll(/\bt\(\s*"([^"]+)"/g)) {
+  for (const m of limpio.matchAll(/\bt\(\s*(["'])([^"']+)\1/g)) {
     const linea = limpio.slice(0, m.index).split("\n").length;
-    if (!usos.has(m[1])) usos.set(m[1], []);
-    usos.get(m[1]).push({ archivo: relative(RAIZ, archivo), linea });
+    if (!usos.has(m[2])) usos.set(m[2], []);
+    usos.get(m[2]).push({ archivo: relative(RAIZ, archivo), linea });
   }
   for (const m of limpio.matchAll(/\bt\(\s*`([^`$]*)\$\{/g)) dinamicas.add(m[1]);
+  for (const m of limpio.matchAll(/`([a-z][a-z0-9_]*\.[a-z0-9_.-]*)\$\{/g)) dinamicas.add(m[1]);
+  for (const m of limpio.matchAll(/(["'])([a-z][a-z0-9_]*\.[a-z0-9_.-]+)\1/g)) literales.add(m[2]);
 }
 
 /**
@@ -135,7 +139,12 @@ for (const archivo of rust(WINDOW_RUST)) {
 }
 
 const engineKeys = JSON.parse(readFileSync(ENGINE_KEYS, "utf8")).keys;
-for (const clave of engineKeys) {
+/** Claves que el motor ya emite antes de actualizar `phrase-keys.json`. */
+const ENGINE_KEYS_PENDIENTES = [
+  "agents.mode.missing.read_only",
+  "workspace_projects.error.invalid_name",
+];
+for (const clave of [...engineKeys, ...ENGINE_KEYS_PENDIENTES]) {
   if (!usos.has(clave)) usos.set(clave, []);
   usos.get(clave).push({ archivo: relative(RAIZ, ENGINE_KEYS), linea: 0 });
 }
@@ -190,9 +199,13 @@ const base = catalogos.get(BASE);
 const faltantes = [...usos.keys()].filter((c) => !base.frases.has(c));
 
 // ── 2 · Claves definidas que nadie usa ───────────────────────────────────────
+const prefijosCatalogo = new Set([...base.frases.keys()].map((c) => c.split(".")[0]));
+for (const pref of [...dinamicas]) {
+  if (!pref || !prefijosCatalogo.has(pref.split(".")[0])) dinamicas.delete(pref);
+}
 const esDinamica = (c) => [...dinamicas].some((p) => c.startsWith(p));
 const huerfanas = [...base.frases.keys()].filter(
-  (c) => !usos.has(c) && !esDinamica(c),
+  (c) => !usos.has(c) && !literales.has(c) && !esDinamica(c),
 );
 
 // ── 3 · Manifiestos ──────────────────────────────────────────────────────────

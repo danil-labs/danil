@@ -147,7 +147,7 @@ test("createAutoWaker.wakeNow reutiliza un encendido en curso (E4) y resuelve cu
     },
     deadlines: { read: 40, action: 200, intent: 400 },
   });
-  fleet.setMachines([{ ...VM, context: "ctx_1" }], "ctx_1");
+  fleet.setMachines([{ ...VM, context: "ctx_1" }]);
 
   const waker = createAutoWaker({ fleet: () => fleet });
   waker.wake("ctx_1", null, { auto: true });

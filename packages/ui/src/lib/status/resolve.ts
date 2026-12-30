@@ -1,5 +1,7 @@
 import { isDiskFull } from "../disk-space.ts";
 import { isChunkLoadError, isChunkReloading } from "../new-version.ts";
+import { isDanilCreditsAffordableModel } from "../tasks/danil-services.ts";
+import { RESUME_FAILURE_PHRASES } from "./resume-phrases.ts";
 import {
   CLASS_FALLBACK_MESSAGE_KEY,
   STATUS_CATALOG,
@@ -48,7 +50,21 @@ const MACHINE_NAME_KEYS = /*#__PURE__*/ new Set([
 
 const WS_CLOSE_CODES = /*#__PURE__*/ new Set([4001, 4002, 4003, 4005, 1013]);
 
-const TOP_UP_CODES = /*#__PURE__*/ new Set(["sin_saldo", "insufficient_funds", "inference_not_admitted"]);
+const TOP_UP_CODES = /*#__PURE__*/ new Set(["sin_saldo", "insufficient_credits", "insufficient_funds", "inference_not_admitted"]);
+
+const AMOUNT_MICRO_RE = /^(0|[1-9][0-9]{0,17})$/;
+
+function readValidAmountMicro(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return AMOUNT_MICRO_RE.test(trimmed) ? trimmed : undefined;
+}
+
+function readValidAffordableModel(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return isDanilCreditsAffordableModel(trimmed) ? trimmed : undefined;
+}
 
 function normalizeCodeString(raw: string): string | null {
   const s = raw.trim();
@@ -157,6 +173,9 @@ type ProducerMeta = {
   resumesKind?: "resumes" | "back";
   machineState?: string;
   canWake?: boolean;
+  availableMxnMicro?: string;
+  model?: string;
+  affordableModel?: string;
 };
 
 function readProducerMeta(error: unknown, now: number, depth = 0): ProducerMeta {
@@ -172,6 +191,9 @@ function readProducerMeta(error: unknown, now: number, depth = 0): ProducerMeta 
   const action = normalizeStatusAction(error.action) ?? nested.action;
   const machineState = typeof error.machine_state === "string" ? error.machine_state : nested.machineState;
   const canWake = typeof error.canWake === "boolean" ? error.canWake : nested.canWake;
+  const availableMxnMicro = readValidAmountMicro(error.available_mxn_micro) ?? nested.availableMxnMicro;
+  const model = typeof error.model === "string" && error.model.trim() ? error.model.trim() : nested.model;
+  const affordableModel = readValidAffordableModel(error.affordable_model) ?? nested.affordableModel;
 
   let resumesAt = nested.resumesAt;
   let resumesKind = nested.resumesKind;
@@ -189,7 +211,7 @@ function readProducerMeta(error: unknown, now: number, depth = 0): ProducerMeta 
     resumesKind = "resumes";
   }
 
-  return { statusClass, action, resumesAt, resumesKind, machineState, canWake };
+  return { statusClass, action, resumesAt, resumesKind, machineState, canWake, availableMxnMicro, model, affordableModel };
 }
 
 export function extractDiagnostic(error: unknown): string {
@@ -292,6 +314,9 @@ export function statusOf(error: unknown, ctx: StatusContext = {}): Status {
     ...(action ? { action } : {}),
     ...(secondaryAction ? { secondaryAction } : {}),
     ...(meta.resumesAt !== undefined ? { resumesAt: meta.resumesAt, resumesKind: meta.resumesKind } : {}),
+    ...(meta.availableMxnMicro !== undefined ? { availableMxnMicro: meta.availableMxnMicro } : {}),
+    ...(meta.model !== undefined ? { model: meta.model } : {}),
+    ...(meta.affordableModel !== undefined ? { affordableModel: meta.affordableModel } : {}),
     ...(entry.autoRetry ? { autoRetry: entry.autoRetry } : {}),
     ...(entry.retryable !== undefined ? { retryable: entry.retryable } : {}),
     detail,
@@ -305,16 +330,24 @@ export function statusOf(error: unknown, ctx: StatusContext = {}): Status {
  */
 export function statusOfTurn(fallo: TurnFailureInput, ctx: StatusContext = {}): Status {
   const now = ctx.now ?? Date.now();
+  const motivo = typeof fallo.motivo === "string" ? fallo.motivo.trim() : "";
+  const effectiveCode =
+    fallo.clase === "sin_saldo" && motivo === "insufficient_funds_for_request"
+      ? motivo
+      : fallo.clase;
   const base = statusOf(
     {
-      code: fallo.clase,
-      clase: fallo.clase,
+      code: effectiveCode,
+      clase: effectiveCode,
       status_class: fallo.status_class,
       action: fallo.action,
       retry_at: fallo.retry_at,
       retry_after_s: fallo.retry_after_s,
       resumes_at: fallo.resumes_at,
       vuelve_en: fallo.vuelve_en,
+      available_mxn_micro: fallo.available_mxn_micro,
+      model: fallo.model,
+      affordable_model: fallo.affordable_model,
     },
     { ...ctx, now },
   );
@@ -354,6 +387,30 @@ export function isCalmStatus(errorOrStatus: Status | unknown, ctx?: StatusContex
 /** Reconoce el texto de una interrupción escrita por un motor anterior (única fuente compartida con Móvil). */
 export function isInterruptionText(text: string): boolean {
   return text === "Interrumpido." || text === "chat.turn.cancelled" || text.startsWith("Turno interrumpido.");
+}
+
+/**
+ * Reconoce los códigos permanentes de fallo de reanudación (clave cruda o frase ya traducida en ES/EN)
+ * como única fuente compartida entre Desk, Web y Móvil.
+ */
+export function resumeFailureCode(text: string): "chat.resume.home_changed" | "chat.resume.missing" | null {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  if (
+    trimmed === "chat.resume.home_changed" ||
+    trimmed === RESUME_FAILURE_PHRASES.es["chat.resume.home_changed"] ||
+    trimmed === RESUME_FAILURE_PHRASES.en["chat.resume.home_changed"]
+  ) {
+    return "chat.resume.home_changed";
+  }
+  if (
+    trimmed === "chat.resume.missing" ||
+    trimmed === RESUME_FAILURE_PHRASES.es["chat.resume.missing"] ||
+    trimmed === RESUME_FAILURE_PHRASES.en["chat.resume.missing"]
+  ) {
+    return "chat.resume.missing";
+  }
+  return null;
 }
 
 /**

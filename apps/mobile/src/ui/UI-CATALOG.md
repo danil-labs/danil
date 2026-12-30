@@ -65,7 +65,7 @@ Un elemento con variantes, sin dominio ni red.
 | Componente | Dónde | Cuándo usarlo | Variantes o props | Usos |
 |---|---|---|---|---:|
 | `ActivityCaption` | `chat/ActivityIndicator.tsx:184` | Rótulo animado de lo que el agente está haciendo. | `active`, `text?`, `thinking?`, `numberOfLines?`, `style?` | 3 |
-| `ActivityDots` | `chat/ActivityIndicator.tsx:54` | Puntos animados de actividad del agente. | `active?`, `paused?`, `size?`, `color?` | 5 |
+| `ActivityDots` | `chat/ActivityIndicator.tsx:54` | Puntos animados de actividad del agente. | `active?`, `paused?`, `size?`, `color?` | 4 |
 | `AgentAvatar` | `AgentAvatar.tsx:79` | Avatar de un agente por su icono o su respaldo. | `name`, `size?`, `host?`, `folder?`, `working?` | 13 |
 | `AnimatedChevron` | `chat/AnimatedChevron.tsx:11` | Chevron que gira al abrir o plegar. | `open`, `size?`, `color` | 3 |
 | `Avatar` | `components.tsx:8` | A square with the first letter, like a workspace or a person in Slack. | `name`, `size?`, `round?` | 3 |
@@ -79,14 +79,14 @@ Un elemento con variantes, sin dominio ni red.
 | `Dot` | `components.tsx:75` | Un punto de estado de color (máquina encendida, canal, aviso); `size` en px, 8 por omisión. | `color`, `size?` | 8 |
 | `FolderIcon` | `FolderIcon.tsx:10` | Icono del tipo de carpeta de trabajo. | `folder?`, `size?` | 8 |
 | `GroupFooter` | `list.tsx:151` | La nota debajo de un grupo. | `children` | 22 |
-| `GroupHeader` | `list.tsx:117` | El rótulo de un grupo: | `children`, `count?`, `strong?`, `right?`, `folded?`, `onToggle?`, `foldLabel?` | 22 |
+| `GroupHeader` | `list.tsx:117` | El rótulo de un grupo: | `children`, `count?`, `strong?`, `right?`, `folded?`, `onToggle?`, `foldLabel?` | 21 |
 | `Icon` | `Icon.tsx:10` | Icono de Lucide, igual en iOS, Android y la web. | `name`, `size?`, `color`, `strokeWidth?`, `fill?` | 142 |
 | `IconTile` | `list.tsx:174` | El cuadrado de color con su ícono blanco, al principio de una fila. | `icon`, `color`, `size?` | 1 |
 | `KeyboardScreen` | `KeyboardScreen.tsx:11` | Pantalla cuyo campo de texto se mantiene sobre el teclado. | `children`, `style?` | 6 |
 | `LabelTag` | `InboxParts.tsx:12` | Etiqueta de una conversación del Inbox. | `label`, `theme` | 1 |
 | `LargeTitle` | `list.tsx:101` | El título grande (34) de una pantalla raíz o de una lista. | `children`, `note?` | 6 |
 | `MachineChip` | `TaskCard.tsx:23` | Chapa de la máquina que corre una tarea. | `name`, `on`, `size?` | 1 |
-| `Marked` | `chat/WorkRow.tsx:33` | Texto con lo buscado resaltado. | `text`, `needle`, `theme` | 5 |
+| `Marked` | `chat/WorkRow.tsx:32` | Texto con lo buscado resaltado. | `text`, `needle`, `theme` | 5 |
 | `NoMatch` | `Search.tsx:50` | Lo que se ve cuando la búsqueda no deja nada. | — | 10 |
 | `ProjectBadge` | `ProjectBadge.tsx:16` | Insignia de un proyecto: su imagen o su icono teñido. | `icon?`, `color?`, `iconImage?`, `size?`, `radius?`, `bare?`, `testID?` | 3 |
 | `PullChip` | `TaskCard.tsx:50` | Chapa del PR de una tarea con su estado de CI. | `pull`, `git?`, `compact?` | 3 |
@@ -95,7 +95,7 @@ Un elemento con variantes, sin dominio ni red.
 | `SandboxedPage` | `chat/Page.tsx:7` | Página HTML de la máquina en un `iframe` aislado. | `html` | 1 |
 | `SectionTitle` | `components.tsx:30` |  | `children` | 3 |
 | `Segmented` | `list.tsx:262` | El control segmentado (Tema, Mantener despierta). | `options`, `value`, `onChange`, `testID?`, `style?` | 2 |
-| `SelectorChip` | `Composer.tsx:1140` | Selector compacto sobre el cuadro de una tarea nueva: icono, rótulo y valor. | `icon?`, `left?`, `label?`, `value`, `onPress?`, `testID?`, `muted?` | 8 |
+| `SelectorChip` | `Composer.tsx:1143` | Selector compacto sobre el cuadro de una tarea nueva: icono, rótulo y valor. | `icon?`, `left?`, `label?`, `value`, `onPress?`, `testID?`, `muted?` | 8 |
 | `SendButton` | `SendButton.tsx:11` | El botón redondo de mandar del cuadro de escribir; con `stop`, el de detener el turno (cuadro sobre el color del texto). | `disabled?`, `onPress`, `label`, `testID?`, `stop?` | 3 |
 | `SheetSection` | `Sheet.tsx:122` | Encabezado de grupo dentro de una `Sheet`. | `children` | 6 |
 | `SheetTitle` | `components.tsx:23` | El título de una hoja (`formSheet`). | `children` | 3 |
@@ -121,10 +121,10 @@ Un elemento con variantes, sin dominio ni red.
 | `ChatHeroStage` | `ChatHeroStage.tsx:12` | Escenario centrado de inicio de una tarea o un agente: emblema, título y texto. | `testID?`, `badge`, `title`, `subtitle?`, `onSubtitlePress?`, `description?`, `onDescriptionPress?`, `compact?` … | 3 |
 | `ChatImage` | `chat/Embeds.tsx:132` | Imagen de un mensaje que se agranda al tocarla. | `uri`, `alt?`, `name?` | 3 |
 | `FreeModels` | `FreeModels.tsx:18` | Aceptación de los modelos gratuitos de un workspace. | `hosts`, `scopeOf`, `theme`, `tick` | 1 |
-| `Group` | `list.tsx:157` | Un grupo con esquinas redondeadas; las filas se separan con una línea que empieza tras el ícono. | `children`, `inset?`, `style?` | 37 |
+| `Group` | `list.tsx:157` | Un grupo con esquinas redondeadas; las filas se separan con una línea que empieza tras el ícono. | `children`, `inset?`, `style?` | 36 |
 | `HeaderToolsDial` | `HeaderToolsDial.tsx:40` | Botón de herramientas de la cabecera que despliega sus acciones. | `actions`, `testID?` | 4 |
 | `HistoryDetail` | `chat/HistoryDetail.tsx:15` | Detalle de un turno que no cupo en la página, traído al pedirlo. | `reference`, `turnId?` | 1 |
-| `ListRow` | `list.tsx:199` |  | `left?`, `icon?`, `title`, `subtitle?`, `value?`, `right?`, `chevron?`, `destructive?` … | 51 |
+| `ListRow` | `list.tsx:199` |  | `left?`, `icon?`, `title`, `subtitle?`, `value?`, `right?`, `chevron?`, `destructive?` … | 48 |
 | `LocalFile` | `chat/Embeds.tsx:152` | Archivo de la máquina nombrado en un mensaje: imagen o tarjeta que abre el visor. | `path`, `alt?` | 2 |
 | `MachineNote` | `MachineNote.tsx:15` | Nota neutra sobre el estado de las máquinas. | `hosts`, `fleet` | 1 |
 | `MachineStorage` | `MachineStorage.tsx:15` | Uso de disco de una máquina. | `hosts`, `workspace`, `theme` | 1 |
@@ -145,14 +145,14 @@ Un elemento con variantes, sin dominio ni red.
 | `SearchField` | `Search.tsx:20` | Buscador de una lista: lupa, campo y borrar. | `value`, `onChange`, `placeholder`, `testID?` | 2 |
 | `SheetOption` | `Sheet.tsx:131` | Opción de una `Sheet`: icono, rótulo, detalle y si está elegida. | `label`, `tag?`, `detail?`, `icon?`, `left?`, `selected?`, `disabled?`, `onPress` … | 50 |
 | `SidebarCard` | `SidebarCard.tsx:12` | Shared card primitive for the mobile navigation drawer (Projects, Agents, Tasks). | `leading?`, `title`, `subtitle?`, `trailing?`, `active?`, `onPress?`, `onLongPress?`, `accessibilityLabel?` … | 2 |
-| `StatusNote` | `StatusNote.tsx:46` | Estado o error de una operación; el único aviso de estado de Móvil. | `status`, `variant?`, `text?`, `allowRetry?`, `actions?`, `onAction?`, `style?`, `testID?` | 11 |
+| `StatusNote` | `StatusNote.tsx:47` | Estado o error de una operación; el único aviso de estado de Móvil. | `status`, `variant?`, `text?`, `allowRetry?`, `actions?`, `actionLabels?`, `onAction?`, `style?` … | 11 |
 | `StorageNotice` | `StorageNotice.tsx:26` | Aviso de disco casi lleno en la pila de arriba. | — | 1 |
 | `TaskActions` | `TaskActions.tsx:16` | Acciones de una tarea desde la conversación o la pulsación larga. | `host`, `task`, `running`, `onRemoved`, `onChanged` | 1 |
 | `TaskFinishConfirmation` | `TaskFinishConfirmation.tsx:13` | Confirmación de terminar una tarea. | `host`, `workspace`, `folder`, `id`, `shared`, `ready`, `onBlocked`, `onFinished` | 1 |
 | `TaskHeader` | `TaskHeader.tsx:13` | Cabecera de la pantalla de una tarea. | `title`, `hostId`, `host?`, `hostOf`, `workspace`, `folder`, `id`, `task?` … | 1 |
 | `TurnStatus` | `chat/TurnStatus.tsx:18` | Qué corre en el turno y cuánto lleva. | `run`, `since`, `waiting`, `rowsVisible?`, `fallbackLabel?`, `noSpace?` | 2 |
 | `UpdateNotice` | `UpdateNotice.tsx:14` | Aviso de una versión nueva de la web del teléfono. | — | 1 |
-| `WorkRow` | `chat/WorkRow.tsx:52` | Un paso de la actividad del turno. | `row`, `id`, `open`, `full`, `needle`, `onToggle`, `onLayout`, `theme` … | 2 |
+| `WorkRow` | `chat/WorkRow.tsx:51` | Un paso de la actividad del turno. | `row`, `id`, `open`, `full`, `needle`, `onToggle`, `onLayout`, `theme` … | 2 |
 
 ## Organismos (20)
 
@@ -163,9 +163,9 @@ Sección con layout propio que recibe datos por props.
 | `AddFolderSheets` | `AddFolder.tsx:42` | Hojas «Nueva carpeta» y «Clonar repo» de una tarea nueva. | `mode`, `host`, `workspace`, `onClose`, `onDone` | 3 |
 | `ApprovalLink` | `ApprovalLink.tsx:20` | Hoja con las aprobaciones que abre un enlace; va una vez, en la raíz de la app. | — | 1 |
 | `ChatVisual` | `chat/Embeds.tsx:46` | Visualización HTML del agente, aislada y a su alto. | `file`, `title` | 1 |
-| `Composer` | `Composer.tsx:166` | Cuadro de escribir de una tarea con adjuntar, texto, modelo y enviar. | `host`, `workspace`, `folder`, `session`, `providers`, `provider`, `model`, `permissionMode?` … | 5 |
+| `Composer` | `Composer.tsx:167` | Cuadro de escribir de una tarea con adjuntar, texto, modelo y enviar. | `host`, `workspace`, `folder`, `session`, `providers`, `provider`, `model`, `permissionMode?` … | 5 |
 | `EngineQueueList` | `QueuedRow.tsx:55` | La cola que guarda el motor de la tarea: por qué está en pausa, «mandar» y «Enviar de nuevo» lo que quizá ya salió. | `queue`, `busy`, `blocked`, `onSend`, `onResend`, `ahora`, `onRemove?` | 1 |
-| `EntryScreen` | `EntryScreen.tsx:12` | Pantalla de entrada sin sesión, o sin respuesta de identity. | `onEnter`, `onRetry?` | 1 |
+| `EntryScreen` | `EntryScreen.tsx:13` | Pantalla de entrada sin sesión, o sin respuesta de identity. | `onEnter`, `onRetry?` | 1 |
 | `FreeConsentSheet` | `FreeModels.tsx:128` | Hoja del sí explícito a los modelos gratuitos. | `row`, `theme`, `onClose`, `onSaved` | 2 |
 | `ImageLightbox` | `ImageLightbox.tsx:21` | Visor de imagen a pantalla completa con descarga opcional. | `uri`, `alt?`, `visible`, `onClose`, `download?` | 2 |
 | `Markdown` | `chat/Markdown.tsx:31` | Markdown de un mensaje con tablas, código, diagramas e imágenes. | `text`, `streaming?`, `size?` | 4 |

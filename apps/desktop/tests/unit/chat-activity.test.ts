@@ -243,7 +243,8 @@ test("consolidateTurnActivities reconciles historical step without ID and observ
   };
 
   // Order A: historical (no ID) BEFORE anchor + observed (tool-1) -> 1 reconciled step.
-  const histBefore = consolidateTurnActivities([
+  type TestMsg = { role: string; text: string; meta?: string; paso?: ReturnType<typeof pasoDe> };
+  const histBefore = consolidateTurnActivities<TestMsg>([
     { tipo: "msg", i: 0, msg: { role: "user", text: "lee" } },
     { tipo: "pasos", i: 1, pasos: [historicalNoId] },
     { tipo: "pasos", i: 2, pasos: [], activity: observedRun, observedActivity: true },
@@ -252,7 +253,7 @@ test("consolidateTurnActivities reconciles historical step without ID and observ
   assert.equal(histBefore[1].activity!.messages.find((m) => Boolean(m.paso))?.paso?.id, "tool-1");
 
   // Order B: observed (tool-1) BEFORE historical (no ID) -> 1 reconciled step.
-  const obsBefore = consolidateTurnActivities([
+  const obsBefore = consolidateTurnActivities<TestMsg>([
     { tipo: "msg", i: 0, msg: { role: "user", text: "lee" } },
     { tipo: "pasos", i: 1, pasos: [], activity: { ...observedRun, anchorIndex: 1 }, observedActivity: true },
     { tipo: "pasos", i: 2, pasos: [historicalNoId] },
@@ -414,6 +415,43 @@ test("consolidateTurnActivities omits activity header for text-only finished tur
     ["Listo.", "WAKEUP_OK", "¡Hola!"],
     "all answers stay visible without empty activity headers",
   );
+});
+
+test("consolidateTurnActivities preserves pre-handover agent answer across provider_handover boundary", () => {
+  const blocks: PresentedActivityBlock<Record<string, unknown>>[] = [
+    { tipo: "trabajo", i: 0, pasos: [], msg: { role: "agent", turno: "before", text: "Antes." } },
+    { tipo: "msg", i: 1, msg: { role: "system", meta: "provider_handover", text: "La tarea pasó de Claude a Codex." } },
+    { tipo: "trabajo", i: 2, pasos: [], msg: { role: "agent", turno: "after", text: "Después." } },
+  ];
+  const consolidated = consolidateTurnActivities(blocks);
+  assert.deepEqual(
+    consolidated.filter((b) => b.tipo === "trabajo").map((b) => (b.tipo === "trabajo" ? b.msg.text : null)),
+    ["Antes.", "Después."],
+    "both pre-handover and post-handover answers remain visible",
+  );
+  assert.equal(consolidated.filter((b) => Boolean(b.activity)).length, 0, "no synthetic work fold swallows the pre-handover answer");
+});
+
+test("consolidateTurnActivities keeps a persisted question turn separate from a subsequent live activity", () => {
+  const step = pasoDe("Read", "a.ts", { ok: true });
+  const liveRun = {
+    key: "ws:s:activity:1",
+    anchor: null,
+    anchorIndex: 1,
+    active: true,
+    startedAt: 2_000,
+    durationMs: null,
+    messages: [],
+  };
+  const blocks: PresentedActivityBlock<Record<string, unknown>>[] = [
+    { tipo: "trabajo", i: 0, pasos: [step], msg: { role: "agent", turno: "t-tres", text: "Tres", preguntas: [{ id: "q1" }] } },
+    { tipo: "pasos", i: 1, pasos: [], activity: liveRun, observedActivity: true },
+  ];
+  const consolidated = consolidateTurnActivities(blocks, { liveTail: true });
+  const activities = consolidated.filter((b) => Boolean(b.activity));
+  assert.equal(activities.length, 2, "persisted question turn keeps its own historical activity key separate from the new live turn");
+  assert.equal(activities[0].activity?.key, "historical:t-tres");
+  assert.equal(activities[1].activity?.key, "ws:s:activity:1");
 });
 
 

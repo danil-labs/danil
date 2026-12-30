@@ -10,6 +10,7 @@
  * Tolerante (regla 10): un 404 o un 501 de la lista es «aún no» y quien llama reintenta solo;
  * un 401 avisa la sesión vencida. Sin React Native: se prueba en Node.
  */
+import { freeRouterWebEdge } from "../../../../packages/features/settings/src/queries/free-router-web-edge.ts";
 import { classifyTicketAdmissionFailure } from "../../../../packages/features/machines/src/model/relay-frames.ts";
 import type { Answer, Computer } from "../../../../packages/platform-client/src/api.ts";
 import { webCredentialSource } from "../../../../packages/platform-client/src/credentials.ts";
@@ -139,16 +140,16 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
     identity: {
       ...edgeIdentity(raw, deployment.origin),
       /** La persona del contexto dado; sin él, la del contexto por omisión, que identity renueva sola si venció. */
-      me: (context?: EdgeContext | null) =>
-        edgeIdentity(context ? scopedTransport(raw, () => context.id, () => context.org) : raw, deployment.origin).me(),
+      me: (context?: EdgeContext | null, signal?: AbortSignal) =>
+        edgeIdentity(context ? scopedTransport(raw, () => context.id, () => context.org) : raw, deployment.origin).me(signal),
     },
     organizations,
     /** Adonde abre el canal de datos; la URL exacta la trae cada ticket. */
     relayOrigin,
     /** Quién y qué sigue en la cookie: sin personas si la sesión terminó (401 o conjunto vacío) y `null` si no se sabe. */
-    async signedIn(): Promise<EdgeSessionSet | null> {
+    async signedIn(signal?: AbortSignal): Promise<EdgeSessionSet | null> {
       try {
-        return readSessionSet(await (await raw.call("identity/sessions")).json());
+        return readSessionSet(await (await raw.call("identity/sessions", signal ? { signal } : undefined)).json());
       } catch (error) {
         return error instanceof EdgeError && error.status === 401 ? NO_SESSIONS : null;
       }
@@ -218,6 +219,8 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
     async wake(id: string): Promise<boolean | "not_startable"> {
       return wokeOf(await machines.wake(id));
     },
+    /** El pase del Router IA gratis: el cliente de la web sobre la sesión y el contexto del teléfono. */
+    freeRouter: freeRouterWebEdge(scoped),
     /** El túnel de un puerto de la máquina (`port_tunnel_v1`): registrar, ticket de un solo uso y cerrar. */
     tunnels: {
       openTunnel: (id: string, tunnel: { tunnel_id: string; port: number }) => machines.openTunnel(id, tunnel),

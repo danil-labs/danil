@@ -17,14 +17,27 @@ export type EdgeSessionState =
 
 type Identity = {
   /** Sin contexto, el de omisión: identity lo renueva solo si venció. */
-  me(context?: EdgeContext | null): Promise<EdgePerson>;
+  me(context?: EdgeContext | null, signal?: AbortSignal): Promise<EdgePerson>;
   logout(): Promise<void>;
   /** El conjunto de la cookie; sin personas, la sesión terminó; `null`, no se sabe. */
-  signedIn(): Promise<EdgeSessionSet | null>;
+  signedIn(signal?: AbortSignal): Promise<EdgeSessionSet | null>;
 };
 /** Lo que se espera antes de la segunda pregunta si cerrar borraría algo: un tropiezo del borde no saca a nadie. */
 const CONFIRM_MS = 2_000;
-type Options = { schedule?: (run: () => void, ms: number) => () => void; first?: number; max?: number; copies?: () => boolean; /** La última organización elegida en esta pestaña. */ remembered?: () => ChosenOrg | null };
+/** Espera breve entre intentos silenciosos al abrir la PWA/pestaña (red recién reactivada en móvil). */
+const BOOT_RETRY_MS = 600;
+type Options = {
+  schedule?: (run: () => void, ms: number) => () => void;
+  first?: number;
+  max?: number;
+  /** Intentos consecutivos antes de mostrar `unavailable` al arrancar (p. ej. PWA móvil al despertar). */
+  initialAttempts?: number;
+  /** Espera entre intentos iniciales antes de mostrar `unavailable`. */
+  initialRetryMs?: number;
+  copies?: () => boolean;
+  /** La última organización elegida en esta pestaña. */
+  remembered?: () => ChosenOrg | null;
+};
 
 const FIRST_MS = 2_000;
 const MAX_MS = 60_000;
@@ -44,9 +57,14 @@ const defaultSchedule = (run: () => void, ms: number) => {
 export function edgeSession(identity: Identity, options: Options = {}) {
   const schedule = options.schedule ?? defaultSchedule;
   const first = options.first ?? FIRST_MS;
+  const initialAttempts = Math.max(1, options.initialAttempts ?? 1);
+  const initialRetryMs = options.initialRetryMs ?? BOOT_RETRY_MS;
   let state: EdgeSessionState = { kind: "loading" };
   let wait = first;
+  let bootFailures = 0;
   let cancel: (() => void) | null = null;
+  let inFlight: AbortController | null = null;
+  let loadId = 0;
   let stopped = false;
   const listeners = new Set<() => void>();
   let asking: Promise<boolean> | null = null;
@@ -66,11 +84,12 @@ export function edgeSession(identity: Identity, options: Options = {}) {
   };
 
   /** El conjunto de la cookie; sin personas (terminó) solo si lo dicen dos lecturas, y `null` si no se sabe. */
-  async function live(): Promise<EdgeSessionSet | null> {
-    const set = await identity.signedIn();
-    if (!set || set.people.length || stopped) return set;
+  async function live(signal?: AbortSignal): Promise<EdgeSessionSet | null> {
+    const set = await identity.signedIn(signal);
+    if (!set || set.people.length || stopped || signal?.aborted) return set;
     if (options.copies?.()) await new Promise<void>((resolve) => void schedule(resolve, CONFIRM_MS));
-    return identity.signedIn();
+    if (stopped || signal?.aborted) return null;
+    return identity.signedIn(signal);
   }
   const people = async (): Promise<string[] | null> => (await live())?.people ?? null;
 
@@ -79,7 +98,7 @@ export function edgeSession(identity: Identity, options: Options = {}) {
    * El de omisión va sin encabezado: así identity lo renueva si solo venció. `only`: solo ese.
    * Otro 403 no frena la búsqueda, pero sin ninguno que sirva se lanza: puede ser pasajero y no es «sin sesión».
    */
-  async function enter(set: EdgeSessionSet, only: boolean): Promise<{ person: EdgePerson; context: EdgeContext | null } | null> {
+  async function enter(set: EdgeSessionSet, only: boolean, signal?: AbortSignal): Promise<{ person: EdgePerson; context: EdgeContext | null } | null> {
     const tries: (EdgeContext | null)[] = only || set.defaultContext || !set.contexts.length ? [null] : [];
     let left = only ? [] : set.contexts.filter((context) => context.id !== set.defaultContext);
     while (left.length) {
@@ -89,8 +108,9 @@ export function edgeSession(identity: Identity, options: Options = {}) {
     }
     let doubt: unknown = null;
     for (const context of tries) {
+      if (stopped || signal?.aborted) return null;
       try {
-        return { person: await identity.me(context), context };
+        return { person: await identity.me(context, signal), context };
       } catch (error) {
         if (refused(error)) continue;
         if (!context || !forbidden(error)) throw error;
@@ -105,37 +125,59 @@ export function edgeSession(identity: Identity, options: Options = {}) {
   async function load(): Promise<void> {
     cancel?.();
     cancel = null;
+    inFlight?.abort();
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    inFlight = controller;
+    const myLoad = ++loadId;
     const mine = epoch;
+    const stale = () => stopped || mine !== epoch || myLoad !== loadId;
     try {
-      const person = await identity.me();
-      if (mine !== epoch) return;
+      const person = await identity.me(null, controller?.signal);
+      if (stale()) return;
       entered = null;
+      bootFailures = 0;
       signedIn(person);
       wait = first;
     } catch (error) {
-      if (stopped || mine !== epoch) return;
-      const alive = refused(error) ? await live() : null;
-      if (stopped || mine !== epoch) return;
+      if (stale()) return;
+      const alive = refused(error) ? await live(controller?.signal) : null;
+      if (stale()) return;
       // `undefined`: identity dejó de contestar a medias; no es «sin sesión».
-      const found = alive?.people.length ? await enter(alive, expired(error)).catch(() => undefined) : null;
-      if (stopped || mine !== epoch) return;
+      const found = alive?.people.length ? await enter(alive, expired(error), controller?.signal).catch(() => undefined) : null;
+      if (stale()) return;
       if (found) {
         wait = first;
+        bootFailures = 0;
         entered = found.context;
         signedIn(found.person);
         return;
       }
       if (alive && found === null) {
         wait = first;
+        bootFailures = 0;
         entered = null;
         set({ kind: "signed_out", people: alive.people });
+        return;
+      }
+      if (state.kind === "loading" && ++bootFailures < initialAttempts) {
+        cancel = schedule(() => void load(), initialRetryMs);
         return;
       }
       if (state.kind !== "signed_in") set({ kind: "unavailable" });
       const delay = wait;
       wait = Math.min(wait * 2, options.max ?? MAX_MS);
       cancel = schedule(() => void load(), delay);
+    } finally {
+      if (inFlight === controller) inFlight = null;
     }
+  }
+
+  /** Reintento explícito de la persona: cancela cualquier solicitud colgada, reinicia espera y vuelve a consultar. */
+  async function retry(): Promise<void> {
+    if (stopped) return;
+    wait = first;
+    bootFailures = initialAttempts;
+    await load();
   }
 
   return {
@@ -143,21 +185,19 @@ export function edgeSession(identity: Identity, options: Options = {}) {
     /** El contexto con el que entró la persona cuando el de omisión está cerrado; si no, `null`. */
     context: () => entered,
     load,
+    retry,
     people,
-    /** Otra pestaña avisó o la página volvió a verse: mira si la persona sigue en la cookie, sin cambiar a otra que esté viva. */
-    async check(): Promise<void> {
-      if (checking || state.kind !== "signed_in") return;
-      checking = true;
-      const mine = epoch;
-      try {
-        const who = await people();
-        if (!who || stopped || mine !== epoch || state.kind !== "signed_in" || who.includes(state.person.id)) return;
-        if (who.length) await load();
-        else set({ kind: "signed_out", people: who });
-      } finally {
-        checking = false;
+    /** Al volver a primer plano o recuperar red: valida si hay sesión o reintenta de inmediato si falló al abrir. */
+    async resume(): Promise<void> {
+      if (stopped) return;
+      if (state.kind === "signed_in") return void (await check());
+      if (state.kind === "unavailable" || (state.kind === "loading" && !inFlight)) {
+        wait = first;
+        await load();
       }
     },
+    /** Otra pestaña avisó o la página volvió a verse: mira si la persona sigue en la cookie, sin cambiar a otra que esté viva. */
+    check,
     /** Tras un 401 de otra llamada: `false` si la sesión ya no existe; una caída la conserva. */
     recheck(): Promise<boolean> {
       // Un solo vuelo: varios rechazos a la vez son una sola pregunta.
@@ -191,8 +231,11 @@ export function edgeSession(identity: Identity, options: Options = {}) {
         if (!unauthorized(error)) return false;
       }
       epoch++;
+      loadId++;
       asking = null;
       entered = null;
+      inFlight?.abort();
+      inFlight = null;
       cancel?.();
       cancel = null;
       set({ kind: "signed_out", people: [] });
@@ -204,10 +247,26 @@ export function edgeSession(identity: Identity, options: Options = {}) {
     },
     stop() {
       stopped = true;
+      inFlight?.abort();
+      inFlight = null;
       cancel?.();
       cancel = null;
     },
   };
+
+  async function check(): Promise<void> {
+    if (checking || state.kind !== "signed_in") return;
+    checking = true;
+    const mine = epoch;
+    try {
+      const who = await people();
+      if (!who || stopped || mine !== epoch || state.kind !== "signed_in" || who.includes(state.person.id)) return;
+      if (who.length) await load();
+      else set({ kind: "signed_out", people: who });
+    } finally {
+      checking = false;
+    }
+  }
 }
 
 export type EdgeSession = ReturnType<typeof edgeSession>;

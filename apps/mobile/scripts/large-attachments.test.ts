@@ -8,10 +8,10 @@ const old = { features: () => ["attachment_documents_v1"] };
 
 test("/m: small admitted files keep `guardar_adjunto`; the rest go in parts on the web only", () => {
   assert.equal(routeOf({ name: "a.png", mime: "image/png", size: MiB }, withUrl, true, true), "bytes");
-  assert.equal(routeOf({ name: "v.mov", mime: "video/quicktime", size: 900 * MiB }, withUrl, true, true), "partes");
-  assert.equal(routeOf({ name: "x.zip", mime: "application/zip", size: 10 }, withUrl, true, true), "partes");
-  assert.equal(routeOf({ name: "v.mov", mime: "video/quicktime", size: 900 * MiB }, old, true, true), "actualizando");
-  assert.equal(routeOf({ name: "v.mov", mime: "video/quicktime", size: 900 * MiB }, withUrl, true, false), "actualizando", "native app has no browser File");
+  assert.equal(routeOf({ name: "v.mov", mime: "video/quicktime", size: 900 * MiB }, withUrl, true, true), "parts");
+  assert.equal(routeOf({ name: "x.zip", mime: "application/zip", size: 10 }, withUrl, true, true), "parts");
+  assert.equal(routeOf({ name: "v.mov", mime: "video/quicktime", size: 900 * MiB }, old, true, true), "updating");
+  assert.equal(routeOf({ name: "v.mov", mime: "video/quicktime", size: 900 * MiB }, withUrl, true, false), "updating", "native app has no browser File");
 });
 
 function fakeHost(fetchStates: object[]) {

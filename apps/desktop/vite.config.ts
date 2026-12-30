@@ -106,7 +106,7 @@ function bootPreload(bundle: OutBundle, base: string, files: { webMain: string; 
     `if(s.getItem(${JSON.stringify(PREVIEW_AUTH_RETURN_KEY)})||(p===b&&(s.getItem(${JSON.stringify(BILLING_LOGIN_KEY)})||/^bchk_/.test(q.get("checkout")||"")||/^(plan|business|fiscal)$/.test(q.get("settings")||""))))return;`,
     // `phoneRoute` (solo si la build trae el teléfono).
     phone
-      ? `if(p.indexOf(b+${JSON.stringify(`${MOBILE_WEB_DIR}/`)})===0)return;var l=localStorage.getItem(${JSON.stringify(WEB_LAYOUT_KEY)})||localStorage.getItem(${JSON.stringify(legacyStorageKey(WEB_LAYOUT_KEY))});if(l==="mobile"||(l!=="desktop"&&matchMedia(${JSON.stringify(PHONE_QUERY)}).matches))return;`
+      ? `if(p.indexOf(b+${JSON.stringify(`${MOBILE_WEB_DIR}/`)})===0)return;var l=s.getItem(${JSON.stringify(WEB_LAYOUT_KEY)})||s.getItem(${JSON.stringify(legacyStorageKey(WEB_LAYOUT_KEY))});if(l==="mobile"||(l!=="desktop"&&matchMedia(${JSON.stringify(PHONE_QUERY)}).matches))return;`
       : "",
   ].join("");
   const script = `<script data-boot-preload>(function(){try{${route}var f=${JSON.stringify(later)};`
@@ -232,8 +232,6 @@ function webBuild(serve: boolean): UserConfig {
       __DANIL_WEB_RELAY_ORIGINS__: JSON.stringify(relayOrigins),
       __DANIL_WEB_PHONE__: JSON.stringify(env.DANIL_WEB_PHONE === "1"),
       "import.meta.env.TERMINUS_ALPHA": JSON.stringify(buildFlag(env, "DANIL_WEB_ALPHA")),
-      "import.meta.env.TERMINUS_BROADCAST_WRITES": JSON.stringify(buildFlag(env, "DANIL_WEB_BROADCAST_WRITES")),
-      "import.meta.env.TERMINUS_BROADCAST_DELIVERY": JSON.stringify(buildFlag(env, "DANIL_WEB_BROADCAST_DELIVERY")),
     },
     plugins: [page],
     // Los iconos de la pestaña solo los usa la web; la ventana de escritorio no los copia.

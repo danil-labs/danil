@@ -10,6 +10,7 @@ import { createUntoldNotices, type Decision, noticeScope, UNTOLD_KEY } from "../
 import { type Approval, taskApprovals } from "../../../../platform-client/src/extension-approvals.ts";
 import type { ExtensionsCallOptions } from "../../../../platform-client/src/extensions.ts";
 import { t } from "../../../../ui/src/lib/i18n";
+import { afterPaint } from "../../../../ui/src/lib/idle";
 import { writeSessionCopy } from "../../../../ui/src/lib/session-copies.ts";
 import { isOpenApproval, requiredApprovalIds } from "../model/approvals";
 import type { Msg } from "../model/messageTypes";
@@ -67,7 +68,11 @@ export default function TaskApprovals(props: {
   }
 
   createEffect(on(() => props.taskId, () => { setItems([]); setTold(new Set<string>()); setClosed(new Set<string>()); again.clear(); setUntold(new Map<string, Decision>()); setTouched(new Set<string>()); }, { defer: true }));
-  createEffect(on([() => props.taskId, () => props.options.context, () => props.options.workspaceId, asked], ([task]) => { if (task) void load(); }));
+  createEffect(on([() => props.taskId, () => props.options.context, () => props.options.workspaceId, asked], ([task]) => {
+    if (!task) return;
+    const cancel = afterPaint(() => { if (!gone) void load(); });
+    onCleanup(cancel);
+  }));
 
   createEffect(on(() => props.busy, (busy, before) => {
     if (!before || busy) return;

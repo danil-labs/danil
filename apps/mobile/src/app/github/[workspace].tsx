@@ -7,8 +7,6 @@ import {
   GITHUB_WORKSPACE_BLOCKED,
   githubAccountArrived,
   githubAuthorize,
-  githubHasInstallations,
-  githubInstallations,
   githubStatus,
   githubWorkspaceBody,
   githubWorkspaceChoice,
@@ -18,7 +16,6 @@ import {
   type GithubAccount,
   type GithubAccountList,
   type GithubAnswer,
-  type GithubInstallations,
   type GithubStatus,
   type GithubWorkspaceBinding,
 } from "../../../../../packages/platform-client/src/github.ts";
@@ -62,7 +59,6 @@ export default function GithubScreen() {
   );
   const initial = personId && workspace && orgId ? readMobileGithubCache(personId, orgId, workspace) : null;
   const [status, setStatus] = useState<GithubStatus | null>(() => initial?.status ?? null);
-  const [installs, setInstalls] = useState<GithubInstallations | null>(() => initial?.installs ?? null);
   const [accounts, setAccounts] = useState<GithubAccountList | null>(() => initial?.accounts ?? null);
   const [binding, setBinding] = useState<GithubWorkspaceBinding | null>(() => initial?.binding ?? null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -100,13 +96,11 @@ export default function GithubScreen() {
       if (poolAnswer.kind === "unauthorized") throw new Error("unauthorized");
       const pool = poolAnswer.kind === "ok" ? poolAnswer.value : null;
       const bound = pool && bindingAnswer?.kind === "ok" ? bindingAnswer.value : null;
-      // Una cuenta OAuth App no tiene instalaciones: ni se piden ni se ofrece instalar.
-      const listed = next.connected && githubHasInstallations(pool, next.login) ? value(await githubInstallations(source)) : null;
       if (turn !== request.current) return;
       const resolvedOrg = orgId ?? next.organization_id ?? null;
       if (orgId && next.organization_id && next.organization_id !== orgId) return;
-      setStatus(next); setInstalls(listed); setAccounts(pool); setBinding(bound); setError(null);
-      if (personId && resolvedOrg) writeMobileGithubCache(personId, resolvedOrg, workspace, { status: next, installs: listed, accounts: pool, binding: bound });
+      setStatus(next); setAccounts(pool); setBinding(bound); setError(null);
+      if (personId && resolvedOrg) writeMobileGithubCache(personId, resolvedOrg, workspace, { status: next, accounts: pool, binding: bound });
       const before = arrivingFrom.current;
       if (before ? githubAccountArrived(before, pool?.accounts ?? []) : next.connected && next.status !== "reauthorize") {
         arrivingFrom.current = null;
@@ -123,7 +117,6 @@ export default function GithubScreen() {
   useEffect(() => {
     const cached = personId && workspace && orgId ? readMobileGithubCache(personId, orgId, workspace) : null;
     setStatus(cached?.status ?? null);
-    setInstalls(cached?.installs ?? null);
     setAccounts(cached?.accounts ?? null);
     setBinding(cached?.binding ?? null);
     setSelected(null);
@@ -193,7 +186,6 @@ export default function GithubScreen() {
     setBinding(value(await setWorkspaceGithubBinding(source, accountWorkspace, githubWorkspaceBody(choice))));
   });
   const account = status?.connected ? status : null;
-  const installUrl = installs?.install_url ?? status?.install_url;
   const quotaSource = status?.github_user_connections ?? accounts?.github_user_connections ?? null;
   const quotaWarning = quotaSource?.warning ? quotaSource : null;
   const defaultAccount = pool.find((a) => a.is_default) ?? null;
@@ -251,18 +243,6 @@ export default function GithubScreen() {
         </Text>
       ) : null}
       {error ? <Text accessibilityRole="alert" style={{ color: theme.error, marginHorizontal: 20, marginTop: 12 }}>{error}</Text> : null}
-      {account && installs ? <>
-        <GroupHeader>{t("github.accounts")}</GroupHeader>
-        <Text style={{ color: theme.textMuted, marginHorizontal: 20, marginBottom: 8 }}>{t("github.accounts_help")}</Text>
-        <Group>
-          {installs.installations.map(i => {
-            const change = i.html_url;
-            return <ListRow key={i.key} testID={`github-installation-${i.key}`} title={i.account.login} chevron={!!change} disabled={busy || !change} onPress={change ? () => void run(() => open(change)) : undefined} />;
-          })}
-          {installs.installations.length === 0 ? <ListRow title={t("github.empty")} /> : null}
-          {installUrl ? <ListRow title={t("github.install")} chevron disabled={busy} onPress={() => void run(() => open(installUrl))} /> : null}
-        </Group>
-      </> : null}
     </ScrollView>
   </View>;
 }

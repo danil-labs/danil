@@ -215,9 +215,13 @@ export type TaskQueuesDeps = {
   scope: () => QueueScope;
   /** Where that task's calls go right now (its machine and context). */
   route?: (scope: QueueScope & { session: string }) => QueueRoute;
-  /** `live`: from the engine itself, never a stored copy or a read already on its way. */
-  readQueue: (scope: QueueScope & { session: string }, live?: boolean, route?: QueueRoute) => Promise<Encolado[]>;
+  /** `live`: from the engine itself, never a stored copy or a read already on its way. `awake`: and without starting its machine. */
+  readQueue: (scope: QueueScope & { session: string }, live?: true | "awake", route?: QueueRoute) => Promise<Encolado[]>;
   /** `known`: the ids this window has seen in the engine's queue. It keeps what it holds and is not among them. */
   writeQueue: (scope: QueueScope & { session: string }, items: Encolado[], route: QueueRoute | undefined, known: string[]) => Promise<unknown>;
   onSaveFailure: (error: unknown, scope: QueueScope & { session: string }) => void;
+  /** The task's machine is known to be off. */
+  asleep?: (scope: QueueScope & { session: string }) => boolean;
+  /** The provisional id of the task whose first turn is starting in view. */
+  unborn?: () => string | null;
 };

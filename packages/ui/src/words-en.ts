@@ -1,4 +1,5 @@
 import type { Word, WordKey } from "./words.ts";
+import { RESUME_FAILURE_PHRASES } from "./lib/status/resume-phrases.ts";
 
 /** Las palabras de `words.ts` en inglés: la misma clave que en `es`. */
 export const en: Record<WordKey, Word> = {
@@ -142,6 +143,7 @@ export const en: Record<WordKey, Word> = {
   "web.machines.queue_full": "Too many messages are waiting for {name} to start. Wait for it to finish starting.",
   "web.machines.payload_too_large": "This message is too large to send while {name} is starting.",
   "web.machines.runs_on_denied": "This workspace is not allowed to run on {name}.",
+  "web.machines.workspace_forbidden": "You don't have access to this workspace. Choose another one or ask your organization admin for access.",
   "web.machines.lost_calm": "Connection to {name} was interrupted. Try again in a moment.",
   "web.machines.wake_action": "Start {name}",
   "projects.hover_card.open": "Open",
@@ -441,8 +443,18 @@ export const en: Record<WordKey, Word> = {
   "chat.failure.other_account": "Use another account",
   "chat.failure.reconnect": "Reconnect the account",
   "chat.failure.top_up": "Buy credits",
+  "chat.failure.switch_lighter_model": "Switch to {model}",
+  "chat.failure.switched_model": "Switched to {model}.",
+  "chat.failure.balance_left": "You have {count} credits left.",
+  "chat.failure.balance_left_one": "You have {count} credit left.",
   "chat.failure.sin_cupo": "This account is out of quota.",
+  "chat.failure.sin_espacio": "The machine ran out of space and the task could not continue.",
+  "chat.failure.max_tokens": "The model reached its output limit for one response and did not finish.",
+  "chat.failure.max_turn_requests": "The model reached its step limit for this turn and did not finish.",
+  "chat.failure.respuesta_cortada": "The answer was cut off before it finished.",
   "chat.failure.sin_saldo": "This account is out of credit.",
+  "chat.failure.saldo_incompleto": "Your balance wasn't enough for the full answer.",
+  "chat.failure.insufficient_funds_for_request": "Your balance isn't enough for this answer.",
   "chat.failure.tope_de_gasto": "The configured spend limit was reached.",
   "chat.failure.credencial": "The provider did not accept this account’s credential: it expired or someone revoked it.",
   "chat.failure.proveedor_caido": "The provider is not responding right now.",
@@ -451,6 +463,9 @@ export const en: Record<WordKey, Word> = {
   "chat.failure.modelo_no_existe": "The chosen model does not exist for this account.",
   "chat.failure.politica": "The provider refused the request under its policy.",
   "chat.failure.memoria_perdida": "The CLI could not find this task’s session. Its identifier is preserved. Check the account and retry; to start another session with the chat text, use “Continue in a new task”.",
+  "chat.resume.missing": RESUME_FAILURE_PHRASES.en["chat.resume.missing"],
+  "chat.resume.home_changed": RESUME_FAILURE_PHRASES.en["chat.resume.home_changed"],
+  "chat.resume.continue_new_task": "Continue in a new task",
   "chat.failure.interrupted": "Interrupted.",
   "chat.failure.resumes_today": "Resumes on its own at {time}.",
   "chat.failure.resumes_day": "Resumes on its own on {day} at {time}.",
@@ -501,7 +516,9 @@ export const en: Record<WordKey, Word> = {
   "web.machines.off_wakes": "{name} is disconnected: it starts when you send it a message or act on it.",
   "settings.ai_providers.free_detail": "Kilo · Vercel · Reflection",
   "surfaces.label.free": "Free AI Router",
+  "surfaces.free_late": "The free AI Router is taking longer than usual to get ready. Your message was not sent: try again in a moment.",
   "surfaces.free_off": "Free models are not enabled in this workspace",
+  "surfaces.free_preparing": "Preparing the free AI Router",
   "settings.accounts.consent.accept": "Turn on",
   "settings.accounts.consent.cancel": "Cancel",
   "settings.accounts.consent.title": "Enable Free AI Router",

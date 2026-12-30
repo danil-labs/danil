@@ -70,7 +70,7 @@ function avisoDe(s: Senales): EstadoDeProveedor {
 }
 
 function aplicar(m: Record<string, Senales>, orden: string[], p: Paso): string[] {
-  if (p.op === "superficies") return p.orden;
+  if ("orden" in p) return p.orden;
   const s = (m[p.id] ??= nuevas());
   switch (p.op) {
     case "listaOk": s.cuentas = p.n!; s.falloLectura = false; break;

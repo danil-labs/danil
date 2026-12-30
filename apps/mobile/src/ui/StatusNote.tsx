@@ -20,6 +20,7 @@ export type MobileStatusNoteProps = {
   text?: string;
   allowRetry?: boolean;
   actions?: MobileStatusActionHandlers;
+  actionLabels?: Partial<Record<StatusAction, string>>;
   onAction?: (action: StatusAction) => void;
   style?: StyleProp<ViewStyle>;
   testID?: string;
@@ -49,6 +50,7 @@ export function StatusNote({
   text,
   allowRetry = true,
   actions,
+  actionLabels,
   onAction,
   style,
   testID,
@@ -98,7 +100,7 @@ export function StatusNote({
                 onPress={item.run}
                 style={styles.action}
               >
-                {word(activeLang, ACTION_LABEL_KEY[item.action])}
+                {actionLabels?.[item.action] ?? word(activeLang, ACTION_LABEL_KEY[item.action])}
               </Text>
             </Text>
           ))}

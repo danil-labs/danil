@@ -4,10 +4,10 @@ export type InboxAgentsContext = { contextId?: string | null; orgId: string | nu
 type ListInboxAgents<Agent> = (options: { context?: string | null; workspaceId?: string | null; signal?: AbortSignal }) => Promise<Agent[]>;
 
 /**
- * Los agentes del Inbox en el dock (`GET /v1/agents/definitions`, con el `context` de la sesión): se piden una vez por
- * (contexto, organización, workspace) y otra solo con `refresh` (`danil:inbox-agents-changed`). Sin organización o sin workspace no
- * hay a quién pedirlos (el borde respondería 403): la lista queda vacía. La relectura de 10 s del dock es
- * del motor (archivos `.agents/`), no de esta lista.
+ * Los agentes declarados en el dock (leídos a través del proveedor inyectado con el `context` de la sesión):
+ * se piden una vez por (contexto, organización, workspace) y otra solo con `refresh` (`danil:inbox-agents-changed`).
+ * Sin organización o sin workspace no hay a quién pedirlos (el borde respondería 403): la lista queda vacía.
+ * La relectura de 10 s del dock es del motor (archivos `.agents/`), no de esta lista.
  */
 export function watchInboxAgents<Agent>(context: () => InboxAgentsContext, refresh: () => unknown, list: ListInboxAgents<Agent>) {
   const [agents, setAgents] = createSignal<Agent[]>([]);

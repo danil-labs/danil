@@ -5,14 +5,14 @@
  * lo trae (`attachment_fetch_*`). Sin React Native: se prueba en Node.
  */
 import { putUploadPart, uploadsClient, type UploadSend } from "../../../../packages/platform-client/src/uploads.ts";
-import { aceptaGrandes, caminoDeArchivo, type CaminoDeArchivo } from "../../../../packages/features/chat/src/model/attachmentRoute.ts";
+import { supportsLargeUpload, resolveAttachmentRoute, type AttachmentRoute } from "../../../../packages/features/chat/src/model/attachmentRoute.ts";
 import { FetchFailure, fetchToMachine, uploadMultipart, type FetchStatus, type UploadPorts, type UploadSource } from "../../../../packages/features/chat/src/model/multipartUpload.ts";
 import { DOWNLOAD_URL_FEATURE, uploadFromEngine } from "../../../../packages/platform-client/src/partsDownload.ts";
 import type { CallAnswer } from "./hosts.ts";
 
 type Caller = { call<T>(command: never, workspace: string | null, args?: object): Promise<CallAnswer<T>>; features?(): readonly string[] };
 
-export { aceptaGrandes };
+export { supportsLargeUpload };
 
 /** El `File` del navegador (en el cuadro, `File` es el de `expo-file-system`). */
 export type BrowserFile = Blob & { readonly name: string; readonly lastModified: number };
@@ -25,10 +25,10 @@ export async function base64OfBlob(blob: Blob): Promise<string> {
   return btoa(bin);
 }
 
-/** Por dónde va un archivo del teléfono: `bytes` (`guardar_adjunto`), `partes` o `actualizando`. */
-export function routeOf(file: { name: string; mime: string; size: number | null }, host: Pick<Caller, "features"> | undefined, documents: boolean, browserFile: boolean): CaminoDeArchivo {
-  const grandes = browserFile && aceptaGrandes(host?.features?.());
-  return caminoDeArchivo({ name: file.name, type: file.mime, size: file.size ?? 0 }, { documentos: documents, grandes });
+/** Por dónde va un archivo del teléfono: `bytes` (`guardar_adjunto`), `parts` o `updating`. */
+export function routeOf(file: { name: string; mime: string; size: number | null }, host: Pick<Caller, "features"> | undefined, documents: boolean, browserFile: boolean): AttachmentRoute {
+  const large = browserFile && supportsLargeUpload(host?.features?.());
+  return resolveAttachmentRoute({ name: file.name, type: file.mime, size: file.size ?? 0 }, { documents, large });
 }
 
 const memory: UploadPorts["store"] = {

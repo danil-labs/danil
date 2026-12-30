@@ -19,7 +19,7 @@ test("a single observed action names its subject without aggregate counts and sh
 });
 
 for (const corriendo of [false, undefined]) test(`a completed command is not the current work of an active turn (${corriendo})`, () => {
-  const action = { kind: "step" as const, step: { ...pasoDe("command_execution", "pwd"), corriendo } };
+  const action = { kind: "step" as const, step: { ...pasoDe("command_execution", "pwd"), corriendo: corriendo as boolean } };
   assert.deepEqual(presentActivity({ active: true, action }), { label: "Pensando…", animate: true });
   assert.deepEqual(presentActivity({ active: false, action }), { label: "Trabajo", animate: false });
   assert.deepEqual(presentActivity({ active: true, stopping: true, action }), presentActivity({ active: true, action }));

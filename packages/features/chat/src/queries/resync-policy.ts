@@ -12,6 +12,31 @@ export function eventDrivenTurns(machines: readonly MachineLike[]): boolean {
   return relevant.length > 0 && relevant.every((m) => m.features?.includes("light_state_v1") === true);
 }
 
+/** Con turnos en marcha y sin sondeo, cada cuánto se comprueba que sigan: un cierre cuyo aviso se perdió no se queda «pensando». */
+export const LIVE_CHECK_MS = 30_000;
+
+const ACCEPTED = "accepted";
+const ACCEPTED_GRACE_MS = 15_000;
+/** Un envío que el motor ya aceptó y todavía no anuncia su turno. */
+export const acceptedStart = () => Symbol(ACCEPTED);
+
+/**
+ * Qué arranques protegen a su tarea de darse por terminada porque ninguna máquina la nombra. El que va en camino, lo que
+ * tarde; el aceptado, un rato desde la primera lectura que no lo trae: una máquina lenta aún no lo registra.
+ */
+export function createStartGuard(starts: ReadonlyMap<string, symbol>) {
+  const missing = new Map<symbol, number>();
+  return (id: string): boolean => {
+    const start = starts.get(id);
+    if (!start) return false;
+    if (start.description !== ACCEPTED) return true;
+    const now = Date.now(), live = new Set(starts.values());
+    for (const other of missing.keys()) if (!live.has(other)) missing.delete(other);
+    if (!missing.has(start)) missing.set(start, now);
+    return now - missing.get(start)! < ACCEPTED_GRACE_MS;
+  };
+}
+
 /** El respaldo por sondeo solo corre con la pestaña a la vista. */
 export const tabVisible = (doc: Pick<Document, "visibilityState"> | undefined = typeof document === "undefined" ? undefined : document): boolean =>
   doc === undefined || doc.visibilityState === "visible";

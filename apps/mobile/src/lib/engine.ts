@@ -46,6 +46,7 @@ import { agentEntryKey, agentOrigin, agentProject, agentShadowedBy, declaredIcon
 import { groupWorkspaces, registryProjects, withRegistry } from "../../../../packages/features/machines/src/model/group-workspaces.ts";
 import { linkedAttention, onlyLinked } from "../../../../packages/features/machines/src/model/links.ts";
 import type { sobreDeEnvio } from "../../../../packages/ui/src/lib/queue.ts";
+import { createProviderOnWake } from "../../../../packages/shell/src/app/provider-on-wake.ts";
 import type { AccountWorkspace } from "../../../../packages/platform-client/src/api.ts";
 import {
   ATTACHMENT_MIMES,
@@ -63,6 +64,7 @@ import { carpetaFaltanteEnDisco, type TaskActivity } from "@danil/design";
 import { canonicalAgentId, chipModel, defaultSurfaceModel, FREE_ROUTER_MODEL_PREFIX, FREE_ROUTER_OPENCODE, type FlatRow, isDanilFreeRouterModel, isFreeRouterAgent, flattenTasks, launcherOf, type RemoteScope, remoteLauncherOf, type Surface } from "@danil/tasks";
 import { AUTO_MODE, resolveProvider, resolveSurfaceModel } from "./composer.ts";
 import { readComposerCatalog, rememberComposerModels, rememberComposerProviders, rememberComposerSurfaces } from "./composer-cache.ts";
+import { passLateError, requestPass, sendWithPass, setPreparing } from "./free-router-pass.ts";
 import { type Host, HostError } from "./hosts.ts";
 import { savedSegment } from "./steps.ts";
 
@@ -661,8 +663,8 @@ export async function sendToTask(host: Host, workspace: string, folder: string, 
     provider: draft.provider,
     model: draft.model,
     effort: draft.effort,
-  });
-  const { value } = await host.call<string>("send_message", workspace, {
+  }, session);
+  const { value } = await sendWithPass(host, workspace, resolved.model, {
     ...MESSAGE_DEFAULTS,
     provider: resolved.provider,
     project: folder,
@@ -751,7 +753,7 @@ export async function createTask(
     model: args.model,
     effort: args.effort ?? null,
   });
-  const { value } = await host.call<string>("send_message", workspace, {
+  const { value } = await sendWithPass(host, workspace, resolved.model, {
     ...MESSAGE_DEFAULTS,
     provider: resolved.provider,
     project: args.folder,
@@ -843,12 +845,13 @@ export async function answerQuestion(host: Host, workspace: string, folder: stri
   if (question.request_id) {
     return host.call("answer_question", workspace, { session: id, requestId: question.request_id, respuestas: remaining });
   }
-  return host.call("send_message", workspace, {
+  const { model } = taskDefaults(current);
+  return sendWithPass(host, workspace, model, {
     ...MESSAGE_DEFAULTS,
     project: folder,
     session: id,
     provider: current.session.provider,
-    model: taskDefaults(current).model,
+    model,
     prompt: "",
     respuestas: remaining,
     clientMessageId: newClientMessageId(),
@@ -937,9 +940,33 @@ export async function resolveWakeProvider(
   host: Host,
   workspace: string,
   requested: { provider: string; model: string | null; effort: string | null },
+  session: string | null = null,
 ): Promise<{ provider: string; model: string | null; effort: string | null }> {
   if (requested.provider) return requested;
-  if (host.power() !== "on") await host.wake();
+  let waiting = false;
+  try {
+    // La misma espera de la web: enciende, pregunta y, si solo falta el pase del Router IA gratis, lo espera.
+    const found = await createProviderOnWake({
+      usable: () => false,
+      confirmed: () => false,
+      wake: () => (host.power() === "on" ? undefined : host.wake()),
+      resolve: () => liveProvider(host, workspace, requested),
+      requestFreeRouterPass: (_, owned) => requestPass(host, workspace, owned),
+    })(host.id, () => { waiting = true; setPreparing(host.id, session, true); });
+    if (found && "provider" in found) return found;
+    if (found && "passLate" in found) throw passLateError();
+    throw new HostError("no_provider", "new.no_provider");
+  } finally {
+    if (waiting) setPreparing(host.id, session, false);
+  }
+}
+
+/** Lo que contesta el motor ya encendido: con qué cuenta y modelo sale el turno, o que no hay ninguna utilizable. */
+async function liveProvider(
+  host: Host,
+  workspace: string,
+  requested: { model: string | null; effort: string | null },
+): Promise<{ provider: string; model: string | null; effort: string | null } | { noAccount: true }> {
   let rpcError: unknown = null;
   const [surfacesRes, providersRes] = await Promise.all([
     host
@@ -966,7 +993,7 @@ export async function resolveWakeProvider(
   if (surfacesRes !== null) rememberComposerSurfaces(host.id, workspace, liveSurfaces, host.context);
   if (providersRes !== null) rememberComposerProviders(host.id, workspace, liveProviders, host.context);
   const provider = resolveProvider(null, liveProviders, liveSurfaces);
-  if (!provider) throw new HostError("no_provider", "new.no_provider");
+  if (!provider) return { noAccount: true };
   const chosenSurface = liveSurfaces.find((s) => s.provider === provider && s.usable);
   const liveModels = chosenSurface ? (await modelsOf(host, workspace, provider)).models : [];
   const model =
@@ -1016,6 +1043,8 @@ export type FreeModelPolicy = {
   workspace_id: string; version: number; providers: string[]; lines: Frase[];
   acceptance_ref: string; enabled: boolean; accepted: boolean;
   destination_host?: string;
+  /** `platform`: lo decide la plataforma, y el motor necesita su pase (`free-router-pass.ts`). */
+  authority?: "platform" | "local";
   terms: { label: string; url: string }[];
 };
 type FreeModelConsent = { workspace_id: string; version: number; providers: string[]; policy_id: string; acceptance_id: string };
@@ -1025,9 +1054,13 @@ export function recognizedFreePolicy(policy: FreeModelPolicy | undefined, worksp
   return !!policy && policy.workspace_id === workspace && policy.version === 3 && (pendingRef || !!policy.acceptance_ref) &&
     Array.isArray(policy.lines) && policy.lines.length > 0 && Array.isArray(policy.terms) && freeProviders(policy.providers);
 }
-async function freePolicyOf(host: Host, workspace: string, pendingRef = false): Promise<FreeModelPolicy | null> {
+export async function freePolicyOf(host: Host, workspace: string, pendingRef = false): Promise<FreeModelPolicy | null> {
   const { value, cachedAt } = await host.call<Startup & { free_model_policy?: FreeModelPolicy }>("list_workspaces", workspace, {});
   return cachedAt === null && recognizedFreePolicy(value?.free_model_policy, workspace, pendingRef) ? value.free_model_policy! : null;
+}
+/** El motor de esa máquina ya ofrece otra cosa: el cuadro abierto relee sus modelos. */
+export function freeCatalogChanged(host: string, workspace: string): void {
+  for (const listener of freeCatalogListeners) listener(host, workspace);
 }
 const freeCatalogListeners = new Set<(host: string, workspace: string) => void>();
 /** Composer se suscribe para recargar sus superficies y modelos al cambiar el consentimiento. */
@@ -1067,7 +1100,7 @@ export async function changeFreeModels(host: Host, workspace: string, shown: Fre
   const saved = !!consent && consent.workspace_id === workspace && consent.version === current.version &&
     !!consent.policy_id && !!consent.acceptance_id && freeProviders(consent.providers);
   if (cachedAt !== null || saved !== accepted) throw new HostError("free_policy_changed");
-  for (const listener of freeCatalogListeners) listener(host.id, workspace);
+  freeCatalogChanged(host.id, workspace);
   return freeModelsOf(host, workspace);
 }
 

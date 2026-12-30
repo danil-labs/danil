@@ -2,17 +2,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import "../helpers/catalog.ts";
 
-import {  agruparModelos,
-  favoritosDeModelos,
-  seccionDeModelo,
-  effortOptions,
-  opcionesDeModelos,
-  effortValue,
-  effortAlCambiarDeModelo,
-  nombreDeModelo,
-  modelBrand,
-} from "../../src/lib/models.ts";
 import type { ModelOption } from "../../src/lib/model.ts";
+import {  agruparModelos,
+  effortAlCambiarDeModelo,
+  effortOptions,
+  effortValue,
+  favoritosDeModelos,
+  modelBrand,
+  nombreDeModelo,
+  opcionesDeModelos,
+  seccionDeModelo,
+} from "../../src/lib/models.ts";
 import type { Superficie } from "../../src/lib/surfaces.ts";
 
 const model = (id: string, label: string): ModelOption => ({  id,
@@ -162,20 +162,26 @@ test("Danil Credits conserva el ejecutor y los niveles que anuncia el engine", (
       provider: "opencode",
       fallback: false,
       models: [
+        model("danil-credits/danil/rapido", "Rápido"),
         model("danil-credits/danil/ligero", "Ligero"),
         model("danil-credits/danil/equilibrado", "Equilibrado"),
         model("danil-credits/danil/avanzado", "Avanzado"),
       ],
     },
   });
-  assert.equal(options.length, 3);
+  assert.equal(options.length, 4);
   for (const option of options) {
     assert.equal(option.agent, "opencode");
     assert.equal(option.proveedor.id, "danil-credits");
     assert.equal(option.proveedor.logo, "danil");
     assert.equal(modelBrand("opencode", option.model.id), "danil");
   }
-  assert.deepEqual(options.map((o) => o.model.id), [...DANIL_CREDITS.tiers]);
+  assert.deepEqual(options.map((o) => o.model.id), [
+    "danil-credits/danil/rapido",
+    "danil-credits/danil/ligero",
+    "danil-credits/danil/equilibrado",
+    "danil-credits/danil/avanzado",
+  ]);
   assert.equal(agruparModelos(options, "Danil Credits")[0].id, "danil-credits");
   assert.equal(opcionesDeModelos([surface], {}).length, 0);
 });
@@ -200,11 +206,6 @@ test("missing, failed or incompatible balance data never becomes zero", () => {
   );
   assert.equal(availableDanilCredits(response("996000000"), billingOrg), 996);
   assert.equal(DANIL_CREDITS.modelId, "danil-credits/danil/equilibrado");
-  assert.deepEqual(DANIL_CREDITS.tiers, [
-    "danil-credits/danil/ligero",
-    "danil-credits/danil/equilibrado",
-    "danil-credits/danil/avanzado",
-  ]);
 });
 
 test("Credits no habilita BYOK ni Free y sus permisos no heredan otra superficie", () => {

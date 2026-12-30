@@ -37,6 +37,11 @@ export function createChatBlocks(props: ChatProps, deps: ChatBlocksDeps) {
     isInterruption: esInterrupcion,
     systemStep: (m: Msg) => (m.meta === "usó" ? pasoDe(m.text) : pasoDeSistema(claseDeSistema(m.meta), textoDeSistema(m))),
   };
+  // Mismo objeto mientras no cambie el idioma: la caché de bloques lo compara.
+  const mcpNoticeLabels = createMemo(() => ({
+    "chat.notice.free_router_mcp_unavailable": t("chat.notice.free_router_mcp_unavailable"),
+    "chat.notice.mcp_reserved_env": t("chat.notice.mcp_reserved_env"),
+  }));
   const bloques = createMemo<Bloque[]>((prev) =>
     blocksCache.build(
       {
@@ -45,7 +50,7 @@ export function createChatBlocks(props: ChatProps, deps: ChatBlocksDeps) {
         activityOwners: activityOwners(),
         busy: Boolean(props.busy),
         hasHandoff: Boolean(props.handoff),
-        freeNoticeLabel: t("chat.notice.free_router_mcp_unavailable"),
+        mcpNoticeLabels: mcpNoticeLabels(),
         helpers: blockHelpers,
       },
       prev,

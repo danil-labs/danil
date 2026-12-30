@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { accountConnection, connectionById, optionalAccountFor, optionalAccounts } from "../../../../packages/features/settings/src/model/extension-accounts.ts";
 import { connectionPermissions } from "../../../../packages/features/settings/src/model/extension-permissions.ts";
 import {
+  extensionConnectMode,
   extensionMarkSource,
   extensionOAuthConnections,
   extensionSecretTitle,
@@ -74,4 +76,30 @@ test("a private plugin only takes the mark it declares", () => {
 
 test("the key keeps the name its manifest gives it", () => {
   assert.match(extensionSecretTitle(bySlug("cloudflare"), "es") ?? "", /Cloudflare/);
+});
+
+test("the first account is the plugin's own; the rest are optional and found by id or provider", () => {
+  const item = structuredClone(bySlug("atlassian"));
+  item.manifest!.connections = [
+    { id: "atlassian_account", kind: "oauth_account", auth: "a", providers: ["atlassian"] },
+    { id: "bitbucket_account", kind: "oauth_account", auth: "b", providers: ["bitbucket"] },
+  ];
+  assert.equal(accountConnection(item, null)?.id, "atlassian_account");
+  assert.deepEqual(optionalAccounts(item).map((c) => c.id), ["bitbucket_account"]);
+  assert.equal(optionalAccountFor(item, "Bitbucket"), "bitbucket_account");
+  assert.equal(optionalAccountFor(item, "atlassian"), null);
+  assert.equal(optionalAccountFor(item, null), null);
+  // Con la principal sin ofrecer, que se ofrezca la opcional no la suple.
+  item.has_connections_face = true;
+  item.manifest!.auth = [...item.manifest!.auth!, { id: "key", kind: "secret" }];
+  const offers = (own: "not_offered" | "not_connected") => [{ id: "bitbucket_account", status: "not_connected" as const }, { id: "atlassian_account", status: own }];
+  assert.equal(extensionConnectMode(item, offers("not_offered")), "secret");
+  assert.equal(extensionConnectMode(item, offers("not_connected")), "oauth");
+  // Un proveedor de las dos cuentas es de la principal.
+  item.manifest!.connections![0].providers = ["atlassian", "bitbucket"];
+  assert.equal(optionalAccountFor(item, "bitbucket"), null);
+  // El servidor puede responder en otro orden: la principal no se confunde con la opcional.
+  const answered = [{ id: "bitbucket_account" }, { id: "atlassian_account" }];
+  assert.equal(connectionById(answered, accountConnection(item, null))?.id, "atlassian_account");
+  assert.deepEqual(optionalAccounts(bySlug("google-calendar")), []);
 });
