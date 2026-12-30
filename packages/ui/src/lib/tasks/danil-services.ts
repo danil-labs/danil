@@ -34,6 +34,12 @@ export function isDanilCreditsSurface(surfaceId: string | null | undefined): boo
 /** Modelo predeterminado de Danil Credits; el motor solo anuncia los niveles vigentes del servicio. */
 export const DANIL_CREDITS_MODEL: DanilCreditsTierId = "danil-credits/danil/equilibrado";
 
+/** Patrón canónico de un nivel de Danil Credits en `affordable_model` (`^danil/[a-z0-9-]{1,40}$`), sin lista fija. */
+export const DANIL_CREDITS_MODEL_PATTERN = /^danil\/[a-z0-9-]{1,40}$/;
+
+/** Patrón canónico de un id de catálogo de Danil Credits (`danil-credits/danil/<slug>`), sin lista fija. */
+export const DANIL_CREDITS_CATALOG_PATTERN = /^danil-credits\/danil\/[a-z0-9-]{1,40}$/;
+
 export function normalizeDanilCreditsModelId(modelId: string | null | undefined): DanilCreditsTierId | null {
   if (typeof modelId !== "string") return null;
   const trimmed = modelId.trim();
@@ -43,8 +49,8 @@ export function normalizeDanilCreditsModelId(modelId: string | null | undefined)
   return null;
 }
 
-export function isDanilCreditsModel(modelId: string | null | undefined): modelId is DanilCreditsTierId {
-  return typeof modelId === "string" && (DANIL_CREDITS_TIERS as readonly string[]).includes(modelId);
+export function isDanilCreditsModel(modelId: string | null | undefined): boolean {
+  return typeof modelId === "string" && DANIL_CREDITS_CATALOG_PATTERN.test(modelId);
 }
 
 /** Rótulo del nivel de Danil Credits para mostrarlo en el selector incluso antes de cargar el catálogo. */
@@ -52,9 +58,6 @@ export function danilCreditsTierLabel(modelId: string | null | undefined, lang: 
   const normalized = normalizeDanilCreditsModelId(modelId);
   return normalized ? DANIL_CREDITS_TIER_LABELS[lang][normalized] : null;
 }
-
-/** Patrón canónico de un nivel de Danil Credits en `affordable_model` (`^danil/[a-z0-9-]{1,40}$`), sin lista fija. */
-export const DANIL_CREDITS_MODEL_PATTERN = /^danil\/[a-z0-9-]{1,40}$/;
 
 export function isDanilCreditsAffordableModel(modelId: unknown): modelId is string {
   return typeof modelId === "string" && DANIL_CREDITS_MODEL_PATTERN.test(modelId.trim());

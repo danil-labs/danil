@@ -82,16 +82,13 @@ export function createSelectorDeModelo(props: SelectorDeModeloProps, deps: { cam
   const creditsTiers = () => {
     const byId = creditsByTier();
     const lang = pickerLang();
-    return DANIL_CREDITS.tiers
-      .map((tierId) => byId.get(tierId))
-      .filter((option): option is OpcionDeModelo => !!option)
-      .map((option) => ({
-        id: option.model.id,
-        label: danilCreditsTierLabel(option.model.id, lang) ?? option.model.label,
-        ready: !props.disabled && disponible(option),
-        selected: option.key === elegido()?.key,
-        onUse: () => elegir(option.key),
-      }));
+    return [...byId.values()].map((option) => ({
+      id: option.model.id,
+      label: danilCreditsTierLabel(option.model.id, lang) ?? option.model.label,
+      ready: !props.disabled && disponible(option),
+      selected: option.key === elegido()?.key,
+      onUse: () => elegir(option.key),
+    }));
   };
   const grupos = createMemo<GrupoDeModelos[]>(() => {
     const busquedaActiva = busqueda().trim().length > 0;

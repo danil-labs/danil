@@ -164,6 +164,9 @@ test("only the canonical Danil Credits tiers and Free Router are presented as se
     assert.equal(isDanilCreditsModel(tier), true);
     assert.equal(danilServiceOf(tier), "credits");
   }
+  assert.equal(isDanilCreditsModel("danil-credits/danil/rapido"), true, "new tier matching canonical pattern is accepted");
+  assert.equal(danilServiceOf("danil-credits/danil/rapido"), "credits");
+  assert.equal(isDanilCreditsModel("danil-credits/danil/"), false, "empty tier slug is rejected");
   assert.equal(isDanilCreditsModel("danil-credits/deepseek/deepseek-v4.1-flash"), false, "retired pilot id is rejected");
   assert.equal(danilServiceOf("danil-credits/deepseek/deepseek-v4.1-flash"), null);
   assert.equal(danilServiceOf("danil-free/reflection/beam-free"), "router", "compatible con motor viejo");
@@ -463,6 +466,16 @@ test("Danil Credits elige Equilibrado por omisión aunque Ligero aparezca primer
   assert.equal(defaultSurfaceModel(claude, [{ id: "sonnet" }, { id: "opus" }])?.id, "sonnet");
   const creditsClaude: Surface = { id: "danil-credits-claude", provider: "claude", label: "Danil Credits", catalogo: "todo", usable: true, marca: null, porque: null };
   assert.equal(surfaceHas(creditsClaude, tiers[0]), true);
+  assert.equal(
+    surfaceHas(creditsClaude, { id: "danil-credits/danil/rapido", gratis: false }),
+    true,
+    "surfaceHas must accept new Danil Credits tiers by pattern",
+  );
+  assert.equal(
+    surfaceHas(creditsClaude, { id: "danil-credits/deepseek/deepseek-v4.1-flash", gratis: false }),
+    false,
+    "surfaceHas still rejects retired pilot ids",
+  );
   assert.equal(surfaceHas(creditsClaude, { id: "sonnet", gratis: false }), false);
   assert.equal(surfaceHas(claude, tiers[0]), false);
   assert.equal(defaultSurfaceModel(creditsClaude, tiers)?.id, "danil-credits/danil/equilibrado");

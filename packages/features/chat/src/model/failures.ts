@@ -408,12 +408,13 @@ export function lighterCreditsOption(params: {
     candidates.find((option) => option.superficie === DANIL_CREDITS_CLAUDE_SURFACE) ??
     candidates[0];
 
-  // Si el modelo actual y el sugerido aparecen en la misma lista ordenada del catálogo,
-  // evita ofrecer un nivel igual o más capaz cuando la persona ya bajó manualmente.
+  // Exige comprobar el orden relativo en la lista ordenada del catálogo de la misma superficie:
+  // si el modelo actual no aparece en `sameSurface` (orden no demostrable) o el sugerido no es
+  // estrictamente anterior, falla cerrado para nunca ofrecer un nivel igual o más capaz.
   const sameSurface = usableOptions.filter((option) => option.superficie === chosen.superficie);
   const currentIndex = sameSurface.findIndex((option) => option.model.id === currentId);
   const targetIndex = sameSurface.findIndex((option) => option.model.id === targetId);
-  if (currentIndex !== -1 && targetIndex !== -1 && targetIndex >= currentIndex) {
+  if (currentIndex === -1 || targetIndex === -1 || targetIndex >= currentIndex) {
     return null;
   }
 

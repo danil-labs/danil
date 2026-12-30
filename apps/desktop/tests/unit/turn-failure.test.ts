@@ -1,31 +1,32 @@
 import assert from "node:assert/strict";
-import test from "node:test";
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 // El catálogo primero: sin él `t()` devuelve la clave, y lo que se afirmaría
 // abajo son identificadores en vez de frases.
 import "../helpers/catalog.ts";
 import {
+  gestoDelFallo as failureAction,
+  prosaDelFallo as failureText,
   avisoDeEncargado as handlerNotice,
   lighterCreditsOption,
   mensajeDeFallo,
-  cupoResuelveElFallo as quotaResolves,
-  gestoDelFallo as failureAction,
-  gestoDeLaFila as rowAction,
   prosaDelCambioPorCupo as quotaChangeText,
-  prosaDelFallo as failureText,
+  cupoResuelveElFallo as quotaResolves,
+  gestoDeLaFila as rowAction,
   statusDelHilo,
   threadStatusHandlers,
 } from "../../../../packages/features/chat/src/model/failures.ts";
 import {
   esFilaDeLaBandeja as isInboxRow,
+  TOPE_DE_SALTOS as MAX_HOPS,
   idDeLaEntregaAntigua as oldDeliveryId,
   prosaDeLaFila as rowText,
-  TOPE_DE_SALTOS as MAX_HOPS,
 } from "../../../../packages/features/chat/src/model/inboxRows.ts";
 import { transcripcion as transcript } from "../../../../packages/features/chat/src/model/transcript.ts";
+import { opcionesDeModelos } from "../../../../packages/ui/src/lib/models.ts";
 import { formatStatusPhrase, statusPresentation } from "../../../../packages/ui/src/lib/status/index.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
@@ -360,6 +361,7 @@ test("a notice the engine saves as a catalog key reads as its phrase", () => {
 });
 
 import { handlerMutation, pendingHandlerOperation, resumeHandlerOperation, staleReason } from "../../../../packages/features/projects/src/queries/handlerOperations.ts";
+
 test("an uncertain handler mutation survives scope switches and resumes without repeating", async () => {
   let mutations = 0;
   const unknown = { detail: { detail: { operation: "op-7" } } };
@@ -557,19 +559,38 @@ test("insufficient_funds_for_request muestra saldo restante en es y en, acción 
     undefined,
   );
 
-  const mkOpt = (id: string, label: string, usable = true) => ({
-    key: `danil-credits-claude:${id}`,
-    agent: "claude",
-    superficie: "danil-credits-claude",
-    usable,
-    proveedor: { id: "danil-credits", label: "Danil Credits", logo: "danil" },
-    model: { id, label, gratis: false },
+  const creditsClaudeSurface = {
+    id: "danil-credits-claude",
+    provider: "claude",
+    label: "Danil Credits",
+    catalogo: "de_pago" as const,
+    usable: true,
+    marca: null,
+    porque: null,
+  };
+  const claudeCatalog = (models: { id: string; label: string; gratis?: boolean }[]) => ({
+    claude: {
+      provider: "claude",
+      fallback: false,
+      models: models.map((m) => ({
+        id: m.id,
+        label: m.label,
+        note: null,
+        efforts: [],
+        default_effort: null,
+        gratis: m.gratis ?? false,
+      })),
+    },
   });
-  const options = [
-    mkOpt("danil-credits/danil/ligero", "Ligero"),
-    mkOpt("danil-credits/danil/equilibrado", "Equilibrado"),
-    mkOpt("danil-credits/danil/avanzado", "Avanzado"),
-  ];
+  const options = opcionesDeModelos(
+    [creditsClaudeSurface],
+    claudeCatalog([
+      { id: "danil-credits/danil/ligero", label: "Ligero" },
+      { id: "danil-credits/danil/equilibrado", label: "Equilibrado" },
+      { id: "danil-credits/danil/avanzado", label: "Avanzado" },
+    ]),
+  );
+  assert.equal(options.length, 3);
   // 1) Alcanza para Ligero y no para Equilibrado: ofrece Ligero directamente (salta Equilibrado).
   assert.equal(
     lighterCreditsOption({
@@ -666,12 +687,47 @@ test("insufficient_funds_for_request muestra saldo restante en es y en, acción 
     }),
     null,
   );
-  // 5) Nivel futuro presente en el catálogo pasa con su nombre de catálogo;
-  //    desconocido (ausente del catálogo), mal formado, bloqueado o no utilizable -> sin botón.
-  const futureOptions = [
-    mkOpt("danil-credits/danil/rapido", "Rápido"),
-    ...options,
-  ];
+  // 5) Si currentModel no está en `sameSurface` (orden no demostrable, p. ej. retirado del
+  //    catálogo o renombrado), falla cerrado y nunca ofrece un nivel que podría ser más capaz.
+  assert.equal(
+    lighterCreditsOption({
+      affordableModel: "danil/avanzado",
+      currentModel: "danil-credits/danil/ultra-ligero",
+      currentSurface: "danil-credits-claude",
+      options,
+    }),
+    null,
+  );
+  assert.equal(
+    lighterCreditsOption({
+      affordableModel: "danil/ligero",
+      currentModel: "danil-credits/danil/retirado",
+      currentSurface: "danil-credits-claude",
+      options,
+    }),
+    null,
+  );
+  // 6) Nivel futuro que llega por el catálogo real pasando por `opcionesDeModelos()` (no a mano)
+  //    se conserva y se ofrece con su nombre de catálogo; el id de piloto retirado sigue descartado.
+  const futureOptions = opcionesDeModelos(
+    [creditsClaudeSurface],
+    claudeCatalog([
+      { id: "danil-credits/danil/rapido", label: "Rápido" },
+      { id: "danil-credits/danil/ligero", label: "Ligero" },
+      { id: "danil-credits/danil/equilibrado", label: "Equilibrado" },
+      { id: "danil-credits/danil/avanzado", label: "Avanzado" },
+      { id: "danil-credits/deepseek/deepseek-v4.1-flash", label: "Retirado" },
+    ]),
+  );
+  assert.deepEqual(
+    futureOptions.map((o) => o.model.id),
+    [
+      "danil-credits/danil/rapido",
+      "danil-credits/danil/ligero",
+      "danil-credits/danil/equilibrado",
+      "danil-credits/danil/avanzado",
+    ],
+  );
   const futureHit = lighterCreditsOption({
     affordableModel: "danil/rapido",
     currentModel: "danil-credits/danil/avanzado",
@@ -719,12 +775,19 @@ test("insufficient_funds_for_request muestra saldo restante en es y en, acción 
     }),
     null,
   );
+  const unusableOptions = opcionesDeModelos(
+    [{ ...creditsClaudeSurface, usable: false }],
+    claudeCatalog([
+      { id: "danil-credits/danil/ligero", label: "Ligero" },
+      { id: "danil-credits/danil/avanzado", label: "Avanzado" },
+    ]),
+  );
   assert.equal(
     lighterCreditsOption({
       affordableModel: "danil/ligero",
       currentModel: "danil-credits/danil/avanzado",
       currentSurface: "danil-credits-claude",
-      options: [mkOpt("danil-credits/danil/ligero", "Ligero", false)],
+      options: unusableOptions,
     }),
     null,
   );
