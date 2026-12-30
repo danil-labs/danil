@@ -541,7 +541,18 @@ function createRouterCore(config: RouterConfig) {
         .finally(() => rereadOnline.delete(machine));
     }
     // Una lectura no sabe si el relay la encendería: lo dice la lista de la cuenta (`wakes`).
-    return named(new FleetError(code, machine, detail, code === "machine_off" ? canWake : false));
+    const failure = named(new FleetError(code, machine, detail, code === "machine_off" ? canWake : false));
+    if (detail === "machine_starting") {
+      const name = machine ? fleet.name(machine) : "";
+      const rawCalm = name ? { clave: "web.machines.starting_read", datos: { name } } : { clave: "shell.service.busy" };
+      const calmWhat = name ? t(rawCalm.clave, rawCalm.datos) : t(rawCalm.clave);
+      return {
+        ...failure,
+        what: calmWhat,
+        status: failure.status ? { ...failure.status, what: rawCalm } : failure.status,
+      };
+    }
+    return failure;
   }
 
   /**
@@ -1004,7 +1015,28 @@ function createRouterCore(config: RouterConfig) {
         }
         return await callLocal(command, targetWorkspace, args, opts);
       }
-      if (machine && machine !== self && fleet.has(machine)) return await remote(machine, command, args, callWorkspace(workspace, args), live);
+      if (machine && machine !== self && fleet.has(machine)) {
+        const targetInfo = fleet.info(machine);
+        const scopedWs = callWorkspace(workspace, args);
+        if (
+          (!local || scopedLocal)
+          && scopedWs
+          && !LISTING.has(command)
+          && !CREATE.has(command)
+          && !ofThisMachine(command)
+          && command !== "list_workspace_attention"
+          && targetInfo
+          && !hostsHere(targetInfo, scopedWs)
+          && !catalogMember(targetInfo, scopedWs)
+          && !wakeableFor(targetInfo, scopedWs)
+        ) {
+          if (fleet.lists(machine, scopedWs) === null && Boolean(config.organizationCatalog) && targetInfo.hosted === false) {
+            await fleet.read({ machine, workspace: null, command: "list_workspaces", args: {} }).catch(() => null);
+          }
+          if (fleet.lists(machine, scopedWs) === false) throw missing(machine);
+        }
+        return await remote(machine, command, args, scopedWs, live);
+      }
       // Una máquina que ya no es de la cuenta no se cambia por otra en silencio.
       if (machine && machine !== self) throw new FleetError("unknown_machine", machine);
       if (!local && ofThisMachine(command)) return await ofAMachine(command, args, workspace);

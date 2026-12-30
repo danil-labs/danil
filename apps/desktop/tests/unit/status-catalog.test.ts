@@ -97,6 +97,7 @@ const NON_CODE_WEB_MACHINE_KEYS = new Set([
   "unavailable",
   "workspace_refused",
   "start_failed",
+  "starting_read",
   "off_wakes",
 ]);
 
