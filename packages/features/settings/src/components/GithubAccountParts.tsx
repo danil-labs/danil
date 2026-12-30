@@ -1,13 +1,6 @@
-import Ellipsis from "lucide-solid/icons/ellipsis";
-import RefreshCw from "lucide-solid/icons/refresh-cw";
-import Unplug from "lucide-solid/icons/unplug";
 import { Show, createSignal } from "solid-js";
-import { t } from "../../../../ui/src/lib/i18n";
 import { imagenInerte } from "../../../../ui/src/lib/chat/links";
 import { cn } from "../../../../ui/src/lib/utils";
-import { Button } from "../../../../ui/src/Button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "../../../../ui/src/DropdownMenu";
-import type { createConexionDeGithub } from "./GithubAccountConnection";
 
 /**
  * La foto de la cuenta o el logo de una organización, con la inicial detrás.
@@ -33,30 +26,4 @@ export function GitAvatar(props: { name: string; src?: string | null; round?: bo
       </Show>
     </span>
   );
-}
-
-export function createPartesDeGithub(conexion: ReturnType<typeof createConexionDeGithub>) {
-  const { busy, check, disconnect } = conexion;
-
-  /** Comprobar y desconectar viven en el menú ⋯ de la cuenta; desconectar al final y en rojo. */
-  const AccountMenu = () => (
-    <DropdownMenu>
-      <DropdownMenuTrigger as={Button} variant="ghost" size="iconCompact" aria-label={t("providers.github.more_actions")} disabled={busy() !== null}>
-        <Ellipsis size={16} aria-hidden />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent class="z-[90]" data-owns-escape>
-        <DropdownMenuItem disabled={busy() !== null} onSelect={() => void check()}>
-          <RefreshCw size={14} aria-hidden />
-          {t("providers.github.check_connection")}
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem class="text-error-strong" disabled={busy() !== null} onSelect={() => void disconnect()}>
-          <Unplug size={14} aria-hidden />
-          {t("providers.github.disconnect")}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-
-  return { AccountMenu };
 }

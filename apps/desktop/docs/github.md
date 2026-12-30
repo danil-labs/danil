@@ -43,8 +43,12 @@ interfaz de instalaciones de la GitHub App se retiró.
 con «Predeterminada» o «Reconectar» y un menú con «Hacer predeterminada» y
 «Desconectar»; «Conectar otra cuenta» abre GitHub y espera a que aparezca una
 cuenta nueva. «Cuenta en este workspace» elige la del workspace activo:
-«Predeterminada (@login)», una cuenta o «Ninguna». Un borde o una ventana que aún
-no sirven el pool dejan una sola fila con «Comprobar conexión» y «Desconectar».
+«Predeterminada (@login)», una cuenta o «Ninguna».
+
+No hay otra vista: mientras la lista carga, la misma tarjeta enseña la cuenta
+conectada según `GET /v1/credentials/github` y un indicador. Si la lista falla o
+llega vacía, la cuenta sigue ahí con «Desconectar» y un aviso dice el motivo y
+ofrece «Reintentar»; el código queda en la consola (`[github] accounts not read`).
 
 «Aprobar organizaciones» sale una vez, en la cabecera, si una cuenta `oauth_app`
 activa trae `permissions_url`; abre esa página de GitHub (solo `https://github.com`).

@@ -150,12 +150,12 @@ Un elemento con variantes, sin dominio ni red.
 | `DashedRing` | `Spinner.tsx:55` | Anillo punteado de una tarea que el motor aún registra. | `size?` | 2 |
 | `DeclaredEmpty` | `DeclaredViewParts.tsx:64` | Texto de vacío de una vista declarada. | `children` | 1 |
 | `DialogTitle` | `Dialog.tsx:37` | Título accesible de un `Dialog`. | = `Kobalte.Title` | 30 |
-| `DropdownMenuContent` | `DropdownMenu.tsx:20` | Panel flotante de un `DropdownMenu`. | — | 6 |
+| `DropdownMenuContent` | `DropdownMenu.tsx:20` | Panel flotante de un `DropdownMenu`. | — | 5 |
 | `DropdownMenuGroup` | `DropdownMenu.tsx:17` | Grupo de renglones dentro de un `DropdownMenu`. | = `Kobalte.Group` | 1 |
 | `DropdownMenuGroupLabel` | `DropdownMenu.tsx:37` | Título de un grupo de un `DropdownMenu`. | — | 1 |
-| `DropdownMenuItem` | `DropdownMenu.tsx:31` | Renglón accionable de un `DropdownMenu`. | — | 10 |
-| `DropdownMenuSeparator` | `DropdownMenu.tsx:45` | Raya entre grupos de un `DropdownMenu`. | — | 4 |
-| `DropdownMenuTrigger` | `DropdownMenu.tsx:15` | Botón que abre un `DropdownMenu`. | = `Kobalte.Trigger` | 6 |
+| `DropdownMenuItem` | `DropdownMenu.tsx:31` | Renglón accionable de un `DropdownMenu`. | — | 8 |
+| `DropdownMenuSeparator` | `DropdownMenu.tsx:45` | Raya entre grupos de un `DropdownMenu`. | — | 3 |
+| `DropdownMenuTrigger` | `DropdownMenu.tsx:15` | Botón que abre un `DropdownMenu`. | = `Kobalte.Trigger` | 5 |
 | `ExternalLink` | `ExternalLink.tsx:10` | Enlace que abre fuera de la app con su estilo de enlace. | `url`, `class?`, `children` | 5 |
 | `FieldNote` | `Field.tsx:41` | Ayuda o error de un campo o de un grupo de opciones. | `id?`, `hint?`, `error?` | 3 |
 | `Formula` | `markdown-widgets.tsx:165` | Fórmula matemática del Markdown. | `tex`, `bloque` | 2 |
@@ -205,7 +205,7 @@ Un elemento con variantes, sin dominio ni red.
 | `SidebarMenuItem` | `sidebar.tsx:68` | Una entrada de `SidebarMenu`. | `JSX.HTMLAttributes` | 5 |
 | `SignalDot` | `SignalDot.tsx:12` | Punto de señal de estado con su tono. | `tone`, `pulse?`, `class?`, `title?` | 29 |
 | `Skeleton` | `Skeleton.tsx:19` | Bloque que late mientras llega un contenido de forma conocida. | `class?`, `tone?`, `filas?`, `live?` | 26 |
-| `Spinner` | `Spinner.tsx:14` | El loader de toda la app. | `size?`, `class?`, `label?`, `speed?` | 55 |
+| `Spinner` | `Spinner.tsx:14` | El loader de toda la app. | `size?`, `class?`, `label?`, `speed?` | 56 |
 | `TabsContent` | `Tabs.tsx:11` | Contenido de una pestaña de `Tabs`. | = `Kobalte.Content` | 5 |
 | `TabsList` | `Tabs.tsx:14` | Fila de pestañas de `Tabs`. | — | 2 |
 | `TabsTrigger` | `Tabs.tsx:20` | Una pestaña de `TabsList`. | — | 5 |
@@ -233,13 +233,13 @@ Un elemento con variantes, sin dominio ni red.
 | `ApprovalCard` | `ApprovalCard.tsx:23` | Tarjeta de aprobación en el chat: algo que pidió un agente y que una persona | `icon`, `title`, `subtitle?`, `detail?`, `facts?`, `abra`, `more?`, `actual` … | 1 |
 | `BloqueDeCodigo` | `markdown-widgets.tsx:84` | Bloque de código del Markdown con copiar y resaltado. | `texto`, `children` | 2 |
 | `BotonConAtajo` | `Shortcut.tsx:41` | Botón con su atajo de teclado a la derecha. | `Omit` | 5 |
-| `Callout` | `Callout.tsx:55` | Aviso en recuadro de una sección o encima del composer: tono, icono, título, texto y acciones. | `tone`: **neutral**, raised, warning, error; `layout`: **inline**, stacked | 27 |
+| `Callout` | `Callout.tsx:55` | Aviso en recuadro de una sección o encima del composer: tono, icono, título, texto y acciones. | `tone`: **neutral**, raised, warning, error; `layout`: **inline**, stacked | 28 |
 | `Carousel` | `Carousel.tsx:53` | Carrusel horizontal con flechas; envuelve `CarouselContent` e `CarouselItem`. | `options?`, `plugins?`, `orientation?`, `setApi?` | 2 |
 | `ContextMenu` | `ContextMenu.tsx:14` | Menú de clic derecho; compón con `ContextMenuTrigger`, `ContextMenuContent` y `ContextMenuItem`. | = `Kobalte` | 1 |
 | `DeclaredActions` | `DeclaredViewParts.tsx:31` | Botones de acción declarados por un plugin. | `actions`, `locale`, `busyId`, `onRun` | 2 |
 | `DialogContent` | `Dialog.tsx:40` | Panel centrado de un `Dialog` con su capa de fondo. | — | 32 |
 | `DownloadButton` | `DownloadButton.tsx:14` | «Descargar» en la cabecera de un visor; lee los bytes al pulsar. | `name`, `read` | 3 |
-| `DropdownMenu` | `DropdownMenu.tsx:13` | Menú que abre un botón; compón con `DropdownMenuTrigger`, `DropdownMenuContent` y `DropdownMenuItem`. | = `Kobalte` | 6 |
+| `DropdownMenu` | `DropdownMenu.tsx:13` | Menú que abre un botón; compón con `DropdownMenuTrigger`, `DropdownMenuContent` y `DropdownMenuItem`. | = `Kobalte` | 5 |
 | `EmptyState` | `EmptyState.tsx:19` | Lista o panel vacío: icono, título, texto y acción opcional. | `title`, `description?` | 10 |
 | `EnlargeableImage` | `EnlargeableImage.tsx:26` | Miniatura de imagen que se agranda al hacer clic. | `src`, `alt?`, `path?` | 2 |
 | `Field` | `Field.tsx:11` | Campo de formulario: etiqueta, control, ayuda y error unidos para el lector de pantalla. | `label`, `aside?`, `hint?`, `error?`, `children` | 5 |
@@ -260,7 +260,7 @@ Un elemento con variantes, sin dominio ni red.
 | `ScreenBar` | `ScreenBar.tsx:10` | La barra superior de una pantalla del área principal (terminal, navegador, pantallas de plugins): | `JSX.HTMLAttributes` | 2 |
 | `ScreenState` | `ScreenState.tsx:10` | Lo que ocupa una pantalla mientras no hay contenido: | `children`, `action?`, `role?` | 6 |
 | `SettingsBlock` | `SettingsLayout.tsx:112` | Fila de Configuración a todo el ancho para lo que no cabe en nombre y control. | `JSX.HTMLAttributes` | 30 |
-| `SettingsRow` | `SettingsLayout.tsx:70` | Fila de Configuración: nombre y descripción a la izquierda, control a la derecha. | `nombre`, `lead?`, `label`, `description?`, `children?` | 61 |
+| `SettingsRow` | `SettingsLayout.tsx:70` | Fila de Configuración: nombre y descripción a la izquierda, control a la derecha. | `nombre`, `lead?`, `label`, `description?`, `children?` | 60 |
 | `SettingsSection` | `SettingsLayout.tsx:28` | Título y filas de una sección de Configuración. | `title?`, `derecha`, `aside?`, `description?` | 29 |
 | `SidebarCard` | `SidebarCard.tsx:10` | Tarjeta de una sección del riel izquierdo con cabecera y cuerpo. | `leading?`, `title`, `subtitle?`, `trailing?`, `active?`, `onClick?`, `ariaLabel?`, `titleAttr?` … | 2 |
 | `StatusNote` | `StatusNote.tsx:50` | Estado o error de una operación en fila, bloque o toast; el único aviso de estado. | `status`, `variant?`, `text?`, `allowRetry?`, `actions?`, `actionLabels?`, `onAction?`, `extra?` … | 87 |

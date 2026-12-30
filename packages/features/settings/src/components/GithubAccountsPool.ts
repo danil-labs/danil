@@ -2,7 +2,7 @@ import { confirm } from "@tauri-apps/plugin-dialog";
 import { createEffect, createMemo, createSignal, on, onCleanup, onMount } from "solid-js";
 import { type Failure } from "../../../../ui/src/Failure";
 import { t } from "../../../../ui/src/lib/i18n";
-import { githubAccountFailureOf } from "../../../../ui/src/lib/github-account-failures.ts";
+import { githubAccountCode, githubAccountFailureOf } from "../../../../ui/src/lib/github-account-failures.ts";
 import { githubAccountArrived, githubPermissionsUrl, githubWorkspaceBody, githubWorkspaceChoice } from "../../../../platform-client/src/github-accounts.ts";
 import {
   type GithubAccount,
@@ -38,10 +38,11 @@ function keepUnchanged(before: GithubAccount[], next: GithubAccountList): Github
   return { ...next, accounts };
 }
 
-/** Las cuentas GitHub de la organización y la del workspace activo; `null` mientras no se sabe o si el borde no las sirve. */
+/** Las cuentas GitHub de la organización y la del workspace activo; `null` mientras no se sabe. */
 export function createCuentasDeGithub(props: GithubPoolProps, onChanged: () => void) {
   const [list, setList] = createSignal<GithubAccountList | null>(null);
-  const [off, setOff] = createSignal(false);
+  /** Por qué no se pudo leer la lista; con una lista ya leída, un fallo posterior la conserva y no se anuncia. */
+  const [problem, setProblem] = createSignal<string | null>(null);
   const [binding, setBinding] = createSignal<GithubWorkspaceBinding | null>(null);
   const [busy, setBusy] = createSignal<string | null>(null);
   const [failure, setFailure] = createSignal<Failure | null>(null);
@@ -53,8 +54,9 @@ export function createCuentasDeGithub(props: GithubPoolProps, onChanged: () => v
   const context = () => props.contextId?.trim() || null;
   const workspace = () => props.workspaceId?.trim() || null;
   const accounts = (): GithubAccount[] => list()?.accounts ?? [];
-  /** Listo para pintarse en modo pool: el borde contestó y hay al menos una cuenta. */
-  const ready = () => !off() && accounts().length > 0;
+  /** El borde contestó y hay al menos una cuenta. */
+  const ready = () => accounts().length > 0;
+  const loading = () => list() === null && problem() === null;
   const permissionsUrl = () => githubPermissionsUrl(accounts());
   const defaultAccount = () => accounts().find((a) => a.is_default) ?? null;
 
@@ -67,13 +69,17 @@ export function createCuentasDeGithub(props: GithubPoolProps, onChanged: () => v
         ws ? readWorkspaceGithub(context(), ws).catch(() => null) : Promise.resolve(null),
       ]);
       if (mine !== seq) return null;
-      setOff(false);
+      setProblem(null);
       setList(keepUnchanged(accounts(), listed));
       setBinding(bound);
       return listed;
-    } catch {
-      // Una lectura fallida no se anuncia: sin pool, la pantalla sigue con la conexión única; con pool, se conserva.
-      if (mine === seq && list() === null) setOff(true);
+    } catch (e) {
+      if (mine === seq && list() === null) {
+        console.warn("[github] accounts not read", githubAccountCode(e) ?? "unknown");
+        const retryLater = t("providers.github.account.unavailable_desc");
+        const known = githubAccountFailureOf(e, retryLater) as { what?: unknown } | null;
+        setProblem(typeof known?.what === "string" ? known.what : retryLater);
+      }
       return null;
     }
   }
@@ -85,7 +91,7 @@ export function createCuentasDeGithub(props: GithubPoolProps, onChanged: () => v
       scopeKey,
       () => {
         setList(null);
-        setOff(false);
+        setProblem(null);
         setBinding(null);
         setFailure(null);
         void refresh();
@@ -122,6 +128,12 @@ export function createCuentasDeGithub(props: GithubPoolProps, onChanged: () => v
     });
   });
   onCleanup(() => void ++seq);
+
+  function retry() {
+    setList(null);
+    setProblem(null);
+    void refresh();
+  }
 
   /** Para la espera de «Conectar otra cuenta»: listo cuando aparece una cuenta nueva o una deja de pedir reconexión. */
   function arrival(): () => Promise<boolean> {
@@ -182,7 +194,7 @@ export function createCuentasDeGithub(props: GithubPoolProps, onChanged: () => v
     }
   }
 
-  return { list, accounts, ready, binding, busy, failure, defaultAccount, permissionsUrl, workspace, refresh, arrival, approveOrganizations, makeDefault, disconnect, choose };
+  return { list, accounts, ready, loading, problem, retry, binding, busy, failure, defaultAccount, permissionsUrl, workspace, refresh, arrival, approveOrganizations, makeDefault, disconnect, choose };
 }
 
 export type CuentasDeGithub = ReturnType<typeof createCuentasDeGithub>;

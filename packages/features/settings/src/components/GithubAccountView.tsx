@@ -4,7 +4,6 @@ import Lock from "lucide-solid/icons/lock";
 import TriangleAlert from "lucide-solid/icons/triangle-alert";
 import { Show } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
-import { cn } from "../../../../ui/src/lib/utils";
 import { Button } from "../../../../ui/src/Button";
 import { Callout } from "../../../../ui/src/Callout";
 import { Spinner } from "../../../../ui/src/Spinner";
@@ -15,7 +14,6 @@ import { SettingsBlock, SettingsRow } from "../../../../ui/src/SettingsLayout";
 import { createConexionDeGithub } from "./GithubAccountConnection";
 import { GithubAccountsList } from "./GithubAccountsList";
 import { createCuentasDeGithub } from "./GithubAccountsPool";
-import { GitAvatar, createPartesDeGithub } from "./GithubAccountParts";
 import { PLANS_URL, type GithubAccountState } from "./GithubAccountTypes";
 
 export default function GithubAccount(props: {
@@ -30,13 +28,12 @@ export default function GithubAccount(props: {
 }) {
   // Al cambiar la predeterminada o quitar una cuenta, el estado se vuelve a leer.
   const pool = createCuentasDeGithub(props, () => void conexion.check());
-  const conexion = createConexionDeGithub(props, { onConnected: () => void pool.refresh() });
+  const conexion = createConexionDeGithub(props, { onConnected: () => pool.retry() });
   const {
-    mode, waiting, openUrl, finishWaiting, session, connected, disconnected, busy, connect, check,
+    mode, waiting, openUrl, finishWaiting, session, connected, disconnected, busy, connect, disconnect, check,
     license, quotaReached, quotaWarning, organizationId,
     unavailable, unavailableDesc, account, adoptNotice, reauthorize, failure,
   } = conexion;
-  const { AccountMenu } = createPartesDeGithub(conexion);
   const blocked = () => license() || unavailable();
   const quota = () => {
     const q = pool.list()?.github_user_connections;
@@ -135,61 +132,51 @@ export default function GithubAccount(props: {
         </Callout>
       </Show>
 
-      <Show when={mode() === "account" && pool.ready() && !blocked()}>
-        <GithubAccountsList pool={pool} busy={busy() !== null || !!waiting()} onConnect={() => void connect(pool.arrival())} />
+      <Show when={mode() === "account" && (connected() || (pool.ready() && !blocked()))}>
+        <GithubAccountsList
+          pool={pool}
+          current={account()}
+          quiet={blocked()}
+          notice={adoptDesc()}
+          busy={busy() !== null || !!waiting()}
+          onConnect={() => void connect(pool.arrival())}
+          onDisconnect={() => void disconnect()}
+        />
       </Show>
 
-      <Show when={mode() === "account" && connected() ? account() : null}>
-        {(c) => (
-          <>
-            <Show when={reauthorize() && !waiting() && !pool.ready()}>
+      <Show when={mode() === "account" && connected()}>
+        <Show when={reauthorize() && !waiting() && !pool.ready()}>
+          <Callout
+            class="my-2"
+            tone="warning"
+            icon={<TriangleAlert size={16} />}
+            title={t("providers.github.account.reauthorize")}
+            actions={
+              <Button size="sm" disabled={busy() !== null} onClick={() => void connect()}>
+                <MarcaGitHost id="github" size={14} />
+                {t("providers.github.account.reconnect")}
+              </Button>
+            }
+          >
+            {t("providers.github.account.reauthorize_desc")}
+          </Callout>
+        </Show>
+
+        <Show when={!reauthorize() && !quotaReached() ? quota() : null}>
+          {(q) => (
+            <div class="contents" data-github-quota-warning="">
               <Callout
                 class="my-2"
                 tone="warning"
+                role="status"
                 icon={<TriangleAlert size={16} />}
-                title={t("providers.github.account.reauthorize")}
-                actions={
-                  <Button size="sm" disabled={busy() !== null} onClick={() => void connect()}>
-                    <MarcaGitHost id="github" size={14} />
-                    {t("providers.github.account.reconnect")}
-                  </Button>
-                }
+                title={t("providers.github.account.quota_warning_title")}
               >
-                {t("providers.github.account.reauthorize_desc")}
+                {t("providers.github.account.quota_warning_desc", { active: q().active, limit: q().limit })}
               </Callout>
-            </Show>
-
-            <Show when={!reauthorize() && !quotaReached() ? quota() : null}>
-              {(q) => (
-                <div class="contents" data-github-quota-warning="">
-                  <Callout
-                    class="my-2"
-                    tone="warning"
-                    role="status"
-                    icon={<TriangleAlert size={16} />}
-                    title={t("providers.github.account.quota_warning_title")}
-                  >
-                    {t("providers.github.account.quota_warning_desc", { active: q().active, limit: q().limit })}
-                  </Callout>
-                </div>
-              )}
-            </Show>
-
-            <Show when={!pool.ready()}>
-              <SettingsRow
-                class={cn(reauthorize() && "opacity-60")}
-                data-github-login={c().login ?? ""}
-                lead={<GitAvatar name={c().login ?? "?"} src={c().avatar_data ?? c().avatar} round size={36} />}
-                label={<span class="truncate font-semibold">@{c().login ?? ""}</span>}
-                description={adoptDesc()}
-              >
-                <Show when={!waiting()}>
-                  <AccountMenu />
-                </Show>
-              </SettingsRow>
-            </Show>
-          </>
-        )}
+            </div>
+          )}
+        </Show>
       </Show>
 
       <Show when={failure() ?? pool.failure()}>

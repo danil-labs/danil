@@ -720,3 +720,49 @@ test("authorized organizations start collapsed, open into a bounded list and tel
   assert.equal(accountRow(w, C).querySelector("[data-github-organizations]"), null, "an older edge shows nothing");
   assert.deepEqual(app.failures, []);
 });
+
+test("while the account list loads or fails, the same card keeps the connected account, says why and retries", async () => {
+  const e = engine();
+  const { edge } = pooled(e, [account(A, "octo-dev", { is_default: true, permissions_url: "https://github.com/settings/connections/applications/abc" })]);
+  let release;
+  let answer = () => new Promise((resolve) => { release = () => resolve({ status: 503, body: { code: "github_unavailable" } }); });
+  const app = await boot("listo", "github-account-list-fails", {
+    ...BASE, ...e.table,
+    danil_edge_fetch: (args) => (args?.path === "/v1/credentials/github/accounts" ? answer(args) : edge(args)),
+  });
+  const { w } = app;
+  await openGit(w);
+
+  const list = () => card(w).querySelector("[data-github-accounts]");
+  const failed = () => card(w).querySelector("[data-github-accounts-failed]");
+  assert.ok(list()?.textContent.includes("Cuentas de la organización"), "one view, also while loading");
+  assert.ok(list().querySelector('[data-github-login="octo-dev"]'));
+  assert.ok(list().querySelector('[aria-label="Cargando cuentas"]'));
+  assert.equal(failed(), null, "loading is not a failure");
+  assert.equal(buttonIn(list(), "Conectar otra cuenta").disabled, true);
+
+  release();
+  await sleep(200);
+  assert.ok(failed()?.textContent.includes("GitHub no contestó"), "says the reason");
+  assert.equal(list().querySelector('[aria-label="Cargando cuentas"]'), null);
+  assert.equal(card(w).querySelectorAll('[data-github-login="octo-dev"]').length, 1, "the account stays, once");
+
+  answer = edge;
+  buttonIn(failed(), "Reintentar").click();
+  await sleep(300);
+  assert.equal(failed(), null);
+  assert.ok(accountRow(w, A));
+  assert.equal(card(w).querySelectorAll('[data-github-login="octo-dev"]').length, 1);
+  assert.ok(card(w).querySelector("[data-github-approve-organizations]"));
+  assert.deepEqual(app.failures, []);
+});
+
+test("an empty list with a connected account is reported, not shown as a complete one", async () => {
+  const e = engine();
+  const { edge } = pooled(e, []);
+  const app = await boot("listo", "github-account-list-empty", { ...BASE, ...e.table, danil_edge_fetch: edge });
+  await openGit(app.w);
+  assert.ok(card(app.w).querySelector('[data-github-login="octo-dev"]'));
+  assert.ok(buttonIn(card(app.w).querySelector("[data-github-accounts-failed]"), "Reintentar"));
+  assert.deepEqual(app.failures, []);
+});
