@@ -11,6 +11,7 @@ import {
   rememberWelcomeSeen,
   serverSeen,
   shouldShowWelcome,
+  type SessionPlan,
   tourAudience,
   type TourAudience,
 } from "../model/welcome-tour";
@@ -26,7 +27,7 @@ function storage(): Storage | null {
 type Welcome = { person: string; show: boolean };
 
 /** La persona de la sesión y si hay que mostrarle la bienvenida; `null` si no se pudo leer (no se muestra). */
-async function readWelcome(): Promise<Welcome | null> {
+export async function readWelcome(): Promise<Welcome | null> {
   const reply = await fetchIdentityMe<unknown>().catch(() => null);
   const person = (reply?.body as { id?: unknown } | null)?.id;
   if (!reply || reply.status !== 200 || typeof person !== "string") return null;
@@ -64,7 +65,7 @@ export type TourReaders = { welcome: () => Promise<Welcome | null>; audience: ()
  * A quién se le muestra el recorrido y con qué pasos. El plan (`GET /v1/billing/organization`) solo se pide si
  * hay que mostrarlo: a quien ya lo vio no se le gasta una lectura de treasury en cada arranque.
  */
-export async function readTour(readers: TourReaders = { welcome: readWelcome, audience: readTourAudience }): Promise<{ person: string; audience: TourAudience } | null> {
+export async function readTour(readers: TourReaders = { welcome: readWelcome, audience: () => readTourAudience() }): Promise<{ person: string; audience: TourAudience } | null> {
   const welcome = await welcomeOnce(readers.welcome);
   if (!welcome?.show) return null;
   return { person: welcome.person, audience: await readers.audience() };
@@ -77,8 +78,8 @@ export async function markWelcomeSeen(person: string): Promise<void> {
   await postWelcomeSeen().catch(() => undefined);
 }
 
-/** El plan y el rol visibles de la organización activa, para elegir pasos y textos; sin dato, `personal`. */
-async function readTourAudience(): Promise<TourAudience> {
-  const access = await readPlanAccess(activeWorkspaceContext());
-  return tourAudience(access, hasBusinessChannels(access));
+/** El plan y el rol visibles de la organización activa, para elegir pasos y textos; si la lectura falla, lo que diga la sesión. */
+export async function readTourAudience(session?: () => SessionPlan | null, read = readPlanAccess): Promise<TourAudience> {
+  const access = await read(activeWorkspaceContext());
+  return tourAudience(access, hasBusinessChannels(access), session?.() ?? null);
 }

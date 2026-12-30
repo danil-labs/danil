@@ -109,7 +109,8 @@ export default function BillingPlan(props: { api: Api; role: () => string; conte
   const [revision, refresh] = createSignal(0);
   const readers: Record<ReadKey, () => Promise<unknown> | null> = {
     catalog: () => summary() ? null : props.api.catalog(),
-    organization: () => permitted("billing.read") ? props.api.organization() : null,
+    // Un miembro recibe solo el plan. Un servidor que aún se lo niega deja el dato como desconocido, sin error ni reintento.
+    organization: () => permitted("billing.read") ? props.api.organization() : permitted("credits.read") ? props.api.organization().catch(() => null) : null,
     balance: () => permitted("credits.read") ? props.api.balance() : null,
     transactions: () => !summary() && permitted("credits.read") ? props.api.transactions() : null,
   };
@@ -141,8 +142,9 @@ export default function BillingPlan(props: { api: Api; role: () => string; conte
     const org = fulfilled(value.organization);
     const key = org?.plan_key ?? props.fallbackPlan;
     // Business es Team con su edición: se muestra y se marca como tal, pero se compara con Team para no ofrecer el hermano.
-    const id = !summary() && key === "team" && org?.edition === "business" ? "business" : key;
-    return { id, base: key, label: id ? t(`web.billing_v2.plan_${id}`) : "" };
+    const id = key === "team" && org?.edition === "business" ? "business" : key;
+    // Sin la lectura, «team» de la sesión puede ser Team o Business: no se nombra ninguno.
+    return { id, base: key, label: id && (org || id !== "team") ? t(`web.billing_v2.plan_${id}`) : "" };
   };
   const paid = (key: string | undefined) => key === "pro" || key === "team" || key === "business" || key === "enterprise";
   const pendingPrefix = () => `danil.billing.${props.context}.`;
@@ -258,12 +260,12 @@ export default function BillingPlan(props: { api: Api; role: () => string; conte
 
   const pageView = (value: () => Reads) => {
     const plan = () => currentPlan(value());
-    const manage = () => paid(plan().id) && permitted("billing.manage") && fulfilled(value().organization)?.payer.is_you;
+    const manage = () => paid(plan().id) && permitted("billing.manage") && fulfilled(value().organization)?.payer?.is_you;
     return <div class="grid gap-10">
       <header class="grid gap-4">
         <Eyebrow>{t("web.billing_v2.eyebrow")}</Eyebrow>
         <div class="flex flex-wrap items-end justify-between gap-4">
-          <Show when={plan().id} fallback={<h1 class="m-0 text-[clamp(30px,4.2vw,48px)] leading-[1.05] font-semibold tracking-[-0.04em] text-neutral-950">{t("web.billing_v2.your_plan")}</h1>}>
+          <Show when={plan().label} fallback={<h1 class="m-0 text-[clamp(30px,4.2vw,48px)] leading-[1.05] font-semibold tracking-[-0.04em] text-neutral-950">{t("web.billing_v2.your_plan")}</h1>}>
             <h1 class="m-0 text-[clamp(30px,4.2vw,48px)] leading-[1.05] font-semibold tracking-[-0.04em] text-neutral-950">{t("web.billing_v2.current_plan", { plan: plan().label })}</h1>
           </Show>
           <Show when={manage()}><Button variant="secondary" size="lg" disabled={busy()} onClick={() => void portal()}>{t("web.billing_v2.manage_subscription")}</Button></Show>
@@ -378,8 +380,8 @@ export default function BillingPlan(props: { api: Api; role: () => string; conte
       <Show when={failure()}><p role="alert">{t(failure())}</p></Show>
       <Show when={settled()} fallback={<p>{t("web.billing_v2.loading")}</p>}>
         <Show when={data()}>{value => <>
-          <Show when={currentPlan(value()).id}>
-            <SettingsSection title={t("web.billing_v2.current_plan", { plan: currentPlan(value()).label })} />
+          <Show when={currentPlan(value()).label}>{label =>
+            <SettingsSection title={t("web.billing_v2.current_plan", { plan: label() })} />}
           </Show>
           <Show when={failed(value().organization)}>{error => <SettingsSection title={t("web.billing_v2.plan")}><p role="status">{t(message(error()))}</p></SettingsSection>}</Show>
           <Show when={failed(value().balance)}>{error => <SettingsSection title={t("web.billing_v2.balance")}><p role="status">{t(message(error()))}</p></SettingsSection>}</Show>

@@ -5,6 +5,9 @@ import { Button } from "../../ui/src/Button";
 import { Callout } from "../../ui/src/Callout";
 import type { PlanStatus } from "./billing-v2-status";
 
+/** El paso siguiente de cada pausa: sin el motivo solo se dice con quién hablar. */
+const NEXT = { nonpayment: "pay", dispute_lost: "pay", cancellation: "choose", unknown: "contact" } as const;
+
 /** «11 ene 2027» en español, «Jan 11, 2027» en inglés: la lengua de la interfaz, en la zona de quien mira. */
 const planDate = (value: string) => df({ day: "numeric", month: "short", year: "numeric" }).format(new Date(value));
 
@@ -37,8 +40,8 @@ export function BillingPlanStatus(props: { status: PlanStatus; plan: string; can
       // Una pausa por fin de plan se resuelve eligiendo otro; por impago o por un pago devuelto, pagando la factura.
       <PlanCallout busy={props.busy} onAction={props.onPortal}
         message={t(`web.billing_v2.status_suspended_${status().cause}`)}
-        next={t(`web.billing_v2.status_suspended_${status().cause === "cancellation" ? "choose" : "pay"}${ask()}`)}
-        action={props.canManage && status().cause !== "cancellation" ? t("web.billing_v2.pay_invoice") : undefined} />
+        next={t(`web.billing_v2.status_suspended_${NEXT[status().cause]}${ask()}`)}
+        action={props.canManage && NEXT[status().cause] === "pay" ? t("web.billing_v2.pay_invoice") : undefined} />
     }</Match>
   </Switch>;
 }

@@ -23,6 +23,7 @@ import AvisoDeDisco from "../shell/StorageNotice";
 import AvisoDeMaterial from "../shell/MaterialNotice";
 import TaskNotifier from "../shell/TaskNotifier";
 import { platformScopes } from "../shell/platform-scopes";
+import { resolveActiveOrganizationInfo } from "../shell/organization-label";
 import { activeWorkspaceContext, displayWorkspaceContext } from "../../../session/src/workspace-context";
 import { AnadirCarpeta, ApprovalsView, AvisoDeVersion, CarrySheet, CloseGuard, DeleteTaskDialog, HandoverDialog, Integraciones, onceTrue, Settings, WelcomeTour } from "./lazy-screens";
 import { Show, Suspense, batch, createSignal, type Accessor, type JSX, type Setter } from "solid-js";
@@ -223,7 +224,7 @@ export function createPrincipal(deps: PrincipalDeps) {
 
       {/* Una vez por persona (identity), en web, `/m` y Desk: con un workspace abierto, tras el primer pintado y en reposo. */}
       <Show when={workspaceActivo() && trasElArranque()}>
-        <Suspense fallback={null}><WelcomeTour /></Suspense>
+        <Suspense fallback={null}><WelcomeTour session={() => resolveActiveOrganizationInfo(workspaceActivo(), activeWorkspaceContext() ?? displayWorkspaceContext(), null)} /></Suspense>
       </Show>
 
       {/* El traspaso de proveedor se confirma una vez y se guarda como

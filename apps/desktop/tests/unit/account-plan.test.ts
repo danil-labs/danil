@@ -354,6 +354,9 @@ test("deskBillingUrl, deskPlansUrl and planLabelKey produce expected URLs and tr
   assert.equal(planLabelKey("free"), "settings.account.plan_free");
   assert.equal(planLabelKey("Pro"), "settings.account.plan_pro");
   assert.equal(planLabelKey("BUSINESS"), "settings.account.plan_business");
+  assert.equal(planLabelKey("team"), null, "sin la edición no se sabe si es Team o Business");
+  assert.equal(planLabelKey("team", null), "settings.account.plan_team");
+  assert.equal(planLabelKey("team", "business"), "settings.account.plan_business");
   assert.equal(planLabelKey("custom-tier"), null);
   assert.equal(planLabelKey(null), null);
 });

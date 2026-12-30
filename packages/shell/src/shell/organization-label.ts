@@ -40,7 +40,7 @@ export function resolveActiveOrganizationInfo(
   return {
     name: group.org_name ?? group.org,
     plan: matchesBilling?.plan_key ?? group.plan,
-    edition: matchesBilling?.edition ?? null,
+    edition: matchesBilling ? matchesBilling.edition : undefined,
     personal: group.personal,
     type: group.org_type,
   };

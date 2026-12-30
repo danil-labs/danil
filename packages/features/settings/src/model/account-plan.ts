@@ -364,9 +364,10 @@ export function deskPlansUrl(origin = "https://app.danil.ai", org?: string | nul
   return org ? deskBillingUrl(org, origin) : new URL("/billing?return=desk", origin).href;
 }
 
-/** Clave de traducción para el nombre del plan activo, o `null` si es personalizado. */
-export function planLabelKey(plan: string | null | undefined): string | null {
+/** Clave de traducción para el nombre del plan activo; `null` si es personalizado o si es Team y no se sabe la edición. */
+export function planLabelKey(plan: string | null | undefined, edition?: string | null): string | null {
   if (!plan) return null;
   const normalized = plan.trim().toLowerCase();
+  if (normalized === "team") return edition === undefined ? null : PLAN_LABEL_KEYS[edition === "business" ? "business" : "team"];
   return Object.hasOwn(PLAN_LABEL_KEYS, normalized) ? PLAN_LABEL_KEYS[normalized] : null;
 }
