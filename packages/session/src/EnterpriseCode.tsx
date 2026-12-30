@@ -115,8 +115,9 @@ export default function EnterpriseCode(props: {
 
   const closed = () => { const now = value(); return now && agreementClosed(now) ? now.state : undefined; };
   const current = () => props.accounts.find(item => item.id === props.account) ?? props.accounts[0];
-  const otherCode = (variant?: "secondary") => <Button size="sm" variant={variant} onClick={() => props.onCode(null)}>{t("web.agreement.other_code")}</Button>;
-  const otherAccount = () => <Button as="a" variant="secondary" size="sm" href={props.signIn.href} onClick={() => props.signIn.onLogin()}>{t("web.agreement.other_account")}</Button>;
+  /** Toda acción principal de esta página es la de planes y facturación: `terminal`, `lg`. */
+  const otherCode = (secondary?: boolean) => <Button size={secondary ? "sm" : "lg"} variant={secondary ? "secondary" : "terminal"} onClick={() => props.onCode(null)}>{t("web.agreement.other_code")}</Button>;
+  const otherAccount = (size: "sm" | "lg" = "sm") => <Button as="a" variant="secondary" size={size} href={props.signIn.href} onClick={() => props.signIn.onLogin()}>{t("web.agreement.other_account")}</Button>;
 
   return <Show when={props.code} fallback={<>
     <header class="grid gap-3">
@@ -139,19 +140,19 @@ export default function EnterpriseCode(props: {
       <Show when={accepted()?.endsAt}>{end => <p class="m-0 text-body text-neutral-700">{t("web.agreement.accepted_until", { date: day(end()) })}</p>}</Show>
       <Show when={slow()} fallback={<p role="status" class="m-0 flex items-center gap-2.5 text-body text-neutral-700"><Spinner size={16} />{t("web.agreement.opening")}</p>}>
         <p role="status" class="m-0 text-body text-neutral-700">{t("web.agreement.slow")}</p>
-        <div><Button onClick={() => void enter(accepted()!.id, accepted()!.endsAt)}>{t("web.agreement.enter")}</Button></div>
+        <div><Button variant="terminal" size="lg" onClick={() => void enter(accepted()!.id, accepted()!.endsAt)}>{t("web.agreement.enter")}</Button></div>
       </Show>
     </BillingCard>}>
       <Show when={!missing()} fallback={<BillingCard title={t("web.agreement.missing_title")}>
         <p role="status" class="m-0 text-body text-neutral-700">{t("web.agreement.missing")}</p>
         <Show when={current()}>{who => <p class="m-0 text-ui break-words text-neutral-500">{t("web.agreement.signed_in_as", { email: who().email })}</p>}</Show>
-        <div class="flex flex-wrap gap-2">{otherCode()}{otherAccount()}</div>
+        <div class="flex flex-wrap gap-2">{otherCode()}{otherAccount("lg")}</div>
         <Help />
       </BillingCard>}>
-        <Show when={value()} fallback={<Show when={busy()} fallback={<Show when={failure()}>{key => <><BillingNotice urgent message={t(key())} onRetry={load} manual /><div>{otherCode("secondary")}</div></>}</Show>}><BillingLoading /></Show>}>{now =>
+        <Show when={value()} fallback={<Show when={busy()} fallback={<Show when={failure()}>{key => <><BillingNotice urgent message={t(key())} onRetry={load} manual /><div>{otherCode(true)}</div></>}</Show>}><BillingLoading /></Show>}>{now =>
           <Show when={!closed()} fallback={<BillingCard title={t(`web.agreement.${closed()}_title`)}>
             <p role="status" class="m-0 text-body text-neutral-700">{t(`web.agreement.${closed()}`)}</p>
-            <div class="flex flex-wrap gap-2">{otherCode()}<Show when={closed() === "redeemed"}>{otherAccount()}</Show></div>
+            <div class="flex flex-wrap gap-2">{otherCode()}<Show when={closed() === "redeemed"}>{otherAccount("lg")}</Show></div>
             <Help />
           </BillingCard>}>
             <header class="grid gap-3">
