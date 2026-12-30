@@ -13,8 +13,14 @@ export function menuArrows(e: KeyboardEvent) {
 /** Devuelve una fila a la barra sin perder el foco: pasa a la vecina o, si no queda, a la primera del menú. */
 export function showKeepingFocus(row: HTMLElement, show: () => void) {
   const neighbor = row.nextElementSibling ?? row.previousElementSibling;
+  const neighborId = neighbor instanceof HTMLElement ? neighbor.dataset.hiddenWorkspace : undefined;
   const menu = row.closest<HTMLElement>('[role="menu"]');
   show();
-  const target = neighbor?.isConnected ? neighbor.querySelector<HTMLElement>("[data-show-workspace]") : menu?.querySelector<HTMLElement>('[role="menuitem"]');
+  const nextRow = neighbor?.isConnected
+    ? neighbor
+    : neighborId && menu
+      ? [...menu.querySelectorAll<HTMLElement>("[data-hidden-workspace]")].find((el) => el.dataset.hiddenWorkspace === neighborId)
+      : null;
+  const target = nextRow?.querySelector<HTMLElement>("[data-show-workspace]") ?? menu?.querySelector<HTMLElement>('[role="menuitem"]');
   target?.focus();
 }

@@ -96,16 +96,22 @@ export function createDeskStrip(deps: DeskStripDeps) {
   );
 
   // Cuando el LRU suelta una tarea que no está contestando, libera su hilo y lecturas.
+  // En una mudanza de workspace (`activeView.reset`), `threads.saveWorkspace`/`activateWorkspace`
+  // ya gestionan qué hilos viven: soltar aquí borraría un hilo recién restaurado del workspace nuevo.
+  let recentWorkspaceGeneration = workspaceContext.generation();
   createEffect(
     on(
       activeView.recentTasks,
       (actuales, previas) => {
+        const generation = workspaceContext.generation();
+        const switchedWorkspace = generation !== recentWorkspaceGeneration;
+        recentWorkspaceGeneration = generation;
         if (!previas?.length) return;
         const presentes = new Set(actuales.map((entry) => entry.id));
         for (const entry of previas) {
           if (presentes.has(entry.id) || entry.id === sessionId()) continue;
           olvidarTarea(entry.id);
-          if (!vivas().includes(entry.id)) soltarHilo(entry.id);
+          if (!switchedWorkspace && !vivas().includes(entry.id)) soltarHilo(entry.id);
         }
       },
       { defer: true },
