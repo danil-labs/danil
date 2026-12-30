@@ -51,7 +51,7 @@ export type ShellCommandDeps = {
   handoffAt: ReturnType<typeof createThreadStream>["handoffAt"];
   injecting: ReturnType<typeof createThreadStream>["injecting"];
   lanzados: ReturnType<typeof createThreadStream>["lanzados"];
-  lifecycleRevision: number;
+  lifecycleRevision: number; loadingWorkspace?: Accessor<boolean>;
   machineOf: (id: string | null | undefined) => { headers: { "x-danil-machine": string; }; } | undefined;
   machines: MachinesPort;
   marcarQuieta: ReturnType<typeof createThreadStream>["marcarQuieta"];
@@ -90,7 +90,7 @@ export type ShellCommandDeps = {
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 2961–3259, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createShellCommand(deps: ShellCommandDeps) {
-  const { DEFAULT_PERMISSION_MODE_EVENT, activeView, agent, agents, busy, carpetasDeTerminal, claveAbierta, cola, comandosDeLaCola, composer, conversationScope, deLaTarea, draftBases, draftMachine, draftOptions, effort, enCache, engineCanDispatch, esperando, grupos, hablandoCon, handoff, handoffAt, injecting, lanzados, machineOf, machines, marcarQuieta, marcarViva, model, modo, nacenConComando, pendingStarts, ponerTerminal, project, projectCatalog, quitarDeLaCola, refreshFolder, refreshSessions, retirarNaciendo, sesiones, sessionId, setArrancando, setInjecting, setPermissionError, setPorContestar, setTerminales, settleTurn, settlingTurns, soltarTerminal, stopping, taskQueues, terminales, threads, vivas, workspaceActivo, workspaceContext } = deps;
+  const { DEFAULT_PERMISSION_MODE_EVENT, activeView, agent, agents, busy, carpetasDeTerminal, claveAbierta, cola, comandosDeLaCola, composer, conversationScope, deLaTarea, draftBases, draftMachine, draftOptions, effort, enCache, engineCanDispatch, esperando, grupos, hablandoCon, handoff, handoffAt, injecting, lanzados, loadingWorkspace, machineOf, machines, marcarQuieta, marcarViva, model, modo, nacenConComando, pendingStarts, ponerTerminal, project, projectCatalog, quitarDeLaCola, refreshFolder, refreshSessions, retirarNaciendo, sesiones, sessionId, setArrancando, setInjecting, setPermissionError, setPorContestar, setTerminales, settleTurn, settlingTurns, soltarTerminal, stopping, taskQueues, terminales, threads, vivas, workspaceActivo, workspaceContext } = deps;
   const adoptarNacida: ShellCommandDeps["adoptarNacida"] = (...a: Parameters<ShellCommandDeps["adoptarNacida"]>) => deps.adoptarNacida(...a);
   const configDeLaSesion: ShellCommandDeps["configDeLaSesion"] = (...a: Parameters<ShellCommandDeps["configDeLaSesion"]>) => deps.configDeLaSesion(...a);
   const detenerYEnviar: ShellCommandDeps["detenerYEnviar"] = (...a: Parameters<ShellCommandDeps["detenerYEnviar"]>) => deps.detenerYEnviar(...a);
@@ -384,8 +384,8 @@ export function createShellCommand(deps: ShellCommandDeps) {
     return previous?.scope === scope && previous?.groups === groups ? previous : { scope, groups };
   }, null);
   createEffect(on(confirmedSessionGroups, (current) => {
-    // Cached startup already reads its known folders in parallel; only new folders need another read.
-    if (current && connected() && !(enCache() && current.groups.every(group => group in sesiones()))) void refreshSessions(current.groups);
+    // Cached startup already reads its known folders in parallel, and cold startup reads sessions right after the catalog.
+    if (current && connected() && !(loadingWorkspace?.() && !enCache()) && !(enCache() && current.groups.every(group => group in sesiones()))) void refreshSessions(current.groups);
   }));
 
   const composerMachine = createMemo(() => {
