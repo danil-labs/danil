@@ -18,8 +18,8 @@ const INJECT = process.env.DANIL_NETWORK_BUDGET_INJECT === "1";
 const realNow = Date.now.bind(Date);
 const increment = (counts, name) => { counts[name] = (counts[name] ?? 0) + 1; };
 const CONNECTIONS = ["GET /v1/credentials/providers", "GET /v1/messaging/channels", "GET /v1/connectors/custom"];
-/** La ventana relee su conjunto de sesiones cada 30 s mientras está visible (`POLL_MS` de window-session). */
-const SESSIONS_POLL_MS = 30_000;
+/** Respaldo cada 5 min para sesiones y catálogo mientras la pestaña está visible (`SESSION_BACKUP_POLL_MS` de window-session). */
+const SESSIONS_POLL_MS = 5 * 60_000;
 const polls = (ms) => Math.floor(ms / SESSIONS_POLL_MS);
 
 function exceeded(actual, limit, prefix = "") {
@@ -243,7 +243,7 @@ test("NB-2: three organizations, visible for 90 s: no connections read and the p
   for (const route of CONNECTIONS) assert.equal(total.http[route] ?? 0, 0, `${route} while the menu is closed`);
   for (const [context, n] of Object.entries(win.byContext["GET /v1/billing/organization"] ?? {})) assert.ok(n <= 1, `GET /v1/billing/organization for ${context}: ${n}`);
   assert.equal(total.http["GET /v1/capabilities"], 1, "capabilities are read once for the three organizations");
-  assert.ok(total.http["GET /v1/identity/sessions"] <= 1 + polls(90_000), `one session set for the three organizations, polled every 30 s: ${total.http["GET /v1/identity/sessions"]}`);
+  assert.ok(total.http["GET /v1/identity/sessions"] <= 1 + polls(90_000), `one session set for the three organizations, backup-polled every 5 min: ${total.http["GET /v1/identity/sessions"]}`);
   assert.deepEqual(win.unexpected, []);
   assert.deepEqual(win.app.failures, []);
   t.diagnostic(JSON.stringify({ total, byContext: win.byContext }));
@@ -283,7 +283,7 @@ test("NB-4: the relay drops at 30 s: one reconnection, no control-plane rereads 
   assert.ok(after.sockets >= 1 && after.sockets <= 2, `sockets after the drop: ${after.sockets}`);
   assert.ok((after.http["POST /v1/machines/m1/tickets"] ?? 0) <= 2, `tickets after the drop: ${after.http["POST /v1/machines/m1/tickets"]}`);
   for (const path of ["/v1/capabilities", "/v1/workspaces", "/v1/identity/me"]) assert.equal(after.http[`GET ${path}`] ?? 0, 0, `${path} after the drop`);
-  assert.ok((after.http["GET /v1/identity/sessions"] ?? 0) <= polls(60_000), `the drop adds no session reads beyond the 30 s poll: ${after.http["GET /v1/identity/sessions"]}`);
+  assert.ok((after.http["GET /v1/identity/sessions"] ?? 0) <= polls(60_000), `the drop adds no session reads beyond the 5 min backup poll: ${after.http["GET /v1/identity/sessions"]}`);
   for (const route of CONNECTIONS) assert.equal(win.counts.http[route] ?? 0, 0, route);
   assert.deepEqual(win.unexpected, []);
   assert.deepEqual(win.app.failures, []);

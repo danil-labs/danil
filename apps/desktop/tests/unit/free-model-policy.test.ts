@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { acceptedFreeModelPolicy, freeModelPolicy, sameFreeModelPolicy, type FreeModelConsent, type FreeModelPolicy } from "../../src/lib/free-model-policy.ts";
 import { loadFreeModelPolicy } from "../../src/lib/free-model-policy-load.ts";
+import { confirmWorkspaceSelection } from "../../../../packages/session/src/workspace-context.ts";
 
 {
 const policy = (changes: Partial<FreeModelPolicy> = {}): FreeModelPolicy => ({
@@ -115,6 +116,26 @@ test("el loader relee en el workspace y máquina capturados y descarta la polít
       } } },
     ]);
   });
+});
+
+test("el loader evita un workspaces_startup sin destino cuando ya hay workspace confirmado", async () => {
+  confirmWorkspaceSelection("workspace-a", null);
+  try {
+    await withIpc(({ command }) => {
+      if (command === "machine_list") return [{ id: "machine-a", active: true }];
+      return { active: "workspace-a", free_model_policy: policy() };
+    }, async (calls) => {
+      assert.deepEqual(await loadFreeModelPolicy(), policy({ destination_machine: "machine-a" }));
+      assert.deepEqual(calls, [
+        { command: "machine_list", options: undefined },
+        { command: "workspaces_startup", options: { headers: {
+          "x-danil-workspace": "workspace-a", "x-danil-machine": "machine-a",
+        } } },
+      ]);
+    });
+  } finally {
+    confirmWorkspaceSelection(null, null);
+  }
 });
 
 }

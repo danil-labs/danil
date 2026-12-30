@@ -42,6 +42,8 @@ import type { MountedAuthenticatedWindow } from './window-mount';
 declare const __DANIL_WEB_RELAY_ORIGINS__: string[];
 const FIRST_RETRY_MS = 1000;
 const POLL_MS = 30_000;
+/** Respaldo lento para el conjunto de sesiones y su catálogo; los cambios normales llegan al volver a la pestaña, por canal o tras un 401. */
+const SESSION_BACKUP_POLL_MS = 5 * 60_000;
 /** Al volver a la pestaña, la lectura pendiente no sale antes de esto desde la anterior. */
 const VISIBLE_MIN_GAP_MS = 5_000;
 /** Las capacidades se releen despacio: una `degraded` al arrancar se recupera sin pedirlas en cada vuelta. */
@@ -242,11 +244,13 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       }
     }
     /**
-     * El sondeo de la ventana (cada `POLL_MS`): el conjunto de sesiones, el catálogo del riel, las máquinas de la
-     * organización que se está viendo y, cada `CAPS_REFRESH_MS`, las capacidades. Cada uno es un `refetchInterval` sobre
-     * su consulta, con la misma llave y lectura que usa la ventana, y se pausa con la pestaña oculta
-     * (`refetchIntervalInBackground: false`). Una respuesta igual a la anterior (misma referencia por el reparto
-     * estructural de la caché) no dispara nada; solo un cambio relee lo que depende de él.
+     * El sondeo de la ventana: las máquinas de la organización activa cada `POLL_MS`, y como respaldo cada
+     * `SESSION_BACKUP_POLL_MS` el conjunto de sesiones y el catálogo del riel (que también se actualizan al volver a
+     * la pestaña, por BroadcastChannel, tras escrituras o ante un 401), junto con las capacidades cada
+     * `CAPS_REFRESH_MS`. Cada uno es un `refetchInterval` sobre su consulta, con la misma llave y lectura que usa la
+     * ventana, y se pausa con la pestaña oculta (`refetchIntervalInBackground: false`). Una respuesta igual a la
+     * anterior (misma referencia por el reparto estructural de la caché) no dispara nada; solo un cambio relee lo que
+     * depende de él.
      */
     let stopPolling: (() => void) | null = null;
     function startPolling() {
@@ -263,8 +267,8 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         }));
         return observer;
       };
-      observe(sessions.pollable.sessions, POLL_MS, () => { void sessions.handle('danil_session_status').then(() => windowApp?.refresh()).catch(() => {}); });
-      observe(sessions.pollable.catalog, POLL_MS, () => { void rail.refresh(); });
+      observe(sessions.pollable.sessions, SESSION_BACKUP_POLL_MS, () => { void sessions.handle('danil_session_status').then(() => windowApp?.refresh()).catch(() => {}); });
+      observe(sessions.pollable.catalog, SESSION_BACKUP_POLL_MS, () => { void rail.refresh(); });
       observe(capsQuery, CAPS_REFRESH_MS, setCaps);
       const viewed = () => active.current()?.context ?? null;
       const first = viewed();
