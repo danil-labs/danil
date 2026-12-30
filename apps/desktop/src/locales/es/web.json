@@ -117,6 +117,7 @@
   "web.machines.start_failed": "No pudimos encender {name}. Intenta de nuevo en un minuto; si sigue igual, escríbenos a hola@danil.ai.",
   "web.machines.outdated_action": "{name} necesita actualizarse antes de usarla desde aquí.",
   "web.machines.timeout": "{name} no contestó a tiempo. Se ve lo último que dijo.",
+  "web.machines.workspace_forbidden": "No tienes acceso a este workspace. Elige otro o pide acceso a quien administra tu organización.",
   "web.machines.workspace_mismatch": "{name} no deja hacer esto desde aquí: es de otro workspace o de otra cuenta.",
   "web.machines.workspace_refused": "{name} no trabaja en este workspace. Elige otra máquina en «Ejecutar en» o cambia a un workspace que tenga.",
   "web.revoked": "Ya no tienes acceso a esta computadora. Vuelve a iniciar sesión.",

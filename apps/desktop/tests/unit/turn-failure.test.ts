@@ -72,6 +72,18 @@ test("un turno que acabó sin disco ofrece liberar espacio, y el hilo tiene quie
   assert.equal(handlers.reclaim_storage, onLiberarEspacio, "sin manejador, StatusNote no pinta el botón");
 });
 
+test("workspace_forbidden ofrece elegir otro espacio y el hilo tiene manejador para abrir el selector", () => {
+  const fila = mensajeDeFallo({ code: "workspace_forbidden" });
+  const status = statusDelHilo({ text: fila.text, meta: "fallo", fallo: fila.fallo });
+  assert.equal(status.clase, "action_required");
+  assert.equal(status.action, "select_workspace");
+  assert.match(fila.text, /No tienes acceso a este workspace/i);
+  const onElegirEspacio = () => {};
+  const handlers = threadStatusHandlers({ onElegirEspacio });
+  assert.equal(handlers.select_workspace, onElegirEspacio, "sin manejador, StatusNote no pinta «Elegir workspace»");
+  assert.equal(handlers.select_org, onElegirEspacio);
+});
+
 test("un fallo sin clase conserva el texto que ya se enseñaba", () => {
   const raw = "Claude no terminó este turno — salió con código 1: boom";
   assert.equal(failureText({ text: raw }), raw);

@@ -86,7 +86,7 @@ function organizationName(org: string, name: string | null | undefined) {
   return name && name !== org ? name : "";
 }
 
-export function webWorkspacePicker(transport: EdgeTransport, options: { details?: OrganizationDetails; store: Storage; takeHarnessWorkspace?: () => WorkspaceAddLink | null; connect?: () => Promise<void>; signIn?: (organization: string) => void; added?: () => void }) {
+export function webWorkspacePicker(transport: EdgeTransport, options: { details?: OrganizationDetails; store: Storage; takeHarnessWorkspace?: () => WorkspaceAddLink | null; connect?: () => Promise<void>; signIn?: (organization: string) => void; added?: () => void; onWorkspaceCreated?: (context: string) => void | Promise<void> }) {
   const subscribers = new Set<() => void>();
   async function catalog() {
     const body = directory.parse(await (await transport.call("identity/sessions/catalog")).json());
@@ -176,6 +176,7 @@ export function webWorkspacePicker(transport: EdgeTransport, options: { details?
         mutation: (path: string, init?: RequestInit) => transport.mutation(path, { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), "X-Danil-Session": context } }),
       };
       const created = await planOnboarding(scoped).createWorkspace(name, key);
+      await Promise.resolve(options.onWorkspaceCreated?.(context)).catch(() => {});
       const { rows } = await catalog().catch(() => ({ rows: [] as PickerRow[] }));
       for (const fn of subscribers) fn();
       return { row: rows.find(row => row.context === context && String(row.account_id) === String(created.id) && row.engine_workspace_id) ?? null };

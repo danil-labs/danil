@@ -826,4 +826,76 @@ test("machinesQuery.wake forwards AbortSignal to underlying client.wake and canc
   assert.equal(posts, 1);
 });
 
+test("Fleet.refreshAdmission refreshes open pooled relay sessions only for the matching context", async (t) => {
+  const pool = createContextRelayPool();
+  const socketsByCtx = new Map<string, Array<{ sent: Record<string, unknown>[]; onopen: ((ev: unknown) => void) | null; onmessage: ((ev: { data: unknown }) => void) | null; onclose: ((ev: { code: number }) => void) | null; onerror: ((ev: unknown) => void) | null; readyState: number; protocol: string; send(data: string): void; close(): void }>>();
+  const ticketsByCtx = new Map<string, number>();
+  const fleet = new Fleet({
+    self: null,
+    connect: (info) => {
+      const ctx = info.context ?? "";
+      const create = () => {
+        const relay = new RelaySession(
+          {
+            endpoint: "wss://connect.danil.ai",
+            computerId: info.id,
+            renewInChannel: () => true,
+            getAdmission: async () => {
+              const n = (ticketsByCtx.get(ctx) ?? 0) + 1;
+              ticketsByCtx.set(ctx, n);
+              return {
+                url: `wss://connect.danil.ai/v1/machines/${info.id}/session`,
+                ticket: `${ctx}-t${n}`,
+                protocol: "danil.machine-session.v1",
+                session_expires_at: new Date(Date.now() + 300_000).toISOString(),
+              };
+            },
+          },
+          () => {
+            const list = socketsByCtx.get(ctx) ?? [];
+            const socket = {
+              protocol: "danil.machine-session.v1",
+              readyState: 1,
+              sent: [] as Record<string, unknown>[],
+              onopen: null as ((ev: unknown) => void) | null,
+              onmessage: null as ((ev: { data: unknown }) => void) | null,
+              onclose: null as ((ev: { code: number }) => void) | null,
+              onerror: null as ((ev: unknown) => void) | null,
+              send(data: string) { this.sent.push(JSON.parse(data)); },
+              close() { this.readyState = 3; },
+            };
+            list.push(socket);
+            socketsByCtx.set(ctx, list);
+            return socket;
+          },
+        );
+        return relayLink(relay, () => relay.state());
+      };
+      return pool.link(info.id, create, undefined, info.context);
+    },
+  });
+  t.after(() => fleet.close());
+
+  fleet.setMachines([
+    { id: "m1", name: "M1", wakes: false, context: "ctx_a" },
+    { id: "m2", name: "M2", wakes: false, context: "ctx_b" },
+  ]);
+  await new Promise((r) => setImmediate(r));
+  socketsByCtx.get("ctx_a")?.[0]?.onopen?.({});
+  socketsByCtx.get("ctx_b")?.[0]?.onopen?.({});
+  assert.equal(ticketsByCtx.get("ctx_a"), 1);
+  assert.equal(ticketsByCtx.get("ctx_b"), 1);
+
+  const refreshing = fleet.refreshAdmission("ctx_a");
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  assert.equal(ticketsByCtx.get("ctx_a"), 2, "target context requests a fresh ticket");
+  assert.equal(ticketsByCtx.get("ctx_b"), 1, "unrelated context is untouched");
+  const authA = socketsByCtx.get("ctx_a")?.[0]?.sent.filter((f) => f.type === "auth") ?? [];
+  assert.equal(authA.length, 1);
+  assert.equal(authA[0].ticket, "ctx_a-t2");
+  socketsByCtx.get("ctx_a")?.[0]?.onmessage?.({ data: JSON.stringify({ type: "auth", expires_at: new Date(Date.now() + 300_000).toISOString() }) });
+  await refreshing;
+});
+
 }

@@ -631,6 +631,16 @@ export class Fleet {
     for (const m of this.members.values()) m.link.pause?.();
   }
 
+  /** Renueva la admisión de las sesiones abiertas (opcionalmente de un contexto) tras crear o recibir acceso a un workspace. */
+  refreshAdmission(context?: string): Promise<void> {
+    const runs: Promise<unknown>[] = [];
+    for (const m of this.members.values()) {
+      if (context !== undefined && m.info.context !== context) continue;
+      if (m.link.refreshAdmission) runs.push(m.link.refreshAdmission().catch(() => false));
+    }
+    return Promise.all(runs).then(() => undefined);
+  }
+
   close() {
     this.closed = true;
     for (const set of this.wakeAborts.values()) for (const ac of set) ac.abort();

@@ -394,4 +394,19 @@ test("decisiones de producto: machine_starting es transient y sin_saldo ofrece t
   assert.equal(codeOf({ code: 4001 }), "ws_close_4001");
   assert.equal(codeOf("ws_4001"), "ws_close_4001");
   assert.equal(codeOf("history.error.busy"), "history_busy");
+
+  // `workspace_forbidden` explica falta de acceso al espacio sin afirmar que la organización no tiene workspace listo.
+  const wsForbidden = statusOf({ code: "workspace_forbidden" });
+  assert.equal(wsForbidden.clase, "action_required");
+  assert.equal(wsForbidden.action, "select_workspace");
+  assert.equal(
+    formatStatusPhrase(wsForbidden, "es"),
+    "No tienes acceso a este workspace. Elige otro o pide acceso a quien administra tu organización.",
+  );
+  assert.equal(
+    formatStatusPhrase(wsForbidden, "en"),
+    "You don't have access to this workspace. Choose another one or ask your organization admin for access.",
+  );
+  const wsSelect = statusOf({ code: "workspace_selection_required" });
+  assert.equal(typeof wsSelect.what === "object" ? wsSelect.what.clave : "", "web.billing_v2.error_org_not_ready");
 });

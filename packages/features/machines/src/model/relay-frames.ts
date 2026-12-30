@@ -201,6 +201,12 @@ export type Pending = {
   message: string;
   /** El socket por el que salió; `null` si aún espera a que abra uno. */
   on: SocketLike | null;
+  /** Época de admisión con la que salió; si ya avanzó al llegar `workspace_forbidden`, se reenvía sin otro ticket. */
+  sentEpoch?: number;
+  /** Evita bucles: una llamada rechazada con `workspace_forbidden` renueva y reintenta como mucho una vez. */
+  retriedWorkspaceForbidden?: boolean;
+  /** Esperando renovación de admisión antes de reenviar; `onopen` no la duplica. */
+  awaitingRefresh?: boolean;
   resolve: (result: CallResult) => void;
   reject: (error: RelayFailure) => void;
   timer: ReturnType<typeof setTimeout>;

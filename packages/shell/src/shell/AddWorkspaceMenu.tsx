@@ -86,6 +86,17 @@ export default function AddWorkspaceMenu(props: {
     await props.sessions.addAdmitted(row.context, row.engine_workspace_id);
     props.onOpen(row.engine_workspace_id, row.context);
   }
+  const isOpenInRail = (row: { context: string; engine_workspace_id?: string | null }) => {
+    const id = row.engine_workspace_id;
+    if (!id) return false;
+    const group = props.sessions.groups()?.find((g) => g.context_id === row.context);
+    return Boolean(group?.added?.has(id) || (props.open === id && props.activeContext === row.context));
+  };
+  function selectOpen(row: { context: string; engine_workspace_id?: string | null }) {
+    if (!row.engine_workspace_id) return;
+    props.onOpen(row.engine_workspace_id, row.context);
+    close();
+  }
   const waiting = () => topState(props.hidden.filter((w) => w.id !== props.open).flatMap((w) => props.tasksOf(w.id)));
   const label = () => {
     const state = waiting();
@@ -114,7 +125,7 @@ export default function AddWorkspaceMenu(props: {
       </PopoverTrigger>
       <PopoverContent role="menu" class={step() !== "menu" && picker ? "w-76 p-0" : "w-64 p-1"} onKeyDown={menuArrows}>
         <Show when={step() === "menu"} fallback={<Suspense fallback={null}>{picker
-          ? <WebWorkspacePicker picker={picker} fromHarness={fromHarness()} onHarnessAttempt={() => setFromHarness(null)} close={close} add={addPicked} />
+          ? <WebWorkspacePicker picker={picker} fromHarness={fromHarness()} onHarnessAttempt={() => setFromHarness(null)} close={close} add={addPicked} isOpen={isOpenInRail} onSelect={selectOpen} />
           : <SessionAddStep sessions={props.sessions} context={context()} query={query()} onQuery={setQuery} onClose={close} onOpen={props.onOpen} onConnect={connect} />}</Suspense>}>
           <Show when={!freeNothing()} fallback={<p role="status" class="m-0 px-2 py-2 text-ui text-neutral-700" data-free-desk="">{t("onboarding.free_empty.body")}</p>}>
             <Pressable role="menuitem" class={entry} data-add-danil-step="" onClick={add}>

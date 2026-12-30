@@ -366,6 +366,10 @@ export function startAccountMachines() {
   void whenConnected().then(() => {
     void listenDanilConnectionChange(() => { cancelEdgeWrites(); cloudInventory.invalidate(); void sync(); void engineWorkspaces.refresh(); });
     window.addEventListener("danil:organization-changed", () => { cloudInventory.invalidate(); void sync(); });
+    window.addEventListener("danil:workspace-created", (e) => {
+      const ctx = (e as CustomEvent<{ context?: string }>).detail?.context;
+      void installed?.fleet.refreshAdmission(ctx);
+    });
     window.addEventListener("harness:workspace-name", () => void engineWorkspaces.refresh());
     window.addEventListener("harness:workspace", () => { cancelEdgeWrites(); void engineWorkspaces.refresh(); void sync(); });
     // El índice de aquí y las copias de las otras máquinas: la barra relee solo el recurso que cambió.
