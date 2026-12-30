@@ -38,6 +38,7 @@ const COMMANDS: &[&str] = &[
     "operation",
     "plugin",
     "portfolio",
+    "project",
     "run",
     "secret",
     "service",
@@ -45,8 +46,10 @@ const COMMANDS: &[&str] = &[
     "skill",
     "space",
     "status",
+    "storage",
     "task",
     "telegram",
+    "tools",
     "vm",
     "workspace",
 ];
