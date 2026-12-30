@@ -117,6 +117,7 @@ type TaskQueuesPort = {
   handOver: (session: string, project: string) => Promise<unknown>;
   editMode: (value: boolean) => boolean;
   enqueue: (message: Encolado, front?: boolean) => Encolado[];
+  enqueueFor: (session: string, project: string, message: Encolado) => void;
   edit: (id: string, text: string, mentions?: TaskMention[]) => Encolado[];
   prioritize: (id: string) => Encolado[];
   workspaceChanged: () => void;

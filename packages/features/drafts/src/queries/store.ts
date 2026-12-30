@@ -317,7 +317,7 @@ export function createDraftsStore(deps: Dependencies) {
     retryText: (text: string, mentions?: TaskMention[]) => edit(deps.key(), draft => ({ ...draft, input: text, task_mentions: mentions })),
     takeFiles: (key: string, files: string[]) => edit(key, draft => ({ ...draft, archivos: adjuntosSinMandar(draft.archivos, files) })),
     restoreFailed: (key: string, message: HistoryEntry, files: string[]) => edit(key, draft => ({
-      ...(draft.input ? draft : { ...draft, input: message.text, task_mentions: message.task_mentions, recipients: message.recipients }),
+      ...(draft.input.trim() ? draft : { ...draft, input: message.text, task_mentions: message.task_mentions, recipients: message.recipients }),
       archivos: adjuntosDevueltos(draft.archivos, files),
     })),
     /** Un mensaje que no llegó a la cola vuelve a su caja, delante de lo que se escribió mientras tanto. */

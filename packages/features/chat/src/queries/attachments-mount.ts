@@ -8,7 +8,7 @@ import { isNoMachines, machineAvailability } from "../../../../host/src/platform
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { claveDe, prosaDe } from "../../../../ui/src/Failure";
 import { doneOutcome } from "../model/failures.ts";
-import { type Session } from "../model/transcript.ts";
+import { type Session, type Turn } from "../model/transcript.ts";
 import { TRANSPORTE } from "./sleepSession.ts";
 import { batch, createEffect, on, onCleanup, onMount, type Accessor, type Setter } from "solid-js";
 import type { ComposerPort, ContextSourcePort, CreateBatchDelivery, Hilo, ListaBastaPort, ProjectsPort, ReadErrorToken, ReconciliarPort, ScopedReadErrorSetter, SessionRow, Startup, WorkspaceContextPort, createThreadsStore } from "./types.ts";
@@ -40,6 +40,10 @@ export type AttachmentsMountDeps = {
   leerTarea: (project: string, id: string, before?: number | null | undefined) => Promise<Session>;
   listaBasta: ListaBastaPort;
   loadResult: (id: string, session: Session, clear: boolean, generation: number) => void;
+  /** Tras asentar un turno en vivo: permite devolver a la caja un mensaje rechazado por saldo sin botón alternativo. */
+  onLiveTurnSettled?: (session: string, turns: readonly Turn[]) => void;
+  /** Descarta adjuntos pendientes si el turno cerró sin leerse en memoria. */
+  onTurnUnretained?: (session: string) => void;
   mandarElegido: ReturnType<typeof createShellCommand>["mandarElegido"];
   marcarQuieta: ReturnType<typeof createThreadStream>["marcarQuieta"];
   project: Accessor<string>;
@@ -70,7 +74,7 @@ export type AttachmentsMountDeps = {
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 2006–2194, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createAttachmentsMount(deps: AttachmentsMountDeps) {
-  const { activeView, advanceTurn, agent, aplicar, asleep, bloqueo, composer, conversationScope, createBatchDelivery, enCache, finishedTurns, grupos, handoff, hilos, leerTarea, listaBasta, loadResult, marcarQuieta, project, projectCatalog, recargarMaterial, reconciliar, refreshSessions, sessionId, setBloqueo, setEnCache, setEnFondo, setPermissions, setSesiones, setSettings, setSettlingTurns, setStartupReadError, soltarHilo, tareaDelRiel, taskQueues, threads, turnRevisions, vivas, workspaceContext } = deps;
+  const { activeView, advanceTurn, agent, aplicar, asleep, bloqueo, composer, conversationScope, createBatchDelivery, enCache, finishedTurns, grupos, handoff, hilos, leerTarea, listaBasta, loadResult, marcarQuieta, onLiveTurnSettled, onTurnUnretained, project, projectCatalog, recargarMaterial, reconciliar, refreshSessions, sessionId, setBloqueo, setEnCache, setEnFondo, setPermissions, setSesiones, setSettings, setSettlingTurns, setStartupReadError, soltarHilo, tareaDelRiel, taskQueues, threads, turnRevisions, vivas, workspaceContext } = deps;
   const releerProyectos = ((...a: Parameters<typeof deps.releerProyectos>) => deps.releerProyectos(...a)) as typeof deps.releerProyectos;
   const mandarElegido: AttachmentsMountDeps["mandarElegido"] = (...a: Parameters<AttachmentsMountDeps["mandarElegido"]>) => deps.mandarElegido(...a);
   const releerUna: AttachmentsMountDeps["releerUna"] = (...a: Parameters<AttachmentsMountDeps["releerUna"]>) => deps.releerUna(...a);
@@ -271,14 +275,25 @@ export function createAttachmentsMount(deps: AttachmentsMountDeps) {
     try {
       // El motor no pudo escribir el turno: el disco no lo tiene, y releerlo
       // borraría del chat la respuesta que la persona acaba de ver llegar.
-      if (unsaved) return;
+      if (unsaved) {
+        onTurnUnretained?.(session);
+        return;
+      }
       if (isRetained() && projectId !== undefined) {
         const result = await leerTarea(projectId, session);
         if (generation === workspaceContext.generation() && revision === turnRevisions.get(session)) {
-          if (isRetained()) loadResult(session, result, true, generation);
-          else soltarHilo(session);
+          if (isRetained()) {
+            loadResult(session, result, true, generation);
+            onLiveTurnSettled?.(session, result.turns);
+          } else {
+            soltarHilo(session);
+            onTurnUnretained?.(session);
+          }
         }
-      } else soltarHilo(session);
+      } else {
+        soltarHilo(session);
+        onTurnUnretained?.(session);
+      }
     } catch {
       // El fallo de lectura conserva lo recibido en vivo y no revive el proceso.
     } finally {

@@ -586,6 +586,12 @@ const steps = [
     root,
   ],
   [
+    "Balance failure switches model and resends or restores rejected text once without losing or duplicating attachments",
+    process.execPath,
+    ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/balance-recovery.test.ts")],
+    root,
+  ],
+  [
     "Status catalog covers every known code, respects producer status_class and formats quota cleanly (G1)",
     process.execPath,
     ["--test", "--experimental-strip-types", join(root, "tests/unit/status-catalog.test.ts")],

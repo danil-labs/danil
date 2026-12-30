@@ -166,6 +166,26 @@ export function createTaskQueues(deps: Dependencies) {
     for (let saves = Number(!autosaved) + Number(again); saves > 0; saves--) void persist({ ...currentScope(), session, project }, kept.items).catch(() => {});
   }
 
+  // What joins a queue the engine holds waits with it (`load_queue` marks it on the next read).
+  function enqueue(message: Encolado, front = false) {
+    return setItems(queued => {
+      if (untrack(owner) === null && !currentScope().session) nascent = deps.unborn?.() ?? null;
+      for (const seen of known.values()) seen.delete(message.id);
+      const item = queued.some(row => row.held) ? { ...message, held: true } : message;
+      return front ? [item, ...queued] : [...queued, item];
+    });
+  }
+  /** Encola para `session` esté en mano o no (p. ej. panel inline): actualiza `saved` y guarda con `write()`. */
+  function enqueueFor(session: string, project: string, message: Encolado) {
+    if (untrack(owner) === session) { enqueue(message); return; }
+    for (const seen of known.values()) seen.delete(message.id);
+    const prev = saved.get(session)?.items ?? [];
+    const item = prev.some(row => row.held) ? { ...message, held: true } : message;
+    const queued = [...prev, item];
+    saved.set(session, { project, items: queued });
+    void write({ ...currentScope(), session, project }, queued);
+  }
+
   return {
     items, owner, editing,
     saved: (session: string): Readonly<Saved> | undefined => saved.get(session),
@@ -178,13 +198,8 @@ export function createTaskQueues(deps: Dependencies) {
       return deps.asleep?.(scope) || untrack(owner) !== session ? Promise.resolve() : persist(scope, untrack(items));
     },
     editMode: (value: boolean) => setEditing(value),
-    // What joins a queue the engine holds waits with it (`load_queue` marks it on the next read).
-    enqueue: (message: Encolado, front = false) => setItems(queued => {
-      if (untrack(owner) === null && !currentScope().session) nascent = deps.unborn?.() ?? null;
-      for (const seen of known.values()) seen.delete(message.id);
-      const item = queued.some(row => row.held) ? { ...message, held: true } : message;
-      return front ? [item, ...queued] : [...queued, item];
-    }),
+    enqueue,
+    enqueueFor,
     edit: (id: string, text: string, mentions?: TaskMention[]) => setItems(queued => queued.map(item => item.id === id ? { ...item, text, task_mentions: mentions ?? editMentions(item, text) } : item)),
     prioritize: (id: string) => setItems(queued => { const item = queued.find(row => row.id === id); return item ? [item, ...queued.filter(row => row.id !== id)] : queued; }),
     workspaceChanged: () => { epoch++; saved.clear(); known.clear(); behind.clear(); unsaved.clear(); waiting.clear(); nascent = null; },
