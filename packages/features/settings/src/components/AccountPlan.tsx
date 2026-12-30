@@ -72,9 +72,12 @@ export default function AccountPlan(props: {
         ? t("settings.account.plan_free")
         : t("settings.account.plan_inactive");
     }
-    const key = planLabelKey(state.plan, teamOrg() ? access()?.edition : null);
+    const team = teamOrg();
+    // Al cambiar de organización, la lectura anterior sigue ahí hasta que llega la nueva: no se le pone a esta.
+    const read = access();
+    const key = planLabelKey(state.plan, team ? (read?.organization_id === team.org ? read?.edition : undefined) : null);
     if (key) return t(key);
-    if (state.plan.trim() && !teamOrg()) return state.plan.trim();
+    if (state.plan.trim() && !team) return state.plan.trim();
     return t("settings.account.plan_current");
   };
 

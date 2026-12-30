@@ -4,7 +4,7 @@ import { capabilities } from "../../../host/src/platform.ts";
 import { hasNativeComputerUse, type KillSwitchFiredEvent, type KillSwitchStatus } from "../../../host/src/computerUse.ts";
 import { listen } from "../../../host/src/serviceEvents.ts";
 import type { CuaRuntimeState } from "../../../engine-client/src/computerUse.ts";
-import { getComputerUseStore } from "../../../session/src/computer-use.ts";
+import type { ComputerUseStore } from "../../../session/src/computer-use.ts";
 import { openTaskLink, resolveTaskLinkTarget } from "./task-link.ts";
 import { type ActiveViewStore } from "../../../ui/src/lib/activeView.ts";
 import { type TaskFiles } from "../../../ui/src/lib/taskFiles.ts";
@@ -26,6 +26,11 @@ import { onCleanup, onMount, type Accessor, type Setter } from "solid-js";
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
+/** El control de la computadora solo existe en la ventana de escritorio: la web no lo carga. */
+const withComputerUse = (use: (store: ComputerUseStore) => void) => {
+  if (hasNativeComputerUse()) void import("../../../session/src/computer-use.ts").then((m) => use(m.getComputerUseStore()));
+};
+
 export type ServiceListenersDeps = {
   abrirEnlace: (url: string) => Promise<void>;
   abrirRuta: (path: string, rel?: string) => Promise<void>;
@@ -321,25 +326,23 @@ export function createServiceListeners(deps: ServiceListenersDeps) {
     // un hueco ahí se llevó sus `session` y el sondeo de esta ventana no lo ve.
     const trasHueco = () => {
       releerTrasHueco();
-      if (hasNativeComputerUse()) void getComputerUseStore().refresh({ includeReadiness: false });
+      withComputerUse((store) => void store.refresh({ includeReadiness: false }));
     };
     window.addEventListener("harness:service-gap", trasHueco);
     onCleanup(() => window.removeEventListener("harness:service-gap", trasHueco));
     const cuaStateEv = listen<CuaRuntimeState>("cua_state_changed", (e) => {
-      if (hasNativeComputerUse()) getComputerUseStore().applyRuntimeEvent(e.payload);
+      withComputerUse((store) => store.applyRuntimeEvent(e.payload));
     });
     onCleanup(() => void cuaStateEv.then((f) => f()));
     const cuaKillSwitchEv = listen<KillSwitchFiredEvent>("cua-killswitch-fired", (e) => {
-      if (hasNativeComputerUse()) getComputerUseStore().applyKillSwitchFired(e.payload);
+      withComputerUse((store) => store.applyKillSwitchFired(e.payload));
     });
     onCleanup(() => void cuaKillSwitchEv.then((f) => f()));
     const cuaKillSwitchStatusEv = listen<KillSwitchStatus>("cua-killswitch-status", (e) => {
-      if (hasNativeComputerUse()) getComputerUseStore().setKillSwitch(e.payload);
+      withComputerUse((store) => store.setKillSwitch(e.payload));
     });
     onCleanup(() => void cuaKillSwitchStatusEv.then((f) => f()));
-    if (hasNativeComputerUse()) {
-      void getComputerUseStore().refresh({ includeReadiness: false });
-    }
+    withComputerUse((store) => void store.refresh({ includeReadiness: false }));
     deps.serviceListenersReady = Promise.all([chat, question, usageEv, agentsEv, cuentaEv, cliChanged, cliOpen, sourcesEv, sesionEv, cuaStateEv, cuaKillSwitchEv, cuaKillSwitchStatusEv]);
   });
 }

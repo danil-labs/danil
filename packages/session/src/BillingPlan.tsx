@@ -85,6 +85,10 @@ function moment(value: string) {
 const fulfilled = <T,>(result: PromiseSettledResult<T>): T | null => result.status === "fulfilled" ? result.value : null;
 const failed = (result: PromiseSettledResult<unknown>) => result.status === "rejected" ? result.reason : null;
 const message = billingErrorMessage;
+const unknownIfRefused = (error: unknown) => {
+  if (error instanceof PlatformSessionError && [403, 503].includes(error.status)) return null;
+  throw error;
+};
 async function settle<T>(read: () => Promise<T> | null): Promise<Settled<T>> {
   try { return { status: "fulfilled", value: await read() }; } catch (reason) { return { status: "rejected", reason }; }
 }
@@ -109,8 +113,9 @@ export default function BillingPlan(props: { api: Api; role: () => string; conte
   const [revision, refresh] = createSignal(0);
   const readers: Record<ReadKey, () => Promise<unknown> | null> = {
     catalog: () => summary() ? null : props.api.catalog(),
-    // Un miembro recibe solo el plan. Un servidor que aún se lo niega deja el dato como desconocido, sin error ni reintento.
-    organization: () => permitted("billing.read") ? props.api.organization() : permitted("credits.read") ? props.api.organization().catch(() => null) : null,
+    // Un miembro recibe solo el plan. Un servidor que aún se lo niega (403, o 503 si pasa por edge) deja el dato como
+    // desconocido, sin error; cualquier otro fallo se reintenta como los demás.
+    organization: () => permitted("billing.read") ? props.api.organization() : permitted("credits.read") ? props.api.organization().catch(unknownIfRefused) : null,
     balance: () => permitted("credits.read") ? props.api.balance() : null,
     transactions: () => !summary() && permitted("credits.read") ? props.api.transactions() : null,
   };
