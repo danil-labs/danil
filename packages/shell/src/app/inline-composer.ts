@@ -1,4 +1,4 @@
-import { batch, createEffect, createSignal, type Accessor } from "solid-js";
+import { batch, createEffect, createSignal, type Accessor, type Setter } from "solid-js";
 import { trimDraft } from "../../../ui/src/lib/recipients.ts";
 import type { OpcionDeModelo } from "../../../ui/src/lib/models.ts";
 import type { TextEdit, MentionTarget } from "../../../ui/src/lib/taskMentions.ts";
@@ -8,23 +8,30 @@ import type { ConversationScope } from "../../../ui/src/lib/handoff.ts";
 import type { Msg } from "../../../features/chat/src/screens/Chat";
 import type { RespuestaEnviada } from "../../../features/chat/src/components/Questions.tsx";
 import type { createDeskStrip } from "../../../features/projects/src";
-import type { createSend, createThreadStream, createHandover } from "../../../features/chat/src";
+import type { createTurnRetry as CreateTurnRetry, HandoverState, createSend, createThreadStream, createHandover } from "../../../features/chat/src";
 
 export type InlineComposerDeps = {
   agent: Accessor<string>;
   configDeLaSesion: ReturnType<typeof createHandover>["configDeLaSesion"];
   conversationScope: (id: string, projectId?: string) => ConversationScope;
+  createTurnRetry?: typeof CreateTurnRetry;
   drafts: ReturnType<typeof createDeskStrip>["drafts"];
   effort: Accessor<string>;
   enviar: ReturnType<typeof createSend>["enviar"];
   filaDe: (id: string) => SessionRow | undefined;
   handoff: ReturnType<typeof createThreadStream>["handoff"];
   hilos: ReturnType<typeof createDeskStrip>["hilos"];
+  injecting?: ReturnType<typeof createThreadStream>["injecting"];
   loadThread: (project: string, id: string) => Promise<void>;
   marcarQuieta: ReturnType<typeof createThreadStream>["marcarQuieta"];
   model: Accessor<string>;
   reponerGates: (session: string) => Promise<void>;
-  threads: { outboxRepeat: (task: string | null, text: string) => boolean };
+  setAviso?: Setter<{ texto: string; boton?: string; ir?: () => void } | null>;
+  settlingTurns?: ReturnType<typeof createThreadStream>["settlingTurns"];
+  taskQueues?: Pick<ReturnType<typeof createThreadStream>["taskQueues"], "items" | "owner" | "saved"> &
+    Partial<Pick<ReturnType<typeof createThreadStream>["taskQueues"], "enqueueFor">>;
+  threads?: { outboxRepeat: (task: string | null, text: string) => boolean; outboxHas?: (task: string) => boolean };
+  traspasos?: Accessor<Readonly<Record<string, HandoverState>>>;
   vivas: Accessor<string[]>;
   workspaceContext: { generation: () => number };
 };
@@ -39,9 +46,9 @@ export function createInlineComposer(
   target: { session: () => string; project: () => string; msgs: () => Msg[] },
 ) {
   const {
-    agent, configDeLaSesion, conversationScope, drafts, effort, enviar,
-    filaDe, handoff, hilos, loadThread, marcarQuieta, model, reponerGates,
-    threads, vivas, workspaceContext,
+    agent, configDeLaSesion, conversationScope, createTurnRetry: makeTurnRetry, drafts, effort, enviar,
+    filaDe, handoff, hilos, injecting, loadThread, marcarQuieta, model, reponerGates,
+    setAviso, settlingTurns, taskQueues, threads, traspasos, vivas, workspaceContext,
   } = deps;
 
   const [overrideProvider, setOverrideProvider] = createSignal<string | null>(null);
@@ -104,12 +111,80 @@ export function createInlineComposer(
     const id = target.session();
     if (id) drafts.referenceAt(id, mention, label, trigger);
   };
-  const onModel = (opcion: OpcionDeModelo) => {
+  const onModel = (opcion: OpcionDeModelo): boolean => {
     setOverrideProvider(opcion.agent);
     setOverrideModel(opcion.model.id ?? "");
+    return true;
   };
   const onEffort = (value: string) => setOverrideEffort(value);
   const onModo = (value: string) => setOverrideMode(value);
+
+  const applyInlineModel = (opcion: OpcionDeModelo): boolean => {
+    const id = target.session();
+    const fila = id ? filaDe(id) : undefined;
+    const chatDeAgente = Boolean(fila?.chat_de_agente);
+    const actual = id ? (traspasos?.()[id]?.provider ?? fila?.provider ?? sessionConfig().provider ?? null) : null;
+    // Cambiar de CLI en una subtarea abierta requiere confirmación de traspaso: no cambia ni reenvía inline.
+    if (id && !chatDeAgente && actual && opcion.agent !== actual) return false;
+    return onModel(opcion);
+  };
+
+  const turnRetry = makeTurnRetry?.({
+    msgs: target.msgs,
+    sessionKey: target.session,
+    peekDraft: () => {
+      const id = target.session();
+      if (!id) return undefined;
+      return typeof drafts.peek === "function" ? drafts.peek(id) : drafts.draftFor(id);
+    },
+    isBusy: () => {
+      const id = target.session();
+      if (!id) return false;
+      const scope = conversationScope(id, target.project());
+      const view = handoff.view(scope);
+      return Boolean(
+        handoff.blocked?.(scope) ||
+        view.stopping ||
+        view.pending ||
+        vivas().includes(id) ||
+        settlingTurns?.().includes(id) ||
+        injecting?.().some((item) => item.session === id),
+      );
+    },
+    hasQueued: () => {
+      const id = target.session();
+      if (!id) return false;
+      return Boolean(
+        (taskQueues && taskQueues.owner() === id && taskQueues.items().length > 0) ||
+        (taskQueues && (taskQueues.saved(id)?.items.length ?? 0) > 0) ||
+        threads?.outboxHas?.(id),
+      );
+    },
+    currentSendConfig: () => ({
+      provider: inlineAgent(),
+      model: inlineModel() || null,
+      effort: inlineEffort() || null,
+      permission_mode: overrideMode(),
+    }),
+    sendDirect: async (m) => {
+      const id = target.session();
+      const projectId = target.project();
+      if (!id || !projectId) return false;
+      return enviar(m, undefined, { project: projectId, session: id });
+    },
+    enqueueRetry: (m) => {
+      const id = target.session();
+      const projectId = target.project();
+      if (!id || !projectId || !taskQueues?.enqueueFor) return false;
+      taskQueues.enqueueFor(id, projectId, { id: crypto.randomUUID(), ...m });
+      return true;
+    },
+    onModelChangedOnly: (_opcion, texto) => setAviso?.({ texto }),
+  });
+
+  const reintentar = () => (turnRetry ? turnRetry.retry().then(() => {}) : Promise.resolve());
+  const cambiarModeloYReenviar = (opcion: OpcionDeModelo, sourceRow?: Msg) =>
+    turnRetry ? turnRetry.switchModelAndRetry(applyInlineModel, opcion, sourceRow) : Promise.resolve(applyInlineModel(opcion));
 
   async function mandar(attachments: string[]): Promise<boolean> {
     const id = target.session();
@@ -154,7 +229,7 @@ export function createInlineComposer(
     const id = target.session();
     const projectId = target.project();
     if (!id || !projectId || !texto.trim()) return false;
-    if (notice && threads.outboxRepeat(id, texto)) return true;
+    if (notice && threads?.outboxRepeat(id, texto)) return true;
     return enviar(
       {
         text: texto,
@@ -211,6 +286,8 @@ export function createInlineComposer(
     onRecipient,
     onReference,
     onModel,
+    reintentar,
+    cambiarModeloYReenviar,
     onEffort,
     onModo,
     mandar,
