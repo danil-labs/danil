@@ -4,5 +4,6 @@ import { reportBootstrapFailure } from "../../../../packages/shell/src/web/page-
 
 // Before the first chunk: one the edge does not serve yet reloads the page once. This module's URL names the deploy.
 watchChunkErrors(window, import.meta.url);
-void import("../../../../packages/shell/src/web/viewport").then(m => m.pinWebViewport()).catch(() => {});
+if (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) || matchMedia?.("(pointer: coarse)").matches)
+  void import("../../../../packages/shell/src/web/viewport").then(m => m.pinWebViewport()).catch(() => {});
 void import("./main").catch(reportBootstrapFailure);
