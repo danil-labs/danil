@@ -139,7 +139,7 @@ function ExtensionFrame(props: {
           <span class="font-medium text-neutral-950">{t("settings.extensions.face.title")}</span> {faces().join(" · ")}
         </p>
       </Show>
-      <ExtensionLimitations limitations={limitations()} />
+      <ExtensionLimitations limitations={limitations()} serviceName={props.name} />
       {props.children}
       <Show when={footer.toArray().some(Boolean) || aside.toArray().some(Boolean)}>
         <div class="mt-auto grid gap-2 border-t border-border pt-3" data-extension-actions="">

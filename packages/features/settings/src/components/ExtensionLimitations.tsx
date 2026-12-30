@@ -1,6 +1,6 @@
 /**
  * Limitaciones declaradas por el plugin (`manifest.limitations[]`) en su ficha de Configuración › Plugins:
- * qué no puede hacer, por qué (límite del proveedor o decisión de diseño) y documentación opcional.
+ * qué no puede hacer, por qué (límite del servicio o todavía no disponible en Danil) y documentación opcional.
  */
 import { For, Show } from "solid-js";
 import { Badge } from "../../../../ui/src/Badge";
@@ -8,7 +8,17 @@ import { ExternalLink } from "../../../../ui/src/ExternalLink";
 import { lengua, t } from "../../../../ui/src/lib/i18n";
 import { localizedExtensionText, type ExtensionLimitation } from "../model/extensions";
 
-export function ExtensionLimitations(props: { limitations: readonly ExtensionLimitation[] }) {
+export function ExtensionLimitations(props: {
+  limitations: readonly ExtensionLimitation[];
+  /** Nombre legible del servicio o plugin para mostrar «Límite de {name}». */
+  serviceName: string;
+}) {
+  const providerLabel = () => {
+    const clean = props.serviceName.trim();
+    return clean
+      ? t("settings.extensions.limitations.reason_provider", { name: clean })
+      : t("settings.extensions.limitations.reason_provider_generic");
+  };
   return (
     <Show when={props.limitations.length > 0}>
       <section
@@ -26,7 +36,7 @@ export function ExtensionLimitations(props: { limitations: readonly ExtensionLim
                   </span>
                   <Badge tone="neutral">
                     {limitation.reason === "provider"
-                      ? t("settings.extensions.limitations.reason_provider")
+                      ? providerLabel()
                       : t("settings.extensions.limitations.reason_decision")}
                   </Badge>
                 </div>
