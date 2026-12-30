@@ -130,7 +130,7 @@ Un elemento con variantes, sin dominio ni red.
 | `AnsiText` | `AnsiText.tsx:13` | Salida de terminal con colores ANSI y enlaces opcionales. | `text`, `enlaces?` | 2 |
 | `AstroShape` | `AstroShape.tsx:8` | Dibujo de un astro o una cara de agente a partir de su árbol de formas. | `node` | 3 |
 | `Back` | `icons.tsx:55` | Icono de atrás. | `size?` | 1 |
-| `Badge` | `Badge.tsx:42` | Etiqueta corta de estado o categoría; elige `tone` y `forma`. | `forma`: **etiqueta**, dato; `tone`: **neutral**, active, info, success, warning, danger, terminal | 86 |
+| `Badge` | `Badge.tsx:42` | Etiqueta corta de estado o categoría; elige `tone` y `forma`. | `forma`: **etiqueta**, dato; `tone`: **neutral**, active, info, success, warning, danger, terminal | 87 |
 | `BarButton` | `BarButton.tsx:11` | El conmutador de una barra con texto (visor, sesiones de terminal): | `pressed`, `title?`, `onClick`, `disabled?`, `class?`, `role?`, `children` | 5 |
 | `BitbucketMark` | `icons.tsx:110` | Marca de Bitbucket. | `size?` | 1 |
 | `BordeDeColumna` | `MarkdownTable.tsx:170` | Borde arrastrable de una columna de `MarkdownTable`. | — | 1 |
@@ -156,7 +156,7 @@ Un elemento con variantes, sin dominio ni red.
 | `DropdownMenuItem` | `DropdownMenu.tsx:31` | Renglón accionable de un `DropdownMenu`. | — | 10 |
 | `DropdownMenuSeparator` | `DropdownMenu.tsx:45` | Raya entre grupos de un `DropdownMenu`. | — | 4 |
 | `DropdownMenuTrigger` | `DropdownMenu.tsx:15` | Botón que abre un `DropdownMenu`. | = `Kobalte.Trigger` | 6 |
-| `ExternalLink` | `ExternalLink.tsx:10` | Enlace que abre fuera de la app con su estilo de enlace. | `url`, `class?`, `children` | 4 |
+| `ExternalLink` | `ExternalLink.tsx:10` | Enlace que abre fuera de la app con su estilo de enlace. | `url`, `class?`, `children` | 5 |
 | `FieldNote` | `Field.tsx:41` | Ayuda o error de un campo o de un grupo de opciones. | `id?`, `hint?`, `error?` | 3 |
 | `Formula` | `markdown-widgets.tsx:165` | Fórmula matemática del Markdown. | `tex`, `bloque` | 2 |
 | `GitHubMark` | `icons.tsx:94` | Marca de GitHub. | `size?` | 2 |
