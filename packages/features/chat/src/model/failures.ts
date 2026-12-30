@@ -371,3 +371,26 @@ export function prosaDelCambioPorCupo(c: CambioPorCupo) {
   }
   return c.from ? t("chat.quota.resumed_account", { account: c.from }) : t("chat.quota.resumed");
 }
+
+/** Manejadores de `StatusNote` para un hito de fallo en el hilo. */
+export function threadStatusHandlers(handlers: {
+  onReintentar?: () => void;
+  onCuentas?: () => void;
+  onComprarCreditos?: () => void;
+  onLiberarEspacio?: () => void;
+  onAjustes?: () => void;
+  onRecargar?: () => void;
+}) {
+  const buy = handlers.onComprarCreditos ?? handlers.onCuentas;
+  return {
+    retry: handlers.onReintentar,
+    switch_account: handlers.onCuentas,
+    reauth: handlers.onCuentas,
+    top_up: buy,
+    manage_plan: handlers.onComprarCreditos,
+    raise_spend_limit: handlers.onComprarCreditos,
+    reclaim_storage: handlers.onLiberarEspacio,
+    settings: handlers.onAjustes,
+    reload: handlers.onRecargar,
+  };
+}

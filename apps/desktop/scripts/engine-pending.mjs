@@ -14,4 +14,6 @@ export const COMANDOS_PENDIENTES = {
 export const EVENTOS_PENDIENTES = {
   /** El motor avisa que cambió el contexto del workspace; la ventana refresca solo el activo. */
   "sources-updated": "main-context-silent-sync",
+  /** El motor avisa cuando cambia o cierra un túnel de puerto; lo anuncia `port_tunnel_v1`. */
+  "port-tunnel-changed": "port_tunnel_v1",
 };

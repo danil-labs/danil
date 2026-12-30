@@ -120,7 +120,7 @@ Clase: `text-<token>`.
 | `body` | `0.875rem` |
 | `lead` | `0.9375rem` |
 
-## Átomos (97)
+## Átomos (96)
 
 Un elemento con variantes, sin dominio ni red.
 
@@ -134,7 +134,7 @@ Un elemento con variantes, sin dominio ni red.
 | `BarButton` | `BarButton.tsx:11` | El conmutador de una barra con texto (visor, sesiones de terminal): | `pressed`, `title?`, `onClick`, `disabled?`, `class?`, `role?`, `children` | 5 |
 | `BitbucketMark` | `icons.tsx:110` | Marca de Bitbucket. | `size?` | 1 |
 | `BordeDeColumna` | `MarkdownTable.tsx:170` | Borde arrastrable de una columna de `MarkdownTable`. | — | 1 |
-| `Button` | `Button.tsx:117` | Toda acción con aspecto de botón; elige `variant`, `size` y `muted`, nunca pises su aspecto con `class`. | `variant`: **primary**, secondary, outline, ghost, chrome, danger, terminal, soft, attention, send; `size`: xs, compact, sm, **md**, lg, iconCompact, iconBar, icon, iconMini, pill, pillIcon, composer, composerIcon; `muted`: true | 587 |
+| `Button` | `Button.tsx:117` | Toda acción con aspecto de botón; elige `variant`, `size` y `muted`, nunca pises su aspecto con `class`. | `variant`: **primary**, secondary, outline, ghost, chrome, danger, terminal, soft, attention, send; `size`: xs, compact, sm, **md**, lg, iconCompact, iconBar, icon, iconMini, pill, pillIcon, composer, composerIcon; `muted`: true | 588 |
 | `CancelButton` | `IconAction.tsx:10` | Botón circular «×» para cancelar lo que está en curso. | `label`, `onClick`, `disabled?`, `class?` | 2 |
 | `CarouselContent` | `Carousel.tsx:159` | Pista del `Carousel` que contiene los elementos. | `ComponentProps` | 1 |
 | `CarouselItem` | `Carousel.tsx:173` | Una diapositiva dentro de `CarouselContent`. | `ComponentProps` | 1 |
@@ -169,13 +169,13 @@ Un elemento con variantes, sin dominio ni red.
 | `KeyedList` | `KeyedList.tsx:5` | Lista que conserva cada fila por su clave al reordenar. | `each`, `by`, `children` | 14 |
 | `MachineIcon` | `MachineIcon.tsx:9` | Icono de una máquina: VM que Danil despierta o máquina de la persona. | `wakes?`, `size?`, `class?` | 7 |
 | `MarcaAgente` | `icons.tsx:210` | Marca de un agente por su id. | `id`, `size?` | 31 |
-| `MarcaConector` | `toolMarks.tsx:62` | Marca de un conector o servidor MCP por su nombre. | `name`, `mark?`, `size?` | 1 |
+| `MarcaConector` | `toolMarks.tsx:54` | Marca de un conector o servidor MCP por su nombre. | `name`, `mark?`, `size?` | 1 |
 | `MarcaFuente` | `sources.tsx:24` | Marca del origen de un material: GitHub, Bitbucket, repo o carpeta. | `location`, `kind` | 2 |
 | `MarcaGitHost` | `icons.tsx:245` | Marca de un servicio de código. | `id`, `size?` | 13 |
-| `MarcaHerramienta` | `toolMarks.tsx:46` | Marca de una herramienta con dueño, o baldosa con su inicial. | `source`, `size?`, `fallback?` | 1 |
-| `MarcaPlugin` | `toolMarks.tsx:99` | Marca de un plugin por su id. | `id`, `size?` | 2 |
+| `MarcaHerramienta` | `toolMarks.tsx:38` | Marca de una herramienta con dueño, o baldosa con su inicial. | `source`, `size?`, `fallback?` | 1 |
+| `MarcaPlugin` | `toolMarks.tsx:91` | Marca de un plugin por su id. | `id`, `size?` | 2 |
 | `MarcaProveedor` | `icons.tsx:237` | Marca de un proveedor de código o conexión. | `id`, `size?` | 1 |
-| `MarcaServicio` | `marcas.tsx:27` | Marca de un servicio por su id, cargada al verse. | `id`, `size?`, `class?`, `fallback?` | 16 |
+| `MarcaServicio` | `marcas.tsx:27` | Marca de un servicio por su id, cargada al verse. | `id`, `size?`, `class?`, `fallback?` | 15 |
 | `McpMark` | `icons.tsx:89` | Marca de un servidor MCP. | `size?` | 1 |
 | `MessagingChannelIcon` | `MessagingChannelIcon.tsx:27` | Icono de un canal de mensajería con su color de marca. | `type`, `size?`, `class?` | 1 |
 | `Miniatura` | `EnlargeableImage.tsx:179` | Botón-miniatura que abre el visor de imágenes. | `src`, `alt`, `marcada`, `onOpen` | 3 |
@@ -213,7 +213,6 @@ Un elemento con variantes, sin dominio ni red.
 | `TerminalBody` | `Terminal.tsx:39` | Superficie de texto de un `Terminal` con el tema de terminal. | `JSX.HTMLAttributes` | 2 |
 | `TerminalCursor` | `Terminal.tsx:53` | Cursor parpadeante de un `Terminal` que sigue trabajando. | `class?` | 0 |
 | `TerminalName` | `Terminal.tsx:31` | Nombre en la barra de un `Terminal`. | `JSX.HTMLAttributes` | 0 |
-| `TerminusMark` | `toolMarks.tsx:35` | Marca de Danil en el color del texto. | `size?` | 0 |
 | `Textarea` | `Textarea.tsx:31` | Campo de texto de varias líneas. | `variant`: **default**, ghost | 8 |
 | `ToastPortal` | `Toast.tsx:12` | Portal donde se montan los toasts. | `children?` | 11 |
 | `Toggle` | `Toggle.tsx:6` | Interruptor de encendido y apagado. | `checked`, `onChange`, `label`, `disabled?`, `class?` | 6 |

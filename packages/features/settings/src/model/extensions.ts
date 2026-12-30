@@ -84,13 +84,13 @@ export function extensionOAuthConnections(item: ExtensionCatalogItem): Extension
 }
 
 /** Lo mínimo del estado de una conexión que deciden estas reglas (de `GET /v1/extensions/{id}/connections`). */
-type ConnectionLike = { status: ExtensionConnectionStatus };
+type ConnectionLike = { id?: string; status: ExtensionConnectionStatus };
 
 export type ExtensionConnectMode = "oauth" | "secret" | null;
 
 /**
  * Cómo se conecta la cuenta del plugin. OAuth si el manifiesto declara una conexión `oauth_account`,
- * salvo que el servidor diga que ninguna se ofrece (`not_offered`) y el plugin tenga token: entonces el
+ * salvo que el servidor diga que la principal no se ofrece (`not_offered`) y el plugin tenga token: entonces el
  * token sellado. Un plugin solo OAuth siempre abre su diálogo, que explica por qué no está disponible.
  */
 export function extensionConnectMode(
@@ -98,8 +98,10 @@ export function extensionConnectMode(
   connections: readonly ConnectionLike[] | null,
 ): ExtensionConnectMode {
   const hasSecret = extensionRequiresSecretConnection(item);
-  if (extensionOAuthConnections(item).length > 0) {
-    const offered = !connections || connections.length === 0 || connections.some((c) => c.status !== "not_offered");
+  const [own] = extensionOAuthConnections(item);
+  if (own) {
+    // Solo la principal: que se ofrezca una opcional no abre la cuenta que el plugin necesita.
+    const offered = (connections?.find((c) => c.id === own.id) ?? connections?.[0])?.status !== "not_offered";
     if (offered || !hasSecret) return "oauth";
   }
   return hasSecret ? "secret" : null;

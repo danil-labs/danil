@@ -233,7 +233,7 @@ const steps = [
   ["The ui-ratchet guard counts, excludes and only lets the baseline go down", process.execPath, ["--test", join(root, "tests/unit/ui-ratchet.test.mjs")], root],
   ["The UI catalog matches the library and every component declares its layer", process.execPath, ["--experimental-strip-types", join(root, "../../packages/ui/scripts/ui-catalog.mjs"), "--check"], root],
   ["Remote children group by their row and deletion asks the engine when features are unknown", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/remote-children-scope.test.ts")], root],
-  ["The shared packages pass their tests", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/ui/test/*.test.ts"), join(root, "../../packages/ui/test/tasks/*.test.ts")], root],
+  ["The shared packages pass their tests", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "../../packages/ui/test/*.test.ts"), join(root, "../../packages/ui/test/tasks/*.test.ts")], root],
   ["`cn` recognizes the text scale", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/cn-text-scale.test.ts")], root],
   ["The design package says the same as the desktop", process.execPath, ["--experimental-strip-types", join(root, "scripts/guards/shared-design.mjs")], root],
   ["What is already translated does not get hardcoded again", process.execPath, [join(root, "scripts/guards/literals.mjs")], root],

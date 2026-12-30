@@ -2,7 +2,6 @@
 
 /** Extensiones, parte 2: se juntan en `file-icons.ts`. */
 export const EXTENSIONS_2: Record<string, string> = {
-  "myd": "database",
   "myi": "database",
   "nasm": "assembly",
   "ndf": "database",

@@ -391,4 +391,5 @@ export const EXTENSIONS_1: Record<string, string> = {
   "mui": "audio",
   "musx": "audio",
   "mxl": "audio",
+  "myd": "database",
 };

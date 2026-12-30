@@ -242,10 +242,46 @@ export async function boot(environment, version, responses, userAgent, storage =
    * nueva que lo mire —abrir la columna de artefactos, por ejemplo— habría
    * fallado por esto y habría señalado al sitio equivocado.
    */
-  for (const storageKey of ["Event", "CustomEvent", "KeyboardEvent", "MouseEvent", "PointerEvent", "InputEvent"]) {
+  for (const storageKey of ["Event", "CustomEvent", "KeyboardEvent", "MouseEvent", "PointerEvent", "InputEvent", "MessageEvent"]) {
     globalThis[storageKey] = w[storageKey];
     if (!copiedKeys.includes(storageKey)) copiedKeys.push(storageKey);
   }
+  const channelsByName = new Map();
+  class JsdomBroadcastChannel extends w.EventTarget {
+    constructor(name) {
+      super();
+      this.name = String(name);
+      this.onmessage = null;
+      this.onmessageerror = null;
+      this._closed = false;
+      let peers = channelsByName.get(this.name);
+      if (!peers) {
+        peers = new Set();
+        channelsByName.set(this.name, peers);
+      }
+      peers.add(this);
+    }
+    postMessage(data) {
+      if (this._closed) return;
+      const peers = [...(channelsByName.get(this.name) ?? [])];
+      const payload = structuredClone(data);
+      queueMicrotask(() => {
+        for (const peer of peers) {
+          if (peer === this || peer._closed) continue;
+          const event = new w.MessageEvent("message", { data: payload });
+          peer.onmessage?.(event);
+          peer.dispatchEvent(event);
+        }
+      });
+    }
+    close() {
+      this._closed = true;
+      channelsByName.get(this.name)?.delete(this);
+    }
+  }
+  w.BroadcastChannel = JsdomBroadcastChannel;
+  globalThis.BroadcastChannel = JsdomBroadcastChannel;
+  if (!copiedKeys.includes("BroadcastChannel")) copiedKeys.push("BroadcastChannel");
 
   // El chat pide getComputedStyle sobre su caja en el tick en que la crea,
   // antes de insertarla (chat/paste.ts, ponScrollTop): el nodo viene del

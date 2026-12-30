@@ -5,7 +5,7 @@
  * segundo cuadro al lado del archivo que acaba de aparecer.
  */
 
-import { nombreDe } from "../../../../ui/src/lib/steps";
+import { nombreDe } from "../../../../ui/src/lib/steps.ts";
 
 const PARECE_IMAGEN = /\.(png|jpe?g|gif|webp|bmp|avif|heic|heif|svg)$/i;
 
