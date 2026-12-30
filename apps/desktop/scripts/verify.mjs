@@ -92,7 +92,7 @@ const steps = [
   ["Package tests: packages/features/machines/test", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/features/machines/test/links.test.ts"), join(root, "../../packages/features/machines/test/fleet-pins.test.ts")], root],
   ["Package tests: packages/engine-client/test", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/engine-client/test/chatFileParts.test.ts"), join(root, "../../packages/engine-client/test/computerUse.test.ts"), join(root, "../../packages/engine-client/test/history.test.ts"), join(root, "../../packages/engine-client/test/queries.test.ts")], root],
   ["Package tests: packages/host/test", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/host/test/ipc-dialog.test.ts")], root],
-  ["Package tests: packages/platform-client/test", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/platform-client/test/approval-notices.test.ts"), join(root, "../../packages/platform-client/test/connections.test.ts"), join(root, "../../packages/platform-client/test/memory.test.ts"), join(root, "../../packages/platform-client/test/messaging-events.test.ts"), join(root, "../../packages/platform-client/test/plan-rules.test.ts"), join(root, "../../packages/platform-client/test/registry.test.ts"), join(root, "../../packages/platform-client/test/schema.test.ts"), join(root, "../../packages/platform-client/test/shared-read.test.ts")], root],
+  ["Package tests: packages/platform-client/test", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/platform-client/test/approval-notices.test.ts"), join(root, "../../packages/platform-client/test/connections.test.ts"), join(root, "../../packages/platform-client/test/memory.test.ts"), join(root, "../../packages/platform-client/test/messaging-events.test.ts"), join(root, "../../packages/platform-client/test/notifications.test.ts"), join(root, "../../packages/platform-client/test/plan-rules.test.ts"), join(root, "../../packages/platform-client/test/registry.test.ts"), join(root, "../../packages/platform-client/test/schema.test.ts"), join(root, "../../packages/platform-client/test/shared-read.test.ts")], root],
   ["Package tests: packages/ui/test", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/ui/test/bundled.test.ts"), join(root, "../../packages/ui/test/command.test.ts"), join(root, "../../packages/ui/test/legacy-compat.test.ts"), join(root, "../../packages/ui/test/machine-status.test.ts"), join(root, "../../packages/ui/test/missing-folder.test.ts"), join(root, "../../packages/ui/test/tasks/view.test.ts"), join(root, "../../packages/ui/test/tool-marks.test.ts")], root],
   ["Remote loopback helper notifies reactive consumers when resolved later", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "../../packages/ui/test/remote-loopback.test.ts")], root],
   ["Attachments stay square in the composer", process.execPath, ["--test", join(root, "tests/unit/attachments-square.test.mjs")], root],
@@ -150,6 +150,7 @@ const steps = [
   ["Service stream owns polling lifecycle and subscription filtering", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/service-stream.test.ts")], root],
   ["Project rows have one scoped owner and share cancellable reads", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/projects-resource.test.ts")], root],
   ["Returning to the web page kicks the relay sockets once per cooldown (visible, online, focus) and never while hidden; the bfcache pauses and restores them", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/web-relay-return.test.ts")], root],
+  ["Web viewport pins #root and .pwa-status-band on iPadOS/iOS/touch, resets root scroll on focus/scroll and stays no-op on desktop or pinch-zoom", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/web-viewport.test.ts")], root],
   ["The web hands a ticket only to exact relay origins", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/web-relay-origins.test.ts")], root],
   ["Large attachment parts leave only to the upload bucket the CSP allows", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/upload-origin.test.ts")], root],
   ["Web and Desk read the published mvp-v1 examples the same way", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/integration/mvp-contracts.test.mjs")], root],
@@ -470,7 +471,7 @@ const steps = [
   [
     "Each task's files panel keeps its tabs",
     process.execPath,
-    ["--test", "--experimental-strip-types", join(root, "tests/unit/task-files.test.ts")],
+    ["--test", "--experimental-strip-types", join(root, "tests/unit/task-files.test.ts"), join(root, "tests/unit/preview-message.test.ts")],
     root,
   ],
   [

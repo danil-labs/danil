@@ -1,13 +1,19 @@
 import {
   disconnectGithub,
+  GITHUB_TOKEN_QUOTA_REACHED,
+  githubAuthorize,
+  githubStatus,
+  type GithubAnswer,
+  type GithubStatus,
+} from "../../../../../packages/platform-client/src/github.ts";
+import {
   disconnectGithubAccount,
   getWorkspaceGithubBinding,
   GITHUB_ACCOUNT_REQUIRED,
-  GITHUB_TOKEN_QUOTA_REACHED,
   GITHUB_WORKSPACE_BLOCKED,
   githubAccountArrived,
-  githubAuthorize,
-  githubStatus,
+  githubAuthorizedOrganizations,
+  githubPermissionsUrl,
   githubWorkspaceBody,
   githubWorkspaceChoice,
   listGithubAccounts,
@@ -15,10 +21,8 @@ import {
   setWorkspaceGithubBinding,
   type GithubAccount,
   type GithubAccountList,
-  type GithubAnswer,
-  type GithubStatus,
   type GithubWorkspaceBinding,
-} from "../../../../../packages/platform-client/src/github.ts";
+} from "../../../../../packages/platform-client/src/github-accounts.ts";
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Linking, Platform, ScrollView, Text, View } from "react-native";
@@ -34,6 +38,7 @@ import {
 import { t } from "../../lib/i18n";
 import { useMachines } from "../../lib/machines";
 import { COMPUTERS } from "../../lib/computersEndpoint";
+import { GithubOrganizations } from "../../ui/GithubOrganizations";
 import { Group, GroupHeader, LargeTitle, ListRow, NavBar, pageColor } from "../../ui/list";
 import { useTheme } from "../../ui/theme";
 
@@ -152,6 +157,8 @@ export default function GithubScreen() {
     setWaiting(true);
     await open(result.url);
   });
+  // Al volver, `onReturn` relee las cuentas con sus organizaciones.
+  const approveOrganizations = (url: string) => void open(url).catch((e) => setError(describeError(e)));
   const disconnect = () => {
     const confirmText = orgName ? t("github.disconnect_org_confirm", { org: orgName }) : t("github.disconnect_confirm");
     const perform = () => void run(async () => {
@@ -188,6 +195,7 @@ export default function GithubScreen() {
   const account = status?.connected ? status : null;
   const quotaSource = status?.github_user_connections ?? accounts?.github_user_connections ?? null;
   const quotaWarning = quotaSource?.warning ? quotaSource : null;
+  const permissionsUrl = githubPermissionsUrl(pool);
   const defaultAccount = pool.find((a) => a.is_default) ?? null;
   const choice = binding ? githubWorkspaceChoice(binding) : null;
   const scopeLabel = [orgName, workspaceRow?.name].filter(Boolean).join(" · ");
@@ -199,7 +207,9 @@ export default function GithubScreen() {
       {pool.length > 0 ? <>
         <GroupHeader>{t("github.org_accounts")}</GroupHeader>
         <Group>
-          {pool.map((a) => <View key={a.credential_id}>
+          {pool.map((a) => {
+            const authorized = githubAuthorizedOrganizations(a);
+            return <View key={a.credential_id}>
             <ListRow
               testID={`github-account-${a.login}`}
               title={`@${a.login}`}
@@ -213,7 +223,10 @@ export default function GithubScreen() {
               {!a.is_default ? <ListRow testID="github-make-default" title={t("github.make_default")} disabled={busy} onPress={() => makeDefault(a)} /> : null}
               <ListRow testID="github-account-disconnect" title={t("github.disconnect")} destructive disabled={busy} onPress={() => removeAccount(a)} />
             </> : null}
-          </View>)}
+            {authorized ? <GithubOrganizations login={a.login} organizations={authorized} /> : null}
+          </View>;
+          })}
+          {permissionsUrl ? <ListRow testID="github-approve-organizations" title={t("github.approve_organizations")} disabled={busy} onPress={() => approveOrganizations(permissionsUrl)} /> : null}
           <ListRow testID="github-connect-another" title={t("github.connect_another")} disabled={busy} onPress={connect} />
           {waiting ? <ListRow title={t("github.waiting")} /> : null}
         </Group>

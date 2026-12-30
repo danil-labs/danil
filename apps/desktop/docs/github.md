@@ -12,7 +12,7 @@ Danil no elige áreas ni repositorios: el alcance es el de la cuenta en GitHub.
 | `GET /v1/credentials/github` | `{connected, status, login, avatar, version}` (plano) |
 | `POST /v1/credentials/github/authorize` (`{return_to?}`) | `{url, expires_at}` |
 | `DELETE /v1/credentials/github` | `{ok: true}` |
-| `GET /v1/credentials/github/accounts` | `{accounts: [{credential_id, login, avatar_data_url, status, is_default, app_kind}], github_user_connections}` |
+| `GET /v1/credentials/github/accounts` | `{accounts: [{credential_id, login, avatar_data_url, status, is_default, app_kind, permissions_url?, organizations?}], github_user_connections}` |
 | `PUT /v1/credentials/github/accounts/{id}/default` | `{account}` |
 | `DELETE /v1/credentials/github/accounts/{id}` | `{ok: true}`; sus workspaces quedan en `none` |
 | `GET`/`PUT /v1/credentials/workspaces/{ws}/github` (`{mode: default\|account\|none, credential_id?}`) | `{mode, credential_id, effective}` |
@@ -26,7 +26,8 @@ workspace no pasan por el motor: la web usa la cookie y la ventana
 (`packages/session/src/github-account.ts`, sobre `webCredentialSource`). La
 ventana llama a los comandos del motor `github_account_status`,
 `github_account_authorize` y `github_account_disconnect`, que devuelven ese mismo
-JSON. El cliente y sus lectores están en `packages/platform-client/src/github.ts`.
+JSON. El cliente y sus lectores están en `packages/platform-client/src/github.ts`,
+y los del pool en `packages/platform-client/src/github-accounts.ts`.
 Ningún cliente lee `/v1/credentials/github/installations` ni `install_url`: la
 interfaz de instalaciones de la GitHub App se retiró.
 
@@ -44,6 +45,13 @@ con «Predeterminada» o «Reconectar» y un menú con «Hacer predeterminada» 
 cuenta nueva. «Cuenta en este workspace» elige la del workspace activo:
 «Predeterminada (@login)», una cuenta o «Ninguna». Un borde o una ventana que aún
 no sirven el pool dejan una sola fila con «Comprobar conexión» y «Desconectar».
+
+«Aprobar organizaciones» sale una vez, en la cabecera, si una cuenta `oauth_app`
+activa trae `permissions_url`; abre esa página de GitHub (solo `https://github.com`).
+Durante los 10 minutos siguientes, cada regreso a la ventana relee las cuentas y,
+en Desk, llama `github_account_changed`. Bajo cada cuenta `oauth_app` con
+`organizations`, «Organizaciones autorizadas (n)» empieza plegada y abre una lista
+con scroll; sin el campo no se muestra nada.
 
 En Desk, al elegir la cuenta del workspace, cambiar la predeterminada, desconectar
 una cuenta o conectar otra, la ventana llama `github_account_changed` con el

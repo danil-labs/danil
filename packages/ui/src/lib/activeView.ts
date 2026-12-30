@@ -6,6 +6,8 @@ export type PluginNavigation = {
   module?: string;
   agentId?: string | null;
   hideAgentList?: boolean;
+  /** De qué trata un aviso: la pantalla lo abre al llegar (`danil:navigate`). Un objeto nuevo lo vuelve a abrir. */
+  subject?: { type: string; id: string };
 };
 
 /**

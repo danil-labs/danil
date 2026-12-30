@@ -10,6 +10,7 @@
   "common.ago.just_now": "a moment ago",
   "common.ago.minutes": "{count} min ago",
   "common.ago.hours": "{count} h ago",
+  "common.ago.days": "{count} days ago",
   "common.limits.not_started": "not started",
   "common.limits.no_reset_date": "no reset date",
   "common.limits.reset_done": "already reset",
