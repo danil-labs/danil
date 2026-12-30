@@ -27,7 +27,8 @@ export type InlineComposerDeps = {
   model: Accessor<string>;
   reponerGates: (session: string) => Promise<void>;
   settlingTurns?: ReturnType<typeof createThreadStream>["settlingTurns"];
-  taskQueues?: Pick<ReturnType<typeof createThreadStream>["taskQueues"], "items" | "owner" | "saved">;
+  taskQueues?: Pick<ReturnType<typeof createThreadStream>["taskQueues"], "items" | "owner" | "saved"> &
+    Partial<Pick<ReturnType<typeof createThreadStream>["taskQueues"], "enqueue" | "persist">>;
   threads?: { outboxRepeat: (task: string | null, text: string) => boolean; outboxHas?: (task: string) => boolean };
   traspasos?: Accessor<Readonly<Record<string, HandoverState>>>;
   vivas: Accessor<string[]>;
@@ -169,6 +170,22 @@ export function createInlineComposer(
       const projectId = target.project();
       if (!id || !projectId) return false;
       return enviar(m, undefined, { project: projectId, session: id });
+    },
+    enqueueRetry: async (m) => {
+      const id = target.session();
+      const projectId = target.project();
+      if (!id || !projectId) return false;
+      const item = { id: crypto.randomUUID(), ...m };
+      if (taskQueues && taskQueues.owner() === id && taskQueues.enqueue) {
+        taskQueues.enqueue(item);
+        return true;
+      }
+      if (taskQueues?.persist) {
+        const current = taskQueues.saved(id)?.items ?? [];
+        await taskQueues.persist(id, projectId, [...current, item]);
+        return true;
+      }
+      return enviar(m, undefined, { project: projectId, session: id }, undefined, undefined, true);
     },
   });
 

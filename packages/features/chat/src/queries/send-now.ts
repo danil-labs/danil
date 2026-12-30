@@ -80,9 +80,10 @@ export function createSendNow(deps: SendNowDeps) {
 
   /**
    * Camino único de reintento compartido por «Reintentar» y «Cambiar a <nivel>»:
-   * conserva texto, menciones, destinatarios y adjuntos (incluidos mensajes de solo archivo),
-   * nunca toca el borrador de la caja y bloquea si hay turno ocupado, cola pendiente o
-   * contenido en la caja.
+   * - «Reintentar» manual: reenvía sin tocar la caja aunque haya texto/archivo, y
+   *   si la tarea está ocupada o tiene cola encola el reintento con sus adjuntos.
+   * - «Cambiar a <nivel>»: solo reenvía si está libre y la caja está vacía (sin
+   *   correr `retryDeliveries`); si no, deja el modelo cambiado y no envía.
    */
   const turnRetry = createTurnRetry({
     msgs,
@@ -107,6 +108,10 @@ export function createSendNow(deps: SendNowDeps) {
       permission_mode: modo() || null,
     }),
     sendDirect: (m) => enviar(m),
+    enqueueRetry: (m) => {
+      encolarYSoltar(m.text, m.attachments, m.task_mentions, m.recipients);
+      return true;
+    },
     retryDeliveries: async () => {
       const abierta = sessionId();
       if (!abierta) return false;

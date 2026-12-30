@@ -515,6 +515,318 @@ test("Req 1f: compositor inline valida cola, asentamiento, traspaso/handoff y ca
   });
 });
 
+test("Req 1g: «Reintentar» manual con texto o archivo en la caja reenvía sin tocar la caja", async () => {
+  const h = handoverFixture({ initialAgent: "claude", initialModel: "danil-credits/danil/avanzado" });
+  h.drafts.changeText("Otro borrador que estoy escribiendo");
+  h.drafts.replaceFiles(["/staged/borrador-nuevo.pdf"]);
+
+  const mentions = [{ target: { kind: "task" as const, projectId: "p1", sessionId: "t1" }, start: 0, end: 8, text: "@Resumen" }];
+  const recipients = [{ name: "ventas", start: 9, end: 16, text: "@Ventas" }];
+  const msgs: Msg[] = [
+    {
+      role: "user",
+      text: "@Resumen @Ventas revisa la factura",
+      task_mentions: mentions,
+      recipients,
+      attachments: ["/ws/sessions/s1/attachments/factura.png"],
+    },
+    { role: "system", meta: "fallo", text: "", fallo: { clase: "respuesta_cortada", detail: "sse" } },
+  ];
+
+  const sent: Array<{
+    text: string;
+    attachments: string[];
+    task_mentions?: unknown[];
+    recipients?: unknown[];
+  }> = [];
+  let enqueued = 0;
+
+  const turnRetry = createTurnRetry({
+    msgs: () => msgs,
+    sessionKey: () => "s1",
+    peekDraft: () => h.drafts.peek("s1"),
+    isBusy: () => false,
+    hasQueued: () => false,
+    currentSendConfig: () => ({
+      provider: h.agent(),
+      model: h.model() || null,
+      effort: null,
+      permission_mode: "default",
+    }),
+    sendDirect: async (m) => {
+      sent.push({
+        text: m.text,
+        attachments: m.attachments,
+        task_mentions: m.task_mentions,
+        recipients: m.recipients,
+      });
+      return true;
+    },
+    enqueueRetry: () => {
+      enqueued++;
+      return true;
+    },
+  });
+
+  assert.equal(await turnRetry.retry(), true, "«Reintentar» manual debe funcionar aunque la caja tenga texto y archivo");
+  assert.equal(enqueued, 0);
+  assert.deepEqual(sent, [
+    {
+      text: "@Resumen @Ventas revisa la factura",
+      attachments: ["/ws/sessions/s1/attachments/factura.png"],
+      task_mentions: mentions,
+      recipients: recipients,
+    },
+  ]);
+  assert.equal(h.drafts.input(), "Otro borrador que estoy escribiendo", "la caja no se limpia ni se pisa");
+  assert.deepEqual(h.drafts.files(), ["/staged/borrador-nuevo.pdf"], "los archivos de la caja quedan intactos");
+  h.dispose();
+});
+
+test("Req 1h: «Reintentar» manual con tarea ocupada o cola pendiente ENCOLA el reintento (send-now e inline) sin tocar la caja", async () => {
+  const mentions = [{ target: { kind: "task" as const, projectId: "p1", sessionId: "t1" }, start: 0, end: 8, text: "@Resumen" }];
+  const recipients = [{ name: "ventas", start: 9, end: 16, text: "@Ventas" }];
+  const msgs: Msg[] = [
+    {
+      role: "user",
+      text: "@Resumen @Ventas vuelve a intentar",
+      task_mentions: mentions,
+      recipients,
+      attachments: ["/ws/sessions/s1/attachments/doc.pdf"],
+    },
+    { role: "system", meta: "fallo", text: "", fallo: { clase: "proveedor_caido", detail: "503" } },
+  ];
+
+  // 1) createTurnRetry (política del panel principal): ocupado o con cola -> encola con texto/menciones/destinatarios/adjuntos; caja intacta.
+  {
+    const h = handoverFixture({ initialAgent: "claude", initialModel: "danil-credits/danil/avanzado" });
+    h.drafts.changeText("Borrador vivo");
+    h.drafts.replaceFiles(["/staged/otro.png"]);
+    let busy = true;
+    const queued: Array<{
+      text: string;
+      attachments: string[];
+      task_mentions?: unknown[];
+      recipients?: unknown[];
+      model: string | null;
+    }> = [];
+    const direct: Array<{ text: string; attachments: string[] }> = [];
+
+    const turnRetry = createTurnRetry({
+      msgs: () => msgs,
+      sessionKey: () => "s1",
+      peekDraft: () => h.drafts.peek("s1"),
+      isBusy: () => busy,
+      hasQueued: () => queued.length > 0,
+      currentSendConfig: () => ({
+        provider: h.agent(),
+        model: h.model() || null,
+        effort: null,
+        permission_mode: "default",
+      }),
+      sendDirect: async (m) => {
+        direct.push({ text: m.text, attachments: m.attachments });
+        return true;
+      },
+      enqueueRetry: (item) => {
+        queued.push({
+          text: item.text,
+          attachments: item.attachments,
+          task_mentions: item.task_mentions,
+          recipients: item.recipients,
+          model: item.model,
+        });
+        return true;
+      },
+    });
+
+    // Tarea ocupada: encola (no queda mudo y no toca la caja).
+    assert.equal(await turnRetry.retry(), true);
+    assert.equal(direct.length, 0);
+    assert.deepEqual(queued, [
+      {
+        text: "@Resumen @Ventas vuelve a intentar",
+        attachments: ["/ws/sessions/s1/attachments/doc.pdf"],
+        task_mentions: mentions,
+        recipients: recipients,
+        model: "danil-credits/danil/avanzado",
+      },
+    ]);
+    assert.equal(h.drafts.input(), "Borrador vivo");
+    assert.deepEqual(h.drafts.files(), ["/staged/otro.png"]);
+
+    // Tarea ya libre pero CON cola pendiente: también encola detrás, sin tocar la caja.
+    busy = false;
+    assert.equal(await turnRetry.retry(), true);
+    assert.equal(direct.length, 0);
+    assert.equal(queued.length, 2);
+    assert.equal(h.drafts.input(), "Borrador vivo");
+    assert.deepEqual(h.drafts.files(), ["/staged/otro.png"]);
+
+    // Tarea libre y SIN cola, pero CON borrador y archivo en la caja: reenvía directo sin tocar la caja.
+    queued.length = 0;
+    assert.equal(await turnRetry.retry(), true);
+    assert.deepEqual(direct, [
+      { text: "@Resumen @Ventas vuelve a intentar", attachments: ["/ws/sessions/s1/attachments/doc.pdf"] },
+    ]);
+    assert.equal(h.drafts.input(), "Borrador vivo");
+    assert.deepEqual(h.drafts.files(), ["/staged/otro.png"]);
+    h.dispose();
+  }
+
+  // 2) createInlineComposer: con texto/archivo en caja reenvía sin tocar la caja; ocupada o con cola encola.
+  let dispose!: () => void;
+  await new Promise<void>((resolve, reject) => {
+    createRoot((d) => {
+      dispose = d;
+      void (async () => {
+        try {
+          const [vivas, setVivas] = createSignal<string[]>([]);
+          const draftState = { input: "Borrador inline", archivos: ["/staged/in.png"], task_mentions: [], recipients: [] };
+          const direct: Array<{ text: string; attachments: string[] }> = [];
+          const persisted: Array<{ session: string; project: string; items: Array<{ text: string; attachments: string[] }> }> = [];
+          const enqueuedHand: Array<{ text: string; attachments: string[] }> = [];
+          let queueOwner: string | null = "other";
+
+          const inline = createInlineComposer(
+            {
+              agent: () => "claude",
+              configDeLaSesion: () => ({ provider: "claude", model: "danil-credits/danil/avanzado", effort: null, permissionMode: null }),
+              conversationScope: (id, projectId) => ({ workspace: "ws1", generation: 1, project: projectId ?? "p1", session: id }),
+              createTurnRetry,
+              drafts: {
+                peek: () => draftState,
+                draftFor: () => draftState,
+                changeTextAt: () => {},
+                takeFiles: () => {},
+                restoreFailed: () => {},
+                replaceFilesAt: () => {},
+                addFilesAt: async () => {},
+                historyAt: () => false,
+                recipientAt: () => {},
+                referenceAt: () => {},
+              } as never,
+              effort: () => "",
+              enviar: (async (payload: { text: string; attachments: string[] }) => {
+                direct.push({ text: payload.text, attachments: payload.attachments });
+                return true;
+              }) as never,
+              filaDe: () => ({ id: "sub1", provider: "claude", model: "danil-credits/danil/avanzado" }) as never,
+              handoff: {
+                blocked: () => false,
+                view: () => ({ stopping: false, pending: false }),
+                requestStop: async () => {},
+              } as never,
+              hilos: () => ({ sub1: [] }) as never,
+              injecting: () => [],
+              loadThread: async () => {},
+              marcarQuieta: () => {},
+              model: () => "danil-credits/danil/avanzado",
+              reponerGates: async () => {},
+              settlingTurns: () => [],
+              taskQueues: {
+                owner: () => queueOwner,
+                items: () => [],
+                saved: () => undefined,
+                enqueue: (item) => {
+                  enqueuedHand.push({ text: item.text, attachments: item.attachments });
+                  return [];
+                },
+                persist: async (session: string, project: string, items: Array<{ text: string; attachments: string[] }>) => {
+                  persisted.push({
+                    session,
+                    project,
+                    items: items.map((i) => ({ text: i.text, attachments: i.attachments })),
+                  });
+                },
+              },
+              threads: { outboxRepeat: () => false, outboxHas: () => false },
+              vivas,
+              workspaceContext: { generation: () => 1 },
+            },
+            { session: () => "sub1", project: () => "p1", msgs: () => msgs },
+          );
+
+          // Libre + caja con texto y archivo: reenvía directo sin tocar la caja.
+          await inline.reintentar();
+          assert.deepEqual(direct, [
+            { text: "@Resumen @Ventas vuelve a intentar", attachments: ["/ws/sessions/s1/attachments/doc.pdf"] },
+          ]);
+          assert.equal(draftState.input, "Borrador inline");
+          assert.deepEqual(draftState.archivos, ["/staged/in.png"]);
+
+          // Ocupada con owner distinto -> persiste en cola de sub1.
+          setVivas(["sub1"]);
+          await inline.reintentar();
+          assert.equal(direct.length, 1);
+          assert.equal(persisted.length, 1);
+          assert.equal(persisted[0].session, "sub1");
+          assert.deepEqual(persisted[0].items, [
+            { text: "@Resumen @Ventas vuelve a intentar", attachments: ["/ws/sessions/s1/attachments/doc.pdf"] },
+          ]);
+
+          // Ocupada con owner === sub1 -> encola en mano.
+          queueOwner = "sub1";
+          await inline.reintentar();
+          assert.deepEqual(enqueuedHand, [
+            { text: "@Resumen @Ventas vuelve a intentar", attachments: ["/ws/sessions/s1/attachments/doc.pdf"] },
+          ]);
+
+          dispose();
+          resolve();
+        } catch (err) {
+          dispose();
+          reject(err);
+        }
+      })();
+    });
+  });
+});
+
+test("Req 1i: retryDeliveries solo corre en «Reintentar» manual, nunca en «Cambiar a <nivel>»", async () => {
+  const h = handoverFixture({ initialAgent: "claude", initialModel: "danil-credits/danil/avanzado" });
+  const msgs: Msg[] = [
+    { role: "user", text: "Continúa con el análisis" },
+    { role: "system", meta: "fallo", text: "", resume: "deliveries" },
+    { ...FAILURE_ROW, clave: "t:bal" },
+  ];
+  let deliveryCalls = 0;
+  const sent: Array<{ text: string; model: string | null }> = [];
+
+  const turnRetry = createTurnRetry({
+    msgs: () => msgs,
+    sessionKey: () => "s1",
+    peekDraft: () => h.drafts.peek("s1"),
+    isBusy: () => false,
+    hasQueued: () => false,
+    currentSendConfig: () => ({
+      provider: h.agent(),
+      model: h.model() || null,
+      effort: null,
+      permission_mode: "default",
+    }),
+    sendDirect: async (m) => {
+      sent.push({ text: m.text, model: m.model });
+      return true;
+    },
+    retryDeliveries: async () => {
+      deliveryCalls++;
+      return true;
+    },
+  });
+
+  // «Cambiar a <nivel>» NO debe correr retryDeliveries; aplica el modelo y reenvía el turno.
+  assert.equal(await turnRetry.switchModelAndRetry(h.elegirModelo, OPT_EQUILIBRADO, msgs[2]), true);
+  assert.equal(deliveryCalls, 0, "switchModelAndRetry nunca debe invocar retryDeliveries");
+  assert.deepEqual(sent, [{ text: "Continúa con el análisis", model: "danil-credits/danil/equilibrado" }]);
+
+  // «Reintentar» manual SÍ corre retryDeliveries cuando hay fallo resume=deliveries.
+  assert.equal(await turnRetry.retry(), true);
+  assert.equal(deliveryCalls, 1, "retry manual sí debe invocar retryDeliveries");
+  assert.equal(sent.length, 1);
+  h.dispose();
+});
+
 // --- Requirement 2: Sin botón de modelo ligero, texto rechazado por saldo vuelve a la caja ---
 
 function recoveryFixture(opts: {

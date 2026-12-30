@@ -1,12 +1,13 @@
 /**
  * Recuperación tras rechazo por saldo en Danil Credits y camino único de reintento:
- * 1) «Reintentar» y «Cambiar a <nivel>» comparten `createTurnRetry`: conservan texto,
- *    menciones, destinatarios y adjuntos (incluidos mensajes de solo archivo), nunca tocan
- *    la caja y no envían si hay turno activo, asentamiento, traspaso, cola pendiente o
- *    contenido (texto o archivos) en la caja.
- * 2) Con «Cambiar a <nivel>»: aplica el modelo y delega en el mismo `retry`; si no se puede
- *    reenviar con seguridad, deja el modelo aplicado, no toca la caja y no envía.
- * 3) Sin ese botón: devuelve el mensaje rechazado (y sus adjuntos, sin perder ni duplicar)
+ * 1) «Reintentar» y «Cambiar a <nivel>» comparten `createTurnRetry` con política según quién entra:
+ *    - «Reintentar» manual: nunca se bloquea por texto o archivos en la caja (reenvía sin tocar
+ *      la caja), conserva texto, menciones, destinatarios y adjuntos (incluidos solo archivo),
+ *      atiende `retryDeliveries` y, con tarea ocupada o cola pendiente, ENCOLA el reintento.
+ *    - «Cambiar a <nivel>»: aplica el modelo primero; no corre `retryDeliveries`; si hay turno
+ *      activo, asentamiento, traspaso, cola pendiente o contenido (texto o archivos) en la caja,
+ *      deja el modelo aplicado, no toca la caja y no envía.
+ * 2) Sin ese botón: devuelve el mensaje rechazado (y sus adjuntos, sin perder ni duplicar)
  *    a la caja solo si está vacía (sin texto ni archivos), el turno no produjo respuesta y una
  *    sola vez al fallar en vivo.
  */
@@ -50,7 +51,7 @@ export function lastUserPrompt(msgs: readonly Msg[]): Msg | null {
 export type TurnRetryDeps = {
   msgs: () => readonly Msg[];
   sessionKey: () => string;
-  /** Borrador actual de la caja: si tiene texto o archivos pendientes, no se toca ni se reenvía. */
+  /** Borrador actual de la caja: solo bloquea «Cambiar a <nivel>» (nunca «Reintentar» manual). */
   peekDraft: () => Pick<Draft, "input" | "archivos"> | undefined;
   /** Tarea ocupada (viva, asentándose, inyectando o con handoff/traspaso bloqueado). */
   isBusy: () => boolean;
@@ -64,21 +65,33 @@ export type TurnRetryDeps = {
   };
   /** Envío directo al motor (`enviar`), preservando texto, menciones, destinatarios y adjuntos. */
   sendDirect: (m: Omit<Encolado, "id">) => Promise<boolean>;
-  /** Caso especial de «Reintentar» ante fallo de reanudación por entregas pendientes. */
+  /**
+   * Encola el reintento cuando «Reintentar» manual se pulsa con tarea ocupada o cola pendiente
+   * (sin tocar el borrador de la caja).
+   */
+  enqueueRetry?: (m: Omit<Encolado, "id">) => Promise<boolean> | boolean;
+  /** Caso especial exclusivo de «Reintentar» manual ante fallo de reanudación por entregas pendientes. */
   retryDeliveries?: () => Promise<boolean>;
 };
 
 /**
- * Camino único de reintento compartido por «Reintentar» y «Cambiar a <nivel>»:
- * conserva adjuntos y mensajes de solo archivo, bloquea ante tarea ocupada, cola o
- * caja con contenido (texto o archivos), y evita doble envío.
+ * Camino único de reintento compartido por «Reintentar» y «Cambiar a <nivel>»,
+ * con política diferenciada según quién entra:
+ * - `retry`: nunca se bloquea por contenido en la caja (reenvía sin tocarla), atiende
+ *   `retryDeliveries` y, si la tarea está ocupada o tiene cola, encola el reintento.
+ * - `switchModelAndRetry`: aplica el modelo, no corre `retryDeliveries` y solo reenvía si
+ *   no hay tarea ocupada, cola ni contenido en la caja (si no, deja el modelo aplicado).
  */
 export function createTurnRetry(deps: TurnRetryDeps) {
   const inFlight = new Set<string>();
   const retriedRowKeys = new Set<string>();
   const retriedMsgRefs = new WeakSet<object>();
 
-  async function retry(sourceRow?: Msg): Promise<boolean> {
+  async function dispatchRetry(opts: {
+    mode: "manual" | "switch_model";
+    sourceRow?: Msg;
+  }): Promise<boolean> {
+    const { mode, sourceRow } = opts;
     const key = deps.sessionKey();
     if (inFlight.has(key)) return false;
     const rowKey = sourceRow?.clave ? `${key}:${sourceRow.clave}` : null;
@@ -86,7 +99,7 @@ export function createTurnRetry(deps: TurnRetryDeps) {
       return false;
     }
 
-    if (deps.retryDeliveries) {
+    if (mode === "manual" && deps.retryDeliveries) {
       const previos = deps.msgs();
       for (let i = previos.length - 1; i >= 0; i--) {
         const m = previos[i];
@@ -104,23 +117,31 @@ export function createTurnRetry(deps: TurnRetryDeps) {
       }
     }
 
-    if (deps.isBusy() || deps.hasQueued() || !isDraftEmpty(deps.peekDraft())) return false;
+    const busyOrQueued = deps.isBusy() || deps.hasQueued();
+    if (mode === "switch_model" && (busyOrQueued || !isDraftEmpty(deps.peekDraft()))) {
+      return false;
+    }
     const last = lastUserPrompt(deps.msgs());
     if (!last) return false;
 
+    const cfg = deps.currentSendConfig();
+    const payload: Omit<Encolado, "id"> = {
+      text: last.text,
+      task_mentions: last.task_mentions,
+      recipients: last.recipients,
+      provider: cfg.provider,
+      model: cfg.model,
+      effort: cfg.effort,
+      permission_mode: cfg.permission_mode,
+      attachments: last.attachments ? [...last.attachments] : [],
+    };
+
     inFlight.add(key);
     try {
-      const cfg = deps.currentSendConfig();
-      const sent = await deps.sendDirect({
-        text: last.text,
-        task_mentions: last.task_mentions,
-        recipients: last.recipients,
-        provider: cfg.provider,
-        model: cfg.model,
-        effort: cfg.effort,
-        permission_mode: cfg.permission_mode,
-        attachments: last.attachments ? [...last.attachments] : [],
-      });
+      const sent =
+        mode === "manual" && busyOrQueued && deps.enqueueRetry
+          ? await deps.enqueueRetry(payload)
+          : await deps.sendDirect(payload);
       if (sent && sourceRow) {
         retriedMsgRefs.add(sourceRow);
         if (rowKey !== null) retriedRowKeys.add(rowKey);
@@ -131,11 +152,16 @@ export function createTurnRetry(deps: TurnRetryDeps) {
     }
   }
 
+  function retry(sourceRow?: Msg): Promise<boolean> {
+    return dispatchRetry({ mode: "manual", sourceRow });
+  }
+
   /**
-   * «Cambiar a <nivel>»: aplica el modelo primero y delega el reenvío al mismo `retry`.
-   * Si el modelo no quedó aplicado (p. ej. abrió confirmación de traspaso), no envía.
-   * Si no es seguro reenviar (cola, tarea ocupada o caja con contenido), el modelo queda
-   * cambiado, la caja no se toca y no se envía.
+   * «Cambiar a <nivel>»: aplica el modelo primero y delega el reenvío al mismo camino
+   * en modo `switch_model` (sin `retryDeliveries`). Si el modelo no quedó aplicado
+   * (p. ej. abrió confirmación de traspaso), no envía. Si no es seguro reenviar
+   * (cola, tarea ocupada o caja con contenido), el modelo queda cambiado, la caja
+   * no se toca y no envía.
    */
   async function switchModelAndRetry(
     applyModel: (opcion: OpcionDeModelo) => boolean,
@@ -150,7 +176,7 @@ export function createTurnRetry(deps: TurnRetryDeps) {
     }
     const applied = applyModel(opcion);
     if (!applied) return false;
-    return retry(sourceRow);
+    return dispatchRetry({ mode: "switch_model", sourceRow });
   }
 
   return { retry, switchModelAndRetry };
