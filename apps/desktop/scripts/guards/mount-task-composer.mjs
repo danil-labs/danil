@@ -89,7 +89,7 @@ assert.deepEqual(mentionApp.failures, []);
 mentionApp.w.close();
 
 const queuedSends = [];
-const injected = [];
+const queuedStops = [];
 const queueFiles = new Map();
 const queuedApp = await boot("listo", "background-queue", {
   ...WITH_TASK,
@@ -102,7 +102,7 @@ const queuedApp = await boot("listo", "background-queue", {
   load_queue: ({ session }) => queueFiles.get(session) ?? [],
   save_queue: ({ session, queued }) => { queueFiles.set(session, queued); },
   send_message: (args) => { queuedSends.push(args); return args.session; },
-  inject_message: (args) => { injected.push(args); },
+  stop_turn: (args) => { queuedStops.push(args); return true; },
 });
 const queueDocument = queuedApp.w.document;
 const selectQueuedTask = async (id) => {
@@ -122,22 +122,32 @@ await queueText("Primer pendiente");
 await queueText("Segundo pendiente");
 await selectQueuedTask("s2");
 await selectQueuedTask("s1");
+assert.equal(queueFiles.get("s1")?.length, 2, "returning to a task must not drop its live queue");
 queuedApp.emit("chat", { kind: "done", session: "s1", workspace: "w", ok: true });
 await sleep(200);
-assert.equal(queuedSends.length, 1, "returning to a task must not turn its live queue into a draft");
-assert.equal(queuedSends[0].prompt, "Primer pendiente\n\nSegundo pendiente");
-await queueText("Pendiente en segundo plano");
-await selectQueuedTask("s2");
+assert.equal(queuedSends.length, 0, "window does not auto-dispatch queue without chat_queue_dispatch_v1");
+const clickSendQueue = async () => {
+  const btn = [...queueDocument.querySelectorAll("button")].find((b) => b.textContent?.trim() === "mandar");
+  assert.ok(btn, "manual send button is available for held queue");
+  btn.click();
+  await sleep(150);
+};
+await clickSendQueue();
+assert.equal(queuedSends.length, 1, "clicking mandar dispatches the first queued message");
+assert.equal(queuedSends[0].prompt, "Primer pendiente");
 queuedApp.emit("chat", { kind: "done", session: "s1", workspace: "w", ok: true });
-await sleep(200);
-assert.equal(queuedSends.length, 2, "finishing a hidden task dispatches its queue automatically");
-assert.equal(queuedSends[1].session, "s1");
-assert.equal(queuedSends[1].prompt, "Pendiente en segundo plano");
+await sleep(150);
+await clickSendQueue();
+assert.equal(queuedSends.length, 2, "clicking mandar again dispatches the second queued message");
+assert.equal(queuedSends[1].prompt, "Segundo pendiente");
+queuedApp.emit("chat", { kind: "done", session: "s1", workspace: "w", ok: true });
+await sleep(150);
 assert.deepEqual(queueFiles.get("s1"), []);
+await selectQueuedTask("s2");
 await selectQueuedTask("s1");
 assert.equal(queuedSends.length, 2, "returning does not resend the consumed queue");
 
-// Con el turno corriendo, el Enter de más mete lo encolado en él, en orden.
+// Con el turno corriendo, el Enter de más interrumpe y manda el siguiente encolado.
 // Es la flecha de la cola sin soltar el teclado.
 queuedApp.emit("chat", { kind: "started", session: "s1", workspace: "w" });
 await queueText("Cambia de enfoque");
@@ -145,20 +155,24 @@ await queueText("Y mira el log");
 const composer = queueDocument.querySelector("textarea");
 composer.focus();
 composer.dispatchEvent(new queuedApp.w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-await sleep(250);
-if (injected.length !== 2) {
-  console.error(`El Enter de más no manda lo encolado al turno vivo: inject_message=${injected.length}.`);
-  process.exit(1);
-}
-assert.deepEqual(
-  injected.map((i) => i.prompt),
-  ["Cambia de enfoque", "Y mira el log"],
-);
+await sleep(100);
+assert.equal(queuedStops.length, 1, "Enter con cola pide detener el turno vivo");
+queuedApp.emit("chat", { kind: "done", session: "s1", workspace: "w", ok: true });
+await sleep(200);
+assert.equal(queuedSends.length, 3);
+assert.equal(queuedSends[2].prompt, "Cambia de enfoque");
+queuedApp.emit("chat", { kind: "done", session: "s1", workspace: "w", ok: true });
+await sleep(150);
+await clickSendQueue();
+assert.equal(queuedSends.length, 4);
+assert.equal(queuedSends[3].prompt, "Y mira el log");
+queuedApp.emit("chat", { kind: "done", session: "s1", workspace: "w", ok: true });
+await sleep(150);
 // Y sin cola no se toca: Enter con la caja vacía no manda nada.
 composer.dispatchEvent(new queuedApp.w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
 await sleep(150);
-assert.equal(injected.length, 2, "sin nada encolado el Enter de más no inventa un envío");
-assert.equal(queuedSends.length, 2);
+assert.equal(queuedStops.length, 1, "sin nada encolado el Enter de más no detiene ni inventa un envío");
+assert.equal(queuedSends.length, 4);
 
 // Una entrega encolada la vacía la ventana, y con ella el sobre. Rust la
 // dejó en el `.cola.json` del buzón con quién la manda y dónde se contesta;
@@ -174,9 +188,9 @@ const sendQueue = [...queueDocument.querySelectorAll("button")].find((b) => b.te
 assert.ok(sendQueue, "una cola leída del disco espera a que alguien la suelte");
 sendQueue.click();
 await sleep(200);
-assert.equal(queuedSends.length, 3);
-assert.equal(queuedSends[2].prompt, "Revisa el acceso", "un lote no mezcla remitentes");
-assert.equal(queuedSends[2].fromAgent, "arquitecto", "la entrega encolada conserva quién la manda");
+assert.equal(queuedSends.length, 5);
+assert.equal(queuedSends[4].prompt, "Revisa el acceso", "un lote no mezcla remitentes");
+assert.equal(queuedSends[4].fromAgent, "arquitecto", "la entrega encolada conserva quién la manda");
 assert.deepEqual(queueFiles.get("s3"), [{ ...delivery, id: "d2", agent: null, reply_to: null, hops: null, text: "Y esto lo escribo yo" }],
   "lo que no salió sigue en su cola, no se pierde ni se cuela en el lote ajeno");
 assert.equal(queuedApp.failures.length, 0);
@@ -262,10 +276,11 @@ assert.equal(forkCalls.length, 1);
 assert.equal(forkCalls[0].turno, "a1");
 rejectFork(new Error("fork rechazado"));
 await sleep(50);
-const forkAlert = forkDoc.querySelector('[role="alert"]');
+const forkAlert = [...forkDoc.querySelectorAll('[role="alert"]')].find((el) => /fork rechazado/.test(el.textContent ?? ""));
+assert.ok(forkAlert, "fork failure renders an alert");
 assert.match(forkAlert.textContent, /fork rechazado/);
 forkAlert.querySelector("button").click();
-assert.equal(forkDoc.querySelector('[role="alert"]'), null);
+assert.equal([...forkDoc.querySelectorAll('[role="alert"]')].find((el) => /fork rechazado/.test(el.textContent ?? "")), undefined);
 forkButton.click();
 await sleep(20);
 [...forkDoc.querySelectorAll('[role="dialog"] button')].find(b => b.textContent === "Conversación completa").click();
@@ -329,7 +344,7 @@ assert.equal(taskApp.w.document.querySelector('[data-sesion="s1"] [aria-label="R
 taskApp.w.document
   .querySelector('button[aria-label="Cerrar «informe.md»"]')
   ?.click();
-await sleep(100);
+await sleep(300);
 assert.equal(taskApp.w.document.querySelector('[data-sesion="s1"] [aria-label="Respuesta nueva sin leer"]'), null);
 const returned =
   !taskApp.w.document.querySelector('[data-task-side="artifact"]') &&
@@ -343,32 +358,21 @@ if (!returned || taskApp.failures.length > 0) {
   process.exit(1);
 }
 
-const liveStatus = () => taskApp.w.document.querySelector('[role="status"][aria-label="El agente está trabajando"]');
+const liveDots = () => taskApp.w.document.querySelector('[data-conversacion] [data-activity-dots]');
+const liveConversation = () => taskApp.w.document.querySelector('[data-conversacion]')?.textContent ?? "";
 taskApp.emit("chat", { kind: "started", session: "s1", workspace: "w" });
 await sleep(100);
-assert.ok(liveStatus());
-const initialVerb = liveStatus().querySelector(".min-w-0 > span").textContent;
+assert.ok(liveDots());
 taskApp.emit("chat", { kind: "tool", session: "s1", workspace: "w", id: "status-command", text: "Bash", target: "pnpm verify" });
 await sleep(100);
-assert.equal(liveStatus().querySelector(".min-w-0 > span").textContent, initialVerb);
-// El comando no sale en el rótulo de espera: lo enseña su fila del registro.
-assert.match(liveStatus().textContent, /Ejecutando/);
-assert.doesNotMatch(liveStatus().textContent, /pnpm verify/);
-// El verbo lo mueve el tic de un segundo de TurnStatus: en un runner cargado el de los 4 s llega tarde.
-await sleep(4100);
-for (let i = 0; i < 30 && liveStatus().querySelector(".min-w-0 > span").textContent === initialVerb; i++) {
-  await sleep(200);
-}
-assert.notEqual(liveStatus().querySelector(".min-w-0 > span").textContent, initialVerb);
-assert.match(liveStatus().textContent, /Ejecutando/);
-assert.doesNotMatch(liveStatus().textContent, /pnpm verify/);
+assert.match(liveConversation(), /Ejecutando pnpm verify/);
 taskApp.emit("chat", { kind: "tool_done", session: "s1", workspace: "w", id: "status-command", text: "Bash", ok: true });
 await sleep(100);
-assert.ok(liveStatus());
-assert.doesNotMatch(liveStatus().textContent, /Ejecutando/);
+assert.ok(liveDots());
 taskApp.emit("chat", { kind: "done", session: "s1", workspace: "w", ok: true });
-await sleep(100);
-assert.equal(liveStatus(), null);
+await sleep(300);
+assert.equal(liveDots(), null);
+assert.doesNotMatch(liveConversation(), /Ejecutando pnpm verify/);
 
 const sends = [];
 let rejectAsBusy = false;
@@ -381,7 +385,9 @@ WITH_TASK.send_message = args => {
 taskApp.emit("chat", { kind: "started", session: "other-task", workspace: "w" });
 WITH_TASK.folder_holder = { project: "", session: "other-task", title: "Other task" };
 WITH_TASK.queue_ready = () => queueAvailable;
-WITH_TASK.save_queue = null;
+let taskQueue = [];
+WITH_TASK.save_queue = ({ queued }) => { taskQueue = structuredClone(queued); return null; };
+WITH_TASK.load_queue = () => structuredClone(taskQueue);
 const typeQueued = async text => {
   const inputField = taskApp.w.document.querySelector('textarea');
   assert.ok(inputField);
@@ -437,11 +443,17 @@ await typeQueued("Cuando termines manda el PR");
 assert.equal(sends.length, 0);
 taskApp.emit("chat", { kind: "done", session: "s1", workspace: "w", ok: true });
 await sleep(200);
+assert.equal(sends.length, 0, "window holds queue for manual send without chat_queue_dispatch_v1");
+const sendTaskQueue = async () => {
+  const btn = [...taskApp.w.document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "mandar");
+  assert.ok(btn, "manual send button is available");
+  btn.click();
+  await sleep(150);
+};
+await sendTaskQueue();
 assert.equal(sends.length, 1, "another live task in the same folder does not block dispatch");
-assert.equal(sends[0].prompt, "Haz los símbolos Git\n\nCuando termines manda el PR");
+assert.equal(sends[0].prompt, "Haz los símbolos Git");
 assert.equal(sends[0].session, "s1");
-await typeQueued("Esto va después del lote");
-assert.equal(sends.length, 1);
 taskApp.emit("chat", { kind: "done", session: "s1", workspace: "w", ok: false });
 await sleep(150);
 assert.equal(sends.length, 1, "un fallo no despacha el lote pendiente");
@@ -453,13 +465,18 @@ assert.equal(sends.length, 2);
 assert.doesNotMatch(taskApp.w.document.body.textContent, /Hay un turno o una operación en curso/);
 await typeQueued("Y este también");
 assert.equal(sends.length, 2);
-await sleep(1100);
-assert.equal(sends.length, 2, "no reintenta mientras siga ocupada");
+await sleep(300);
+assert.equal(sends.length, 2, "no reintenta automáticamente mientras siga ocupada");
 rejectAsBusy = false;
 queueAvailable = true;
-await sleep(1200);
+await sendTaskQueue();
 assert.equal(sends.length, 3);
-assert.equal(sends[2].prompt, "Conserva este mensaje\n\nY este también");
+assert.equal(sends[2].prompt, "Conserva este mensaje");
+taskApp.emit("chat", { kind: "done", session: "s1", workspace: "w", ok: true });
+await sleep(150);
+await sendTaskQueue();
+assert.equal(sends.length, 4);
+assert.equal(sends[3].prompt, "Y este también");
 taskApp.emit("chat", { kind: "done", session: "s1", workspace: "w", ok: true });
 await sleep(100);
 
@@ -554,9 +571,12 @@ for (const [platform, userAgent] of [
 ]) {
   const attachmentCopies = [];
   const attachmentSends = [];
+  const attachmentQueues = new Map();
   const attachmentApp = await boot("listo", `attachment-drop-${platform}`, {
     ...WITH_TASK,
     list_live_sessions: [task("image-a", null, null), task("image-b", null, null), task("image-c", null, null)],
+    load_queue: ({ session }) => attachmentQueues.get(session) ?? [],
+    save_queue: ({ session, queued }) => { attachmentQueues.set(session, structuredClone(queued)); return null; },
     send_message: (args) => { attachmentSends.push(args); return args.session; },
     prepare_attachments: ({ paths }) => {
       attachmentCopies.push(paths);
@@ -589,6 +609,10 @@ for (const [platform, userAgent] of [
   assert.equal(attachmentSends.length, 1, "attachment waits while the agent is busy");
   attachmentApp.emit("chat", { kind: "done", session: "image-a", workspace: "w", ok: true });
   await sleep(200);
+  const sendQueuedAttachment = [...attachmentDoc.querySelectorAll("button")].find((b) => b.textContent?.trim() === "mandar");
+  assert.ok(sendQueuedAttachment, `${platform}: queued attachment exposes manual send button`);
+  sendQueuedAttachment.click();
+  await sleep(150);
   assert.equal(attachmentSends.length, 2);
   assert.equal(attachmentSends[1].prompt, "");
   assert.ok(attachmentSends[1].attachments.some(path => path.endsWith("report.pdf")));
