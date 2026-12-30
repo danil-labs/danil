@@ -1,15 +1,19 @@
 import {
   disconnectGithub,
+  GITHUB_TOKEN_QUOTA_REACHED,
+  githubAuthorize,
+  githubStatus,
+  type GithubAnswer,
+  type GithubStatus,
+} from "../../../../../packages/platform-client/src/github.ts";
+import {
   disconnectGithubAccount,
   getWorkspaceGithubBinding,
   GITHUB_ACCOUNT_REQUIRED,
-  GITHUB_TOKEN_QUOTA_REACHED,
   GITHUB_WORKSPACE_BLOCKED,
   githubAccountArrived,
-  githubAuthorize,
   githubAuthorizedOrganizations,
   githubPermissionsUrl,
-  githubStatus,
   githubWorkspaceBody,
   githubWorkspaceChoice,
   listGithubAccounts,
@@ -17,10 +21,8 @@ import {
   setWorkspaceGithubBinding,
   type GithubAccount,
   type GithubAccountList,
-  type GithubAnswer,
-  type GithubStatus,
   type GithubWorkspaceBinding,
-} from "../../../../../packages/platform-client/src/github.ts";
+} from "../../../../../packages/platform-client/src/github-accounts.ts";
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Linking, Platform, ScrollView, Text, View } from "react-native";

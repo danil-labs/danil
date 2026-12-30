@@ -26,7 +26,8 @@ workspace no pasan por el motor: la web usa la cookie y la ventana
 (`packages/session/src/github-account.ts`, sobre `webCredentialSource`). La
 ventana llama a los comandos del motor `github_account_status`,
 `github_account_authorize` y `github_account_disconnect`, que devuelven ese mismo
-JSON. El cliente y sus lectores están en `packages/platform-client/src/github.ts`.
+JSON. El cliente y sus lectores están en `packages/platform-client/src/github.ts`,
+y los del pool en `packages/platform-client/src/github-accounts.ts`.
 Ningún cliente lee `/v1/credentials/github/installations` ni `install_url`: la
 interfaz de instalaciones de la GitHub App se retiró.
 

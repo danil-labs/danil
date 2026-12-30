@@ -14,14 +14,16 @@ import {
   disconnectGithub,
   GITHUB_TOKEN_QUOTA_REACHED,
   githubAuthorize,
+  githubStatus,
+  type GithubStatus,
+} from "../../../packages/platform-client/src/github.ts";
+import {
   githubAuthorizedOrganizations,
   githubPermissionsUrl,
-  githubStatus,
   githubWorkspaceBody,
   githubWorkspaceChoice,
   listGithubAccounts,
-  type GithubStatus,
-} from "../../../packages/platform-client/src/github.ts";
+} from "../../../packages/platform-client/src/github-accounts.ts";
 
 const STATUS_A: GithubStatus = {
   connected: true,

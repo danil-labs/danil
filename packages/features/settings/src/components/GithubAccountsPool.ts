@@ -3,7 +3,7 @@ import { createEffect, createMemo, createSignal, on, onCleanup, onMount } from "
 import { type Failure } from "../../../../ui/src/Failure";
 import { t } from "../../../../ui/src/lib/i18n";
 import { githubAccountFailureOf } from "../../../../ui/src/lib/github-account-failures.ts";
-import { githubAccountArrived, githubPermissionsUrl, githubWorkspaceBody, githubWorkspaceChoice } from "../../../../platform-client/src/github.ts";
+import { githubAccountArrived, githubPermissionsUrl, githubWorkspaceBody, githubWorkspaceChoice } from "../../../../platform-client/src/github-accounts.ts";
 import {
   type GithubAccount,
   type GithubAccountList,

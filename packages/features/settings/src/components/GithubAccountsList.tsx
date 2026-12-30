@@ -3,7 +3,7 @@ import ExternalIcon from "lucide-solid/icons/external-link";
 import Star from "lucide-solid/icons/star";
 import Unplug from "lucide-solid/icons/unplug";
 import { createSignal, For, Show } from "solid-js";
-import { githubAuthorizedOrganizations } from "../../../../platform-client/src/github.ts";
+import { githubAuthorizedOrganizations } from "../../../../platform-client/src/github-accounts.ts";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "../../../../ui/src/DropdownMenu";

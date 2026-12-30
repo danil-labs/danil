@@ -1,19 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { type GithubFetch, type GithubSource } from "../src/github.ts";
 import {
   deskGithubSource,
   disconnectGithubAccount,
   getWorkspaceGithubBinding,
-  type GithubFetch,
   githubAccountsOf,
   githubAuthorizedOrganizations,
   githubPermissionsUrl,
-  type GithubSource,
   githubWorkspaceBindingOf,
   listGithubAccounts,
   setDefaultGithubAccount,
   setWorkspaceGithubBinding,
-} from "../src/github.ts";
+} from "../src/github-accounts.ts";
 
 type Seen = { url: string; method?: string; headers?: Record<string, string>; body?: string };
 
