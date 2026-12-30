@@ -125,7 +125,7 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
           return launchKindOfRow(delegatedRows().find(row => row.id === id) ?? filaDe(id));
         }}
         outbox={pp.sesion ? <OutboxList entries={threads.outboxOf(pp.sesion)} onCancel={threads.outboxCancel} onRetry={threads.outboxRetry} /> : undefined}
-        approvals={pp.sesion && !esProvisional(pp.sesion) ? <Suspense fallback={null}>
+        approvals={pp.sesion && !esProvisional(pp.sesion) && (!capabilities().nativeWindow || Boolean(platform().contextId || platform().workspaceId)) ? <Suspense fallback={null}>
           <TaskApprovals taskId={bareTaskRef(pp.sesion)} msgs={mensajes()} busy={vivas().includes(pp.sesion)} send={inline ? inline.mandarTexto : mandarTexto}
             options={{ context: platform().contextId, workspaceId: platform().workspaceId }} />
         </Suspense> : undefined}
