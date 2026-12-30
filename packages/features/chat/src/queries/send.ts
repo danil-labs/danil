@@ -6,7 +6,7 @@ import { esProvisional, tituloProvisional } from "../../../../ui/src/lib/taskDra
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { capabilities } from "../../../../host/src/platform";
 import { prosaDe } from "../../../../ui/src/Failure";
-import { classifyMachineFailure } from "../../../../ui/src/lib/machine-status.ts";
+import { classifyMachineFailure } from "../../../../ui/src/lib/machine-status-core.ts";
 import { type Encolado } from "../components/MessageQueue";
 import { resend, resendKey, sobreDeEnvio } from "../../../../ui/src/lib/queue.ts";
 import { errorKey } from "../model/offline-copy";

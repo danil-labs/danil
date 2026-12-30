@@ -1,7 +1,7 @@
 import { DropdownMenu as Kobalte } from "@kobalte/core/dropdown-menu";
 import { splitProps, type ComponentProps } from "solid-js";
 import { cn } from "./lib/utils";
-import { PANEL_DE_MENU, RENGLON_DE_MENU, SEPARADOR_DE_MENU, TITULO_DE_GRUPO } from "./ContextMenu";
+import { PANEL_DE_MENU, RENGLON_DE_MENU, SEPARADOR_DE_MENU, TITULO_DE_GRUPO } from "./menu-styles";
 
 /**
  * Menú que abre un botón, sobre `@kobalte/core` 0.13.13, con el panel y los

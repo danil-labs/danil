@@ -2,7 +2,7 @@ import type { Machine, MachineAvailability } from "../../../../ui/src/lib/machin
 import {
   isCalmStatus,
   isMachineReachable,
-} from "../../../../ui/src/lib/machine-status.ts";
+} from "../../../../ui/src/lib/status/resolve.ts";
 
 /**
  * Estado normalizado de la máquina vista desde Configuración.

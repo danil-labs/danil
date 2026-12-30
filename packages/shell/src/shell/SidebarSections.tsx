@@ -13,7 +13,6 @@ import { Button } from "../../../ui/src/Button";
 import { RAIL_ITEM_CLASS, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "../../../ui/src/sidebar";
 import { AgentCollapsedStrip } from "./AgentCollapsedStrip";
 import type { AgentDockProps } from "./AgentDock";
-import { PluginRailSection } from "./PluginRailSection";
 import { ProjectsSection, type WorkspaceProjectItem } from "./ProjectsSection";
 import {
   CORE_RAIL_SECTION_IDS,
@@ -24,8 +23,9 @@ import {
 import { RailSection } from "./RailSection";
 import { TasksFilterMenu, type SidebarFilterProps } from "./SidebarFilter";
 
-// Fuera de la carga inicial: los Danil Agents y el menú `+` llegan en segundo plano.
+// Fuera de la carga inicial: los Danil Agents, los plugins del riel y el menú `+` llegan en segundo plano.
 const AgentDock = lazy(() => import("./AgentDock"));
+const PluginRailSection = lazy(() => import("./PluginRailSection").then((m) => ({ default: m.PluginRailSection })));
 const TasksAddMenu = sharedLazy(
   () => import("./TasksAddMenu"),
   (props: { class?: string }) => (
@@ -87,16 +87,20 @@ export function SidebarSections(props: {
         {(section) => (
           <Switch>
             <Match when={section().id === CORE_RAIL_SECTION_IDS.PLUGINS}>
-              <PluginRailSection
-                id={section().id}
-                title={section().descriptor.label()}
-                collapsed={section().collapsed}
-                onToggle={() => toggleRailSectionCollapsed(section().id)}
-                items={props.pluginRailItems}
-                isItemActive={props.isPluginRailActive}
-                badgeCount={props.pluginRailBadge}
-                onOpenItem={props.onOpenPluginRailItem}
-              />
+              <Show when={props.pluginRailItems.length > 0}>
+                <Suspense fallback={null}>
+                  <PluginRailSection
+                    id={section().id}
+                    title={section().descriptor.label()}
+                    collapsed={section().collapsed}
+                    onToggle={() => toggleRailSectionCollapsed(section().id)}
+                    items={props.pluginRailItems}
+                    isItemActive={props.isPluginRailActive}
+                    badgeCount={props.pluginRailBadge}
+                    onOpenItem={props.onOpenPluginRailItem}
+                  />
+                </Suspense>
+              </Show>
             </Match>
 
             <Match when={section().id === CORE_RAIL_SECTION_IDS.AGENTS}>

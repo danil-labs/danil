@@ -2,7 +2,7 @@ import { createSignal, For, Show } from "solid-js";
 import { capabilities } from "../../../host/src/platform";
 import { t } from "../../../ui/src/lib/i18n";
 import { cn } from "../../../ui/src/lib/utils";
-import { TITULO_DE_GRUPO } from "../../../ui/src/ContextMenu";
+import { TITULO_DE_GRUPO } from "../../../ui/src/menu-styles";
 import { KeyedList } from "../../../ui/src/KeyedList";
 import { RAIL_MENU_ITEM } from "./rail-menu";
 import { organizationDisplayLabel } from "./organization-label";
