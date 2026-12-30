@@ -1,3 +1,4 @@
+import { sameAgent } from "../../../ui/src/lib/tasks/index";
 import { createEffect, createMemo, createSignal, mapArray, onCleanup } from "solid-js";
 import { watchHandlerStatuses } from "../../../features/projects/src/queries/handlerPresence";
 import { notifyProfiles, watchProfiles } from "../../../features/projects/src/queries/profiles";
@@ -246,6 +247,7 @@ export function createDockDelRiel(props: SidebarProps, tareas: TareasDelRiel) {
     get view() { return vistaEfectiva(); },
     onChange: cambiarVista,
     get machines() { return variasMaquinas(); },
+    get agentLabel() { return agentesDelDock().find((a) => sameAgent(a.name, vistaEfectiva().agent))?.displayName; },
   };
 
   return { carpetaActual, agentesDelDock, carpetasDelAgente, rosterListo, filtro };

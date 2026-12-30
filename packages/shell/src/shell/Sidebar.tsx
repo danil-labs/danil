@@ -13,6 +13,7 @@ import { puntoDelArrastre, tareaEnVuelo } from "../../../ui/src/lib/drag";
 import { t } from "../../../ui/src/lib/i18n";
 import { ariaDeAtajo } from "../../../ui/src/lib/shortcuts";
 import { groupKey } from "../../../ui/src/lib/sidebarView";
+import { sameAgent } from "../../../ui/src/lib/tasks/index";
 import { cn } from "../../../ui/src/lib/utils";
 import { BotonConAtajo, TeclaDeAtajo } from "../../../ui/src/Shortcut";
 import {
@@ -183,7 +184,7 @@ export default function Sidebar(props: SidebarProps) {
     get loading() { return !rosterListo(); },
     onTalk: props.onHablarCon,
     onOpenInboxAgent: props.onOpenInboxAgent,
-    onShowTasks: (agent) => cambiarVista({ ...vista(), agent: vista().agent === agent ? null : agent }),
+    onShowTasks: (agent) => cambiarVista({ ...vista(), agent: sameAgent(vista().agent, agent) ? null : agent }),
     onProfile: props.onAgentProfile,
     onSeeAll: () => props.onSettings("agentes"),
     onNewAgent: () => setCreatingAgentIn({ id: carpetaActual() ?? "", name: "" }),

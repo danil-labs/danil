@@ -586,3 +586,23 @@ inboxApp.w.close();
 
 // Los árboles montados conservan sus relojes: el proceso no termina solo.
 process.exit(0);
+
+// Va al final de mount-agents.mjs: el filtro enseña al agente con el mismo nombre que el riel.
+{
+  const app = await boot("listo", "agent-filter-name", { ...bubbleResponses, list_agent_profiles: { Holmes: { display_name: "Operaciones", background: null, veil: 0, provider: null, model: null, effort: null, hidden: false } } });
+  const d = app.w.document;
+  await sleep(400);
+  if (!d.querySelector("[data-dock-agent]")) {
+    [...d.querySelectorAll('button[aria-expanded="false"]')].find((b) => /Bots|Agents/.test(b.textContent))?.click();
+    await sleep(300);
+  }
+  d.querySelector('[data-dock-agent="Holmes"]').dispatchEvent(new app.w.MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  await sleep(150);
+  [...d.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent.trim() === "Ver sus tareas")
+    .dispatchEvent(new app.w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  await sleep(200);
+  d.querySelector("button[data-sidebar-filter]").click();
+  await sleep(150);
+  assert.deepEqual([...d.querySelectorAll('[role="group"][aria-label="Agente"] [role="menuitemradio"]')].map((b) => b.textContent.trim()),
+    ["Todos", "Operaciones"], "el filtro nombra al agente como el riel");
+}
