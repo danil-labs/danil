@@ -12,7 +12,7 @@ import test from 'node:test';
 import { boot } from '../helpers/jsdom-app.mjs';
 import { engine, relay } from '../helpers/fake-relay.mjs';
 
-const EXEMPT = new Set(['/v1/capabilities', '/v1/identity/me', '/v1/identity/organizations/select', '/v1/identity/sessions', '/v1/identity/sessions/catalog', '/v1/identity/csrf', '/v1/identity/contexts', '/v1/identity/logout']);
+const EXEMPT = new Set(['/v1/capabilities', '/v1/identity/organizations/select', '/v1/identity/sessions', '/v1/identity/sessions/catalog', '/v1/identity/csrf', '/v1/identity/contexts', '/v1/identity/logout']);
 const ORGS = { ctx_p: 'org_p', ctx_x: 'org_x' };
 const WORKSPACES = [{ id: 'wp', name: 'Personal Uno' }, { id: 'wx1', name: 'X Uno' }, { id: 'wx2', name: 'X Dos' }];
 
@@ -25,7 +25,7 @@ async function until(read, what = 'Window condition') {
 }
 
 function edge({ expireX = () => false, lateX2 = () => true, personalPlan = 'pro', machineName = null, machineKind = 'organization', machinesFor = null, extraX = [], spacesFor = null } = {}) {
-  const state = { calls: [], unscoped: [], selects: [], expired: 0, admitted: [] };
+  const state = { calls: [], unscoped: [], unscopedMe: 0, selects: [], orgSelects: [], expired: 0, admitted: [] };
   const echo = (context, body, init = {}) => Response.json(body, { ...init, headers: { 'X-Danil-Session-Applied': context, 'X-Danil-Session-Applied-Org': ORGS[context] } });
   const fetcher = async (input, init = {}) => {
     const url = new URL(String(input));
@@ -33,8 +33,13 @@ function edge({ expireX = () => false, lateX2 = () => true, personalPlan = 'pro'
     const context = new Headers(init.headers).get('X-Danil-Session');
     const method = init.method ?? 'GET';
     state.calls.push(`${method} ${url.pathname} ${context ?? '-'}`);
-    if (!context && !EXEMPT.has(url.pathname)) state.unscoped.push(`${method} ${url.pathname}`);
+    if (!context && url.pathname === '/v1/identity/me') state.unscopedMe++;
+    else if (!context && !EXEMPT.has(url.pathname)) state.unscoped.push(`${method} ${url.pathname}`);
     if (/\/(organizations|workspaces)\/select$/.test(url.pathname)) state.selects.push(url.pathname);
+    if (url.pathname === '/v1/identity/organizations/select') {
+      const body = init.body ? JSON.parse(String(init.body)) : {};
+      state.orgSelects.push({ context, org: body.organization_id ?? null });
+    }
     if (context && !ORGS[context]) return Response.json({ code: 'session_not_in_set' }, { status: 401, headers: { 'content-type': 'application/problem+json' } });
     if (context === 'ctx_x' && expireX()) state.expired++;
     if (context === 'ctx_x' && expireX()) return Response.json({ code: 'session_expired', context_id: 'ctx_x' }, { status: 401, headers: { 'content-type': 'application/problem+json' } });
@@ -96,6 +101,8 @@ test('the rail shows every organization of the cookie set from the catalog and o
   }
   assert.match(app.w.location.search, /workspace=wx1&org=org_x&account=user_a/, 'the URL keeps the open workspace and its owner, not its context');
   assert.deepEqual(state.selects.filter(p => p.includes('workspaces/select')), [], 'no workspaces/select');
+  assert.ok(state.orgSelects.every(s => s.org === 'org_p' || s.org === 'org_x'), `organizations/select only carries the open org: ${JSON.stringify(state.orgSelects)}`);
+  assert.ok(state.unscopedMe <= 1, `at most one unscoped /v1/identity/me per load: ${state.unscopedMe}`);
   assert.deepEqual(state.unscoped, [], 'every window call carries its X-Danil-Session');
   await until(() => fake.calls.some(call => ['list_projects', 'list_live_sessions'].includes(call.command)), 'the open workspace reads its tasks from its machine');
   assert.deepEqual(app.failures.filter(f => !f.includes('Not implemented: HTMLCanvasElement')), [], 'no reload, no error');
@@ -177,6 +184,7 @@ test('a reload opens the workspace of the URL with the session of its (email, or
   await until(() => tile(doc, 'wx2')?.getAttribute('aria-current') === 'true' && tile(doc, 'wx2')?.dataset.workspaceContext === 'ctx_x', 'wx2 open after reload');
   assert.ok(tile(doc, 'wp') && tile(doc, 'wx1'), 'the rail is the same after reload');
   assert.deepEqual(state.selects, []);
+  assert.ok(state.unscopedMe <= 1, `at most one unscoped /v1/identity/me on reload: ${state.unscopedMe}`);
   assert.deepEqual(state.unscoped, []);
 });
 
@@ -223,6 +231,9 @@ async function openDanil(t, name, macLists, target = 'wx1', options = {}) {
 }
 
 test('a workspace that no machine lists is not sent anywhere and says so', async t => {
+  // Las máquinas hospedadas de la organización (`kind: 'hosted'`) atienden workspaces del catálogo bajo demanda sin exigir
+  // que `list_workspaces` ya los tenga en disco (`router.ts` `catalogMember`). Con `{ hosted: false }` ambas máquinas son
+  // conectadas (`hosted: false`), así que ninguna puede atender un workspace que no lista.
   const { app, doc, sent } = await openDanil(t, 'web-multi-session-unlisted', false, 'wx1', { hosted: false });
   await until(() => doc.body.textContent.includes('Ninguna máquina con acceso tiene este workspace'), 'a clear notice');
   await new Promise(resolve => setTimeout(resolve, 300));

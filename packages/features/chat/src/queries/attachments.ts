@@ -126,20 +126,19 @@ export function createAttachments(deps: AttachmentsDeps) {
       return;
     }
     const projectToken = setProjectReadError.begin();
+    let reachedProjects = false;
     try {
       const arranque = await callEngine<Startup>("list_workspaces");
       if (!workspaceContext.currentMaterial(request)) return;
       const current = arranque.workspaces.find((w: { id: string }) => w.id === workspace);
       if (!current) throw { what: t("projects.context.unavailable"), detail: "context_unavailable" };
       const root = current.context_root;
+      reachedProjects = true;
       const [, fuentes] = await Promise.all([
-        projectCatalog.changed().then(rows => {
-          if (workspaceContext.currentMaterial(request)) {
-            setProjectReadError.setFor(projectToken, null);
-            setCatalogReady(true);
-          }
-          return rows;
-        }),
+        projectCatalog.changed().then(
+          rows => { if (workspaceContext.currentMaterial(request)) { setProjectReadError.setFor(projectToken, null); setCatalogReady(true); } return rows; },
+          e => { if (workspaceContext.currentMaterial(request) && !asleep(e) && !isNoMachines()) setProjectReadError.setFor(projectToken, prosaDe(e)); throw e; },
+        ),
         callEngine<Source[]>("list_sources"),
       ]);
       if (!workspaceContext.currentMaterial(request)) return;
@@ -149,7 +148,7 @@ export function createAttachments(deps: AttachmentsDeps) {
     } catch (e) {
       if (!workspaceContext.currentMaterial(request) || asleep(e) || isNoMachines()) return;
       const message = prosaDe(e);
-      setMaterialError(message); setProjectReadError.setFor(projectToken, message);
+      setMaterialError(message); if (!reachedProjects) setProjectReadError.setFor(projectToken, message);
     }
   }
 
