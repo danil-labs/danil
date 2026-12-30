@@ -22,6 +22,71 @@ export type PlatformScopeResolver = (
 
 export type ExtensionFace = "mcp" | "channel" | "ui" | "connections";
 
+export type ExtensionLimitationReason = "provider" | "decision";
+
+/** Una limitación declarada por el manifiesto (`limitations[]`): qué no hace el plugin y por qué. */
+export type ExtensionLimitation = {
+  id: string;
+  reason: ExtensionLimitationReason;
+  summary: ExtensionLocalizedText;
+  why: ExtensionLocalizedText;
+  doc_url: string | null;
+};
+
+const MAX_EXTENSION_LIMITATIONS = 16;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function localizedTextOf(raw: unknown): ExtensionLocalizedText | null {
+  if (!isRecord(raw)) return null;
+  const es = typeof raw.es === "string" ? raw.es.trim() : "";
+  if (!es) return null;
+  const en = typeof raw.en === "string" ? raw.en.trim() : "";
+  return en ? { es, en } : { es };
+}
+
+function safeHttpsDocUrl(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed || /[\s\p{Cc}]/u.test(trimmed) || trimmed.includes("?") || trimmed.includes("#")) return null;
+  if (!URL.canParse(trimmed)) return null;
+  const parsed = new URL(trimmed);
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.port) return null;
+  return trimmed;
+}
+
+/**
+ * Extrae y valida defensivamente `manifest.limitations[]` para mostrarlo en la ficha del plugin.
+ * Entradas mal formadas se omiten y una `doc_url` inválida se descarta sin romper la ficha.
+ */
+export function extensionLimitations(item: ExtensionCatalogItem): ExtensionLimitation[] {
+  const raw = item.manifest?.limitations;
+  if (!Array.isArray(raw)) return [];
+  const out: ExtensionLimitation[] = [];
+  const seen = new Set<string>();
+  for (const entry of raw) {
+    if (out.length >= MAX_EXTENSION_LIMITATIONS) break;
+    if (!isRecord(entry)) continue;
+    const id = typeof entry.id === "string" ? entry.id.trim() : "";
+    if (!id || seen.has(id)) continue;
+    if (entry.reason !== "provider" && entry.reason !== "decision") continue;
+    const summary = localizedTextOf(entry.summary);
+    const why = localizedTextOf(entry.why);
+    if (!summary || !why) continue;
+    seen.add(id);
+    out.push({
+      id,
+      reason: entry.reason,
+      summary,
+      why,
+      doc_url: safeHttpsDocUrl(entry.doc_url),
+    });
+  }
+  return out;
+}
+
 export type ExtensionActionErrorKind =
   | "plan_upgrade_required"
   | "organization_admin_required"

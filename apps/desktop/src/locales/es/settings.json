@@ -601,5 +601,10 @@
   "settings.extensions.account": "Cuenta",
   "settings.extensions.optional.value": "Opcional. Conéctala solo si la usas.",
   "settings.extensions.optional.needs_reconnect": "Dejó de aceptar el acceso. Vuelve a conectarla.",
-  "settings.extensions.optional.body": "Esta cuenta es opcional. Lo demás de {name} funciona sin ella."
+  "settings.extensions.optional.body": "Esta cuenta es opcional. Lo demás de {name} funciona sin ella.",
+  "settings.extensions.limitations.title": "Qué no puede hacer",
+  "settings.extensions.limitations.reason_provider": "Límite de {name}",
+  "settings.extensions.limitations.reason_provider_generic": "Límite del servicio",
+  "settings.extensions.limitations.reason_decision": "Todavía no disponible en Danil",
+  "settings.extensions.limitations.doc_link": "Ver documentación"
 }

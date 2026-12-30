@@ -12,12 +12,14 @@ import { PluginMark } from "../../../../ui/src/PluginMark.tsx";
 import type { ExtensionConnection } from "../../../../platform-client/src/extension-connections.ts";
 import { ConnectionPrerequisite } from "./ConnectionPrerequisite";
 import { ExtensionFact } from "./ExtensionFact";
+import { ExtensionLimitations } from "./ExtensionLimitations";
 import { ExtensionAgentConnection, type ExtensionAgentConnectionProps } from "./ExtensionAgentConnection";
 import {
   extensionFaces,
   extensionInstallable,
   extensionHasMessagingChannels,
   extensionIsLocalStdio,
+  extensionLimitations,
   extensionMarkSource,
   extensionOAuthConnections,
   extensionRequiresSecretConnection,
@@ -115,6 +117,7 @@ function ExtensionFrame(props: {
   footerNote?: JSX.Element;
 }) {
   const faces = () => extensionFaces(props.item).flatMap((face) => faceLabel(face) ?? []);
+  const limitations = () => extensionLimitations(props.item);
   const footer = children(() => props.footer);
   const aside = children(() => props.footerAside);
   return (
@@ -136,6 +139,7 @@ function ExtensionFrame(props: {
           <span class="font-medium text-neutral-950">{t("settings.extensions.face.title")}</span> {faces().join(" · ")}
         </p>
       </Show>
+      <ExtensionLimitations limitations={limitations()} serviceName={props.name} />
       {props.children}
       <Show when={footer.toArray().some(Boolean) || aside.toArray().some(Boolean)}>
         <div class="mt-auto grid gap-2 border-t border-border pt-3" data-extension-actions="">
