@@ -1,6 +1,6 @@
 export { modoInicial, modoRecordado, recordarModo } from "./model/modes.ts";
 export { agentSwitchBlocked, handoverProviderLabel, type HandoverPending } from "./model/handover.ts";
-export { createBalanceDraftRecovery, createTurnRetry } from "./model/balance-recovery.ts";
+export { createBalanceDraftRecovery } from "./model/balance-recovery.ts";
 export { guardable, type Encolado } from "../../../ui/src/lib/queue.ts";
 export type { Msg } from "./screens/Chat.tsx";
 export { lotesDeDeltas, type Programar } from "./model/deltaFrames.ts";

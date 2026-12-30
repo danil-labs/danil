@@ -284,7 +284,7 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
         onDismissBanner={(id) => { if (pp.sesion) dismissComposerBanner(pp.sesion, id); }}
         onComprarCreditos={() => setSettings("cuenta-danil")}
         onLiberarEspacio={() => openMachineDisk(pp.sesion ? machineIdOf(pp.sesion) : draftMachine())}
-        onReintentar={() => void (inline ? inline.reintentar() : reintentar())}
+        onReintentar={() => void reintentar()}
         reintento={reintento()?.session === pp.sesion ? reintento() : null}
         enFondo={enFondo().includes(pp.sesion ?? "")}
         machineWait={esperaMaquinaEn(pp.sesion) ?? disco.machineWaitOf(pp.sesion)}
@@ -300,7 +300,7 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
         modelLocked={Boolean(pp.sesion && filaDe(pp.sesion)?.subagent)}
         agentLocked={Boolean(pp.sesion) && bloqueoDeTraspaso() !== null}
         onModel={inline ? inline.onModel : elegirModelo}
-        onCambiarModeloYReintentar={inline ? inline.cambiarModeloYReenviar : cambiarModeloYReenviar}
+        onCambiarModeloYReintentar={inline ? undefined : cambiarModeloYReenviar}
         effort={inline ? inline.effort() : effort()}
         onEffort={inline ? inline.onEffort : chooseEffort}
         modo={inline ? inline.modo() : modo()}
