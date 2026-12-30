@@ -486,7 +486,7 @@ const es = {
   "common.failure.reload": "Recargar",
   "common.status.action.billing": "Ver plan",
   "common.status.action.switch_org": "Cambiar de organización",
-  "common.status.action.select_workspace": "Elegir espacio",
+  "common.status.action.select_workspace": "Elegir workspace",
   "common.status.action.raise_spend_limit": "Ajustar tope",
   "common.status.action.grant_consent": "Revisar permiso",
   "common.status.action.compact_context": "Compactar contexto",

@@ -80,7 +80,7 @@ test("workspace_forbidden ofrece elegir otro espacio y el hilo tiene manejador p
   assert.match(fila.text, /No tienes acceso a este workspace/i);
   const onElegirEspacio = () => {};
   const handlers = threadStatusHandlers({ onElegirEspacio });
-  assert.equal(handlers.select_workspace, onElegirEspacio, "sin manejador, StatusNote no pinta «Elegir espacio»");
+  assert.equal(handlers.select_workspace, onElegirEspacio, "sin manejador, StatusNote no pinta «Elegir workspace»");
   assert.equal(handlers.select_org, onElegirEspacio);
 });
 

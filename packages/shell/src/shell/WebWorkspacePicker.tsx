@@ -19,7 +19,15 @@ const sectionLabel = "m-0 px-1 pb-1 text-caption font-semibold text-neutral-500"
 const markClass = "grid size-8 shrink-0 place-items-center rounded-md text-label font-semibold";
 const pillClass = "ml-auto shrink-0 rounded-full px-2.5 py-1 text-caption font-semibold";
 
-export function WebWorkspacePicker(props: { picker: WorkspacePicker; fromHarness?: WorkspaceAddLink | null; onHarnessAttempt?: () => void; close: () => void; add: (row: PickerRow) => Promise<void> }) {
+export function WebWorkspacePicker(props: {
+  picker: WorkspacePicker;
+  fromHarness?: WorkspaceAddLink | null;
+  onHarnessAttempt?: () => void;
+  close: () => void;
+  add: (row: PickerRow) => Promise<void>;
+  isOpen?: (row: PickerRow) => boolean;
+  onSelect?: (row: PickerRow) => void;
+}) {
   const [catalogFailed, setCatalogFailed] = createSignal(false);
   const [data, { refetch }] = createResource<Awaited<ReturnType<WorkspacePicker["catalog"]>> | undefined>(async (_, { value }) => {
     try {
@@ -98,6 +106,10 @@ export function WebWorkspacePicker(props: { picker: WorkspacePicker; fromHarness
   }
   async function choose(row?: PickerRow) {
     if (busy()) return;
+    if (row && props.isOpen?.(row) && props.onSelect) {
+      props.onSelect(row);
+      return;
+    }
     setError(""); setBusy(true);
     try {
       if (row) { await props.picker.add(row, props.add); props.close(); }
@@ -165,13 +177,14 @@ export function WebWorkspacePicker(props: { picker: WorkspacePicker; fromHarness
       <For each={sections().ready}>{({ org, rows }) => <section>
         <p class={sectionLabel}>{subtitleOf(org)}</p>
         <div class="space-y-1">
-          <For each={rows}>{row =>
-            <Pressable role="menuitem" data-picker-workspace="" data-picker-org={org.org} disabled={busy()} class={rowClass} onClick={() => void choose(row)}>
+          <For each={rows}>{row => {
+            const opened = () => Boolean(props.isOpen?.(row));
+            return <Pressable role="menuitem" data-picker-workspace="" data-picker-org={org.org} data-picker-open={opened() ? "" : undefined} disabled={busy()} class={rowClass} onClick={() => void choose(row)}>
               <span aria-hidden="true" class={cn(markClass, "bg-primary/10 text-primary")}>{row.name.slice(0, 1).toUpperCase()}</span>
               <span class="min-w-0 flex-1 truncate font-medium">{row.name}</span>
-              <span class={cn(pillClass, "bg-neutral-950 text-neutral-50")}>{t("shell.workspaces.picker_add")}</span>
-            </Pressable>
-          }</For>
+              <span class={cn(pillClass, opened() ? "bg-surface-muted text-neutral-700" : "bg-neutral-950 text-neutral-50")}>{t(opened() ? "shell.workspaces.picker_open" : "shell.workspaces.picker_add")}</span>
+            </Pressable>;
+          }}</For>
         </div>
       </section>}</For>
       <Show when={sections().pending.length}>
