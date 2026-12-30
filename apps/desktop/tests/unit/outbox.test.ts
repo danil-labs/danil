@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { Session } from "../../../../packages/features/chat/src/index.ts";
-import { deliveredIn, nextFor, recover, SENDING_LEASE, type OutboxEntry } from "../../../../packages/features/chat/src/model/outbox.ts";
+import { deliveredIn } from "../../../../packages/features/chat/src/model/delivered.ts";
+import { nextFor, recover, SENDING_LEASE, type OutboxEntry } from "../../../../packages/features/chat/src/model/outbox.ts";
 import { createOutbox, type NewOutboxEntry } from "../../../../packages/features/chat/src/queries/outbox.ts";
 import { queueUnsent, type SendAttempt, withdrawNotice } from "../../../../packages/features/chat/src/queries/send-outbox.ts";
 

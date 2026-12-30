@@ -3,8 +3,8 @@ import { ambiguous, errorKey, taskBusy, unreachable } from "../model/offline-cop
 import type { Msg } from "../model/messageTypes.ts";
 import type { NewOutboxEntry } from "./outbox.ts";
 
-/** Lo que llegó a mandarse: los argumentos de `send_message` y la máquina de la tarea. */
-export type SendAttempt = { args: Record<string, unknown>; machine: string };
+/** Lo que llegó a mandarse: los argumentos de `send_message`, la máquina de la tarea y si es una subtarea. */
+export type SendAttempt = { args: Record<string, unknown>; machine: string; subtask?: boolean };
 
 /**
  * Un envío a una tarea cuya máquina no contesta no falla: espera en la salida
@@ -27,7 +27,7 @@ export function queueUnsent(
   const ahead = state.outboxAhead !== undefined && error === state.outboxAhead;
   if (!intento || !abierta || state.respuestas || state.enviado || (!ahead && !unreachable(error) && !taskBusy(error) && !(state.waitsTurn && errorKey(error) === "history.error.busy"))) return false;
   const entry = deps.threads.outboxEnqueue({ id: state.clientMessageId, machine: intento.machine, project: state.proyecto, task: abierta, text: state.text,
-    args: intento.args, afterTurn: state.turnoPropio.inyectado?.tras ?? null, uncertain: ambiguous(error) });
+    args: intento.args, afterTurn: state.turnoPropio.inyectado?.tras ?? null, uncertain: ambiguous(error), ...(intento.subtask ? { subtask: true } : {}) });
   if (!entry) return false;
   batch(() => {
     deps.threads.rejectOptimistic(state.clave, [state.turnoPropio, ...state.entrando]);
