@@ -126,20 +126,19 @@ export function createAttachments(deps: AttachmentsDeps) {
       return;
     }
     const projectToken = setProjectReadError.begin();
+    let reachedProjects = false;
     try {
       const arranque = await callEngine<Startup>("list_workspaces");
       if (!workspaceContext.currentMaterial(request)) return;
       const current = arranque.workspaces.find((w: { id: string }) => w.id === workspace);
       if (!current) throw { what: t("projects.context.unavailable"), detail: "context_unavailable" };
       const root = current.context_root;
+      reachedProjects = true;
       const [, fuentes] = await Promise.all([
-        projectCatalog.changed().then(rows => {
-          if (workspaceContext.currentMaterial(request)) {
-            setProjectReadError.setFor(projectToken, null);
-            setCatalogReady(true);
-          }
-          return rows;
-        }),
+        projectCatalog.changed().then(
+          rows => { if (workspaceContext.currentMaterial(request)) { setProjectReadError.setFor(projectToken, null); setCatalogReady(true); } return rows; },
+          e => { if (workspaceContext.currentMaterial(request) && !asleep(e) && !isNoMachines()) setProjectReadError.setFor(projectToken, prosaDe(e)); throw e; },
+        ),
         callEngine<Source[]>("list_sources"),
       ]);
       if (!workspaceContext.currentMaterial(request)) return;
@@ -148,7 +147,8 @@ export function createAttachments(deps: AttachmentsDeps) {
       confirmContext(request, root, fuentes);
     } catch (e) {
       if (!workspaceContext.currentMaterial(request) || asleep(e) || isNoMachines()) return;
-      setMaterialError(prosaDe(e));
+      const message = prosaDe(e);
+      setMaterialError(message); if (!reachedProjects) setProjectReadError.setFor(projectToken, message);
     }
   }
 
@@ -277,6 +277,7 @@ export function createAttachments(deps: AttachmentsDeps) {
       } else {
         // Con las carpetas de la caché, sus tareas se leen a la vez que la lista de carpetas.
         const primeras = desdeCache ? refreshSessions(grupos()) : null;
+        const projectToken = setProjectReadError.begin();
         try {
           // Las carpetas primero; las fuentes (el material para adjuntar) no las pinta el arranque: salen en
           // reposo (7b.5) y no retienen ni la lista de carpetas ni la lectura de tareas.
@@ -299,7 +300,7 @@ export function createAttachments(deps: AttachmentsDeps) {
             }
           });
           await projectCatalog.refresh().then((rows) => {
-            if (generation === workspaceContext.generation()) setCatalogReady(true);
+            if (generation === workspaceContext.generation()) { setProjectReadError.setFor(projectToken, null); setCatalogReady(true); }
             return rows;
           });
           if (generation !== workspaceContext.generation()) return;
@@ -309,8 +310,8 @@ export function createAttachments(deps: AttachmentsDeps) {
           // de la caché, la ventana se queda inerte con la foto de la vez anterior
           // y no restaura pestañas ni se entera de cuando la máquina enciende.
           if (!asleep(e) && !isNoMachines()) {
-            setSources([]);
-            setMaterialError(prosaDe(e));
+            const message = prosaDe(e);
+            setSources([]); setMaterialError(message); setProjectReadError.setFor(projectToken, message);
           }
         }
         if (primeras) {

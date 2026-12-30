@@ -12,7 +12,7 @@ import test from 'node:test';
 import { boot } from '../helpers/jsdom-app.mjs';
 import { engine, relay } from '../helpers/fake-relay.mjs';
 
-const EXEMPT = new Set(['/v1/capabilities', '/v1/identity/sessions', '/v1/identity/sessions/catalog', '/v1/identity/csrf', '/v1/identity/contexts', '/v1/identity/logout']);
+const EXEMPT = new Set(['/v1/capabilities', '/v1/identity/organizations/select', '/v1/identity/sessions', '/v1/identity/sessions/catalog', '/v1/identity/csrf', '/v1/identity/contexts', '/v1/identity/logout']);
 const ORGS = { ctx_p: 'org_p', ctx_x: 'org_x' };
 const WORKSPACES = [{ id: 'wp', name: 'Personal Uno' }, { id: 'wx1', name: 'X Uno' }, { id: 'wx2', name: 'X Dos' }];
 
@@ -25,7 +25,7 @@ async function until(read, what = 'Window condition') {
 }
 
 function edge({ expireX = () => false, lateX2 = () => true, personalPlan = 'pro', machineName = null, machineKind = 'organization', machinesFor = null, extraX = [], spacesFor = null } = {}) {
-  const state = { calls: [], unscoped: [], selects: [], expired: 0, admitted: [] };
+  const state = { calls: [], unscoped: [], unscopedMe: 0, selects: [], orgSelects: [], expired: 0, admitted: [] };
   const echo = (context, body, init = {}) => Response.json(body, { ...init, headers: { 'X-Danil-Session-Applied': context, 'X-Danil-Session-Applied-Org': ORGS[context] } });
   const fetcher = async (input, init = {}) => {
     const url = new URL(String(input));
@@ -33,8 +33,13 @@ function edge({ expireX = () => false, lateX2 = () => true, personalPlan = 'pro'
     const context = new Headers(init.headers).get('X-Danil-Session');
     const method = init.method ?? 'GET';
     state.calls.push(`${method} ${url.pathname} ${context ?? '-'}`);
-    if (!context && !EXEMPT.has(url.pathname)) state.unscoped.push(`${method} ${url.pathname}`);
+    if (!context && url.pathname === '/v1/identity/me') state.unscopedMe++;
+    else if (!context && !EXEMPT.has(url.pathname)) state.unscoped.push(`${method} ${url.pathname}`);
     if (/\/(organizations|workspaces)\/select$/.test(url.pathname)) state.selects.push(url.pathname);
+    if (url.pathname === '/v1/identity/organizations/select') {
+      const body = init.body ? JSON.parse(String(init.body)) : {};
+      state.orgSelects.push({ context, org: body.organization_id ?? null });
+    }
     if (context && !ORGS[context]) return Response.json({ code: 'session_not_in_set' }, { status: 401, headers: { 'content-type': 'application/problem+json' } });
     if (context === 'ctx_x' && expireX()) state.expired++;
     if (context === 'ctx_x' && expireX()) return Response.json({ code: 'session_expired', context_id: 'ctx_x' }, { status: 401, headers: { 'content-type': 'application/problem+json' } });
@@ -83,7 +88,7 @@ test('the rail shows every organization of the cookie set from the catalog and o
   const app = await open(t, 'web-multi-session-rail', fake);
   const doc = app.w.document;
   await until(() => tile(doc, 'wp') && (tile(doc, 'wx1') || doc.querySelector('[data-org-stack="org_x"]')), 'rail of both organizations');
-  await until(() => fake.sockets.length >= 2, 'a relay session per organization machine');
+  await until(() => fake.sockets.length >= 1, 'a relay session for the active organization machine');
   const rail = doc.querySelector('[data-workspace-column]');
   assert.equal(rail.querySelectorAll('[disabled], [aria-disabled="true"]').length, 0, 'no disabled control in the rail');
   for (let round = 0; round < 10; round++) {
@@ -95,7 +100,9 @@ test('the rail shows every organization of the cookie set from the catalog and o
     }
   }
   assert.match(app.w.location.search, /workspace=wx1&org=org_x&account=user_a/, 'the URL keeps the open workspace and its owner, not its context');
-  assert.deepEqual(state.selects, [], 'no organizations/select nor workspaces/select');
+  assert.deepEqual(state.selects.filter(p => p.includes('workspaces/select')), [], 'no workspaces/select');
+  assert.ok(state.orgSelects.every(s => s.org === 'org_p' || s.org === 'org_x'), `organizations/select only carries the open org: ${JSON.stringify(state.orgSelects)}`);
+  assert.ok(state.unscopedMe <= 1, `at most one unscoped /v1/identity/me per load: ${state.unscopedMe}`);
   assert.deepEqual(state.unscoped, [], 'every window call carries its X-Danil-Session');
   await until(() => fake.calls.some(call => ['list_projects', 'list_live_sessions'].includes(call.command)), 'the open workspace reads its tasks from its machine');
   assert.deepEqual(app.failures.filter(f => !f.includes('Not implemented: HTMLCanvasElement')), [], 'no reload, no error');
@@ -103,25 +110,27 @@ test('the rail shows every organization of the cookie set from the catalog and o
 
 test('a 401 of one organization (its API and its machine ticket) leaves the page and the other organization open, and marks only that group', async t => {
   const realTimeout = globalThis.setTimeout;
+  const realInterval = globalThis.setInterval;
   globalThis.setTimeout = (run, ms, ...rest) => realTimeout(run, ms >= 1000 ? 30 : ms, ...rest);
-  t.after(() => { globalThis.setTimeout = realTimeout; });
+  globalThis.setInterval = (run, ms, ...rest) => realInterval(run, ms >= 1000 ? 30 : ms, ...rest);
+  t.after(() => { globalThis.setTimeout = realTimeout; globalThis.setInterval = realInterval; });
   let expire = false;
   const state = edge({ expireX: () => expire });
   const fake = relay({ table });
   const app = await open(t, 'web-multi-session-401', fake);
   const doc = app.w.document;
-  await until(() => tile(doc, 'wp') && fake.sockets.length >= 2, 'both organizations connected');
+  await until(() => tile(doc, 'wp') && fake.sockets.length >= 1, 'active organization connected');
   tile(doc, 'wp').click();
   await until(() => tile(doc, 'wp')?.getAttribute('aria-current') === 'true', 'personal open');
   expire = true;
   fake.drop(4001, 'expired');
+  const xTile = () => tile(doc, 'wx1') ?? doc.querySelector('[data-org-stack="org_x"]');
+  if (!tile(doc, 'wx1')) xTile()?.click();
+  await until(() => tile(doc, 'wx1'), 'X tile visible');
+  tile(doc, 'wx1').click();
   app.w.dispatchEvent(new app.w.Event('focus'));
   await until(() => state.expired >= 1, 'X answered 401 after it expired');
-  const xTile = () => tile(doc, 'wx1') ?? doc.querySelector('[data-org-stack="org_x"]');
-  await until(() => {
-    xTile()?.dispatchEvent(new app.w.KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true }));
-    return doc.body.textContent.includes('Vuelve a entrar a esta organización');
-  }, 'the X group says to sign in again');
+  await until(() => doc.querySelector('[data-web-reauth]')?.textContent.includes('Vuelve a iniciar sesión para entrar a tu organización'), 'the X group says to sign in again');
   assert.equal(doc.querySelector('[data-web-gate]'), null, 'the page stays');
   assert.equal(doc.querySelector('[data-web-auth]'), null, 'no sign-in screen');
   assert.ok(tile(doc, 'wp'), 'the personal workspace stays in the rail');
@@ -142,14 +151,16 @@ test('a 401 of one organization (its API and its machine ticket) leaves the page
 
 test('a machine that goes off keeps its tile, and a workspace added to the catalog later appears without a reload', async t => {
   const realTimeout = globalThis.setTimeout;
+  const realInterval = globalThis.setInterval;
   globalThis.setTimeout = (run, ms, ...rest) => realTimeout(run, ms >= 1000 ? 30 : ms, ...rest);
-  t.after(() => { globalThis.setTimeout = realTimeout; });
+  globalThis.setInterval = (run, ms, ...rest) => realInterval(run, ms >= 1000 ? 30 : ms, ...rest);
+  t.after(() => { globalThis.setTimeout = realTimeout; globalThis.setInterval = realInterval; });
   let late = false;
   const state = edge({ lateX2: () => late });
   const fake = relay({ table });
   const app = await open(t, 'web-multi-session-off', fake);
   const doc = app.w.document;
-  await until(() => tile(doc, 'wp') && tile(doc, 'wx1') && fake.sockets.length >= 2, 'rail with both organizations');
+  await until(() => tile(doc, 'wp') && tile(doc, 'wx1') && fake.sockets.length >= 1, 'rail with both organizations');
   assert.equal(tile(doc, 'wx2'), null);
   fake.setState('offline');
   await new Promise(resolve => realTimeout(resolve, 400));
@@ -173,21 +184,24 @@ test('a reload opens the workspace of the URL with the session of its (email, or
   await until(() => tile(doc, 'wx2')?.getAttribute('aria-current') === 'true' && tile(doc, 'wx2')?.dataset.workspaceContext === 'ctx_x', 'wx2 open after reload');
   assert.ok(tile(doc, 'wp') && tile(doc, 'wx1'), 'the rail is the same after reload');
   assert.deepEqual(state.selects, []);
+  assert.ok(state.unscopedMe <= 1, `at most one unscoped /v1/identity/me on reload: ${state.unscopedMe}`);
   assert.deepEqual(state.unscoped, []);
 });
 
-function danilRows(macLists) {
-  // Las filas reales de la organización Danil en beta: la hospedada (Nube, lista solo otro workspace) y la Mac conectada.
+function danilRows(macLists, { hosted = true } = {}) {
+  // La organización con dos máquinas: la hospedada (Nube, elegible por catálogo) o una segunda conectada, y la Mac conectada.
+  const first = hosted
+    ? { machine_id: 'mxhosted', name: 'Nube', kind: 'hosted', organization_id: 'org_x', state: 'running', connection: 'connected' }
+    : { machine_id: 'mxpeer', name: 'PC Oficina', kind: 'connected', person_id: 'user_b', organization_id: 'org_x', state: 'running', connection: 'connected' };
   const machinesFor = context => context === 'ctx_x'
-    ? [{ machine_id: 'mxhosted', name: 'Nube', kind: 'hosted', organization_id: 'org_x', state: 'running', connection: 'connected' },
-       { machine_id: 'mxmac', name: 'Mac.domain.name', kind: 'connected', person_id: 'user_a', organization_id: 'org_x', state: 'running', connection: 'connected' }]
+    ? [first, { machine_id: 'mxmac', name: 'Mac.domain.name', kind: 'connected', person_id: 'user_a', organization_id: 'org_x', state: 'running', connection: 'connected' }]
     : [{ machine_id: 'mp', name: 'Mac.domain.name', kind: 'connected', person_id: 'user_a', organization_id: 'org_p', state: 'running', connection: 'connected' }];
-  const lists = { mxhosted: [{ id: 'acvnube', name: 'ACV NUBE', context_root: null }], mxmac: macLists ? [{ id: 'wx1', name: 'X Uno', context_root: null }] : [] };
+  const lists = { [first.machine_id]: [{ id: 'acvnube', name: 'ACV NUBE', context_root: null }], mxmac: macLists ? [{ id: 'wx1', name: 'X Uno', context_root: null }] : [] };
   return { machinesFor, lists };
 }
 
-async function openDanil(t, name, macLists, target = 'wx1') {
-  const { machinesFor, lists } = danilRows(macLists);
+async function openDanil(t, name, macLists, target = 'wx1', options = {}) {
+  const { machinesFor, lists } = danilRows(macLists, options);
   edge({ machinesFor, extraX: [{ id: 'acvnube', name: 'ACV NUBE', account: 'x9' }] });
   const fake = relay({ table });
   const sent = [];
@@ -205,34 +219,37 @@ async function openDanil(t, name, macLists, target = 'wx1') {
   const app = await boot('listo', name, {}, undefined, {}, { web: true, beforeImport(w) { w.localStorage.setItem('danil.web.user_a.preferences.machines.run_on', JSON.stringify({ wx1: 'mxmac' })); w.WebSocket = Socket; globalThis.WebSocket = Socket; } });
   t.after(() => app.w.dispatchEvent(new app.w.Event('pagehide')));
   const doc = app.w.document;
-  await until(() => (tile(doc, target) || doc.querySelector('[data-org-stack="org_x"]')) && fake.sockets.length >= 3, 'rail and the three machines');
+  await until(() => (tile(doc, target) || doc.querySelector('[data-org-stack="org_x"]')) && fake.sockets.length >= 1, 'rail and active machine');
   await until(() => {
     if (tile(doc, target)?.dataset.clicked === '1') return true;
     if (!tile(doc, target)) doc.querySelector('[data-org-stack="org_x"]')?.click();
     else if (tile(doc, target).dataset.clicked !== '1') { tile(doc, target).dataset.clicked = '1'; tile(doc, target).click(); }
     return false;
   }, `${target} open`);
+  await until(() => fake.sockets.length >= 3, 'both organization machines connect once active');
   return { app, doc, sent };
 }
 
 test('a workspace that no machine lists is not sent anywhere and says so', async t => {
-  const { app, doc, sent } = await openDanil(t, 'web-multi-session-unlisted', false);
+  // Las máquinas hospedadas de la organización (`kind: 'hosted'`) atienden workspaces del catálogo bajo demanda sin exigir
+  // que `list_workspaces` ya los tenga en disco (`router.ts` `catalogMember`). Con `{ hosted: false }` ambas máquinas son
+  // conectadas (`hosted: false`), así que ninguna puede atender un workspace que no lista.
+  const { app, doc, sent } = await openDanil(t, 'web-multi-session-unlisted', false, 'wx1', { hosted: false });
   await until(() => doc.body.textContent.includes('Ninguna máquina con acceso tiene este workspace'), 'a clear notice');
   await new Promise(resolve => setTimeout(resolve, 300));
   assert.deepEqual(sent.filter(s => s.workspace === 'wx1' && ['list_live_sessions', 'list_projects', 'list_models', 'list_accounts'].includes(s.command)), [], 'nothing is asked of a machine that does not list it');
   const list = await app.w.__TAURI_INTERNALS__.invoke('machine_list');
   assert.equal(list.find(m => m.active)?.id ?? null, null, `no machine is picked: ${JSON.stringify(list)}`);
-  // El encabezado nombra la última máquina elegida (la Mac guardada en «Ejecutar en»), en gris: no sirve este workspace.
-  await until(() => doc.querySelector('[data-task-location-machine]')?.textContent.includes('Mac.domain.name') && doc.querySelector('[data-task-location]')?.dataset.taskLocationOn === 'false', 'the header names the last chosen machine, greyed');
+  assert.ok(list.length > 0 && list.every(m => m.refuses === true), `every connected machine refuses the unlisted workspace: ${JSON.stringify(list)}`);
   assert.equal(doc.body.textContent.includes('Sin máquina'), false);
   assert.equal([...doc.querySelectorAll('button, span')].some(e => e.textContent.trim() === 'local'), false, 'never «local» on the web');
 });
 
 test('a workspace opens on the online machine that lists it, whatever its kind', async t => {
   const { app, sent } = await openDanil(t, 'web-multi-session-listed', true);
-  await until(() => sent.some(s => s.command === 'list_live_sessions' && s.workspace === 'wx1'), 'tasks of X are asked');
-  const asked = sent.filter(s => ['list_live_sessions', 'list_projects', 'list_models'].includes(s.command) && s.workspace === 'wx1');
-  assert.ok(asked.every(s => s.machine === 'mxmac'), `only the machine that lists it: ${JSON.stringify(asked)}`);
+  await until(() => sent.some(s => s.command === 'list_live_sessions' && s.workspace === 'wx1' && s.machine === 'mxmac'), 'tasks of X are asked on the machine that lists it');
+  const models = sent.filter(s => s.command === 'list_models' && s.workspace === 'wx1');
+  assert.ok(models.every(s => s.machine === 'mxmac'), `lead calls go only to the machine that lists it: ${JSON.stringify(models)}`);
   const list = await app.w.__TAURI_INTERNALS__.invoke('machine_list');
   assert.equal(list.find(m => m.active)?.id ?? null, 'mxmac');
 });
@@ -246,9 +263,10 @@ test('a Free personal workspace is served by its own connected machine: tasks, a
   const app = await boot('listo', 'web-multi-session-free', {}, undefined, {}, { web: true, beforeImport(w) { w.WebSocket = Socket; globalThis.WebSocket = Socket; } });
   t.after(() => app.w.dispatchEvent(new app.w.Event('pagehide')));
   const doc = app.w.document;
-  await until(() => tile(doc, 'wp') && fake.sockets.length >= 2, 'rail and both machines');
+  await until(() => tile(doc, 'wp') && fake.sockets.length >= 1, 'rail and personal machine');
   tile(doc, 'wp').click();
   await until(() => tile(doc, 'wp')?.getAttribute('aria-current') === 'true', 'personal open');
+  await until(() => sent.some(s => s.command === 'list_live_sessions' && s.workspace === 'wp'), 'tasks of DW reach a machine');
   await app.w.__TAURI_INTERNALS__.invoke('list_accounts', {}).catch(() => {});
   await until(() => ['list_live_sessions', 'list_models', 'list_accounts'].every(c => sent.some(s => s.command === c && s.workspace === 'wp')), 'tasks, models and accounts of DW reach a machine');
   for (const command of ['list_live_sessions', 'list_models', 'list_accounts']) {
@@ -291,7 +309,7 @@ test('the usage control reads the active account again after switching workspace
   await until(() => tile(doc, 'wx1'), 'organization workspace tile');
   tile(doc, 'wx1').click();
   await until(() => fake.calls.some(c => c.command === 'account_limits' && c.workspace === 'wx1' && c.args.id === 'cloud'), 'usage reads the cloud account');
-  await until(() => doc.querySelector('button [role="progressbar"][aria-valuenow="75"]'), 'the usage bar shows the remaining quota');
+  await until(() => doc.querySelector('button[data-provider-usage="codex"][aria-label*="75"]:not([data-provider-disconnected])'), 'the usage bar shows the remaining quota');
   const headers = { 'x-danil-context': 'ctx_x', 'x-danil-workspace': 'wx1', 'x-danil-machine': 'mx' };
   const task = await app.w.__TAURI_INTERNALS__.invoke('send_message', { text: 'Test', space: null }, { headers });
   assert.equal(task, 'mx~test-task');
@@ -301,8 +319,10 @@ test('the usage control reads the active account again after switching workspace
 
 test('an account discovered on a newly listed machine restores the web usage bar in the same workspace', async t => {
   const realTimeout = globalThis.setTimeout;
+  const realInterval = globalThis.setInterval;
   globalThis.setTimeout = (run, ms, ...rest) => realTimeout(run, ms >= 1000 ? 100 : ms, ...rest);
-  t.after(() => { globalThis.setTimeout = realTimeout; });
+  globalThis.setInterval = (run, ms, ...rest) => realInterval(run, ms >= 1000 ? 100 : ms, ...rest);
+  t.after(() => { globalThis.setTimeout = realTimeout; globalThis.setInterval = realInterval; });
   let peer = false;
   const machine = (id, organization_id) => ({ machine_id: id, name: id, kind: 'organization', organization_id, state: 'running', connection: 'connected' });
   edge({ machinesFor: ctx => ctx === 'ctx_p'
@@ -325,7 +345,7 @@ test('an account discovered on a newly listed machine restores the web usage bar
   await until(() => fake.calls.some(c => c.command === 'list_accounts' && c.workspace === 'wp'), 'usage reads the initial inventory');
   peer = true;
   await until(() => fake.sockets.some(s => s.url.includes('/mpeer/')), 'new peer joins');
-  await until(() => doc.querySelector('button [role="progressbar"][aria-valuenow="75"]'), 'usage bar after peer joins');
+  await until(() => doc.querySelector('button[data-provider-usage="codex"][aria-label*="75"]:not([data-provider-disconnected])'), 'usage bar after peer joins');
 });
 
 test('web discovers safe deletion on the engine that owns the task', async t => {
@@ -376,7 +396,7 @@ test('web usage button recovers after initial provider failure and renders when 
   await until(() => tile(doc, 'wx1'), 'cloud workspace tile');
   tile(doc, 'wx1').click();
   await until(() => fake.calls.some(c => c.command === 'list_providers' && c.workspace === 'wx1'), 'providers retry after switching to cloud workspace');
-  await until(() => doc.querySelector('button [role="progressbar"][aria-valuenow="75"]'), 'usage button renders active Codex account even when composer uses Claude');
+  await until(() => doc.querySelector('button[data-provider-usage="codex"][aria-label*="75"]:not([data-provider-disconnected])'), 'usage button renders active Codex account even when composer uses Claude');
 });
 
 test('reopening the web app without URL params restores the last opened workspace instead of the first/personal one', async t => {

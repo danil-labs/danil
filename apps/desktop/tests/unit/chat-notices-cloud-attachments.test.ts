@@ -1312,3 +1312,129 @@ test("fallos de acciones de UI (stop_failed, queue save/load, source remove) van
     f.setMachineRoute(null);
   }
 });
+
+test("recargarMaterial marks projectReadError only when projectCatalog.changed fails, regardless of source/project order", async () => {
+  const deferred = <T,>() => {
+    let resolve!: (value: T) => void;
+    let reject!: (reason: unknown) => void;
+    const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+    return { promise, resolve, reject };
+  };
+
+  async function runScenario(order: "sources-fail-projects-first" | "sources-fail-sources-first" | "projects-fail-sources-first" | "workspaces-fail") {
+    let projectReadError: string | null = null;
+    let materialError: string | null = null;
+    let tokenSeq = 0;
+    const setProjectReadError = Object.assign(
+      (value: string | null) => { projectReadError = value; },
+      {
+        begin: () => ++tokenSeq,
+        setFor: (tok: number, value: string | null) => { if (tok === tokenSeq) projectReadError = value; },
+      },
+    );
+    const projectsD = deferred<unknown[]>();
+    const sourcesD = deferred<unknown[]>();
+
+    f.setMachineRoute(async (command) => {
+      if (command === "list_workspaces") {
+        if (order === "workspaces-fail") throw new Error("no machine has this workspace");
+        return { workspaces: [{ id: "ws1", context_root: "/tmp/ws1" }], active: "ws1" };
+      }
+      if (command === "list_sources") return sourcesD.promise;
+      return [];
+    });
+
+    try {
+      const att = f.createAttachments({
+        abrirSesion: async () => {},
+        activeView: {} as never,
+        adjuntosEn: new Map(),
+        asleep: () => false,
+        composer: {} as never,
+        confirmContext: () => {},
+        deLaTarea: () => undefined,
+        documentosEn: () => true,
+        draftOptions: () => undefined,
+        drafts: {} as never,
+        enCache: () => false,
+        enMaquina: () => undefined,
+        finishedTurns: new Map(),
+        grupos: () => [],
+        guardarCache: { save: () => {}, flush: () => {}, cancel: () => {} },
+        handoff: {} as never,
+        lifecycleRevision: 0,
+        machineName: (id) => id,
+        machines: () => [{ id: "m1", kind: "hosted", status: "connected" }],
+        pegadasEn: new Map(),
+        projectCatalog: { changed: () => projectsD.promise, setReady: () => {} } as never,
+        reconcileActiveTurns: async () => {},
+        refetchMachines: async () => {},
+        refreshSessions: async () => {},
+        sesiones: () => ({}),
+        sessionId: () => "t1",
+        sessionLists: {} as never,
+        setAlta: (() => {}) as never,
+        setAviso: (() => {}) as never,
+        setBloqueo: (() => {}) as never,
+        setCuentasTocadas: (() => {}) as never,
+        setDesdeDeTurno: (() => {}) as never,
+        setDraftBases: (() => {}) as never,
+        setEnCache: (() => {}) as never,
+        setError: (() => {}) as never,
+        setFolder: (() => {}) as never,
+        setMaterialError: ((v: string | null) => { materialError = v; }) as never,
+        setProjectReadError: setProjectReadError as never,
+        setSesiones: (() => {}) as never,
+        setSettlingTurns: (() => {}) as never,
+        setSources: (() => {}) as never,
+        setStartupReadError: (() => {}) as never,
+        setTaskSourcesError: (() => {}) as never,
+        setVentana: (() => {}) as never,
+        setVivas: (() => {}) as never,
+        shellCache: null,
+        soltarCola: () => {},
+        taskQueues: {} as never,
+        threads: {} as never,
+        workspaceActivo: () => "ws1",
+        workspaceContext: { beginMaterial: () => 1, currentMaterial: (r: number) => r === 1, generation: () => 1 } as never,
+      } as AttachmentsDeps);
+
+      const pending = att.recargarMaterial();
+      await new Promise((r) => setTimeout(r, 0));
+      if (order === "sources-fail-projects-first") {
+        projectsD.resolve([]);
+        await new Promise((r) => setTimeout(r, 0));
+        sourcesD.reject(new Error("sources down"));
+      } else if (order === "sources-fail-sources-first") {
+        sourcesD.reject(new Error("sources down"));
+        await new Promise((r) => setTimeout(r, 0));
+        projectsD.resolve([]);
+      } else if (order === "projects-fail-sources-first") {
+        sourcesD.resolve([]);
+        await new Promise((r) => setTimeout(r, 0));
+        projectsD.reject(new Error("projects down"));
+      }
+      await pending;
+      await new Promise((r) => setTimeout(r, 0));
+      return { projectReadError, materialError };
+    } finally {
+      f.setMachineRoute(null);
+    }
+  }
+
+  const s1 = await runScenario("sources-fail-projects-first");
+  assert.equal(s1.projectReadError, null, "source failure after projects resolve must not set projectReadError");
+  assert.match(s1.materialError ?? "", /sources down/);
+
+  const s2 = await runScenario("sources-fail-sources-first");
+  assert.equal(s2.projectReadError, null, "source failure before projects resolve must not set projectReadError");
+  assert.match(s2.materialError ?? "", /sources down/);
+
+  const s3 = await runScenario("projects-fail-sources-first");
+  assert.match(s3.projectReadError ?? "", /projects down/, "project failure after sources resolve must set projectReadError");
+  assert.match(s3.materialError ?? "", /projects down/);
+
+  const s4 = await runScenario("workspaces-fail");
+  assert.match(s4.projectReadError ?? "", /no machine has this workspace/, "list_workspaces failure before projects must set projectReadError");
+  assert.match(s4.materialError ?? "", /no machine has this workspace/);
+});
