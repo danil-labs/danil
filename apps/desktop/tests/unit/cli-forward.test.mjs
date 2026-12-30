@@ -28,6 +28,7 @@ test("el main de producción reenvía la CLI con pipes, archivos, salida descart
 pub fn background_dispatch() {}
 pub fn launch() -> Result<(), Error> { println!("window"); Ok(()) }
 pub fn stop_engine() -> i32 { println!("stop-engine"); 0 }
+pub fn check_desk_session(_out: Option<&std::ffi::OsStr>) -> i32 { println!("check-desk-session"); 0 }
 pub fn bundled_engine(exe: &std::path::Path) -> Option<std::path::PathBuf> {
     ["danil-engine", "seldon-runtime"].iter()
         .map(|name| exe.with_file_name(format!("{name}{}", std::env::consts::EXE_SUFFIX)))

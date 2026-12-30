@@ -68,18 +68,42 @@ let live = false;
 // Los cuadros los da la guarda mientras llega la respuesta: con el reloj de jsdom,
 // una máquina cargada parte una tanda en dos y el contador deja de ser determinista.
 // Va en globalThis antes del arranque, que así no lo pisa con el de jsdom.
+// `deltaFrames.ts` cadencia el pintado (~32 ms) midiendo `performance.now()` y
+// posponiendo con `setTimeout`: cada cuadro de 60 fps avanza 16 ms virtuales.
 let driven = null;
 let lastFrame = 0;
 let view = null;
+let virtualNowOffset = 0;
+let virtualTimers = [];
+let virtualTimerSeq = -1000;
+const realPerfNow = performance.now.bind(performance);
+const realSetTimeout = globalThis.setTimeout;
+const realClearTimeout = globalThis.clearTimeout;
+performance.now = () => realPerfNow() + virtualNowOffset;
+globalThis.setTimeout = (fn, ms, ...args) => {
+  if (driven && typeof ms === "number" && ms > 0 && ms <= 50) {
+    const id = --virtualTimerSeq;
+    virtualTimers.push({ id, dueAt: performance.now() + ms, fn: () => fn(...args) });
+    return id;
+  }
+  return realSetTimeout(fn, ms, ...args);
+};
+globalThis.clearTimeout = (id) => {
+  if (typeof id === "number" && id <= -1000) {
+    virtualTimers = virtualTimers.filter((t) => t.id !== id);
+    return;
+  }
+  realClearTimeout(id);
+};
 globalThis.requestAnimationFrame = (cb) => {
-  if (!driven) return view ? view.requestAnimationFrame(cb) : setTimeout(() => cb(performance.now()), 16);
+  if (!driven) return view ? view.requestAnimationFrame(cb) : realSetTimeout(() => cb(performance.now()), 16);
   driven.set(--lastFrame, cb);
   return lastFrame;
 };
 globalThis.cancelAnimationFrame = (id) => {
   if (id < 0) driven?.delete(id);
   else if (view) view.cancelAnimationFrame(id);
-  else clearTimeout(id);
+  else realClearTimeout(id);
 };
 
 const app = await boot("listo", "delta-cost", {
@@ -130,6 +154,11 @@ async function quiet(ms = 300) {
   o.disconnect();
 }
 const frame = () => {
+  virtualNowOffset += 16;
+  const now = performance.now();
+  const ready = virtualTimers.filter((t) => t.dueAt <= now);
+  virtualTimers = virtualTimers.filter((t) => t.dueAt > now);
+  for (const t of ready) t.fn();
   const due = [...driven.values()];
   driven.clear();
   for (const cb of due) cb(performance.now());
@@ -160,8 +189,10 @@ for (let i = 0; i < pieces.length; i++) {
 }
 await frame();
 await frame();
+await frame();
 const { user, system } = process.cpuUsage(cpu);
 driven = null;
+virtualTimers = [];
 const ms = (user + system) / 1000;
 observer.disconnect();
 

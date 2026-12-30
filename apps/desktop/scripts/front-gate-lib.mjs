@@ -6,14 +6,20 @@
 import { existsSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 
+const PREREQUISITE_STAGES = new Set(["engine", "vite"]);
+
 /**
  * Classifies HEAD verify outcomes against base-branch re-runs of the failing steps.
+ * Fails closed if any build/engine prerequisite that passed on HEAD fails or is missing
+ * while reconstructing the base worktree, so missing bundles on base can never mask a
+ * regression in an `afterBuild`/`measured` step.
  *
  * @param {{ steps: Array<{ name: string, status: string, expectedSkip?: boolean, stage?: string }> }} headReport
- * @param {{ steps: Array<{ name: string, status: string }> } | null} baseReport
+ * @param {{ steps: Array<{ name: string, status: string, stage?: string }> } | null} baseReport
  */
 export function classifyFrontGateDiff(headReport, baseReport = null) {
   const headSteps = Array.isArray(headReport?.steps) ? headReport.steps : [];
+  const headByName = new Map(headSteps.map((step) => [step.name, step]));
   const headFailures = headSteps.filter((step) => step.status === "failed");
   const unexpectedSkips = headSteps.filter((step) => step.status === "skipped" && !step.expectedSkip);
 
@@ -23,12 +29,35 @@ export function classifyFrontGateDiff(headReport, baseReport = null) {
       regressions: [],
       newFailures: [],
       preExistingFailures: [],
+      basePrerequisiteFailures: [],
       unexpectedSkips,
     };
   }
 
   const baseSteps = Array.isArray(baseReport?.steps) ? baseReport.steps : [];
   const baseByName = new Map(baseSteps.map((step) => [step.name, step]));
+
+  const basePrerequisiteFailures = [];
+  const seenPrereq = new Set();
+  for (const baseStep of baseSteps) {
+    const headStep = headByName.get(baseStep.name);
+    const stage = baseStep.stage ?? headStep?.stage;
+    if (!PREREQUISITE_STAGES.has(stage)) continue;
+    if (headStep?.status === "ok" && baseStep.status !== "ok" && !seenPrereq.has(baseStep.name)) {
+      seenPrereq.add(baseStep.name);
+      basePrerequisiteFailures.push({ name: baseStep.name, stage, baseStatus: baseStep.status });
+    }
+  }
+  if (needsBuildForSteps(headFailures)) {
+    for (const headStep of headSteps) {
+      if (!PREREQUISITE_STAGES.has(headStep.stage) || headStep.status !== "ok") continue;
+      const baseStep = baseByName.get(headStep.name);
+      if ((!baseStep || baseStep.status !== "ok") && !seenPrereq.has(headStep.name)) {
+        seenPrereq.add(headStep.name);
+        basePrerequisiteFailures.push({ name: headStep.name, stage: headStep.stage, baseStatus: baseStep?.status ?? "missing" });
+      }
+    }
+  }
 
   const regressions = [];
   const newFailures = [];
@@ -46,10 +75,15 @@ export function classifyFrontGateDiff(headReport, baseReport = null) {
   }
 
   return {
-    ok: regressions.length === 0 && newFailures.length === 0 && unexpectedSkips.length === 0,
+    ok:
+      regressions.length === 0 &&
+      newFailures.length === 0 &&
+      basePrerequisiteFailures.length === 0 &&
+      unexpectedSkips.length === 0,
     regressions,
     newFailures,
     preExistingFailures,
+    basePrerequisiteFailures,
     unexpectedSkips,
   };
 }
