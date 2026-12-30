@@ -287,7 +287,7 @@ test("inline subtask composer preserves subtask mode unless explicitly overridde
             {
               agent: () => "claude",
               configDeLaSesion: () => ({ provider: "claude", model: null, effort: null, permissionMode: "auto" }),
-              conversationScope: (id, projectId) => ({ project: projectId ?? "p1", session: id }),
+              conversationScope: (id, projectId) => ({ workspace: "w1", generation: 1, project: projectId ?? "p1", session: id }),
               drafts: drafts as never,
               effort: () => "",
               enviar: (async (payload: Record<string, unknown>) => {
@@ -297,6 +297,7 @@ test("inline subtask composer preserves subtask mode unless explicitly overridde
               filaDe: () => undefined,
               handoff: { view: () => ({ stopping: false, pending: false }), requestStop: async () => {} } as never,
               hilos: () => ({ sub1: [] }) as never,
+              threads: { outboxRepeat: () => false },
               loadThread: async () => {},
               marcarQuieta: () => {},
               model: () => "",

@@ -41,7 +41,7 @@ test("without the new fields, or with unusable dates, the line falls back or dis
 });
 
 test("the organization read keeps the status fields and drops malformed ones without failing", async () => {
-  let value: Record<string, unknown> = { organization_id: "org_ABC123", plan_key: "team", state: "active", payer: { is_you: true }, ...base,
+  let value: Record<string, unknown> = { organization_id: "org_ABC123", plan_key: "team", payer: { is_you: true }, ...base, state: "active",
     cancel_at: "2027-01-11T06:00:00Z", payment_method_required: true, suspension_reason: null };
   const api = billingV2({ call: async () => Response.json(value), mutation: async () => { throw new Error("unexpected mutation"); } }, "org_ABC123");
   const read = await api.organization();

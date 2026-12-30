@@ -35,7 +35,7 @@ class FakeSocket implements SocketLike {
   }
   close(code = 1000, reason = "") {
     this.readyState = 3;
-    this.onclose?.({ code, reason });
+    this.onclose?.({ code, reason } as Parameters<NonNullable<typeof this.onclose>>[0]);
   }
 }
 

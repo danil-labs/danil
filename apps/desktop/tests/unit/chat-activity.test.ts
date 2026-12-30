@@ -243,7 +243,8 @@ test("consolidateTurnActivities reconciles historical step without ID and observ
   };
 
   // Order A: historical (no ID) BEFORE anchor + observed (tool-1) -> 1 reconciled step.
-  const histBefore = consolidateTurnActivities([
+  type TestMsg = { role: string; text: string; meta?: string; paso?: ReturnType<typeof pasoDe> };
+  const histBefore = consolidateTurnActivities<TestMsg>([
     { tipo: "msg", i: 0, msg: { role: "user", text: "lee" } },
     { tipo: "pasos", i: 1, pasos: [historicalNoId] },
     { tipo: "pasos", i: 2, pasos: [], activity: observedRun, observedActivity: true },
@@ -252,7 +253,7 @@ test("consolidateTurnActivities reconciles historical step without ID and observ
   assert.equal(histBefore[1].activity!.messages.find((m) => Boolean(m.paso))?.paso?.id, "tool-1");
 
   // Order B: observed (tool-1) BEFORE historical (no ID) -> 1 reconciled step.
-  const obsBefore = consolidateTurnActivities([
+  const obsBefore = consolidateTurnActivities<TestMsg>([
     { tipo: "msg", i: 0, msg: { role: "user", text: "lee" } },
     { tipo: "pasos", i: 1, pasos: [], activity: { ...observedRun, anchorIndex: 1 }, observedActivity: true },
     { tipo: "pasos", i: 2, pasos: [historicalNoId] },

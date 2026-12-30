@@ -67,7 +67,7 @@ test("texto, razonamiento o background cierran pasos previos sin tool_done y too
   assert.deepEqual(trasRazonar.filter((m) => m.paso).map((m) => m.paso?.corriendo), [false, false]);
   const trasDelta = anexarDelta(msgs, { text: "Hecho.", segmentId: "seg1", author: null });
   assert.deepEqual(trasDelta.filter((m) => m.paso).map((m) => m.paso?.corriendo), [false, false]);
-  const trasFondo = transcriptEvent(msgs, { ...base, kind: "background", text: "" }, { author: null });
+  const trasFondo = transcriptEvent(msgs, { ...base, kind: "background", text: "" } as Parameters<typeof transcriptEvent>[1], { author: null });
   assert.deepEqual(trasFondo.filter((m) => m.paso).map((m) => m.paso?.corriendo), [false, false]);
 
   // Una fila inactiva nunca nombra el paso en gerundio.

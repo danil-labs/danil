@@ -51,7 +51,7 @@ test("an acceptance that fails leaves the request pending with its cause, and a 
     ? { status: 403, body: { code: "admin_required" } }
     : { status: 200, body: { state: "pending", transfer_id: "8e32f46e-1111-2222-3333-444444444444" } });
   assert.deepEqual(
-    await moveWorkspace(accept.send, { id: "42", version: 5 }, source, { org: "org_team", name: "Equipo", context: "ctx-team", immediate: true }, "key-1"),
+    await moveWorkspace(accept.send, { id: "42", version: 5 }, source, { org: "org_team", name: "Equipo", context: "ctx-team", immediate: true }, "00000000-0000-4000-8000-000000000001"),
     { state: "pending", warning: "admin_required" },
   );
   const refused = fake(() => ({ status: 403, body: { code: "workspace_owner_required" } }));

@@ -226,14 +226,15 @@ test("executePluginProxyHttp reenvía GET y POST de /v1/inventory/inventories al
 });
 
 test("executePluginProxyHttp en modo Desk delega a deskFetch con context, workspaceId y normalización de JSON y errores", async () => {
-  let captured: {
+  type CapturedCall = {
     method: string;
     path: string;
     body: unknown;
     idempotencyKey?: string;
     context?: string;
     workspaceId?: string;
-  } | null = null;
+  };
+  let captured: CapturedCall | null = null;
   const res = await executePluginProxyHttp(
     {
       method: "POST",
@@ -245,9 +246,9 @@ test("executePluginProxyHttp en modo Desk delega a deskFetch con context, worksp
     },
     {
       origin: null,
-      deskFetch: async (method, path, body, idempotencyKey, context, workspaceId) => {
+      deskFetch: async <T,>(method: string, path: string, body?: unknown, idempotencyKey?: string, context?: string, workspaceId?: string) => {
         captured = { method, path, body, idempotencyKey, context, workspaceId };
-        return { status: 200, body: { status: "connected" }, retry_after_ms: 2500 };
+        return { status: 200, body: { status: "connected" } as T, retry_after_ms: 2500 };
       },
     },
   );
@@ -256,12 +257,13 @@ test("executePluginProxyHttp en modo Desk delega a deskFetch con context, worksp
   assert.deepEqual(res.body, { status: "connected" });
   assert.equal(res.headers["content-type"], "application/json");
   assert.equal(res.headers["retry-after"], "3");
-  assert.equal(captured?.method, "POST");
-  assert.equal(captured?.path, "/v1/messaging/connect-sessions/cs_1/complete");
-  assert.deepEqual(captured?.body, { selected_asset_id: "page_1" });
-  assert.equal(captured?.idempotencyKey, "idem-fixed-1");
-  assert.equal(captured?.context, "ctx_desk_1");
-  assert.equal(captured?.workspaceId, "42");
+  const seenCapture = captured as CapturedCall | null;
+  assert.equal(seenCapture?.method, "POST");
+  assert.equal(seenCapture?.path, "/v1/messaging/connect-sessions/cs_1/complete");
+  assert.deepEqual(seenCapture?.body, { selected_asset_id: "page_1" });
+  assert.equal(seenCapture?.idempotencyKey, "idem-fixed-1");
+  assert.equal(seenCapture?.context, "ctx_desk_1");
+  assert.equal(seenCapture?.workspaceId, "42");
 
   // String vacío -> undefined; string JSON inválido -> 400 sin llamar deskFetch
   let calls = 0;
@@ -269,10 +271,10 @@ test("executePluginProxyHttp en modo Desk delega a deskFetch con context, worksp
     { method: "POST", path: "/v1/messaging/campaigns/c1/pause", body: "", context: "ctx_1" },
     {
       origin: null,
-      deskFetch: async (_m, _p, body) => {
+      deskFetch: async <T,>(_m: string, _p: string, body?: unknown) => {
         calls++;
         assert.equal(body, undefined);
-        return { status: 204, body: null };
+        return { status: 204, body: null as T };
       },
     },
   );
@@ -284,9 +286,9 @@ test("executePluginProxyHttp en modo Desk delega a deskFetch con context, worksp
     { method: "POST", path: "/v1/messaging/campaigns", body: "{not json", context: "ctx_1" },
     {
       origin: null,
-      deskFetch: async () => {
+      deskFetch: async <T,>() => {
         calls++;
-        return { status: 200, body: {} };
+        return { status: 200, body: {} as T };
       },
     },
   );
@@ -300,9 +302,9 @@ test("executePluginProxyHttp en modo Desk delega a deskFetch con context, worksp
       { method, path: "/v1/messaging/channels/ch_1", body: { nope: true }, context: "ctx_1" },
       {
         origin: null,
-        deskFetch: async () => {
+        deskFetch: async <T,>() => {
           calls++;
-          return { status: 200, body: {} };
+          return { status: 200, body: {} as T };
         },
       },
     );
@@ -344,9 +346,9 @@ test("listInboxAgents en Desk sin context devuelve [] sin llamar deskFetch y con
     { context: null, workspaceId: "42" },
     {
       origin: null,
-      deskFetch: async () => {
+      deskFetch: async <T,>() => {
         called++;
-        return { status: 200, body: [] };
+        return { status: 200, body: [] as T };
       },
     },
   );
@@ -359,7 +361,7 @@ test("listInboxAgents en Desk sin context devuelve [] sin llamar deskFetch y con
     { context: "ctx_1", workspaceId: "42" },
     {
       origin: null,
-      deskFetch: async (_m, _p, _b, _k, context, workspaceId) => {
+      deskFetch: async <T,>(_m: string, _p: string, _b?: unknown, _k?: string, context?: string, workspaceId?: string) => {
         called++;
         gotContext = context;
         gotWorkspace = workspaceId;
@@ -370,7 +372,7 @@ test("listInboxAgents en Desk sin context devuelve [] sin llamar deskFetch y con
               { id: "agt_1", name: "Ventas", description: "Atiende leads", status: "active" },
               { id: "agt_2", name: "Viejo", description: null, status: "archived" },
             ],
-          },
+          } as T,
         };
       },
     },
@@ -490,7 +492,7 @@ test("classifyConnectProblem y parseAllowedOriginsInput cubren errores 410/409/4
   const upgradeSession = parseConnectSessionPayload({
     server: "danil-messaging",
     tool: "messaging_connect_channel_start",
-    args: { channel_type: "whatsapp" },
+    arguments: { channel_type: "whatsapp" },
     result: {
       structuredContent: {
         error: { code: "plan_upgrade_required" },
@@ -563,7 +565,8 @@ test("subscribeMessagingEvents en Desk abre con context+workspaceId, filtra por 
 
   // Flujo normal: apertura, filtrado por subscriptionId, reenvío y cierre limpio
   const invokes: Array<{ command: string; args?: Record<string, unknown> }> = [];
-  let listener: ((payload: unknown) => void) | null = null;
+  type SseHandler = (payload: unknown) => void;
+  let listener: SseHandler | null = null;
   let unlistened = 0;
   const received: PluginSseEvent[] = [];
 
@@ -596,9 +599,10 @@ test("subscribeMessagingEvents en Desk abre con context+workspaceId, filtra por 
     args: { context: "ctx_desk_42", workspaceId: "77", channelId: "ch_wa_1" },
   });
   assert.ok(listener);
+  const emit = listener as SseHandler;
 
   // Evento de otra suscripción se ignora
-  listener!({
+  emit({
     subscriptionId: "sse_other",
     kind: "event",
     id: "evt_0",
@@ -607,7 +611,7 @@ test("subscribeMessagingEvents en Desk abre con context+workspaceId, filtra por 
     raw: "{\"id\":\"wrong\"}",
   });
   // Evento de la suscripción activa se reenvía
-  listener!({
+  emit({
     subscriptionId: "sse_sub_1",
     kind: "event",
     id: "evt_1",
@@ -633,7 +637,8 @@ test("subscribeMessagingEvents en Desk detiene en stopped 401/403, cierra si se 
 
   // Caso 1: stopped 401 y 403 invocan onStop y limpian listener
   for (const status of [401, 403] as const) {
-    let listener: ((payload: unknown) => void) | null = null;
+    type SseHandler = (payload: unknown) => void;
+  let listener: SseHandler | null = null;
     let unlistened = 0;
     const stops: Array<{ status: 401 | 403 }> = [];
     const events: PluginSseEvent[] = [];
@@ -1036,9 +1041,9 @@ test("listMessagingChannels y listCustomHttpConnectors leen listas activas y deg
       { context: null, workspaceId: "42" },
       {
         origin: null,
-        deskFetch: async () => {
+        deskFetch: async <T,>() => {
           called++;
-          return { status: 200, body: [] };
+          return { status: 200, body: [] as T };
         },
       },
     ),
@@ -1050,7 +1055,7 @@ test("listMessagingChannels y listCustomHttpConnectors leen listas activas y deg
     { context: "ctx_1", workspaceId: "42" },
     {
       origin: null,
-      deskFetch: async (_m, path) => {
+      deskFetch: async <T,>(_m: string, path: string) => {
         assert.equal(path, "/v1/messaging/channels");
         return {
           status: 200,
@@ -1060,7 +1065,7 @@ test("listMessagingChannels y listCustomHttpConnectors leen listas activas y deg
               { id: "ch_2", channel_type: "instagram", name: "@danil", status: "archived" },
               { id: "ch_3", channel_type: "web", identity: "danil.ai", status: "active" },
             ],
-          },
+          } as T,
         };
       },
     },
@@ -1074,7 +1079,7 @@ test("listMessagingChannels y listCustomHttpConnectors leen listas activas y deg
     { context: "ctx_1", workspaceId: "42" },
     {
       origin: null,
-      deskFetch: async (_m, path) => {
+      deskFetch: async <T,>(_m: string, path: string) => {
         assert.equal(path, "/v1/connectors/custom");
         return {
           status: 200,
@@ -1083,7 +1088,7 @@ test("listMessagingChannels y listCustomHttpConnectors leen listas activas y deg
               { id: "c1", slug: "bitrix24", display_name: "Bitrix24 CRM", state: "active", operations: [{}, {}] },
               { id: "c2", slug: "old", display_name: "Old", state: "disabled", operations: [] },
             ],
-          },
+          } as T,
         };
       },
     },
@@ -1095,7 +1100,7 @@ test("listMessagingChannels y listCustomHttpConnectors leen listas activas y deg
   assert.deepEqual(
     await listCustomHttpConnectors(
       { context: "ctx_1", workspaceId: "42" },
-      { origin: null, deskFetch: async () => ({ status: 501, body: {} }) },
+      { origin: null, deskFetch: async <T,>() => ({ status: 501, body: {} as T }) },
     ),
     [],
   );

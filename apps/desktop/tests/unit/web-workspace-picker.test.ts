@@ -43,7 +43,7 @@ function fixture() {
       prefs.set(c, new Set([path.split("/").at(-1)!]));
       return new Response(null, { status: 204, headers: headers(c) });
     },
-  }, { store: { getItem: (k: string) => store.get(k), setItem: (k: string, v: string) => store.set(k,v), removeItem: (k: string) => store.delete(k) } as Storage,
+  }, { store: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) } as unknown as Storage,
     connect: async () => { connections++; }, added: () => { added++; } });
   return { picker, writes, families, mismatch: () => { mismatch = true; }, deny: () => { deny = true; }, connections: () => connections, added: () => added };
 }
@@ -101,8 +101,8 @@ test("an organization without a context is listed once and admitted on its own",
     async call(path) { assert.equal(path, "identity/sessions/catalog"); return Response.json(body); },
     async mutation(path, init) {
       assert.equal(path, "identity/contexts");
-      admitted = JSON.parse(String(init.body));
-      assert.match(new Headers(init.headers).get("Idempotency-Key") ?? "", /./);
+      admitted = JSON.parse(String(init?.body));
+      assert.match(new Headers(init?.headers).get("Idempotency-Key") ?? "", /./);
       events.push("admitted");
       return Response.json({ context_id: "c9", org: "org_B" });
     },

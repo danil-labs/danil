@@ -690,6 +690,7 @@ describe("the window transport reads me through the shared session read", () => 
     await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/me", context: "ctx_a" });
     t.mock.timers.setTime(60_000);
     const profile = await webAccountProfile(scoped).read();
+    assert.ok(profile);
     assert.deepEqual([profile.name, profile.email], ["Ana", "a@example.test"]);
     await web.handle("danil_edge_fetch", { method: "GET", path: "/v1/identity/me", context: "ctx_b" });
     assert.deepEqual(me, [""], "one read for the person, without context; other contexts and late readers included");

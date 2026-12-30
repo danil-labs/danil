@@ -76,12 +76,12 @@ test("a failed or malformed read keeps the last known machines; rows without ids
 });
 
 test("hosted and connected rows from machine-provisioning normalize to organization and personal in Desk", () => {
-  const rows = [
+  const rows = ([
     { machine_id: "mch_vm", name: "Nube Danil", state: "stopped", connection: "disconnected", kind: "hosted", organization_id: "org_danil" },
     { machine_id: "mch_alien", name: "Otra Org", state: "running", connection: "connected", kind: "hosted", organization_id: "org_other" },
     { machine_id: "mch_pc", name: "PC-de-Ana", state: "running", connection: "disconnected", kind: "connected", person_id: "user_01A", organization_id: "org_danil" },
     { machine_id: "mch_mac_danil", name: "MacBook-de-Ana", state: "running", connection: "connected", kind: "connected", person_id: "user_01A", organization_id: "org_danil" },
-  ].map(machineToComputer);
+  ] as unknown as Parameters<typeof machineToComputer>[0][]).map(machineToComputer);
   const merged = mergeContextMachines([{ context: DANIL, computers: rows }], new Set(["mch_mac_danil"]));
   assert.deepEqual(merged.map(infoOf).map((m) => [m.id, m.name, m.wakes, m.kind]), [
     ["mch_vm", "Nube Danil", true, "organization"],

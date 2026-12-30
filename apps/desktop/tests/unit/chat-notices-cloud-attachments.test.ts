@@ -197,9 +197,10 @@ test("send.ts passes moved cloud attachments to taskQueues.enqueue when send_mes
         openTask: () => {},
       } as unknown as SendDeps["activeView"],
       adoptarNacida: () => {},
-      advanceTurn: () => {},
+      advanceTurn: () => 0,
       agents: () => [],
       apagadas: () => ({}),
+      vivas: () => [],
       attachmentsFor: async (paths) => paths.map(() => movedPath),
       carryModule: () => null,
       catalogos: () => ({}),
@@ -331,9 +332,9 @@ test("send-gates.ts moves attachments before enqueuing on remote tasks even when
     abrirConComando: async () => true,
     agent: () => "claude",
     archivos: () => draftFiles,
-    attachmentsFor: async (paths, options) => {
+    attachmentsFor: async (paths: string[], options: unknown) => {
       movedCalls.push({ paths, options });
-      return paths.map((p) => `/home/vm/.danil/attachments/${p.split("/").pop()}`);
+      return paths.map((p: string) => `/home/vm/.danil/attachments/${p.split("/").pop()}`);
     },
     borrador: () => ({ input: draftText, task_mentions: [], recipients: [] } as never),
     busy: () => true,
@@ -345,14 +346,14 @@ test("send-gates.ts moves attachments before enqueuing on remote tasks even when
     effortDelTurno: () => null,
     ejecutarComando: async () => null,
     encolar: () => {},
-    encolarYSoltar: (text, attachments) => { queuedCalls.push({ text, attachments }); },
+    encolarYSoltar: (text: string, attachments: string[]) => { queuedCalls.push({ text, attachments }); },
     engineCanDispatch: () => canDispatch,
     enviar: async () => true,
     filaDe: () => undefined,
     gateSeq: 0,
     input: () => draftText,
     leerTarea: async () => ({ turns: [] } as never),
-    machineName: (id) => id,
+    machineName: (id: string) => id,
     machines: () => [],
     model: () => "",
     modo: () => "auto",
@@ -366,10 +367,10 @@ test("send-gates.ts moves attachments before enqueuing on remote tasks even when
     queueBusy: () => true,
     runOn: () => null,
     sessionId: () => "cmp_cloud~t1",
-    setArchivos: (files) => { draftFiles = files; },
+    setArchivos: (files: string[]) => { draftFiles = files; },
     setAviso: (() => {}) as never,
     setError: (() => {}) as never,
-    setInput: (value) => { draftText = value; },
+    setInput: (value: string) => { draftText = value; },
     setPermissions: (() => {}) as never,
     setRunOn: () => {},
     sideCommand: () => null,
@@ -378,7 +379,7 @@ test("send-gates.ts moves attachments before enqueuing on remote tasks even when
     vivas: () => [],
     workspaceActivo: () => "ws1",
     workspaceContext: { generation: () => 1 } as never,
-  } as SendGatesDeps);
+  } as unknown as SendGatesDeps);
 
   // Remota + engineCanDispatch=false + adjuntos -> DEBE mover adjuntos antes de encolar.
   assert.equal(await gates.mandar(["/Users/alice/foto.png"]), true);
@@ -432,7 +433,7 @@ test("pegarImagen routes to targetSession when provided (split inline view) and 
       asleep: () => false,
       composer: {} as never,
       confirmContext: () => {},
-      deLaTarea: (id) => (id ? routes[id] : undefined),
+      deLaTarea: (id: string | null | undefined) => (id ? routes[id] : undefined),
       documentosEn: () => true,
       draftOptions: () => undefined,
       drafts: {} as never,
@@ -443,7 +444,7 @@ test("pegarImagen routes to targetSession when provided (split inline view) and 
       guardarCache: { save: () => {}, flush: () => {}, cancel: () => {} },
       handoff: {} as never,
       lifecycleRevision: 0,
-      machineName: (id) => id,
+      machineName: (id: string) => id,
       machines: () => [],
       pegadasEn,
       projectCatalog: {} as never,
@@ -477,7 +478,7 @@ test("pegarImagen routes to targetSession when provided (split inline view) and 
       threads: {} as never,
       workspaceActivo: () => "ws1",
       workspaceContext: { generation: () => 1 } as never,
-    } as AttachmentsDeps);
+    } as unknown as AttachmentsDeps);
 
     const cloudPath = await att.pegarImagen("image/png", "AAAA", "cap.png", "cmp_cloud~sub1");
     assert.equal(cloudPath, "/home/vm/.danil/paste-1.png");
@@ -540,7 +541,7 @@ test("elegirModo silencia chat.mode.unsupported/not_running y solo avisa en bann
       notifyProfiles: () => {},
       onModeUnconfirmed: (sesion) => { modeBanners.push(sesion); },
       opcionesDeLaTarea: () => ({ headers: {} }),
-      permissions: () => [{ session: "t1", requestId: "p1", tool: "Bash", target: "ls", llegada: 1 }],
+      permissions: () => [{ session: "t1", requestId: "p1", tool: "Bash", target: "ls", llegada: 1, origin: { etiqueta: "local", kind: "folder", location: "/tmp", foreign: false } }],
       project: () => "p1",
       reatarVistaPrevia: async () => {},
       responderPermiso: async (p) => { approved.push(p); },
@@ -803,10 +804,10 @@ test("cupo sin cambio de cuenta no pinta fila en chatBlocksCache ni en SiguioTra
     helpers: { isInterruption: () => false, systemStep: () => null },
   } as never, undefined);
 
-  const cupoBlocks = blocks.filter((b) => b.msg?.meta === "cupo");
+  const cupoBlocks = blocks.filter((b): b is Extract<typeof b, { msg: unknown }> => "msg" in b && b.msg.meta === "cupo");
   assert.equal(cupoBlocks.length, 1, "solo debe conservarse el cupo con cambio de cuenta");
-  assert.deepEqual(cupoBlocks[0]?.msg?.quota, { from: "Cuenta A", to: "Cuenta B" });
-  assert.equal(blocks.some((b) => b.msg?.meta === "fallo"), false, "el fallo sin_cupo resuelto sigue desapareciendo");
+  assert.deepEqual(cupoBlocks[0]?.msg.quota, { from: "Cuenta A", to: "Cuenta B" });
+  assert.equal(blocks.some((b) => "msg" in b && b.msg.meta === "fallo"), false, "el fallo sin_cupo resuelto sigue desapareciendo");
 
   const host = document.createElement("div");
   document.body.appendChild(host);
@@ -833,6 +834,9 @@ test("task_loop_detected conserva meta y HitoDelHilo ofrece botón Detener cuand
   document.body.appendChild(host);
   const dispose = f.render(() => f.HitoDelHilo({
     msg: msgs[0]!,
+    vigente: true,
+    onReintentar: () => {},
+    onCuentas: () => {},
     onDetener: () => { stopped++; },
     onAjustes: () => { openedSettings++; },
   }), host);
@@ -851,7 +855,7 @@ test("task_loop_detected conserva meta y HitoDelHilo ofrece botón Detener cuand
   // Sin onDetener (tarea quieta) no muestra el botón Detener.
   const quietHost = document.createElement("div");
   document.body.appendChild(quietHost);
-  const disposeQuiet = f.render(() => f.HitoDelHilo({ msg: msgs[0]! }), quietHost);
+  const disposeQuiet = f.render(() => f.HitoDelHilo({ msg: msgs[0]!, vigente: true, onReintentar: () => {}, onCuentas: () => {} }), quietHost);
   try {
     assert.equal(quietHost.querySelector("[data-loop-stop]"), null);
   } finally {
@@ -943,12 +947,15 @@ test("chat.steer.unconfirmed adjunta estado al ítem en MessageQueue sin inyecta
       items: [{ id: "q1", text: "revisa el diff", provider: "claude", model: null, effort: null, permission_mode: null, attachments: [] }],
       unconfirmed: steerUnconfirmed().map((x) => x.id),
       blocked: true,
+      retenida: null,
       agentes: [],
       actual: { agent: "claude", model: "" },
       onEditar: () => {},
       onBorrar: () => {},
       onEditando: () => {},
       onMandar: () => {},
+      onDetenerYEnviar: async () => {},
+      onReenviar: async () => {},
     }), host);
     try {
       const note = host.querySelector("[data-queue-steer-unconfirmed]");
@@ -1142,7 +1149,7 @@ test("fallos de acciones de UI (stop_failed, queue save/load, source remove) van
       leerTarea: async () => ({ turns: [] } as never),
       lifecycleRevision: 0,
       loadResult: () => {},
-      machineName: (id) => id,
+      machineName: (id: string) => id,
       machineOf: () => undefined,
       machineWaits: () => ({}),
       machineWakes: () => false,
@@ -1167,14 +1174,14 @@ test("fallos de acciones de UI (stop_failed, queue save/load, source remove) van
       watchProfiles: () => () => [],
       workspaceActivo: () => "ws1",
       workspaceContext: { generation: () => 1 } as never,
-    } as ThreadStreamDeps);
+    } as unknown as ThreadStreamDeps);
 
     capturedOnSaveFailure?.(new Error("raw-disk-error"), { session: "t1" });
     dispose();
   });
 
   await assert.rejects(() => capturedStop!({ workspace: "ws1", generation: 1, project: "p1", session: "t1", route: undefined }));
-  assert.deepEqual(errors, ["No se pudo guardar la cola.", "No se pudo detener el turno."]);
+  assert.deepEqual(errors, ["No se pudo guardar la cola.", "No se pudo detener el turno."] as Array<string | null>);
   assert.equal(appended.length, 0, "stop_failed y queue.save_failed no deben inyectarse en el hilo");
 
   // 2) context-source: shell.queue.load_failed -> setError

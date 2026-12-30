@@ -5,7 +5,8 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Fleet, type FleetError, type Link, type MachineState } from "@danil/fleet";
+import { Fleet, type FleetError, type Link } from "@danil/fleet";
+type MachineState = ReturnType<Link["state"]>;
 import { callEngine, setMachineRoute } from "../../../../packages/engine-client/src/client.ts";
 import { sendWithFreeRouterRetry } from "../../../../packages/features/chat/src/queries/free-router-send.ts";
 import { createRouter } from "../../../../packages/features/machines/src/queries/router.ts";
