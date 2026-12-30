@@ -16,6 +16,10 @@ export function createSentTracker() {
       last.set(key, text);
       return true;
     },
+    /** La próxima vez se envía aunque sea igual: quien vuelve a tocar un aviso quiere volver a esa pantalla. */
+    forget(key: string) {
+      last.delete(key);
+    },
     /** El evento `load` del iframe: un `danil:ready` previo era de este mismo documento; si no, es un documento nuevo. */
     onLoad() {
       if (seenReadyBeforeLoad) seenReadyBeforeLoad = false;

@@ -121,7 +121,7 @@ export function haceCuanto(ms: number): string {
   const seg = Math.round((Date.now() - ms) / 1000);
   if (seg < 60) return t("common.ago.just_now");
   const min = Math.round(seg / 60);
-  return min < 60
-    ? t("common.ago.minutes", { count: min })
-    : t("common.ago.hours", { count: Math.round(min / 60) });
+  if (min < 60) return t("common.ago.minutes", { count: min });
+  const h = Math.round(min / 60);
+  return h < 48 ? t("common.ago.hours", { count: h }) : t("common.ago.days", { count: Math.round(h / 24) });
 }

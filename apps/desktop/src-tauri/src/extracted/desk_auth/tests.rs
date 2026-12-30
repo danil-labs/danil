@@ -1619,6 +1619,25 @@ fn plugin_proxy_allowlist_capabilities_and_traversal_guards() {
         assert!(!allowed_plugin_proxy(bad_method, "/v1/messaging/channels"));
     }
 
+    // La campana es una sola lectura exacta, con el workspace de quien mira.
+    assert_eq!(
+        session::capability_of("/v1/notifications"),
+        "notifications"
+    );
+    assert!(allowed("GET", "/v1/notifications"));
+    assert!(is_plugin_proxy_path("/v1/notifications"));
+    for (method, path) in [
+        ("POST", "/v1/notifications"),
+        ("DELETE", "/v1/notifications"),
+        ("GET", "/v1/notifications/"),
+        ("GET", "/v1/notifications?limit=1"),
+        ("GET", "/v1/notifications/internal"),
+        ("GET", "/v1/Notifications"),
+        ("GET", "/v1/notifications2"),
+    ] {
+        assert!(!allowed(method, path), "{method} {path}");
+    }
+
     for blocked in [
         "/v1/messaging/events",
         "/v1/messaging/EVENTS",

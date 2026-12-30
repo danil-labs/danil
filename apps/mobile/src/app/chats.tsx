@@ -73,7 +73,7 @@ function useOnline(): boolean {
  * el workspace, el tema y que es un teléfono sin recargarse cuando cambian.
  */
 export default function MessagingScreen() {
-  const params = useLocalSearchParams<{ entry?: string; title?: string }>();
+  const params = useLocalSearchParams<{ entry?: string; title?: string; subjectType?: string; subjectId?: string }>();
   const theme = useTheme();
   const back = useHomeLabel();
   const insets = useSafeAreaInsets();
@@ -157,6 +157,12 @@ export default function MessagingScreen() {
   // y el `<iframe>` recibe `request_cancelled`: nunca se queda esperando.
   const requestsRef = useRef(new AbortController());
 
+  // De qué trata el aviso que abrió esta pantalla: se manda una vez por documento, para no regresar a la persona a él.
+  const subjectRef = useRef<{ type: string; id: string } | null>(null);
+  useEffect(() => {
+    subjectRef.current = params.subjectType && params.subjectId ? { type: params.subjectType, id: params.subjectId } : null;
+  }, [params.subjectType, params.subjectId, iframeKey]);
+
   const post = (payload: unknown) => {
     const target = iframeRef.current?.contentWindow;
     const origin = effectiveOriginRef.current;
@@ -165,12 +171,15 @@ export default function MessagingScreen() {
 
   const postNavigation = () => {
     const target = entryTargetRef.current;
-    if (!target.module && !target.agentId && !target.hideAgentList) return;
+    const subject = subjectRef.current;
+    if (!target.module && !target.agentId && !target.hideAgentList && !subject) return;
+    subjectRef.current = null;
     post({
       type: "danil:navigate",
       module: target.module ?? null,
       agentId: target.agentId ?? null,
       hideAgentList: Boolean(target.hideAgentList),
+      ...(subject ? { subject } : {}),
     });
   };
 

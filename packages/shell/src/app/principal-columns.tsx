@@ -221,6 +221,7 @@ export function createColumnasDePrincipal(deps: ColumnasDePrincipalDeps) {
             <AppTools
               workspace={workspaceActivo()}
               trabajando={vivas()}
+              notices={{ workspaceName: workspaceActual()?.name, rail: pluginRailItems(), activeView }}
               conPestana={sessionId() ? [sessionId()!] : []}
               onAbrirTarea={(proyecto, session) => void abrirSesion(proyecto, session)}
               lookup={(session) => {

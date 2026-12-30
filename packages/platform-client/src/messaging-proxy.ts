@@ -436,6 +436,12 @@ export async function executePluginProxyHttp(
   };
 }
 
+/** Una conversación, o `null` si no existe o no se puede ver. */
+export async function readConversation(id: string, scope: Pick<PluginProxyHttpRequest, "context" | "workspaceId">, deps: Parameters<typeof executePluginProxyHttp>[1] = {}): Promise<unknown> {
+  const reply = await executePluginProxyHttp({ path: `/v1/messaging/conversations/${encodeURIComponent(id)}`, context: scope.context, workspaceId: scope.workspaceId }, deps);
+  return reply.ok ? reply.body : null;
+}
+
 /** Lee el estado actual de una sesión `cs_...` de conexión de canal. */
 export async function readConnectSession(
   sessionId: string,

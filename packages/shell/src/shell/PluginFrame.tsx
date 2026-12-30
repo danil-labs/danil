@@ -105,12 +105,19 @@ export default function PluginFrame(props: {
     ...bridgeOrgFields(),
   });
 
+  /** El contexto se reenvía por muchos motivos: sin `subject`, para no devolver a la persona a un aviso que ya dejó. */
+  const contextNavigation = () => {
+    if (!props.navigation) return null;
+    const { subject: _subject, ...rest } = props.navigation;
+    return rest;
+  };
+
   const buildContextPayload = (themeMode: "dark" | "light") => ({
     mode: "proxy",
     orgId: props.orgId ?? null,
     workspaceId: props.workspaceId ?? null,
     theme: themeMode,
-    navigation: props.navigation ?? null,
+    navigation: contextNavigation(),
     ...bridgeOrgFields(),
   });
 
@@ -127,6 +134,7 @@ export default function PluginFrame(props: {
       module: props.navigation.module ?? null,
       agentId: props.navigation.agentId ?? null,
       hideAgentList: Boolean(props.navigation.hideAgentList),
+      ...(props.navigation.subject ? { subject: { ...props.navigation.subject } } : {}),
     };
     sent.sendIfChanged("navigation", message, () => postToFrame(message));
   };
@@ -201,6 +209,14 @@ export default function PluginFrame(props: {
         sendNavigation();
       },
     ),
+  );
+
+  createEffect(
+    on(() => props.navigation?.subject, (subject) => {
+      if (!subject || !ready()) return;
+      sent.forget("navigation");
+      sendNavigation();
+    }, { defer: true }),
   );
 
   createEffect(
