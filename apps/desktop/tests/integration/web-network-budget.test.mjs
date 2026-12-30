@@ -69,6 +69,7 @@ function controlPlane(n, unexpected) {
     if (/^\/v1\/workspaces\/[^/]+\/projects$/.test(url.pathname)) return json({ projects: [], version: 1 });
     if (/^\/v1\/workspaces\/[^/]+\/agents\/files$/.test(url.pathname)) return json({ commit: null, files: [] });
     if (url.pathname === "/v1/agents/definitions") return json({ data: [] });
+    if (url.pathname === "/v1/extensions/resolved") return json({ items: [] });
     if (/^\/v1\/machines\/[^/]+\/tickets$/.test(url.pathname)) {
       return json({ ticket: "one-use", url: "wss://connect.danil.ai/v1/machines/m1/session",
         expires_at: new Date(Date.now() + 30_000).toISOString(),
