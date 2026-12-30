@@ -1,4 +1,5 @@
 import { Show } from "solid-js";
+import { openOrganizationSelector } from "../../../../host/src/channels-upgrade";
 import { t } from "../../../../ui/src/lib/i18n";
 import { type SenderTask } from "../../../../ui/src/lib/recipients";
 import { reloadForNewVersion } from "../../../../ui/src/lib/new-version";
@@ -69,6 +70,8 @@ function HitoDelHilo(props: {
   onComprarCreditos?: () => void;
   /** Abrir el disco de «Máquinas», donde se libera espacio. */
   onLiberarEspacio?: () => void;
+  /** Abrir el selector de espacios/organizaciones (p. ej. ante `workspace_forbidden`). */
+  onElegirEspacio?: () => void;
   /** Abrir configuración (p. ej. revisar cambios del encargado). */
   onAjustes?: () => void;
   /** Detener la tarea activa (p. ej. al detectar un bucle entre tareas). */
@@ -83,6 +86,7 @@ function HitoDelHilo(props: {
       onCuentas: props.onCuentas,
       onComprarCreditos: props.onComprarCreditos,
       onLiberarEspacio: props.onLiberarEspacio,
+      onElegirEspacio: props.onElegirEspacio ?? openOrganizationSelector,
       onAjustes: props.onAjustes,
       onRecargar: reloadForNewVersion,
     });

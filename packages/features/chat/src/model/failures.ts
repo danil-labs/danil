@@ -378,6 +378,7 @@ export function threadStatusHandlers(handlers: {
   onCuentas?: () => void;
   onComprarCreditos?: () => void;
   onLiberarEspacio?: () => void;
+  onElegirEspacio?: () => void;
   onAjustes?: () => void;
   onRecargar?: () => void;
 }) {
@@ -390,6 +391,8 @@ export function threadStatusHandlers(handlers: {
     manage_plan: handlers.onComprarCreditos,
     raise_spend_limit: handlers.onComprarCreditos,
     reclaim_storage: handlers.onLiberarEspacio,
+    select_workspace: handlers.onElegirEspacio,
+    select_org: handlers.onElegirEspacio,
     settings: handlers.onAjustes,
     reload: handlers.onRecargar,
   };

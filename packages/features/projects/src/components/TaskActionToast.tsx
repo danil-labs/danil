@@ -1,4 +1,5 @@
 import { Show } from "solid-js";
+import { openOrganizationSelector } from "../../../../host/src/channels-upgrade";
 import { t } from "../../../../ui/src/lib/i18n";
 import { codeOf, statusOf, type Status } from "../../../../ui/src/lib/status/index";
 import { claveDe, detalleDe, prosaDe } from "../../../../ui/src/Failure";
@@ -68,6 +69,14 @@ export function TaskActionToast(props: { failure: TaskActionFailure | null; onDi
                         f().retry?.();
                       }
                     : undefined,
+                  select_workspace: () => {
+                    props.onDismiss();
+                    openOrganizationSelector();
+                  },
+                  select_org: () => {
+                    props.onDismiss();
+                    openOrganizationSelector();
+                  },
                 }}
               />
             </div>
