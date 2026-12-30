@@ -12,12 +12,12 @@ import type { ComposerPort, ContextSourcePort, DraftsPort, MachinesPort, Project
 export type AttachmentsDeps = {
   abrirSesion: (proyecto: string, id: string, propagateError?: boolean) => Promise<void>;
   activeView: ActiveViewStore;
-  adjuntosEn: Map<string, string>;
+  attachmentMachineByPath: Map<string, string>;
   asleep: (error: unknown) => boolean;
   composer: ComposerPort;
   confirmContext: (token: Parameters<WorkspaceContextPort["confirmContext"]>[0], root: string | null, listed: Source[]) => void;
   deLaTarea: (id: string | null | undefined) => { headers: { "x-danil-machine": string; }; } | undefined;
-  documentosEn: (options: { headers: Record<string, string>; } | undefined) => boolean;
+  supportsDocumentAttachments: (options: { headers: Record<string, string>; } | undefined) => boolean;
   draftOptions: () => { headers: { "x-danil-machine": string; }; } | undefined;
   drafts: DraftsPort;
   enCache: Accessor<boolean>;
@@ -31,7 +31,7 @@ export type AttachmentsDeps = {
   lifecycleRevision: number;
   machineName: (id: string, local?: boolean) => string;
   machines: MachinesPort;
-  pegadasEn: Map<string, string>;
+  pastedMachineByPath: Map<string, string>;
   projectCatalog: ProjectsPort;
   reconcileActiveTurns: ReturnType<typeof createResync>["reconcileActiveTurns"];
   refetchMachines: () => Promise<void | never[]>;

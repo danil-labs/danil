@@ -44,3 +44,17 @@ export function findLocalMachine<T extends { local?: boolean }>(machines: readon
 
 /** Indica si la máquina corresponde a la computadora local de esta ventana. */
 export const isOwnMachine = (machine: { local?: boolean } | null | undefined): boolean => Boolean(machine?.local);
+
+/**
+ * Si el motor al que van esas opciones anuncia `feature`; `null` si todavía no se sabe. `/v1/machines` no trae lo que
+ * anuncia cada motor: llega con el saludo de su relay, y hasta entonces la fila de una VM (de una organización que no es
+ * la abierta, o apagada) no dice nada. No saberlo no es que no lo tenga. El motor de esta ventana sale con ella: sin
+ * fila, o con una fila que no lo dice, lo tiene.
+ */
+export function announcesFeature(machines: readonly { id: string; local?: boolean; features?: readonly string[] }[], options: { headers: Record<string, string> } | undefined, feature: string): boolean | null {
+  const machine = options?.headers["x-danil-machine"];
+  const row = machines.find((m) => (machine ? m.id === machine : m.local));
+  if (row?.features) return row.features.includes(feature);
+  const here = capabilities().windowMachine?.();
+  return row?.local || (here?.local && (!machine || machine === here.id)) ? true : null;
+}

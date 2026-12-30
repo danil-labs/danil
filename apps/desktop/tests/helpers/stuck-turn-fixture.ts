@@ -6,3 +6,5 @@ export { createAttachmentsMount } from "../../../../packages/features/chat/src/q
 export { createResync } from "../../../../packages/features/chat/src/queries/resync.ts";
 export { createSend } from "../../../../packages/features/chat/src/queries/send.ts";
 export { capabilities, setCapabilities } from "../../../../packages/host/src/platform.ts";
+export { createThreadsStore } from "../../../../packages/features/chat/src/queries/threads-store.ts";
+export { setDisplayWorkspaceContext } from "../../../../packages/session/src/workspace-context.ts";

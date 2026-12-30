@@ -36,8 +36,8 @@ export function createTaskRouting(deps: TaskRoutingDeps) {
   const enMaquina = (machine: string | undefined) => (machine ? { headers: { "x-danil-machine": machine } } : undefined);
 
   // En qué máquina vive cada adjunto que no está en el motor de la ventana.
-  const pegadasEn = new Map<string, string>();
-  const adjuntosEn = new Map<string, string>();
+  const pastedMachineByPath = new Map<string, string>();
+  const attachmentMachineByPath = new Map<string, string>();
 
   const tareaDelRiel = (id: string): SenderTask | null => {
     for (const [folder, filas] of Object.entries(sesiones())) {
@@ -52,5 +52,5 @@ export function createTaskRouting(deps: TaskRoutingDeps) {
     viewerDrawer.openScreen(machine, t("screen.tab", { name: machineName(machine) }));
   }
 
-  return { abrirPantalla, adjuntosEn, compacta, deLaTarea, enMaquina, filaDe, opcionesDeLaTarea, pegadasEn, tareaDelRiel };
+  return { abrirPantalla, attachmentMachineByPath, compacta, deLaTarea, enMaquina, filaDe, opcionesDeLaTarea, pastedMachineByPath, tareaDelRiel };
 }

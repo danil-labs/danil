@@ -339,6 +339,11 @@ export function createThreadsCore(deps: {
     const result = await leerTarea(proyectosDeHistoria.get(id) ?? deps.project(), id);
     loadResult(id, result, false, generation, true);
   }
+  function finishActivity(id: string, workspace = deps.scope.workspace(), outcome: Exclude<TurnOutcome, "running"> = "done", binding?: ActivityTurnBinding) {
+    if (disposed) return;
+    if (activity.finish(workspace, id, outcome, binding)) { if (workspace === deps.scope.workspace()) assistantHistory.finish(id); activityChanged(); }
+    cache.prune();
+  }
   function dropSaved(workspace: string, id: string) {
     const saved = workspaceThreads.get(workspace);
     if (!saved || !(id in saved)) return;
@@ -360,10 +365,10 @@ export function createThreadsCore(deps: {
       const thread = untrack(hilos)[id];
       if (activity.continueWith(deps.scope.workspace(), id, startedAt, thread ? mensajesDelHilo(thread) : null, inputTurnId)) activityChanged();
     },
-    finishActivity: (id: string, workspace = deps.scope.workspace(), outcome: Exclude<TurnOutcome, "running"> = "done", binding?: ActivityTurnBinding) => {
-      if (!disposed && activity.finish(workspace, id, outcome, binding)) { if (workspace === deps.scope.workspace()) assistantHistory.finish(id); activityChanged(); }
-      if (!disposed) cache.prune();
-    },
+    finishActivity,
+    /** Closes the activity of `id` in the workspace and organization open now, whichever are open when it is called. */
+    activityCloser: (id: string) => { const workspace = deps.scope.workspace(); return () => finishActivity(id, workspace, "failed"); },
+    runningActivities: () => activity.running(deps.scope.workspace()),
     /** Releases the hidden, unprotected threads beyond the cache capacity; returns their ids. */
     pruneHidden: () => (disposed ? [] : cache.prune()),
     /** The open tab shows `id` from memory (a cache hit): it becomes the newest hidden thread later. */

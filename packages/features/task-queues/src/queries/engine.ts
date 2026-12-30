@@ -19,7 +19,7 @@ export function createEngineQueue(env: {
   notStoppableYet: (session: string) => void;
 }) {
   const rpc = env.invoke;
-  // The machine of the task, as `documentosEn`: this window's machine has no id in its row.
+  // The machine of the task, as `supportsDocumentAttachments`: this window's machine has no id in its row.
   const rowOf = (session: string) => {
     const machine = env.machineOf(session)?.headers["x-danil-machine"];
     return env.machines().find((m) => (machine ? m.id === machine : m.local));

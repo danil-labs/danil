@@ -244,6 +244,7 @@ test("send.ts passes moved cloud attachments to taskQueues.enqueue when send_mes
       } as unknown as SendDeps["taskQueues"],
       taskSources: () => [],
       threads: {
+        activityCloser: () => () => {},
         rows: () => ({}),
         appendOptimistic: () => {},
         acknowledgeOptimistic: () => {},
@@ -292,9 +293,12 @@ test("handleSendFailure falls back to original attachments when movedAttachments
       setArrancando: (() => {}) as never,
       taskQueues: { enqueue: (item: unknown) => { enqueued.push(item); } } as never,
       threads: { rejectOptimistic: () => {}, markMachineWait: () => {}, finishActivity: () => {}, outboxEnqueue: () => {} } as never,
+      vivas: () => [],
+      workspaceActivo: () => "A",
       workspaceContext: { generation: () => 1 } as never,
     },
     {
+      closeActivity: () => {},
       error: { what: { clave: "history.error.busy" }, detail: "" },
       carryStopped: Symbol("carry"),
       abierta: "t1",
@@ -411,9 +415,9 @@ test("send-gates.ts moves attachments before enqueuing on remote tasks even when
   assert.deepEqual(queuedCalls[3].attachments, ["/home/vm/.danil/attachments/local2.png"]);
 });
 
-test("pegarImagen routes to targetSession when provided (split inline view) and defaults to sessionId()", async () => {
+test("savePastedAttachment routes to targetSession when provided (split inline view) and defaults to sessionId()", async () => {
   const calls: { command: string; machine?: string }[] = [];
-  const pegadasEn = new Map<string, string>();
+  const pastedMachineByPath = new Map<string, string>();
   const routes: Record<string, { headers: { "x-danil-machine": string } } | undefined> = {
     local_main: undefined,
     "cmp_cloud~sub1": { headers: { "x-danil-machine": "cmp_cloud" } },
@@ -429,12 +433,12 @@ test("pegarImagen routes to targetSession when provided (split inline view) and 
     const att = f.createAttachments({
       abrirSesion: async () => {},
       activeView: {} as never,
-      adjuntosEn: pegadasEn,
+      attachmentMachineByPath: pastedMachineByPath,
       asleep: () => false,
       composer: {} as never,
       confirmContext: () => {},
       deLaTarea: (id: string | null | undefined) => (id ? routes[id] : undefined),
-      documentosEn: () => true,
+      supportsDocumentAttachments: () => true,
       draftOptions: () => undefined,
       drafts: {} as never,
       enCache: () => false,
@@ -446,7 +450,7 @@ test("pegarImagen routes to targetSession when provided (split inline view) and 
       lifecycleRevision: 0,
       machineName: (id: string) => id,
       machines: () => [],
-      pegadasEn,
+      pastedMachineByPath,
       projectCatalog: {} as never,
       reconcileActiveTurns: async () => {},
       refetchMachines: async () => {},
@@ -480,15 +484,15 @@ test("pegarImagen routes to targetSession when provided (split inline view) and 
       workspaceContext: { generation: () => 1 } as never,
     } as unknown as AttachmentsDeps);
 
-    const cloudPath = await att.pegarImagen("image/png", "AAAA", "cap.png", "cmp_cloud~sub1");
+    const cloudPath = await att.savePastedAttachment("image/png", "AAAA", "cap.png", "cmp_cloud~sub1");
     assert.equal(cloudPath, "/home/vm/.danil/paste-1.png");
     assert.deepEqual(calls[0], { command: "guardar_adjunto", machine: "cmp_cloud" });
-    assert.equal(pegadasEn.get(cloudPath), "cmp_cloud");
+    assert.equal(pastedMachineByPath.get(cloudPath), "cmp_cloud");
 
-    const localPath = await att.pegarImagen("image/png", "BBBB", "local.png");
+    const localPath = await att.savePastedAttachment("image/png", "BBBB", "local.png");
     assert.equal(localPath, "/Users/alice/paste-2.png");
     assert.deepEqual(calls[1], { command: "guardar_adjunto", machine: undefined });
-    assert.equal(pegadasEn.has(localPath), false);
+    assert.equal(pastedMachineByPath.has(localPath), false);
   } finally {
     f.setMachineRoute(null);
   }
@@ -1348,12 +1352,12 @@ test("recargarMaterial marks projectReadError only when projectCatalog.changed f
       const att = f.createAttachments({
         abrirSesion: async () => {},
         activeView: {} as never,
-        adjuntosEn: new Map(),
+        attachmentMachineByPath: new Map(),
         asleep: () => false,
         composer: {} as never,
         confirmContext: () => {},
         deLaTarea: () => undefined,
-        documentosEn: () => true,
+        supportsDocumentAttachments: () => true,
         draftOptions: () => undefined,
         drafts: {} as never,
         enCache: () => false,
@@ -1365,7 +1369,7 @@ test("recargarMaterial marks projectReadError only when projectCatalog.changed f
         lifecycleRevision: 0,
         machineName: (id) => id,
         machines: () => [{ id: "m1", local: false, active: true, on: true, hosts: true }],
-        pegadasEn: new Map(),
+        pastedMachineByPath: new Map(),
         pendingStarts: new Map(),
         projectCatalog: { changed: () => projectsD.promise, setReady: () => {} } as never,
         reconcileActiveTurns: async () => {},

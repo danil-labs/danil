@@ -12,11 +12,11 @@ import { base64De } from "../../../../host/src/clipboard";
 import { lista } from "../../../../ui/src/lib/format";
 import { t } from "../../../../ui/src/lib/i18n";
 import { asFailure, type Failure } from "../../../../ui/src/Failure";
-import { caminoDeArchivo } from "./attachmentRoute";
+import { resolveAttachmentRoute } from "./attachmentRoute";
 import type { FormaDeCaja, ProgresoDeCaja } from "./attachmentSlots";
 
 /** Sube un archivo grande y devuelve su ruta en la máquina de la tarea. */
-export type SubirGrande = (file: File, progreso: (p: Omit<ProgresoDeCaja, "nombre">) => void, signal: AbortSignal) => Promise<string>;
+export type UploadLargeAttachment = (file: File, progreso: (p: Omit<ProgresoDeCaja, "nombre">) => void, signal: AbortSignal) => Promise<string>;
 
 type Conversacion = {
   puede: () => boolean;
@@ -28,7 +28,7 @@ type Conversacion = {
   conversacion: Accessor<unknown>;
   pegar: (mime: string, datos: string, nombre?: string) => Promise<string>;
   /** Sin ella (Desk sin la ruta) lo grande se avisa como «la máquina se está actualizando». */
-  subirGrande?: SubirGrande;
+  uploadLargeAttachment?: UploadLargeAttachment;
   agregar: (rutas: string[], contar?: boolean) => Promise<boolean>;
   fallo: (f: Failure | null) => void;
   reservar: (formas: FormaDeCaja[]) => { ordenesCanceladas: () => number[]; cerrar: (noLlegaron: number) => void };
@@ -52,14 +52,14 @@ function soltarSelector(input: HTMLInputElement) {
 
 export function adjuntador(c: Conversacion) {
   /** Un archivo grande va solo: su caja al final, su progreso y su «×». No frena a los demás. */
-  function subirUnGrande(f: File, subirGrande: SubirGrande) {
+  function uploadOneLargeFile(f: File, uploadLargeAttachment: UploadLargeAttachment) {
     const conversation = c.conversacion();
     const control = new AbortController();
     const mime = mimeOfAttachment(f.type, f.name);
     const caja = c.reservarGrande(mime && isImageMime(mime) ? "imagen" : "archivo", f.name, f.size, () => control.abort());
     void (async () => {
       try {
-        const ruta = await subirGrande(f, caja.progreso, control.signal);
+        const ruta = await uploadLargeAttachment(f, caja.progreso, control.signal);
         // La subida fue a la máquina de esta conversación: si la persona ya está en otra, no se mezcla.
         if (!control.signal.aborted && conversation === c.conversacion()) {
           caja.cerrar();
@@ -76,18 +76,18 @@ export function adjuntador(c: Conversacion) {
   async function subir(files: File[]) {
     if (!c.puede() || files.length === 0) return;
     const conversation = c.conversacion();
-    const maquina = { documentos: c.documentos(), grandes: c.grandes() && !!c.subirGrande };
+    const machine = { documents: c.documentos(), large: c.grandes() && !!c.uploadLargeAttachment };
     const admitidos: File[] = [];
     const grandes: File[] = [];
     const actualizando: string[] = [];
     for (const f of files) {
-      const camino = caminoDeArchivo(f, maquina);
-      if (camino === "bytes") admitidos.push(f);
-      else if (camino === "partes") grandes.push(f);
+      const route = resolveAttachmentRoute(f, machine);
+      if (route === "bytes") admitidos.push(f);
+      else if (route === "parts") grandes.push(f);
       else actualizando.push(f.name);
     }
     c.fallo(null);
-    for (const f of grandes) subirUnGrande(f, c.subirGrande!);
+    for (const f of grandes) uploadOneLargeFile(f, c.uploadLargeAttachment!);
     // Una caja por archivo desde el primer byte: `agregar` no vuelve a contarlas.
     const reserva = admitidos.length
       ? c.reservar(admitidos.map((f) => (isImageMime(mimeOfAttachment(f.type, f.name)!) ? "imagen" : "archivo")))
@@ -130,7 +130,7 @@ export function adjuntador(c: Conversacion) {
       input.style.opacity = "0";
       input.style.pointerEvents = "none";
       // Con `attachment_url_v1` se adjunta cualquier archivo: sin filtro de tipo.
-      if (!(c.grandes() && c.subirGrande)) input.accept = attachmentAccept(c.documentos());
+      if (!(c.grandes() && c.uploadLargeAttachment)) input.accept = attachmentAccept(c.documentos());
       input.addEventListener("change", () => {
         const elegidos = [...(input.files ?? [])];
         soltarSelector(input);

@@ -5,49 +5,53 @@
  */
 import type { Accessor } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
-import { aceptaGrandes } from "../model/attachmentRoute.ts";
+import { announcesFeature } from "../../../../host/src/machine.ts";
+import { ATTACHMENT_URL_FEATURE } from "../model/attachmentRoute.ts";
 import type { ProgresoDeCaja } from "../model/attachmentSlots.ts";
 import type { MachinesPort } from "./types.ts";
 
-type Opciones = { headers: Record<string, string> } | undefined;
+type Options = { headers: Record<string, string> } | undefined;
 
 /** Lo que usa del cuerpo de App, como `createAttachments`. */
 export type LargeAttachmentsDeps = {
   deLaTarea: (id: string | null | undefined) => { headers: { "x-danil-machine": string } } | undefined;
   draftOptions: () => { headers: { "x-danil-machine": string } } | undefined;
   machines: MachinesPort;
-  pegadasEn: Map<string, string>;
+  pastedMachineByPath: Map<string, string>;
   sessionId: Accessor<string | null>;
   workspaceActivo: Accessor<string | null>;
 };
 
 export function createLargeAttachments(deps: LargeAttachmentsDeps) {
-  const { deLaTarea, draftOptions, machines, pegadasEn, sessionId, workspaceActivo } = deps;
+  const { deLaTarea, draftOptions, machines, pastedMachineByPath, sessionId, workspaceActivo } = deps;
 
   /** Si la máquina de esas opciones trae archivos de una URL (`attachment_url_v1`). */
-  function grandesEn(options: Opciones): boolean {
-    const machine = options?.headers["x-danil-machine"];
-    const fila = machines().find((m) => (machine ? m.id === machine : m.local));
-    return aceptaGrandes(fila?.features);
+  function supportsLargeAttachments(options: Options): boolean {
+    return announcesFeature(machines(), options, ATTACHMENT_URL_FEATURE) === true;
   }
 
-  /** Las opciones de la conversación abierta o del borrador, como en `pegarImagen`. */
-  const opcionesDeLaCaja = () => {
-    const abierta = sessionId();
-    return abierta ? deLaTarea(abierta) : draftOptions();
+  /** Si consta que no las trae. Sin saberlo aún se intenta: su motor contesta de verdad, y encenderla es parte del envío. */
+  function lacksLargeAttachments(options: Options): boolean {
+    return announcesFeature(machines(), options, ATTACHMENT_URL_FEATURE) === false;
+  }
+
+  /** Las opciones de la conversación abierta o del borrador, como en `savePastedAttachment`. */
+  const composerOptions = () => {
+    const openSession = sessionId();
+    return openSession ? deLaTarea(openSession) : draftOptions();
   };
 
-  type Alcance = { context?: string | null; workspace?: string | null };
-  type Progreso = (p: Omit<ProgresoDeCaja, "nombre">) => void;
+  type Scope = { context?: string | null; workspace?: string | null };
+  type Progress = (p: Omit<ProgresoDeCaja, "nombre">) => void;
 
   /** Desde el navegador: el `File` sube por `slice()` con `XMLHttpRequest`. */
-  async function subirGrande(file: File, progreso: Progreso, signal: AbortSignal, scope: Alcance = {}): Promise<string> {
-    const opciones = opcionesDeLaCaja();
-    if (!grandesEn(opciones)) {
+  async function uploadLargeAttachment(file: File, progress: Progress, signal: AbortSignal, scope: Scope = {}): Promise<string> {
+    const options = composerOptions();
+    if (!supportsLargeAttachments(options)) {
       throw { what: t("chat.attachments.machine_updating", { names: file.name }), detail: "machine_updating" };
     }
-    const { runSubirGrande } = await import("./largeAttachmentsRun.ts");
-    return runSubirGrande(file, opciones, progreso, signal, scope, workspaceActivo, pegadasEn);
+    const { runUploadLargeAttachment } = await import("./largeAttachmentsRun.ts");
+    return runUploadLargeAttachment(file, options, progress, signal, scope, workspaceActivo, pastedMachineByPath);
   }
 
   /**
@@ -55,10 +59,10 @@ export function createLargeAttachments(deps: LargeAttachmentsDeps) {
    * El motor de la ventana lee cada rango y lo sube (`attachment_upload_part`);
    * la ventana nunca tiene los bytes.
    */
-  async function llevarGrande(path: string, origen: Opciones, destino: Opciones): Promise<string> {
-    const { runLlevarGrande } = await import("./largeAttachmentsRun.ts");
-    return runLlevarGrande(path, origen, destino, grandesEn(origen), workspaceActivo, pegadasEn);
+  async function transferLargeAttachment(path: string, source: Options, target: Options): Promise<string> {
+    const { runTransferLargeAttachment } = await import("./largeAttachmentsRun.ts");
+    return runTransferLargeAttachment(path, source, target, !lacksLargeAttachments(source), workspaceActivo, pastedMachineByPath);
   }
 
-  return { grandesEn, llevarGrande, subirGrande };
+  return { lacksLargeAttachments, supportsLargeAttachments, transferLargeAttachment, uploadLargeAttachment };
 }

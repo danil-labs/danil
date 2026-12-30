@@ -43,9 +43,13 @@ export function handleSendFailure(
     setArrancando: ReturnType<typeof createThreadStream>["setArrancando"];
     taskQueues: ReturnType<typeof createThreadStream>["taskQueues"];
     threads: ReturnType<typeof createThreadsStore>;
+    vivas: Accessor<string[]>;
+    workspaceActivo: Accessor<string | null>;
     workspaceContext: WorkspaceContextPort;
   },
   state: {
+    /** Cierra la actividad de este envío donde se abrió. */
+    closeActivity: () => void;
     error: unknown;
     carryStopped: symbol;
     outboxAhead?: symbol;
@@ -88,7 +92,10 @@ export function handleSendFailure(
     activeView.clearProvisional(provisional);
   };
   if (!isSameSendContext(generation, workspaceContext.generation(), state.initialWorkspace, state.initialContext)) {
+    // La mudanza ya soltó la tarea (`vivas`), pero su reloj seguía corriendo al volver. Si allá corre otro turno, es suyo.
+    const otroTurno = !!abierta && deps.workspaceActivo() === state.initialWorkspace && deps.vivas().includes(abierta);
     batch(() => {
+      if (!otroTurno) state.closeActivity();
       retirarProvisional();
       threads.rejectOptimistic(clave, [turnoPropio, ...entrando]);
     });
