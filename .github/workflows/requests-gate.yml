@@ -97,3 +97,7 @@ jobs:
       # Exit 3 (Playwright missing) also fails here. Every state of Settings > Plugins, light and dark, es and en, phone.
       - name: Plugins show their brand and plain permissions, and every dialog keeps the standard footer
         run: node --experimental-strip-types --test apps/desktop/tests/unit/extension-permissions.test.ts && node scripts/verify-front/plugins-ui.mjs
+
+      # Exit 3 (Playwright missing) also fails here. Two accounts in one browser, simulated edge and Stripe.
+      - name: Billing shows and charges only the requested organization, or asks to sign in
+        run: node scripts/verify-front/billing-accounts.mjs

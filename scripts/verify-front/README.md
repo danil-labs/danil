@@ -36,6 +36,13 @@ no cabe, si hay jerga, si un texto no llega a 4.5:1 de contraste, o si con Tab n
 cierra. `plugins-ui-catalog.json` son los manifiestos de primera parte; al cambiar uno en el Hub se
 actualiza aquí. Cada estado dice además qué tiene que verse (los permisos, el error, «Falta»). `PLUGINS_ONLY=connect` corre solo esos estados y `PLUGINS_SHOTS=<carpeta>` guarda las pantallas.
 
+## `/billing` con dos cuentas (`billing-accounts.mjs`)
+
+Dos cuentas en la misma cookie, con el borde y Stripe simulados: comprar un plan, comprar créditos, abrir el portal,
+volver del pago y pagar un link llevan siempre la organización pedida (`?org=`, `?account=`). Si ninguna cuenta la
+tiene, la página pide entrar y no lee ni cobra nada. `ONLY=credits,portal` corre solo esos casos y
+`BILLING_SHOTS=<carpeta>` guarda las pantallas.
+
 ## Peticiones por carga (`requests.mjs`)
 
 Una carga de la web pide cada ruta del borde **una vez por carga de página, sin importar el contexto**

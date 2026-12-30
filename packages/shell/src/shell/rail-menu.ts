@@ -19,9 +19,10 @@ export function openHarnessWorkspaces(organization: string, create = false) {
   return capabilities().nativeWindow ? openNativeExternal(target.href) : callShellEngine("open_external", { target: target.href });
 }
 
-/** «Crear workspace» lleva a elegir plan en `/billing?create=1`; Desk lo abre en el navegador (la compra es web). */
-export function openCreateWorkspace() {
-  if (capabilities().nativeWindow) return openNativeExternal(createWorkspaceHref("https://app.danil.ai"));
+/** «Crear workspace» lleva a elegir plan en `/billing?create=1`; Desk lo abre en el navegador (la compra es web) con su cuenta, si tiene una sola. */
+export function openCreateWorkspace(groups?: readonly { person?: string | null }[] | null) {
+  const people = new Set((groups ?? []).map((g) => g.person ?? ""));
+  if (capabilities().nativeWindow) return openNativeExternal(createWorkspaceHref("https://app.danil.ai", people.size === 1 ? [...people][0] || undefined : undefined));
   window.location.assign(createWorkspaceHref());
   return Promise.resolve();
 }

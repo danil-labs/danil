@@ -338,7 +338,7 @@ export function resolveAccountPlanState(input: ResolveAccountPlanStateInput): Ac
       ? reactivateHref(target!.org, undefined, webOrigin)
       : reactivateHref(target!.org)
     : nativeWindow
-      ? deskPlansUrl(webOrigin)
+      ? deskPlansUrl(webOrigin, target?.org)
       : billingHref();
 
   return {
@@ -359,9 +359,9 @@ export function deskBillingUrl(org: string, origin = "https://app.danil.ai"): st
   return url.href;
 }
 
-/** URL general de planes en la web que abre Desk cuando no hay organización pagada activa. */
-export function deskPlansUrl(origin = "https://app.danil.ai"): string {
-  return new URL("/billing?return=desk", origin).href;
+/** Los planes en la web que abre Desk sin plan pagado, de la organización que se está viendo: el navegador puede tener otra cuenta. */
+export function deskPlansUrl(origin = "https://app.danil.ai", org?: string | null): string {
+  return org ? deskBillingUrl(org, origin) : new URL("/billing?return=desk", origin).href;
 }
 
 /** Clave de traducción para el nombre del plan activo, o `null` si es personalizado. */
