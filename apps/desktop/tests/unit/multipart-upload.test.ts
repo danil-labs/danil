@@ -265,7 +265,7 @@ test("Desk → remote: what does not fit in bytes goes through `large` when both
     prepare: async (paths: string[]) => { calls.push(`prepare ${paths.join(",")}`); return paths; },
   };
   await assert.rejects(moveAttachments(["/mac/a.png", "/mac/video.mov"], mover), (e: unknown) => e instanceof NotMovable);
-  assert.deepEqual(calls, [], "without `large` nothing travels");
+  assert.deepEqual(calls, [] as string[], "without `large` nothing travels");
   const out = await moveAttachments(["/mac/a.png", "/mac/video.mov"], { ...mover, large: async (path) => { calls.push(`large ${path}`); return "/vm/attachments/x/video.mov"; } });
   assert.deepEqual(out, ["/vm/a.png", "/vm/attachments/x/video.mov"]);
   assert.deepEqual(calls, ["save a.png", "large /mac/video.mov", "prepare /vm/a.png,/vm/attachments/x/video.mov"]);

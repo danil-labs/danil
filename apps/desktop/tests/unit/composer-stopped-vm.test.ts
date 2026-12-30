@@ -89,7 +89,7 @@ test("withLastAnswer y peekLastAnswer aíslan por (workspace/org, máquina) y re
   );
   assert.equal(peekLastAnswer<Superficie[]>("vm-1", "list_surfaces", "ws-org-c"), undefined);
 
-  const hydratedStopped = await withLastAnswer(
+  const hydratedStopped = await withLastAnswer<Superficie[]>(
     "vm-1",
     "list_surfaces",
     async () => { throw new Error("machine_stopped"); },
@@ -97,7 +97,7 @@ test("withLastAnswer y peekLastAnswer aíslan por (workspace/org, máquina) y re
   );
   assert.deepEqual(hydratedStopped.map((s) => s.provider), ["antigravity"]);
 
-  const hydratedLost = await withLastAnswer(
+  const hydratedLost = await withLastAnswer<Superficie[]>(
     "vm-1",
     "list_surfaces",
     async () => { throw new Error("machine_lost"); },

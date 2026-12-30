@@ -91,7 +91,7 @@ test("sealLiveIntoBase merges live mcpApp arguments and result into disk step th
   const liveMcpStep = pasoDe("mcp_danil_messaging_connect_channel_start", undefined, {
     corriendo: false,
     ok: true,
-    detalle: { kind: "output", text: "sesión creada", truncated: false },
+    detalle: { kind: "output", text: "sesión creada", exit_code: 0, truncated: false },
     mcpApp: {
       server: "danil",
       tool: "messaging_connect_channel_start",
@@ -112,7 +112,7 @@ test("sealLiveIntoBase merges live mcpApp arguments and result into disk step th
   const diskMcpStep = pasoDe("mcp_danil_messaging_connect_channel_start", undefined, {
     corriendo: false,
     ok: true,
-    detalle: { kind: "output", text: "sesión creada", truncated: false },
+    detalle: { kind: "output", text: "sesión creada", exit_code: 0, truncated: false },
     mcpApp: {
       server: "danil",
       tool: "messaging_connect_channel_start",

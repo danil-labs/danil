@@ -142,7 +142,8 @@ test("query-client window listeners invalidate engine and composer domains witho
   const prevWindow = (globalThis as { window?: unknown }).window;
   (globalThis as { window?: unknown }).window = target;
   try {
-    const mod = await import("../../../../packages/shell/src/app/query-client.ts?window_events_test=1");
+    const queryClientUrl = "../../../../packages/shell/src/app/query-client.ts?window_events_test=1";
+    const mod = await import(queryClientUrl) as typeof import("../../../../packages/shell/src/app/query-client.ts");
     const client = mod.queryClient;
     const reads = { agents: 0, projects: 0, liveTurns: 0, providers: 0, surfaces: 0, models: 0, permissionModes: 0, slashMenu: 0 };
     const seedAll = async () => {

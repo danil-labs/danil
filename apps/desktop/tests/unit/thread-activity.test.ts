@@ -277,7 +277,7 @@ test("appendOptimistic before beginActivity anchors the new active run after the
   const model = createActivityProjection();
   const prevUser = message("turno 1", { role: "user", turno: "u1", clave: "u1:0" });
   const prevTool = message("Read a.ts", { role: "system", meta: "usó", tramo: "a1" });
-  const artifacts = message("", { role: "system", artefactos: [{ path: "a.js" }] });
+  const artifacts = message("", { role: "system", artefactos: [{ rel: "a.js", bytes: 10, revision: false }] });
   const nextUser = message("turno 2", { role: "user", inyectado: { tras: "u1" } });
 
   model.begin("A", "s", 1_000, [prevUser]);
@@ -306,7 +306,7 @@ test("first turn of a new task with optimistic user reconciles without leaving a
   const editStep = message("Edit", {
     role: "system",
     meta: "usó",
-    paso: { nombre: "Edit", clase: "editar", corriendo: false, ok: true, objetivo: "prueba-ligero.txt" },
+    paso: { nombre: "Edit", clase: "editar", corriendo: false, ok: true, objetivo: "prueba-ligero.txt", detalle: null },
   });
   model.observe("A", "s", [optimisticUser1], [optimisticUser1, editStep]);
   assert.equal(model.project("A", "s", [optimisticUser1, editStep]).length, 1);
@@ -342,7 +342,7 @@ test("deterministic input_turn_id and done.id correlation binds a turn even when
   const liveStep = message("Read", {
     role: "system",
     meta: "usó",
-    paso: { nombre: "Read", clase: "leer", corriendo: false, ok: true, objetivo: "README.md" },
+    paso: { nombre: "Read", clase: "leer", corriendo: false, ok: true, objetivo: "README.md", detalle: null },
   });
   model.observe("A", "s", [], [liveStep]);
   model.finish("A", "s", "done", { agentTurnId: "a1", inputTurnId: "u1" });
@@ -366,7 +366,7 @@ test("autonomous wakeup without a new user message never steals the previous tur
     meta: "usó",
     tramo: "a1",
     clave: "a1:0",
-    paso: { nombre: "schedule", clase: "accion", corriendo: false, ok: true },
+    paso: { nombre: "schedule", clase: "otro", corriendo: false, ok: true, objetivo: null, detalle: null },
   });
   const agent1 = message("Listo, timer programado.", { role: "agent", turno: "a1", clave: "a1:1", duration_ms: 17_865 });
   model.begin("A", "s", 1_000, [user1], true, "u1");

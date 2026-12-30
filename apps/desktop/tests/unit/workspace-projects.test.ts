@@ -253,6 +253,7 @@ test("archiveWorkspaceProject removes the project and resets activeView cleanly 
         return true;
       },
       bindSession: () => {},
+      refresh: async () => {},
     },
     activeView,
     sesiones: () => ({}),
@@ -1425,7 +1426,7 @@ test("pushUnsyncedLocal applies capped exponential backoff with ceiling jitter a
           clock = nextAt - 1;
           await store.refresh();
           await new Promise((r) => setTimeout(r, 10));
-          const before = createAttempts;
+          const before: number = createAttempts;
           clock = nextAt;
           await store.refresh();
           await new Promise((r) => setTimeout(r, 10));

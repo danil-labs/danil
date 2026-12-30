@@ -11,7 +11,7 @@ const session = (turns: Session["turns"] = [], extra: Partial<Session> = {}): Se
 import commentaryFixture from "../fixtures/assistant-durable-commentary.json" with { type: "json" };
 
 const metadata = { author: null };
-const event = (kind: ChatEvent["kind"], text: string, extra: Partial<ChatEvent> = {}): ChatEvent => ({ kind, text, session: "s", meta: null, ...extra });
+const event = (kind: ChatEvent["kind"], text: string, extra: Partial<ChatEvent> = {}): ChatEvent => ({ kind, text, session: "s", meta: null, ...extra }) as ChatEvent;
 function fixture(read?: Parameters<typeof createThreadsStore>[0]["invoke"], extra: Partial<Parameters<typeof createThreadsStore>[0]> = {}) {
   return createRoot(dispose => {
     const [workspace, setWorkspace] = createSignal<string | null>("A");
@@ -19,7 +19,7 @@ function fixture(read?: Parameters<typeof createThreadsStore>[0]["invoke"], extr
     let generation = 1;
     const live = new Set<string>(); const calls: unknown[] = [];
     const store = createThreadsStore({ scope: { workspace, generation: () => generation, paged: () => false }, activeSession, project: () => "p",
-      invoke: async <T>(command: string, args?: Record<string, unknown>, options?: { headers?: Record<string, string> }) => { calls.push({ command, args, options }); return read ? read<T>(command, args, options) : session() as T; },
+      invoke: async <T>(command: string, args?: Record<string, unknown>, options?: Parameters<Parameters<typeof createThreadsStore>[0]["invoke"]>[2]) => { calls.push({ command, args, options }); return read ? read<T>(command, args, options) : session() as T; },
       route: () => ({ headers: { "x-danil-machine": "m1" } }), liveThreads: () => live, ...extra });
     return { store, live, calls, setActive, generation: () => generation,
       move: (id: string) => { store.saveWorkspace(workspace()); generation++; setWorkspace(id); store.activateWorkspace(id); },

@@ -156,7 +156,7 @@ test("all retries when an empty machine listing gains rows, without rereading fo
   const empty = sessionSyncKey([group]);
   const populated = sessionSyncKey([{ ...group, available: [{ id: "new-workspace" }] }]);
   assert.notEqual(populated, empty, "a newly available source row must trigger added synchronization");
-  assert.equal(sessionSyncKey([{ ...group, added: new Set(["chosen"]) }]), empty, "an added update alone cannot cause another GET");
+  assert.equal(sessionSyncKey([{ ...group, added: new Set(["chosen"]) } as Parameters<typeof sessionSyncKey>[0][number]]), empty, "an added update alone cannot cause another GET");
 });
 
 test("A8 later neither seeds prior rail evidence nor adds unchosen workspaces on the first choice", async () => {

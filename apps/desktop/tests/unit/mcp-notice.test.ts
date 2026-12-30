@@ -50,7 +50,7 @@ test("el chat pinta cada aviso con su frase y su lista, sin la fila cruda", () =
     mcpNoticeLabels: { "chat.notice.free_router_mcp_unavailable": "gratis", "chat.notice.mcp_reserved_env": "reservada" },
     helpers: { isInterruption: () => false, systemStep: () => null },
   } as never, undefined);
-  assert.deepEqual(blocks.map((block) => block.msg?.text), ['gratis\n"acme"', 'reservada\n"acme"']);
+  assert.deepEqual(blocks.map((block) => ("msg" in block ? block.msg.text : undefined)), ['gratis\n"acme"', 'reservada\n"acme"']);
 });
 
 test("al abrir una tarea en marcha, lo guardado y lo vivo pintan un solo aviso por turno", () => {
@@ -60,7 +60,7 @@ test("al abrir una tarea en marcha, lo guardado y lo vivo pintan un solo aviso p
     msgs, activities: [], activityOwners: new Map(), busy: false, hasHandoff: false,
     mcpNoticeLabels: { "chat.notice.free_router_mcp_unavailable": "gratis", "chat.notice.mcp_reserved_env": "reservada" },
     helpers: { isInterruption: () => false, systemStep: () => null },
-  } as never, undefined).filter((block) => block.msg?.role === "system").map((block) => block.msg?.text);
+  } as never, undefined).flatMap((block) => ("msg" in block && block.msg.role === "system" ? [block.msg.text] : []));
   const saved = [user, reserved, names('["acme"]')];
   assert.deepEqual(texts([...saved, { ...reserved }]), ['reservada\n"acme"']);
   assert.deepEqual(texts([...saved, { ...reserved }, names('["acme"]')]), ['reservada\n"acme"']);

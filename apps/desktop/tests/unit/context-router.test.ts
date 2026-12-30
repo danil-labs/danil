@@ -225,7 +225,7 @@ test("Web ignores volatile machine_resources changes when comparing progressive 
     // A progressive re-read where only machine_resources changes must not trigger onSlices("workspaces").
     await router.handle("list_workspaces", {}, contextOptions("a"));
     await new Promise((resolve) => setTimeout(resolve, 260));
-    assert.deepEqual(changes, [], "volatile machine_resources must not trigger workspaces slice notifications");
+    assert.deepEqual(changes, [] as string[], "volatile machine_resources must not trigger workspaces slice notifications");
 
     // A genuine workspace metadata change still announces a workspaces slice change.
     workspaceName = "Renamed Workspace";

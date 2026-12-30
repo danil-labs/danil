@@ -39,7 +39,8 @@ test("one inventory per context, admission and wake use the selected row, expire
   });
   const rows = await cloud.rows();
   assert.ok(rows.state === "ready");
-  assert.equal(rows.computers[0].context, "b");
+  const first = rows.computers[0];
+  assert.equal("context" in first ? first.context : undefined, "b");
   assert.deepEqual(calls.filter((c) => c.path === "/v1/machines").map((c) => c.context).sort(), ["a", "b"]);
   await cloud.client.admission("same", "b");
   await cloud.client.start("same", "b");
@@ -59,7 +60,7 @@ test("old status has a single inventory and no context; no sessions makes no edg
     });
     const rows = await cloud.rows();
     assert.ok(rows.state === "ready");
-    assert.ok(rows.computers.every((m) => !m.context));
+    assert.ok(rows.computers.every((m) => !("context" in m && m.context)));
     assert.equal(calls.length, "sessions" in status ? 0 : 2);
     assert.ok(calls.every((c) => !("context" in c)));
   }
@@ -160,7 +161,7 @@ test("two people on the same organization buy tickets with their own context", a
   });
   const answer = await cloud.rows();
   assert.ok(answer.state === "ready");
-  assert.deepEqual(answer.computers.map((row) => row.context), ["ana", "bea"]);
+  assert.deepEqual(answer.computers.map((row) => ("context" in row ? row.context : undefined)), ["ana", "bea"]);
   await cloud.client.admission("same", "ana");
   await cloud.client.admission("same", "bea");
   assert.deepEqual(calls.filter((call) => call.method === "POST").map((call) => call.context), ["ana", "bea"]);
@@ -611,7 +612,8 @@ test("Desk cold start with linked account restores selection and emits wake POST
     }
 
     const linkedKey = JSON.stringify(["cmp_home", "acc_1", "https://edge.danil.ai"]);
-    let installed: { key: string; fleet: Fleet; router: ReturnType<typeof createRouter>; autoWake: ReturnType<typeof createDeskAutoWakeController> } | null = null;
+    type InstalledState = { key: string; fleet: Fleet; router: ReturnType<typeof createRouter>; autoWake: ReturnType<typeof createDeskAutoWakeController> };
+    let installed: InstalledState | null = null;
     let slowResolved = false;
 
     const pending = cloud.rows(true, (contextId, rows) => {
@@ -674,14 +676,15 @@ test("Desk cold start with linked account restores selection and emits wake POST
     await new Promise((resolve) => setTimeout(resolve, 25));
     assert.equal(slowResolved, false, `${order}: slow inactive org is still unresolved`);
     assert.ok(installed, `${order}: linked-account cold start installed partial fleet`);
+    const activeInstall = installed as InstalledState;
 
     if (order === "inventory-first") {
       assert.equal(woken.length, 0, "inventory-first waits for confirmed active context before emitting wake");
-      await installed!.autoWake.route("set_active_workspace", { id: "ws-fast" }, { headers: { "x-danil-context": "ctx-fast" } });
+      await activeInstall.autoWake.route("set_active_workspace", { id: "ws-fast" }, { headers: { "x-danil-context": "ctx-fast" } });
       await new Promise((resolve) => setTimeout(resolve, 15));
     } else if (order === "selection-resolves-after-install") {
       // Initial list_workspaces completes while selection is still pending and slow org is still unresolved.
-      await installed!.router.handle("list_workspaces", {});
+      await activeInstall.router.handle("list_workspaces", {});
       assert.equal(woken.length, 0, "no wake before pre-install selection confirms");
       resolvePreInstallSelect();
       await preInstallSelection;
@@ -696,8 +699,8 @@ test("Desk cold start with linked account restores selection and emits wake POST
     resolveSlow({ status: 200, headers: { "x-danil-session-applied": "ctx-slow", "x-danil-session-applied-org": "org-slow" }, body: { items: [] } });
     const final = await pending;
     assert.equal(final.state, "ready");
-    installed!.autoWake.close();
-    installed!.router.close();
+    activeInstall.autoWake.close();
+    activeInstall.router.close();
     // Disposed controller ignores subsequent selection confirmations.
     confirmWorkspaceSelection("ws-fast", "ctx-fast");
     await new Promise((resolve) => setTimeout(resolve, 5));
