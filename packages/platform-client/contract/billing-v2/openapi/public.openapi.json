@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Danil billing v2 — API pública por el borde",
-    "version": "2.15.0-draft",
-    "description": "Servicio billing (aud=billing), repo treasury. Todo el tráfico de clientes pasa por el borde; la organización de upgrade/operaciones existentes sale del JWT interno (`org`), nunca del cuerpo. Excepción: checkout intent=new_organization autentica a la persona en cualquier contexto y identity reserva la org nueva; no usa la org actual del JWT. Escrituras con Idempotency-Key (alcance: organización; huella = JCS de {method, plantilla de ruta, todos los parámetros de ruta, organization_id, body}; misma clave y otra huella → 409 idempotency_key_reused; vive ≥ 30 días). Errores application/problem+json con códigos cerrados. IDs opacos y listas con cursor. Importes como cadenas de micro-unidades (contract.mjs). Contrato PROPUESTO: no acredita implementación. Para new_organization la idempotencia pública se liga a (sub,intent,Idempotency-Key), sin org/contexto, con huella del cuerpo normalizado; cambiar de contexto no crea otra alta. El checkout_id propio se persiste antes de reservar y es la clave idempotente de identity. Consulta de checkout de alta nueva: creador por sub, en cualquier contexto y sin scope; las consultas de upgrade conservan org/billing.read. organization_id solo aparece en CheckoutStatus activo y terminal."
+    "version": "2.17.0-draft",
+    "description": "Servicio billing (aud=billing), repo treasury. Todo el tráfico de clientes pasa por el borde; la organización de upgrade/operaciones existentes sale del JWT interno (`org`), nunca del cuerpo; `organization_id` en el cuerpo de upgrade, compra de créditos y portal solo se compara con ella. Excepción: checkout intent=new_organization autentica a la persona en cualquier contexto y identity reserva la org nueva; no usa la org actual del JWT. Escrituras con Idempotency-Key (alcance: organización; huella = JCS de {method, plantilla de ruta, todos los parámetros de ruta, organization_id, body sin su organization_id opcional}; misma clave y otra huella → 409 idempotency_key_reused; vive ≥ 30 días). Errores application/problem+json con códigos cerrados. IDs opacos y listas con cursor. Importes como cadenas de micro-unidades (contract.mjs). Contrato PROPUESTO: no acredita implementación. Para new_organization la idempotencia pública se liga a (sub,intent,Idempotency-Key), sin org/contexto, con huella del cuerpo normalizado; cambiar de contexto no crea otra alta. El checkout_id propio se persiste antes de reservar y es la clave idempotente de identity. Consulta de checkout de alta nueva: creador por sub, en cualquier contexto y sin scope; las consultas de upgrade conservan org/billing.read. organization_id solo aparece en CheckoutStatus activo y terminal."
   },
   "x-danil-service": {
     "aud": "billing",
@@ -33,6 +33,10 @@
     "ctx_person_any_org": [
       "/v1/billing/payment-links/{payment_link_id}",
       "/v1/billing/payment-links/{payment_link_id}/checkout"
+    ],
+    "ctx_person_or_none": [
+      "/v1/billing/agreement-codes/lookup",
+      "/v1/billing/agreement-codes/redeem"
     ]
   },
   "servers": [
@@ -175,7 +179,8 @@
           "checkout_disabled",
           "promotion_code_invalid",
           "addon_limit_exceeded",
-          "edition_not_allowed"
+          "edition_not_allowed",
+          "organization_mismatch"
         ],
         "parameters": [
           {
@@ -565,6 +570,171 @@
         ]
       }
     },
+    "/v1/billing/agreement-codes/lookup": {
+      "post": {
+        "operationId": "lookupAgreementCode",
+        "summary": "Consultar lo pactado en un convenio de Enterprise",
+        "x-danil-scope": "code:holder",
+        "x-danil-problems": [
+          "unauthenticated",
+          "rate_limited",
+          "billing_unavailable",
+          "agreement_code_not_found",
+          "invalid_request"
+        ],
+        "responses": {
+          "200": {
+            "description": "Convenio y estado del código",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgreementCode"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "agreement_code_not_found: inexistente, mal formado, ligado al correo de otra persona o canjeado por otra persona; siempre el mismo cuerpo, antes de mirar el resto de la petición",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../schemas/common.v1.schema.json#/$defs/problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "problem+json con un código cerrado de x-danil-problems",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../schemas/common.v1.schema.json#/$defs/problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "problem+json con un código cerrado de x-danil-problems",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../schemas/common.v1.schema.json#/$defs/problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "Autoriza la persona del JWT con cualquier contexto, incluso ctx=none: el código crea la organización, así que no se exige ninguna. Un código vencido, anulado o ya usado sí se muestra, con su state, a quien lo tiene; canjeado por otra persona da 404. Consultar no lo consume ni escribe nada, así que no lleva Idempotency-Key. El código es un secreto hasta que se canjea: va en el cuerpo, nunca en la ruta, y no se escribe en registros.",
+        "security": [
+          {
+            "edgePersonCheckout": []
+          }
+        ],
+        "x-danil-read-only": true,
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgreementCodeLookup"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/billing/agreement-codes/redeem": {
+      "post": {
+        "operationId": "redeemAgreementCode",
+        "summary": "Crear la empresa con el convenio del código",
+        "x-danil-scope": "code:holder",
+        "x-danil-problems": [
+          "unauthenticated",
+          "rate_limited",
+          "billing_unavailable",
+          "agreement_code_not_found",
+          "idempotency_key_required",
+          "invalid_request",
+          "agreement_code_redeemed",
+          "agreement_code_expired",
+          "agreement_code_revoked",
+          "organization_reservation_limit_reached"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgreementCodeRedeem"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Empresa creada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgreementRedeemed"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "La empresa que esta persona ya creó con este código y este nombre",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgreementRedeemed"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "agreement_code_not_found: inexistente, mal formado, ligado al correo de otra persona o canjeado por otra persona; siempre el mismo cuerpo, antes de mirar el resto de la petición",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../schemas/common.v1.schema.json#/$defs/problem"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "problem+json con un código cerrado de x-danil-problems",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../schemas/common.v1.schema.json#/$defs/problem"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "problem+json con un código cerrado de x-danil-problems",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "../schemas/common.v1.schema.json#/$defs/problem"
+                }
+              }
+            }
+          }
+        },
+        "description": "Autoriza la persona del JWT con cualquier contexto, incluso ctx=none: el código crea la organización, así que no se exige ninguna. Sirve una vez y nunca cobra ni toca Stripe. Repetirlo con el mismo nombre devuelve la misma empresa; con otro nombre, 409 agreement_code_redeemed.",
+        "security": [
+          {
+            "edgePersonCheckout": []
+          }
+        ]
+      }
+    },
     "/v1/billing/subscription/changes": {
       "post": {
         "operationId": "changeSubscription",
@@ -764,7 +934,8 @@
           "idempotency_key_reused",
           "not_payer",
           "not_found",
-          "payment_provider_unavailable"
+          "payment_provider_unavailable",
+          "organization_mismatch"
         ],
         "x-danil-payer-only": true,
         "parameters": [
@@ -772,6 +943,16 @@
             "$ref": "#/components/parameters/IdempotencyKey"
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortalSessionCreate"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Sesión del portal",
@@ -1006,7 +1187,8 @@
           "subscription_suspended",
           "payer_blocked",
           "payment_provider_unavailable",
-          "checkout_disabled"
+          "checkout_disabled",
+          "organization_mismatch"
         ],
         "parameters": [
           {
@@ -1319,6 +1501,8 @@
           "rate_limited",
           "billing_unavailable",
           "inference_not_admitted",
+          "insufficient_credits",
+          "insufficient_funds_for_request",
           "inference_uncertain",
           "inference_retry_suppressed",
           "inference_provider_rate_limited",
@@ -1374,7 +1558,7 @@
             }
           },
           "402": {
-            "description": "problem+json con un código cerrado de x-danil-problems",
+            "description": "inference_not_admitted, insufficient_credits (saldo cero) o insufficient_funds_for_request (saldo positivo insuficiente para cubrir la reserva mínima, con available_mxn_micro en micro-MXN y affordable_model opcional con patrón ^danil/[a-z0-9-]{1,40}$, p. ej. danil/ligero o danil/equilibrado, según el catálogo vigente).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -1485,6 +1669,8 @@
           "producer_cap_exceeded",
           "billing_unavailable",
           "inference_not_admitted",
+          "insufficient_credits",
+          "insufficient_funds_for_request",
           "inference_uncertain",
           "inference_retry_suppressed",
           "inference_provider_rate_limited",
@@ -1555,7 +1741,7 @@
             }
           },
           "402": {
-            "description": "problem+json con un código cerrado de x-danil-problems",
+            "description": "inference_not_admitted, insufficient_credits (saldo cero) o insufficient_funds_for_request (saldo positivo insuficiente para cubrir la reserva mínima, con available_mxn_micro en micro-MXN y affordable_model opcional con patrón ^danil/[a-z0-9-]{1,40}$, p. ej. danil/ligero o danil/equilibrado, según el catálogo vigente).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2391,6 +2577,10 @@
           },
           "organization_name": {
             "$ref": "../schemas/common.v1.schema.json#/$defs/organization_name"
+          },
+          "organization_id": {
+            "$ref": "../schemas/common.v1.schema.json#/$defs/organization_id",
+            "description": "Rev. 15.2, opcional. La organización que la persona está viendo; solo se compara con la del JWT, nunca la elige. Si no coincide, 409 organization_mismatch sin escribir ni llamar al proveedor. Si se omite, no se compara."
           }
         },
         "additionalProperties": false,
@@ -2510,6 +2700,15 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "PortalSessionCreate": {
+        "type": "object",
+        "properties": {
+          "organization_id": {
+            "$ref": "../schemas/common.v1.schema.json#/$defs/organization_id",
+            "description": "Rev. 15.2, opcional. La organización que la persona está viendo; solo se compara con la del JWT, nunca la elige. Si no coincide, 409 organization_mismatch sin escribir ni llamar al proveedor. Si se omite, no se compara."
           }
         }
       },
@@ -2714,7 +2913,7 @@
             }
           }
         },
-        "description": "Saldo contable (balance) = available + inference_hold (valor estable para mostrar en UI, sin saltos por pre-autorizaciones de turnos en curso). Disponible (available) = included + purchased + gift + compensation (gastable para admisión); inference_hold y dispute_hold no son gastables. lots expone source y vencimiento por lote."
+        "description": "balance y available son el mismo importe: el saldo gastable con el que se decide la admisión (included + purchased + gift + compensation), que es el que se muestra. inference_hold y dispute_hold se informan aparte, no son gastables y nunca se suman al saldo mostrado: lo retenido de un lote vencido no vuelve a ser gastable. lots expone source y vencimiento por lote."
       },
       "LedgerTransaction": {
         "type": "object",
@@ -2789,6 +2988,24 @@
                 "$ref": "../schemas/common.v1.schema.json#/$defs/signed_money"
               }
             }
+          },
+          "available_change": {
+            "$ref": "../schemas/common.v1.schema.json#/$defs/signed_money",
+            "description": "Lo que el movimiento sumó o restó al saldo gastable (balance). La suma de todos los movimientos es el saldo. Es el importe que se muestra: changes trae las dos caras de cada apartado y sumarlas lo cuenta dos veces."
+          },
+          "hold_outcome": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "returned",
+              "partial",
+              "expired",
+              "closed",
+              null
+            ],
+            "description": "Solo en reservation_released: qué pasó con lo apartado. returned: volvió entero al saldo. partial: volvió una parte. expired: no volvió nada porque sus créditos ya habían vencido. closed: no volvió nada por otra causa, como la cancelación del plan. null en los demás movimientos."
           },
           "actor": {
             "$ref": "../schemas/common.v1.schema.json#/$defs/actor"
@@ -2957,6 +3174,10 @@
           },
           "catalog_version": {
             "$ref": "../schemas/common.v1.schema.json#/$defs/catalog_version"
+          },
+          "organization_id": {
+            "$ref": "../schemas/common.v1.schema.json#/$defs/organization_id",
+            "description": "Rev. 15.2, opcional. La organización que la persona está viendo; solo se compara con la del JWT, nunca la elige. Si no coincide, 409 organization_mismatch sin escribir ni llamar al proveedor. Si se omite, no se compara."
           }
         }
       },
@@ -3898,6 +4119,10 @@
           },
           "intent": {
             "const": "upgrade"
+          },
+          "organization_id": {
+            "$ref": "../schemas/common.v1.schema.json#/$defs/organization_id",
+            "description": "Rev. 15.2, opcional. La organización que la persona está viendo; solo se compara con la del JWT, nunca la elige. Si no coincide, 409 organization_mismatch sin escribir ni llamar al proveedor. Si se omite, no se compara."
           }
         },
         "additionalProperties": false,
@@ -4960,6 +5185,254 @@
             "description": "open: se puede pagar. processing: cobrado, falta activar. paid: plan activo."
           },
           "expires_at": {
+            "$ref": "../schemas/common.v1.schema.json#/$defs/timestamp"
+          }
+        }
+      },
+      "AgreementPrice": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "currency",
+          "amount_micro",
+          "period",
+          "plus_tax"
+        ],
+        "properties": {
+          "currency": {
+            "$ref": "../schemas/common.v1.schema.json#/$defs/currency"
+          },
+          "amount_micro": {
+            "$ref": "../schemas/common.v1.schema.json#/$defs/amount_micro"
+          },
+          "period": {
+            "type": "string",
+            "enum": [
+              "month",
+              "year"
+            ]
+          },
+          "plus_tax": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "true: al precio se le suma el IVA. false: no. null: nadie lo ha decidido, y el cliente no dice nada."
+          }
+        }
+      },
+      "AgreementTerms": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "plan_key",
+          "members",
+          "monthly_credits_micro",
+          "machine",
+          "price",
+          "discount",
+          "duration_months",
+          "at_end",
+          "payment_method",
+          "due_today"
+        ],
+        "properties": {
+          "plan_key": {
+            "const": "enterprise"
+          },
+          "members": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "monthly_credits_micro": {
+            "$ref": "../schemas/common.v1.schema.json#/$defs/amount_micro"
+          },
+          "machine": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "count",
+              "ram_mib",
+              "vcpu",
+              "disk_gib"
+            ],
+            "properties": {
+              "count": {
+                "const": 1
+              },
+              "ram_mib": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1048576
+              },
+              "vcpu": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 256
+              },
+              "disk_gib": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 65536
+              }
+            }
+          },
+          "price": {
+            "$ref": "#/components/schemas/AgreementPrice"
+          },
+          "discount": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "percent",
+              "months"
+            ],
+            "properties": {
+              "percent": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "months": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 36
+              }
+            }
+          },
+          "duration_months": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 36
+          },
+          "at_end": {
+            "type": "string",
+            "enum": [
+              "ends",
+              "continue_paid"
+            ]
+          },
+          "payment_method": {
+            "type": "string",
+            "enum": [
+              "external_contract",
+              "transfer",
+              "card"
+            ]
+          },
+          "due_today": {
+            "$ref": "../schemas/common.v1.schema.json#/$defs/money"
+          }
+        },
+        "description": "Lo que se le muestra a quien canjea. due_today es 0: canjear nunca cobra."
+      },
+      "AgreementCode": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "state",
+          "code_expires_at",
+          "agreement",
+          "organization_id",
+          "ends_at"
+        ],
+        "properties": {
+          "code": {
+            "$ref": "../schemas/common.v1.schema.json#/$defs/agreement_code"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "redeemed",
+              "expired",
+              "revoked"
+            ]
+          },
+          "code_expires_at": {
+            "$ref": "../schemas/common.v1.schema.json#/$defs/timestamp"
+          },
+          "agreement": {
+            "$ref": "#/components/schemas/AgreementTerms"
+          },
+          "organization_id": {
+            "oneOf": [
+              {
+                "$ref": "../schemas/common.v1.schema.json#/$defs/organization_id"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null hasta canjear."
+          },
+          "ends_at": {
+            "oneOf": [
+              {
+                "$ref": "../schemas/common.v1.schema.json#/$defs/timestamp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fin del convenio; null hasta canjear."
+          }
+        }
+      },
+      "AgreementCodeLookup": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "DANIL-XXXX-XXXX. Uno mal formado responde el mismo 404 que uno inexistente, no 400."
+          }
+        }
+      },
+      "AgreementCodeRedeem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "organization_name",
+          "accepted"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "DANIL-XXXX-XXXX. Uno mal formado responde el mismo 404 que uno inexistente, no 400."
+          },
+          "organization_name": {
+            "$ref": "../schemas/common.v1.schema.json#/$defs/organization_name"
+          },
+          "accepted": {
+            "const": true
+          }
+        }
+      },
+      "AgreementRedeemed": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "organization_id",
+          "state",
+          "ends_at"
+        ],
+        "properties": {
+          "organization_id": {
+            "$ref": "../schemas/common.v1.schema.json#/$defs/organization_id"
+          },
+          "state": {
+            "const": "active"
+          },
+          "ends_at": {
             "$ref": "../schemas/common.v1.schema.json#/$defs/timestamp"
           }
         }

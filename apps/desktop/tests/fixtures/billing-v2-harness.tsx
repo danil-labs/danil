@@ -36,6 +36,20 @@ const STATUS: Record<string, Record<string, unknown>> = {
   ends: { ...active, cancel_at_period_end: true },
   renews: active,
 };
+/** `?history=holds`: un apartado abierto, cobrado (con sobrante, exacto y con faltante), devuelto y vencido, con importes sintéticos. */
+const hold = (id: string, day: string, kind: string, change: string, outcome: string | null = null) =>
+  ({ transaction_id: id, kind, occurred_at: `2026-11-${day}T18:00:00Z`, available_change: { currency: "MXN", amount_micro: change }, hold_outcome: outcome });
+const HOLDS = [
+  hold("h7", "28", "reservation_created", "-20000000"),
+  hold("h6", "27", "reservation_released", "0", "expired"),
+  hold("h5", "26", "expire", "-30000000"),
+  hold("h4", "25", "reservation_released", "20000000", "returned"),
+  hold("h3c", "24", "reservation_settled", "-1500000"),
+  hold("h3b", "24", "reservation_settled", "0"),
+  hold("h3", "24", "reservation_settled", "12500000"),
+  hold("h2", "23", "reservation_created", "-20000000"),
+  hold("h1", "22", "purchase", "100000000"),
+];
 const api = {
   catalog: async () => { calls.push("catalog"); if (params.get("catalog") === "retry" && ++catalogReads === 1) throw new PlatformSessionError(503, null); return { ...catalog.value, plans: catalog.value.plans.map(plan => plan.plan_key === "team" ? {
       ...plan, sellable: true, price: { currency: "MXN", amount_micro: "1999000000" },
@@ -45,6 +59,7 @@ const api = {
   balance: async () => balance.value,
   transactions: async (cursor?: string) => {
     calls.push(`transactions:${cursor ?? "first"}`);
+    if (params.get("history") === "holds") return { items: HOLDS, next_cursor: null };
     return cursor ? { items: [{ transaction_id: "second", kind: "gift", occurred_at: "2026-11-22" }], next_cursor: null } : { ...transactions.value, next_cursor: "next_page" };
   },
   checkout: async (plan: string, _version: number, _key: string, variant?: string, code?: string) => { calls.push(`checkout:${plan}:${variant ?? ""}`); if (params.has("promo-error") && code) { calls.push(`promo:${code}`); throw new PlatformSessionError(422, null, "promotion_code_invalid"); } return { checkout_id: "bchk_01SYNTHETICCHK0001", state: "creating", url: null }; },

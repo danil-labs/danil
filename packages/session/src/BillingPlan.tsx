@@ -17,7 +17,7 @@ import type { PlanChoice } from "../../platform-client/src/treasury-config";
 import { hostedCheckoutUrl, PAYMENT_URL_DEADLINE_MS, paymentInProgress, waitForPaymentUrl } from "./billing-v2-return";
 import { rememberBillingReturn } from "../../platform-client/src/billing-route";
 import { BillingCard, BillingLoading, BillingNotice, CreditFigure, displayMoney, Eyebrow, PlanStrip, PlanTier, PlanTypePicker, TransactionRow } from "./BillingPageView";
-import { transactionAmount } from "./billing-v2-transactions";
+import { transactionAmount, transactionLabel } from "./billing-v2-transactions";
 import { planStatus } from "./billing-v2-status";
 import { BillingPlanStatus } from "./BillingPlanStatus";
 import { df } from "../../ui/src/lib/format";
@@ -67,7 +67,7 @@ function PagedRows(props: { initial: Page; load: (cursor: string) => Promise<Pag
     <Show when={page().items.length} fallback={<p class={props.page ? "m-0 text-body text-neutral-500" : undefined}>{t("web.billing_v2.empty")}</p>}>
       <Show when={props.page} fallback={<For each={page().items}>{item => <SettingsRow label={label(item)}><span>{when(item)}</span></SettingsRow>}</For>}>
         <ul class="m-0 grid list-none p-0">
-          <For each={page().items}>{item => <TransactionRow kind={label(item)} when={moment(when(item))} amount={transactionAmount(item)} />}</For>
+          <For each={page().items}>{item => <TransactionRow label={t(transactionLabel(item))} when={moment(when(item))} amount={transactionAmount(item)} />}</For>
         </ul>
       </Show>
     </Show>

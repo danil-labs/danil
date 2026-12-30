@@ -134,12 +134,42 @@ test("/billing shows each advertised variant as its own card bought as its plan 
   assert.equal(cards.find(plan => plan.id === "pro")?.facts.includedCredits?.amount_micro, "100000000", "included credits come from the catalog");
 });
 
-test("credit history amounts are the effect on available credits, signed", async () => {
+test("credit history amounts are the effect Treasury reports on the balance", async () => {
   const { transactionAmount } = await import("../../../../packages/session/src/billing-v2-transactions.ts");
   const page = fixture("transactions.page");
-  assert.deepEqual(page.items.map((item: Record<string, unknown>) => transactionAmount(item)?.amount_micro), ["-100000000", "100000000", "-10000000"]);
-  assert.equal(transactionAmount({ kind: "gift" }), null, "no known bucket, no amount");
-  assert.equal(transactionAmount({ changes: { purchased: { amount_micro: "1e9" }, novel: { amount_micro: "5" } } }), null, "malformed and unknown buckets do not count");
+  assert.deepEqual(page.items.map((item: Record<string, unknown>) => transactionAmount(item)?.amount_micro), ["-100000000", "100000000", "0"]);
+  assert.equal(transactionAmount({ kind: "gift", changes: { gift: { currency: "MXN", amount_micro: "5" } } }), null, "no reported effect, no amount");
+  assert.equal(transactionAmount({ available_change: { currency: "MXN", amount_micro: "1e9" } }), null, "a malformed effect does not count");
+});
+
+// Los mismos movimientos y saldos que produce la prueba de treasury con esta secuencia (`wallet.test.ts`).
+test("the history adds up to the shown balance: open, charged, returned and expired holds", async () => {
+  const { transactionAmount, transactionLabel } = await import("../../../../packages/session/src/billing-v2-transactions.ts");
+  const { availableDanilCredits } = await import("../../../../packages/platform-client/src/treasury.ts");
+  const money = (amount_micro: string) => ({ currency: "MXN", amount_micro });
+  const held = (gift: string, hold: string) => ({ gift: money(gift), inference_hold: money(hold) });
+  const steps = [
+    { item: { kind: "gift", changes: { gift: money("200") }, available_change: money("200"), hold_outcome: null }, shown: 200, label: "gift" },
+    { item: { kind: "reservation_created", changes: held("-40", "40"), available_change: money("-40"), hold_outcome: null }, shown: 160, label: "reservation_created" },
+    { item: { kind: "reservation_settled", changes: held("20", "-40"), available_change: money("20"), hold_outcome: null }, shown: 180, label: "reservation_leftover" },
+    { item: { kind: "reservation_created", changes: held("-40", "40"), available_change: money("-40"), hold_outcome: null }, shown: 140, label: "reservation_created" },
+    { item: { kind: "reservation_released", changes: held("40", "-40"), available_change: money("40"), hold_outcome: "returned" }, shown: 180, label: "reservation_returned" },
+    { item: { kind: "reservation_created", changes: held("-40", "40"), available_change: money("-40"), hold_outcome: null }, shown: 140, label: "reservation_created" },
+    { item: { kind: "expire", changes: { gift: money("-140") }, available_change: money("-140"), hold_outcome: null }, shown: 0, label: "expire" },
+    { item: { kind: "reservation_released", changes: { inference_hold: money("-40") }, available_change: money("0"), hold_outcome: "expired" }, shown: 0, label: "reservation_expired" },
+  ];
+  let sum = 0n;
+  for (const { item, shown, label } of steps) {
+    sum += BigInt(transactionAmount(item)?.amount_micro ?? "NaN");
+    const balance = availableDanilCredits({ organization_id: "org_A", balance: money(String(shown)) }, "org_A");
+    assert.equal(Number(sum) / 1_000_000, balance, label);
+    assert.equal(transactionLabel(item), `web.billing_v2.tx_${label}`);
+  }
+  assert.equal(transactionLabel({ kind: "reservation_released" }), "web.billing_v2.tx_other", "without the outcome the screen does not guess");
+  for (const [amount, label] of [["12", "leftover"], ["0", "settled"], ["-12", "settled"]] as const)
+    assert.equal(transactionLabel({ kind: "reservation_settled", available_change: money(amount) }), `web.billing_v2.tx_reservation_${label}`, `settled hold with ${amount}`);
+  assert.equal(transactionLabel({ kind: "reservation_settled" }), "web.billing_v2.tx_reservation_settled", "without the amount it is only a charge");
+  assert.equal(transactionLabel({ kind: "novel" }), "web.billing_v2.tx_other");
 });
 
 // Merged from billing-v2-return.test.ts
