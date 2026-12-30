@@ -453,14 +453,7 @@ fn start(client: Option<Arc<Client>>, autostart: bool, launcher: launcher::Launc
                 // Sin incógnito: `localStorage`, con el tema, debe durar entre arranques.
                 .data_directory(window_data.join("webview"))
                 .on_navigation(move |url| {
-                    if url.scheme() == "tauri"
-                        || url.host_str() == Some("tauri.localhost")
-                        || url.as_str() == "about:srcdoc"
-                        // El iframe aislado nace vacío antes de recibir su documento.
-                        || url.as_str() == "about:blank"
-                        // El marco de la vista previa de un `.html`: en macOS y Linux esto también filtra marcos.
-                        || page_preview::es_origen_permitido(url)
-                    {
+                    if navigation_allowed(url) {
                         return true;
                     }
                     let _ = handle.emit("sitio-pedido", url.to_string());
@@ -607,10 +600,81 @@ fn start(client: Option<Arc<Client>>, autostart: bool, launcher: launcher::Launc
         });
 }
 
+fn is_embedded_frame_origin(url: &tauri::Url) -> bool {
+    if url.scheme() != "https"
+        || url.port().is_some()
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return false;
+    }
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    if host == "messaging.danil.ai" {
+        return true;
+    }
+    host.strip_suffix(".preview.danil.ai")
+        .is_some_and(|sub| !sub.is_empty() && sub.split('.').all(|label| !label.is_empty()))
+}
+
+fn navigation_allowed(url: &tauri::Url) -> bool {
+    url.scheme() == "tauri"
+        || url.host_str() == Some("tauri.localhost")
+        || url.as_str() == "about:srcdoc"
+        // El iframe aislado nace vacío antes de recibir su documento.
+        || url.as_str() == "about:blank"
+        // En macOS y Linux `on_navigation` también filtra iframes: alinea los orígenes con `frame-src`.
+        || page_preview::es_origen_permitido(url)
+        || is_embedded_frame_origin(url)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{consume_notice_arg, tray};
+    use super::{consume_notice_arg, navigation_allowed, tray};
     use std::ffi::OsString;
+
+    #[test]
+    fn navigation_allows_app_previews_and_embedded_plugin_frames() {
+        for raw in [
+            "tauri://localhost/index.html",
+            "http://tauri.localhost/index.html",
+            "about:srcdoc",
+            "about:blank",
+            "danil-page://localhost/proj/task/tree/index.html",
+            "http://danil-page.localhost/proj/task/tree/index.html",
+            "https://messaging.danil.ai/",
+            "https://messaging.danil.ai/?module=inbox",
+            "https://messaging.danil.ai:443/?module=inventory",
+            "https://MESSAGING.DANIL.AI/?module=channels",
+            "https://tun-abc123.preview.danil.ai/",
+            concat!("https://sub.", "tun-abc123.preview.danil.ai", "/path?x=1"),
+        ] {
+            let url = tauri::Url::parse(raw).expect("valid url");
+            assert!(navigation_allowed(&url), "expected allowed: {raw}");
+        }
+    }
+
+    #[test]
+    fn navigation_blocks_external_and_spoofed_frame_origins() {
+        for raw in [
+            "http://messaging.danil.ai/?module=inbox",
+            "http://tun-abc123.preview.danil.ai/",
+            "https://messaging.danil.ai:8443/?module=inbox",
+            "https://tun-abc123.preview.danil.ai:8443/",
+            "https://user@messaging.danil.ai/?module=inbox",
+            "https://user:pass@tun-abc123.preview.danil.ai/",
+            "https://preview.danil.ai/",
+            "https://messaging-staging.danil.ai/",
+            "https://messaging.danil.ai.example.com/",
+            "https://tun-abc123.preview.danil.ai.example.com/",
+            "https://app.danil.ai/billing",
+            "https://example.com/",
+        ] {
+            let url = tauri::Url::parse(raw).expect("valid url");
+            assert!(!navigation_allowed(&url), "expected blocked: {raw}");
+        }
+    }
 
     #[test]
     fn notice_arg_truncates_for_both_schemes_when_not_handed_off() {
