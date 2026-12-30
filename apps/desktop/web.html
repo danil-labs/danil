@@ -2,7 +2,7 @@
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <!-- The window's policy (index.html) without the Tauri schemes. connect-src
          gets the required HTTPS edge origin at build time in vite.config.ts,
          which also writes this policy plus frame-ancestors 'none' to
@@ -36,6 +36,7 @@
     <!-- El marco del primer pintado. Sus variables son suyas: la hoja de la app no las hereda ni al revés. -->
     <style>
       html, body, #root { height: 100%; margin: 0; overflow: hidden; }
+      html, body { overscroll-behavior: none; }
       html { background-color: #f9f9f9; font-size: calc(16px * var(--escala-ui, 1)); }
       [data-theme="dark"] { background-color: #070b1c; }
       [data-theme="dark"][data-dark-style="graphite"] { background-color: #111113; }
