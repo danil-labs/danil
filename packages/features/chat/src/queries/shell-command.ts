@@ -1,6 +1,5 @@
 
 import { connected } from "../../../../session/src/engineConnection.ts";
-import { type Agent } from "../../../../ui/src/lib/model.ts";
 import { esProvisional, tituloProvisional } from "../../../../ui/src/lib/taskDraft";
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { claveDe } from "../../../../ui/src/Failure";
@@ -8,85 +7,11 @@ import { type Encolado } from "../components/MessageQueue";
 import { reportarRechazo } from "../model/failures";
 import { esDeLaTerminal, interrumpible, razonDeRetencion, type RazonDeRetencion } from "../../../../ui/src/lib/queue.ts";
 import { type ComandoQueNace, type Corrida, type TerminalLanzada } from "./sleepSession.ts";
-import { batch, createEffect, createMemo, on, onCleanup, onMount, type Accessor } from "solid-js";
-import type { ComposerPort, DefaultPermissionModeChange, MachinesPort, ProjectsPort, SessionRow, WorkspaceContextPort, createThreadsStore } from "./types.ts";
-import type { ActiveViewStore } from "../../../../ui/src/lib/activeView.ts";
-import type { createAttachmentsMount } from "./attachments-mount.ts";
-import type { createAttachments } from "./attachments.ts";
-import type { createHandover } from "./handover.ts";
-import type { createResyncCommands } from "./resync-commands.ts";
-import type { createSendNow } from "./send-now.ts";
-import type { createSend } from "./send.ts";
-import type { createThreadStream } from "./thread-stream.ts";
+import { batch, createEffect, createMemo, on, onCleanup, onMount } from "solid-js";
+import type { DefaultPermissionModeChange } from "./types.ts";
+import type { ShellCommandDeps } from "./shell-command-deps.ts";
 
-
-/** Lo que el bloque usaba del cuerpo de App. */
-export type ShellCommandDeps = {
-  DEFAULT_PERMISSION_MODE_EVENT: "harness:default-permission-mode";
-  activeView: ActiveViewStore;
-  adoptarNacida: ReturnType<typeof createHandover>["adoptarNacida"];
-  agent: Accessor<string>;
-  agents: Accessor<Agent[]>;
-  busy: ReturnType<typeof createThreadStream>["busy"];
-  carpetasDeTerminal: ReturnType<typeof createThreadStream>["carpetasDeTerminal"];
-  claveAbierta: () => string;
-  cola: ReturnType<typeof createThreadStream>["cola"];
-  comandosDeLaCola: ReturnType<typeof createThreadStream>["comandosDeLaCola"];
-  composer: ComposerPort;
-  configDeLaSesion: ReturnType<typeof createHandover>["configDeLaSesion"];
-  conversationScope: ReturnType<typeof createThreadStream>["conversationScope"];
-  deLaTarea: (id: string | null | undefined) => { headers: { "x-danil-machine": string; }; } | undefined;
-  detenerYEnviar: ReturnType<typeof createSendNow>["detenerYEnviar"];
-  draftBases: Accessor<Record<string, string>>;
-  draftMachine: () => string | null;
-  draftOptions: () => { headers: { "x-danil-machine": string; }; } | undefined;
-  effort: Accessor<string>;
-  enCache: Accessor<boolean>;
-  engineCanDispatch: ReturnType<typeof createThreadStream>["engineCanDispatch"];
-  enviar: ReturnType<typeof createSend>["enviar"];
-  esperando: Accessor<boolean>;
-  grupos: Accessor<string[]>;
-  hablandoCon: Accessor<{ project: string; name: string; } | null>;
-  handoff: ReturnType<typeof createThreadStream>["handoff"];
-  handoffAt: ReturnType<typeof createThreadStream>["handoffAt"];
-  injecting: ReturnType<typeof createThreadStream>["injecting"];
-  lanzados: ReturnType<typeof createThreadStream>["lanzados"];
-  lifecycleRevision: number; loadingWorkspace?: Accessor<boolean>;
-  machineOf: (id: string | null | undefined) => { headers: { "x-danil-machine": string; }; } | undefined;
-  machines: MachinesPort;
-  marcarQuieta: ReturnType<typeof createThreadStream>["marcarQuieta"];
-  marcarViva: ReturnType<typeof createThreadStream>["marcarViva"];
-  model: Accessor<string>;
-  modo: Accessor<string>;
-  nacenConComando: ReturnType<typeof createThreadStream>["nacenConComando"];
-  pendingStarts: ReturnType<typeof createThreadStream>["pendingStarts"];
-  pintarNaciendo: ReturnType<typeof createHandover>["pintarNaciendo"];
-  ponerTerminal: ReturnType<typeof createResyncCommands>["ponerTerminal"];
-  project: Accessor<string>;
-  projectCatalog: ProjectsPort;
-  quitarDeLaCola: ReturnType<typeof createResyncCommands>["quitarDeLaCola"];
-  reanudarCola: ReturnType<typeof createSendNow>["reanudarCola"];
-  refreshFolder: ReturnType<typeof createAttachments>["refreshFolder"];
-  refreshSessions: (proyectos: string[]) => Promise<void>;
-  retirarNaciendo: (id: string) => { project: string; row: SessionRow; }[];
-  sesiones: Accessor<Record<string, SessionRow[]>>;
-  sessionId: Accessor<string | null>;
-  setArrancando: ReturnType<typeof createThreadStream>["setArrancando"];
-  setInjecting: ReturnType<typeof createThreadStream>["setInjecting"];
-  setPermissionError: ReturnType<typeof createThreadStream>["setPermissionError"];
-  setPorContestar: ReturnType<typeof createResyncCommands>["setPorContestar"];
-  setTerminales: ReturnType<typeof createThreadStream>["setTerminales"];
-  settleTurn: ReturnType<typeof createAttachmentsMount>["settleTurn"];
-  settlingTurns: ReturnType<typeof createThreadStream>["settlingTurns"];
-  soltarTerminal: ReturnType<typeof createResyncCommands>["soltarTerminal"];
-  stopping: ReturnType<typeof createThreadStream>["stopping"];
-  taskQueues: ReturnType<typeof createThreadStream>["taskQueues"];
-  terminales: ReturnType<typeof createThreadStream>["terminales"];
-  threads: ReturnType<typeof createThreadsStore>;
-  vivas: ReturnType<typeof createThreadStream>["vivas"];
-  workspaceActivo: Accessor<string | null>;
-  workspaceContext: WorkspaceContextPort;
-};
+export type { ShellCommandDeps } from "./shell-command-deps.ts";
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 2961–3259, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createShellCommand(deps: ShellCommandDeps) {

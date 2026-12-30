@@ -1,7 +1,5 @@
 import { t } from "../../../../ui/src/lib/i18n";
 import { acceptedStart } from "./resync-policy.ts";
-import { type Agent, type Source } from "../../../../ui/src/lib/model.ts";
-import { type CatalogosDeModelos } from "../../../../ui/src/lib/models.ts";
 import { esProvisional, tituloProvisional } from "../../../../ui/src/lib/taskDraft";
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { capabilities } from "../../../../host/src/platform";
@@ -12,95 +10,25 @@ import { resend, resendKey, sobreDeEnvio } from "../../../../ui/src/lib/queue.ts
 import { errorKey } from "../model/offline-copy";
 import { type Respuesta, type RespuestaEnviada } from "../components/Questions";
 import { handoverInForce } from "../model/handover";
-import { type HandoverState } from "../model/handover.ts";
-import { type Author } from "../model/messageTypes.ts";
 import { type Signatures } from "../model/transcript";
-import { type Session } from "../model/transcript.ts";
 import { type Msg } from "../screens/Chat";
 import { OPENCODE, canonicalAgentId, isFreeRouterModel } from "../../../../ui/src/lib/tasks/index.ts";
-import { batch, type Accessor, type Setter } from "solid-js";
-import type { CarriedBase, DraftsPort, MachineWait, MachinesPort, SessionRow, WorkspaceContextPort, createThreadsStore } from "./types.ts";
-import type { ActiveViewStore } from "../../../../ui/src/lib/activeView.ts";
-import type { createAttachmentsMount } from "./attachments-mount.ts";
-import type { createAttachments } from "./attachments.ts";
-import type { createHandover } from "./handover.ts";
-import type { createResync } from "./resync.ts";
-import type { createSendGates } from "./send-gates.ts";
-import type { createThreadStream } from "./thread-stream.ts";
+import { batch } from "solid-js";
+import type { CarriedBase, MachineWait } from "./types.ts";
 import { handleSendFailure, readPendingRequests } from "./send-failure.ts";
 import { currentSendOrgContext, isSameSendContext } from "./send-scope.ts";
 import { sendWithFreeRouterRetry } from "./free-router-send.ts";
-import { passLate, type PassStatus } from "../../../../session/src/free-router-wait.ts";
-import { sendMessageWithWorkspaceProject, type EnsureWorkspaceProjectFn } from "./send-workspace-project.ts";
+import { passLate } from "../../../../session/src/free-router-wait.ts";
+import { sendMessageWithWorkspaceProject } from "./send-workspace-project.ts";
 import { holdReload } from "../../../../ui/src/lib/new-version.ts";
+import type { SendDeps } from "./send-deps.ts";
+
+export type { SendDeps } from "./send-deps.ts";
 
 /** Lo que corta un envío cuya copia se detuvo: el fallo y su arreglo quedan en el encabezado. */
 const CARRY_STOPPED = Symbol("carry-stopped");
 /** La máquina no se alcanza, o lo escrito antes sigue en la salida: este mensaje espera ahí, sin adelantarlo. */
 const OUTBOX_AHEAD = Symbol("outbox-ahead");
-
-/** Lo que el bloque usaba del cuerpo de App. */
-export type SendDeps = {
-  activeView: ActiveViewStore;
-  adoptarNacida: ReturnType<typeof createHandover>["adoptarNacida"];
-  advanceTurn: ReturnType<typeof createThreadStream>["advanceTurn"];
-  agents: Accessor<Agent[]>;
-  apagadas: Accessor<Readonly<Record<string, string>>>;
-  attachmentsFor: ReturnType<typeof createAttachments>["attachmentsFor"];
-  carryModule: ReturnType<typeof createSendGates>["carryModule"];
-  catalogos: Accessor<CatalogosDeModelos>;
-  claveAbierta: () => string;
-  conversationScope: ReturnType<typeof createThreadStream>["conversationScope"];
-  deLaTarea: (id: string | null | undefined) => { headers: { "x-danil-machine": string; }; } | undefined;
-  draftBases: Accessor<Record<string, string>>;
-  draftOptions: () => { headers: { "x-danil-machine": string; }; } | undefined;
-  drafts: DraftsPort;
-  requestFreeRouterPass?: (targetMachine?: string, owned?: () => void) => Promise<PassStatus>;
-  ensureWorkspaceProjectOnMachine?: EnsureWorkspaceProjectFn;
-  excludedSourceIds: Accessor<string[]>;
-  filaDe: (id: string) => SessionRow | undefined;
-  finishedTurns: ReturnType<typeof createThreadStream>["finishedTurns"];
-  firmas: Record<string, Author | null>;
-  grupos: Accessor<string[]>;
-  hablandoCon: Accessor<{ project: string; name: string; } | null>;
-  handoff: ReturnType<typeof createThreadStream>["handoff"];
-  leerTarea: (project: string, id: string, before?: number | null | undefined) => Promise<Session>;
-  lifecycleRevision: number;
-  loadResult: (id: string, session: Session, clear: boolean, generation: number) => void;
-  machines: MachinesPort;
-  machineWaits: Accessor<Readonly<Record<string, MachineWait>>>;
-  marcarQuieta: ReturnType<typeof createThreadStream>["marcarQuieta"];
-  marcarViva: ReturnType<typeof createThreadStream>["marcarViva"];
-  vivas: ReturnType<typeof createThreadStream>["vivas"];
-  modelosEnVivo: Record<string, string | null>;
-  onProjectSessionCreated?: (projectId: string, sessionId: string, folderId: string) => void;
-  opcionesDeLaTarea: (id: string | null | undefined, workspace: string | null | undefined) => { headers: { [k: string]: string; }; };
-  pendingStarts: ReturnType<typeof createThreadStream>["pendingStarts"];
-  pintarNaciendo: ReturnType<typeof createHandover>["pintarNaciendo"];
-  project: Accessor<string>;
-  reconcileActiveTurns: ReturnType<typeof createResync>["reconcileActiveTurns"];
-  refetchMachines: () => Promise<void | never[]>;
-  refreshSessions: (proyectos: string[]) => Promise<void>;
-  /** Con VM apagada y sin superficies cacheadas en tarea nueva: despierta primero, valida cuentas y devuelve el proveedor real. */
-  resolveProviderOnWake?: (targetMachine: string | undefined, preparing?: () => void) => Promise<
-    | { provider: string; model: string | null; effort: string | null }
-    | { noAccount: true }
-    | { passLate: true }
-    | null
-  >;
-  retirarNaciendo: (id: string) => { project: string; row: SessionRow; }[];
-  sessionId: Accessor<string | null>;
-  setArrancando: ReturnType<typeof createThreadStream>["setArrancando"];
-  setError: Setter<string | null>;
-  settleTurn: ReturnType<typeof createAttachmentsMount>["settleTurn"];
-  sourceIds: Accessor<string[]>;
-  taskQueues: ReturnType<typeof createThreadStream>["taskQueues"];
-  taskSources: Accessor<Source[] | null>;
-  threads: ReturnType<typeof createThreadsStore>;
-  traspasos: Accessor<Readonly<Record<string, HandoverState>>>;
-  workspaceActivo: Accessor<string | null>;
-  workspaceContext: WorkspaceContextPort;
-};
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 4892–5203, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createSend(deps: SendDeps) {
