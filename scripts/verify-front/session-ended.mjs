@@ -17,7 +17,7 @@ const SKIPPED = 3;
 const ROOT = join(import.meta.dirname, "..", "..");
 const PARITY = join(ROOT, "scripts/verify-parity");
 const DIST = join(ROOT, "apps/desktop/dist-web");
-/** El sondeo de la ventana es cada 30 s (`POLL_MS`); con la confirmación, sobra. */
+/** El sondeo de máquinas es cada 30 s (`POLL_MS`) y dispara confirmación ante 401; los cambios sin 401 se revisan al volver a la pestaña (`visibilitychange`) o en el respaldo de 5 min. */
 const POLL_AND_CONFIRM_MS = 40_000;
 
 let chromium;
@@ -132,6 +132,7 @@ async function replaced(shared) {
   // La cuenta que sigue conserva la organización abierta (`shared`), o tiene otra y la de la primera se cerró.
   edge.as = shared ? { [person]: "user_otra" } : { [person]: "user_otra", ctx_danil: "ctx_otra" };
   const reloaded = page.waitForEvent("load", { timeout: POLL_AND_CONFIRM_MS }).then(() => true, () => false);
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   const again = await reloaded;
   await page.waitForSelector("[data-workspace-column]", { timeout: 20_000 }).catch(() => {});
   await settle(3_000);
@@ -224,6 +225,7 @@ async function survives(name, arm) {
   const person = await seed(page);
   const before = edge.asked;
   arm(edge);
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   await settle(POLL_AND_CONFIRM_MS);
   const state = await left(page, person);
   check(name, edge.asked > before && state.open && !state.login && state.copies && state.drafts === "privado" && state.keys.length >= 7, { ...state, asked: edge.asked - before });

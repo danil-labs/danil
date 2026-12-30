@@ -35,7 +35,7 @@ import { DEFAULT_RAIL_RETRY_DELAYS_MS, webRailCatalog } from '../../../session/s
 import { mutatesSessionReads, type WebSessionStatus, webSessionCommands } from '../../../session/src/web-session-contexts';
 import { windowActiveContext } from '../../../session/src/window-active-context';
 import { clearEngineQueries, queryClient } from '../app/query-client';
-import { invalidateAfterWrite, QueryObserver } from '../../../platform-client/src/queries';
+import { invalidateAfterWrite, isUnauthorizedQueryError, QueryObserver } from '../../../platform-client/src/queries';
 import { chunkReloadPending } from './chunk-reload';
 import type { MountedAuthenticatedWindow } from './window-mount';
 
@@ -90,6 +90,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     /** Con la pestaña oculta no se sondea: la vuelta pendiente sale al volver a verla. */
     let waitingForVisible = false;
     let lastPoll = 0;
+    let lastVisibleCheck = 0;
     /** El catálogo del riel pedido en `load`: la primera vuelta tras montar lo reutiliza en vez de pedirlo otra vez. */
     let bootRail: Promise<void> | null = null;
     const home = new URL(import.meta.env.BASE_URL, window.location.origin).href;
@@ -222,7 +223,12 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       if (document.visibilityState !== 'visible' || gone()) return;
       rail.onVisible();
       // La sesión pudo terminar, o cambiar de persona, con la página oculta.
-      if (mounted) recheck(false);
+      if (mounted) {
+        const now = Date.now();
+        const fresh = now - lastVisibleCheck >= VISIBLE_MIN_GAP_MS;
+        if (fresh) lastVisibleCheck = now;
+        recheck(fresh);
+      }
       if (waitingForVisible) { waitingForVisible = false; arm(Math.max(0, VISIBLE_MIN_GAP_MS - (Date.now() - lastPoll))); }
     }
     document.addEventListener('visibilitychange', onVisibility);
@@ -244,13 +250,9 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
       }
     }
     /**
-     * El sondeo de la ventana: las máquinas de la organización activa cada `POLL_MS`, y como respaldo cada
-     * `SESSION_BACKUP_POLL_MS` el conjunto de sesiones y el catálogo del riel (que también se actualizan al volver a
-     * la pestaña, por BroadcastChannel, tras escrituras o ante un 401), junto con las capacidades cada
-     * `CAPS_REFRESH_MS`. Cada uno es un `refetchInterval` sobre su consulta, con la misma llave y lectura que usa la
-     * ventana, y se pausa con la pestaña oculta (`refetchIntervalInBackground: false`). Una respuesta igual a la
-     * anterior (misma referencia por el reparto estructural de la caché) no dispara nada; solo un cambio relee lo que
-     * depende de él.
+     * Sondeo de la ventana: máquinas cada `POLL_MS`; sesiones y catálogo como respaldo cada `SESSION_BACKUP_POLL_MS`
+     * (también se actualizan al volver a la pestaña, por canal, tras escrituras o ante 401); capacidades cada
+     * `CAPS_REFRESH_MS`. Se pausa oculta (`refetchIntervalInBackground: false`) y solo actúa si cambia la referencia.
      */
     let stopPolling: (() => void) | null = null;
     function startPolling() {
@@ -260,7 +262,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         const observer = new QueryObserver(queryClient, { ...options, refetchInterval: every, refetchIntervalInBackground: false, refetchOnMount: false });
         let seen = observer.getCurrentResult().data;
         stops.push(observer.subscribe((result) => {
-          if (result.fetchStatus === 'idle' && result.error instanceof EdgeError && result.error.status === 401) { recheck(); return; }
+          if (result.fetchStatus === 'idle' && ((result.error instanceof EdgeError && result.error.status === 401) || isUnauthorizedQueryError(result.error))) { recheck(); return; }
           if (result.data === undefined || result.data === seen) return;
           seen = result.data;
           changed(result.data);
