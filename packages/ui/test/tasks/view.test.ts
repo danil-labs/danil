@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFAULT_SIDEBAR_VIEW, GROUPINGS, agentOptions, applySidebarView, groupKey, groupLabel, groupingLabel, providerDisplayLabel, sanitizeSidebarView, scopeLabel } from "../../src/lib/tasks/index.ts";
-import { DANIL_CREDITS_MODEL, DANIL_CREDITS_TIERS, creditsBalanceState, danilCreditsTierLabel, danilServiceOf, formatCreditsCount, formatCreditsFromMicro, formatCreditsInteger, isDanilCreditsModel, isDanilFreeRouterModel, normalizeDanilCreditsCatalogId, normalizeDanilCreditsModelId, parseAffordableDanilCreditsModel } from "../../src/lib/tasks/index.ts";
+import { DANIL_CREDITS_MODEL, creditsBalanceState, danilCreditsTierLabel, danilServiceOf, formatCreditsCount, formatCreditsFromMicro, formatCreditsInteger, isDanilCreditsModel, isDanilFreeRouterModel, normalizeDanilCreditsCatalogId, normalizeDanilCreditsModelId, parseAffordableDanilCreditsModel } from "../../src/lib/tasks/index.ts";
 import { delegatedAttention, delegatedFamilies, delegatedOf, flattenTasks, launcherOf, withFamilyActivity } from "../../src/lib/tasks/index.ts";
 import { modelPresentation, routerAvailable, routerOfferState } from "../../src/lib/tasks/model-presentation.ts";
 import { modelName } from "../../src/lib/tasks/preview.ts";
@@ -149,22 +149,23 @@ test("el grupo Chat (clave vacía) se rotula «Chat», sobrevive al filtro guard
 
 // Merged from danil-services.test.ts
 {
-test("only the canonical Danil Credits tiers and Free Router are presented as services", () => {
+test("only valid Danil Credits pattern models and Free Router are presented as services", () => {
   assert.equal(DANIL_CREDITS_MODEL, "danil-credits/danil/equilibrado");
-  assert.deepEqual(DANIL_CREDITS_TIERS, [
-    "danil-credits/danil/ligero",
-    "danil-credits/danil/equilibrado",
-    "danil-credits/danil/avanzado",
-  ]);
   assert.equal(danilCreditsTierLabel("danil-credits/danil/ligero"), "Ligero");
   assert.equal(danilCreditsTierLabel("danil-credits/danil/equilibrado"), "Equilibrado");
   assert.equal(danilCreditsTierLabel("danil-credits/danil/avanzado"), "Avanzado");
+  assert.equal(danilCreditsTierLabel("danil-credits/danil/rapido"), null, "new tier delegates label to live catalog");
   assert.equal(danilCreditsTierLabel("opencode-go/kimi"), null);
-  for (const tier of DANIL_CREDITS_TIERS) {
+  for (const tier of [
+    "danil-credits/danil/ligero",
+    "danil-credits/danil/equilibrado",
+    "danil-credits/danil/avanzado",
+  ]) {
     assert.equal(isDanilCreditsModel(tier), true);
     assert.equal(danilServiceOf(tier), "credits");
   }
   assert.equal(isDanilCreditsModel("danil-credits/danil/rapido"), true, "new tier matching canonical pattern is accepted");
+  assert.equal(normalizeDanilCreditsModelId("danil/rapido"), "danil-credits/danil/rapido");
   assert.equal(danilServiceOf("danil-credits/danil/rapido"), "credits");
   assert.equal(isDanilCreditsModel("danil-credits/danil/"), false, "empty tier slug is rejected");
   assert.equal(isDanilCreditsModel("danil-credits/deepseek/deepseek-v4.1-flash"), false, "retired pilot id is rejected");

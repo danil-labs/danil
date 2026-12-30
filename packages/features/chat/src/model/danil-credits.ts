@@ -1,9 +1,8 @@
-import { DANIL_CREDITS_MODEL, DANIL_CREDITS_TIERS, isDanilCreditsModel } from "../../../../ui/src/lib/tasks/danil-services.ts";
+import { DANIL_CREDITS_MODEL, isDanilCreditsModel } from "../../../../ui/src/lib/tasks/danil-services.ts";
 
-// El engine anuncia estos niveles desde `GET /v1/credits/inference/v1/models` con la sesión activa de Danil.
+// El engine anuncia los niveles desde `GET /v1/credits/inference/v1/models` con la sesión activa de Danil.
 export const DANIL_CREDITS = Object.freeze({
   modelId: DANIL_CREDITS_MODEL,
-  tiers: DANIL_CREDITS_TIERS,
 } as const);
 
 /** El saldo ya validado para el contexto de la ventana. */
