@@ -165,7 +165,7 @@ Sección con layout propio que recibe datos por props.
 | `ChatVisual` | `chat/Embeds.tsx:46` | Visualización HTML del agente, aislada y a su alto. | `file`, `title` | 1 |
 | `Composer` | `Composer.tsx:166` | Cuadro de escribir de una tarea con adjuntar, texto, modelo y enviar. | `host`, `workspace`, `folder`, `session`, `providers`, `provider`, `model`, `permissionMode?` … | 5 |
 | `EngineQueueList` | `QueuedRow.tsx:55` | La cola que guarda el motor de la tarea: por qué está en pausa, «mandar» y «Enviar de nuevo» lo que quizá ya salió. | `queue`, `busy`, `blocked`, `onSend`, `onResend`, `ahora`, `onRemove?` | 1 |
-| `EntryScreen` | `EntryScreen.tsx:11` | Pantalla de entrada sin sesión. | `onEnter` | 1 |
+| `EntryScreen` | `EntryScreen.tsx:12` | Pantalla de entrada sin sesión, o sin respuesta de identity. | `onEnter`, `onRetry?` | 1 |
 | `FreeConsentSheet` | `FreeModels.tsx:128` | Hoja del sí explícito a los modelos gratuitos. | `row`, `theme`, `onClose`, `onSaved` | 2 |
 | `ImageLightbox` | `ImageLightbox.tsx:21` | Visor de imagen a pantalla completa con descarga opcional. | `uri`, `alt?`, `visible`, `onClose`, `download?` | 2 |
 | `Markdown` | `chat/Markdown.tsx:31` | Markdown de un mensaje con tablas, código, diagramas e imágenes. | `text`, `streaming?`, `size?` | 4 |
