@@ -38,7 +38,9 @@ test("sin herramienta, plugin, id o estado válido no hay nada que aprobar", () 
   assert.equal(approvalOf({ ...base, status: "maybe" }), null);
 });
 
-test("un kind desconocido se conserva como genérico y can_approve nunca se supone", () => {
+test("reconoce kind=change y un kind desconocido se conserva como genérico y can_approve nunca se supone", () => {
+  const change = approvalOf({ ...base, kind: "change" })!;
+  assert.equal(change.kind, "change");
   const approval = approvalOf({ ...base, kind: "rotate_key", can_approve: "yes", summary: null })!;
   assert.equal(approval.kind, "other");
   assert.equal(approval.can_approve, false);

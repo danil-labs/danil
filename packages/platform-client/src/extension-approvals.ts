@@ -7,7 +7,7 @@
 import { sendExtensionsRequest, type ExtensionsCallOptions, type ExtensionsTransportDeps } from "./extensions.ts";
 
 export type ApprovalStatus = "pending" | "approved" | "rejected" | "expired" | "consumed";
-export type ApprovalKind = "delete" | "send" | "money" | "install_plugin" | "other";
+export type ApprovalKind = "delete" | "send" | "money" | "install_plugin" | "change" | "other";
 export type ApprovalTier = "first_party" | "verified" | "organization";
 export type LocalizedOrPlain = string | { es: string; en?: string };
 
@@ -41,7 +41,7 @@ export type Approval = {
 };
 
 const STATUSES = new Set<string>(["pending", "approved", "rejected", "expired", "consumed"]);
-const KINDS = new Set<string>(["delete", "send", "money", "install_plugin"]);
+const KINDS = new Set<string>(["delete", "send", "money", "install_plugin", "change"]);
 const TIERS = new Set<string>(["first_party", "verified", "organization"]);
 const APPROVAL_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Tope de lo que se pinta de cada texto, por si el servidor manda de más. */
