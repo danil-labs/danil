@@ -422,4 +422,177 @@ test('refreshAdmission() proactively renews open sessions in-channel so subseque
   assert.equal(await refreshing, true);
 });
 
+test('concurrent refreshAdmission() during in-flight periodic renewAdmission serializes auth, avoids stale ticket, and leaks no reopen timer', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const sockets: Array<SocketLike & { protocol: string; sent: Record<string, unknown>[]; closed: boolean }> = [];
+  let tickets = 0;
+  let releasePeriodicTicket: (() => void) | null = null;
+  const session = new RelaySession({
+    endpoint: 'wss://connect.danil.ai',
+    computerId: 'm',
+    renewInChannel: () => true,
+    getAdmission: async () => {
+      const n = ++tickets;
+      if (n === 2) {
+        await new Promise<void>(resolve => { releasePeriodicTicket = resolve; });
+      }
+      return {
+        url: 'wss://connect.danil.ai/v1/machines/m/session',
+        ticket: `ticket-${n}`,
+        protocol: 'danil.machine-session.v1',
+        session_expires_at: new Date(Date.now() + 60_000).toISOString(),
+      };
+    },
+  }, () => {
+    const socket = {
+      protocol: 'danil.machine-session.v1', readyState: 1,
+      onopen: null, onclose: null, onmessage: null, onerror: null,
+      sent: [] as Record<string, unknown>[], closed: false,
+      send(data: string) { this.sent.push(JSON.parse(data)); },
+      close() { this.closed = true; this.readyState = 3; },
+    };
+    sockets.push(socket);
+    return socket;
+  });
+  t.after(() => session.close());
+
+  session.start();
+  await turn();
+  sockets[0].onopen?.({});
+  assert.equal(tickets, 1);
+
+  // Advance timer to trigger periodic renewAdmission (margin = 6s on 60s expiry -> fires at 54s).
+  t.mock.timers.tick(55_000);
+  await turn();
+  assert.equal(tickets, 2, 'periodic renewal requested ticket-2');
+  assert.ok(releasePeriodicTicket, 'periodic renewal is awaiting getAdmission');
+
+  // While periodic renewal (ticket-2, minted BEFORE workspace change) is in flight,
+  // caller requests refreshAdmission() explicitly.
+  let refreshResolved: boolean | null = null;
+  const refreshPromise = session.refreshAdmission().then(ok => {
+    refreshResolved = ok;
+    return ok;
+  });
+  // A second concurrent refreshAdmission() must coalesce with the queued one.
+  const refreshPromise2 = session.refreshAdmission();
+  await turn();
+  assert.equal(tickets, 2, 'does not overlap a second getAdmission while periodic renewal is in flight');
+  assert.equal(sockets[0].sent.filter(f => f.type === 'auth').length, 0);
+
+  // Periodic ticket-2 arrives and sends { type: "auth", ticket: "ticket-2" }.
+  releasePeriodicTicket!();
+  await turn();
+  await turn();
+  assert.deepEqual(
+    sockets[0].sent.filter(f => f.type === 'auth').map(f => f.ticket),
+    ['ticket-2'],
+    'only one auth frame in flight',
+  );
+
+  // Relay confirms periodic ticket-2: MUST NOT resolve refreshAdmission() with stale ticket-2;
+  // instead it must immediately chain ticket-3.
+  sockets[0].onmessage?.({ data: JSON.stringify({ type: 'auth', expires_at: new Date(Date.now() + 300_000).toISOString() }) });
+  await turn();
+  await turn();
+  assert.equal(refreshResolved, null, 'refreshAdmission() must not settle prematurely on stale periodic ticket-2');
+  assert.equal(tickets, 3, 'chained fresh ticket-3 after periodic renewal completed');
+  assert.deepEqual(
+    sockets[0].sent.filter(f => f.type === 'auth').map(f => f.ticket),
+    ['ticket-2', 'ticket-3'],
+  );
+
+  // Relay confirms fresh ticket-3: both explicit refresh callers resolve true.
+  sockets[0].onmessage?.({ data: JSON.stringify({ type: 'auth', expires_at: new Date(Date.now() + 300_000).toISOString() }) });
+  assert.equal(await refreshPromise, true);
+  assert.equal(await refreshPromise2, true);
+
+  // No leaked waiting timer triggers a spurious reopen after ADMISSION_RENEW_WAIT (10s).
+  t.mock.timers.tick(15_000);
+  await turn();
+  assert.equal(sockets.length, 1, 'no spurious reopen from leaked timer');
+});
+
+test('concurrent refreshAdmission() calls share single-flight getAdmission and auth frame', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const sockets: Array<SocketLike & { protocol: string; sent: Record<string, unknown>[]; closed: boolean }> = [];
+  let tickets = 0;
+  const session = new RelaySession({
+    endpoint: 'wss://connect.danil.ai',
+    computerId: 'm',
+    renewInChannel: () => true,
+    getAdmission: async () => ({
+      url: 'wss://connect.danil.ai/v1/machines/m/session',
+      ticket: `ticket-${++tickets}`,
+      protocol: 'danil.machine-session.v1',
+      session_expires_at: new Date(Date.now() + 300_000).toISOString(),
+    }),
+  }, () => {
+    const socket = {
+      protocol: 'danil.machine-session.v1', readyState: 1,
+      onopen: null, onclose: null, onmessage: null, onerror: null,
+      sent: [] as Record<string, unknown>[], closed: false,
+      send(data: string) { this.sent.push(JSON.parse(data)); },
+      close() { this.closed = true; this.readyState = 3; },
+    };
+    sockets.push(socket);
+    return socket;
+  });
+  t.after(() => session.close());
+
+  session.start();
+  await turn();
+  sockets[0].onopen?.({});
+  assert.equal(tickets, 1);
+
+  const p1 = session.refreshAdmission();
+  const p2 = session.refreshAdmission();
+  await turn();
+  await turn();
+  assert.equal(tickets, 2, 'single getAdmission call');
+  assert.deepEqual(sockets[0].sent.filter(f => f.type === 'auth').map(f => f.ticket), ['ticket-2']);
+
+  sockets[0].onmessage?.({ data: JSON.stringify({ type: 'auth', expires_at: new Date(Date.now() + 300_000).toISOString() }) });
+  assert.deepEqual(await Promise.all([p1, p2]), [true, true]);
+});
+
+test('refreshAdmission() always settles false if reopen fails or session pauses mid-handover', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const sockets: Array<SocketLike & { protocol: string; sent: Record<string, unknown>[]; closed: boolean }> = [];
+  let tickets = 0;
+  const session = new RelaySession({
+    endpoint: 'wss://connect.danil.ai',
+    computerId: 'm',
+    getAdmission: async () => ({
+      url: 'wss://connect.danil.ai/v1/machines/m/session',
+      ticket: `ticket-${++tickets}`,
+      protocol: 'danil.machine-session.v1',
+      session_expires_at: new Date(Date.now() + 300_000).toISOString(),
+    }),
+  }, () => {
+    const socket = {
+      protocol: 'danil.machine-session.v1', readyState: 1,
+      onopen: null, onclose: null, onmessage: null, onerror: null,
+      sent: [] as Record<string, unknown>[], closed: false,
+      send(data: string) { this.sent.push(JSON.parse(data)); },
+      close() { this.closed = true; this.readyState = 3; },
+    };
+    sockets.push(socket);
+    return socket;
+  });
+  t.after(() => session.close());
+
+  session.start();
+  await turn();
+  sockets[0].onopen?.({});
+
+  const refreshing = session.refreshAdmission();
+  await turn();
+  assert.equal(sockets.length, 2, 'handover socket opened');
+  // Pausing mid-handover must settle the refresh promise to false rather than hanging.
+  session.pause();
+  assert.equal(await refreshing, false);
+});
+
+
 
