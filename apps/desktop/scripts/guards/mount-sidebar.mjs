@@ -29,7 +29,19 @@ const sidebarResponses = { ...TASK_AFTER_QUEUE,
   list_live_sessions: [task("p", null, "delivered"), task("shared", "p", null), task("own", "p", "failed"), task("local", "p", null), { ...task("native", "p", null), title: "/root/prueba_sidebar", subagent: "native-id" }],
   list_session_git: ({ remote }) => { if (!remote) { gitLocalCalls++; if (cause.getStore() === "delta") gitDeltaCalls++; } if (remote && blockRemote) return new Promise(resolve => { releaseRemote = resolve; }); return rejectGit ? Promise.reject(new Error("offline")) : structuredClone(gitRows); },
 };
-const sidebar = await boot("listo", 4, sidebarResponses);
+const realDateNowSidebar = Date.now;
+let virtualNowSidebar = realDateNowSidebar();
+Date.now = () => virtualNowSidebar;
+const focusSidebar = () => {
+  virtualNowSidebar += 31_000;
+  sidebar.w.dispatchEvent(new sidebar.w.Event("focus"));
+};
+let sidebar;
+try {
+sidebar = await boot("listo", 4, sidebarResponses);
+// Arranque progresivo (taskGit.ts BOOT_GIT_QUIET_MS = 2_000): avanzar reloj y disparar focus o esperar el quiet timer.
+focusSidebar();
+await sleep(100);
 const row = id => sidebar.w.document.querySelector(`[data-sesion="${id}"]`);
 // La fila del riel dice el PR; la rama y el resto van en su `title` y en la tarjeta flotante.
 const rowGit = id => row(id)?.querySelector("[data-session-pr]")?.getAttribute("title") ?? "";
@@ -62,7 +74,7 @@ assert.match(rowGit("p"), /renamed/);
 assert.ok(row("p").querySelector('.text-brand-purple > svg.lucide-git-merge'));
 assert.doesNotMatch(row("p").textContent, /HEAD distinto/);
 rejectGit = true;
-sidebar.w.dispatchEvent(new sidebar.w.Event("focus"));
+focusSidebar();
 await sleep(100);
 assert.match(rowGit("p"), /renamed.*#12/);
 assert.doesNotMatch(row("p").textContent, /obsoleta|Integrado/);
@@ -71,7 +83,7 @@ assert.match(row("p").innerHTML, /Último estado conocido/);
 assert.ok(row("p").querySelector(".text-neutral-500 > svg.lucide-git-merge"));
 rejectGit = false;
 gitRows.p = gitRow(null, { kind: "none" });
-sidebar.w.dispatchEvent(new sidebar.w.Event("focus"));
+focusSidebar();
 await sleep(100);
 assert.equal(row("p").querySelector("[data-session-git]"), null);
 const revision = createHash("sha256").update("0:reply:Respuesta nueva").digest("hex");
@@ -90,7 +102,7 @@ await sleep(160);
 assert.equal(row("p").getAttribute("aria-current"), "true");
 assert.equal(sidebar.w.document.querySelector("[data-tira]"), null);
 focused = true;
-sidebar.w.dispatchEvent(new sidebar.w.Event("focus"));
+focusSidebar();
 await sleep(120);
 assert.equal(row("p").querySelector('[aria-label="Respuesta nueva sin leer"]'), null);
 assert.ok(row("p").querySelector('[aria-label="Fallo o interrupción"]'),
@@ -103,10 +115,10 @@ await openFromSearch(sidebar, "Tarea own", "own");
 await openFromSearch(sidebar, "Tarea shared", "shared");
 await openFromSearch(sidebar, "prueba", "native");
 gitRows.p = gitRow("feature/parent", { pull: { number: 12, state: "merged", head_sha: "old" }, pull_known: true });
-sidebar.w.dispatchEvent(new sidebar.w.Event("focus"));
+focusSidebar();
 await sleep(100);
 rejectGit = true;
-sidebar.w.dispatchEvent(new sidebar.w.Event("focus"));
+focusSidebar();
 await sleep(100);
 rejectGit = false;
 for (const [state, icon, color] of [
@@ -116,7 +128,7 @@ for (const [state, icon, color] of [
   ["merged", "git-merge", "text-brand-purple"],
 ]) {
   gitRows.p = gitRow("feature/parent", { pull: { number: 12, state, head_sha: "abc" }, pull_known: true });
-  sidebar.w.dispatchEvent(new sidebar.w.Event("focus"));
+  focusSidebar();
   await sleep(100);
   const surface = row("p");
   assert.ok(surface.querySelector(`.${color} > svg.lucide-${icon}`), state);
@@ -130,7 +142,7 @@ for (const [kn, icon, color] of [
   ["saved", "file-check", "text-brand-purple"],
 ]) {
   gitRows.p = gitRow(null, { kind: "kn", kn, alias: "cone-260911" });
-  sidebar.w.dispatchEvent(new sidebar.w.Event("focus"));
+  focusSidebar();
   await sleep(100);
   assert.equal(row("p").querySelector("svg.lucide-git-branch"), null);
   // Git/kn conserva su sección y color; el detalle queda en la etiqueta.
@@ -141,7 +153,7 @@ for (const [kn, icon, color] of [
   }
 }
 gitRows.p = gitRow(null, { kind: "kn", kn: "draft", alias: "gbsxhmdk" });
-sidebar.w.dispatchEvent(new sidebar.w.Event("focus"));
+focusSidebar();
 await sleep(100);
 assert.match(rowGit("p"), /gbsxhmdk/);
 assert.doesNotMatch(row("p").textContent, /desconocido/);
@@ -163,7 +175,7 @@ for (const [checks, review, overrides, signal] of [
 ]) {
   const { stale = false, ...pullOverrides } = overrides;
   gitRows.p = gitRow("feature/parent", { pull: { number: 12, state: "open", head_sha: "abc", checks, review, ...pullOverrides }, pull_known: true, stale });
-  sidebar.w.dispatchEvent(new sidebar.w.Event("focus"));
+  focusSidebar();
   await sleep(100);
   const signals = [...row("p").querySelectorAll("[data-session-pr] [data-git-signal]")].map((el) => el.dataset.gitSignal);
   assert.deepEqual(signals, signal ? [signal] : [], `${checks}/${review} ${JSON.stringify(overrides)}`);
@@ -201,6 +213,9 @@ await sleep(200);
 assert.equal(gitDeltaCalls, 0, "un delta del chat no refresca git");
 assert.deepEqual(sidebar.failures, []);
 assert.equal(sidebar.w.document.querySelector("[data-project-sessions]"), null);
+} finally {
+  Date.now = realDateNowSidebar;
+}
 // Cerrar nunca cancela; salir usa el motor conectado y conserva el cliente ante errores.
 {
   let liveOnes = [];
@@ -322,7 +337,7 @@ assert.equal(guide.querySelector('[data-sesion="shared"]'), null, "la rama nace 
 const folderToggle = grouped.w.document.querySelector('[data-destino="folder"] button[aria-expanded]');
 assert.ok(folderToggle);
 const projectRow = folderToggle.parentElement;
-assert.ok(projectRow.classList.contains("grid-cols-[20px_minmax(0,1fr)_auto_auto]"));
+assert.ok(projectRow.classList.contains("grid-cols-[16px_minmax(0,1fr)_auto_auto]"));
 assert.equal(projectRow.children.length, 4);
 assert.equal(projectRow.lastElementChild.getAttribute("aria-label"), "Nueva tarea en Carpeta");
 folderToggle.click(); await sleep(30);
@@ -362,12 +377,7 @@ for (const collapsed of [false, true]) {
   assert.ok(newTaskClick.w.document.querySelector("textarea"));
   // La caja flota: sin agente también va centrada mientras el hilo está vacío.
   // Se lee la clase que decide el sitio, no una medida que jsdom no hace.
-  const centeredComposer = (doc) => {
-    const layers = [...doc.querySelectorAll("[class*='inset-0']")].filter((el) =>
-      /justify-(center|end)/.test(el.className),
-    );
-    return layers.some((el) => el.className.includes("justify-center"));
-  };
+  const centeredComposer = (doc) => Boolean(doc.querySelector('[data-composer-layer="centered"]'));
   assert.equal(centeredComposer(newTaskClick.w.document), true, "la tarea nueva en blanco centra la caja");
   assert.equal(newTaskClick.w.document.querySelector("[data-tira]"), null, "no hay tira de pestañas en la barra superior");
 }
@@ -662,23 +672,21 @@ sidebarControls.w.close();
   await sleep(40);
   assert.equal(doc.querySelector('button[aria-label="Proyecto"]')?.textContent?.trim(), "Chat");
 
-  // Filtrar por «Chat» desde Personalizar deja solo las tareas de «Chat».
-  doc.querySelector("button[data-personalize]").click();
+  // «Filtrar y agrupar» cambia entre agrupar por carpeta y vista plana conservando «Chat» y las carpetas.
+  doc.querySelector("button[data-sidebar-filter]").click();
   await sleep(80);
-  const foldersGroup = () => doc.querySelector('[role="menu"] [role="group"][aria-label="Carpetas"]');
-  const chatOption = () => [...(foldersGroup()?.querySelectorAll('[role="menuitemcheckbox"]') ?? [])]
-    .find((b) => b.children[1]?.textContent?.trim() === "Chat");
-  assert.ok(chatOption(), "el filtro ofrece «Chat»");
-  assert.ok(chatOption().querySelector("svg.lucide-message-square"), "«Chat» en el filtro lleva ícono de chat");
-  assert.equal(chatOption().querySelector("[data-folder-square]"), null);
-  chatOption().click();
+  const groupingOption = (label) => [...doc.querySelectorAll('[role="menu"] [role="menuitemradio"]')]
+    .find((b) => b.textContent?.trim().startsWith(label));
+  assert.ok(groupingOption("Sin agrupar"), "el menú de vista ofrece «Sin agrupar»");
+  groupingOption("Sin agrupar").click();
   await sleep(80);
-  assert.ok(doc.querySelector('[data-sesion="chat-1"]'), "filtrando por «Chat» quedan sus tareas");
-  assert.equal(doc.querySelector('[data-sesion="task-p1"]'), null, "las tareas de carpetas quedan fuera");
+  assert.ok(doc.querySelector('[data-sesion="chat-1"]'), "en vista plana quedan las tareas de Chat");
+  assert.ok(doc.querySelector('[data-sesion="task-p1"]'), "en vista plana quedan las tareas de carpetas");
   assert.equal(doc.querySelector('[data-sidebar-group="p1"]'), null);
-  chatOption().click();
+  groupingOption("Por carpeta").click();
   await sleep(80);
-  assert.ok(doc.querySelector('[data-sesion="task-p1"]'), "quitar el filtro devuelve las carpetas");
+  assert.ok(doc.querySelector('[data-sidebar-group="p1"]'), "volver a agrupar por carpeta devuelve las carpetas");
+  assert.ok(doc.querySelector('[data-sesion="task-p1"]'));
   assert.ok(doc.querySelector('[data-sesion="chat-1"]'));
   assert.deepEqual(chatApp.failures, []);
   chatApp.w.close();
