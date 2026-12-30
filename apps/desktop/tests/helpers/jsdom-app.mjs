@@ -58,7 +58,8 @@ const rawClearTimeout = globalThis.clearTimeout.bind(globalThis);
 const rawSetInterval = globalThis.setInterval.bind(globalThis);
 const rawClearInterval = globalThis.clearInterval.bind(globalThis);
 
-/** Timers de la app montada actualmente; se limpian al abrir el siguiente `boot()` para no contaminar su `globalThis`. */
+/** Alcance de timers por montaje; aísla los relojes de la app sin tocar los del arnés de pruebas. */
+const bootTimerScope = new AsyncLocalStorage();
 let activeBootTimers = null;
 function disposeActiveBootTimers() {
   if (!activeBootTimers) return;
@@ -71,35 +72,39 @@ function disposeActiveBootTimers() {
 }
 
 globalThis.setTimeout = (fn, ms, ...args) => {
-  const scope = activeBootTimers;
+  const scope = bootTimerScope.getStore();
   if (!scope) return rawSetTimeout(fn, ms, ...args);
+  if (scope.disposed) return rawSetTimeout(() => {}, 0);
   const handle = rawSetTimeout((...cbArgs) => {
     scope.timeouts.delete(handle);
     if (scope.disposed) return;
-    if (typeof fn === "function") fn(...cbArgs);
+    if (typeof fn === "function") bootTimerScope.run(scope, () => fn(...cbArgs));
   }, ms, ...args);
   scope.timeouts.add(handle);
   return handle;
 };
 globalThis.clearTimeout = (id) => {
+  bootTimerScope.getStore()?.timeouts.delete(id);
   activeBootTimers?.timeouts.delete(id);
   rawClearTimeout(id);
 };
 globalThis.setInterval = (fn, ms, ...args) => {
-  const scope = activeBootTimers;
+  const scope = bootTimerScope.getStore();
   if (!scope) return rawSetInterval(fn, ms, ...args);
+  if (scope.disposed) return rawSetTimeout(() => {}, 0);
   const handle = rawSetInterval((...cbArgs) => {
     if (scope.disposed) {
       rawClearInterval(handle);
       scope.intervals.delete(handle);
       return;
     }
-    if (typeof fn === "function") fn(...cbArgs);
+    if (typeof fn === "function") bootTimerScope.run(scope, () => fn(...cbArgs));
   }, ms, ...args);
   scope.intervals.add(handle);
   return handle;
 };
 globalThis.clearInterval = (id) => {
+  bootTimerScope.getStore()?.intervals.delete(id);
   activeBootTimers?.intervals.delete(id);
   rawClearInterval(id);
 };
@@ -124,7 +129,8 @@ export const cause = new AsyncLocalStorage();
 /** Mounts the built app; environment chooses the native setup response, and web chooses the browser bundle. */
 export async function boot(environment, version, responses, userAgent, storage = {}, { web = false, beforeImport, workspaces } = {}) {
   disposeActiveBootTimers();
-  activeBootTimers = { timeouts: new Set(), intervals: new Set(), disposed: false };
+  const timerScope = { timeouts: new Set(), intervals: new Set(), disposed: false };
+  activeBootTimers = timerScope;
   // El registro de workspaces de la cuenta (`GET /v1/workspaces`): sin `workspaces`, un plano de control que no lo tiene.
   accountRegistry = workspaces;
   const dir = web ? distWeb : dist;
@@ -143,6 +149,10 @@ export async function boot(environment, version, responses, userAgent, storage =
   // la añade y espera un `load` que jsdom no emite. jsdom no la pide.
   const dom = new JSDOM(web ? page.replace(/<script\b[^>]*><\/script>/g, "") : HTML, { url: "http://localhost/", pretendToBeVisual: true, virtualConsole: virtualConsole });
   const w = dom.window;
+  const rawDispatch = w.EventTarget.prototype.dispatchEvent;
+  w.EventTarget.prototype.dispatchEvent = function dispatchEvent(event) {
+    return bootTimerScope.run(timerScope, () => rawDispatch.call(this, event));
+  };
   // Un trozo perezoso con hoja propia (la actividad del chat) la añade y espera su `load`: jsdom no la baja ni lo emite.
   // Toda hoja que se añade se da por cargada, sea o no de un trozo perezoso.
   if (web) new w.MutationObserver(changes => {
@@ -444,10 +454,12 @@ export async function boot(environment, version, responses, userAgent, storage =
   // La query hace que Node vuelva a evaluar el módulo en la segunda pasada; sin
   // ella devuelve el de la caché y no monta nada sobre este documento nuevo.
   beforeImport?.(w);
-  await import(`${pathToFileURL(join(dir, entry)).href}?v=${encodeURIComponent(String(version))}`).catch((e) =>
-    failures.push(`al evaluar el módulo: ${e?.stack ?? e}`),
+  await bootTimerScope.run(timerScope, () =>
+    import(`${pathToFileURL(join(dir, entry)).href}?v=${encodeURIComponent(String(version))}`).catch((e) =>
+      failures.push(`al evaluar el módulo: ${e?.stack ?? e}`),
+    ),
   );
   await sleep(500);
 
-  return { w, failures, commands, commandsForCause: (scope) => commandsByCause.get(scope) ?? [], storageQueries, emit: (event, payload) => { for (const id of [...(events.get(event)?.values() ?? [])]) callbacks.get(id)?.({ event, payload }); }, painted: w.document.querySelector("#root")?.innerHTML ?? "" };
+  return { w, failures, commands, commandsForCause: (scope) => commandsByCause.get(scope) ?? [], storageQueries, emit: (event, payload) => bootTimerScope.run(timerScope, () => { for (const id of [...(events.get(event)?.values() ?? [])]) callbacks.get(id)?.({ event, payload }); }), painted: w.document.querySelector("#root")?.innerHTML ?? "" };
 }
