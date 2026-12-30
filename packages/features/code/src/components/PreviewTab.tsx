@@ -8,6 +8,7 @@ import { Spinner } from "../../../../ui/src/Spinner";
 import { t } from "../../../../ui/src/lib/i18n";
 import { cn } from "../../../../ui/src/lib/utils";
 import type { TaskPreviewTab } from "../../../../ui/src/lib/taskFiles";
+import { previewSignal } from "../model/preview-message";
 import type { Visores } from "../screens/file-viewer-model";
 
 export default function PreviewTab(props: {
@@ -19,6 +20,7 @@ export default function PreviewTab(props: {
 }) {
   const [reloadNonce, setReloadNonce] = createSignal(0);
   const [frameLoaded, setFrameLoaded] = createSignal(false);
+  let frame: HTMLIFrameElement | undefined;
   let loadFallback: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => clearTimeout(loadFallback));
 
@@ -71,14 +73,9 @@ export default function PreviewTab(props: {
 
   onMount(() => {
     const onMessage = (event: MessageEvent) => {
-      const data = event.data as { type?: unknown; tunnelId?: unknown } | null;
-      if (!data || typeof data !== "object") return;
-      if (props.tab.tunnelId && typeof data.tunnelId === "string" && data.tunnelId !== props.tab.tunnelId) return;
-      if (data.type === "danil:preview-closed") {
-        props.onClosed("closed");
-      } else if (data.type === "danil:preview-auth-required") {
-        reload();
-      }
+      const signal = previewSignal(event, frame, props.tab.tunnelId);
+      if (signal === "closed") props.onClosed("closed");
+      else if (signal === "auth-required") reload();
     };
     window.addEventListener("message", onMessage);
     onCleanup(() => window.removeEventListener("message", onMessage));
@@ -129,6 +126,12 @@ export default function PreviewTab(props: {
                     <For each={frameInstanceKey() ? [frameInstanceKey()!] : []}>
                       {() => (
                         <iframe
+                          ref={(node) => {
+                            frame = node;
+                            onCleanup(() => {
+                              if (frame === node) frame = undefined;
+                            });
+                          }}
                           src={url()}
                           title={props.tab.title}
                           onLoad={markFrameReady}

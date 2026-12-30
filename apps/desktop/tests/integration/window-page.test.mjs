@@ -796,7 +796,8 @@ test('Desk adds a catalog workspace with the organization machine offline', asyn
       ] }],
     },
     danil_edge_fetch: ({ method, path, context: requested }) => {
-      if (path === '/v1/identity/me') return { status: 200, body: { id: 'user_A' } };
+      // Sin `welcome_seen_at` se abre la bienvenida, toma el foco y cierra el menú.
+      if (path === '/v1/identity/me') return { status: 200, body: { id: 'user_A', welcome_seen_at: '2026-11-01T00:00:00Z' } };
       if (path === '/v1/capabilities') return { status: 200, body: { contract: 'mvp-v1', items: [{ name: 'machines', version: 1, status: 'available' }] } };
       if (path === '/v1/machines' && requested === context) return { status: 200, body: { items: [
         { machine_id: 'offline', kind: 'organization', organization_id: 'org_A', name: 'Danil', state: 'stopped' },

@@ -470,7 +470,7 @@ const steps = [
   [
     "Each task's files panel keeps its tabs",
     process.execPath,
-    ["--test", "--experimental-strip-types", join(root, "tests/unit/task-files.test.ts")],
+    ["--test", "--experimental-strip-types", join(root, "tests/unit/task-files.test.ts"), join(root, "tests/unit/preview-message.test.ts")],
     root,
   ],
   [
