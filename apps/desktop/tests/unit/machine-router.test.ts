@@ -13,6 +13,8 @@ import { withoutAbout } from "../../src/lib/taskMentions.ts";
 import { createRouter, unconfirmedOpen } from "../../../../packages/features/machines/src/queries/router.ts";
 import type { EngineWorkspace } from "../../../../packages/features/machines/src/queries/engine-workspaces.ts";
 import { notHere, silent } from "../../../../packages/ui/src/lib/github-account-failures.ts";
+import { detalleDe } from "../../../../packages/ui/src/lib/failure.ts";
+import { ENTREGA_SIN_CONFIRMAR } from "../../../../packages/ui/src/lib/queue.ts";
 import { runsWorkspace } from "../../../../packages/features/machines/src/model/runs-workspace.ts";
 
 type Args = Record<string, unknown>;
@@ -831,5 +833,59 @@ test("regression: on the web a workspace of the personal machine is created ther
   await router.handle("list_workspaces", {});
   assert.equal(router.createsOn("mine")?.machine, "cmp_vm", "the composer proposes the machine that has it");
   assert.equal(router.createsOn("ws_acme")?.machine, "cmp_org", "and the organization's workspace goes to its server");
+});
+
+test("command_failed and operation_failed preserve raw string detail and warn only on non-readable codes", async () => {
+  const refusing = (code: string, detail: string) => {
+    const link = fakeLink({});
+    link.call = (id, command, workspace) => {
+      link.calls.push({ id, command, workspace, args: {} });
+      return Promise.reject({ code, detail });
+    };
+    return link;
+  };
+  const warned: unknown[][] = [];
+  const originalWarn = console.warn;
+  console.warn = (...args: unknown[]) => { warned.push(args); };
+  try {
+    // Código interno no legible (p. ej. ENTREGA_SIN_CONFIRMAR): conserva `detail` real para `detalleDe(e)` y registra `console.warn`.
+    for (const code of ["command_failed", "operation_failed"] as const) {
+      warned.length = 0;
+      const { router, fleet } = setup({ cmp_vm: refusing(code, ENTREGA_SIN_CONFIRMAR) });
+      await router.handle("list_workspaces");
+      await assert.rejects(
+        router.handle("inject_turn_message", { project: "p1", session: "cmp_vm~t1", text: "hola" }, on("cmp_vm")),
+        (e: { what: unknown; detail: unknown }) => {
+          assert.equal(e.what, ENTREGA_SIN_CONFIRMAR);
+          assert.equal(e.detail, ENTREGA_SIN_CONFIRMAR);
+          assert.equal(detalleDe(e), ENTREGA_SIN_CONFIRMAR);
+          return true;
+        },
+      );
+      assert.equal(warned.length, 1, `${code} con código crudo debe registrar console.warn`);
+      assert.ok(warned[0].some((arg) => String(arg).includes(code)));
+      assert.ok(warned[0].includes(ENTREGA_SIN_CONFIRMAR));
+      fleet.close();
+    }
+
+    // Frase legible del motor: conserva `detail` real (no `"command_failed"`) y NO registra `console.warn`.
+    warned.length = 0;
+    const phrase = "Por el relay, la llamada tiene que decir de qué workspace es.";
+    const { router, fleet } = setup({ cmp_vm: refusing("command_failed", phrase) });
+    await router.handle("list_workspaces");
+    await assert.rejects(
+      router.handle("rename_session", { project: "p1", id: "cmp_vm~t1", title: "x" }, on("cmp_vm")),
+      (e: { what: unknown; detail: unknown }) => {
+        assert.equal(e.what, phrase);
+        assert.equal(e.detail, phrase);
+        assert.equal(detalleDe(e), phrase);
+        return true;
+      },
+    );
+    assert.equal(warned.length, 0, "una frase legible no debe emitir console.warn");
+    fleet.close();
+  } finally {
+    console.warn = originalWarn;
+  }
 });
 

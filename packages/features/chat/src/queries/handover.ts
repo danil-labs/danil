@@ -4,7 +4,7 @@ import { idProvisional } from "../../../../ui/src/lib/taskDraft";
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { isOwnMachine } from "../../../../host/src/machine.ts";
 import { capabilities } from "../../../../host/src/platform";
-import { prosaDe } from "../../../../ui/src/Failure";
+import { claveDe, prosaDe } from "../../../../ui/src/Failure";
 import { canHandOverTask, handoverMatches, shellCli, type HandoverPending } from "../model/handover";
 import { type HandoverState } from "../model/handover.ts";
 import { MODO_AUTOMATICO } from "../model/modes";
@@ -95,7 +95,10 @@ export function createHandover(deps: HandoverDeps) {
         project: project(),
         session: sesion,
         effort: effortDelTurno(),
-      }, deLaTarea(sesion)).catch(avisar(sesion));
+      }, deLaTarea(sesion)).catch((e) => {
+        if (claveDe(e) === "chat.effort.unsupported") return;
+        avisar(sesion)(e);
+      });
     }
     // El esfuerzo va con el modelo que la persona eligió en esta tarea, nunca
     // con el que la caja puso sola.

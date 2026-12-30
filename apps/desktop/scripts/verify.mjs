@@ -215,6 +215,7 @@ const steps = [
   ["Source reads in tests respect the reviewed quota", process.execPath, [join(root, "scripts/guards/test-policy.mjs")], root],
   ["Status rendering stays in StatusNote and the unified catalog (G3)", process.execPath, [join(root, "scripts/guards/status-render.mjs")], root],
   ["Status render guard rules hold", process.execPath, ["--test", join(root, "tests/unit/status-render.test.mjs")], root],
+  ["Chat effort notices, StatusNote copy and cloud attachment queueing/paste routing hold", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/chat-notices-cloud-attachments.test.ts")], root],
   ["Tree icons are the package's", process.execPath, [join(root, "scripts/icons.mjs"), "--check"], root],
   ["Dropping a file does not depend on the screen", process.execPath, [join(root, "scripts/guards/drop.mjs")], root],
   ["No infinite animation repaints at 60 fps", process.execPath, [join(root, "scripts/guards/animations.mjs")], root],
