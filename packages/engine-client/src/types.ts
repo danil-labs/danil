@@ -247,6 +247,10 @@ export type Turn = {
     action?: string;
     retry_at?: number;
     retry_after_s?: number;
+    motivo?: string;
+    available_mxn_micro?: string;
+    model?: string;
+    affordable_model?: string;
   } | null;
   /** Con qué cuenta siguió tras quedarse sin cupo (`quota::QuotaResume`). */
   quota?: { from?: string | null; to?: string | null; until?: number | null } | null;

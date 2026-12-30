@@ -455,7 +455,7 @@ export function Composer({
   const selectedMark = selectedModelMark(current, sentModel, selectedSurface);
   const selectedProviderLabel = isDanilCreditsModel(sentModel) ? t("services.credits") : (selectedSurface ? surfacePresentation(selectedSurface, { free: t("composer.free_models"), credits: t("services.credits") }).label : providerLabel(current));
   const serviceLabels = { credits: t("services.label"), router: t("composer.free_models") };
-  const modelText = sentModel ? modelLabel(sentModel, serviceLabels, models) : previewLabel(lang, "default_model");
+  const modelText = sentModel ? modelLabel(sentModel, serviceLabels, models, lang) : previewLabel(lang, "default_model");
   // El Router y Danil Credits viven en la sección Danil: ni su superficie ni sus modelos se repiten abajo.
   const isRouterSurface = (s: Surface<Frase>) => s.catalogo === "gratuitos" && isFreeRouterAgent(canonicalAgentId(s.provider, FREE_ROUTER_MODEL_PREFIX));
   // Solo el agente propio del Router; `opencode-zen` sigue siendo OpenCode de pago aunque también sirva el Router.

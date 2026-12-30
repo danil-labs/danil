@@ -76,6 +76,20 @@ test("Danil services are named by service and tier, never by their underlying mo
     assert.equal(modelLabel(tier, labels), expected);
     assert.equal(selectedModelMark("opencode", tier), "danil");
   }
+  const spanishCatalog = {
+    models: [
+      { id: "danil-credits/danil/ligero", label: "Ligero" },
+      { id: "danil-credits/danil/equilibrado", label: "Equilibrado" },
+      { id: "danil-credits/danil/avanzado", label: "Avanzado" },
+    ],
+  };
+  for (const [tier, expected] of [
+    ["danil-credits/danil/ligero", "Danil · Light"],
+    ["danil-credits/danil/equilibrado", "Danil · Balanced"],
+    ["danil-credits/danil/avanzado", "Danil · Advanced"],
+  ] as const) {
+    assert.equal(modelLabel(tier, labels, spanishCatalog, "en"), expected);
+  }
   assert.equal(modelLabel("claude-opus-4-1[1m]", labels), "Claude Opus 4.1");
   assert.equal(modelLabel("opencode-go/kimi", labels, { models: [{ id: "opencode-go/kimi", label: "Kimi" }] }), "Kimi");
 });

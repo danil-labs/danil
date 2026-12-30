@@ -1,11 +1,13 @@
 import { Show } from "solid-js";
 import { openOrganizationSelector } from "../../../../host/src/channels-upgrade";
-import { t } from "../../../../ui/src/lib/i18n";
+import { manifiesto, t } from "../../../../ui/src/lib/i18n";
+import type { OpcionDeModelo } from "../../../../ui/src/lib/models";
 import { type SenderTask } from "../../../../ui/src/lib/recipients";
 import { reloadForNewVersion } from "../../../../ui/src/lib/new-version";
+import { danilCreditsTierLabel } from "../../../../ui/src/lib/tasks/index.ts";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { StatusNote, type StatusActionHandlers } from "../../../../ui/src/StatusNote";
-import { prosaDelFallo, statusDelHilo, threadStatusHandlers } from "../model/failures";
+import { lighterCreditsOption, prosaDelFallo, statusDelHilo, threadStatusHandlers } from "../model/failures";
 import { citaInforme, idDeLaEntregaAntigua, prosaDeLaFila } from "../model/inboxRows";
 import type { Msg } from "../model/messageTypes";
 import { OpenSenderTask } from "../components/OpenSenderTask";
@@ -78,25 +80,64 @@ function HitoDelHilo(props: {
   onDetener?: () => void;
   /** Abre la tarea que firmó la fila (`Turn::from_task`). */
   onOpenTask?: (folder: string, task: string, machine?: string | null) => void;
+  /** Opciones de modelos disponibles en el compositor (para ofrecer un nivel más ligero cuando aplica). */
+  opciones?: readonly OpcionDeModelo[];
+  /** Modelo actual del compositor. */
+  model?: string;
+  /** Superficie actual del compositor. */
+  superficie?: string;
+  /** Impide cambiar el modelo cuando la tarea tiene el modelo bloqueado. */
+  modelLocked?: boolean;
+  /** Restringe opciones al agente de la tarea cuando aplica. */
+  agentLocked?: boolean;
+  agent?: string;
+  /** Cambia el modelo de la tarea usando el flujo del compositor. */
+  onModel?: (opcion: OpcionDeModelo) => void;
 }) {
   const status = () => statusDelHilo(props.msg);
-  const actions = (): StatusActionHandlers =>
-    threadStatusHandlers({
+  const lighterOption = () =>
+    status().code === "insufficient_funds_for_request" && props.onModel
+      ? lighterCreditsOption({
+          affordableModel: status().affordableModel,
+          currentModel: props.model,
+          currentSurface: props.superficie,
+          options: props.opciones,
+          modelLocked: props.modelLocked,
+          lockedAgent: props.agentLocked ? props.agent : undefined,
+        })
+      : null;
+  const effectiveStatus = () => {
+    const base = status();
+    return lighterOption() ? { ...base, secondaryAction: "pick_model" as const } : base;
+  };
+  const actionLabels = () => {
+    const opt = lighterOption();
+    if (!opt) return undefined;
+    const lang: "es" | "en" = manifiesto().codigo.startsWith("en") ? "en" : "es";
+    const label = danilCreditsTierLabel(opt.model.id, lang) ?? opt.model.label;
+    return { pick_model: t("chat.failure.switch_lighter_model", { model: label }) };
+  };
+  const actions = (): StatusActionHandlers => {
+    const opt = lighterOption();
+    return threadStatusHandlers({
       onReintentar: props.onReintentar,
       onCuentas: props.onCuentas,
       onComprarCreditos: props.onComprarCreditos,
+      onElegirModelo: opt ? () => props.onModel?.(opt) : undefined,
       onLiberarEspacio: props.onLiberarEspacio,
       onElegirEspacio: props.onElegirEspacio ?? openOrganizationSelector,
       onAjustes: props.onAjustes,
       onRecargar: reloadForNewVersion,
     });
+  };
   return (
     <StatusNote
       variant="row"
-      status={status()}
+      status={effectiveStatus()}
       text={prosaDelFallo(props.msg)}
       allowRetry={props.vigente}
       actions={actions()}
+      actionLabels={actionLabels()}
       extra={
         <>
           <Show when={props.msg.meta === "task_loop_detected" && props.onDetener}>

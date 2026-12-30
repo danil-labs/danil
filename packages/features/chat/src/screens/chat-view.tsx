@@ -53,7 +53,7 @@ export default function Chat(props: ChatProps) {
 
   const { filaDeUsuario } = createChatUserRow(props, { claveFila, commandNames, copiado, copiando, copiarMensaje, presentation, skillNames });
 
-  const { filaDelHilo } = createChatThreadRow(props, { abrirFork, activityBlocked, bloques, copiado, copiando, copiarMensaje, esElVivo, filaDeUsuario, forkeando, handoffStarting, isCurrentActivity, origen, pieDeTerminal, preguntasPlegadas, respondido, respuestaRapida, setPreguntasPlegadas, setTrabajos, shownFrom, trabajos, ultimoEscrito, visualBudget, volverAReciente });
+  const { filaDelHilo } = createChatThreadRow(props, { abrirFork, activityBlocked, bloques, copiado, copiando, copiarMensaje, esElVivo, filaDeUsuario, forkeando, handoffStarting, isCurrentActivity, opciones, origen, pieDeTerminal, preguntasPlegadas, respondido, respuestaRapida, setPreguntasPlegadas, setTrabajos, shownFrom, trabajos, ultimoEscrito, visualBudget, volverAReciente });
 
   const { CabeceraDelEncargado, CapaDeLaCaja, DialogoDeContinuacion, HiloConScroll } = createChatViewParts(props, { Caja, altoDeLaCaja, bloques, cajaDelHilo, centrada, chunks, filaDelHilo, forkAgentChoice, forkDesde, forkTurn, forkeando, hilo, inputsDelHilo, margenDelHilo, medirCaja, mensajeVisto, mostrarProyecto, origen, preguntaPendiente, presentation, rielVisible, saltarAlMensaje, saludo, setForkAgentChoice, setForkTurn, tomarHilo, watchOlder, get elContenido() { return elContenido; }, set elContenido(v) { elContenido = v; } });
 

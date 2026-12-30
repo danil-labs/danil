@@ -1,4 +1,5 @@
 import { WORDS, type WordKey, word } from "../../words.ts";
+import { formatCreditsFromMicro } from "../tasks/danil-services.ts";
 import { CLASS_FALLBACK_MESSAGE_KEY } from "./catalog.ts";
 import { plainSentence } from "./plain.ts";
 import type { Status, StatusAction, StatusPresentation } from "./types.ts";
@@ -133,6 +134,13 @@ export function formatStatusPhrase(
       ? status.what.trim() && (plainSentence(status.what) ?? lookupWord(lang, CLASS_FALLBACK_MESSAGE_KEY[status.clase], undefined, opts.say))
       : lookupWord(lang, status.what.clave, status.what.datos, opts.say);
   const parts = [base];
+  if (status.code === "insufficient_funds_for_request" && status.availableMxnMicro) {
+    const count = formatCreditsFromMicro(status.availableMxnMicro);
+    if (count !== null) {
+      const key = count === "1" ? "chat.failure.balance_left_one" : "chat.failure.balance_left";
+      parts.push(lookupWord(lang, key, { count }, opts.say));
+    }
+  }
   if (typeof status.resumesAt === "number" && Number.isFinite(status.resumesAt)) {
     parts.push(
       formatQuotaResume(status.resumesAt, lang, {
