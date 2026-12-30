@@ -202,7 +202,7 @@ export function createAutoWaker(options: AutoWakeOptions) {
   ): Promise<void> => {
     if (closed || !context) return;
     const fleet = options.fleet();
-    const list = fleet.machines(context);
+    const list = fleet.machines(context).filter((m) => !opts?.filter || opts.filter(m));
     const runs: Promise<unknown>[] = [];
     for (const m of list) {
       if (!eligibleFor(fleet, m, workspace, opts?.filter)) continue;

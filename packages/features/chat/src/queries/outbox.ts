@@ -3,7 +3,7 @@ import { escribirPref, leerPref } from "../../../../session/src/prefs.ts";
 import { prosaDe } from "../../../../ui/src/lib/failure.ts";
 import { errorCode } from "../../../../ui/src/lib/errorCode.ts";
 import { ambiguous, errorKey, taskBusy, unreachable } from "../model/offline-copy.ts";
-import { deliveredIn } from "../model/delivered.ts";
+import { deliveredIn, keptIn } from "../model/delivered.ts";
 import { nextFor, nextSeq, type OutboxEntry, parseEntries, recover } from "../model/outbox.ts";
 import type { Session } from "../model/transcript-types.ts";
 import { isSavedInSubtask, isSubtaskNotice, subtaskNotice, subtaskRejection } from "./subtask-send.ts";
@@ -119,7 +119,16 @@ export function createOutbox(deps: {
     if (entry.state !== "queued") {
       try {
         const session = await read();
-        if (deliveredIn(entry, session?.turns ?? [])) {
+        if (entry.subtask && session?.offline) {
+          pause(entry.machine);
+          return false;
+        }
+        const kept = entry.subtask ? (session?.turns ? keptIn(entry, session.turns) : "unknown") : deliveredIn(entry, session?.turns ?? []) ? "yes" : "no";
+        if (kept === "unknown") {
+          fail(entry, subtaskNotice("unknown"));
+          return true;
+        }
+        if (kept === "yes") {
           delivered(entry);
           return true;
         }

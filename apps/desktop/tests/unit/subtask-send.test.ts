@@ -9,7 +9,7 @@ import { gestoDeLaFila, mensajeDeFallo } from "../../../../packages/features/cha
 import type { OutboxEntry } from "../../../../packages/features/chat/src/model/outbox.ts";
 import { createOutbox } from "../../../../packages/features/chat/src/queries/outbox.ts";
 import { queueUnsent } from "../../../../packages/features/chat/src/queries/send-outbox.ts";
-import { sendTurn, type SubtaskSend } from "../../../../packages/features/chat/src/queries/subtask-send.ts";
+import { sendTurn, type SubtaskSend, wakeFor } from "../../../../packages/features/chat/src/queries/subtask-send.ts";
 import type { PassStatus } from "../../../../packages/session/src/free-router-wait.ts";
 
 const ROUTER = "danil-free/reflection/beam-free";
@@ -37,7 +37,7 @@ function subtask(writesFirst: boolean, failures: unknown[], options: { read?: "f
       if (options.read === "fails") throw { code: "machine_timeout" };
       return { turns, offline: options.read === "offline" ? { machine: "mac" } : null } as never;
     },
-    ...(options.asleep ? { wake: async () => { log.push("wake"); } } : {}),
+    ...(options.asleep ? { wake: async () => { log.push("wake"); return true; } } : {}),
   };
   const ask = async (): Promise<PassStatus> => { log.push("pass"); return "accepted"; };
   return { run, send, ask, log, save: () => { turns.push({ id: "u9", role: "user", text: "sí" }); }, copies: () => turns.filter((turn) => turn.role === "user").length - 1 };
@@ -104,6 +104,34 @@ test("with the machine off, it wakes and waits for the pass before sending", asy
   assert.deepEqual(other.log, ["send"], "only the Router needs a pass");
 });
 
+test("a machine that did not turn on has no pass to wait for: the send goes on and says what happened", async () => {
+  for (const wake of [async () => false, async () => { throw { code: "machine_suspended" }; }]) {
+    const s = subtask(false, []);
+    assert.equal(await sendTurn(ROUTER, s.ask, s.run, undefined, { ...s.send, wake }), "ok");
+    assert.deepEqual(s.log, ["send"]);
+  }
+  const woken: string[] = [];
+  const wake = async (machine: string) => { woken.push(machine); return true; };
+  await wakeFor({ id: "vm2", on: true }, "vm1", wake)?.();
+  await wakeFor({ id: "vm2", on: false }, null, wake)?.();
+  assert.deepEqual(woken, ["vm1", "vm2"], "the one of the subtask, also when only the list knows it is off");
+  assert.equal(wakeFor({ id: "vm2", on: true }, null, wake), undefined);
+  assert.equal(wakeFor({ id: "local", local: true, on: false }, null, wake), undefined);
+  assert.equal(wakeFor(undefined, "vm1", undefined), undefined);
+});
+
+test("a message without text cannot be told apart: a new turn means unknown, none means it was not saved", async () => {
+  const answer = async (added: { id: string; role: string; text: string }[]) => {
+    const s = subtask(false, [NO_PASS]);
+    const turns = [{ id: "a0", role: "assistant", text: "¿seguimos?" }, ...added];
+    const value = await sendTurn(ROUTER, s.ask, s.run, undefined, { text: "", afterTurn: "a0", read: async () => ({ turns }) }).catch((e: unknown) => keyOf(e));
+    return [value, s.log.filter((step) => step === "send").length];
+  };
+  assert.deepEqual(await answer([{ id: "u1", role: "user", text: "Seguir: sí" }]), ["chat.subtask.unknown", 1], "the engine writes a summary");
+  assert.deepEqual(await answer([{ id: "u1", role: "user", text: "" }]), ["chat.subtask.unknown", 1]);
+  assert.deepEqual(await answer([]), ["ok", 2]);
+});
+
 test("an ordinary task keeps its retry and never reads the conversation", async () => {
   const s = subtask(false, [NO_PASS]);
   assert.equal(await sendTurn(ROUTER, s.ask, s.run), "ok");
@@ -148,4 +176,29 @@ test("the outbox still waits when nothing was saved, and stops when it cannot re
   await blind.box.pump("mac", true);
   assert.equal(blind.row().noRetry, true);
   assert.deepEqual(s.log, []);
+});
+
+test("an uncertain one in the outbox: never sent blindly from a copy, never dropped for an older equal message", async () => {
+  const copy = subtask(false, [], { read: "offline" });
+  const waits = outbox(copy, "unconfirmed");
+  await waits.box.pump("mac", true);
+  assert.equal(waits.row().state, "unconfirmed", "the machine is off: it waits");
+  assert.deepEqual(copy.log, ["read"]);
+
+  for (const session of [null, { turns: [{ id: "u7", role: "user", text: "sí" }] }]) {
+    const s = subtask(false, []);
+    s.send.read = async () => session;
+    const o = outbox(s, "unconfirmed");
+    await o.box.pump("mac", true);
+    assert.equal(o.row().state, "failed", "the text stays in sight");
+    assert.equal(o.row().noRetry, true);
+    assert.deepEqual(s.log, []);
+  }
+
+  const arrived = subtask(false, []);
+  arrived.save();
+  const done = outbox(arrived, "unconfirmed");
+  await done.box.pump("mac", true);
+  assert.equal(done.row(), undefined);
+  assert.equal(arrived.copies(), 1);
 });

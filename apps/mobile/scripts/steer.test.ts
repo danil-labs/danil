@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { HostError } from "../src/lib/hosts.ts";
-import { ACCEPTANCE_UNKNOWN, QueueMemory, SteerMemory, canSteer, promote, steerNotice, steerRefusal, taskBusy } from "../src/lib/steer.ts";
+import { ACCEPTANCE_UNKNOWN, QueueMemory, SteerMemory, canSteer, nextQueued, promote, steerNotice, steerRefusal, taskBusy } from "../src/lib/steer.ts";
 
 const failure = (what: unknown, detail?: string) => new HostError("command_failed", { what, detail });
 
@@ -78,6 +78,22 @@ test("la cola de una tarea sobrevive a salir de la pantalla mientras la app corr
   // Sin tarea (la tarea nueva) no se guarda nada.
   memory.set(null, items);
   assert.deepEqual(memory.get(null), []);
+});
+
+test("un envío de la cola que no se puede repetir a ciegas: fuera si quedó escrito, a la vista y quieto si no se sabe", () => {
+  const memory = new QueueMemory();
+  const key = QueueMemory.key("mac", "w1", "t1");
+  const seen: (readonly { id: string; held?: boolean }[])[] = [];
+  memory.watch(key, (items) => seen.push(items));
+  memory.set(key, [{ id: "a", text: "uno", attachments: [] }, { id: "b", text: "dos", attachments: [] }]);
+  assert.equal(memory.settle(key, "zz", true), false, "lo mandado desde el cuadro no está en la cola");
+  assert.equal(memory.settle(key, "a", false), true);
+  assert.equal(memory.get(key)[0].text, "uno", "no se pierde");
+  assert.equal(nextQueued(memory.get(key))?.id, "b", "el siguiente no espera por él, y él no sale solo");
+  assert.equal(memory.settle(key, "b", true), true);
+  assert.deepEqual(memory.get(key).map((item) => item.id), ["a"]);
+  assert.equal(nextQueued(memory.get(key)), undefined, "tampoco al volver a la pantalla");
+  assert.equal(seen.length, 2);
 });
 
 test("«Detener y enviar» pone el elegido primero y el resto conserva su orden", () => {

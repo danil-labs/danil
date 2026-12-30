@@ -18,7 +18,7 @@ import type { CarriedBase, MachineWait } from "./types.ts";
 import { handleSendFailure, readPendingRequests } from "./send-failure.ts";
 import type { SendAttempt } from "./send-outbox.ts";
 import { currentSendOrgContext, isSameSendContext } from "./send-scope.ts";
-import { sendTurn, type SubtaskSend } from "./subtask-send.ts";
+import { isSavedInSubtask, sendTurn, type SubtaskSend, wakeFor } from "./subtask-send.ts";
 import { passLate } from "../../../../session/src/free-router-wait.ts";
 import { sendMessageWithWorkspaceProject } from "./send-workspace-project.ts";
 import { holdReload } from "../../../../ui/src/lib/new-version.ts";
@@ -245,7 +245,7 @@ export function createSend(deps: SendDeps) {
         else if (machineWaits()[id] === routerWait) threads.markMachineWait(id, null);
       };
       const subtask: SubtaskSend | undefined = abierta && filaDe(abierta)?.subagent ? {
-        text: m.text, afterTurn: turnoPropio.inyectado?.tras ?? null, wake: dormida ? capabilities().wakeMachines : undefined,
+        text: m.text, afterTurn: turnoPropio.inyectado?.tras ?? null, wake: wakeFor(targetMachine, dormida, capabilities().wakeMachines),
         read: () => callEngine<Session>("load_session", { project: proyecto, id: abierta, history_request: { version: 1, before: null } }, opciones),
       } : undefined;
       const mandarCon = (args: typeof sendArgs) => sendMessageWithWorkspaceProject({
@@ -383,6 +383,7 @@ export function createSend(deps: SendDeps) {
       return true;
     } catch (e) {
       if (!enviado && abierta) onTurnAttachmentsCleared?.(abierta);
+      if (abierta && isSavedInSubtask(e)) void leerTarea(proyecto, abierta).then((s) => loadResult(abierta, s, false, generation)).catch(() => {});
       return handleSendFailure(
         { activeView, agents, conversationScope, handoff, marcarQuieta, retirarNaciendo, sessionId, setArrancando, taskQueues, threads, vivas, workspaceActivo, workspaceContext },
         { closeActivity, error: e, carryStopped: CARRY_STOPPED, outboxAhead: OUTBOX_AHEAD, intento, abierta, provisional, dormida, naceDormida, enviado, generation, initialWorkspace, initialContext, proyecto, clave, turnoPropio, entrando, m, movedAttachments, clientMessageId, respuestas: Boolean(respuestas), deLaCola, waitsTurn, destination },
