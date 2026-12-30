@@ -499,14 +499,16 @@ test("Fallos permanentes de reanudación (chat.resume.home_changed / missing) nu
   const { threadStatusHandlers } = await import(
     "../../../../packages/features/chat/src/model/failures-actions.ts"
   );
-  const { WORDS } = await import("../../../../packages/ui/src/words.ts");
+  const { RESUME_FAILURE_PHRASES } = await import(
+    "../../../../packages/ui/src/lib/status/resume-phrases.ts"
+  );
 
   for (const code of ["chat.resume.home_changed", "chat.resume.missing"] as const) {
     for (const row of [
       { role: "system" as const, meta: "fallo", status_class: "error", text: code },
       { role: "system" as const, meta: "fallo", text: code },
-      { role: "system" as const, meta: "fallo", status_class: "error", text: WORDS.es[code] },
-      { role: "system" as const, meta: "fallo", status_class: "error", text: WORDS.en[code] },
+      { role: "system" as const, meta: "fallo", status_class: "error", text: RESUME_FAILURE_PHRASES.es[code] },
+      { role: "system" as const, meta: "fallo", status_class: "error", text: RESUME_FAILURE_PHRASES.en[code] },
       { role: "system" as const, meta: "fallo", status_class: "error", text: code, fallo: { clase: "desconocido", detail: "" } },
       { role: "system" as const, meta: "fallo", text: code, fallo: { clase: code, detail: "" } },
     ]) {
