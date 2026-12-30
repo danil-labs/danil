@@ -159,6 +159,7 @@
   "chat.questions.skipped": "Sin respuesta",
   "chat.resume.missing": "Esta tarea no tiene un identificador de sesión recuperable. Usa «Continuar en nueva tarea» para adjuntar el chat a otra sesión.",
   "chat.resume.home_changed": "La cuenta elegida usa otro almacén de sesiones. Vuelve a la cuenta anterior o usa «Continuar en nueva tarea».",
+  "chat.resume.continue_new_task": "Continuar en nueva tarea",
   "chat.actions.copy": "Copiar",
   "chat.actions.copied": "Copiado",
   "chat.actions.fork": "Crear tarea desde aquí",

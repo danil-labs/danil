@@ -7,6 +7,7 @@
  */
 
 import { en } from "./words-en.ts";
+import { RESUME_FAILURE_PHRASES } from "./lib/status/resume-phrases.ts";
 
 export type Plural = { one: string; other: string };
 export type Word = string | Plural;
@@ -473,6 +474,9 @@ const es = {
   "chat.failure.modelo_no_existe": "El modelo elegido no existe para esta cuenta.",
   "chat.failure.politica": "El proveedor rechazó la petición por su política.",
   "chat.failure.memoria_perdida": "El CLI no encontró la sesión de esta tarea. Conservamos su identificador. Revisa la cuenta y vuelve a intentar; para empezar otra sesión con el texto del chat, usa «Continuar en nueva tarea».",
+  "chat.resume.missing": RESUME_FAILURE_PHRASES.es["chat.resume.missing"],
+  "chat.resume.home_changed": RESUME_FAILURE_PHRASES.es["chat.resume.home_changed"],
+  "chat.resume.continue_new_task": "Continuar en nueva tarea",
   "chat.failure.interrupted": "Interrumpido.",
   "chat.failure.resumes_today": "Sigue sola a las {time}.",
   "chat.failure.resumes_day": "Sigue sola el {day} a las {time}.",

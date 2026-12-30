@@ -8,7 +8,7 @@ import { prosa } from "../../../../ui/src/lib/prose.ts";
 import { CLASS_FALLBACK_MESSAGE_KEY, isStatusClass, STATUS_CATALOG } from "../../../../ui/src/lib/status/catalog.ts";
 import { ACTION_LABEL_KEY, formatQuotaTime, formatStatusPhraseWith } from "../../../../ui/src/lib/status/format-core.ts";
 import { plainSentence } from "../../../../ui/src/lib/status/plain.ts";
-import { isInterruptionText, statusOf, statusOfTurn } from "../../../../ui/src/lib/status/resolve.ts";
+import { isInterruptionText, resumeFailureCode, statusOf, statusOfTurn } from "../../../../ui/src/lib/status/resolve.ts";
 import type { Status, StatusClass } from "../../../../ui/src/lib/status/types.ts";
 
 /** The class of a turn that could not start because a chunk of this tab is gone: a newer deploy is out. */
@@ -167,6 +167,9 @@ export function esFalloReal(msg: {
   status_class?: string | null;
 }): boolean {
   if (msg.role && msg.role !== "system") return false;
+  if ((!msg.fallo || msg.fallo.clase === "desconocido") && resumeFailureCode(msg.text)) {
+    return false;
+  }
   const explicitClass = explicitStatusClassOf(msg);
   if (explicitClass) return explicitClass === "error";
   if (msg.meta !== "fallo") return false;
@@ -226,6 +229,7 @@ export function statusDelHilo(msg: ConFallo): Status {
     };
   }
   const explicitClass = explicitStatusClassOf(msg);
+  const resumeKey = resumeFailureCode(msg.text);
   const f = msg.fallo;
   if (f) {
     if (f.clase === "stop_failed") {
@@ -239,6 +243,9 @@ export function statusDelHilo(msg: ConFallo): Status {
     }
     const fallo = explicitClass && !f.status_class ? { ...f, status_class: explicitClass } : f;
     const st = statusOfTurn(fallo, { rawText: msg.text });
+    if ((st.code === "unknown" || st.code === "desconocido") && resumeKey) {
+      return statusOf({ code: resumeKey });
+    }
     // Cuando la fila viene de un rechazo con datos interpolados o explicación del motor (p. ej. máquina por nombre,
     // comando o `handler_limit_unenforceable`), conserva `msg.text` ya contextualizado si no es crudo ni `[object Object]`.
     const knownTurnPhrase = esClave(`chat.failure.${f.clase}`) || f.clase === NEW_VERSION_CLASS;
@@ -250,7 +257,11 @@ export function statusDelHilo(msg: ConFallo): Status {
         : st.what;
     return { ...st, what };
   }
-  const resolvedText = msg.text.trim() ? prosaDe(msg.text) : "";
+  if (resumeKey) {
+    return statusOf({ code: resumeKey });
+  }
+  const trimmedText = msg.text.trim();
+  const resolvedText = trimmedText ? prosaDe(msg.text) : "";
   if (explicitClass) {
     return {
       code: explicitClass,
@@ -341,14 +352,17 @@ export function gestoDeLaFila(msg: FilaDeFallo, vigente: boolean) {
   if (st.code === "turn_unsaved" || st.code === "stop_failed") return null;
   if (msg.meta !== "fallo" && !explicitStatusClassOf(msg)) return null;
   const clase = msg.fallo?.clase;
+  const isResumeAction = st.code === "chat.resume.home_changed" || st.code === "chat.resume.missing";
   const gesto =
-    clase && clase !== "desconocido"
-      ? gestoDelFallo(clase)
-      : st.action
-        ? mapActionToGesto(st.action)
-        : st.clase === "error"
-          ? { accion: "reintentar" as const, clave: "chat.failure.retry" }
-          : null;
+    isResumeAction && st.action === "new_task"
+      ? { accion: "nueva_tarea" as const, clave: "chat.resume.continue_new_task" }
+      : clase && clase !== "desconocido"
+        ? gestoDelFallo(clase)
+        : st.action
+          ? mapActionToGesto(st.action)
+          : st.clase === "error"
+            ? { accion: "reintentar" as const, clave: "chat.failure.retry" }
+            : null;
   if (gesto?.accion === "reintentar" && !vigente) return null;
   return gesto;
 }

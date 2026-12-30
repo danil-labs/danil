@@ -92,6 +92,7 @@ export {
   isStatusClass,
   machineFailureView,
   normalizeStatusAction,
+  resumeFailureCode,
   statusOf,
   statusOfTurn,
   statusPresentation,

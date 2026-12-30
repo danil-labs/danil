@@ -816,6 +816,19 @@ export default function TaskScreen() {
     [attention, current?.members, snapshot?.live],
   );
   const visible = useMemo(() => needle ? lines.filter((line) => lineMatches(line, needle)) : lines, [lines, needle]);
+  const continueTurn = useMemo(() => {
+    const byKey = new Map<string, string>();
+    let lastAgentTurnId: string | null = null;
+    for (const line of lines) {
+      if (line.kind !== "message") continue;
+      if (line.role !== "user" && line.role !== "system" && line.role !== "shell" && line.turnId) {
+        lastAgentTurnId = line.turnId;
+      } else if (line.role === "system" && lastAgentTurnId) {
+        byKey.set(line.key, lastAgentTurnId);
+      }
+    }
+    return { byKey, lastAgentTurnId };
+  }, [lines]);
   const first = webWindow.scope === webScope ? visible.findIndex((line) => line.key === webWindow.first) : -1;
   const webStart = first < 0 ? Math.max(0, visible.length - TAIL_PAGE_SIZE) : first;
   const listed = useMemo(() => Platform.OS === "web" ? visible.slice(webStart) : [...visible].reverse(), [visible, webStart]);
@@ -1237,7 +1250,8 @@ export default function TaskScreen() {
         maintainVisibleContentPosition={Platform.OS === "web" ? { minIndexForVisible: 0 } : { minIndexForVisible: 0, autoscrollToTopThreshold: MARGIN }}
         renderItem={({ item }) => {
           const isExpandable = item.kind === "work" || item.kind === "reasoning";
-          const row = <Row line={item} theme={theme} needle={needle} paused={waiting} onOpen={openWork} onQuickReply={item.key === lastAgent && !effectiveRunning && !asleep ? quickReply : undefined} onRetry={retryable && item.key === retryable.key && !effectiveRunning && !asleep && !waking ? () => retry(retryable.prompt) : undefined} expanded={isExpandable ? reasoning : undefined} fallbackLabel={item.kind === "work" && item.live ? liveFallbackLabel : undefined} onToggleReasoning={toggleReasoning} sessionProvider={sessionProvider} canFork={canFork} forking={forking} onFork={requestFork} />;
+          const continueTurnId = canFork ? continueTurn.byKey.get(item.key) : undefined;
+          const row = <Row line={item} theme={theme} needle={needle} paused={waiting} onOpen={openWork} onQuickReply={item.key === lastAgent && !effectiveRunning && !asleep ? quickReply : undefined} onRetry={retryable && item.key === retryable.key && !effectiveRunning && !asleep && !waking ? () => retry(retryable.prompt) : undefined} onContinueNewTask={continueTurnId ? () => requestFork(continueTurnId) : undefined} expanded={isExpandable ? reasoning : undefined} fallbackLabel={item.kind === "work" && item.live ? liveFallbackLabel : undefined} onToggleReasoning={toggleReasoning} sessionProvider={sessionProvider} canFork={canFork} forking={forking} onFork={requestFork} />;
           return Platform.OS === "web" ? <View nativeID={`chat-row:${encodeURIComponent(webScope)}:${item.key}`}>{row}</View> : row;
         }}
         onEndReached={Platform.OS === "web" || needle ? undefined : () => void askOlder()}
@@ -1293,11 +1307,23 @@ export default function TaskScreen() {
           <StatusNote
             status={note}
             allowRetry={!waking}
+            actionLabels={
+              note.code === "chat.resume.home_changed" || note.code === "chat.resume.missing"
+                ? { new_task: w("chat.resume.continue_new_task") }
+                : undefined
+            }
             actions={{
               retry: () => {
                 setNote(null);
                 void refresh().catch(fail);
               },
+              new_task:
+                canFork && continueTurn.lastAgentTurnId
+                  ? () => {
+                      const turnId = continueTurn.lastAgentTurnId;
+                      if (turnId) requestFork(turnId);
+                    }
+                  : undefined,
               switch_account: () => router.push("/accounts"),
               reauth: () => router.push("/accounts"),
               top_up: () => router.push("/accounts"),
@@ -1420,7 +1446,7 @@ const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
 const EMPTY_EXPANDED: ReadonlySet<string> = new Set();
 
 /** Una línea solo se repinta si cambia: `linesOf` le deja el mismo objeto a la que no cambió. */
-const Row = memo(function Row({ line, theme, needle, paused, onOpen, streaming, onQuickReply, onRetry, expanded, fallbackLabel, onToggleReasoning, sessionProvider, canFork, forking, onFork }: { line: ChatLine; theme: Theme; needle: string; paused: boolean; onOpen: (line: WorkLine, at: number, find: string | null) => void; streaming?: boolean; onQuickReply?: (prompt: string) => Promise<boolean>; onRetry?: () => void; expanded?: ReadonlySet<string>; fallbackLabel?: string; onToggleReasoning: (key: string) => void; sessionProvider?: string | null; canFork?: boolean; forking?: boolean; onFork?: (turnId: string) => void }) {
+const Row = memo(function Row({ line, theme, needle, paused, onOpen, streaming, onQuickReply, onRetry, onContinueNewTask, expanded, fallbackLabel, onToggleReasoning, sessionProvider, canFork, forking, onFork }: { line: ChatLine; theme: Theme; needle: string; paused: boolean; onOpen: (line: WorkLine, at: number, find: string | null) => void; streaming?: boolean; onQuickReply?: (prompt: string) => Promise<boolean>; onRetry?: () => void; onContinueNewTask?: () => void; expanded?: ReadonlySet<string>; fallbackLabel?: string; onToggleReasoning: (key: string) => void; sessionProvider?: string | null; canFork?: boolean; forking?: boolean; onFork?: (turnId: string) => void }) {
   if (line.kind === "reasoning") return <ReasoningRow line={line} open={Boolean(expanded?.has(line.key))} onToggle={onToggleReasoning} />;
   if (line.kind === "work") return <WorkGroup line={line} needle={needle} paused={paused} onOpen={onOpen} expanded={expanded ?? EMPTY_EXPANDED} onToggle={onToggleReasoning} fallbackLabel={fallbackLabel} />;
   if (line.kind === "progress")
@@ -1433,7 +1459,7 @@ const Row = memo(function Row({ line, theme, needle, paused, onOpen, streaming, 
     );
   if (line.kind === "shell") return <ShellRun command={line.command} output={line.output} exitCode={line.exitCode} theme={theme} />;
   if (line.kind === "message" && line.role === "system" && line.meta === "provider_handover") return <HandoverRow line={line} theme={theme} />;
-  if (line.kind === "message" && line.role === "system" && (line.meta === "fallo" || line.meta === "interrupted" || line.meta === "cupo" || line.fallo || line.status_class)) return <FailureNotice line={line} onRetry={onRetry} />;
+  if (line.kind === "message" && line.role === "system" && (line.meta === "fallo" || line.meta === "interrupted" || line.meta === "cupo" || line.fallo || line.status_class)) return <FailureNotice line={line} onRetry={onRetry} onContinueNewTask={onContinueNewTask} />;
   return <Bubble line={line} theme={theme} streaming={streaming} onQuickReply={onQuickReply} sessionProvider={sessionProvider} canFork={canFork} forking={forking} onFork={onFork} />;
 });
 
@@ -1451,20 +1477,23 @@ function HandoverRow({ line, theme }: { line: Extract<Line, { kind: "message" }>
 }
 
 /** La fila del estado en el hilo móvil: delega tono, icono, `role`, acciones y detalle en `StatusNote`. */
-function FailureNotice({ line, onRetry }: { line: Extract<Line, { kind: "message" }>; onRetry?: () => void }) {
+function FailureNotice({ line, onRetry, onContinueNewTask }: { line: Extract<Line, { kind: "message" }>; onRetry?: () => void; onContinueNewTask?: () => void }) {
   const activeLang: "es" | "en" = lang === "en" ? "en" : "es";
   const status = failureStatus(line, { lang: activeLang });
   const sentence = failureSentence(line, sayPhrase, Date.now(), activeLang) ?? line.text;
   if (!status || !sentence) return null;
   const openAccounts = () => router.push("/accounts");
+  const isResume = status.code === "chat.resume.home_changed" || status.code === "chat.resume.missing";
   return (
     <StatusNote
       variant="row"
       status={status}
       text={sentence}
       allowRetry={Boolean(onRetry)}
+      actionLabels={isResume ? { new_task: w("chat.resume.continue_new_task") } : undefined}
       actions={{
         retry: onRetry,
+        new_task: onContinueNewTask,
         switch_account: openAccounts,
         reauth: openAccounts,
         top_up: openAccounts,

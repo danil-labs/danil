@@ -284,27 +284,45 @@ export function createChatThreadRow(props: ChatProps, deps: ChatThreadRowDeps) {
                       : null
                   }
                 >
-                  {(m) => (
-                    <HitoDelHilo
-                      msg={m()}
-                      vigente={(mensaje()?.i ?? -1) > ultimoEscrito()}
-                      onReintentar={props.onReintentar}
-                      onCuentas={props.onConectar}
-                      onComprarCreditos={props.onComprarCreditos}
-                      onLiberarEspacio={props.onLiberarEspacio}
-                      onAjustes={props.onAbrirAjustes}
-                      onDetener={props.busy ? () => void props.onStop() : undefined}
-                      onOpenTask={props.onOpenTask}
-                      opciones={opciones()}
-                      model={props.model}
-                      superficie={props.superficie}
-                      modelLocked={props.modelLocked}
-                      agentLocked={props.agentLocked}
-                      agent={props.agent}
-                      onModel={props.onModel}
-                      onCambiarModeloYReintentar={props.onCambiarModeloYReintentar}
-                    />
-                  )}
+                  {(m) => {
+                    const turnoParaContinuar = () => {
+                      const hasta = mensaje()?.i ?? props.msgs.length;
+                      for (let i = Math.min(hasta - 1, props.msgs.length - 1); i >= 0; i -= 1) {
+                        const prev = props.msgs[i];
+                        if (prev && prev.role === "agent" && prev.turno) return prev.turno;
+                      }
+                      return null;
+                    };
+                    return (
+                      <HitoDelHilo
+                        msg={m()}
+                        vigente={(mensaje()?.i ?? -1) > ultimoEscrito()}
+                        onReintentar={props.onReintentar}
+                        onCuentas={props.onConectar}
+                        onComprarCreditos={props.onComprarCreditos}
+                        onLiberarEspacio={props.onLiberarEspacio}
+                        onAjustes={props.onAbrirAjustes}
+                        onDetener={props.busy ? () => void props.onStop() : undefined}
+                        onNuevaTarea={
+                          props.onForkDesde && turnoParaContinuar()
+                            ? () => {
+                                const turno = turnoParaContinuar();
+                                if (turno) abrirFork(turno);
+                              }
+                            : undefined
+                        }
+                        onOpenTask={props.onOpenTask}
+                        opciones={opciones()}
+                        model={props.model}
+                        superficie={props.superficie}
+                        modelLocked={props.modelLocked}
+                        agentLocked={props.agentLocked}
+                        agent={props.agent}
+                        onModel={props.onModel}
+                        onCambiarModeloYReintentar={props.onCambiarModeloYReintentar}
+                      />
+                    );
+                  }}
                 </Match>
 
                 <Match when={mensaje()?.msg.role === "user" ? mensaje()!.msg : null}>

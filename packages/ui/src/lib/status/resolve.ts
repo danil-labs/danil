@@ -1,6 +1,7 @@
 import { isDiskFull } from "../disk-space.ts";
 import { isChunkLoadError, isChunkReloading } from "../new-version.ts";
 import { isDanilCreditsAffordableModel } from "../tasks/danil-services.ts";
+import { RESUME_FAILURE_PHRASES } from "./resume-phrases.ts";
 import {
   CLASS_FALLBACK_MESSAGE_KEY,
   STATUS_CATALOG,
@@ -386,6 +387,30 @@ export function isCalmStatus(errorOrStatus: Status | unknown, ctx?: StatusContex
 /** Reconoce el texto de una interrupción escrita por un motor anterior (única fuente compartida con Móvil). */
 export function isInterruptionText(text: string): boolean {
   return text === "Interrumpido." || text === "chat.turn.cancelled" || text.startsWith("Turno interrumpido.");
+}
+
+/**
+ * Reconoce los códigos permanentes de fallo de reanudación (clave cruda o frase ya traducida en ES/EN)
+ * como única fuente compartida entre Desk, Web y Móvil.
+ */
+export function resumeFailureCode(text: string): "chat.resume.home_changed" | "chat.resume.missing" | null {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  if (
+    trimmed === "chat.resume.home_changed" ||
+    trimmed === RESUME_FAILURE_PHRASES.es["chat.resume.home_changed"] ||
+    trimmed === RESUME_FAILURE_PHRASES.en["chat.resume.home_changed"]
+  ) {
+    return "chat.resume.home_changed";
+  }
+  if (
+    trimmed === "chat.resume.missing" ||
+    trimmed === RESUME_FAILURE_PHRASES.es["chat.resume.missing"] ||
+    trimmed === RESUME_FAILURE_PHRASES.en["chat.resume.missing"]
+  ) {
+    return "chat.resume.missing";
+  }
+  return null;
 }
 
 /**

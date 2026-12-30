@@ -77,6 +77,8 @@ function HitoDelHilo(props: {
   onAjustes?: () => void;
   /** Detener la tarea activa (p. ej. al detectar un bucle entre tareas). */
   onDetener?: () => void;
+  /** Continuar la conversación en una tarea nueva (p. ej. ante `chat.resume.home_changed` o `chat.resume.missing`). */
+  onNuevaTarea?: () => void;
   /** Abre la tarea que firmó la fila (`Turn::from_task`). */
   onOpenTask?: (folder: string, task: string, machine?: string | null) => void;
   /** Opciones de modelos disponibles en el compositor (para ofrecer un nivel más ligero cuando aplica). */
@@ -112,9 +114,14 @@ function HitoDelHilo(props: {
     return lighterOption() ? { ...base, secondaryAction: "pick_model" as const } : base;
   };
   const actionLabels = () => {
+    const labels: Partial<Record<"pick_model" | "new_task", string>> = {};
     const opt = lighterOption();
-    if (!opt) return undefined;
-    return { pick_model: t("chat.failure.switch_lighter_model", { model: opt.model.label }) };
+    if (opt) labels.pick_model = t("chat.failure.switch_lighter_model", { model: opt.model.label });
+    const code = status().code;
+    if (code === "chat.resume.home_changed" || code === "chat.resume.missing") {
+      labels.new_task = t("chat.resume.continue_new_task");
+    }
+    return Object.keys(labels).length > 0 ? labels : undefined;
   };
   const actions = (): StatusActionHandlers => {
     const opt = lighterOption();
@@ -132,6 +139,7 @@ function HitoDelHilo(props: {
       onElegirEspacio: props.onElegirEspacio ?? openOrganizationSelector,
       onAjustes: props.onAjustes,
       onRecargar: reloadForNewVersion,
+      onNuevaTarea: props.onNuevaTarea,
     });
   };
   return (
