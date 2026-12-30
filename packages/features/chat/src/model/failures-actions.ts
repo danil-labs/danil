@@ -59,6 +59,7 @@ export function threadStatusHandlers(handlers: {
   onElegirEspacio?: () => void;
   onAjustes?: () => void;
   onRecargar?: () => void;
+  onNuevaTarea?: () => void;
 }) {
   const buy = handlers.onComprarCreditos ?? handlers.onCuentas;
   return {
@@ -74,5 +75,6 @@ export function threadStatusHandlers(handlers: {
     select_org: handlers.onElegirEspacio,
     settings: handlers.onAjustes,
     reload: handlers.onRecargar,
+    new_task: handlers.onNuevaTarea,
   };
 }

@@ -494,3 +494,42 @@ test("G2 contrato aditivo: Turn.status_class y ChatEvent.status_class mandan sie
   const projected = proj.project("w1", "s1", quotaTurnMsgs);
   assert.notEqual(projected.at(-1)?.outcome, "failed");
 });
+
+test("Fallos permanentes de reanudación (chat.resume.home_changed / missing) nunca ofrecen Reintentar y sí Continuar en nueva tarea", async () => {
+  const { threadStatusHandlers } = await import(
+    "../../../../packages/features/chat/src/model/failures-actions.ts"
+  );
+  const { WORDS } = await import("../../../../packages/ui/src/words.ts");
+
+  for (const code of ["chat.resume.home_changed", "chat.resume.missing"] as const) {
+    for (const row of [
+      { role: "system" as const, meta: "fallo", status_class: "error", text: code },
+      { role: "system" as const, meta: "fallo", text: code },
+      { role: "system" as const, meta: "fallo", status_class: "error", text: WORDS.es[code] },
+      { role: "system" as const, meta: "fallo", status_class: "error", text: WORDS.en[code] },
+      { role: "system" as const, meta: "fallo", status_class: "error", text: code, fallo: { clase: "desconocido", detail: "" } },
+      { role: "system" as const, meta: "fallo", text: code, fallo: { clase: code, detail: "" } },
+    ]) {
+      const st = statusDelHilo(row);
+      assert.equal(st.code, code);
+      assert.equal(st.clase, "action_required");
+      assert.equal(st.action, "new_task");
+      assert.equal(st.reportable, false);
+      assert.equal(esFalloReal(row), false);
+
+      const gesto = gestoDeLaFila(row, true);
+      assert.deepEqual(gesto, { accion: "nueva_tarea", clave: "chat.resume.continue_new_task" });
+      assert.notEqual(gesto?.accion, "reintentar");
+      assert.ok(prosaDelFallo(row).length > 0);
+    }
+  }
+
+  let called = 0;
+  const handlers = threadStatusHandlers({
+    onNuevaTarea: () => {
+      called += 1;
+    },
+  });
+  handlers.new_task?.();
+  assert.equal(called, 1);
+});

@@ -1,4 +1,5 @@
 import type { Word, WordKey } from "./words.ts";
+import { RESUME_FAILURE_PHRASES } from "./lib/status/resume-phrases.ts";
 
 /** Las palabras de `words.ts` en inglés: la misma clave que en `es`. */
 export const en: Record<WordKey, Word> = {
@@ -462,6 +463,9 @@ export const en: Record<WordKey, Word> = {
   "chat.failure.modelo_no_existe": "The chosen model does not exist for this account.",
   "chat.failure.politica": "The provider refused the request under its policy.",
   "chat.failure.memoria_perdida": "The CLI could not find this task’s session. Its identifier is preserved. Check the account and retry; to start another session with the chat text, use “Continue in a new task”.",
+  "chat.resume.missing": RESUME_FAILURE_PHRASES.en["chat.resume.missing"],
+  "chat.resume.home_changed": RESUME_FAILURE_PHRASES.en["chat.resume.home_changed"],
+  "chat.resume.continue_new_task": "Continue in a new task",
   "chat.failure.interrupted": "Interrupted.",
   "chat.failure.resumes_today": "Resumes on its own at {time}.",
   "chat.failure.resumes_day": "Resumes on its own on {day} at {time}.",

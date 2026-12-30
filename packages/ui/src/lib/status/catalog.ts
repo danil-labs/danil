@@ -293,6 +293,8 @@ export const CLIENT_ONLY_STATUS_CODES: Readonly<Record<string, StatusEntry>> = /
   pending_owner_lost: mk("error", "cli.error.pending_owner_lost"),
   pending_closed: mk("info", "cli.error.pending_closed"),
   model_required: mk("action_required", "cli.error.model_required", { action: "pick_model", refused: true }),
+  "chat.resume.missing": mk("action_required", "chat.resume.missing", { action: "new_task", retryable: false, refused: true }),
+  "chat.resume.home_changed": mk("action_required", "chat.resume.home_changed", { action: "new_task", retryable: false, refused: true }),
 }))();
 
 /**

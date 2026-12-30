@@ -36,6 +36,7 @@ export {
   isInterruptionText,
   isMachineReachable,
   isRefusedBeforeSend,
+  resumeFailureCode,
   statusOf,
   statusOfTurn,
 } from "./resolve.ts";

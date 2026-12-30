@@ -159,6 +159,7 @@
   "chat.questions.skipped": "No answer",
   "chat.resume.missing": "This task has no recoverable session identifier. Use “Continue in a new task” to attach the chat to another session.",
   "chat.resume.home_changed": "The selected account uses a different session store. Switch back to the previous account or use “Continue in a new task”.",
+  "chat.resume.continue_new_task": "Continue in a new task",
   "chat.actions.copy": "Copy",
   "chat.actions.copied": "Copied",
   "chat.actions.fork": "Create a task from here",

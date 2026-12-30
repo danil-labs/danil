@@ -325,3 +325,23 @@ test("/m/ no enseña JSON, pilas ni códigos: una frase, y lo crudo al detalle",
   assert.doesNotMatch(formatStatusPhrase(line, "es"), /[{}]/);
   assert.equal(line.detail, '{"code":"x"}');
 });
+
+test("fallos permanentes de reanudación (chat.resume.home_changed / missing) nunca ofrecen Reintentar en /m/", () => {
+  for (const code of ["chat.resume.home_changed", "chat.resume.missing"] as const) {
+    for (const msg of [
+      { text: code, meta: "fallo", status_class: "error" as const },
+      { text: code, meta: "fallo" },
+      { text: WORDS.es[code], meta: "fallo", status_class: "error" as const },
+      { text: WORDS.en[code], meta: "fallo", status_class: "error" as const },
+      { text: code, meta: "fallo", status_class: "error" as const, fallo: { clase: "desconocido", detail: "" } },
+    ]) {
+      const st = failureStatus(msg, { lang: "es" });
+      assert.ok(st, code);
+      assert.equal(st.code, code);
+      assert.equal(st.clase, "action_required");
+      assert.equal(st.action, "new_task");
+      assert.equal(st.reportable, false);
+      assert.equal(retryable(msg), false);
+    }
+  }
+});
