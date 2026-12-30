@@ -747,7 +747,8 @@ test('the workspace tooltip is suppressed while the add menu is open and returns
   const fetcher = async input => {
     const { pathname } = new URL(String(input));
     if (pathname === '/v1/identity/me') {
-      return Response.json({ id: 'user_A', workspace: '41', organizations: [{ id: 'org_A', name: 'Danil' }] });
+      // Sin `welcome_seen_at` se abre la bienvenida, toma el foco y cierra el menú.
+      return Response.json({ id: 'user_A', workspace: '41', welcome_seen_at: '2026-11-01T00:00:00Z', organizations: [{ id: 'org_A', name: 'Danil' }] });
     }
     if (pathname === '/v1/workspaces') {
       return Response.json({ items: [{ id: '41', org: 'org_A', name: 'Catálogo' }], next_cursor: null });
