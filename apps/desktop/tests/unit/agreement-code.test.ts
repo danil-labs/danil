@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { billingV2 } from "../../../../packages/platform-client/src/treasury.ts";
-import { agreementAttempt, agreementClosed, agreementCode, agreementEnd, agreementIsFree, agreementKey, agreementPrices, rememberAgreement } from "../../../../packages/session/src/agreement-code.ts";
+import { agreementAttempt, agreementClosed, agreementCode, agreementEnd, agreementIsFree, agreementKey, agreementPrices, rememberAgreement, rememberedAgreement } from "../../../../packages/session/src/agreement-code.ts";
 
 const CODE = "DANIL-AB12-CD34";
 const PRICE = { currency: "MXN" as const, amount_micro: "10000000000", period: "month" as const };
@@ -49,15 +49,17 @@ test("terms the page cannot explain are refused", async () => {
 test("accepting again with the same name keeps its key; another name is another attempt", async () => {
   const kept = new Map<string, string>();
   const store = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) };
-  const key = agreementKey(CODE, "Acme", store);
-  assert.equal(agreementKey(CODE, "Acme", store), key);
   rememberAgreement(CODE, store);
-  assert.deepEqual(agreementAttempt(store), { code: CODE, name: "Acme", key });
-  assert.notEqual(agreementKey(CODE, "Acme Norte", store), key);
+  const key = agreementKey("Acme", store);
+  assert.equal(agreementKey("Acme", store), key);
+  rememberAgreement(CODE, store);
+  assert.deepEqual(agreementAttempt(store), { name: "Acme", key });
+  assert.notEqual(agreementKey("Acme Norte", store), key);
   rememberAgreement("DANIL-ZZ99-ZZ99", store);
-  assert.deepEqual(agreementAttempt(store), { code: "DANIL-ZZ99-ZZ99" });
+  assert.equal(rememberedAgreement(store), "DANIL-ZZ99-ZZ99");
+  assert.equal(agreementAttempt(store), null, "another code starts over");
   rememberAgreement(null, store);
-  assert.equal(agreementAttempt(store), null);
+  assert.equal(kept.size, 0);
   let sent: RequestInit | undefined;
   const api = billingV2({ call: forbidden, mutation: async (path, init) => { assert.equal(path, "billing/agreement-codes/redeem"); sent = init; return Response.json({ organization_id: "org_FICTICIA1", state: "active", ends_at: "2027-07-01T18:00:00Z" }, { status: 201 }); } }, null);
   assert.equal((await api.redeemAgreement(CODE, "Acme", key)).organization_id, "org_FICTICIA1");

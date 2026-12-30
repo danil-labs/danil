@@ -34,30 +34,35 @@ export function agreementEnd(from: Date, months: number): Date {
 export const agreementClosed = (value: Pick<AgreementCode, "state" | "organization_id">) =>
   value.state === "expired" || value.state === "revoked" || (value.state === "redeemed" && !value.organization_id);
 
-const KEY = "danil.billing.agreement";
-type Attempt = { code: string; name?: string; key?: string };
+const CODE = "danil.billing.agreement";
+const ATTEMPT = "danil.billing.agreement_attempt";
+type Attempt = { name: string; key: string };
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 /** El código que se está canjeando en esta pestaña: sobrevive a entrar y a recargar sin ir en la dirección. */
+export const rememberedAgreement = (store: Store = sessionStorage) => agreementCode(store.getItem(CODE));
+
+/** Otro código (o `null`, ninguno) olvida lo que se dejó a la mitad; el mismo lo conserva. */
+export function rememberAgreement(code: string | null, store: Store = sessionStorage) {
+  if (code && rememberedAgreement(store) === code) return;
+  store.removeItem(ATTEMPT);
+  if (code) store.setItem(CODE, code);
+  else store.removeItem(CODE);
+}
+
+/** El nombre y la llave con los que ya se intentó aceptar el código de esta pestaña. */
 export function agreementAttempt(store: Store = sessionStorage): Attempt | null {
   try {
-    const value = JSON.parse(store.getItem(KEY) ?? "null") as Partial<Attempt> | null;
-    const code = agreementCode(value?.code);
-    return code ? { ...value, code } : null;
+    const value = JSON.parse(store.getItem(ATTEMPT) ?? "null") as Partial<Attempt> | null;
+    return typeof value?.name === "string" && typeof value.key === "string" ? { name: value.name, key: value.key } : null;
   } catch { return null; }
 }
 
-/** El mismo código conserva el nombre y la llave de lo que se dejó a la mitad; `null` lo olvida. */
-export function rememberAgreement(code: string | null, store: Store = sessionStorage) {
-  if (!code) store.removeItem(KEY);
-  else if (agreementAttempt(store)?.code !== code) store.setItem(KEY, JSON.stringify({ code }));
-}
-
-/** La misma empresa con el mismo código repite su llave: si la respuesta se perdió, aceptar otra vez no crea otra. */
-export function agreementKey(code: string, name: string, store: Store = sessionStorage): string {
+/** La misma empresa repite su llave: si la respuesta se perdió, aceptar otra vez no crea otra. */
+export function agreementKey(name: string, store: Store = sessionStorage): string {
   const before = agreementAttempt(store);
-  if (before?.code === code && before.name === name && before.key) return before.key;
+  if (before?.name === name) return before.key;
   const key = crypto.randomUUID();
-  store.setItem(KEY, JSON.stringify({ code, name, key }));
+  store.setItem(ATTEMPT, JSON.stringify({ name, key }));
   return key;
 }

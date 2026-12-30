@@ -11,7 +11,7 @@ import { agreementLookup, billingV2 } from "../../../../packages/platform-client
 import { BillingLoading, BillingNotice } from "../../../../packages/session/src/BillingPageView";
 import PaymentLinkCheckout from "../../../../packages/session/src/PaymentLinkCheckout";
 import EnterpriseCode from "../../../../packages/session/src/EnterpriseCode";
-import { agreementAttempt, rememberAgreement } from "../../../../packages/session/src/agreement-code";
+import { rememberAgreement, rememberedAgreement } from "../../../../packages/session/src/agreement-code";
 import CreateWorkspacePlan from "../../../../packages/session/src/CreateWorkspacePlan";
 import { billingScope } from "../../../../packages/session/src/billing-scope";
 import { readLastLoginOrg, readLastWorkspace, WEB_LAST_WORKSPACE_KEY } from "../../../../packages/session/src/last-workspace";
@@ -67,7 +67,7 @@ function BillingPage(props: { options: WebSessionDeployment }) {
   const initialVariant = /^[a-z][a-z0-9_]{0,31}$/.test(variantParam) ? variantParam : undefined;
   // La cuenta y la organización pedidas mandan: si ninguna cuenta del navegador las tiene, se pide entrar con la correcta
   // y nunca se enseña ni se cobra otra (`billingScope`).
-  const requestedOrg = query.get("org") || undefined;
+  const requestedOrg = agreement ? undefined : query.get("org") || undefined;
   const [attemptedRequested, setAttemptedRequested] = createSignal<string>();
   const [orgError, setOrgError] = createSignal(false);
   const returnError = signInError(location.search);
@@ -83,7 +83,7 @@ function BillingPage(props: { options: WebSessionDeployment }) {
   const resuming = !creating && !!requestedOrg && (welcomeStep === "name" || welcomeStep === "workspace");
   // `?payment_link=plnk_…`: el link que mandó Danil. Trae su organización y su plan: aquí no se elige ninguno.
   const paymentLink = query.get("payment_link");
-  const code = agreement ? agreementAttempt()?.code ?? null : null;
+  const code = agreement ? rememberedAgreement() : null;
   const invited = paymentLink !== null || agreement;
   const lifetime = new AbortController();
   const request: typeof fetch = (input, init) => platformFetch(input, {
@@ -256,6 +256,10 @@ function BillingPage(props: { options: WebSessionDeployment }) {
   }
   function useCode(next: string | null) {
     rememberAgreement(next);
+    // Otro código puede tocarle a otra cuenta: la que estaba fijada no lo decide.
+    const url = new URL(location.href);
+    url.searchParams.delete("account");
+    history.replaceState(history.state, "", url.href);
     location.reload();
   }
   function useAccount(id: string) {

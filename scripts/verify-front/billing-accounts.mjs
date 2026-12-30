@@ -328,6 +328,11 @@ const scenarios = {
       const shown = await v.says(words);
       await shot(v, `convenio-${name}`);
       check(`código ${name}: lo dice, da el contacto y no deja aceptar`, shown && (await v.text()).includes("hola@danil.ai") && !v.writes().length && !(await v.text()).includes("Aceptar y activar"), await v.text());
+      // Volver a la página en la misma pestaña no puede dejar a nadie en el código viejo.
+      await v.page.goto(v.page.url(), { waitUntil: "domcontentloaded" });
+      await v.says(words);
+      await v.press("Escribir otro código");
+      check(`código ${name}: se puede escribir otro`, await v.says("Código de Enterprise"), await v.text());
       await v.context.close();
     }
     const v = await redeem({ code: "no-es-un-codigo", people: [ANA] });
@@ -404,6 +409,11 @@ const scenarios = {
     await added.page.reload({ waitUntil: "domcontentloaded" });
     check("al añadir otra cuenta se sigue con ella y con el mismo código", first === BEA.email && await owner() === BEA.email, { first, url: added.page.url() });
     await added.context.close();
+    // Con una cuenta fijada en la dirección, un código que es de la otra también se abre.
+    const pinned = await visit(`/billing?agreement=1&account=${ANA.sub}&org=${ANA.orgs[0].id}`, { agreement: { owner: BEA.sub } });
+    await enterCode(pinned);
+    check("la cuenta fijada no decide de quién es el código nuevo", await pinned.says("Aceptar y activar") && (await pinned.page.getByRole("button", { name: /^Cuenta a cargo/ }).innerText()).trim() === BEA.email, brief(pinned));
+    await pinned.context.close();
     // Un pago a medias en esta pestaña no decide la cuenta.
     const paying = await visit("/billing?agreement=1", { agreement: { owner: BEA.sub } });
     await paying.page.evaluate(([org, account]) => { sessionStorage.setItem("danil.billing.scope", JSON.stringify({ org, account, expires: Date.now() + 60_000 })); sessionStorage.setItem("danil.billing.return", "bchk_0000000000000001"); }, [ANA.orgs[0].id, ANA.sub]);

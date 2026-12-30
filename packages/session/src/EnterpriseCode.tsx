@@ -93,7 +93,7 @@ export default function EnterpriseCode(props: {
     if (/[\u0000-\u001f\u007f-\u009f<>]/u.test(company)) { setNameError("name_signs"); return; }
     void guarded(async () => {
       let done: Awaited<ReturnType<Api["redeemAgreement"]>>;
-      try { done = await props.api.redeemAgreement(props.code!, company, agreementKey(props.code!, company)); }
+      try { done = await props.api.redeemAgreement(props.code!, company, agreementKey(company)); }
       catch (error) {
         // La respuesta se pudo perder con la empresa ya creada, o el código cambió con la página abierta: manda su estado.
         const now = [401, 429].includes(statusOf(error) ?? 0) ? null : await read().catch(again => { if (statusOf(again) === 404) throw again; return null; });
@@ -115,6 +115,7 @@ export default function EnterpriseCode(props: {
 
   const closed = () => { const now = value(); return now && agreementClosed(now) ? now.state : undefined; };
   const current = () => props.accounts.find(item => item.id === props.account) ?? props.accounts[0];
+  const otherCode = (variant?: "secondary") => <Button size="sm" variant={variant} onClick={() => props.onCode(null)}>{t("web.agreement.other_code")}</Button>;
   const otherAccount = () => <Button as="a" variant="secondary" size="sm" href={props.signIn.href} onClick={() => props.signIn.onLogin()}>{t("web.agreement.other_account")}</Button>;
 
   return <Show when={props.code} fallback={<>
@@ -144,13 +145,13 @@ export default function EnterpriseCode(props: {
       <Show when={!missing()} fallback={<BillingCard title={t("web.agreement.missing_title")}>
         <p role="status" class="m-0 text-body text-neutral-700">{t("web.agreement.missing")}</p>
         <Show when={current()}>{who => <p class="m-0 text-ui break-words text-neutral-500">{t("web.agreement.signed_in_as", { email: who().email })}</p>}</Show>
-        <div class="flex flex-wrap gap-2"><Button size="sm" onClick={() => props.onCode(null)}>{t("web.agreement.other_code")}</Button>{otherAccount()}</div>
+        <div class="flex flex-wrap gap-2">{otherCode()}{otherAccount()}</div>
         <Help />
       </BillingCard>}>
-        <Show when={value()} fallback={<Show when={busy()} fallback={<Show when={failure()}>{key => <BillingNotice urgent message={t(key())} onRetry={load} manual />}</Show>}><BillingLoading /></Show>}>{now =>
+        <Show when={value()} fallback={<Show when={busy()} fallback={<Show when={failure()}>{key => <><BillingNotice urgent message={t(key())} onRetry={load} manual /><div>{otherCode("secondary")}</div></>}</Show>}><BillingLoading /></Show>}>{now =>
           <Show when={!closed()} fallback={<BillingCard title={t(`web.agreement.${closed()}_title`)}>
             <p role="status" class="m-0 text-body text-neutral-700">{t(`web.agreement.${closed()}`)}</p>
-            <Show when={closed() === "redeemed"}><div>{otherAccount()}</div></Show>
+            <div class="flex flex-wrap gap-2">{otherCode()}<Show when={closed() === "redeemed"}>{otherAccount()}</Show></div>
             <Help />
           </BillingCard>}>
             <header class="grid gap-3">
