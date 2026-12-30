@@ -74,3 +74,52 @@ test("texto, razonamiento o background cierran pasos previos sin tool_done y too
   const fila = agrupar([pasoDe("Read", "a.ts", { corriendo: true })])[0];
   assert.notEqual(rotuloDeFila(fila, true).verbo, rotuloDeFila(fila, false).verbo);
 });
+
+const vivo = { session: "s", meta: null, request_id: null };
+const salida = (text: string, exit_code: number) => ({ kind: "output" as const, text, exit_code, truncated: false });
+const aplicar = (msgs: Msg[], evento: Omit<Parameters<typeof transcriptEvent>[1], keyof typeof vivo>) =>
+  transcriptEvent(msgs, { ...vivo, ...evento }, { author: null });
+
+for (const [kind, ok] of [["reasoning", true], ["delta", false]] as const) {
+  test(`un tool_done sin segment_id que llega tras ${kind} actualiza su fila y no la duplica`, () => {
+    let msgs = aplicar([], { kind: "tool", id: "t1", text: "Comando", target: "npm test", ok: null });
+    msgs = kind === "delta"
+      ? anexarDelta(msgs, { text: "Mientras tanto", author: null })
+      : aplicar(msgs, { kind, text: "Mientras tanto", ok: null });
+    assert.deepEqual(msgs.filter((m) => m.paso).map((m) => [m.paso?.corriendo, m.paso?.ok]), [[false, null]]);
+
+    const detail = salida("listo", ok ? 0 : 1);
+    msgs = aplicar(msgs, { kind: "tool_done", id: "t1", text: "Comando", target: "npm test", ok, detail });
+    const pasos = msgs.filter((m) => m.paso);
+    assert.equal(pasos.length, 1);
+    assert.equal(pasos[0].paso?.corriendo, false);
+    assert.equal(pasos[0].paso?.ok, ok);
+    assert.deepEqual(pasos[0].paso?.detalle, detail);
+  });
+}
+
+test("un tool_done no toca el paso con el mismo id de un turno anterior", () => {
+  let msgs = aplicar([], { kind: "tool", id: "item_1", text: "Comando", target: "ls", ok: null });
+  msgs = anexarDelta(msgs, { text: "Primera respuesta", author: null });
+  msgs = [...msgs, { role: "user", text: "Otra cosa" }];
+  const anterior = msgs[0];
+
+  // Con su propia fila en el turno nuevo, también ya apagada por el texto.
+  let nuevo = aplicar(msgs, { kind: "tool", id: "item_1", text: "Comando", target: "pwd", ok: null });
+  nuevo = anexarDelta(nuevo, { text: "Segunda respuesta", author: null });
+  nuevo = aplicar(nuevo, { kind: "tool_done", id: "item_1", text: "Comando", ok: true });
+  assert.deepEqual(nuevo[0], anterior);
+  assert.deepEqual(nuevo.filter((m) => m.paso).map((m) => [m.paso?.objetivo, m.paso?.ok]), [["ls", null], ["pwd", true]]);
+
+  // Sin fila en el turno nuevo, el cierre abre la suya en vez de resolver la vieja.
+  const suelto = aplicar(msgs, { kind: "tool_done", id: "item_1", text: "Comando", target: "pwd", ok: true });
+  assert.deepEqual(suelto[0], anterior);
+  assert.equal(suelto.filter((m) => m.paso).length, 2);
+});
+
+test("un mensaje metido a mitad de turno no separa un paso que sigue corriendo de su cierre", () => {
+  let msgs = aplicar([], { kind: "tool", id: "t1", text: "Comando", target: "sleep 25", ok: null });
+  msgs = [...msgs, { role: "user", text: "Una nota" }];
+  msgs = aplicar(msgs, { kind: "tool_done", id: "t1", text: "Comando", ok: true });
+  assert.deepEqual(msgs.filter((m) => m.paso).map((m) => [m.paso?.corriendo, m.paso?.ok]), [[false, true]]);
+});
