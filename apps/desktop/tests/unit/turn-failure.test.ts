@@ -39,6 +39,7 @@ test("cada clase de fallo dice algo distinto", () => {
   const classes = [
     "sin_cupo",
     "sin_saldo",
+    "saldo_incompleto",
     "sin_espacio",
     "max_tokens",
     "max_turn_requests",
@@ -789,4 +790,31 @@ test("insufficient_funds_for_request muestra saldo restante en es y en, acción 
     }),
     null,
   );
+});
+
+test("saldo_incompleto muestra frase limpia en es y en, sin prefijo de error ni spinner, con «Comprar créditos»", () => {
+  const row = {
+    role: "system",
+    meta: "fallo",
+    text: "crudo",
+    fallo: {
+      clase: "saldo_incompleto",
+      status_class: "action_required" as const,
+      action: "top_up",
+      detail: "x",
+    },
+  };
+  const st = statusDelHilo(row);
+  assert.equal(st.code, "saldo_incompleto");
+  assert.equal(st.clase, "action_required");
+  assert.equal(st.action, "top_up");
+  const ui = statusPresentation(st);
+  assert.equal(ui.icon, "none");
+  assert.equal(ui.showPrefix, false);
+  assert.equal(failureText(row), "Tu saldo no alcanzó para la respuesta completa.");
+  assert.deepEqual(rowAction(row, true), { accion: "creditos", clave: "chat.failure.top_up" });
+  const es = JSON.parse(readFileSync(join(root, "src/locales/es/chat.json"), "utf8")) as Record<string, string>;
+  const en = JSON.parse(readFileSync(join(root, "src/locales/en/chat.json"), "utf8")) as Record<string, string>;
+  assert.equal(es["chat.failure.saldo_incompleto"], "Tu saldo no alcanzó para la respuesta completa.");
+  assert.equal(en["chat.failure.saldo_incompleto"], "Your balance wasn't enough for the full answer.");
 });

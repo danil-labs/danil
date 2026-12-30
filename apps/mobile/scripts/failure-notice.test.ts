@@ -165,6 +165,15 @@ test("la hora de otro día lleva día, omite el año dentro de 12 meses y lo mue
 test("el gesto del cupo es otra cuenta, sin_saldo es comprar créditos y reintentar no se ofrece", () => {
   assert.deepEqual(failureGesture("sin_cupo"), { action: "switch_account", key: "chat.failure.other_account" });
   assert.deepEqual(failureGesture("sin_saldo"), { action: "top_up", key: "chat.failure.top_up" });
+  assert.deepEqual(failureGesture("saldo_incompleto"), { action: "top_up", key: "chat.failure.top_up" });
+  assert.equal(
+    failureSentence({ text: "crudo", meta: "fallo", fallo: { clase: "saldo_incompleto", detail: "x" } }, say, 0, "es"),
+    "Tu saldo no alcanzó para la respuesta completa.",
+  );
+  assert.equal(
+    failureSentence({ text: "crudo", meta: "fallo", fallo: { clase: "saldo_incompleto", detail: "x" } }, say, 0, "en"),
+    "Your balance wasn't enough for the full answer.",
+  );
   assert.deepEqual(failureGesture("credencial"), { action: "reauth", key: "chat.failure.reconnect" });
   for (const clase of ["proveedor_caido", "sin_red", "tope_de_gasto", "desconocido", undefined]) {
     assert.equal(failureGesture(clase), null);

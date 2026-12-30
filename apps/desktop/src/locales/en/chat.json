@@ -148,6 +148,7 @@
   "chat.failure.respuesta_cortada": "The answer was cut off before it finished.",
   "chat.failure.sin_red": "Could not reach the internet from this computer.",
   "chat.failure.sin_saldo": "This account is out of credit.",
+  "chat.failure.saldo_incompleto": "Your balance wasn't enough for the full answer.",
   "chat.failure.insufficient_funds_for_request": "Your balance isn't enough for this answer.",
   "chat.failure.balance_left": "You have {count} credits left.",
   "chat.failure.balance_left_one": "You have {count} credit left.",

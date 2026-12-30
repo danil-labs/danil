@@ -451,6 +451,7 @@ export const en: Record<WordKey, Word> = {
   "chat.failure.max_turn_requests": "The model reached its step limit for this turn and did not finish.",
   "chat.failure.respuesta_cortada": "The answer was cut off before it finished.",
   "chat.failure.sin_saldo": "This account is out of credit.",
+  "chat.failure.saldo_incompleto": "Your balance wasn't enough for the full answer.",
   "chat.failure.insufficient_funds_for_request": "Your balance isn't enough for this answer.",
   "chat.failure.tope_de_gasto": "The configured spend limit was reached.",
   "chat.failure.credencial": "The provider did not accept this account’s credential: it expired or someone revoked it.",
