@@ -284,7 +284,7 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
         onDismissBanner={(id) => { if (pp.sesion) dismissComposerBanner(pp.sesion, id); }}
         onComprarCreditos={() => setSettings("cuenta-danil")}
         onLiberarEspacio={() => openMachineDisk(pp.sesion ? machineIdOf(pp.sesion) : draftMachine())}
-        onReintentar={() => void reintentar()}
+        onReintentar={() => void (inline ? inline.reintentar() : reintentar())}
         reintento={reintento()?.session === pp.sesion ? reintento() : null}
         enFondo={enFondo().includes(pp.sesion ?? "")}
         machineWait={esperaMaquinaEn(pp.sesion) ?? disco.machineWaitOf(pp.sesion)}

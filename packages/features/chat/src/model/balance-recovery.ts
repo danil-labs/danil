@@ -1,9 +1,13 @@
 /**
- * Recuperación tras rechazo por saldo en Danil Credits:
- * 1) Con botón «Cambiar a <nivel>»: aplica el modelo y reenvía el último mensaje
- *    directamente, sin tocar la caja y sin doble envío.
- * 2) Sin ese botón: devuelve el mensaje rechazado (y sus adjuntos, sin perder ni
- *    duplicar) a la caja solo si está vacía, el turno no produjo respuesta y una
+ * Recuperación tras rechazo por saldo en Danil Credits y camino único de reintento:
+ * 1) «Reintentar» y «Cambiar a <nivel>» comparten `createTurnRetry`: conservan texto,
+ *    menciones, destinatarios y adjuntos (incluidos mensajes de solo archivo), nunca tocan
+ *    la caja y no envían si hay turno activo, asentamiento, traspaso, cola pendiente o
+ *    contenido (texto o archivos) en la caja.
+ * 2) Con «Cambiar a <nivel>»: aplica el modelo y delega en el mismo `retry`; si no se puede
+ *    reenviar con seguridad, deja el modelo aplicado, no toca la caja y no envía.
+ * 3) Sin ese botón: devuelve el mensaje rechazado (y sus adjuntos, sin perder ni duplicar)
+ *    a la caja solo si está vacía (sin texto ni archivos), el turno no produjo respuesta y una
  *    sola vez al fallar en vivo.
  */
 import type { Draft, HistoryEntry } from "../../../../ui/src/lib/draft.ts";
@@ -23,56 +27,89 @@ export const BALANCE_REJECTION_CODES = new Set([
   "inference_not_admitted",
 ]);
 
-/** Último mensaje real escrito por la persona en el hilo (excluye respuestas a preguntas y decisiones de permiso). */
+/** La caja solo está libre si no tiene texto escrito ni archivos adjuntos pendientes. */
+export function isDraftEmpty(draft: Pick<Draft, "input" | "archivos"> | undefined): boolean {
+  if (!draft) return true;
+  return draft.input.trim().length === 0 && draft.archivos.length === 0;
+}
+
+/**
+ * Último mensaje real escrito por la persona en el hilo (excluye respuestas a preguntas y
+ * decisiones de permiso). Incluye mensajes con texto, con adjuntos o de solo adjuntos.
+ */
 export function lastUserPrompt(msgs: readonly Msg[]): Msg | null {
   for (let i = msgs.length - 1; i >= 0; i--) {
     const m = msgs[i];
     if (m.role !== "user" || m.permission || m.respuestas?.length) continue;
-    if (!m.text.trim()) continue;
+    if (!m.text.trim() && !(m.attachments?.length)) continue;
     return m;
   }
   return null;
 }
 
-export type SwitchModelAndRetryDeps = {
-  /** Aplica la opción de modelo. Devuelve `true` solo si quedó aplicada de inmediato (no si abrió traspaso). */
-  applyModel: (opcion: OpcionDeModelo) => boolean;
+export type TurnRetryDeps = {
   msgs: () => readonly Msg[];
   sessionKey: () => string;
+  /** Borrador actual de la caja: si tiene texto o archivos pendientes, no se toca ni se reenvía. */
+  peekDraft: () => Pick<Draft, "input" | "archivos"> | undefined;
+  /** Tarea ocupada (viva, asentándose, inyectando o con handoff/traspaso bloqueado). */
   isBusy: () => boolean;
+  /** Cola pendiente (en mano, guardada o bandeja de salida). */
+  hasQueued: () => boolean;
   currentSendConfig: () => {
     provider: string;
     model: string | null;
     effort: string | null;
     permission_mode: string | null;
   };
-  /** Envío directo al motor (`enviar`), sin pasar por el borrador de la caja. */
+  /** Envío directo al motor (`enviar`), preservando texto, menciones, destinatarios y adjuntos. */
   sendDirect: (m: Omit<Encolado, "id">) => Promise<boolean>;
+  /** Caso especial de «Reintentar» ante fallo de reanudación por entregas pendientes. */
+  retryDeliveries?: () => Promise<boolean>;
 };
 
 /**
- * Controlador de «Cambiar a <nivel>»: aplica el modelo y reenvía el último mensaje
- * solo si el cambio quedó aplicado, sin pisar la caja y bloqueando doble clic.
+ * Camino único de reintento compartido por «Reintentar» y «Cambiar a <nivel>»:
+ * conserva adjuntos y mensajes de solo archivo, bloquea ante tarea ocupada, cola o
+ * caja con contenido (texto o archivos), y evita doble envío.
  */
-export function createSwitchModelAndRetry(deps: SwitchModelAndRetryDeps) {
+export function createTurnRetry(deps: TurnRetryDeps) {
   const inFlight = new Set<string>();
   const retriedRowKeys = new Set<string>();
   const retriedMsgRefs = new WeakSet<object>();
 
-  return async function switchModelAndRetry(opcion: OpcionDeModelo, sourceRow?: Msg): Promise<boolean> {
+  async function retry(sourceRow?: Msg): Promise<boolean> {
     const key = deps.sessionKey();
-    if (inFlight.has(key) || deps.isBusy()) return false;
+    if (inFlight.has(key)) return false;
     const rowKey = sourceRow?.clave ? `${key}:${sourceRow.clave}` : null;
     if (sourceRow && (retriedMsgRefs.has(sourceRow) || (rowKey !== null && retriedRowKeys.has(rowKey)))) {
       return false;
     }
 
+    if (deps.retryDeliveries) {
+      const previos = deps.msgs();
+      for (let i = previos.length - 1; i >= 0; i--) {
+        const m = previos[i];
+        if (m.meta === "fallo" && m.resume === "deliveries") {
+          inFlight.add(key);
+          try {
+            return await deps.retryDeliveries();
+          } finally {
+            inFlight.delete(key);
+          }
+        }
+        if (m.role === "user" && !m.permission && !m.respuestas?.length && (m.text.trim() || m.attachments?.length)) {
+          break;
+        }
+      }
+    }
+
+    if (deps.isBusy() || deps.hasQueued() || !isDraftEmpty(deps.peekDraft())) return false;
+    const last = lastUserPrompt(deps.msgs());
+    if (!last) return false;
+
     inFlight.add(key);
     try {
-      const applied = deps.applyModel(opcion);
-      if (!applied) return false;
-      const last = lastUserPrompt(deps.msgs());
-      if (!last) return false;
       const cfg = deps.currentSendConfig();
       const sent = await deps.sendDirect({
         text: last.text,
@@ -82,7 +119,7 @@ export function createSwitchModelAndRetry(deps: SwitchModelAndRetryDeps) {
         model: cfg.model,
         effort: cfg.effort,
         permission_mode: cfg.permission_mode,
-        attachments: [],
+        attachments: last.attachments ? [...last.attachments] : [],
       });
       if (sent && sourceRow) {
         retriedMsgRefs.add(sourceRow);
@@ -92,7 +129,31 @@ export function createSwitchModelAndRetry(deps: SwitchModelAndRetryDeps) {
     } finally {
       inFlight.delete(key);
     }
-  };
+  }
+
+  /**
+   * «Cambiar a <nivel>»: aplica el modelo primero y delega el reenvío al mismo `retry`.
+   * Si el modelo no quedó aplicado (p. ej. abrió confirmación de traspaso), no envía.
+   * Si no es seguro reenviar (cola, tarea ocupada o caja con contenido), el modelo queda
+   * cambiado, la caja no se toca y no se envía.
+   */
+  async function switchModelAndRetry(
+    applyModel: (opcion: OpcionDeModelo) => boolean,
+    opcion: OpcionDeModelo,
+    sourceRow?: Msg,
+  ): Promise<boolean> {
+    const key = deps.sessionKey();
+    if (inFlight.has(key)) return false;
+    const rowKey = sourceRow?.clave ? `${key}:${sourceRow.clave}` : null;
+    if (sourceRow && (retriedMsgRefs.has(sourceRow) || (rowKey !== null && retriedRowKeys.has(rowKey)))) {
+      return false;
+    }
+    const applied = applyModel(opcion);
+    if (!applied) return false;
+    return retry(sourceRow);
+  }
+
+  return { retry, switchModelAndRetry };
 }
 
 function turnHasAgentAnswer(turn: Turn): boolean {
@@ -111,6 +172,8 @@ export type BalanceRecoveryCandidate = {
   failureKey: string;
   /** Contenido del último mensaje de la persona rechazado por saldo. */
   entry: HistoryEntry;
+  /** Adjuntos registrados en el turno rechazado (respaldo si la memoria local de envío ya no los tiene). */
+  attachments: string[];
 };
 
 /**
@@ -183,6 +246,7 @@ export function balanceFailureToRestore(params: {
       task_mentions: userTurn.task_mentions,
       recipients: userTurn.recipients ?? undefined,
     },
+    attachments: userTurn.attachments ? [...userTurn.attachments] : [],
   };
 }
 
@@ -214,7 +278,7 @@ export function createBalanceDraftRecovery(deps: BalanceDraftRecoveryDeps) {
   }
 
   function onLiveTurnSettled(session: string, turns: readonly Turn[]): boolean {
-    const files = sentAttachments.get(session) ?? [];
+    const sentFiles = sentAttachments.get(session) ?? [];
     sentAttachments.delete(session);
 
     const candidate = balanceFailureToRestore({
@@ -231,8 +295,8 @@ export function createBalanceDraftRecovery(deps: BalanceDraftRecoveryDeps) {
     restoredKeys.add(candidate.failureKey);
 
     const draft = deps.peekDraft(session);
-    const boxEmpty = !draft || draft.input.trim().length === 0;
-    if (!boxEmpty) return false;
+    if (!isDraftEmpty(draft)) return false;
+    const files = sentFiles.length > 0 ? sentFiles : candidate.attachments;
     if (!candidate.entry.text.trim() && files.length === 0) return false;
 
     deps.restoreFailed(session, candidate.entry, files);

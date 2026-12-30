@@ -6,7 +6,7 @@ import { type TaskMention } from "../../../../ui/src/lib/taskMentions";
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { claveDe, detalleDe, prosaDe } from "../../../../ui/src/Failure";
 import { capabilities } from "../../../../host/src/platform";
-import { createSwitchModelAndRetry } from "../model/balance-recovery.ts";
+import { createTurnRetry } from "../model/balance-recovery.ts";
 import { reportarRechazo } from "../model/failures";
 import { unreachable } from "../model/offline-copy";
 import { type Msg } from "../model/messageTypes.ts";
@@ -28,7 +28,7 @@ export type SendNowDeps = { agent: Accessor<string>; attachmentsFor: ReturnType<
   drafts: DraftsPort; effortDelTurno: ReturnType<typeof createHandover>["effortDelTurno"]; elegirModelo?: ReturnType<typeof createHandover>["elegirModelo"]; enFondo: ReturnType<typeof createThreadStream>["enFondo"];
   engineCanDispatch: ReturnType<typeof createThreadStream>["engineCanDispatch"]; enviar: ReturnType<typeof createSend>["enviar"];
   filaDe: (id: string) => SessionRow | undefined; handoff: ReturnType<typeof createThreadStream>["handoff"]; handoffAt: ReturnType<typeof createThreadStream>["handoffAt"];
-  hilos: Accessor<Record<string, Hilo>>; injecting: ReturnType<typeof createThreadStream>["injecting"]; mandar: ReturnType<typeof createSendGates>["mandar"]; model: Accessor<string>;
+  hilos: Accessor<Record<string, Hilo>>; injecting: ReturnType<typeof createThreadStream>["injecting"]; mandar?: ReturnType<typeof createSendGates>["mandar"]; model: Accessor<string>;
   modo: Accessor<string>; msgs: Accessor<Msg[]>; project: Accessor<string>; queueBusy: ReturnType<typeof createThreadStream>["queueBusy"];
   resumeQueue: ReturnType<typeof createThreadStream>["resumeQueue"]; sessionId: Accessor<string | null>; setDesdeDeTurno: ReturnType<typeof createThreadStream>["setDesdeDeTurno"];
   setError: Setter<string | null>; setInjecting: ReturnType<typeof createThreadStream>["setInjecting"]; setSinSteer: ReturnType<typeof createThreadStream>["setSinSteer"]; setSteerUnconfirmed?: ReturnType<typeof createThreadStream>["setSteerUnconfirmed"];
@@ -37,7 +37,7 @@ export type SendNowDeps = { agent: Accessor<string>; attachmentsFor: ReturnType<
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 5514–5723, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createSendNow(deps: SendNowDeps) {
-  const { agent, attachmentsFor, claveAbierta, cola, conversationScope, deLaTarea, drafts, effortDelTurno, elegirModelo, enFondo, engineCanDispatch, enviar, filaDe, handoff, handoffAt, hilos, injecting, mandar, model, modo, msgs, project, queueBusy, resumeQueue, sessionId, setDesdeDeTurno, setError, setInjecting, setSinSteer, setSteerUnconfirmed, sinSteer, superficies, taskQueues, threads, workspaceActivo } = deps;
+  const { agent, attachmentsFor, claveAbierta, cola, conversationScope, deLaTarea, drafts, effortDelTurno, elegirModelo, enFondo, engineCanDispatch, enviar, filaDe, handoff, handoffAt, hilos, injecting, model, modo, msgs, project, queueBusy, resumeQueue, sessionId, setDesdeDeTurno, setError, setInjecting, setSinSteer, setSteerUnconfirmed, sinSteer, superficies, taskQueues, threads, workspaceActivo } = deps;
   const clearSteerUnconfirmed = (session: string | null, id: string) => {
     if (!session) return;
     setSteerUnconfirmed?.((items) =>
@@ -79,49 +79,49 @@ export function createSendNow(deps: SendNowDeps) {
   }
 
   /**
-   * Volver a mandar lo último que escribió la persona: es el mismo
-   * camino que la caja, no uno paralelo. Repone el texto en el
-   * borrador y manda con `mandar`, con el agente, modelo y modo de
-   * ahora. Un reenvío por su cuenta divergiría en cuanto algo cambiara.
+   * Camino único de reintento compartido por «Reintentar» y «Cambiar a <nivel>»:
+   * conserva texto, menciones, destinatarios y adjuntos (incluidos mensajes de solo archivo),
+   * nunca toca el borrador de la caja y bloquea si hay turno ocupado, cola pendiente o
+   * contenido en la caja.
    */
-
-  /**
-   * No reintenta solo, ni encadena: lo dispara un clic en la fila del
-   * fallo, solo donde puede arreglar algo (`Chat.tsx`, `gestoDelFallo`).
-   * Automático gastaría la suscripción de otra persona sin gesto.
-   */
-
-  /**
-   * Si no hay nada que reponer —una tarea abierta cuyo primer turno
-   * murió antes de guardarse— no hace nada visible en vez de mandar
-   * un mensaje vacío.
-   */
-
-  /**
-   * Reenvía el texto y no los adjuntos: diferencia real de rutas. La
-   * caja manda rutas de origen; el turno guarda rutas relativas a la
-   * carpeta de trabajo, donde el archivo ya está. Pasarle las
-   * relativas al camino de las de origen buscaría donde no hay nada.
-   */
-  async function reintentar() {
-    const previos = msgs();
-    for (let i = previos.length - 1; i >= 0; i--) {
-      const m = previos[i];
-      if (m.meta === "fallo" && m.resume === "deliveries") {
-        const abierta = sessionId();
-        if (!abierta) return;
-        try {
-          await callEngine("reintentar_reanudacion_por_entregas", { project: project(), session: abierta }, deLaTarea(abierta));
-        } catch (e) {
-          setError(prosaDe(e));
-        }
-        return;
+  const turnRetry = createTurnRetry({
+    msgs,
+    sessionKey: () => sessionId() ?? claveAbierta?.() ?? "",
+    peekDraft: () => {
+      const key = claveAbierta ? claveAbierta() : (sessionId() ?? "");
+      return key ? drafts.peek(key) : undefined;
+    },
+    isBusy: queueBusy,
+    hasQueued: () => {
+      const id = sessionId();
+      return Boolean(
+        cola().length > 0 ||
+        (id && (taskQueues.saved(id)?.items.length ?? 0) > 0) ||
+        (id && threads.outboxHas(id)),
+      );
+    },
+    currentSendConfig: () => ({
+      provider: agent(),
+      model: model() || null,
+      effort: effortDelTurno(),
+      permission_mode: modo() || null,
+    }),
+    sendDirect: (m) => enviar(m),
+    retryDeliveries: async () => {
+      const abierta = sessionId();
+      if (!abierta) return false;
+      try {
+        await callEngine("reintentar_reanudacion_por_entregas", { project: project(), session: abierta }, deLaTarea(abierta));
+        return true;
+      } catch (e) {
+        setError(prosaDe(e));
+        return false;
       }
-      if (m.role !== "user" || !m.text.trim()) continue;
-      drafts.retryText(m.text, m.task_mentions);
-      await mandar([]);
-      return;
-    }
+    },
+  });
+
+  async function reintentar() {
+    await turnRetry.retry();
   }
 
   // Con qué se escribió, capturado aquí: el mensaje se lleva agente, modelo y
@@ -281,23 +281,13 @@ export function createSendNow(deps: SendNowDeps) {
     }
   }
   /**
-   * «Cambiar a <nivel>» en una fila de saldo insuficiente: aplica el modelo y,
-   * solo si quedó aplicado (no si abrió traspaso), reenvía directamente el
-   * último mensaje del usuario sin tocar el borrador ni duplicar envíos.
+   * «Cambiar a <nivel>» en una fila de saldo insuficiente: aplica el modelo y
+   * delega el reenvío en el mismo camino `turnRetry.retry` (si la tarea está
+   * ocupada, tiene cola o la caja tiene contenido, el modelo queda cambiado,
+   * la caja no se toca y no envía).
    */
-  const cambiarModeloYReenviar = createSwitchModelAndRetry({
-    applyModel: (opcion: OpcionDeModelo) => (elegirModelo ? elegirModelo(opcion) : false),
-    msgs,
-    sessionKey: () => sessionId() ?? claveAbierta?.() ?? "",
-    isBusy: queueBusy,
-    currentSendConfig: () => ({
-      provider: agent(),
-      model: model() || null,
-      effort: effortDelTurno(),
-      permission_mode: modo() || null,
-    }),
-    sendDirect: (m) => enviar(m),
-  });
+  const cambiarModeloYReenviar = (opcion: OpcionDeModelo, sourceRow?: Msg) =>
+    turnRetry.switchModelAndRetry((opt) => (elegirModelo ? elegirModelo(opt) : false), opcion, sourceRow);
 
   return { cambiarModeloYReenviar, detenerYEnviar, editarEncolado, encolar, encolarYSoltar, mandarAhora, mandarTexto, quitarEncolado, reanudarCola, reintentar };
 }
