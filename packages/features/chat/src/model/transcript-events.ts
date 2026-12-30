@@ -6,6 +6,32 @@ import { isMcpNotice } from "../../../../ui/src/lib/chat/mcpNotice.ts";
 import { type Paso, pasoDe } from "../../../../ui/src/lib/steps.ts";
 import { clavesConocidas, t } from "../../../../ui/src/lib/i18n.ts";
 
+/**
+ * La fila que cierra un `tool_done`, o -1.
+ *
+ * Sin `segment_id`, un paso que sigue corriendo se busca en todo lo vivo: un mensaje metido a mitad
+ * de turno queda entre la llamada y su cierre. Uno que `cerrarPasosCorriendo` ya apagó sin resultado
+ * solo vale dentro del turno actual, porque Codex repite sus ids en cada turno.
+ */
+function filaDelCierre(m: readonly Msg[], id: string | undefined, segmentId: string | undefined): number {
+  if (id === undefined) return -1;
+  let turnoActual = true;
+  let tramo: string | undefined;
+  for (let i = m.length - 1; i >= 0; i--) {
+    const fila = m[i];
+    if (fila.role === "user" || (tramo && fila.tramo && fila.tramo !== tramo)) turnoActual = false;
+    tramo ??= fila.tramo;
+    const paso = fila.paso;
+    if (paso?.id !== id) continue;
+    if (segmentId && fila.tramo) {
+      if (fila.tramo === segmentId) return i;
+    } else if (paso.corriendo || (paso.ok === null && (segmentId || turnoActual))) {
+      return i;
+    }
+  }
+  return -1;
+}
+
 export type TranscriptMetadata = { provider?: string; author: NonNullable<Msg["author"]> | null; model?: string | null };
 /** Paint-only facts. Turn lifecycle, gates and machine control remain with their owners. */
 export function transcriptEvent(messages: Msg[], event: ChatEvent, metadata: TranscriptMetadata): Msg[] {
@@ -63,20 +89,7 @@ export function transcriptEvent(messages: Msg[], event: ChatEvent, metadata: Tra
                 }
               : p.mcpApp ?? mcpCallFromName(text),
           });
-          let i = m.length - 1;
-          while (
-            i >= 0 &&
-            !(
-              id !== undefined &&
-              m[i].paso &&
-              m[i].paso?.id === id &&
-              (segment_id && m[i].tramo
-                ? m[i].tramo === segment_id
-                : segment_id
-                  ? m[i].paso?.corriendo || m[i].paso?.ok === null
-                  : m[i].paso?.corriendo)
-            )
-          ) i--;
+          const i = filaDelCierre(m, id, segment_id);
           const conPaso: Msg[] =
             i < 0
               ? [
