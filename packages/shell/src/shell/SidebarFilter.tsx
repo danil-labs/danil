@@ -19,6 +19,8 @@ export type SidebarFilterProps = {
   onChange: (view: SidebarView) => void;
   /** Con una sola máquina, «Por máquina» haría un solo grupo: no se ofrece. */
   machines?: boolean;
+  /** El nombre con que el riel enseña al agente filtrado; `view.agent` guarda su clave. */
+  agentLabel?: string | null;
 };
 
 const renglon = cn(ITEM_DE_MENU, "grid grid-cols-[14px_minmax(0,1fr)_auto] items-center gap-2 py-1");
@@ -84,6 +86,23 @@ function SidebarFilterSections(props: SidebarFilterProps) {
           )}
         </For>
       </div>
+
+      <Show when={props.view.agent}>
+        {(selectedAgent) => (
+          <>
+            <span class="my-1 h-px bg-border" />
+            <div role="group" aria-label={t("shell.sidebar.view.agent")} class="grid gap-0.5">
+              <div class={titulo}>{t("shell.sidebar.view.agent")}</div>
+              <Opcion on={false} onSelect={() => set({ agent: null })}>
+                {t("shell.sidebar.view.all_agents")}
+              </Opcion>
+              <Opcion on={true} onSelect={() => set({ agent: null })}>
+                {props.agentLabel || selectedAgent()}
+              </Opcion>
+            </div>
+          </>
+        )}
+      </Show>
     </div>
   );
 }
