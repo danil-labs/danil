@@ -1,5 +1,4 @@
 import { createSignal, lazy, Suspense } from "solid-js";
-import { render } from "solid-js/web";
 import { createAutoWaker, createContextRelayPool, createRemoteGuestManager, createTaskMachineResolver, membershipLost, createTicketClaims, deriveMachineAvailability, isRemoteGuestMachine, type MachineAvailability, machinesListed, mergeByMachineId, resolveWebWake } from "../../../features/machines/src";
 import { Fleet, memberKey, relayLink, type StorageLike, unwrap } from "../../../features/machines/src/model/fleet/index.ts";
 import type { MachineStatus } from "../../../features/machines/src/model/SyncNote";
@@ -12,25 +11,21 @@ import { deliver } from "../../../host/src/serviceEvents";
 import type { EdgeTransport } from "../../../platform-client/src/edge";
 import type { Machine } from "../../../platform-client/src/machines.ts";
 import { machineToComputer } from "../../../platform-client/src/machines.ts";
-import { composeControlPlane, webEdgeGithubAccount } from "../../../session/src/github-account";
-import { deleteGithubAccountCache } from "../../../features/settings/src/model/github-account-cache";
+import { composeControlPlane } from "../../../session/src/github-account";
 import { installIpc } from "../../../session/src/ipc";
 import { openWorkspaceUrl } from "../../../session/src/open-workspace-url";
 import { leerPref } from "../../../session/src/prefs";
 import { createWebTransport } from "../../../session/src/transport";
-import { noticeStaleChunk } from "../../../session/src/update-state";
-import { UpdateNotice } from "../../../session/src/UpdateNotice";
 import { browser, takeApprovalLink, takeSettingsParam } from "../../../session/src/window-browser";
 import { type ContextRow, definitiveMachinesRefusal, transientMachinesFailure, windowContext } from "../../../session/src/window-context";
 import { activeWorkspaceContext } from "../../../session/src/workspace-context";
 import type { AccountProfileSource } from "../../../ui/src/lib/account-profile";
 import { t } from "../../../ui/src/lib/i18n";
 import { sessionRailState } from "../shell/session-groups";
-import { chunkBootSucceeded, chunkReloadPending, isChunkLoadError } from "./chunk-reload";
 import { inventoryChanged, inventorySignature } from "./inventory-signature";
 import { createUnauthorizedGuard, onAwakeSignals, slicesChanged, throttleNotice, UNAUTHORIZED_BLOCKED } from "./machine-signals";
-import { pageUnavailable } from "./page-unavailable";
 import { watchRelayReturn } from "./relay-return";
+import { createWebGithubAccount, loadWebMainApp, mountWebNoticeLayer } from "./window-helpers";
 import { webMachineCall } from "./workspace-runtime";
 
 declare const __DANIL_VERSION__: string;
@@ -351,15 +346,7 @@ export function mountWindow(base: Base, mounted: Mounted) {
     retryMachines: () => { fleet.retry(); void refresh(true); },
     wakeMachines: () => autoWaker.wakeNow(confirmedActiveContext() ?? scope.current()?.context, active.activeWorkspace()),
   });
-  const github = base.origin && base.transport
-    ? webEdgeGithubAccount(base.origin, base.transport, () => window.location.href, undefined, {
-        scope: () => {
-          const cur = base.active.current();
-          return cur ? { personId: cur.sub, organizationId: cur.org } : null;
-        },
-        onInvalidate: (entry) => deleteGithubAccountCache(entry),
-      })
-    : undefined;
+  const github = createWebGithubAccount({ origin: base.origin, transport: base.transport, current: () => base.active.current() });
   const engine = scope.engine(active);
   const ipcEngine = {
     handle: async (command: string, args?: Record<string, unknown>, init?: { headers?: HeadersInit }) => {
@@ -378,23 +365,12 @@ export function mountWindow(base: Base, mounted: Mounted) {
   };
   installIpc(window, createWebTransport(ipcEngine, __DANIL_VERSION__, browser, composeControlPlane(base.sessions, github)));
   let disposeApp: (() => void) | undefined;
-  let disposeNotice: (() => void) | undefined;
-  let noticeLayer: HTMLElement | undefined;
   // `window-session` ya pidió este trozo al empezar la sesión: aquí se reutiliza evaluado y se monta, con host e IPC puestos.
-  void import("../app/main").then(loaded => {
-    disposeApp = (app = loaded).disposeWindow;
-    void loaded.whenMounted.then(() => { if (!stopped) base.onAppMounted?.(); });
-    // The app is up: a chunk that fails from now on brings the update notice back, not a reload.
-    chunkBootSucceeded(noticeStaleChunk);
-    if (stopped) disposeApp();
-    else void loaded.mountApp();
-  }).catch(error => {
-    if (chunkReloadPending()) return;
-    if (!isChunkLoadError(error)) return base.onUnavailable();
-    // A chunk that did not arrive and did not reload the page: an in-page retry would only ask for it
-    // again. «Reintentar» reloads by hand. A window already closed leaves the root to the session.
-    const root = document.getElementById("root");
-    if (!stopped && root) pageUnavailable(root);
+  loadWebMainApp({
+    isStopped: () => stopped,
+    onLoaded: (loaded) => { disposeApp = (app = loaded).disposeWindow; },
+    onAppMounted: base.onAppMounted,
+    onUnavailable: base.onUnavailable,
   });
   const onMachineAction = () => {
     const ctx = confirmedActiveContext();
@@ -409,17 +385,13 @@ export function mountWindow(base: Base, mounted: Mounted) {
   };
   const stopReturn = watchRelayReturn(fleet, { onFocus, onRestore: () => void refresh() });
   window.addEventListener(MACHINE_ACTION, onMachineAction);
-  void Promise.all([import("../../../features/machines/src/model/SyncNote"), import("../../../session/src/ReauthNote")]).then(([{ MachineStates, MachinesUnavailableNote }, { ReauthNote, WorkspaceNote }]) => {
-    if (stopped) return;
-    const layer = document.createElement("div");
-    noticeLayer = layer;
-    document.body.append(layer);
-    disposeNotice = render(() => (
-      <>
-        <MachineStates machines={machines} /><MachinesUnavailableNote unavailable={missing()} />
-        <UpdateNotice />{base.billing.returned()}<ReauthNote reauth={base.reauth} /><WorkspaceNote preparing={base.preparing} />
-      </>
-    ), layer);
+  const disposeNotices = mountWebNoticeLayer({
+    isStopped: () => stopped,
+    machines,
+    missing,
+    billingReturned: base.billing.returned,
+    reauth: base.reauth,
+    preparing: base.preparing,
   });
-  return { refresh, refreshAdmission: (context?: string) => fleet.refreshAdmission(context), close: () => { stopped = true; taskMachines.release(); machinesChanged.stop(); autoWaker.close(); stopReturn(); window.removeEventListener(MACHINE_ACTION, onMachineAction); stopListing(); remoteGuests.close(); url.close(); active.close(); disposeApp?.(); disposeNotice?.(); noticeLayer?.remove(); } };
+  return { refresh, refreshAdmission: (context?: string) => fleet.refreshAdmission(context), close: () => { stopped = true; taskMachines.release(); machinesChanged.stop(); autoWaker.close(); stopReturn(); window.removeEventListener(MACHINE_ACTION, onMachineAction); stopListing(); remoteGuests.close(); url.close(); active.close(); disposeApp?.(); disposeNotices(); } };
 }
