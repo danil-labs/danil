@@ -97,6 +97,7 @@ const steps = [
   ["Remote loopback helper notifies reactive consumers when resolved later", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "../../packages/ui/test/remote-loopback.test.ts")], root],
   ["Attachments stay square in the composer", process.execPath, ["--test", join(root, "tests/unit/attachments-square.test.mjs")], root],
   ["Billing scope routes follow the active workspace and organization", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/billing-scope.test.ts")], root],
+  ["An Enterprise code is read and redeemed once, never in the address", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/agreement-code.test.ts")], root],
   ["Composer buffer preserves text and selection", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/composer-buffer.test.ts")], root],
   ["Composer height scales within its bounds", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/composer-height.test.ts")], root],
   ["Engine query cache deduplicates and invalidates reads", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/engine-query-cache.test.ts")], root],

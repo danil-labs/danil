@@ -51,6 +51,8 @@ export default function PlanWelcome(props: {
   /** Lo que «Reintentar» vuelve a correr desde `failed`, y si lo que falló fue leer la cuenta o crear el workspace. */
   let again: () => void = () => void check();
   const [reading, setReading] = createSignal(false);
+  /** Un convenio aceptado: no hubo pago que confirmar. */
+  const enterprise = () => props.plan === "enterprise";
   const team = () => organizationPlan(props.plan);
   const total = () => (props.needsName ? 2 : 1);
   const alive = () => !lifetime.signal.aborted;
@@ -123,9 +125,9 @@ export default function PlanWelcome(props: {
 
   return <div class="mx-auto grid w-full max-w-xl gap-8" data-plan-welcome={step()}>
     <header class="grid gap-3">
-      <Eyebrow>{t("web.plan_welcome.eyebrow")}</Eyebrow>
+      <Eyebrow>{t(enterprise() ? "web.plan_welcome.eyebrow_enterprise" : "web.plan_welcome.eyebrow")}</Eyebrow>
       <h1 class="m-0 text-[clamp(28px,3.6vw,40px)] leading-[1.08] font-semibold tracking-[-0.035em] text-neutral-950">
-        {t(team() ? "web.plan_welcome.title_team" : "web.plan_welcome.title_pro")}
+        {t(enterprise() ? "web.plan_welcome.title_enterprise" : team() ? "web.plan_welcome.title_team" : "web.plan_welcome.title_pro")}
       </h1>
     </header>
 
