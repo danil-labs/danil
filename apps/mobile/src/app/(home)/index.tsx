@@ -36,6 +36,7 @@ import { MachineNote } from "../../ui/MachineNote";
 import { MobileDrawer } from "../../ui/MobileDrawer";
 import { MobileScreenHeader } from "../../ui/MobileScreenHeader";
 import { matches, NoMatch } from "../../ui/Search";
+import { NotificationBell } from "../../ui/NotificationBell";
 import { Sheet, SheetOption } from "../../ui/Sheet";
 import { useTheme } from "../../ui/theme";
 
@@ -275,34 +276,37 @@ export default function Home() {
         leftLabel={t("drawer.open")}
         onLeftPress={() => setDrawerOpen(true)}
         right={
-          <HeaderToolsDial
-            testID="home-tools-dial"
-            actions={[
-              {
-                id: "search",
-                testID: "dial-search",
-                icon: "search",
-                label: w("search.title"),
-                onPress: () => router.push("/search"),
-              },
-              {
-                id: "subtasks",
-                testID: "dial-subtasks",
-                icon: "git-fork",
-                label: t("task.tools.subtasks_title"),
-                disabled: true,
-                onPress: () => {},
-              },
-              {
-                id: "files",
-                testID: "dial-files",
-                icon: "folder",
-                label: t("task.tools.files"),
-                disabled: true,
-                onPress: () => {},
-              },
-            ]}
-          />
+          <View style={{ flexDirection: "row" }}>
+            <NotificationBell />
+            <HeaderToolsDial
+              testID="home-tools-dial"
+              actions={[
+                {
+                  id: "search",
+                  testID: "dial-search",
+                  icon: "search",
+                  label: w("search.title"),
+                  onPress: () => router.push("/search"),
+                },
+                {
+                  id: "subtasks",
+                  testID: "dial-subtasks",
+                  icon: "git-fork",
+                  label: t("task.tools.subtasks_title"),
+                  disabled: true,
+                  onPress: () => {},
+                },
+                {
+                  id: "files",
+                  testID: "dial-files",
+                  icon: "folder",
+                  label: t("task.tools.files"),
+                  disabled: true,
+                  onPress: () => {},
+                },
+              ]}
+            />
+          </View>
         }
       />
 

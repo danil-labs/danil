@@ -67,6 +67,8 @@ export type Snapshot = {
 type Workspaces = {
   list: WorkspaceEntry[];
   current: WorkspaceEntry | null;
+  /** El workspace actual para el borde `/v1` (`X-Danil-Workspace`); `current.id` es el de sus máquinas. */
+  accountId: string | null;
   /** `agents`: el contexto sin carpeta, solo los agentes del workspace. */
   snapshot: Snapshot | null;
   /** Los agentes visibles en una carpeta: los de su repo e instalación de proyecto más los del workspace. */
@@ -239,6 +241,7 @@ function DemoWorkspacesProvider({ children }: { children: ReactNode }) {
       value={{
         list: [entry],
         current: entry,
+        accountId: null,
         snapshot,
         agentsIn: () => snapshot.agents,
         loading: false,
@@ -823,6 +826,7 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
   );
 
   const current = list.find((w) => w.id === currentId) ?? null;
+  const accountId = (registry?.find((row) => row.id === current?.id) as EdgeWorkspace | undefined)?.account_id ?? null;
   const hostsOfCurrent = useMemo(() => hosts.filter((h) => current?.members.has(h.id)), [hosts, current]);
   useFreeRouter(current);
 
@@ -913,6 +917,7 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
     () => ({
       list,
       current,
+      accountId,
       snapshot: shownSnapshot,
       agentsIn,
       loading,
@@ -931,6 +936,7 @@ function LiveWorkspacesProvider({ children }: { children: ReactNode }) {
     [
       list,
       current,
+      accountId,
       shownSnapshot,
       agentsIn,
       loading,
