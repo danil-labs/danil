@@ -90,12 +90,12 @@ Un elemento con variantes, sin dominio ni red.
 | `NoMatch` | `Search.tsx:50` | Lo que se ve cuando la búsqueda no deja nada. | — | 10 |
 | `ProjectBadge` | `ProjectBadge.tsx:16` | Insignia de un proyecto: su imagen o su icono teñido. | `icon?`, `color?`, `iconImage?`, `size?`, `radius?`, `bare?`, `testID?` | 3 |
 | `PullChip` | `TaskCard.tsx:50` | Chapa del PR de una tarea con su estado de CI. | `pull`, `git?`, `compact?` | 3 |
-| `QueueAction` | `QueuedRow.tsx:13` | La acción en texto de un mensaje en cola: «Mandar ahora», «Enviar de nuevo». | `label`, `busy?`, `onPress`, `testID?` | 4 |
+| `QueueAction` | `QueuedRow.tsx:13` | La acción en texto de un mensaje en cola: «Mandar ahora», «Enviar de nuevo». | `label`, `busy?`, `onPress`, `testID?` | 5 |
 | `RoundButton` | `list.tsx:73` | Un botón redondo de la cabecera (⋯, +, la ficha del contacto). | `icon`, `label`, `onPress`, `testID?` | 2 |
 | `SandboxedPage` | `chat/Page.tsx:7` | Página HTML de la máquina en un `iframe` aislado. | `html` | 1 |
 | `SectionTitle` | `components.tsx:30` |  | `children` | 1 |
 | `Segmented` | `list.tsx:266` | El control segmentado (Tema, Mantener despierta). | `options`, `value`, `onChange`, `testID?`, `style?` | 2 |
-| `SelectorChip` | `Composer.tsx:1143` | Selector compacto sobre el cuadro de una tarea nueva: icono, rótulo y valor. | `icon?`, `left?`, `label?`, `value`, `onPress?`, `testID?`, `muted?` | 8 |
+| `SelectorChip` | `Composer.tsx:1149` | Selector compacto sobre el cuadro de una tarea nueva: icono, rótulo y valor. | `icon?`, `left?`, `label?`, `value`, `onPress?`, `testID?`, `muted?` | 8 |
 | `SendButton` | `SendButton.tsx:11` | El botón redondo de mandar del cuadro de escribir; con `stop`, el de detener el turno (cuadro sobre el color del texto). | `disabled?`, `onPress`, `label`, `testID?`, `stop?` | 3 |
 | `SheetSection` | `Sheet.tsx:122` | Encabezado de grupo dentro de una `Sheet`. | `children` | 6 |
 | `SheetTitle` | `components.tsx:23` | El título de una hoja (`formSheet`). | `children` | 3 |
