@@ -119,7 +119,11 @@ const absent = (error: unknown) => error instanceof ExtensionsApiError && (ABSEN
 
 const capabilities = new WeakMap<object, { at: number; list: Promise<CapabilityList | null> }>();
 const DEFAULT_DEPS: ExtensionsTransportDeps = {};
-async function announced(deps: ExtensionsTransportDeps): Promise<boolean> {
+/** Las que la app ya leyó al arrancar, para no pedirlas otra vez; `undefined` si no las tiene. */
+export type KnownCapabilities = () => CapabilityList | null | undefined;
+async function announced(deps: ExtensionsTransportDeps, known?: KnownCapabilities): Promise<boolean> {
+  const shared = known?.();
+  if (shared !== undefined) return announces(shared, NOTIFICATIONS_CAPABILITY);
   const now = (deps.now ?? Date.now)();
   let kept = capabilities.get(deps);
   if (!kept || now - kept.at >= CAPABILITY_FRESH_MS) {
@@ -132,9 +136,9 @@ async function announced(deps: ExtensionsTransportDeps): Promise<boolean> {
 }
 
 /** Los avisos abiertos; `null` si el borde no los ofrece. Un fallo pasajero se lanza: quien llama conserva lo que tenía. */
-export async function readNotices(scope: NoticeScope & { signal?: AbortSignal }, deps: ExtensionsTransportDeps = DEFAULT_DEPS): Promise<NoticeList | null> {
+export async function readNotices(scope: NoticeScope & { signal?: AbortSignal }, deps: ExtensionsTransportDeps = DEFAULT_DEPS, known?: KnownCapabilities): Promise<NoticeList | null> {
   try {
-    if (!(await announced(deps))) return null;
+    if (!(await announced(deps, known))) return null;
     const list = noticeListOf(await sendExtensionsRequest<unknown>("GET", "/v1/notifications", undefined, scope, deps));
     if (!list) throw new ExtensionsApiError(502, "invalid_response");
     return list;
@@ -145,12 +149,12 @@ export async function readNotices(scope: NoticeScope & { signal?: AbortSignal },
 }
 
 const cleanName = (v: unknown): string | null => {
-  const name = typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]+/g, " ").trim() : typeof v === "number" ? String(v) : "";
+  const name = typeof v === "string" ? v.replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim() : typeof v === "number" ? String(v) : "";
   return name ? name.slice(0, NAME_MAX) : null;
 };
 const at = (value: unknown, path: string): unknown => path.split(".").reduce<unknown>((v, key) => (isObject(v) && Object.hasOwn(v, key) ? v[key] : undefined), value);
 
-/** De quién o de qué trata, leído con la sesión de la persona; `null` si no se puede. */
+/** De quién o de qué trata, leído con la sesión de la persona; `null` si no se puede. Un fallo pasajero se lanza, para volver a intentar. */
 export async function readSubjectName(notice: Notice, scope: NoticeScope, deps: ExtensionsTransportDeps = DEFAULT_DEPS): Promise<string | null> {
   const { subject } = notice;
   try {
@@ -163,8 +167,9 @@ export async function readSubjectName(notice: Notice, scope: NoticeScope, deps: 
     const { tool, argument, path } = subject.name_from;
     // El Hub contesta `{ extension_id, tool, result }`.
     return cleanName(at(await invokeExtensionTool(notice.plugin_id, tool, { [argument]: subject.id }, scope, deps), `result.${path}`));
-  } catch {
-    return null;
+  } catch (error) {
+    if (absent(error)) return null;
+    throw error;
   }
 }
 
@@ -176,6 +181,7 @@ export type NoticeWatch = { refresh(): void; stop(): void };
 type WatchOptions = {
   scope: NoticeScope;
   deps?: ExtensionsTransportDeps;
+  capabilities?: KnownCapabilities;
   onState: (state: NoticeState) => void;
   /** La página: con ella oculta no se pregunta, y al volver sí. */
   page?: Pick<Document, "visibilityState" | "addEventListener" | "removeEventListener"> | null;
@@ -205,7 +211,7 @@ export function watchNotices(options: WatchOptions): NoticeWatch {
     const before = names.size;
     let changed = false;
     await Promise.all(wanted.map(async (key) => {
-      const name = await asked.read(key);
+      const name = await asked.read(key).catch(() => null);
       if (name && names.get(key) !== name) { names.set(key, name); changed = true; }
     }));
     if ((changed || names.size !== before) && state.list) emit({ ...state, names: new Map(names) });
@@ -217,7 +223,7 @@ export function watchNotices(options: WatchOptions): NoticeWatch {
     lastAt = now();
     clearTimeout(timer);
     try {
-      const list = await readNotices({ ...scope, signal: abort.signal }, deps);
+      const list = await readNotices({ ...scope, signal: abort.signal }, deps, options.capabilities);
       emit({ list, names: new Map(names), stale: false });
       if (list?.items.length) void fillNames(list);
     } catch {

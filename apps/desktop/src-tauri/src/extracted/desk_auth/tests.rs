@@ -1620,10 +1620,7 @@ fn plugin_proxy_allowlist_capabilities_and_traversal_guards() {
     }
 
     // La campana es una sola lectura exacta, con el workspace de quien mira.
-    assert_eq!(
-        session::capability_of("/v1/notifications"),
-        "notifications"
-    );
+    assert_eq!(session::capability_of("/v1/notifications"), "notifications");
     assert!(allowed("GET", "/v1/notifications"));
     assert!(is_plugin_proxy_path("/v1/notifications"));
     for (method, path) in [

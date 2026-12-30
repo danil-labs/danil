@@ -1,5 +1,6 @@
 import Bell from "lucide-solid/icons/bell";
 import { createEffect, createMemo, createSignal, on, onCleanup, Show } from "solid-js";
+import type { CapabilityList } from "../../../platform-client/src/capabilities.ts";
 import {
   NO_NOTICES,
   type Notice,
@@ -24,6 +25,7 @@ import { ITEM_DE_MENU, Popover, PopoverContent, PopoverTrigger } from "../../../
 import { Pressable } from "../../../ui/src/Pressable";
 import { SectionLabel } from "../../../ui/src/SectionLabel";
 import { SignalDot } from "../../../ui/src/SignalDot";
+import { queryClient } from "../app/query-client";
 import { pluginTargetFromRailItem } from "./inbox-plugin";
 import { resolveActivePlatformContext, resolveActiveWorkspaceName } from "./session-groups";
 
@@ -61,7 +63,7 @@ export default function NotificationCenter(props: NoticeCenterProps) {
   createEffect(on(context, ({ contextId, workspaceId, orgId }) => {
     setState(NO_NOTICES);
     if (!contextId || !workspaceId) return;
-    const mine = watchNotices({ scope: { context: contextId, workspaceId, orgId }, onState: setState });
+    const mine = watchNotices({ scope: { context: contextId, workspaceId, orgId }, onState: setState, capabilities: () => queryClient.getQueryData<CapabilityList | null>(["capabilities"]) });
     watch = mine;
     onCleanup(() => { mine.stop(); watch = undefined; });
   }));

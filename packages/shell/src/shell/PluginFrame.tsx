@@ -203,20 +203,15 @@ export default function PluginFrame(props: {
         () => props.navigation?.module,
         () => props.navigation?.agentId,
         () => props.navigation?.hideAgentList,
+        () => props.navigation?.subject,
       ],
-      ([isReady]) => {
+      ([isReady, , , , subject], before) => {
         if (!isReady) return;
+        // Otro toque al mismo aviso trae un objeto nuevo con lo mismo: se manda otra vez, y una sola.
+        if (subject && before?.[0] && subject !== before[4]) sent.forget("navigation");
         sendNavigation();
       },
     ),
-  );
-
-  createEffect(
-    on(() => props.navigation?.subject, (subject) => {
-      if (!subject || !ready()) return;
-      sent.forget("navigation");
-      sendNavigation();
-    }, { defer: true }),
   );
 
   createEffect(

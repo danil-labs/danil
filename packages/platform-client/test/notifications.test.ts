@@ -204,3 +204,34 @@ test("con la página oculta no pregunta, al volver sí, y al parar deja de oír 
   assert.equal(seen.length, before);
   assert.deepEqual(NO_NOTICES.list, null);
 });
+
+test("con las capacidades que la app ya leyó no las vuelve a pedir, y sin `notifications` no pide nada", async () => {
+  const { paths, deps } = web(() => Response.json(listOf([], [])));
+  assert.deepEqual(await readNotices(SCOPE, deps, () => new Set(["notifications"])), { items: [], groups: [], total: 0 });
+  assert.deepEqual(paths, ["/v1/notifications"]);
+  assert.equal(await readNotices(SCOPE, deps, () => new Set(["machines"])), null);
+  assert.equal(await readNotices(SCOPE, deps, () => null), null);
+  assert.equal(paths.length, 1);
+});
+
+test("un nombre que falló de forma pasajera se vuelve a pedir; uno negado, no", async () => {
+  for (const [status, asks] of [[503, 2], [403, 1]] as const) {
+    let clock = 0;
+    let first = true;
+    const { paths, deps } = web((path) => {
+      if (path === "/v1/notifications") return Response.json(listOf([needsPerson(1)], [PEOPLE]));
+      if (first) { first = false; return Response.json({}, { status }); }
+      return Response.json({ contact: { display_name: "María\u202e López" } });
+    });
+    const seen: NoticeState[] = [];
+    const watch = watchNotices({ scope: SCOPE, deps: { ...deps, now: () => clock }, capabilities: () => new Set(["notifications"]), onState: (s) => seen.push(s), page: page() as never });
+    await settle();
+    assert.equal(seen.at(-1)?.names.size, 0);
+    clock += 10_000;
+    watch.refresh();
+    await settle();
+    assert.equal(paths.filter((p) => p.startsWith("/v1/messaging/")).length, asks);
+    assert.deepEqual([...seen.at(-1)!.names.values()], status === 503 ? ["María López"] : []);
+    watch.stop();
+  }
+});

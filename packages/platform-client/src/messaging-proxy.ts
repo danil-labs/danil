@@ -436,9 +436,10 @@ export async function executePluginProxyHttp(
   };
 }
 
-/** Una conversación, o `null` si no existe o no se puede ver. */
+/** Una conversación, o `null` si no existe o no se puede ver; un fallo pasajero se lanza. */
 export async function readConversation(id: string, scope: Pick<PluginProxyHttpRequest, "context" | "workspaceId">, deps: Parameters<typeof executePluginProxyHttp>[1] = {}): Promise<unknown> {
   const reply = await executePluginProxyHttp({ path: `/v1/messaging/conversations/${encodeURIComponent(id)}`, context: scope.context, workspaceId: scope.workspaceId }, deps);
+  if (reply.status === 408 || reply.status === 429 || reply.status >= 500) throw new Error(`conversation_unavailable:${reply.status}`);
   return reply.ok ? reply.body : null;
 }
 

@@ -287,7 +287,7 @@ export default function MessagingScreen() {
     post(contextMessage(context));
     post(hostContextChanged(context));
     postNavigation();
-  }, [ready, context, entryTarget]);
+  }, [ready, context, entryTarget, params.subjectType, params.subjectId]);
 
   // Eventos en vivo de la mensajería del workspace, solo con el `<iframe>` listo y origen de mensajería.
   useEffect(() => {
