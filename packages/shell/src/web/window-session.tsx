@@ -36,6 +36,7 @@ import { mutatesSessionReads, type WebSessionStatus, webSessionCommands } from '
 import { windowActiveContext } from '../../../session/src/window-active-context';
 import { clearEngineQueries, queryClient } from '../app/query-client';
 import { invalidateAfterWrite, QueryObserver } from '../../../platform-client/src/queries';
+import { chunkReloadPending } from './chunk-reload';
 import type { MountedAuthenticatedWindow } from './window-mount';
 
 declare const __DANIL_WEB_RELAY_ORIGINS__: string[];
@@ -323,7 +324,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         if (gone() || mounted) return;
         mount(profile, mountAuthenticatedWindow);
       } catch (cause) {
-        if (gone()) return;
+        if (gone() || chunkReloadPending()) return;
         const status = cause instanceof PlatformSessionError ? cause.status : (cause as { status?: number } | null)?.status ?? 0;
         const shown = preparing() && !error();
         if (FIRST_MOUNT_TRANSIENT.includes(status) || (cause as { detail?: string } | null)?.detail === 'unavailable') {
