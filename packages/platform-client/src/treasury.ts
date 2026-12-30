@@ -53,6 +53,22 @@ const portal = fits<PortalSession>()(s.object({ url: s.string({ url: true }) }))
 /** Un link de pago (`plnk_*`): el plan y el precio los fija treasury; aquí solo se muestran. */
 const paymentLink = fits<PaymentLink>()(s.object({ payment_link_id: s.string(), organization_id: s.string(), plan_key: s.enumOf(["pro", "team"]), price: money, state: s.enumOf(["open", "processing", "paid", "expired", "revoked"]), expires_at: s.string() }));
 
+/**
+ * Un código de Enterprise (`DANIL-XXXX-XXXX`) con su convenio. Solo se acepta lo que la página sabe explicar: que
+ * termina en su fecha y que aquí no se paga nada. Otro valor es un fallo, no una promesa a medias.
+ */
+const agreementTerms = s.object({
+  plan_key: s.literal("enterprise"), members: s.number({ int: true, nonnegative: true }), monthly_credits_micro: s.string({ regex: /^\d{1,18}$/ }),
+  machine: s.object({ count: s.number({ int: true, nonnegative: true }), ram_mib: s.number({ int: true, nonnegative: true }), disk_gib: s.number({ int: true, nonnegative: true }) }),
+  duration_months: s.number({ int: true, nonnegative: true }), price: s.object({ currency: s.literal("MXN"), amount_micro: s.string({ regex: /^\d{1,18}$/ }), period: s.enumOf(["month", "year"]), plus_tax: s.nullish(s.boolean()) }),
+  discount: s.nullish(s.object({ percent: s.number({ int: true, nonnegative: true }), months: s.number({ int: true, nonnegative: true }) })),
+  due_today: s.object({ amount_micro: s.literal("0") }), at_end: s.literal("ends"), payment_method: s.literal("external_contract"),
+});
+const agreementCode = s.object({ code: s.string(), state: s.enumOf(["open", "redeemed", "expired", "revoked"]), code_expires_at: s.string(), agreement: agreementTerms, organization_id: s.nullish(s.string()), ends_at: s.nullish(s.string()) });
+const redeemedAgreement = s.object({ organization_id: s.string({ regex: /^org_[A-Za-z0-9]{1,64}$/ }), ends_at: s.nullish(s.string()) });
+export type AgreementTerms = s.Infer<typeof agreementTerms>;
+export type AgreementCode = s.Infer<typeof agreementCode>;
+
 export class PromotionCodeFormatError extends Error {
   constructor() { super("promotion_code_invalid"); }
 }
@@ -63,6 +79,9 @@ function promotionCode(code: string | undefined) {
   }
   return code;
 }
+
+/** Consultar un código solo lee, pero va en el cuerpo: en la dirección quedaría en los registros. */
+export const agreementLookup = (code: string) => ({ path: "billing/agreement-codes/lookup", body: { code } });
 
 export function billingV2(transport: Transport, organizationId: string | null) {
   const read = async <T>(path: string, schema: s.Schema<T>, signal?: AbortSignal) => schema.parse(await (await transport.call(path, { signal: signal ?? AbortSignal.timeout(15000) })).json());
@@ -115,6 +134,15 @@ export function billingV2(transport: Transport, organizationId: string | null) {
       return link;
     },
     openPaymentLink: (id: string, key: string) => write(`billing/payment-links/${encodeURIComponent(id)}/checkout`, undefined, key, checkout),
+    /** 404 si no existe o si es de otro correo: el servidor no distingue. */
+    async agreementCode(code: string, signal?: AbortSignal) {
+      const { path, body } = agreementLookup(code);
+      const value = agreementCode.parse(await (await transport.mutation(path, { signal: signal ?? AbortSignal.timeout(15000), headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).json());
+      if (value.code !== code) throw new Error("agreement_code_mismatch");
+      if (!value.agreement.duration_months || (value.agreement.discount?.percent ?? 0) > 100) throw new Error("agreement_unsupported");
+      return value;
+    },
+    redeemAgreement: (code: string, organization_name: string, key: string) => write("billing/agreement-codes/redeem", { code, organization_name, accepted: true }, key, redeemedAgreement),
     portal: (key: string) => write("billing/portal-sessions", undefined, key, portal),
   };
 }

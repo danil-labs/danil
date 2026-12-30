@@ -17,6 +17,8 @@ export function WorkosAuthPage(props: {
   loginUrl: string;
   /** `other_account`: hay sesión, pero ninguna cuenta abierta tiene la organización pedida. */
   error: string;
+  /** Para qué se entra, cuando quien llega trae algo que ver. */
+  note?: string;
   onLogin?: () => void;
   otherOrgUrl?: string;
   onOtherOrg?: () => void;
@@ -25,6 +27,7 @@ export function WorkosAuthPage(props: {
   return (
     <EntryPage>
       <Show when={props.error}><p class="m-0 text-sm text-error-strong" role="alert">{t(`web.auth.${props.error}`)}</p></Show>
+      <Show when={props.note}><p class="m-0 text-body text-neutral-700">{props.note}</p></Show>
       <Button as="a" size="lg" href={props.loginUrl} onClick={props.onLogin}>{t("web.auth.signin")}</Button>
       <Show when={props.otherOrgUrl}>
         {(href) => (

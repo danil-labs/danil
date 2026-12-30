@@ -32,7 +32,7 @@ registerHooks({
     const assetsUrl = assetsUrls.find((url) => context.parentURL?.startsWith(url));
     const pass = assetsUrl && new URL(context.parentURL).searchParams.get("v");
     if (!pass || !resolved.url.startsWith(assetsUrl) || resolved.url.includes("?")) return resolved;
-    return { ...resolved, url: `${resolved.url}?v=${pass}` };
+    return { ...resolved, url: `${resolved.url}?v=${encodeURIComponent(pass)}` };
   },
 });
 
@@ -380,7 +380,7 @@ export async function boot(environment, version, responses, userAgent, storage =
   // La query hace que Node vuelva a evaluar el módulo en la segunda pasada; sin
   // ella devuelve el de la caché y no monta nada sobre este documento nuevo.
   beforeImport?.(w);
-  await import(`${pathToFileURL(join(dir, entry)).href}?v=${version}`).catch((e) =>
+  await import(`${pathToFileURL(join(dir, entry)).href}?v=${encodeURIComponent(String(version))}`).catch((e) =>
     failures.push(`al evaluar el módulo: ${e?.stack ?? e}`),
   );
   await sleep(500);
