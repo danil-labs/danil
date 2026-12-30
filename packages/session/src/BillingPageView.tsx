@@ -5,7 +5,6 @@ import { Callout } from "../../ui/src/Callout";
 import { Skeleton } from "../../ui/src/Skeleton";
 import { cn } from "../../ui/src/lib/utils";
 import type { PlanFacts } from "./billing-v2-plans";
-import { TRANSACTION_KINDS } from "./billing-v2-transactions";
 
 /**
  * La página `/billing` con la línea de la landing (`danil.ai/plans/`): monocromo, Geist, tarjetas de 16 px con
@@ -148,8 +147,7 @@ export function CreditFigure(props: { label: string; value: string; hint?: strin
 }
 
 /** Una fila del historial: el tipo en palabras, la fecha y el monto con signo a la derecha. */
-export function TransactionRow(props: { kind: string; when: string; amount: Money | null }) {
-  const label = () => t(TRANSACTION_KINDS.has(props.kind) ? `web.billing_v2.tx_${props.kind}` : "web.billing_v2.tx_other");
+export function TransactionRow(props: { label: string; when: string; amount: Money | null }) {
   const signed = () => {
     const amount = props.amount;
     if (!amount) return "";
@@ -158,7 +156,7 @@ export function TransactionRow(props: { kind: string; when: string; amount: Mone
     return `${micro < 0n ? "−" : micro > 0n ? "+" : ""}$${shown}`;
   };
   return <li class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 border-b border-border py-3 last:border-b-0">
-    <span class="min-w-0 truncate text-body text-neutral-950">{label()}</span>
+    <span class="min-w-0 truncate text-body text-neutral-950">{props.label}</span>
     <span class={cn("row-span-2 text-right text-body font-semibold tabular-nums", props.amount && BigInt(props.amount.amount_micro) < 0n ? "text-neutral-700" : "text-neutral-950")}>{signed()}</span>
     <span class="font-mono text-ui text-neutral-500 tabular-nums">{props.when}</span>
   </li>;

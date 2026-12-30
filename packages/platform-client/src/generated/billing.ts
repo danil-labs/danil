@@ -1,10 +1,10 @@
 // GENERADO por packages/platform-client/scripts/generate.mjs desde contract/billing-v2/openapi/public.openapi.json. No editar a mano.
-// repo: danil-labs/danil-contracts; commit: 1c7d16850dc084dd5afab6bc0ca1e4d2b888150b; path: platform/openapi.json; billing-v2: platform/billing-v2/openapi/public.openapi.json platform/billing-v2/schemas/common.v1.schema.json (commit aaa19d49921937c08be430025f38dd460162096a; copiados en contract/billing-v2/)
+// repo: danil-labs/danil-contracts; commit: 1c7d16850dc084dd5afab6bc0ca1e4d2b888150b; path: platform/openapi.json; billing-v2: platform/billing-v2/openapi/public.openapi.json platform/billing-v2/schemas/common.v1.schema.json (commit 09c7978726c25c08652918cdae1acd20428e3de3; copiados en contract/billing-v2/)
 
 // Dominios: treasury.
 
 import type { PaymentReference, PlanKey, RateCardVersion, Rational, Realm, ResourceSpec, SignedMoney, SubscriptionId, SubscriptionState, SuspensionReason, Timestamp, TransactionId } from "./billing-2.ts";
-export type { PaymentReference, PlanKey, PortalSession, Problem, Purchase, PurchaseCreate, PurchaseId, RateCardVersion, Rational, Realm, ResourceSpec, SignedAmountMicro, SignedMoney, SubscriptionId, SubscriptionState, SuspensionReason, Timestamp, TransactionId, TransactionPage } from "./billing-2.ts";
+export type { PaymentLink, PaymentLinkId, PaymentReference, PlanKey, PortalSession, PortalSessionCreate, Problem, Purchase, PurchaseCreate, PurchaseId, RateCardVersion, Rational, Realm, ResourceSpec, SignedAmountMicro, SignedMoney, SubscriptionId, SubscriptionState, SuspensionReason, Timestamp, TransactionId, TransactionPage } from "./billing-2.ts";
 
 export type Actor = {
   type: "person" | "operator" | "service" | "stripe" | "scheduler";
@@ -13,9 +13,11 @@ export type Actor = {
   [key: string]: unknown;
 };
 
+export type AffordableInferenceModel = string;
+
 export type AmountMicro = string;
 
-/** Saldo contable (balance) = available + inference_hold (valor estable para mostrar en UI, sin saltos por pre-autorizaciones de turnos en curso). Disponible (available) = included + purchased + gift + compensation (gastable para admisión); inference_hold y dispute_hold no son gastables. lots expone source y vencimiento por lote. */
+/** balance y available son el mismo importe: el saldo gastable con el que se decide la admisión (included + purchased + gift + compensation), que es el que se muestra. inference_hold y dispute_hold se informan aparte, no son gastables y nunca se suman al saldo mostrado: lo retenido de un lote vencido no vuelve a ser gastable. lots expone source y vencimiento por lote. */
 export type Balance = {
   organization_id: OrganizationId;
   balance?: Money;
@@ -166,6 +168,8 @@ export type CheckoutUpgradeCreate = {
   catalog_version: CatalogVersion;
   extra_seats?: number;
   intent: "upgrade";
+  /** Rev. 15.2, opcional. La organización que la persona está viendo; solo se compara con la del JWT, nunca la elige. Si no coincide, 409 organization_mismatch sin escribir ni llamar al proveedor. Si se omite, no se compara. */
+  organization_id?: OrganizationId;
 };
 
 /** Lote público por organización; payment_reference conserva el vínculo opaco al pago. El libro interno conserva PaymentIntent, invoice y periodo. */
@@ -237,6 +241,10 @@ export type LedgerTransaction = {
     /** Campos aditivos: el contrato crece sin recompilar (R10). */
     [key: string]: unknown;
   };
+  /** Lo que el movimiento sumó o restó al saldo gastable (balance). La suma de todos los movimientos es el saldo. Es el importe que se muestra: changes trae las dos caras de cada apartado y sumarlas lo cuenta dos veces. */
+  available_change?: SignedMoney;
+  /** Solo en reservation_released: qué pasó con lo apartado. returned: volvió entero al saldo. partial: volvió una parte. expired: no volvió nada porque sus créditos ya habían vencido. closed: no volvió nada por otra causa, como la cancelación del plan. null en los demás movimientos. */
+  hold_outcome?: "returned" | "partial" | "expired" | "closed" | null;
   actor: Actor;
   usage: {
     entry_point: EntryPoint;
@@ -330,15 +338,3 @@ export type OrganizationId = string;
 
 /** Texto plano: sin controles Unicode Cc ni delimitadores HTML < >. Treasury rechaza controles antes de normalizar, aplica NFC y trim, y valida después 1..80 puntos de código Unicode (no unidades UTF-16). No decodifica entidades HTML; los clientes presentan texto, no HTML. */
 export type OrganizationName = string;
-
-export type PaymentLink = {
-  payment_link_id: PaymentLinkId;
-  organization_id: OrganizationId;
-  plan_key: "pro" | "team";
-  price: Money;
-  /** open: se puede pagar. processing: cobrado, falta activar. paid: plan activo. */
-  state: "open" | "processing" | "paid" | "expired" | "revoked";
-  expires_at: Timestamp;
-};
-
-export type PaymentLinkId = string;

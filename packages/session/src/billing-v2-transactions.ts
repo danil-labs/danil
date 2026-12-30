@@ -1,27 +1,30 @@
 export type Money = { currency: "MXN"; amount_micro: string };
 
 /** Los tipos de movimiento del contrato (`LedgerTransaction.kind`); uno nuevo se lee con la etiqueta genérica. */
-export const TRANSACTION_KINDS = new Set(["grant_included", "purchase", "usage", "unsettled_recorded", "expire", "refund", "dispute_hold", "dispute_release",
+const TRANSACTION_KINDS = new Set(["grant_included", "purchase", "usage", "unsettled_recorded", "expire", "refund", "dispute_hold", "dispute_release",
   "dispute_loss", "settle", "adjustment", "gift", "compensation", "forfeit", "reservation_created", "reservation_settled", "reservation_released"]);
-/** Lo que se puede gastar sube con estas cubetas… */
-const SPENDABLE = ["included", "purchased", "gift", "compensation"];
-/** …y baja con estas: retenciones y deuda. */
-const WITHHELD = ["dispute_hold", "unsettled_usage", "refund_obligation", "inference_hold"];
+/** Qué pasó con un apartado liberado (`hold_outcome` del contrato). */
+const HOLD_OUTCOMES = new Set(["returned", "partial", "expired", "closed"]);
 
 /**
- * El efecto de un movimiento en lo disponible: la suma de `changes` en las cubetas gastables menos las retenidas,
- * como `available` del saldo. Una cubeta desconocida o mal formada no cuenta; sin cubetas conocidas no hay monto.
+ * La etiqueta de un movimiento. Un apartado liberado se nombra por lo que dice Treasury en `hold_outcome`; si no lo
+ * dice, queda la etiqueta genérica: aquí no se deduce si algo volvió.
+ */
+export function transactionLabel(item: Record<string, unknown>): string {
+  const kind = String(item.kind ?? "");
+  if (kind === "reservation_released") {
+    const outcome = String(item.hold_outcome ?? "");
+    return HOLD_OUTCOMES.has(outcome) ? `web.billing_v2.tx_reservation_${outcome}` : "web.billing_v2.tx_other";
+  }
+  return TRANSACTION_KINDS.has(kind) ? `web.billing_v2.tx_${kind}` : "web.billing_v2.tx_other";
+}
+
+/**
+ * Lo que un movimiento sumó o restó al saldo: `available_change`, calculado por Treasury. `changes` trae las dos caras
+ * de un apartado y no se suma. Sin el dato, o mal formado, no hay monto.
  */
 export function transactionAmount(item: Record<string, unknown>): Money | null {
-  const changes = item.changes && typeof item.changes === "object" ? item.changes as Record<string, unknown> : null;
-  if (!changes) return null;
-  let total = 0n;
-  let seen = false;
-  for (const [bucket, sign] of [...SPENDABLE.map(key => [key, 1n] as const), ...WITHHELD.map(key => [key, -1n] as const)]) {
-    const value = changes[bucket] as { amount_micro?: unknown } | undefined;
-    if (typeof value?.amount_micro !== "string" || !/^-?(0|[1-9]\d{0,18})$/.test(value.amount_micro)) continue;
-    total += sign * BigInt(value.amount_micro);
-    seen = true;
-  }
-  return seen ? { currency: "MXN", amount_micro: String(total) } : null;
+  const change = item.available_change as Partial<Money> | null | undefined;
+  if (change?.currency !== "MXN" || typeof change.amount_micro !== "string" || !/^(0|-?[1-9]\d{0,18})$/.test(change.amount_micro)) return null;
+  return { currency: "MXN", amount_micro: change.amount_micro };
 }

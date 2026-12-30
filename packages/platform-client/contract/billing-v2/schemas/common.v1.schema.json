@@ -7,7 +7,7 @@
     "organization_id": {
       "type": "string",
       "pattern": "^org_[A-Za-z0-9]{1,64}$",
-      "$comment": "Lo emite solo identity. Billing nunca lo toma del cuerpo de una petición de persona."
+      "$comment": "Lo emite solo identity. Billing nunca lo toma del cuerpo de una petición de persona: si llega (rev. 15.2), solo lo compara con el del JWT."
     },
     "person_id": {
       "type": "string",
@@ -131,6 +131,10 @@
     "payment_link_id": {
       "type": "string",
       "pattern": "^plnk_[0-9a-f]{32}$"
+    },
+    "agreement_code": {
+      "type": "string",
+      "pattern": "^DANIL-[0-9A-Z]{4}-[0-9A-Z]{4}$"
     },
     "checkout_id": {
       "type": "string",
@@ -275,8 +279,23 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 86400
+        },
+        "available_mxn_micro": {
+          "$ref": "#/$defs/amount_micro"
+        },
+        "affordable_model": {
+          "$ref": "#/$defs/affordable_inference_model"
         }
       }
+    },
+    "affordable_inference_model": {
+      "type": "string",
+      "pattern": "^danil/[a-z0-9-]{1,40}$",
+      "maxLength": 46,
+      "examples": [
+        "danil/ligero",
+        "danil/equilibrado"
+      ]
     },
     "credit_source": {
       "type": "string",

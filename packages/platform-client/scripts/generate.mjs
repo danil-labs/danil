@@ -60,8 +60,10 @@ function generate(source) {
   const schemas = spec.components?.schemas ?? {};
   const docs = Object.fromEntries(Object.entries(source.external ?? {}).map(([ref, rel]) => [ref, JSON.parse(readFileSync(join(ROOT, rel), "utf8"))]));
   const defs = {};
+  /** Un `$def` que se llama como un esquema del OpenAPI (`agreement_code` y `AgreementCode`) lleva el sufijo `Value`. */
+  const defName = (key) => schemas[pascal(key)] ? `${pascal(key)}Value` : pascal(key);
   for (const doc of Object.values(docs)) for (const [k, v] of Object.entries(doc.$defs ?? {})) {
-    const name = pascal(k);
+    const name = defName(k);
     if (schemas[name] || defs[name]) throw new Error(`nombre repetido: ${name}`);
     defs[name] = v;
   }
@@ -70,7 +72,7 @@ function generate(source) {
     let m = /^#\/components\/schemas\/(.+)$/.exec(ref);
     if (m) return { name: m[1], schema: schemas[m[1]] };
     m = /^(.*)#\/\$defs\/(.+)$/.exec(ref);
-    if (m && (m[1] === "" || docs[m[1]])) return { name: pascal(m[2]), schema: defs[pascal(m[2])] };
+    if (m && (m[1] === "" || docs[m[1]])) return { name: defName(m[2]), schema: defs[defName(m[2])] };
     m = /^#\/components\/([^/]+)\/(.+)$/.exec(ref);
     if (m) return { inline: spec.components[m[1]][m[2]] };
     throw new Error(`ref no soportada: ${ref}`);

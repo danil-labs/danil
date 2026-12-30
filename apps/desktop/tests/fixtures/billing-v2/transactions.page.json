@@ -13,6 +13,11 @@
             "amount_micro": "-100000000"
           }
         },
+        "available_change": {
+          "currency": "MXN",
+          "amount_micro": "-100000000"
+        },
+        "hold_outcome": null,
         "actor": {
           "type": "scheduler",
           "id": "job:cancellation"
@@ -42,6 +47,11 @@
             "amount_micro": "100000000"
           }
         },
+        "available_change": {
+          "currency": "MXN",
+          "amount_micro": "100000000"
+        },
+        "hold_outcome": null,
         "actor": {
           "type": "stripe",
           "id": "stripe"
@@ -70,6 +80,11 @@
             "amount_micro": "10000000"
           }
         },
+        "available_change": {
+          "currency": "MXN",
+          "amount_micro": "0"
+        },
+        "hold_outcome": null,
         "actor": {
           "type": "service",
           "id": "svc:billing"
