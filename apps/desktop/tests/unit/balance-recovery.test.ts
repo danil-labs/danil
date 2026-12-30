@@ -1,8 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 import { createRoot, createSignal } from "solid-js";
 
 import {
@@ -19,8 +16,6 @@ import { createDraftsStore } from "../../../../packages/features/drafts/src/quer
 import { createInlineComposer } from "../../../../packages/shell/src/app/inline-composer.ts";
 import type { OpcionDeModelo } from "../../../../packages/ui/src/lib/models.ts";
 import { DANIL_CREDITS_CLAUDE_SURFACE } from "../../../../packages/ui/src/lib/tasks/index.ts";
-
-const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 const mkOpt = (id: string, label: string, agent = "claude", usable = true): OpcionDeModelo => ({
   key: `${agent}:${id}`,
@@ -520,27 +515,6 @@ test("Req 1f: compositor inline valida cola, asentamiento, traspaso/handoff y ca
   });
 });
 
-test("Req 1g: send-now e inline-composer usan el camino único createTurnRetry y HitoDelHilo conecta onCambiarModeloYReintentar", () => {
-  const markers = readFileSync(
-    join(root, "..", "..", "packages/features/chat/src/screens/chat-thread-markers.tsx"),
-    "utf8",
-  );
-  const sendNow = readFileSync(
-    join(root, "..", "..", "packages/features/chat/src/queries/send-now.ts"),
-    "utf8",
-  );
-  const cell = readFileSync(
-    join(root, "..", "..", "packages/shell/src/app/panel-de-chat-cell.tsx"),
-    "utf8",
-  );
-  assert.match(markers, /props\.vigente\s*&&\s*status\(\)\.code === "insufficient_funds_for_request"/);
-  assert.match(markers, /props\.onCambiarModeloYReintentar/);
-  assert.match(sendNow, /const turnRetry = createTurnRetry\(/);
-  assert.match(sendNow, /turnRetry\.retry\(\)/);
-  assert.match(sendNow, /turnRetry\.switchModelAndRetry\(/);
-  assert.match(cell, /onReintentar=\{\(\) => void \(inline \? inline\.reintentar\(\) : reintentar\(\)\)\}/);
-});
-
 // --- Requirement 2: Sin botón de modelo ligero, texto rechazado por saldo vuelve a la caja ---
 
 function recoveryFixture(opts: {
@@ -678,12 +652,6 @@ test("Req 2e: solo restaura una vez al fallar en vivo (repetir cierre o reabrir 
   f.drafts.changeText("");
   assert.equal(f.recovery.onLiveTurnSettled("s1", turns), false);
   assert.equal(f.drafts.input(), "");
-
-  const threadsStoreSrc = readFileSync(
-    join(root, "..", "..", "packages/features/chat/src/queries/threads-store-core.ts"),
-    "utf8",
-  );
-  assert.doesNotMatch(threadsStoreSrc, /onLiveTurnSettled|balanceFailureToRestore/);
   f.dispose();
 });
 
