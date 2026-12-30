@@ -148,7 +148,8 @@ export function createAttachments(deps: AttachmentsDeps) {
       confirmContext(request, root, fuentes);
     } catch (e) {
       if (!workspaceContext.currentMaterial(request) || asleep(e) || isNoMachines()) return;
-      setMaterialError(prosaDe(e));
+      const message = prosaDe(e);
+      setMaterialError(message); setProjectReadError.setFor(projectToken, message);
     }
   }
 
@@ -277,6 +278,7 @@ export function createAttachments(deps: AttachmentsDeps) {
       } else {
         // Con las carpetas de la caché, sus tareas se leen a la vez que la lista de carpetas.
         const primeras = desdeCache ? refreshSessions(grupos()) : null;
+        const projectToken = setProjectReadError.begin();
         try {
           // Las carpetas primero; las fuentes (el material para adjuntar) no las pinta el arranque: salen en
           // reposo (7b.5) y no retienen ni la lista de carpetas ni la lectura de tareas.
@@ -299,7 +301,7 @@ export function createAttachments(deps: AttachmentsDeps) {
             }
           });
           await projectCatalog.refresh().then((rows) => {
-            if (generation === workspaceContext.generation()) setCatalogReady(true);
+            if (generation === workspaceContext.generation()) { setProjectReadError.setFor(projectToken, null); setCatalogReady(true); }
             return rows;
           });
           if (generation !== workspaceContext.generation()) return;
@@ -309,8 +311,8 @@ export function createAttachments(deps: AttachmentsDeps) {
           // de la caché, la ventana se queda inerte con la foto de la vez anterior
           // y no restaura pestañas ni se entera de cuando la máquina enciende.
           if (!asleep(e) && !isNoMachines()) {
-            setSources([]);
-            setMaterialError(prosaDe(e));
+            const message = prosaDe(e);
+            setSources([]); setMaterialError(message); setProjectReadError.setFor(projectToken, message);
           }
         }
         if (primeras) {

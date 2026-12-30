@@ -10,6 +10,7 @@ export const engine = {
   list_providers: [{ id: "codex", label: "Codex", available: true, driver: true }],
   list_workspaces: { workspaces: [{ id: "w", name: "W", context_root: null }], active: "w" },
   workspaces_startup: { workspaces: [{ id: "w", name: "W", context_root: null }], active: "w" },
+  list_workspace_attention: [],
   list_projects: [{ id: "p1", name: "P1", working_directory: "/lab/p1", kind: "git", portfolio: null, sources: [] }],
   list_portfolios: [],
   list_sources: [],
