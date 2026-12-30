@@ -11,7 +11,7 @@ let pendingAreas = null;
 const providerCalls = [];
 let authentications = 0;
 const providerInfo = (scope) => ({
-  id: "github", name: "GitHub", fields: [], browser_login: true,
+  id: "gitlab", name: "GitLab", fields: [], browser_login: true,
   select_area: true, setup_url: "https://github.com/apps/danil-app/installations/new",
   token_label: "Token", token_help: "", token_url: "", login_help: "",
   area_label: "organización", areas_label: "organizaciones", area_help: "",
@@ -20,7 +20,8 @@ const providerInfo = (scope) => ({
 });
 const providers = await boot("listo", "provider-workspaces", {
   ...RESPONSES,
-  list_workspaces: () => ({ ...RESPONSES.list_workspaces, active: providerWorkspace }),
+  list_workspaces: () => ({ workspaces: [{ id: "ws-a", name: "WS A", context_root: null }, { id: "ws-b", name: "WS B", context_root: null }], active: providerWorkspace }),
+  workspaces_startup: () => ({ workspaces: [{ id: "ws-a", name: "WS A", context_root: null }, { id: "ws-b", name: "WS B", context_root: null }], active: providerWorkspace }),
   list_git_hosts: ({ scope }) => [providerInfo(scope)],
   check_git_host: ({ scope }) => providerInfo(scope),
   git_host_areas: ({ scope }) => (selections.get(scope) ?? []).map(({ key }) => ({ key, name: key })),
@@ -49,11 +50,10 @@ const providers = await boot("listo", "provider-workspaces", {
 const providerButton = (text) => [...providers.w.document.querySelectorAll("button")]
   .find((button) => button.textContent?.trim() === text || button.getAttribute("aria-label") === text);
 const providerAction = async (text) => {
-  providerButton("Más acciones de GitHub").dispatchEvent(new providers.w.KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
-  await sleep(50);
-  const item = [...providers.w.document.querySelectorAll('[role="menuitem"]')].find(el => el.textContent?.trim() === text);
-  assert.ok(item, text);
-  item.dispatchEvent(new providers.w.KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  const button = providerButton(text);
+  assert.ok(button, text);
+  button.click();
+  await sleep(30);
 };
 const areaButton = (key) => [...providers.w.document.querySelectorAll("li")]
   .find((li) => li.textContent?.startsWith(key))
@@ -102,7 +102,7 @@ assert.deepEqual(selectedKeys("ws-a"), ["acme", "other"]);
 providerButton("Listo")?.click();
 await sleep(50);
 assert.equal(providerButton("Quitar del workspace"), undefined, "Listo oculta las acciones de selección");
-providerButton("Cambiar acceso")?.click();
+providerButton("Cambiar")?.click();
 await sleep(50);
 clickArea("acme", "Quitar del workspace");
 await sleep(100);
@@ -116,7 +116,7 @@ providerButton("Actualizar acceso")?.click();
 await sleep(100);
 let finishOldAreas;
 pendingAreas = new Promise((resolve) => { finishOldAreas = resolve; });
-providerButton("Cambiar acceso")?.click();
+providerButton("Cambiar")?.click();
 await sleep(50);
 providerWorkspace = "ws-b";
 providers.w.dispatchEvent(new providers.w.CustomEvent("harness:workspace"));
@@ -163,7 +163,10 @@ const GITHUB_EXTENSION = {
   has_channel_face: false,
   has_ui_face: false,
   has_connections_face: true,
-  manifest: { auth: [{ id: "github_oauth", kind: "oauth2", provider: "github" }] },
+  manifest: {
+    auth: [{ id: "github_oauth", kind: "oauth2", provider: "github" }],
+    connections: [{ id: "github_oauth", kind: "oauth_account", auth: "github_oauth", providers: ["github"] }],
+  },
 };
 // Cloudflare declara OAuth (Pipes) y token: «Conectar» abre la cuenta por OAuth, nunca pide pegar un token.
 const CLOUDFLARE_EXTENSION = {
@@ -177,6 +180,7 @@ const CLOUDFLARE_EXTENSION = {
       { id: "cloudflare_oauth", kind: "oauth2", provider: "cloudflare" },
       { id: "cloudflare_token", kind: "secret" },
     ],
+    connections: [{ id: "cloudflare_oauth", kind: "oauth_account", auth: "cloudflare_oauth", providers: ["cloudflare"] }],
   },
 };
 // Un plugin solo OAuth que `credentials` no ofrece: instalar abre su diálogo (que explica por qué), nunca el token.
@@ -188,7 +192,10 @@ const NOTES_EXTENSION = {
   installed: false,
   status: null,
   installation_id: null,
-  manifest: { auth: [{ id: "notes_oauth", kind: "oauth2", provider: "notes" }] },
+  manifest: {
+    auth: [{ id: "notes_oauth", kind: "oauth2", provider: "notes" }],
+    connections: [{ id: "notes_oauth", kind: "oauth_account", auth: "notes_oauth", providers: ["notes"] }],
+  },
 };
 const connectorsApp = await boot("listo", "settings-connectors", {
   ...RESPONSES,
@@ -220,6 +227,36 @@ const connectorsApp = await boot("listo", "settings-connectors", {
     if (args.method === "POST" && args.path === "/v1/extensions/ai.danil.notes/install") {
       Object.assign(NOTES_EXTENSION, { installed: true, status: "active", installation_id: "inst_notes" });
       return { status: 200, body: { installation_id: "inst_notes", status: "active" } };
+    }
+    if (args.method === "GET" && args.path === "/v1/extensions/ai.danil.github/connections") {
+      return {
+        status: 200,
+        body: {
+          connections: [
+            { id: "github_oauth", title: "GitHub", provider: "github", status: "connected", account_label: "octocat", granted_scopes: [], missing_scopes: [], can_connect: true, can_disconnect: true, prerequisite: null },
+          ],
+        },
+      };
+    }
+    if (args.method === "GET" && args.path === "/v1/extensions/ai.danil.cloudflare/connections") {
+      return {
+        status: 200,
+        body: {
+          connections: [
+            { id: "cloudflare_oauth", title: "Cloudflare", provider: "cloudflare", status: "not_connected", account_label: null, granted_scopes: [], missing_scopes: [], can_connect: true, can_disconnect: false, prerequisite: null },
+          ],
+        },
+      };
+    }
+    if (args.method === "GET" && args.path === "/v1/extensions/ai.danil.notes/connections") {
+      return {
+        status: 200,
+        body: {
+          connections: [
+            { id: "notes_oauth", title: "Notas", provider: "notes", status: "not_offered", account_label: null, granted_scopes: [], missing_scopes: [], can_connect: false, can_disconnect: false, prerequisite: null },
+          ],
+        },
+      };
     }
     if (args.method === "GET" && args.path === "/v1/credentials/providers") {
       return {
@@ -253,7 +290,7 @@ assert.ok(ghCard, "GitHub instalado aparece en Instalados");
 assert.ok(ghCard.textContent.includes("octocat"), "la tarjeta dice la cuenta conectada");
 [...ghCard.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Administrar")?.click();
 await sleep(60);
-const ghDialog = cDoc.querySelector('[data-connector-dialog="github"]');
+const ghDialog = cDoc.querySelector('[data-connector-dialog="ai.danil.github"]');
 assert.ok(ghDialog, "Administrar abre el diálogo de cuenta de GitHub");
 [...ghDialog.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Listo")?.click();
 await sleep(60);
@@ -261,7 +298,7 @@ const cfCard = [...extPanel().querySelectorAll("[data-extensions-installed] li")
 assert.ok(cfCard, "Cloudflare instalado aparece en Instalados");
 [...cfCard.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Conectar")?.click();
 await sleep(80);
-const cfDialog = cDoc.querySelector('[data-connector-dialog="cloudflare"]');
+const cfDialog = cDoc.querySelector('[data-connector-dialog="ai.danil.cloudflare"]');
 assert.ok(cfDialog, "Conectar abre la cuenta de Cloudflare por OAuth (Pipes)");
 assert.equal(cDoc.querySelector("[data-extension-secret-dialog]"), null, "no pide pegar un token");
 assert.ok(!/[{}]/.test(cfDialog.textContent), "ninguna llave sin reemplazar en el diálogo");
@@ -270,17 +307,17 @@ await sleep(60);
 // Enlace del chat `danil://connect?provider=cloudflare` → `connect:cloudflare`: abre la conexión OAuth.
 connectorsApp.w.dispatchEvent(new connectorsApp.w.CustomEvent("harness:open-settings", { detail: "connect:cloudflare" }));
 await sleep(120);
-const cfFromLink = cDoc.querySelector('[data-connector-dialog="cloudflare"]');
+const cfFromLink = cDoc.querySelector('[data-connector-dialog="ai.danil.cloudflare"]');
 assert.ok(cfFromLink, "connect:cloudflare abre la conexión OAuth de Cloudflare");
 [...cfFromLink.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Cancelar")?.click();
 await sleep(60);
 const notesCard = [...extPanel().querySelectorAll("[data-extensions-catalog] li")].find((li) => li.textContent.includes("Notas"));
 assert.ok(notesCard, "el plugin solo OAuth aparece en el catálogo");
 [...notesCard.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Instalar")?.click();
-for (let i = 0; i < 40 && !cDoc.querySelector('[data-connector-dialog="notes"]'); i++) await sleep(50);
-assert.ok(cDoc.querySelector('[data-connector-dialog="notes"]'), "instalar un plugin OAuth ofrece conectarlo");
+for (let i = 0; i < 40 && !cDoc.querySelector('[data-connector-dialog="ai.danil.notes"]'); i++) await sleep(50);
+assert.ok(cDoc.querySelector('[data-connector-dialog="ai.danil.notes"]'), "instalar un plugin OAuth ofrece conectarlo");
 assert.equal(cDoc.querySelector("[data-extension-secret-dialog]"), null, "instalar un plugin OAuth no pide token");
-[...cDoc.querySelector('[data-connector-dialog="notes"]').querySelectorAll("button")].find((b) => b.textContent?.trim() === "Cancelar")?.click();
+[...cDoc.querySelector('[data-connector-dialog="ai.danil.notes"]').querySelectorAll("button")].find((b) => b.textContent?.trim() === "Cancelar")?.click();
 await sleep(60);
 assert.ok(extPanel().querySelector("[data-mcp-servers-section]") === mcpSection, "la sección MCP no se vuelve a montar al recargar el catálogo");
 const managedRow = mcpSection.querySelector('[data-mcp-server="danil"]');
@@ -398,7 +435,7 @@ await sleep(150);
 assert.ok(agDoc.querySelector('[role="group"][aria-label="Danil Bots"] button[aria-label="Nuevo Danil Bot"]'), "el alta permanece disponible sin agentes ni proyectos");
 assert.equal(agDoc.querySelector('[data-dock-loading]'), null, "el workspace vacío termina de cargar");
 const buttonWith = (root, text) => [...root.querySelectorAll("button")].find(b => b.textContent?.trim() === text);
-const ownItem = name => [...agDoc.querySelectorAll('section[aria-labelledby="agents-own"] [role="listitem"]')].find(li => li.textContent.includes(name));
+const ownItem = name => [...agDoc.querySelectorAll('section[aria-labelledby="agents-own"] [role="listitem"]')].find(li => li.dataset.agentEntry === name || li.textContent.includes(name));
 const settingsPanel = () => agDoc.querySelector("#cfg-panel");
 agDoc.querySelector('button[aria-label="Configuración"]').click();
 await sleep(100);
@@ -502,6 +539,7 @@ const selectorApp = await boot("listo", "settings-workspace-selector", {
           own_scope: { kind: "workspace" },
         },
         profile: { display_name: null },
+        folders: [],
       }],
     };
   },
@@ -532,6 +570,7 @@ selectorTrigger().click();
 await sleep(80);
 const betaOption = sDoc.querySelector('[data-settings-workspace-option="w2"]');
 assert.ok(betaOption, "el menú lista el otro workspace");
+workspaceChanges.length = 0;
 betaOption.click();
 for (let i = 0; i < 80 && !sDoc.querySelector("#cfg-panel")?.textContent?.includes("beta-agent"); i++) await sleep(25);
 assert.deepEqual(workspaceChanges, ["w2"], "elegir otro workspace cambia el activo");

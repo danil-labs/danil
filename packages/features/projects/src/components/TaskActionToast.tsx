@@ -65,8 +65,9 @@ export function TaskActionToast(props: { failure: TaskActionFailure | null; onDi
                 actions={{
                   retry: f().retry
                     ? () => {
+                        const retry = f().retry;
                         props.onDismiss();
-                        f().retry?.();
+                        retry?.();
                       }
                     : undefined,
                   select_workspace: () => {
