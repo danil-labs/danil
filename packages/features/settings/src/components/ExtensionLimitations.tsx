@@ -1,7 +1,8 @@
 /**
  * Limitaciones declaradas por el plugin (`manifest.limitations[]`) en su ficha de Configuración › Plugins:
  * en la lista muestra una sola línea discreta plegada («Qué no puede hacer»); al abrirla despliega el
- * detalle, la etiqueta («Límite de {servicio}» o «Todavía no disponible en Danil») y la documentación opcional.
+ * detalle, la etiqueta «Límite de {servicio}» solo cuando el límite viene del proveedor (`reason === "provider"`),
+ * y la documentación opcional.
  */
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import { createSignal, createUniqueId, For, Show } from "solid-js";
@@ -60,11 +61,9 @@ export function ExtensionLimitations(props: {
                       <span class="min-w-0 font-medium text-neutral-950 wrap-anywhere">
                         {localizedExtensionText(limitation.summary, lengua())}
                       </span>
-                      <Badge tone="neutral">
-                        {limitation.reason === "provider"
-                          ? providerLabel()
-                          : t("settings.extensions.limitations.reason_decision")}
-                      </Badge>
+                      <Show when={limitation.reason === "provider"}>
+                        <Badge tone="neutral">{providerLabel()}</Badge>
+                      </Show>
                     </div>
                     <p class="m-0 leading-relaxed text-neutral-500 wrap-anywhere">
                       {localizedExtensionText(limitation.why, lengua())}
