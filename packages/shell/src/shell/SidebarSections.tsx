@@ -25,7 +25,7 @@ import { TasksFilterMenu, type SidebarFilterProps } from "./SidebarFilter";
 
 // Fuera de la carga inicial: los Danil Agents, los plugins del riel y el menú `+` llegan en segundo plano.
 const AgentDock = lazy(() => import("./AgentDock"));
-const PluginRailSection = lazy(() => import("./PluginRailSection").then((m) => ({ default: m.PluginRailSection })));
+const PluginRailSection = sharedLazy(async () => ({ default: (await import("./PluginRailSection")).PluginRailSection }));
 const TasksAddMenu = sharedLazy(
   () => import("./TasksAddMenu"),
   (props: { class?: string }) => (
