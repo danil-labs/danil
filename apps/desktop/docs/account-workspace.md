@@ -22,7 +22,7 @@ selector: el modelo está mal.
   ya borrado).
 - **La ventana los junta por apariencia.** `Fleet.mergeWorkspaces` los agrupa por
   `provider` + `remote` o, si no hay, por nombre (`src/web/fleet.ts:247-294`). El
-  móvil hace lo mismo (`packages/computers` `groupWorkspaces`).
+  móvil hace lo mismo (`packages/features/machines/src/model/group-workspaces.ts` `groupWorkspaces`).
 - **Los proyectos no se juntan en la web.** Cada máquina lista los suyos con su id.
   `Fleet.decode` toma un id de proyecto sin prefijo como de la Mac
   (`src/web/fleet.ts:159`), y `route()` le da prioridad sobre la máquina elegida
@@ -179,7 +179,7 @@ Sobre danil-engine#72 (`feat/workspace-danil-link`); ver «Conciliación».
    - Se borran `mergeWorkspaces`, el agrupado por nombre y los prefijos de
      workspace de la flota vieja de la web (borrada en la fase 4; hoy
      `packages/features/machines/src/model/fleet/merge.ts`).
-   - Se borran `groupWorkspaces` en `packages/computers` y en el móvil
+   - Se borran `groupWorkspaces` en `packages/features/machines/src/model/group-workspaces.ts` y en el móvil
      (`apps/mobile/src/lib/workspaces.tsx:189`).
 2. **Proyectos una sola vez.** El sidebar lista los proyectos de la cuenta, ya no
    la suma de cada máquina (`list_projects` en abanico). Una carpeta local muestra
@@ -453,7 +453,7 @@ workspaces ligados):
 
 - La web, el escritorio con cuenta de Danil (`packages/features/machines/src/screens/account.tsx`,
   con el token de cliente) y el móvil leen `GET /v1/workspaces`
-  (`listWorkspaces` en `packages/computers`) y lo juntan con lo que listan las
+  (`listWorkspaces` en `packages/platform-client`) y lo juntan con lo que listan las
   máquinas encendidas (`Fleet.setRegistry` en `packages/features/machines/src/model/fleet/fleet.ts`,
   `withRegistry` en el paquete). La fila de una máquina que contesta manda; el
   registro suma los workspaces cuyas máquinas duermen y, como miembros, las

@@ -266,15 +266,18 @@ export function createAttachmentsMount(deps: AttachmentsMountDeps) {
       // y éste tiene que verse junto a la respuesta que se perderá.
       if (unsaved) threads.appendLive(session, [{ role: "system", text: t("chat.turn.unsaved"), meta: "fallo" }]);
     });
+    const isRetained = () => session === sessionId() || activeView.recentTaskIds().includes(session);
     const projectId = session === sessionId() ? project() : activeView.taskProject(session) ?? taskQueues.saved(session)?.project ?? tareaDelRiel(session)?.folder;
     try {
       // El motor no pudo escribir el turno: el disco no lo tiene, y releerlo
       // borraría del chat la respuesta que la persona acaba de ver llegar.
       if (unsaved) return;
-      if (projectId !== undefined) {
+      if (isRetained() && projectId !== undefined) {
         const result = await leerTarea(projectId, session);
-        if (generation === workspaceContext.generation() && revision === turnRevisions.get(session))
-          loadResult(session, result, true, generation);
+        if (generation === workspaceContext.generation() && revision === turnRevisions.get(session)) {
+          if (isRetained()) loadResult(session, result, true, generation);
+          else soltarHilo(session);
+        }
       } else soltarHilo(session);
     } catch {
       // El fallo de lectura conserva lo recibido en vivo y no revive el proceso.

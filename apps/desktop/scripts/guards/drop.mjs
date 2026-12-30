@@ -35,21 +35,27 @@ import { relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { walkFiles } from "../git.mjs";
 
-const RAIZ = fileURLToPath(new URL("../../src", import.meta.url));
+const RAIZ = fileURLToPath(new URL("../../../..", import.meta.url));
+const ROOTS = [
+  fileURLToPath(new URL("../../src", import.meta.url)),
+  fileURLToPath(new URL("../../../../packages", import.meta.url)),
+];
 const ESCUCHA = /onDragDropEvent/;
 const CONVIERTE = /devicePixelRatio/;
 
 const fugas = [];
 let escuchan = 0;
-for (const f of walkFiles(RAIZ, [".ts", ".tsx"])) {
-  const fuente = readFileSync(f, "utf8");
-  if (!ESCUCHA.test(fuente)) continue;
-  escuchan += 1;
-  fuente.split("\n").forEach((l, i) => {
-    // Un comentario que lo nombra está explicando por qué no se usa.
-    if (/^\s*(\/\/|\*|\/\*)/.test(l)) return;
-    if (CONVIERTE.test(l)) fugas.push(`${relative(RAIZ, f)}:${i + 1}  ${l.trim()}`);
-  });
+for (const dir of ROOTS) {
+  for (const f of walkFiles(dir, [".ts", ".tsx"])) {
+    const fuente = readFileSync(f, "utf8");
+    if (!ESCUCHA.test(fuente)) continue;
+    escuchan += 1;
+    fuente.split("\n").forEach((l, i) => {
+      // Un comentario que lo nombra está explicando por qué no se usa.
+      if (/^\s*(\/\/|\*|\/\*)/.test(l)) return;
+      if (CONVIERTE.test(l)) fugas.push(`${relative(RAIZ, f)}:${i + 1}  ${l.trim()}`);
+    });
+  }
 }
 
 if (escuchan === 0) {

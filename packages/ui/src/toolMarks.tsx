@@ -29,14 +29,6 @@ export function CuaMark(props: { size?: number }) {
 }
 
 /**
- * El favicon de danil.ai: la marca de Danil, en el color del texto que la rodea.
- * @layer atom — Marca de Danil en el color del texto.
- */
-export function TerminusMark(props: { size?: number }) {
-  return <MarcaServicio id="danil" size={props.size} />;
-}
-
-/**
  * La marca de una herramienta con dueño: el servicio si lo conocemos, o una
  * baldosa con su inicial. La baldosa no afirma un dueño que no sabemos, y la
  * fila escribe el nombre del servidor al lado, así que nunca queda solo el

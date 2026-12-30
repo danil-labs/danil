@@ -120,7 +120,9 @@ pub(super) fn handoff_legacy_install_dir(args: &[std::ffi::OsString]) -> bool {
     let Some(target) = legacy_install_handoff_target(&own, registered.as_deref()) else {
         return false;
     };
+    // Relanza la app nueva y sale sin esperar (proceso largo: a propósito).
     let mut cmd = std::process::Command::new(&target);
+    crate::util::no_console_window(&mut cmd);
     if args.len() > 1 {
         cmd.args(&args[1..]);
     }
@@ -367,9 +369,9 @@ pub(super) fn sweep_legacy_macos_launch_agents(home: &Path) {
         #[cfg(target_os = "macos")]
         {
             let uid = unsafe { libc::geteuid() };
-            let _ = std::process::Command::new("launchctl")
-                .args(["bootout", &format!("gui/{uid}"), &plist.to_string_lossy()])
-                .status();
+            let mut cmd = std::process::Command::new("launchctl");
+            cmd.args(["bootout", &format!("gui/{uid}"), &plist.to_string_lossy()]);
+            let _ = crate::util::output_with_timeout(&mut cmd, std::time::Duration::from_secs(10));
         }
         let _ = std::fs::remove_file(&plist);
     }
@@ -689,13 +691,13 @@ mod tests {
     }
 
     #[test]
-    fn a_foreign_terminus_folder_beside_ours_is_never_swept() {
+    fn a_foreign_legacy_named_folder_beside_ours_is_never_swept() {
         let root = tempfile::tempdir().expect("tempdir");
         let ours = root.path().join("Danil");
         let theirs = root.path().join(super::LEGACY_PRODUCT_NAME);
         std::fs::create_dir_all(&ours).expect("ours");
         std::fs::create_dir_all(&theirs).expect("theirs");
-        // Otro producto llamado Terminus: tiene `uninstall.exe` y `kn.exe`, ninguna marca nuestra.
+        // Otro producto con el nombre anterior: tiene `uninstall.exe` y `kn.exe`, ninguna marca nuestra.
         std::fs::write(theirs.join("uninstall.exe"), b"").expect("uninstall");
         std::fs::write(theirs.join("kn.exe"), b"").expect("kn");
         assert_eq!(super::sibling_legacy_install_dir(&ours, None), None);
@@ -705,7 +707,11 @@ mod tests {
             Some(theirs.clone())
         );
         // Con una marca de Danil (ventana 0.3.x apartada) también.
-        std::fs::write(theirs.join("old_81234_terminus.exe"), b"").expect("marker");
+        std::fs::write(
+            theirs.join(format!("old_81234_{}", super::LEGACY_WINDOW_EXE)),
+            b"",
+        )
+        .expect("marker");
         assert_eq!(
             super::sibling_legacy_install_dir(&ours, None),
             Some(theirs.clone())
@@ -714,16 +720,17 @@ mod tests {
 
     #[test]
     fn each_danil_marker_identifies_the_legacy_folder() {
+        let legacy_exe = super::LEGACY_WINDOW_EXE;
         for marker in [
-            "terminus.exe",
-            "Danil-Desktop.exe",
-            "old_terminus.exe",
-            "old_9_terminus.exe",
-            "old_seldon-runtime.exe",
-            "old_9_seldon-runtime.exe",
+            legacy_exe.to_owned(),
+            "Danil-Desktop.exe".to_owned(),
+            format!("old_{legacy_exe}"),
+            format!("old_9_{legacy_exe}"),
+            "old_seldon-runtime.exe".to_owned(),
+            "old_9_seldon-runtime.exe".to_owned(),
         ] {
             let dir = tempfile::tempdir().expect("tempdir");
-            std::fs::write(dir.path().join(marker), b"").expect("marker");
+            std::fs::write(dir.path().join(&marker), b"").expect("marker");
             assert!(super::has_danil_install_marker(dir.path()), "{marker}");
         }
         let dir = tempfile::tempdir().expect("tempdir");
