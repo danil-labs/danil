@@ -487,7 +487,6 @@ test("insufficient_funds_for_request muestra saldo restante en es y en, acción 
 
   // Singular, inglés y ausencia de saldo (la pantalla nunca adivina).
   const oneCreditStatus = statusDelHilo({
-    role: "system",
     meta: "fallo",
     text: "",
     fallo: {
@@ -502,7 +501,6 @@ test("insufficient_funds_for_request muestra saldo restante en es y en, acción 
   assert.equal(formatStatusPhrase(st, "en"), "Your balance isn't enough for this answer. You have 3.5 credits left.");
 
   const noBalanceStatus = statusDelHilo({
-    role: "system",
     meta: "fallo",
     text: "",
     fallo: { clase: "sin_saldo", motivo: "insufficient_funds_for_request", detail: "402" },
