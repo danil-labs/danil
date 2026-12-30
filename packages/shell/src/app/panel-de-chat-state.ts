@@ -26,6 +26,7 @@ import { type SessionRow } from "../../../ui/src/lib/session-row.ts";
 import { launcherOf } from "../../../ui/src/lib/tasks/index.ts";
 import { createEffect, createMemo, createResource, createSignal, onCleanup, type Accessor, type Setter } from "solid-js";
 import { agentsReadKey, sharedRead } from "../../../engine-client/src/shared-read.ts";
+import { machines } from "../../../features/machines/src/queries/store";
 
 /** Lo que el bloque usaba del cuerpo de App. */
 export type PanelDeChatStateDeps = {
@@ -275,11 +276,17 @@ export function createPanelDeChatState(deps: PanelDeChatStateDeps) {
        `onCleanup` de `watchProfiles` suelta la lectura anterior. */
     /** La máquina del agente de la celda: la de su tarea o, sin tarea, la del borrador. Su perfil se lee
      *  y se escribe ahí (`watchProfiles` y las escrituras de su perfil); `null` es la de la ventana. */
-    const maquinaDelAgente = () => pp.sesion
+    const maquinaDelAgente = createMemo(() => pp.sesion
       ? filaDe(pp.sesion)?.machine ?? machineOf(pp.sesion)?.headers["x-danil-machine"] ?? null
-      : draftMachine() ?? (capabilities().nativeWindow ? null : rememberedRunOn(workspaceActivo()));
+      : draftMachine() ?? (capabilities().nativeWindow ? null : rememberedRunOn(workspaceActivo())));
     const enLaMaquinaDelAgente = (machine: string | null) => (machine ? { headers: { "x-danil-machine": machine } } : undefined);
-    const perfilesDelProyecto = createMemo(() => watchProfiles(pp.proyecto ?? project(), maquinaDelAgente()));
+    const claveDePerfiles = createMemo(() => {
+      const m = maquinaDelAgente();
+      const list = machines();
+      const solo = list.find((r) => r.local)?.id ?? (!capabilities().nativeWindow && list.length === 1 ? list[0].id : null);
+      return `${pp.proyecto ?? project()}\u0000${m && m !== solo ? m : ""}`;
+    });
+    const perfilesDelProyecto = createMemo(() => { const [p, m] = claveDePerfiles().split("\u0000"); return watchProfiles(p, m || null); });
     const profiles = () => perfilesDelProyecto()();
     const cellProfile = () => {
       const name = identidadVisualDeLaCelda();
