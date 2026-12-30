@@ -584,10 +584,7 @@ assert.equal(inboxLoads.at(-1), "login", "el título de la tarea la abre");
 assert.deepEqual(inboxApp.failures, []);
 inboxApp.w.close();
 
-// Los árboles montados conservan sus relojes: el proceso no termina solo.
-process.exit(0);
-
-// Va al final de mount-agents.mjs: el filtro enseña al agente con el mismo nombre que el riel.
+// El filtro enseña al agente con el mismo nombre que el riel.
 {
   const app = await boot("listo", "agent-filter-name", { ...bubbleResponses, list_agent_profiles: { Holmes: { display_name: "Operaciones", background: null, veil: 0, provider: null, model: null, effort: null, hidden: false } } });
   const d = app.w.document;
@@ -606,3 +603,6 @@ process.exit(0);
   assert.deepEqual([...d.querySelectorAll('[role="group"][aria-label="Agente"] [role="menuitemradio"]')].map((b) => b.textContent.trim()),
     ["Todos", "Operaciones"], "el filtro nombra al agente como el riel");
 }
+
+// Los árboles montados conservan sus relojes: el proceso no termina solo.
+process.exit(0);
