@@ -508,12 +508,46 @@ test("insufficient_funds_for_request muestra saldo restante en es y en, acción 
   assert.equal(formatStatusPhrase(noBalanceStatus, "es"), "Tu saldo no alcanza para esta respuesta.");
   assert.equal(formatStatusPhrase(noBalanceStatus, "en"), "Your balance isn't enough for this answer.");
 
-  // Selección de modelo más ligero solo cuando existe y no está bloqueado.
-  const mkOpt = (id: string, label: string) => ({
+  // Botón de modelo más ligero: solo aparece cuando el servidor manda `affordable_model`
+  // (lista cerrada `danil/ligero` | `danil/equilibrado`) y el modelo actual es estrictamente más capaz.
+  // La app nunca deduce qué modelo cabe.
+  const rowWithAffordable = {
+    role: "system",
+    meta: "fallo",
+    text: "crudo",
+    fallo: {
+      clase: "sin_saldo",
+      motivo: "insufficient_funds_for_request",
+      status_class: "action_required" as const,
+      action: "top_up",
+      detail: "402",
+      available_mxn_micro: "1200000",
+      model: "danil-credits/danil/avanzado",
+      affordable_model: "danil/ligero",
+    },
+  };
+  assert.equal(statusDelHilo(rowWithAffordable).affordableModel, "danil/ligero");
+  assert.equal(statusDelHilo(row).affordableModel, undefined);
+  assert.equal(
+    statusDelHilo({
+      ...rowWithAffordable,
+      fallo: { ...rowWithAffordable.fallo, affordable_model: "danil/avanzado" },
+    }).affordableModel,
+    undefined,
+  );
+  assert.equal(
+    statusDelHilo({
+      ...rowWithAffordable,
+      fallo: { ...rowWithAffordable.fallo, affordable_model: "otro/modelo" },
+    }).affordableModel,
+    undefined,
+  );
+
+  const mkOpt = (id: string, label: string, usable = true) => ({
     key: `danil-credits-claude:${id}`,
     agent: "claude",
     superficie: "danil-credits-claude",
-    usable: true,
+    usable,
     proveedor: { id: "danil-credits", label: "Danil Credits", logo: "danil" },
     model: { id, label, gratis: false },
   });
@@ -522,27 +556,78 @@ test("insufficient_funds_for_request muestra saldo restante en es y en, acción 
     mkOpt("danil-credits/danil/equilibrado", "Equilibrado"),
     mkOpt("danil-credits/danil/avanzado", "Avanzado"),
   ];
+  // 1) Alcanza para Ligero y no para Equilibrado: ofrece Ligero directamente (salta Equilibrado).
   assert.equal(
     lighterCreditsOption({
-      usedModel: "danil-credits/danil/avanzado",
+      affordableModel: "danil/ligero",
+      currentModel: "danil-credits/danil/avanzado",
+      currentSurface: "danil-credits-claude",
+      options,
+    })?.model.id,
+    "danil-credits/danil/ligero",
+  );
+  // Alcanza para Equilibrado desde Avanzado -> ofrece Equilibrado.
+  assert.equal(
+    lighterCreditsOption({
+      affordableModel: "danil/equilibrado",
       currentModel: "danil-credits/danil/avanzado",
       currentSurface: "danil-credits-claude",
       options,
     })?.model.id,
     "danil-credits/danil/equilibrado",
   );
+  // Alcanza para Ligero desde Equilibrado -> ofrece Ligero.
   assert.equal(
     lighterCreditsOption({
-      usedModel: "danil-credits/danil/equilibrado",
+      affordableModel: "danil/ligero",
       currentModel: "danil-credits/danil/equilibrado",
       currentSurface: "danil-credits-claude",
       options,
     })?.model.id,
     "danil-credits/danil/ligero",
   );
+  // 2) No alcanza para ninguno (servidor omite `affordable_model`) -> sin botón, solo «Comprar créditos».
   assert.equal(
     lighterCreditsOption({
-      usedModel: "danil-credits/danil/ligero",
+      affordableModel: null,
+      currentModel: "danil-credits/danil/avanzado",
+      currentSurface: "danil-credits-claude",
+      options,
+    }),
+    null,
+  );
+  // 3) Sin campo `affordable_model` -> nunca deduce un nivel más ligero.
+  assert.equal(
+    lighterCreditsOption({
+      affordableModel: undefined,
+      currentModel: "danil-credits/danil/avanzado",
+      currentSurface: "danil-credits-claude",
+      options,
+    }),
+    null,
+  );
+  assert.equal(
+    lighterCreditsOption({
+      affordableModel: undefined,
+      currentModel: "danil-credits/danil/equilibrado",
+      currentSurface: "danil-credits-claude",
+      options,
+    }),
+    null,
+  );
+  // 4) Modelo actual igual o menos capaz que el sugerido -> sin botón.
+  assert.equal(
+    lighterCreditsOption({
+      affordableModel: "danil/equilibrado",
+      currentModel: "danil-credits/danil/equilibrado",
+      currentSurface: "danil-credits-claude",
+      options,
+    }),
+    null,
+  );
+  assert.equal(
+    lighterCreditsOption({
+      affordableModel: "danil/equilibrado",
       currentModel: "danil-credits/danil/ligero",
       currentSurface: "danil-credits-claude",
       options,
@@ -551,7 +636,26 @@ test("insufficient_funds_for_request muestra saldo restante en es y en, acción 
   );
   assert.equal(
     lighterCreditsOption({
-      usedModel: undefined,
+      affordableModel: "danil/ligero",
+      currentModel: "danil-credits/danil/ligero",
+      currentSurface: "danil-credits-claude",
+      options,
+    }),
+    null,
+  );
+  assert.equal(
+    lighterCreditsOption({
+      affordableModel: "danil/ligero",
+      currentModel: "opencode-go/kimi",
+      currentSurface: "opencode",
+      options,
+    }),
+    null,
+  );
+  // 5) Valor fuera de lista cerrada, bloqueado o no disponible -> sin botón.
+  assert.equal(
+    lighterCreditsOption({
+      affordableModel: "danil/avanzado",
       currentModel: "danil-credits/danil/avanzado",
       currentSurface: "danil-credits-claude",
       options,
@@ -560,8 +664,8 @@ test("insufficient_funds_for_request muestra saldo restante en es y en, acción 
   );
   assert.equal(
     lighterCreditsOption({
-      usedModel: "danil-credits/danil/avanzado",
-      currentModel: "danil-credits/danil/equilibrado",
+      affordableModel: "danil-credits/danil/ligero",
+      currentModel: "danil-credits/danil/avanzado",
       currentSurface: "danil-credits-claude",
       options,
     }),
@@ -569,11 +673,20 @@ test("insufficient_funds_for_request muestra saldo restante en es y en, acción 
   );
   assert.equal(
     lighterCreditsOption({
-      usedModel: "danil-credits/danil/avanzado",
+      affordableModel: "danil/ligero",
       currentModel: "danil-credits/danil/avanzado",
       currentSurface: "danil-credits-claude",
       options,
       modelLocked: true,
+    }),
+    null,
+  );
+  assert.equal(
+    lighterCreditsOption({
+      affordableModel: "danil/ligero",
+      currentModel: "danil-credits/danil/avanzado",
+      currentSurface: "danil-credits-claude",
+      options: [mkOpt("danil-credits/danil/ligero", "Ligero", false)],
     }),
     null,
   );

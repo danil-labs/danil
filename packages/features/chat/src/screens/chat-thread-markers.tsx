@@ -98,7 +98,7 @@ function HitoDelHilo(props: {
   const lighterOption = () =>
     status().code === "insufficient_funds_for_request" && props.onModel
       ? lighterCreditsOption({
-          usedModel: props.msg.fallo?.model,
+          affordableModel: status().affordableModel,
           currentModel: props.model,
           currentSurface: props.superficie,
           options: props.opciones,

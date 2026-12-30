@@ -1,6 +1,10 @@
 import { isDiskFull } from "../disk-space.ts";
 import { isChunkLoadError, isChunkReloading } from "../new-version.ts";
 import {
+  type DanilCreditsAffordableModel,
+  isDanilCreditsAffordableModel,
+} from "../tasks/danil-services.ts";
+import {
   CLASS_FALLBACK_MESSAGE_KEY,
   STATUS_CATALOG,
   isStatusClass,
@@ -56,6 +60,12 @@ function readValidAmountMicro(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const trimmed = value.trim();
   return AMOUNT_MICRO_RE.test(trimmed) ? trimmed : undefined;
+}
+
+function readValidAffordableModel(value: unknown): DanilCreditsAffordableModel | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return isDanilCreditsAffordableModel(trimmed) ? trimmed : undefined;
 }
 
 function normalizeCodeString(raw: string): string | null {
@@ -167,6 +177,7 @@ type ProducerMeta = {
   canWake?: boolean;
   availableMxnMicro?: string;
   model?: string;
+  affordableModel?: DanilCreditsAffordableModel;
 };
 
 function readProducerMeta(error: unknown, now: number, depth = 0): ProducerMeta {
@@ -184,6 +195,7 @@ function readProducerMeta(error: unknown, now: number, depth = 0): ProducerMeta 
   const canWake = typeof error.canWake === "boolean" ? error.canWake : nested.canWake;
   const availableMxnMicro = readValidAmountMicro(error.available_mxn_micro) ?? nested.availableMxnMicro;
   const model = typeof error.model === "string" && error.model.trim() ? error.model.trim() : nested.model;
+  const affordableModel = readValidAffordableModel(error.affordable_model) ?? nested.affordableModel;
 
   let resumesAt = nested.resumesAt;
   let resumesKind = nested.resumesKind;
@@ -201,7 +213,7 @@ function readProducerMeta(error: unknown, now: number, depth = 0): ProducerMeta 
     resumesKind = "resumes";
   }
 
-  return { statusClass, action, resumesAt, resumesKind, machineState, canWake, availableMxnMicro, model };
+  return { statusClass, action, resumesAt, resumesKind, machineState, canWake, availableMxnMicro, model, affordableModel };
 }
 
 export function extractDiagnostic(error: unknown): string {
@@ -306,6 +318,7 @@ export function statusOf(error: unknown, ctx: StatusContext = {}): Status {
     ...(meta.resumesAt !== undefined ? { resumesAt: meta.resumesAt, resumesKind: meta.resumesKind } : {}),
     ...(meta.availableMxnMicro !== undefined ? { availableMxnMicro: meta.availableMxnMicro } : {}),
     ...(meta.model !== undefined ? { model: meta.model } : {}),
+    ...(meta.affordableModel !== undefined ? { affordableModel: meta.affordableModel } : {}),
     ...(entry.autoRetry ? { autoRetry: entry.autoRetry } : {}),
     ...(entry.retryable !== undefined ? { retryable: entry.retryable } : {}),
     detail,
@@ -336,6 +349,7 @@ export function statusOfTurn(fallo: TurnFailureInput, ctx: StatusContext = {}): 
       vuelve_en: fallo.vuelve_en,
       available_mxn_micro: fallo.available_mxn_micro,
       model: fallo.model,
+      affordable_model: fallo.affordable_model,
     },
     { ...ctx, now },
   );

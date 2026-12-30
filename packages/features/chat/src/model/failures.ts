@@ -22,9 +22,8 @@ import {
 } from "../../../../ui/src/lib/status/index.ts";
 import {
   DANIL_CREDITS_CLAUDE_SURFACE,
-  isDanilCreditsModel,
-  lighterDanilCreditsTier,
-  normalizeDanilCreditsModelId,
+  isDanilCreditsTierMoreCapable,
+  parseAffordableDanilCreditsModel,
 } from "../../../../ui/src/lib/tasks/index.ts";
 
 /** The class of a turn that could not start because a chunk of this tab is gone: a newer deploy is out. */
@@ -52,6 +51,8 @@ export type FalloDelTurno = {
   available_mxn_micro?: string;
   /** Modelo usado en el turno que falló, cuando el motor lo selló. */
   model?: string;
+  /** Modelo más capaz por debajo del pedido para el que sí alcanza (`danil/ligero` | `danil/equilibrado`). */
+  affordable_model?: string;
 };
 
 /** Con qué cuenta siguió una tarea cortada por cupo. Ver `quota::QuotaResume`. */
@@ -386,11 +387,12 @@ export function prosaDelCambioPorCupo(c: CambioPorCupo) {
 }
 
 /**
- * Elige la opción de modelo de Danil Credits más ligera que `usedModel`, solo si existe y está disponible.
- * Nunca adivina el modelo usado cuando el turno no lo informó explícitamente.
+ * Resuelve la opción de modelo sugerida por el servidor (`affordable_model`, lista cerrada),
+ * solo si existe en el catálogo utilizable y el modelo actual es estrictamente más capaz.
+ * La app nunca deduce qué modelo cabe: sin `affordableModel` devuelve `null`.
  */
 export function lighterCreditsOption(params: {
-  usedModel?: string | null;
+  affordableModel?: string | null;
   currentModel?: string | null;
   currentSurface?: string | null;
   options?: readonly OpcionDeModelo[];
@@ -398,20 +400,15 @@ export function lighterCreditsOption(params: {
   lockedAgent?: string;
 }): OpcionDeModelo | null {
   if (params.modelLocked) return null;
-  const usable = (params.options ?? []).filter(
+  const targetTier = parseAffordableDanilCreditsModel(params.affordableModel);
+  if (!targetTier) return null;
+  if (!isDanilCreditsTierMoreCapable(params.currentModel, targetTier)) return null;
+  const candidates = (params.options ?? []).filter(
     (option) =>
       option.usable &&
       (!params.lockedAgent || option.agent === params.lockedAgent) &&
-      isDanilCreditsModel(option.model.id),
+      option.model.id === targetTier,
   );
-  if (usable.length === 0) return null;
-  const targetTier = lighterDanilCreditsTier(
-    params.usedModel,
-    usable.map((option) => option.model.id),
-  );
-  if (!targetTier) return null;
-  if (normalizeDanilCreditsModelId(params.currentModel) === targetTier) return null;
-  const candidates = usable.filter((option) => option.model.id === targetTier);
   if (candidates.length === 0) return null;
   return (
     candidates.find((option) => params.currentSurface && option.superficie === params.currentSurface) ??

@@ -46,6 +46,8 @@ export type Status = {
   availableMxnMicro?: string;
   /** Modelo usado en el turno que falló, cuando el productor lo informa explícitamente. */
   model?: string;
+  /** Modelo más capaz por debajo del pedido para el que sí alcanza el saldo (`danil/ligero` | `danil/equilibrado`). */
+  affordableModel?: "danil/ligero" | "danil/equilibrado";
   autoRetry?: AutoRetry;
   retryable?: boolean;
   /** Solo se muestra en interfaz si `clase === "error"`. */
@@ -83,6 +85,8 @@ export type TurnFailureInput = {
   available_mxn_micro?: string;
   /** Modelo solicitado en el turno que falló, si el motor lo selló. */
   model?: string;
+  /** Modelo más capaz por debajo del pedido para el que sí alcanza el saldo (`danil/ligero` | `danil/equilibrado`). */
+  affordable_model?: string;
 };
 
 export type StatusPresentation = {

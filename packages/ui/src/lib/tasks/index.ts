@@ -61,11 +61,13 @@ export { type WorkState, WORK_STATES, workStateOf } from "./workState.ts";
 export { type ModelSession, type Surface, type SurfaceCapabilities, type SurfaceModel, chipModel, defaultSurfaceModel, menuSurfaces, surfaceHas, surfaceOf } from "./surfaces.ts";
 
 export {
+  DANIL_CREDITS_AFFORDABLE_MODELS,
   DANIL_CREDITS_CLAUDE_SURFACE,
   DANIL_CREDITS_MODEL,
   DANIL_CREDITS_SURFACE,
   DANIL_CREDITS_TIERS,
   type CreditsBalanceState,
+  type DanilCreditsAffordableModel,
   type DanilCreditsTierId,
   type DanilService,
   creditsBalanceState,
@@ -74,10 +76,12 @@ export {
   formatCreditsFromMicro,
   formatCreditsInteger,
   danilServiceOf,
+  isDanilCreditsAffordableModel,
   isDanilCreditsModel,
   isDanilCreditsSurface,
-  lighterDanilCreditsTier,
+  isDanilCreditsTierMoreCapable,
   normalizeDanilCreditsModelId,
+  parseAffordableDanilCreditsModel,
 } from "./danil-services.ts";
 export { modelPresentation, providerMark, routerAvailable, routerOfferState, type RouterOfferState } from "./model-presentation.ts";
 export {
