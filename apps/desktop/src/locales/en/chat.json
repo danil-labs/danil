@@ -398,8 +398,8 @@
     "other": "Transcript read from the {agent} CLI: {from} of {count} replies"
   },
   "chat.transcript.saved": "Transcript saved by Danil",
-  "chat.previous_chat.note": "This is an earlier chat with {agent}.",
-  "chat.previous_chat.note_unnamed": "This is an earlier chat with an agent.",
+  "chat.previous_chat.status": "This is an earlier chat with {agent}.",
+  "chat.previous_chat.status_unnamed": "This is an earlier chat with an agent.",
   "chat.previous_chat.continue": "Continue with {agent}",
   "chat.inbox.a_task": "a task",
   "chat.inbox.finished": "“{title}” finished.",

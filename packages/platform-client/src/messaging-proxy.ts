@@ -12,6 +12,8 @@ import { csrfRequest } from "./csrf-cache.ts";
 import { newIdempotencyKey } from "./idempotency.ts";
 
 const ALLOWED_METHODS = new Set<EdgeMethod>(["GET", "POST", "PATCH", "PUT", "DELETE"]);
+export const MESSAGING_CHANNELS_PROXY_PATH = "/v1/messaging/channels";
+export const CUSTOM_CONNECTORS_PROXY_PATH = "/v1/connectors/custom";
 const ALLOWED_CONNECTOR_ROOTS = new Set(["catalog", "custom", "installations"]);
 const BLOCKED_SEGMENTS = new Set(["internal", "admin", "operator"]);
 const BLOCKED_MESSAGING_ROOTS = new Set(["events", "widget"]);

@@ -149,7 +149,6 @@ const ENCABEZADOS: Record<SettingsEntryId, { name: () => string; subtitle?: () =
   extensions: { name: () => t("settings.entry.extensions"), icono: () => <Puzzle size={15} /> },
   "personal-ai-agent": {
     name: () => t("settings.entry.personal_ai_agent"),
-    subtitle: () => t("settings.entry.personal_ai_agent_subtitle"),
     icono: () => <BotMessageSquare size={15} />,
   },
   maintenance: { name: () => t("settings.entry.maintenance"), icono: () => <Wrench size={15} /> },

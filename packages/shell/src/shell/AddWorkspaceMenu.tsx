@@ -119,13 +119,13 @@ export default function AddWorkspaceMenu(props: {
           <Show when={!freeNothing()} fallback={<p role="status" class="m-0 px-2 py-2 text-ui text-neutral-700" data-free-desk="">{t("onboarding.free_empty.body")}</p>}>
             <Pressable role="menuitem" class={entry} data-add-danil-step="" onClick={add}>
               <LogIn size={15} aria-hidden="true" />
-              <span>{t("shell.workspaces.add_danil")}<small class="block text-caption text-neutral-500">{t("shell.workspaces.add_subtitle")}</small></span>
+              <span>{t("shell.workspaces.add_danil")}</span>
             </Pressable>
           </Show>
           <Show when={canCreate()}>
             <Pressable role="menuitem" class={entry} data-create-workspace={freeOnly() ? undefined : ""} data-hire-plan={freeOnly() ? "" : undefined} onClick={() => { close(); void openCreateWorkspace(props.sessions.groups()); }}>
               <FolderPlus size={15} aria-hidden="true" />
-              <span>{t(freeOnly() ? "shell.workspaces.hire_plan" : "shell.workspaces.create")}<small class="block text-caption text-neutral-500">{t("shell.workspaces.create_subtitle")}</small></span>
+              <span>{t(freeOnly() ? "shell.workspaces.hire_plan" : "shell.workspaces.create")}</span>
             </Pressable>
           </Show>
           <Show when={props.hidden.length}>
