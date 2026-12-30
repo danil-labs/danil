@@ -2,7 +2,7 @@ import FolderPlus from "lucide-solid/icons/folder-plus";
 import LogIn from "lucide-solid/icons/log-in";
 import { Pressable } from "../../../ui/src/Pressable";
 import type { WorkspaceAddLink } from "../../../session/src/workspace-add-link";
-import { createEffect, createMemo, createResource, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { t } from "../../../ui/src/lib/i18n";
 import { cn } from "../../../ui/src/lib/utils";
 import { Input } from "../../../ui/src/Input";
@@ -28,17 +28,29 @@ export function WebWorkspacePicker(props: {
   isOpen?: (row: PickerRow) => boolean;
   onSelect?: (row: PickerRow) => void;
 }) {
+  type CatalogResult = Awaited<ReturnType<WorkspacePicker["catalog"]>>;
   const [catalogFailed, setCatalogFailed] = createSignal(false);
-  const [data, { refetch }] = createResource<Awaited<ReturnType<WorkspacePicker["catalog"]>> | undefined>(async (_, { value }) => {
+  const [data, setData] = createSignal<CatalogResult | undefined>(undefined);
+  const [loading, setLoading] = createSignal(true);
+  let loadSeq = 0;
+  let disposed = false;
+  onCleanup(() => { disposed = true; });
+  async function refetch() {
+    const seq = ++loadSeq;
+    setLoading(true);
     try {
       const result = await props.picker.catalog();
+      if (disposed || seq !== loadSeq) return;
       setCatalogFailed(false);
-      return result;
+      setData(() => result);
     } catch {
+      if (disposed || seq !== loadSeq) return;
       setCatalogFailed(true);
-      return value;
+    } finally {
+      if (!disposed && seq === loadSeq) setLoading(false);
     }
-  });
+  }
+  void refetch();
   const [admittingOrg, setAdmittingOrg] = createSignal<string>();
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
@@ -50,14 +62,14 @@ export function WebWorkspacePicker(props: {
     org.email ||
     t("shell.workspaces.label");
   const subtitleOf = (org: PickerOrg) => {
-    const repeated = (data.latest?.organizations.filter(other => nameOf(other) === nameOf(org)).length ?? 0) > 1;
+    const repeated = (data()?.organizations.filter(other => nameOf(other) === nameOf(org)).length ?? 0) > 1;
     return [nameOf(org), repeated && org.email ? org.email : ""].filter(Boolean).join(" · ");
   };
   const stateOf = (org: PickerOrg) => org.catalog_state === "unavailable" ? t("shell.workspaces.catalog_unavailable") : "";
   // P1 de Alejandro y regla 11 (2026-11-30): ninguna fila deshabilitada. Cada organización es un destino útil o no
   // aparece (`pickerDestination`); al final, «Contratar un plan» (Free) o «Crear workspace» (de pago).
   const sections = createMemo(() => {
-    const result = data.latest;
+    const result = data();
     const ready: { org: PickerOrg; rows: PickerRow[] }[] = [];
     const pending: PickerOrg[] = [];
     const createFirst: PickerOrg[] = [];
@@ -74,14 +86,14 @@ export function WebWorkspacePicker(props: {
   // nada que agregar, el mensaje de Danil Desk. Sin saber el plan (lectura caída) no se le muestra a nadie la de Free.
   const freeOnly = () => {
     // Sin lista (cargando o lectura caída) no se sabe: no se rotula «Contratar un plan» a quien quizá ya paga.
-    const orgs = data.latest?.organizations ?? [];
+    const orgs = data()?.organizations ?? [];
     return orgs.length > 0 && orgs.every(org => classifyPlanState(org.plan) === "free");
   };
-  const nothing = () => !!data.latest && !sections().ready.length && !sections().pending.length && !sections().createFirst.length;
+  const nothing = () => !!data() && !sections().ready.length && !sections().pending.length && !sections().createFirst.length;
   const [naming, setNaming] = createSignal<string>();
   const [notice, setNotice] = createSignal("");
   /** La lista se pinta solo con algo dentro: carga, avisos, errores o filas (si no, quedaba una franja vacía). */
-  const hasList = () => (!data.latest && data.loading) || !!notice() || !!error() || !!catalogError() || !nothing();
+  const hasList = () => (!data() && loading()) || !!notice() || !!error() || !!catalogError() || !nothing();
   const [firstName, setFirstName] = createSignal("");
   // Una llave ASCII por intento (nunca el nombre: `Headers` rechaza «—», emoji o CJK); reintentar el mismo nombre la reusa.
   let attemptKey = crypto.randomUUID();
@@ -140,14 +152,14 @@ export function WebWorkspacePicker(props: {
     setAdmittingOrg(undefined);
     setBusy(false);
   }
-  const catalogError = () => catalogFailed() || data.latest?.partial;
+  const catalogError = () => catalogFailed() || data()?.partial;
   return <div data-web-workspace-picker="">
     <Show when={!(nothing() && freeOnly())} fallback={<p role="status" class="m-0 border-b border-border px-3 py-3 text-ui text-neutral-700" data-picker-free-desk="">{t("onboarding.free_empty.body")}</p>}>
       <p class="m-0 border-b border-border px-3 py-2.5 text-label font-semibold">{t("shell.workspaces.add")}</p>
     </Show>
     <Show when={hasList()}>
     <div class="max-h-64 space-y-2 overflow-y-auto p-3" data-picker-list="">
-      <Show when={!data.latest && data.loading}>
+      <Show when={!data() && loading()}>
         <div class="animate-pulse space-y-2" role="status" aria-label={t("shell.workspaces.danil_loading")}>
           <For each={[0, 1]}>{() => <div class="space-y-1">
             <div aria-hidden="true" class="h-2.5 w-24 rounded-sm bg-surface-muted" />
@@ -167,7 +179,7 @@ export function WebWorkspacePicker(props: {
         <div class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-error/25 bg-error/10 px-2.5 py-2 text-caption text-error-strong">
           <p role="alert" class="m-0">{t(error() || "shell.workspaces.catalog_error")}</p>
           <Show when={catalogError()}>
-            <Pressable role="menuitem" class="rounded-sm px-1.5 py-1 font-semibold hover:bg-error/10 focus-visible:outline-error" disabled={busy() || data.loading} onClick={() => void refetch()}>
+            <Pressable role="menuitem" class="rounded-sm px-1.5 py-1 font-semibold hover:bg-error/10 focus-visible:outline-error" disabled={busy() || loading()} onClick={() => void refetch()}>
               {t("common.part.retry")}
             </Pressable>
           </Show>
