@@ -36,7 +36,7 @@ const STATUS: Record<string, Record<string, unknown>> = {
   ends: { ...active, cancel_at_period_end: true },
   renews: active,
 };
-/** `?history=holds`: un apartado abierto, cobrado, devuelto y vencido, con importes sintéticos. */
+/** `?history=holds`: un apartado abierto, cobrado (con sobrante, exacto y con faltante), devuelto y vencido, con importes sintéticos. */
 const hold = (id: string, day: string, kind: string, change: string, outcome: string | null = null) =>
   ({ transaction_id: id, kind, occurred_at: `2026-11-${day}T18:00:00Z`, available_change: { currency: "MXN", amount_micro: change }, hold_outcome: outcome });
 const HOLDS = [
@@ -44,6 +44,8 @@ const HOLDS = [
   hold("h6", "27", "reservation_released", "0", "expired"),
   hold("h5", "26", "expire", "-30000000"),
   hold("h4", "25", "reservation_released", "20000000", "returned"),
+  hold("h3c", "24", "reservation_settled", "-1500000"),
+  hold("h3b", "24", "reservation_settled", "0"),
   hold("h3", "24", "reservation_settled", "12500000"),
   hold("h2", "23", "reservation_created", "-20000000"),
   hold("h1", "22", "purchase", "100000000"),

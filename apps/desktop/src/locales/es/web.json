@@ -247,6 +247,7 @@
   "web.billing_v2.tx_forfeit": "Créditos retirados al cancelar",
   "web.billing_v2.tx_reservation_created": "Apartado mientras la IA trabaja",
   "web.billing_v2.tx_reservation_settled": "Apartado cobrado",
+  "web.billing_v2.tx_reservation_leftover": "Sobrante devuelto tras el cobro",
   "web.billing_v2.tx_reservation_returned": "Apartado devuelto",
   "web.billing_v2.tx_reservation_partial": "Apartado devuelto en parte",
   "web.billing_v2.tx_reservation_expired": "Apartado vencido, sin devolución",

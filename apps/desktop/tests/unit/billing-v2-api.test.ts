@@ -151,7 +151,7 @@ test("the history adds up to the shown balance: open, charged, returned and expi
   const steps = [
     { item: { kind: "gift", changes: { gift: money("200") }, available_change: money("200"), hold_outcome: null }, shown: 200, label: "gift" },
     { item: { kind: "reservation_created", changes: held("-40", "40"), available_change: money("-40"), hold_outcome: null }, shown: 160, label: "reservation_created" },
-    { item: { kind: "reservation_settled", changes: held("20", "-40"), available_change: money("20"), hold_outcome: null }, shown: 180, label: "reservation_settled" },
+    { item: { kind: "reservation_settled", changes: held("20", "-40"), available_change: money("20"), hold_outcome: null }, shown: 180, label: "reservation_leftover" },
     { item: { kind: "reservation_created", changes: held("-40", "40"), available_change: money("-40"), hold_outcome: null }, shown: 140, label: "reservation_created" },
     { item: { kind: "reservation_released", changes: held("40", "-40"), available_change: money("40"), hold_outcome: "returned" }, shown: 180, label: "reservation_returned" },
     { item: { kind: "reservation_created", changes: held("-40", "40"), available_change: money("-40"), hold_outcome: null }, shown: 140, label: "reservation_created" },
@@ -166,6 +166,9 @@ test("the history adds up to the shown balance: open, charged, returned and expi
     assert.equal(transactionLabel(item), `web.billing_v2.tx_${label}`);
   }
   assert.equal(transactionLabel({ kind: "reservation_released" }), "web.billing_v2.tx_other", "without the outcome the screen does not guess");
+  for (const [amount, label] of [["12", "leftover"], ["0", "settled"], ["-12", "settled"]] as const)
+    assert.equal(transactionLabel({ kind: "reservation_settled", available_change: money(amount) }), `web.billing_v2.tx_reservation_${label}`, `settled hold with ${amount}`);
+  assert.equal(transactionLabel({ kind: "reservation_settled" }), "web.billing_v2.tx_reservation_settled", "without the amount it is only a charge");
   assert.equal(transactionLabel({ kind: "novel" }), "web.billing_v2.tx_other");
 });
 

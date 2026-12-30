@@ -247,6 +247,7 @@
   "web.billing_v2.tx_forfeit": "Credits removed on cancellation",
   "web.billing_v2.tx_reservation_created": "Held while the AI works",
   "web.billing_v2.tx_reservation_settled": "Hold charged",
+  "web.billing_v2.tx_reservation_leftover": "Unused part returned after charge",
   "web.billing_v2.tx_reservation_returned": "Hold returned",
   "web.billing_v2.tx_reservation_partial": "Hold partly returned",
   "web.billing_v2.tx_reservation_expired": "Hold expired, nothing returned",

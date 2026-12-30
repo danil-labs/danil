@@ -8,7 +8,8 @@ const HOLD_OUTCOMES = new Set(["returned", "partial", "expired", "closed"]);
 
 /**
  * La etiqueta de un movimiento. Un apartado liberado se nombra por lo que dice Treasury en `hold_outcome`; si no lo
- * dice, queda la etiqueta genérica: aquí no se deduce si algo volvió.
+ * dice, queda la etiqueta genérica: aquí no se deduce si algo volvió. Un apartado cobrado solo se llama «sobrante
+ * devuelto» cuando `available_change` es positivo; en cero, negativo o sin dato, es un cobro.
  */
 export function transactionLabel(item: Record<string, unknown>): string {
   const kind = String(item.kind ?? "");
@@ -16,6 +17,7 @@ export function transactionLabel(item: Record<string, unknown>): string {
     const outcome = String(item.hold_outcome ?? "");
     return HOLD_OUTCOMES.has(outcome) ? `web.billing_v2.tx_reservation_${outcome}` : "web.billing_v2.tx_other";
   }
+  if (kind === "reservation_settled" && BigInt(transactionAmount(item)?.amount_micro ?? "0") > 0n) return "web.billing_v2.tx_reservation_leftover";
   return TRANSACTION_KINDS.has(kind) ? `web.billing_v2.tx_${kind}` : "web.billing_v2.tx_other";
 }
 
