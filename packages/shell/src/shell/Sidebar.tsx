@@ -183,7 +183,7 @@ export default function Sidebar(props: SidebarProps) {
     get loading() { return !rosterListo(); },
     onTalk: props.onHablarCon,
     onOpenInboxAgent: props.onOpenInboxAgent,
-    onShowTasks: (agent) => cambiarVista({ ...vista(), agent }),
+    onShowTasks: (agent) => cambiarVista({ ...vista(), agent: vista().agent === agent ? null : agent }),
     onProfile: props.onAgentProfile,
     onSeeAll: () => props.onSettings("agentes"),
     onNewAgent: () => setCreatingAgentIn({ id: carpetaActual() ?? "", name: "" }),

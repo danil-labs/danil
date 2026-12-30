@@ -125,8 +125,8 @@ if (agentsToggle) {
 }
 const faceOf = (nameText) => [...(dock()?.querySelectorAll("[data-dock-agent]") ?? [])].find((b) => b.getAttribute("aria-label").startsWith(nameText));
 assert.ok(faceOf("Holmes"), "el dock enseña a Holmes");
-assert.equal(faceOf("Otro-repositorio"), undefined, "sin carpeta no aparecen agentes de repositorio");
-assert.equal(faceOf("Otro-proyecto"), undefined, "sin carpeta no aparecen agentes instalados en otro proyecto");
+assert.ok(faceOf("Otro-repositorio"), "el dock incluye agentes de repositorio de los proyectos del workspace");
+assert.ok(faceOf("Otro-proyecto"), "el dock incluye agentes instalados en proyectos del workspace");
 assert.match(faceOf("Holmes").getAttribute("aria-label"), /Despierto/, "su cara dice cómo está");
 assert.equal(faceOf("Holmes").getAttribute("title"), null, "la cara no abre un tooltip nativo");
 faceOf("Holmes").dispatchEvent(new bubbleApp.w.PointerEvent("pointerenter", { bubbles: false, pointerType: "mouse" }));
@@ -161,24 +161,23 @@ const bubbles = () => [...bubbleDocument.querySelectorAll("[data-bubble]")];
 assert.equal(bubbles().length, 0, "el chat persistente usa respuestas sin globo");
 assert.match(bubbleDocument.querySelector("#root").textContent, /Voy bien/);
 assert.ok(bubbleDocument.querySelector(".bg-chat-user"), "el input de la persona lleva el tinte de marca");
-const appFrame = bubbleDocument.querySelector('iframe[sandbox="allow-scripts"]');
-assert.ok(appFrame, "la MCP App aparece con el registro de herramientas cerrado");
-const workToggle = appFrame.closest("article").querySelector("button[aria-expanded]");
+const workToggle = bubbleDocument.querySelector('[data-conversacion] button[aria-expanded][aria-controls]');
 assert.equal(workToggle?.getAttribute("aria-expanded"), "false");
+workToggle.click();
+await sleep(250);
+assert.equal(workToggle.getAttribute("aria-expanded"), "true");
+const appFrame = bubbleDocument.querySelector('iframe[sandbox="allow-scripts"]');
+assert.ok(appFrame, "la MCP App no interactiva aparece al desplegar el registro de herramientas");
 const appReadsBeforeToggle = bubbleApp.commands.filter((c) => c === "read_mcp_app").length;
 assert.equal(appReadsBeforeToggle, 1, "las herramientas sin metadatos de UI no intentan abrir una MCP App");
 assert.equal(bubbleDocument.querySelector("#root").textContent.includes("Abrir vista interactiva"), false,
   "una llamada normal no deja un botón de vista");
-for (const expanded of ["true", "false"]) {
-  workToggle.click();
-  await sleep(50);
-  assert.equal(workToggle.getAttribute("aria-expanded"), expanded);
-  assert.equal(bubbleDocument.querySelector('iframe[sandbox="allow-scripts"]'), appFrame,
-    "plegar las herramientas no desmonta ni duplica la MCP App");
-}
 assert.equal(bubbleDocument.querySelectorAll('iframe[sandbox="allow-scripts"]').length, 1);
-assert.equal(bubbleApp.commands.filter((c) => c === "read_mcp_app").length, appReadsBeforeToggle,
-  "cambiar el pliegue no vuelve a consultar las herramientas");
+workToggle.click();
+await sleep(50);
+assert.equal(workToggle.getAttribute("aria-expanded"), "false");
+assert.equal(bubbleDocument.querySelector('iframe[sandbox="allow-scripts"]'), null,
+  "plegar las herramientas oculta la MCP App no interactiva");
 
 const editQueued = [...bubbleDocument.querySelectorAll("button")].find((button) =>
   button.getAttribute("aria-label")?.startsWith("Editar el mensaje"));
@@ -264,7 +263,13 @@ await sleep(80);
 await talkFromFolder(draftApp, "p", "Holmes");
 assert.match(draftDoc.querySelector("h1")?.textContent ?? "", /Holmes/);
 assert.equal(draftDoc.querySelector("h1")?.closest("header")?.querySelector("[data-astro-status]")?.dataset.astroStatus, "awake", "a new agent task opens with the agent awake and without the pulse");
+const roleTrigger = [...draftDoc.querySelectorAll("button")].find((b) => b.textContent?.includes("¿De qué se encarga?"));
+assert.ok(roleTrigger, "el encabezado ofrece abrir la descripción del agente");
+roleTrigger.click();
+await sleep(50);
 assert.match(draftDoc.body.textContent, /Revisa cambios del proyecto/);
+roleTrigger.click();
+await sleep(50);
 assert.match(draftDoc.querySelector("textarea")?.closest("[data-agent-page]")?.textContent ?? "", /Proyecto/, "the agent draft shows which project it writes in");
 assert.equal(draftDoc.querySelector('button[aria-label="Proyecto"]'), null, "an agent chat does not let the project change");
 assert.equal(draftDoc.querySelector('button[aria-label="Rama base"]'), null, "una carpeta kn no ofrece ramas");
@@ -477,8 +482,13 @@ assert.equal(previewOfCoordinator().querySelectorAll('[aria-label$="Está trabaj
   "el foco de actividad se apaga al terminar la última subtarea");
 const toolbarButtons = [...delegatedToolbar.parentElement.querySelectorAll("button")];
 assert.deepEqual(toolbarButtons.map(button => button.getAttribute("aria-label")), [
-  "Buscar en esta tarea", delegatedToolbar.getAttribute("aria-label"), "Panel de la tarea",
-], "la fila ordena búsqueda y subtareas, y acaba en el botón del panel de la tarea");
+  "Buscar en esta tarea", delegatedToolbar.getAttribute("aria-label"),
+], "la fila ordena búsqueda y subtareas");
+assert.equal(
+  threadDoc.querySelector('[data-panel-corner] button')?.getAttribute("aria-label"),
+  "Panel de la tarea",
+  "la esquina derecha acaba en el botón del panel de la tarea",
+);
 delegatedToolbar.click();
 await sleep(50);
 assert.equal([...threadDoc.querySelectorAll('button')].find(button => button.textContent === "Activas")?.getAttribute("aria-pressed"), "true",
@@ -493,6 +503,9 @@ assert.equal(threadDoc.querySelector('[data-delegated-list] [data-folder-chip]')
 threadDoc.querySelector('[data-delegated-list] [data-sesion="topic-work"]').click();
 await sleep(200);
 assert.equal(threadLoads.at(-1), "topic-work", "la tarjeta abre la tarea de su carpeta");
+assert.ok(threadDoc.querySelector('[data-subtask-thread="topic-work"]'), "una subtarea se abre en el panel lateral junto al coordinador");
+sidebarTask("topic-work").click();
+await sleep(200);
 threadDoc.querySelector('[data-task-coordinator]').click();
 await sleep(200);
 assert.equal(threadLoads.at(-1), "topic", "la tarea delegada regresa al coordinador");
@@ -503,7 +516,11 @@ assert.equal(threadDoc.querySelector('[data-subtask-thread="root-peer"]'), null,
 assert.equal(threadDoc.querySelector('[data-task-coordinator]'), null, "una sesión par no muestra banner de volver al coordinador");
 sidebarTask("topic").click();
 await sleep(200);
-assert.equal(threadDoc.querySelector("textarea"), null, "el tema anterior no abre turnos nuevos");
+assert.deepEqual(
+  [...threadDoc.querySelectorAll("textarea")].filter((el) => !el.closest("[data-subtask-thread]")),
+  [],
+  "el tema anterior no abre turnos nuevos",
+);
 await talkFromFolder(threadApp, "p", "Holmes");
 assert.equal(threadDoc.querySelector('[role="dialog"]'), null, "una conversación nueva abre el borrador del agente");
 assert.match(threadDoc.querySelector("h1")?.textContent ?? "", /Holmes/);
@@ -553,7 +570,14 @@ assert.match(agentSigned.textContent, /Watson/);
 assert.ok(agentSigned.closest("[class]").parentElement.querySelector('[role="img"], svg, img'), "y su cara");
 const taskSigned = inboxDoc.querySelector('[data-sender="task"] button');
 assert.equal(taskSigned?.textContent, "Corregir login", "un mensaje de tarea lleva su título");
-assert.ok(inboxDoc.querySelectorAll('[data-sender="system"]').length >= 2, "y lo que avisa el sistema se pinta como sistema, no como un mensaje");
+const systemFoldButtons = [...inboxDoc.querySelectorAll('[data-conversacion] button[aria-expanded][aria-controls]')];
+assert.equal(systemFoldButtons.length, 2, "los dos avisos de sistema entran como filas plegadas y no como mensajes");
+assert.equal(inboxDoc.querySelectorAll("[data-conversacion] article").length, 3, "solo los mensajes de usuario y agente se pintan como mensajes");
+for (const btn of systemFoldButtons) btn.click();
+await sleep(80);
+const systemNotesText = [...inboxDoc.querySelectorAll("[data-turn-activity-content]")].map((el) => el.textContent).join("\n");
+assert.match(systemNotesText, /Mensaje de @Watson\. Salto 1\./);
+assert.match(systemNotesText, /Mensaje de la tarea «Corregir login»\. Salto 1\./);
 taskSigned.click();
 await sleep(200);
 assert.equal(inboxLoads.at(-1), "login", "el título de la tarea la abre");

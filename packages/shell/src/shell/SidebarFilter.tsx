@@ -84,6 +84,23 @@ function SidebarFilterSections(props: SidebarFilterProps) {
           )}
         </For>
       </div>
+
+      <Show when={props.view.agent}>
+        {(selectedAgent) => (
+          <>
+            <span class="my-1 h-px bg-border" />
+            <div role="group" aria-label={t("shell.sidebar.view.agent")} class="grid gap-0.5">
+              <div class={titulo}>{t("shell.sidebar.view.agent")}</div>
+              <Opcion on={false} onSelect={() => set({ agent: null })}>
+                {t("shell.sidebar.view.all_agents")}
+              </Opcion>
+              <Opcion on={true} onSelect={() => set({ agent: null })}>
+                {selectedAgent()}
+              </Opcion>
+            </div>
+          </>
+        )}
+      </Show>
     </div>
   );
 }
