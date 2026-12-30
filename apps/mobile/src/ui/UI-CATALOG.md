@@ -71,7 +71,7 @@ Un elemento con variantes, sin dominio ni red.
 | `Avatar` | `components.tsx:8` | A square with the first letter, like a workspace or a person in Slack. | `name`, `size?`, `round?` | 3 |
 | `BackButton` | `list.tsx:55` | El botón atrás: en iOS y la web, «‹ Pantalla» en una píldora; en Android, la flecha sola. | `label`, `onPress?` | 1 |
 | `BrandMark` | `BrandMark.tsx:14` | Marca de un proveedor por su id. | `id`, `size?`, `color` | 16 |
-| `Chip` | `list.tsx:288` | Un chip de filtro (Buscar, Inbox): el elegido, oscuro. | `label`, `count?`, `active`, `onPress`, `testID?` | 2 |
+| `Chip` | `list.tsx:292` | Un chip de filtro (Buscar, Inbox): el elegido, oscuro. | `label`, `count?`, `active`, `onPress`, `testID?` | 2 |
 | `CodeFallback` | `chat/CodeFallback.tsx:9` | Texto de un diagrama cuando no se puede dibujar. | `text` | 2 |
 | `ContactAvatar` | `InboxParts.tsx:22` | Avatar de un contacto con sus iniciales y el punto de su canal. | `row`, `size?` | 1 |
 | `CountBadge` | `list.tsx:187` | Un número en una píldora: | `count`, `color?`, `variant?` | 4 |
@@ -80,7 +80,7 @@ Un elemento con variantes, sin dominio ni red.
 | `FolderIcon` | `FolderIcon.tsx:10` | Icono del tipo de carpeta de trabajo. | `folder?`, `size?` | 8 |
 | `GroupFooter` | `list.tsx:151` | La nota debajo de un grupo. | `children` | 23 |
 | `GroupHeader` | `list.tsx:117` | El rótulo de un grupo: | `children`, `count?`, `strong?`, `right?`, `folded?`, `onToggle?`, `foldLabel?` | 24 |
-| `Icon` | `Icon.tsx:10` | Icono de Lucide, igual en iOS, Android y la web. | `name`, `size?`, `color`, `strokeWidth?`, `fill?` | 143 |
+| `Icon` | `Icon.tsx:10` | Icono de Lucide, igual en iOS, Android y la web. | `name`, `size?`, `color`, `strokeWidth?`, `fill?` | 144 |
 | `IconTile` | `list.tsx:174` | El cuadrado de color con su ícono blanco, al principio de una fila. | `icon`, `color`, `size?` | 1 |
 | `KeyboardScreen` | `KeyboardScreen.tsx:11` | Pantalla cuyo campo de texto se mantiene sobre el teclado. | `children`, `style?` | 6 |
 | `LabelTag` | `InboxParts.tsx:12` | Etiqueta de una conversación del Inbox. | `label`, `theme` | 1 |
@@ -94,13 +94,13 @@ Un elemento con variantes, sin dominio ni red.
 | `RoundButton` | `list.tsx:73` | Un botón redondo de la cabecera (⋯, +, la ficha del contacto). | `icon`, `label`, `onPress`, `testID?` | 2 |
 | `SandboxedPage` | `chat/Page.tsx:7` | Página HTML de la máquina en un `iframe` aislado. | `html` | 1 |
 | `SectionTitle` | `components.tsx:30` |  | `children` | 1 |
-| `Segmented` | `list.tsx:262` | El control segmentado (Tema, Mantener despierta). | `options`, `value`, `onChange`, `testID?`, `style?` | 2 |
+| `Segmented` | `list.tsx:266` | El control segmentado (Tema, Mantener despierta). | `options`, `value`, `onChange`, `testID?`, `style?` | 2 |
 | `SelectorChip` | `Composer.tsx:1143` | Selector compacto sobre el cuadro de una tarea nueva: icono, rótulo y valor. | `icon?`, `left?`, `label?`, `value`, `onPress?`, `testID?`, `muted?` | 8 |
 | `SendButton` | `SendButton.tsx:11` | El botón redondo de mandar del cuadro de escribir; con `stop`, el de detener el turno (cuadro sobre el color del texto). | `disabled?`, `onPress`, `label`, `testID?`, `stop?` | 3 |
 | `SheetSection` | `Sheet.tsx:122` | Encabezado de grupo dentro de una `Sheet`. | `children` | 6 |
 | `SheetTitle` | `components.tsx:23` | El título de una hoja (`formSheet`). | `children` | 3 |
 | `SlideIn` | `SlideIn.tsx:15` | Entrada lateral de una pantalla apilada en el navegador. | `children`, `enter?` | 3 |
-| `Tag` | `list.tsx:311` | Una etiqueta corta junto a un nombre («Pronto», el canal, «Archivada», «Recomendado»): | `children`, `variant?`, `tone?`, `color?`, `caps?`, `style?` | 5 |
+| `Tag` | `list.tsx:315` | Una etiqueta corta junto a un nombre («Pronto», el canal, «Archivada», «Recomendado»): | `children`, `variant?`, `tone?`, `color?`, `caps?`, `style?` | 5 |
 | `Tap` | `list.tsx:30` | Un `Pressable` con la respuesta de cada plataforma. | `style?`, `pressedColor?` | 32 |
 | `TaskMark` | `TaskStatus.tsx:55` | Marca de estado de una tarea o de un grupo plegado. | `state`, `delivered?`, `size?`, `identity?` | 2 |
 | `TaskOrbit` | `TaskOrbit.tsx:8` | Indicador orbital de una tarea que trabaja. | `children?`, `size?` | 3 |
@@ -108,7 +108,7 @@ Un elemento con variantes, sin dominio ni red.
 | `WebFrame` | `chat/WebFrame.tsx:16` | `iframe` aislado de una visualización en el navegador. | `html`, `minHeight?`, `maxHeight?`, `inset?`, `onError?`, `onReady?` | 2 |
 | `WorkspaceAvatar` | `WorkspaceAvatar.tsx:11` | Ficha de un workspace: su logo o su inicial. | `id`, `name`, `size?` | 2 |
 
-## Moléculas (40)
+## Moléculas (41)
 
 Átomos combinados con un propósito.
 
@@ -121,10 +121,11 @@ Un elemento con variantes, sin dominio ni red.
 | `ChatHeroStage` | `ChatHeroStage.tsx:12` | Escenario centrado de inicio de una tarea o un agente: emblema, título y texto. | `testID?`, `badge`, `title`, `subtitle?`, `onSubtitlePress?`, `description?`, `onDescriptionPress?`, `compact?` … | 3 |
 | `ChatImage` | `chat/Embeds.tsx:132` | Imagen de un mensaje que se agranda al tocarla. | `uri`, `alt?`, `name?` | 3 |
 | `FreeModels` | `FreeModels.tsx:18` | Aceptación de los modelos gratuitos de un workspace. | `hosts`, `scopeOf`, `theme`, `tick` | 1 |
+| `GithubOrganizations` | `GithubOrganizations.tsx:10` | Las organizaciones de GitHub que ya dieron acceso a una cuenta, plegadas y con su propio scroll al abrir. | `login`, `organizations` | 1 |
 | `Group` | `list.tsx:157` | Un grupo con esquinas redondeadas; las filas se separan con una línea que empieza tras el ícono. | `children`, `inset?`, `style?` | 39 |
 | `HeaderToolsDial` | `HeaderToolsDial.tsx:40` | Botón de herramientas de la cabecera que despliega sus acciones. | `actions`, `testID?` | 4 |
 | `HistoryDetail` | `chat/HistoryDetail.tsx:15` | Detalle de un turno que no cupo en la página, traído al pedirlo. | `reference`, `turnId?` | 1 |
-| `ListRow` | `list.tsx:199` |  | `left?`, `icon?`, `title`, `subtitle?`, `value?`, `right?`, `chevron?`, `destructive?` … | 51 |
+| `ListRow` | `list.tsx:199` |  | `left?`, `icon?`, `title`, `subtitle?`, `value?`, `right?`, `chevron?`, `destructive?` … | 54 |
 | `LocalFile` | `chat/Embeds.tsx:152` | Archivo de la máquina nombrado en un mensaje: imagen o tarjeta que abre el visor. | `path`, `alt?` | 2 |
 | `MachineNote` | `MachineNote.tsx:15` | Nota neutra sobre el estado de las máquinas. | `hosts`, `fleet` | 1 |
 | `MachineStorage` | `MachineStorage.tsx:15` | Uso de disco de una máquina. | `hosts`, `workspace`, `theme` | 1 |

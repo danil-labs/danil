@@ -1,11 +1,10 @@
+import { type GithubStatus, githubStatusOf } from "../../../../packages/platform-client/src/github.ts";
 import {
   type GithubAccountList,
-  type GithubStatus,
   type GithubWorkspaceBinding,
   githubAccountsOf,
-  githubStatusOf,
   githubWorkspaceBindingOf,
-} from "../../../../packages/platform-client/src/github.ts";
+} from "../../../../packages/platform-client/src/github-accounts.ts";
 
 export type MobileGithubCacheEntry = {
   status: GithubStatus;

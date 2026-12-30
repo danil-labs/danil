@@ -7,21 +7,20 @@
 import { edgeFetch, platformFetch } from "../../../../platform-client/src/client.ts";
 import { webCredentialSource } from "../../../../platform-client/src/credentials.ts";
 import { edgeTransport } from "../../../../platform-client/src/edge.ts";
+import { type GithubAnswer, type GithubSource } from "../../../../platform-client/src/github.ts";
 import {
   deskGithubSource,
   disconnectGithubAccount,
   getWorkspaceGithubBinding,
-  type GithubAnswer,
-  type GithubSource,
   listGithubAccounts,
   type PutGithubWorkspaceBinding,
   setDefaultGithubAccount,
   setWorkspaceGithubBinding,
-} from "../../../../platform-client/src/github.ts";
+} from "../../../../platform-client/src/github-accounts.ts";
 import { capabilities } from "../../../../host/src/platform";
 import { githubAccountFailure } from "../../../../ui/src/lib/github-account-failures.ts";
 
-export type { GithubAccount, GithubAccountList, GithubWorkspaceBinding, PutGithubWorkspaceBinding } from "../../../../platform-client/src/github.ts";
+export type { GithubAccount, GithubAccountList, GithubWorkspaceBinding, PutGithubWorkspaceBinding } from "../../../../platform-client/src/github-accounts.ts";
 
 declare const __DANIL_WEB_API__: { origin: string; timeoutMs: number } | undefined;
 

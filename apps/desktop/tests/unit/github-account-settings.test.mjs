@@ -636,3 +636,87 @@ test("connecting an account tells the engine once it arrives and never opens an 
     assert.deepEqual(app.failures, []);
   }
 });
+
+const PERMISSIONS = "https://github.com/settings/connections/applications/test-client";
+const ORGS = Array.from({ length: 24 }, (_, i) => `test-org-${i + 1}`);
+const approve = (w) => card(w).querySelector("[data-github-approve-organizations]");
+const orgToggle = (w, id) => accountRow(w, id).querySelector("[data-github-organizations] button");
+const orgNames = (w, id) => [...accountRow(w, id).querySelectorAll("[data-github-organizations] li")].map((li) => li.textContent);
+
+test("Approve organizations opens GitHub and each return re-reads the accounts and tells the engine", async () => {
+  const e = engine();
+  const { edge, edgeCalls, state } = pooled(e, [account(A, "octo-dev", { is_default: true, permissions_url: PERMISSIONS, organizations: ORGS }), account(B, "octo-alt", { permissions_url: PERMISSIONS })]);
+  const app = await boot("listo", "github-account-approve-orgs", { ...BASE, ...e.table, danil_edge_fetch: edge });
+  const { w } = app;
+  await openGit(w);
+  const reads = () => edgeCalls.filter((c) => c.method === "GET" && c.path === "/v1/credentials/github/accounts").length;
+  const back = async () => {
+    w.document.dispatchEvent(new w.Event("visibilitychange"));
+    w.dispatchEvent(new w.Event("focus"));
+    await sleep(300);
+  };
+
+  await back();
+  assert.deepEqual(writes(e), [], "a plain focus does not touch the engine");
+  assert.equal(card(w).querySelectorAll("[data-github-approve-organizations]").length, 1, "one action for the whole section");
+  assert.equal(approve(w).textContent.trim(), "Aprobar organizaciones");
+  orgToggle(w, A).click();
+  const row = accountRow(w, B);
+
+  approve(w).click();
+  await sleep(100);
+  assert.deepEqual(e.calls.filter((c) => c.command === "open_external").map((c) => c.args), [{ target: PERMISSIONS }]);
+  assert.deepEqual(writes(e), [], "nothing to tell before coming back");
+
+  // Una vuelta sin aprobar todavía no gasta el aviso de la siguiente.
+  let before = reads();
+  await back();
+  assert.equal(reads(), before + 1, "visibilitychange and focus share one read");
+  state.accounts = state.accounts.map((a) => (a.credential_id === A ? { ...a, organizations: [...ORGS, "test-org-new"] } : a));
+  before = reads();
+  await back();
+  assert.equal(reads(), before + 1);
+  assert.deepEqual(writes(e).map((c) => [c.command, c.args]), [["github_account_changed", { id: "w" }], ["github_account_changed", { id: "w" }]]);
+  assert.equal(orgNames(w, A).at(-1), "test-org-new", "the list stays open and shows the new organization");
+  assert.equal(accountRow(w, B), row, "an unchanged account keeps its row");
+  assertNoInstallations(w, e.calls);
+  assert.deepEqual(app.failures, []);
+});
+
+test("Approve organizations needs an active OAuth account with permissions_url", async () => {
+  const cases = { missing: {}, null: { permissions_url: null }, app: { permissions_url: PERMISSIONS, app_kind: "github_app" }, reauthorize: { permissions_url: PERMISSIONS, status: "reauthorize" } };
+  for (const [name, extra] of Object.entries(cases)) {
+    const e = engine();
+    const { edge } = pooled(e, [account(A, "octo-dev", { is_default: true, ...extra })]);
+    const app = await boot("listo", `github-account-no-approve-${name}`, { ...BASE, ...e.table, danil_edge_fetch: edge });
+    await openGit(app.w);
+    assert.ok(accountRow(app.w, A), name);
+    assert.equal(approve(app.w), null, name);
+    assert.deepEqual(app.failures, []);
+  }
+});
+
+test("authorized organizations start collapsed, open into a bounded list and tell none from unknown", async () => {
+  const C = `crd_${"c".repeat(26)}`;
+  const e = engine();
+  const { edge } = pooled(e, [account(A, "octo-dev", { is_default: true, organizations: ORGS }), account(B, "octo-alt", { organizations: [] }), account(C, "octo-old")]);
+  const app = await boot("listo", "github-account-orgs", { ...BASE, ...e.table, danil_edge_fetch: edge });
+  const { w } = app;
+  await openGit(w);
+
+  assert.equal(orgToggle(w, A).textContent.trim(), "Organizaciones autorizadas (24)");
+  assert.equal(orgToggle(w, A).getAttribute("aria-expanded"), "false");
+  assert.deepEqual(orgNames(w, A), []);
+  orgToggle(w, A).click();
+  assert.equal(orgToggle(w, A).getAttribute("aria-expanded"), "true");
+  assert.deepEqual(orgNames(w, A), ORGS);
+  const list = accountRow(w, A).querySelector("[data-github-organizations] ul");
+  assert.ok(/max-h-/.test(list.className) && list.classList.contains("overflow-y-auto"), "the list scrolls on its own");
+  orgToggle(w, A).click();
+  assert.deepEqual(orgNames(w, A), []);
+
+  assert.equal(accountRow(w, B).querySelector("[data-github-organizations]").textContent.trim(), "Sin organizaciones autorizadas");
+  assert.equal(orgToggle(w, B), null);
+  assert.equal(accountRow(w, C).querySelector("[data-github-organizations]"), null, "an older edge shows nothing");
+  assert.deepEqual(app.failures, []);
+});
