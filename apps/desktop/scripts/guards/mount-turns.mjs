@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** Lanzar y seguir un turno: rama base, estado autoritativo, respuestas en vuelo e historia. */
 import assert from "node:assert/strict";
-import { sleep } from "../../tests/helpers/jsdom-app.mjs";
+import { sleep, waitFor } from "../../tests/helpers/jsdom-app.mjs";
 import { TASK_AFTER_QUEUE, RESPONSES, boot, bootByFolder } from "../../tests/helpers/mount-guard.mjs";
 
 const branchSubmissions = [];
@@ -30,20 +30,25 @@ const branchPicker = await bootByFolder("listo", "task-base-picker", {
 });
 const branchDoc = branchPicker.w.document;
 branchDoc.querySelector('[data-destino="git-project"] [data-folder-open]').click();
-await sleep(100);
-[...branchDoc.querySelectorAll("header button")].find(b => b.textContent.trim() === "Nueva tarea").click();
-await sleep(100);
-await sleep(50);
-const branchButton = branchDoc.querySelector('button[aria-label="Rama base"]');
+const newTaskHeaderBtn = await waitFor(
+  () => [...branchDoc.querySelectorAll("header button")].find(b => b.textContent.trim() === "Nueva tarea"),
+  { message: "header Nueva tarea button did not appear" },
+);
+newTaskHeaderBtn.click();
+const branchButton = await waitFor(
+  () => branchDoc.querySelector('button[aria-label="Rama base"]'),
+  { message: "Rama base button did not appear" },
+);
 const projectButton = branchDoc.querySelector('button[aria-label="Proyecto"]');
 assert.ok(projectButton.parentElement.contains(branchButton), "project and branch share the context row");
 assert.equal(branchButton.closest("form"), null);
-assert.equal(branchButton.textContent.trim(), "dev");
-branchDoc.querySelector('button[aria-label="Rama base"]').click();
-await sleep(100);
-assert.equal(typeof finishBranchDetails, "function");
+await waitFor(() => branchButton.textContent.trim() === "dev", { message: "default branch dev did not render" });
+branchButton.click();
+await waitFor(
+  () => typeof finishBranchDetails === "function" && [...branchDoc.querySelectorAll("button")].some(button => button.textContent === "dev"),
+  { message: "branch popover did not open" },
+);
 assert.equal(branchDoc.querySelector('button[aria-label="Rama base"]').textContent.trim(), "dev");
-assert.ok([...branchDoc.querySelectorAll("button")].some(button => button.textContent === "dev"));
 const mentionReads = branchPicker.commands.filter(command => command === "list_mentions").length;
 const typingPrompt = branchDoc.querySelector("textarea");
 for (let index = 0; index < 100; index += 1) {
@@ -52,40 +57,60 @@ for (let index = 0; index < 100; index += 1) {
 }
 await sleep(30);
 assert.equal(branchPicker.commands.filter(command => command === "list_mentions").length, mentionReads);
-[...branchDoc.querySelectorAll("button")].find(button => button.textContent.includes("Actualizar ramas")).click();
-await sleep(30);
-assert.equal(typeof finishBranchRefresh, "function");
+const refreshBranchesBtn = await waitFor(
+  () => [...branchDoc.querySelectorAll("button")].find(button => button.textContent.includes("Actualizar ramas")),
+  { message: "Actualizar ramas button not found" },
+);
+refreshBranchesBtn.click();
+await waitFor(() => typeof finishBranchRefresh === "function", { message: "branch refresh did not start" });
 assert.equal(branchDoc.querySelector('button[aria-label="Rama base"]').disabled, false);
-[...branchDoc.querySelectorAll("button")].find(b => b.textContent === "origin").click();
-await sleep(30);
-[...branchDoc.querySelectorAll("button")].find(b => b.textContent === "origin/dev").click();
-await sleep(50);
-assert.equal(branchDoc.querySelector('button[aria-label="Rama base"]').textContent.trim(), "origin/dev");
+(await waitFor(() => [...branchDoc.querySelectorAll("button")].find(b => b.textContent === "origin"), { message: "origin tab not found" })).click();
+(await waitFor(() => [...branchDoc.querySelectorAll("button")].find(b => b.textContent === "origin/dev"), { message: "origin/dev option not found" })).click();
+await waitFor(
+  () => {
+    const trigger = branchDoc.querySelector('button[aria-label="Rama base"]');
+    return trigger?.textContent.trim() === "origin/dev"
+      && branchDoc.activeElement === trigger
+      && ![...branchDoc.querySelectorAll("button")].some(b => b.textContent.includes("Actualizar ramas"));
+  },
+  { message: "origin/dev not selected or branch popover did not restore focus" },
+);
 branchDoc.querySelector('button[aria-label^="Modelo: GPT-5.6"]').click();
-await sleep(30);
-[...branchDoc.querySelectorAll('[role="option"]')].find(button => button.textContent.includes("GPT Alternate")).click();
-await sleep(30);
+(await waitFor(
+  () => [...branchDoc.querySelectorAll('[role="option"]')].find(button => button.textContent.includes("GPT Alternate")),
+  { message: "GPT Alternate option not found" },
+)).click();
+await waitFor(
+  () => {
+    const trigger = branchDoc.querySelector('button[aria-label^="Modelo: GPT Alternate"]');
+    return trigger?.getAttribute("aria-expanded") !== "true"
+      && !branchDoc.querySelector('[role="listbox"]');
+  },
+  { message: "GPT Alternate did not become active and close the model panel" },
+);
 // Elegir un modelo cierra el panel: la cápsula de razonamiento se abre desde la píldora y se mueve con el teclado.
 const reasoningSlider = () => branchDoc.querySelector('[role="slider"][aria-label="Cuánto piensa antes de responder"]');
 if (!reasoningSlider()) {
   branchDoc.querySelector('button[aria-label^="Modelo: GPT Alternate"]').click();
-  await sleep(30);
 }
-assert.ok(reasoningSlider(), "el panel del modelo trae la cápsula de razonamiento");
+await waitFor(
+  () => reasoningSlider() && branchDoc.querySelector('button[aria-label^="Modelo: GPT Alternate"]')?.getAttribute("aria-expanded") === "true",
+  { message: "el panel del modelo trae la cápsula de razonamiento" },
+);
 for (let step = 0; step < 8 && !reasoningSlider().getAttribute("aria-valuetext").startsWith("Alto"); step++) {
   reasoningSlider().dispatchEvent(new branchPicker.w.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
   await sleep(30);
 }
 assert.match(reasoningSlider().getAttribute("aria-valuetext"), /^Alto/, "las flechas llevan la cápsula al nivel Alto");
-await sleep(30);
 branchDoc.querySelector('[data-sesion="s1"]').click();
-await sleep(100);
-assert.ok(branchDoc.querySelector('button[aria-label^="Modelo: GPT-5.6"]'));
+await waitFor(() => branchDoc.querySelector('button[aria-label^="Modelo: GPT-5.6"]'), { message: "s1 model did not restore" });
 branchDoc.querySelector('[data-destino="git-project"] button[title="Nueva tarea en Laboratorio"]').click();
-await sleep(100);
-assert.equal(branchDoc.querySelector("textarea").value, "Texto 99");
-assert.equal(branchDoc.querySelector('button[aria-label="Rama base"]').textContent.trim(), "origin/dev");
-assert.ok(branchDoc.querySelector('button[aria-label="Modelo: GPT Alternate. Razonamiento: Alto"]'), "el razonamiento elegido sigue en la caja");
+await waitFor(
+  () => branchDoc.querySelector("textarea")?.value === "Texto 99"
+    && branchDoc.querySelector('button[aria-label="Rama base"]')?.textContent.trim() === "origin/dev"
+    && branchDoc.querySelector('button[aria-label="Modelo: GPT Alternate. Razonamiento: Alto"]'),
+  { message: "el razonamiento elegido sigue en la caja" },
+);
 const branchPrompt = branchDoc.querySelector("textarea");
 finishBranchRefresh();
 finishBranchDetails();
@@ -94,20 +119,21 @@ assert.equal(branchDoc.querySelector('button[aria-label="Rama base"]').textConte
 branchPrompt.value = "Comprueba la rama";
 branchPrompt.dispatchEvent(new branchPicker.w.Event("input", { bubbles: true }));
 branchPrompt.closest("form").dispatchEvent(new branchPicker.w.Event("submit", { bubbles: true, cancelable: true }));
-await sleep(100);
+await waitFor(() => branchSubmissions.length >= 1, { message: "branch submission did not fire" });
 assert.equal(branchSubmissions[0]?.baseRef, "refs/remotes/origin/dev");
 assert.equal(branchSubmissions[0]?.model, "gpt-alternate");
 assert.equal(branchSubmissions[0]?.effort, "high");
 branchDoc.querySelector('[data-destino="git-project"] [data-folder-open]').click();
-await sleep(100);
-[...branchDoc.querySelectorAll("header button")].find(b => b.textContent.trim() === "Nueva tarea").click();
-await sleep(100);
-assert.equal(branchDoc.querySelector('button[aria-label="Rama base"]').textContent.trim(), "dev");
+(await waitFor(
+  () => [...branchDoc.querySelectorAll("header button")].find(b => b.textContent.trim() === "Nueva tarea"),
+  { message: "second Nueva tarea button did not appear" },
+)).click();
+await waitFor(() => branchDoc.querySelector('button[aria-label="Rama base"]')?.textContent.trim() === "dev", { message: "default branch dev did not reset" });
 const defaultPrompt = branchDoc.querySelector("textarea");
 defaultPrompt.value = "Usa la predeterminada del proyecto";
 defaultPrompt.dispatchEvent(new branchPicker.w.Event("input", { bubbles: true }));
 defaultPrompt.closest("form").dispatchEvent(new branchPicker.w.Event("submit", { bubbles: true, cancelable: true }));
-await sleep(100);
+await waitFor(() => branchSubmissions.length >= 2, { message: "second branch submission did not fire" });
 assert.equal(branchSubmissions[1]?.baseRef, null, "automatic default is resolved by the backend, not stored as a task override");
 assert.deepEqual(branchPicker.failures, []);
 const deadBase = { selected: "refs/heads/borrada", fetched_at: null, branches: [
@@ -121,16 +147,16 @@ const missingBase = await bootByFolder("listo", "task-base-missing", {
 });
 const missingDoc = missingBase.w.document;
 missingDoc.querySelector('[data-destino="git-project"] [data-folder-open]').click();
-await sleep(100);
-[...missingDoc.querySelectorAll("header button")].find(b => b.textContent.trim() === "Nueva tarea").click();
-await sleep(100);
-const missingButton = missingDoc.querySelector('button[aria-label="Rama base"]');
-assert.equal(missingButton.textContent.trim(), "borrada");
+(await waitFor(
+  () => [...missingDoc.querySelectorAll("header button")].find(b => b.textContent.trim() === "Nueva tarea"),
+  { message: "missingBase Nueva tarea button did not appear" },
+)).click();
+const missingButton = await waitFor(() => missingDoc.querySelector('button[aria-label="Rama base"]'), { message: "missingBase Rama base button did not appear" });
+await waitFor(() => missingButton.textContent.trim() === "borrada", { message: "borrada branch label did not render" });
 assert.ok(missingButton.className.includes("text-error-strong"), "a saved base that no longer exists is painted with the error token");
 assert.ok([...missingDoc.querySelectorAll("span")].some(span => span.textContent === "La rama base ya no existe. Elige otra antes de iniciar la tarea."));
 missingButton.click();
-await sleep(100);
-assert.ok([...missingDoc.querySelectorAll("button")].some(button => button.textContent === "dev"));
+await waitFor(() => [...missingDoc.querySelectorAll("button")].some(button => button.textContent === "dev"), { message: "missingBase popover did not list dev" });
 assert.deepEqual(missingBase.failures, []);
 const fastTurn = await boot("listo", "done-before-ack", {
   ...RESPONSES,
@@ -203,10 +229,18 @@ const shellCalls = [];
 const answerCalls = [];
 const handoverCalls = [];
 let shellApp;
+let shellDoneSettled = false;
 const shellWithPending = await boot("listo", "shell-with-handover", {
   ...TASK_AFTER_QUEUE,
   machine_list: [{ id: "local", local: true, active: true, on: true, hosts: true, features: ["provider_handoff_v1"] }],
-  load_session: { ...TASK_AFTER_QUEUE.load_session, can_hand_over: true, hand_over_blocked: null },
+  load_session: () => ({
+    ...TASK_AFTER_QUEUE.load_session,
+    can_hand_over: true,
+    hand_over_blocked: null,
+    turns: shellDoneSettled
+      ? [...TASK_AFTER_QUEUE.load_session.turns, { role: "agent", id: "after-shell", text: "Salida lista" }]
+      : TASK_AFTER_QUEUE.load_session.turns,
+  }),
   list_surfaces: [
     { id: "codex", provider: "codex", label: "Codex", catalogo: "todo", usable: true, marca: null, porque: null },
     { id: "claude", provider: "claude", label: "Claude Code", catalogo: "todo", usable: true, marca: null, porque: null },
@@ -222,37 +256,53 @@ const shellWithPending = await boot("listo", "shell-with-handover", {
 shellApp = shellWithPending;
 const shellDoc = shellWithPending.w.document;
 shellDoc.querySelector('[data-sesion="s1"]').click();
-await sleep(150);
+await waitFor(
+  () => shellDoc.querySelector('[data-sesion="s1"][aria-current="true"]')
+    && shellDoc.body.textContent.includes("Otra respuesta")
+    && shellDoc.querySelector('button[aria-label^="Modelo:"]'),
+  { message: "s1 did not finish loading in shellWithPending" },
+);
 shellDoc.querySelector('button[aria-label^="Modelo:"]').click();
-await sleep(50);
-shellDoc.querySelector('nav[aria-label="Proveedores de modelos"] button[aria-label="Claude Code"]')?.click();
-await sleep(50);
-shellDoc.querySelector('[role="listbox"] [role="option"]')?.click();
-await sleep(120);
-const confirmHandover = [...shellDoc.querySelectorAll('[role="dialog"] button')].find((button) => button.textContent.trim() === "Cambiar");
-assert.ok(confirmHandover, "la confirmación del traspaso se abre");
+(await waitFor(
+  () => shellDoc.querySelector('nav[aria-label="Proveedores de modelos"] button[aria-label="Claude Code"]'),
+  { message: "Claude Code provider button did not appear" },
+)).click();
+(await waitFor(
+  () => shellDoc.querySelector('[role="listbox"] [role="group"][aria-label="Claude Code"] [role="option"]'),
+  { message: "Claude Code model option did not appear" },
+)).click();
+const confirmHandover = await waitFor(
+  () => [...shellDoc.querySelectorAll('[role="dialog"] button')].find((button) => button.textContent.trim() === "Cambiar"),
+  { message: "la confirmación del traspaso se abre" },
+);
 confirmHandover.click();
-await sleep(100);
+await waitFor(() => !shellDoc.querySelector('[role="dialog"]'), { message: "handover dialog did not close" });
 const shellInput = shellDoc.querySelector("textarea");
 shellInput.value = "!echo hola";
 shellInput.dispatchEvent(new shellWithPending.w.Event("input", { bubbles: true }));
 shellInput.closest("form").dispatchEvent(new shellWithPending.w.Event("submit", { bubbles: true, cancelable: true }));
-await sleep(120);
-assert.equal(shellCalls.length, 1);
+await waitFor(() => shellCalls.length === 1, { message: "run_shell_command did not fire" });
 assert.equal(shellCalls[0].provider, undefined, "un ! de una tarea abierta no manda provider");
 shellWithPending.emit("chat", { workspace: "w", session: "s1", kind: "shell_done", id: "shell-1", text: "", meta: "0" });
-await sleep(300);
-assert.equal(answerCalls.length, 1);
+await waitFor(
+  () => answerCalls.length === 1 && shellDoc.querySelector('button[aria-label="Detener turno"]'),
+  { message: "answer_shell_output did not start the follow-up turn" },
+);
 assert.equal(answerCalls[0].provider, "codex", "la salida del ! la contesta el CLI de la sesión");
 assert.equal(answerCalls[0].model, "gpt-5.6", "la salida del ! usa el modelo de la sesión");
+shellDoneSettled = true;
 shellWithPending.emit("chat", { workspace: "w", session: "s1", kind: "done", text: "", ok: true });
-await sleep(200);
+await waitFor(
+  () => !shellDoc.querySelector('button[aria-label="Detener turno"]')
+    && shellDoc.querySelector('button[aria-label="Preguntar"]')
+    && shellDoc.body.textContent.includes("Salida lista"),
+  { message: "shell turn did not settle to Preguntar" },
+);
 const afterShell = shellDoc.querySelector("textarea");
 afterShell.value = "Sigue";
 afterShell.dispatchEvent(new shellWithPending.w.Event("input", { bubbles: true }));
 afterShell.closest("form").dispatchEvent(new shellWithPending.w.Event("submit", { bubbles: true, cancelable: true }));
-await sleep(150);
-assert.equal(handoverCalls.length, 1, "el pendiente sobrevive al !");
+await waitFor(() => handoverCalls.length === 1, { message: "el pendiente sobrevive al !" });
 assert.equal(handoverCalls[0].provider, "claude");
 assert.deepEqual(shellWithPending.failures, []);
 
@@ -277,31 +327,44 @@ const chipApp = await boot("listo", "session-model-chip", {
 });
 const chipDoc = chipApp.w.document;
 const pickModel = async (label) => {
-  chipDoc.querySelector('button[aria-label^="Modelo:"]').click();
-  await sleep(50);
-  const option = [...chipDoc.querySelectorAll('[role="listbox"] [role="option"]')].find((o) => o.textContent.includes(label));
-  assert.ok(option, `el chip ofrece ${label}`);
+  (await waitFor(() => chipDoc.querySelector('button[aria-label^="Modelo:"]'), { message: "chip model trigger did not render" })).click();
+  const option = await waitFor(
+    () => [...chipDoc.querySelectorAll('[role="listbox"] [role="option"]')].find((o) => o.textContent.includes(label)),
+    { message: `el chip ofrece ${label}` },
+  );
   option.click();
-  await sleep(120);
+  await waitFor(() => chipDoc.querySelector(`button[aria-label^="Modelo: ${label}"]`), { message: `chip did not update to ${label}` });
 };
 chipDoc.querySelector('[data-sesion="s1"]').click();
-await sleep(150);
+await waitFor(
+  () => chipDoc.querySelector('[data-sesion="s1"][aria-current="true"]')
+    && chipDoc.body.textContent.includes("Otra respuesta")
+    && chipDoc.querySelector('button[aria-label^="Modelo:"]'),
+  { message: "s1 did not finish loading in chipApp" },
+);
 await pickModel("GPT Alternate");
-assert.equal(sessionModelCalls.length, 1, "elegir un modelo del CLI de la tarea lo guarda");
+await waitFor(() => sessionModelCalls.length === 1, { message: "elegir un modelo del CLI de la tarea lo guarda" });
 assert.equal(sessionModelCalls[0].id, "s1");
 assert.equal(sessionModelCalls[0].model, "gpt-alternate");
 assert.ok("effort" in sessionModelCalls[0], "modelo y esfuerzo viajan juntos");
+await waitFor(() => !chipDoc.querySelector('[role="listbox"]'), { message: "model picker did not close after pickModel" });
 chipDoc.querySelector('button[aria-label^="Modelo:"]').click();
-await sleep(50);
-chipDoc.querySelector('nav[aria-label="Proveedores de modelos"] button[aria-label="Claude Code"]')?.click();
-await sleep(50);
-chipDoc.querySelector('[role="listbox"] [role="option"]')?.click();
-await sleep(120);
-const confirmChip = [...chipDoc.querySelectorAll('[role="dialog"] button')].find((button) => button.textContent.trim() === "Cambiar");
-assert.ok(confirmChip, "la confirmación del traspaso se abre");
+(await waitFor(
+  () => chipDoc.querySelector('nav[aria-label="Proveedores de modelos"] button[aria-label="Claude Code"]'),
+  { message: "Claude Code provider tab did not appear in chipApp" },
+)).click();
+(await waitFor(
+  () => chipDoc.querySelector('[role="listbox"] [role="group"][aria-label="Claude Code"] [role="option"]'),
+  { message: "Claude Code option did not appear in chipApp" },
+)).click();
+const confirmChip = await waitFor(
+  () => [...chipDoc.querySelectorAll('[role="dialog"] button')].find((button) => button.textContent.trim() === "Cambiar"),
+  { message: "la confirmación del traspaso se abre" },
+);
 confirmChip.click();
-await sleep(100);
+await waitFor(() => !chipDoc.querySelector('[role="dialog"]'), { message: "chip handover dialog did not close" });
 await pickModel("GPT Alternate");
+await sleep(80);
 assert.equal(sessionModelCalls.length, 1, "con un traspaso confirmado, el modelo del otro CLI no se guarda en la tarea");
 assert.deepEqual(chipApp.failures, []);
 
@@ -628,9 +691,13 @@ const historyApp = await bootByFolder("listo", 6, {
   list_projects: [{ id: "p1", name: "Laboratorio", node: null, sources: [], working_directory: "/lab", created_at: 1, updated_at: 1, sessions: 1, kind: "folder" }],
 });
 historyApp.w.document.querySelector('button[aria-label="Acciones del proyecto «Laboratorio»"]')?.click();
-await sleep(50);
-const actions = [...historyApp.w.document.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent?.trim());
-assert.ok(actions.length > 0, "el menú del proyecto se abre");
+const actions = await waitFor(
+  () => {
+    const items = [...historyApp.w.document.querySelectorAll('[role="menuitem"]')].map((b) => b.textContent?.trim());
+    return items.length > 0 ? items : null;
+  },
+  { message: "el menú del proyecto se abre" },
+);
 assert.equal(actions.includes("Historial de tareas"), false, "el menú del proyecto ya no ofrece el historial");
 await sleep(150);
 assert.equal(historyApp.commands.includes("list_archived"), false, "la ventana no pide las archivadas por proyecto");
@@ -647,12 +714,10 @@ const archiveApp = await boot("listo", "archivar-cierra", {
 });
 const activeRailTask = () => archiveApp.w.document.querySelector('[data-sesion][aria-current="true"]')?.getAttribute("data-sesion") ?? null;
 archiveApp.w.document.querySelector('[data-sesion="s1"]').click();
-await sleep(150);
-assert.equal(activeRailTask(), "s1");
+await waitFor(() => activeRailTask() === "s1", { message: "s1 did not become active in archiveApp" });
 archivedOnDisk = true;
 archiveApp.emit("session", { project: "", session: "s1", workspace: "w" });
-await sleep(500);
-assert.equal(activeRailTask(), null, "archivar la tarea activa la deja en borrador");
+await waitFor(() => activeRailTask() === null, { message: "archivar la tarea activa la deja en borrador" });
 assert.ok(archiveApp.w.document.querySelector('[data-sesion="s2"]'), "la otra tarea sigue en el riel");
 assert.equal(archiveApp.commands.includes("list_sessions"), false);
 assert.deepEqual(archiveApp.failures, []);
@@ -678,20 +743,21 @@ const selectedTask = () => menuDoc.querySelector('[data-sesion][aria-current="tr
 const menuItem = label => [...menuDoc.querySelectorAll('[role="menuitem"]')].find(el => el.textContent.trim() === label);
 const openTaskMenu = id => menuDoc.querySelector(`[data-sesion="${id}"] [aria-haspopup="menu"]`).click();
 menuDoc.querySelector('[data-sesion="s1"]').click();
-await sleep(100);
+await waitFor(() => selectedTask() === "s1", { message: "s1 did not become selected" });
 openTaskMenu("s2");
-await sleep(30);
-menuItem("Archivar tarea").click();
-await sleep(100);
+(await waitFor(() => menuItem("Archivar tarea"), { message: "Archivar tarea menu item did not open" })).click();
+await waitFor(() => menuActions.length >= 1, { message: "archive action did not fire" });
 assert.equal(selectedTask(), "s1", "archivar desde el menú no abre la tarea archivada");
 assert.deepEqual(menuActions[0], ["archive", { project: "", id: "s2", archived: true }]);
 openTaskMenu("s3");
-await sleep(30);
-menuItem("Borrar la tarea").click();
-await sleep(30);
+(await waitFor(() => menuItem("Borrar la tarea"), { message: "Borrar la tarea menu item did not open" })).click();
+const confirmDeleteBtn = await waitFor(
+  () => menuDoc.querySelector('[role="alertdialog"] button'),
+  { message: "delete confirmation alertdialog did not open" },
+);
 assert.equal(selectedTask(), "s1", "pedir el borrado no abre la tarea elegida");
-menuDoc.querySelector('[role="alertdialog"] button').click();
-await sleep(100);
+confirmDeleteBtn.click();
+await waitFor(() => menuActions.length >= 2 && !menuDoc.querySelector('[role="alertdialog"]'), { message: "delete action did not complete" });
 assert.equal(selectedTask(), "s1", "confirmar el borrado conserva la tarea abierta");
 assert.equal(menuDoc.querySelector('[role="dialog"]'), null, "a task without losses opens no second window");
 assert.equal(selectedTask(), "s1", "the direct deletion preserves the open task");
@@ -710,20 +776,19 @@ const retired = await boot("listo", "retired-worktree", {
   },
 });
 retired.w.document.querySelector('[data-sesion="s1"]').click();
-await sleep(100);
-assert.equal(retired.w.document.querySelector("textarea"), null);
 const resumeButton = () => [...retired.w.document.querySelectorAll("button")].find(b => b.textContent === "Volver a escribir");
-assert.ok(resumeButton());
+await waitFor(() => resumeButton(), { message: "Volver a escribir button did not render" });
+assert.equal(retired.w.document.querySelector("textarea"), null);
 assert.equal(resumeCalls.length, 0);
 resumeButton().click();
-await sleep(100);
+await waitFor(() => resumeCalls.length === 1, { message: "first recreate_task_work did not run" });
+await sleep(50);
 assert.equal(retired.w.document.querySelector("textarea"), null);
 assert.ok(resumeButton());
 rejectRecreation = false;
 resumeButton().click();
-await sleep(150);
+await waitFor(() => retired.w.document.querySelector("textarea"), { message: "textarea did not return after worktree recreation" });
 assert.deepEqual(resumeCalls, [{ project: "", id: "s1" }, { project: "", id: "s1" }]);
-assert.ok(retired.w.document.querySelector("textarea"));
 assert.equal(retired.commands.includes("send_message"), false);
 assert.deepEqual(retired.failures, []);
 

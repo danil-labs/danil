@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { sleep } from "./jsdom-app.mjs";
+import { sleep, waitFor } from "./jsdom-app.mjs";
 import { bootByFolder, TASK_AFTER_QUEUE } from "./mount-guard.mjs";
 
 const workTreeCalls = [];
@@ -187,9 +187,7 @@ try {
   const addTrigger = doc.querySelector("[data-tasks-add]");
   assert.ok(addTrigger, "botón + de Tareas presente");
   addTrigger.click();
-  await sleep(100);
-  const addMenu = doc.querySelector("[data-tasks-add-menu]");
-  assert.ok(addMenu, "menú + abierto");
+  const addMenu = await waitFor(() => doc.querySelector("[data-tasks-add-menu]"), { message: "menú + abierto" });
   const offeredIds = [...addMenu.querySelectorAll("[data-add-menu-folder-id]")].map((el) =>
     el.getAttribute("data-add-menu-folder-id"),
   );
@@ -199,21 +197,24 @@ try {
     "TasksAddMenu oculta missing-git y missing-folder y conserva existentes y clonables",
   );
   doc.dispatchEvent(new app.w.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-  await sleep(60);
+  await waitFor(() => !doc.querySelector("[data-tasks-add-menu]"), { message: "menú + cerrado tras Escape" });
 
   // 1b. ProjectPicker en el compositor de Nueva tarea también oculta carpetas faltantes.
   const newTaskBtn = doc.querySelector("[data-sidebar-new-task]");
   assert.ok(newTaskBtn, "botón Nueva tarea presente");
   newTaskBtn.click();
-  await sleep(100);
-  const pickerTrigger = doc.querySelector('button[aria-label="Proyecto"]');
-  assert.ok(pickerTrigger, "selector de proyecto del compositor presente");
+  const pickerTrigger = await waitFor(() => doc.querySelector('button[aria-label="Proyecto"]'), {
+    message: "selector de proyecto del compositor presente",
+  });
   pickerTrigger.click();
-  await sleep(100);
+  await waitFor(
+    () => doc.querySelector('[role="dialog"], [data-popper-positioner], [data-kb-popper]'),
+    { message: "ProjectPicker abierto" },
+  );
   const moreBtn = doc.querySelector("[data-more-projects]");
   if (moreBtn) {
     moreBtn.click();
-    await sleep(60);
+    await waitFor(() => !doc.querySelector("[data-more-projects]"), { message: "más proyectos desplegados" });
   }
   const pickerText = doc.querySelector('[role="dialog"], [data-popper-positioner], [data-kb-popper]')?.textContent
     ?? doc.body.textContent;
