@@ -8,7 +8,7 @@ import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
 import { Callout } from "../../../../ui/src/Callout";
 import { t } from "../../../../ui/src/lib/i18n";
-import { PluginMark } from "../../../../ui/src/PluginMark";
+import { PluginMark } from "../../../../ui/src/PluginMark.tsx";
 import type { ExtensionConnection } from "../../../../platform-client/src/extension-connections.ts";
 import { ConnectionPrerequisite } from "./ConnectionPrerequisite";
 import { ExtensionFact } from "./ExtensionFact";

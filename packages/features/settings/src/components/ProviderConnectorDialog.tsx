@@ -13,7 +13,7 @@ import { ExternalLink } from "../../../../ui/src/ExternalLink";
 import { type Failure, statusFromFailure } from "../../../../ui/src/Failure";
 import { lengua, t } from "../../../../ui/src/lib/i18n";
 import { PermissionList } from "../../../../ui/src/PermissionList";
-import { PluginMark } from "../../../../ui/src/PluginMark";
+import { PluginMark } from "../../../../ui/src/PluginMark.tsx";
 import type { PluginMarkSource } from "../../../../ui/src/pluginMark.ts";
 import { Skeleton } from "../../../../ui/src/Skeleton";
 import { Spinner } from "../../../../ui/src/Spinner";

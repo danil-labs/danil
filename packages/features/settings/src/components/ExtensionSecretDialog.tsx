@@ -10,7 +10,7 @@ import { asFailure, type Failure, statusFromFailure } from "../../../../ui/src/F
 import { Field } from "../../../../ui/src/Field";
 import { Input } from "../../../../ui/src/Input";
 import { lengua, t } from "../../../../ui/src/lib/i18n";
-import { PluginMark } from "../../../../ui/src/PluginMark";
+import { PluginMark } from "../../../../ui/src/PluginMark.tsx";
 import { StatusNote } from "../../../../ui/src/StatusNote";
 import { ExtensionsApiError } from "../../../../platform-client/src/extensions.ts";
 import {
