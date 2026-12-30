@@ -4,9 +4,10 @@
  */
 import Server from "lucide-solid/icons/server";
 import { createMemo, createSignal, onCleanup, Show } from "solid-js";
+import { ActionDialog } from "../../../../ui/src/ActionDialog";
 import { Button } from "../../../../ui/src/Button";
-import { Dialog, DialogContent, DialogTitle } from "../../../../ui/src/Dialog";
 import { asFailure, type Failure, statusFromFailure } from "../../../../ui/src/Failure";
+import { IconTile } from "../../../../ui/src/IconTile";
 import { StatusNote } from "../../../../ui/src/StatusNote";
 import { t } from "../../../../ui/src/lib/i18n";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../../../ui/src/Tabs";
@@ -93,8 +94,7 @@ export function CustomMcpDialog(props: {
     setHeaders((prev) => (prev.length <= 1 ? [{ key: "", value: "" }] : prev.filter((_, idx) => idx !== index)));
   }
 
-  async function submit(e: Event) {
-    e.preventDefault();
+  async function submit() {
     if (busy()) return;
     setValidationError(null);
     setSubmitFailure(null);
@@ -144,108 +144,93 @@ export function CustomMcpDialog(props: {
   };
 
   return (
-    <Dialog open={props.open} onOpenChange={(open) => (open ? props.onOpenChange(true) : close())}>
-      <DialogContent
-        class="grid max-h-[calc(100dvh-48px)] max-w-[560px] grid-rows-[auto_minmax(0,1fr)_auto] gap-0"
-        data-custom-mcp-dialog=""
-      >
-        <div class="flex min-w-0 items-center gap-3 border-b border-border pb-4">
-          <span
-            class="grid size-10 shrink-0 place-items-center rounded-lg border border-border bg-surface-muted text-neutral-950"
-            aria-hidden="true"
-          >
-            <Server size={20} />
-          </span>
-          <div class="grid min-w-0 flex-1 gap-0.5">
-            <DialogTitle class="m-0 text-sm font-semibold text-neutral-950">
-              {t("settings.connectors.mcp.dialog_title")}
-            </DialogTitle>
-            <Dialog.Description class="m-0 text-xs text-neutral-500">
-              {t("settings.connectors.mcp.dialog_summary")}
-            </Dialog.Description>
-          </div>
-        </div>
-
-        <form id="custom-mcp-form" class="min-h-0 overflow-auto py-4" onSubmit={(e) => void submit(e)}>
-          <div class="grid gap-4">
-            <Tabs
-              value={mode()}
-              onChange={(next) => {
-                setMode(next === "json" ? "json" : "form");
-                setValidationError(null);
-                setSubmitFailure(null);
-              }}
-            >
-              <TabsList class="border-b border-border">
-                <TabsTrigger value="form">{t("settings.connectors.mcp.tab.form")}</TabsTrigger>
-                <TabsTrigger value="json">{t("settings.connectors.mcp.tab.json")}</TabsTrigger>
-              </TabsList>
-
-              <TabsContent value="form">
-                <CustomMcpFormFields
-                  name={name()}
-                  onNameInput={(v) => {
-                    setName(v);
-                    setValidationError(null);
-                  }}
-                  url={url()}
-                  onUrlInput={(v) => {
-                    setUrl(v);
-                    setValidationError(null);
-                  }}
-                  auth={auth()}
-                  onAuthChange={(v) => {
-                    setAuth(v);
-                    setValidationError(null);
-                  }}
-                  bearerToken={bearerToken()}
-                  onBearerInput={(v) => {
-                    setBearerToken(v);
-                    setValidationError(null);
-                  }}
-                  showToken={showToken()}
-                  onToggleToken={() => setShowToken((v) => !v)}
-                  headers={headers()}
-                  onUpdateHeader={updateHeader}
-                  onAddHeader={addHeaderRow}
-                  onRemoveHeader={removeHeaderRow}
-                />
-              </TabsContent>
-
-              <TabsContent value="json">
-                <CustomMcpJsonFields
-                  jsonText={jsonText()}
-                  onJsonInput={(v) => {
-                    setJsonText(v);
-                    setValidationError(null);
-                    setSubmitFailure(null);
-                  }}
-                  preview={jsonPreview()}
-                />
-              </TabsContent>
-            </Tabs>
-
-            <p class="m-0 rounded-md border border-border bg-surface-muted/50 px-3 py-2 text-xs text-neutral-500">
-              {t("settings.connectors.mcp.next_turn")}
-            </p>
-
-            <Show when={validationError()}>
-              {(msg) => <StatusNote class="py-0 pr-0" status={statusFromFailure({ what: msg(), detail: "" })} />}
-            </Show>
-
-            <Show when={submitFailure()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
-          </div>
-        </form>
-
-        <div class="flex items-center justify-end gap-2 border-t border-border pt-3">
+    <ActionDialog
+      open={props.open}
+      onClose={close}
+      busy={busy()}
+      size="md"
+      lead={<IconTile><Server size={20} /></IconTile>}
+      title={t("settings.connectors.mcp.dialog_title")}
+      description={t("settings.connectors.mcp.dialog_summary")}
+      onSubmit={() => void submit()}
+      data-custom-mcp-dialog=""
+      actions={
+        <>
           <Button type="button" variant="outline" size="sm" disabled={busy()} onClick={close}>
             {t("settings.connectors.cancel")}
           </Button>
-          <Button type="submit" form="custom-mcp-form" variant="primary" size="sm" disabled={!canSubmit()}>
+          <Button type="submit" size="sm" disabled={!canSubmit()}>
             {busy() ? t("settings.connectors.mcp.saving") : t("settings.connectors.mcp.submit")}
           </Button>
-        </div>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <Tabs
+        value={mode()}
+        onChange={(next) => {
+          setMode(next === "json" ? "json" : "form");
+          setValidationError(null);
+          setSubmitFailure(null);
+        }}
+      >
+        <TabsList class="border-b border-border">
+          <TabsTrigger value="form">{t("settings.connectors.mcp.tab.form")}</TabsTrigger>
+          <TabsTrigger value="json">{t("settings.connectors.mcp.tab.json")}</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="form">
+          <CustomMcpFormFields
+            name={name()}
+            onNameInput={(v) => {
+              setName(v);
+              setValidationError(null);
+            }}
+            url={url()}
+            onUrlInput={(v) => {
+              setUrl(v);
+              setValidationError(null);
+            }}
+            auth={auth()}
+            onAuthChange={(v) => {
+              setAuth(v);
+              setValidationError(null);
+            }}
+            bearerToken={bearerToken()}
+            onBearerInput={(v) => {
+              setBearerToken(v);
+              setValidationError(null);
+            }}
+            showToken={showToken()}
+            onToggleToken={() => setShowToken((v) => !v)}
+            headers={headers()}
+            onUpdateHeader={updateHeader}
+            onAddHeader={addHeaderRow}
+            onRemoveHeader={removeHeaderRow}
+          />
+        </TabsContent>
+
+        <TabsContent value="json">
+          <CustomMcpJsonFields
+            jsonText={jsonText()}
+            onJsonInput={(v) => {
+              setJsonText(v);
+              setValidationError(null);
+              setSubmitFailure(null);
+            }}
+            preview={jsonPreview()}
+          />
+        </TabsContent>
+      </Tabs>
+
+      <p class="m-0 rounded-md border border-border bg-surface-muted/50 px-3 py-2 text-xs text-neutral-500">
+        {t("settings.connectors.mcp.next_turn")}
+      </p>
+
+      <Show when={validationError()}>
+        {(msg) => <StatusNote class="py-0 pr-0" status={statusFromFailure({ what: msg(), detail: "" })} />}
+      </Show>
+
+      <Show when={submitFailure()}>{(f) => <StatusNote status={statusFromFailure(f())} />}</Show>
+    </ActionDialog>
   );
 }

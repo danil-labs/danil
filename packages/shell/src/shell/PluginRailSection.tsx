@@ -14,6 +14,7 @@ import { KeyedList } from "../../../ui/src/KeyedList";
 import { manifiesto, t } from "../../../ui/src/lib/i18n";
 import { createPointerDrag, type DragPoint } from "../../../ui/src/lib/pointer-drag";
 import { cn } from "../../../ui/src/lib/utils";
+import { PluginIcon } from "../../../ui/src/PluginIcon";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../ui/src/Popover";
 import { Button } from "../../../ui/src/Button";
 import { RAIL_ITEM_CLASS, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "../../../ui/src/sidebar";
@@ -26,7 +27,6 @@ import {
   resolvePluginRailForUser,
   unpinPluginRailEntry,
 } from "./plugin-rail-store";
-import { PluginRailIcon } from "./PluginRailIcon";
 import { RailSection } from "./RailSection";
 
 type DropTarget = { targetKey: string; position: "before" | "after" };
@@ -171,7 +171,7 @@ function PluginRailOrganizer(props: { items: readonly PluginRailItem[]; locale: 
                     >
                       <GripVertical size={13} aria-hidden="true" />
                     </span>
-                    <PluginRailIcon name={item.icon} size={14} class="shrink-0 text-neutral-700" />
+                    <PluginIcon name={item.icon} size={14} class="shrink-0 text-neutral-700" />
                     <span class="min-w-0 flex-1 truncate text-ui font-medium text-neutral-950">
                       {name()}
                     </span>
@@ -241,7 +241,7 @@ function PluginRailOrganizer(props: { items: readonly PluginRailItem[]; locale: 
                       data-plugin-more-row={item.key}
                       class="flex items-center gap-1.5 rounded-md px-1.5 py-1 hover:bg-surface-muted"
                     >
-                      <PluginRailIcon name={item.icon} size={14} class="shrink-0 text-neutral-500" />
+                      <PluginIcon name={item.icon} size={14} class="shrink-0 text-neutral-500" />
                       <span class="min-w-0 flex-1 truncate text-ui text-neutral-700">
                         {name()}
                       </span>
@@ -312,7 +312,7 @@ export function PluginRailSection(props: {
           aria-current={active() ? "page" : undefined}
           onClick={() => props.onOpenItem(item())}
         >
-          <PluginRailIcon name={item().icon} size={16} />
+          <PluginIcon name={item().icon} size={16} />
           <span class="truncate">{label()}</span>
           <Show when={count() > 0}>
             <span

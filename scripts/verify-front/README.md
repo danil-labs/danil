@@ -27,6 +27,15 @@ ignoran en R1–R5, R8 y R10 (no en R6 ni R9).
 - **R14:** sin `__TAURI__` ni `navigator.userAgent` fuera de `packages/host` y `apps/*`: la plataforma la dice `host.kind`.
 - **R2** cubre también `packages/shell` y `packages/session`.
 
+## Configuración › Plugins (`plugins-ui.mjs`)
+
+Abre cada estado de Plugins (tarjetas, conectar, reconectar, clave, plugin privado, workspaces, vacío, carga y error)
+en claro y oscuro, español e inglés, y a 390 y 320 px. Falla si aparece el nombre técnico de un permiso, si un plugin sale sin
+marca o un servicio de terceros sin su logo, si un texto se corta, si un diálogo no lleva el pie de acciones estándar o
+no cabe, si hay jerga, si un texto no llega a 4.5:1 de contraste, o si con Tab no se alcanza cada acción o Escape no
+cierra. `plugins-ui-catalog.json` son los manifiestos de primera parte; al cambiar uno en el Hub se
+actualiza aquí. Cada estado dice además qué tiene que verse (los permisos, el error, «Falta»). `PLUGINS_ONLY=connect` corre solo esos estados y `PLUGINS_SHOTS=<carpeta>` guarda las pantallas.
+
 ## Peticiones por carga (`requests.mjs`)
 
 Una carga de la web pide cada ruta del borde **una vez por carga de página, sin importar el contexto**

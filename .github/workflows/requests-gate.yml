@@ -93,3 +93,7 @@ jobs:
       # Exit 3 (Playwright missing) also fails here. Composer send with stopped VM (Web & /m/).
       - name: Composer sends and wakes stopped VM without false connect-account prompts (Web & /m/)
         run: node scripts/verify-front/composer-stopped-vm.mjs
+
+      # Exit 3 (Playwright missing) also fails here. Every state of Settings > Plugins, light and dark, es and en, phone.
+      - name: Plugins show their brand and plain permissions, and every dialog keeps the standard footer
+        run: node --experimental-strip-types --test apps/desktop/tests/unit/extension-permissions.test.ts && node scripts/verify-front/plugins-ui.mjs
