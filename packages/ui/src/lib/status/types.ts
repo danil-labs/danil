@@ -77,6 +77,8 @@ export type TurnFailureInput = {
   action?: string;
   retry_at?: number;
   retry_after_s?: number;
+  /** Motivo específico del productor (p. ej. `insufficient_funds_for_request` bajo `clase: sin_saldo`). */
+  motivo?: string;
   /** Saldo disponible exacto en micro-MXN (`1 crédito = 1_000_000`) enviado por el productor. */
   available_mxn_micro?: string;
   /** Modelo solicitado en el turno que falló, si el motor lo selló. */

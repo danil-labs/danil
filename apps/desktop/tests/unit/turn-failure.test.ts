@@ -431,12 +431,15 @@ test("respuesta_cortada muestra frase limpia en es y en, sin spinner y con «Rei
 });
 
 test("insufficient_funds_for_request muestra saldo restante en es y en, acción de compra y conserva el modelo usado", () => {
+  // Forma aditiva del motor: mantiene clase="sin_saldo" para compatibilidad con apps publicadas
+  // y manda el motivo exacto + saldo + modelo en campos aditivos.
   const row = {
     role: "system",
     meta: "fallo",
     text: "crudo",
     fallo: {
-      clase: "insufficient_funds_for_request",
+      clase: "sin_saldo",
+      motivo: "insufficient_funds_for_request",
       status_class: "action_required" as const,
       action: "top_up",
       detail: "x",
@@ -456,19 +459,21 @@ test("insufficient_funds_for_request muestra saldo restante en es y en, acción 
   );
   assert.deepEqual(rowAction(row, true), { accion: "creditos", clave: "chat.failure.top_up" });
 
-  // Saldo cero (insufficient_credits) mantiene la frase habitual de cuenta sin saldo.
+  // Saldo cero (clase="sin_saldo" + motivo="insufficient_credits") mantiene la frase habitual.
   const zeroRow = {
     role: "system",
     meta: "fallo",
     text: "crudo",
     fallo: {
-      clase: "insufficient_credits",
+      clase: "sin_saldo",
+      motivo: "insufficient_credits",
       status_class: "action_required" as const,
       action: "top_up",
       detail: "x",
       available_mxn_micro: "0",
     },
   };
+  assert.equal(statusDelHilo(zeroRow).code, "sin_saldo");
   assert.equal(failureText(zeroRow), "Se acabó el saldo de esta cuenta.");
 
   const es = JSON.parse(readFileSync(join(root, "src/locales/es/chat.json"), "utf8")) as Record<string, string>;
@@ -483,7 +488,12 @@ test("insufficient_funds_for_request muestra saldo restante en es y en, acción 
     role: "system",
     meta: "fallo",
     text: "",
-    fallo: { clase: "insufficient_funds_for_request", detail: "402", available_mxn_micro: "1000000" },
+    fallo: {
+      clase: "sin_saldo",
+      motivo: "insufficient_funds_for_request",
+      detail: "402",
+      available_mxn_micro: "1000000",
+    },
   });
   assert.equal(formatStatusPhrase(oneCreditStatus, "es"), "Tu saldo no alcanza para esta respuesta. Te queda 1 crédito.");
   assert.equal(formatStatusPhrase(oneCreditStatus, "en"), "Your balance isn't enough for this answer. You have 1 credit left.");
@@ -493,7 +503,7 @@ test("insufficient_funds_for_request muestra saldo restante en es y en, acción 
     role: "system",
     meta: "fallo",
     text: "",
-    fallo: { clase: "insufficient_funds_for_request", detail: "402" },
+    fallo: { clase: "sin_saldo", motivo: "insufficient_funds_for_request", detail: "402" },
   });
   assert.equal(formatStatusPhrase(noBalanceStatus, "es"), "Tu saldo no alcanza para esta respuesta.");
   assert.equal(formatStatusPhrase(noBalanceStatus, "en"), "Your balance isn't enough for this answer.");

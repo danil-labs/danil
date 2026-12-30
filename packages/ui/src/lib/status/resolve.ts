@@ -319,10 +319,15 @@ export function statusOf(error: unknown, ctx: StatusContext = {}): Status {
  */
 export function statusOfTurn(fallo: TurnFailureInput, ctx: StatusContext = {}): Status {
   const now = ctx.now ?? Date.now();
+  const motivo = typeof fallo.motivo === "string" ? fallo.motivo.trim() : "";
+  const effectiveCode =
+    fallo.clase === "sin_saldo" && motivo === "insufficient_funds_for_request"
+      ? motivo
+      : fallo.clase;
   const base = statusOf(
     {
-      code: fallo.clase,
-      clase: fallo.clase,
+      code: effectiveCode,
+      clase: effectiveCode,
       status_class: fallo.status_class,
       action: fallo.action,
       retry_at: fallo.retry_at,

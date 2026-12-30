@@ -63,13 +63,18 @@ test("un turno cortado por límite, pasos, respuesta cortada o disco dice su cau
   );
   assert.equal(retryable({ meta: "fallo", fallo: { clase: "respuesta_cortada", detail: "x" } }), true);
 
-  // Saldo insuficiente para esta respuesta: frase + saldo restante en es y en; saldo cero sigue igual.
+  // Saldo insuficiente para esta respuesta (clase sin_saldo + motivo aditivo): frase + saldo restante en es y en; saldo cero sigue igual.
   assert.equal(
     failureSentence(
       {
         text: "crudo",
         meta: "fallo",
-        fallo: { clase: "insufficient_funds_for_request", detail: "402", available_mxn_micro: "2500000" },
+        fallo: {
+          clase: "sin_saldo",
+          motivo: "insufficient_funds_for_request",
+          detail: "402",
+          available_mxn_micro: "2500000",
+        },
       },
       say,
       0,
@@ -82,7 +87,12 @@ test("un turno cortado por límite, pasos, respuesta cortada o disco dice su cau
       {
         text: "crudo",
         meta: "fallo",
-        fallo: { clase: "insufficient_funds_for_request", detail: "402", available_mxn_micro: "1000000" },
+        fallo: {
+          clase: "sin_saldo",
+          motivo: "insufficient_funds_for_request",
+          detail: "402",
+          available_mxn_micro: "1000000",
+        },
       },
       say,
       0,
@@ -91,7 +101,21 @@ test("un turno cortado por límite, pasos, respuesta cortada o disco dice su cau
     "Your balance isn't enough for this answer. You have 1 credit left.",
   );
   assert.equal(
-    failureSentence({ text: "crudo", meta: "fallo", fallo: { clase: "insufficient_credits", detail: "402", available_mxn_micro: "0" } }, say, 0, "es"),
+    failureSentence(
+      {
+        text: "crudo",
+        meta: "fallo",
+        fallo: {
+          clase: "sin_saldo",
+          motivo: "insufficient_credits",
+          detail: "402",
+          available_mxn_micro: "0",
+        },
+      },
+      say,
+      0,
+      "es",
+    ),
     "Se acabó el saldo de esta cuenta.",
   );
 });

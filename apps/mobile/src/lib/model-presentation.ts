@@ -19,11 +19,16 @@ export function selectedModelMark(provider: string | null | undefined, model?: s
 }
 
 /** Un servicio de Danil se nombra por el servicio, nunca por su modelo; los demás, por su modelo. */
-export function modelLabel(id: string, labels: { credits: string; router: string }, catalog?: ModelCatalog): string {
+export function modelLabel(
+  id: string,
+  labels: { credits: string; router: string },
+  catalog?: ModelCatalog,
+  lang: "es" | "en" = "es",
+): string {
   const baseId = id.split("[")[0];
   const service = danilServiceOf(baseId);
   if (service === "credits") {
-    const tier = catalog?.models.find((m) => m.id === baseId)?.label ?? danilCreditsTierLabel(baseId);
+    const tier = danilCreditsTierLabel(baseId, lang) ?? catalog?.models.find((m) => m.id === baseId)?.label;
     return tier ? `${labels.credits} · ${tier}` : labels.credits;
   }
   if (service) return labels[service];

@@ -219,7 +219,7 @@ test("lighterDanilCreditsTier steps down the Danil Credits ladder and returns nu
   assert.equal(normalizeDanilCreditsModelId("danil/avanzado"), "danil-credits/danil/avanzado");
   assert.equal(danilCreditsTierLabel("danil-credits/danil/equilibrado", "en"), "Balanced");
   assert.equal(danilCreditsTierLabel("danil-credits/danil/ligero", "en"), "Light");
-  assert.equal(danilCreditsTierLabel("danil/avanzado", "en"), "Advance");
+  assert.equal(danilCreditsTierLabel("danil/avanzado", "en"), "Advanced");
 
   assert.equal(lighterDanilCreditsTier("danil-credits/danil/avanzado"), "danil-credits/danil/equilibrado");
   assert.equal(lighterDanilCreditsTier("danil/avanzado"), "danil-credits/danil/equilibrado");

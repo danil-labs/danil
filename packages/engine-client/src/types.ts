@@ -247,6 +247,7 @@ export type Turn = {
     action?: string;
     retry_at?: number;
     retry_after_s?: number;
+    motivo?: string;
     available_mxn_micro?: string;
     model?: string;
   } | null;

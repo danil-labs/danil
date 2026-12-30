@@ -19,7 +19,7 @@ const DANIL_CREDITS_TIER_LABELS: Record<"es" | "en", Record<DanilCreditsTierId, 
   en: {
     "danil-credits/danil/ligero": "Light",
     "danil-credits/danil/equilibrado": "Balanced",
-    "danil-credits/danil/avanzado": "Advance",
+    "danil-credits/danil/avanzado": "Advanced",
   },
 };
 
