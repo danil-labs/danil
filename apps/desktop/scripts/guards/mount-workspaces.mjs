@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** La columna de workspaces, la barra de título, terminar una tarea, enlaces locales y el alta. */
 import assert from "node:assert/strict";
-import { sleep } from "../../tests/helpers/jsdom-app.mjs";
+import { sleep, waitFor } from "../../tests/helpers/jsdom-app.mjs";
 import { boot, bootByFolder, gitRow, mount, RESPONSES, TASK_AFTER_QUEUE, task } from "../../tests/helpers/mount-guard.mjs";
 
 /**
@@ -401,15 +401,19 @@ assert.deepEqual(silentApp.failures, []);
 // es «Preparando Danil»; con ella, a quien ya usa Danil no le parpadea el alta.
 const unanswered = { ...RESPONSES, setup_required: () => new Promise(() => {}) };
 const newOne = await mount("listo", "primer-frame-sin-foto", unanswered);
-await sleep(100);
+await waitFor(
+  () => newOne.w.document.querySelector("[data-setup-skeleton]")?.dataset.setupSkeleton === "preparing"
+    && newOne.w.document.body.textContent.includes("Preparando Danil"),
+  { message: "sin foto el primer frame no es la preparación" },
+);
 assert.equal(newOne.w.document.querySelector("[data-setup-skeleton]")?.dataset.setupSkeleton, "preparing");
 assert.ok(newOne.w.document.body.textContent.includes("Preparando Danil"), "sin foto el primer frame no es la preparación");
 const sidebarSnapshot = JSON.stringify({ workspace: "w", projects: [], sessions: {} });
 const known = await mount("listo", "primer-frame-con-foto", unanswered, undefined, {
   "harness:shell-cache": JSON.stringify({ version: 3, last: "w", workspaces: { w: { saved: Date.now(), snapshot: sidebarSnapshot } } }),
 });
+await waitFor(() => known.w.document.querySelector("#root")?.children.length > 0, { message: "con foto el primer frame queda en blanco" });
 await sleep(100);
-assert.ok(known.w.document.querySelector("#root").children.length > 0, "con foto el primer frame queda en blanco");
 assert.ok(!known.w.document.body.textContent.includes("Preparando Danil"), "con foto el alta parpadea a quien ya usa Danil");
 assert.notEqual(known.w.document.querySelector("[data-setup-skeleton]")?.dataset.setupSkeleton, "preparing");
 assert.deepEqual([...newOne.failures, ...known.failures], []);

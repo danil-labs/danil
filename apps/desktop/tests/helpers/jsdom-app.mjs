@@ -53,14 +53,78 @@ let accountRegistry;
 /** Lo que se copió a `globalThis` en la pasada anterior, para poder pisarlo. */
 let copiedKeys = [];
 
+const rawSetTimeout = globalThis.setTimeout.bind(globalThis);
+const rawClearTimeout = globalThis.clearTimeout.bind(globalThis);
+const rawSetInterval = globalThis.setInterval.bind(globalThis);
+const rawClearInterval = globalThis.clearInterval.bind(globalThis);
+
+/** Timers de la app montada actualmente; se limpian al abrir el siguiente `boot()` para no contaminar su `globalThis`. */
+let activeBootTimers = null;
+function disposeActiveBootTimers() {
+  if (!activeBootTimers) return;
+  activeBootTimers.disposed = true;
+  for (const id of activeBootTimers.timeouts) rawClearTimeout(id);
+  for (const id of activeBootTimers.intervals) rawClearInterval(id);
+  activeBootTimers.timeouts.clear();
+  activeBootTimers.intervals.clear();
+  activeBootTimers = null;
+}
+
+globalThis.setTimeout = (fn, ms, ...args) => {
+  const scope = activeBootTimers;
+  if (!scope) return rawSetTimeout(fn, ms, ...args);
+  const handle = rawSetTimeout((...cbArgs) => {
+    scope.timeouts.delete(handle);
+    if (scope.disposed) return;
+    if (typeof fn === "function") fn(...cbArgs);
+  }, ms, ...args);
+  scope.timeouts.add(handle);
+  return handle;
+};
+globalThis.clearTimeout = (id) => {
+  activeBootTimers?.timeouts.delete(id);
+  rawClearTimeout(id);
+};
+globalThis.setInterval = (fn, ms, ...args) => {
+  const scope = activeBootTimers;
+  if (!scope) return rawSetInterval(fn, ms, ...args);
+  const handle = rawSetInterval((...cbArgs) => {
+    if (scope.disposed) {
+      rawClearInterval(handle);
+      scope.intervals.delete(handle);
+      return;
+    }
+    if (typeof fn === "function") fn(...cbArgs);
+  }, ms, ...args);
+  scope.intervals.add(handle);
+  return handle;
+};
+globalThis.clearInterval = (id) => {
+  activeBootTimers?.intervals.delete(id);
+  rawClearInterval(id);
+};
+
 /** El arranque son promesas ya resueltas: basta con dejar correr la cola. */
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Sondea hasta que `check()` sea verdadero usando tiempo monotónico real, sin esperas fijas. */
+export async function waitFor(check, { timeout = 3000, interval = 15, message = "condition timed out" } = {}) {
+  const deadline = process.hrtime.bigint() + BigInt(timeout) * 1_000_000n;
+  for (;;) {
+    const value = check();
+    if (value) return value;
+    if (process.hrtime.bigint() >= deadline) throw new Error(message);
+    await new Promise((r) => rawSetTimeout(r, interval));
+  }
+}
 
 /** Con qué causa se emitió un evento, para atribuirle lo que dispare. */
 export const cause = new AsyncLocalStorage();
 
 /** Mounts the built app; environment chooses the native setup response, and web chooses the browser bundle. */
 export async function boot(environment, version, responses, userAgent, storage = {}, { web = false, beforeImport, workspaces } = {}) {
+  disposeActiveBootTimers();
+  activeBootTimers = { timeouts: new Set(), intervals: new Set(), disposed: false };
   // El registro de workspaces de la cuenta (`GET /v1/workspaces`): sin `workspaces`, un plano de control que no lo tiene.
   accountRegistry = workspaces;
   const dir = web ? distWeb : dist;
