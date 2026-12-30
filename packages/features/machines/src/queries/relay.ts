@@ -38,6 +38,9 @@ export class RelaySession {
   /** El token de la sesión abierta y cuándo vence, para renovarlo con `auth` antes. */
   private token: string | null = null;
   private renew: ReturnType<typeof setTimeout> | undefined;
+  private admissionEpoch = 0;
+  private refreshInflight: Promise<boolean> | null = null;
+  private refreshWaiters: Array<(ok: boolean) => void> = [];
   private engineListeners = new Set<(engine: EngineInfo) => void>();
   private stateListeners = new Set<(state: MachineState) => void>();
   private eventListeners = new Set<(page: EventsPage) => void>();
@@ -208,7 +211,7 @@ export class RelaySession {
         reject({ code: "io", detail: "timeout" });
       }, timeoutMs);
       const on = this.connected() ? this.socket : null;
-      this.pending.set(id, { message, resolve, reject, timer, history, on });
+      this.pending.set(id, { message, resolve, reject, timer, history, on, sentEpoch: on ? this.admissionEpoch : undefined });
       on?.send(message);
     });
   }
@@ -244,6 +247,7 @@ export class RelaySession {
     clearTimeout(this.renew);
     clearTimeout(this.waiting?.timer);
     this.waiting = null;
+    this.settleRefresh(false);
     this.live.stop();
     const socket = this.socket;
     this.socket = null;
@@ -316,6 +320,7 @@ export class RelaySession {
       } else throw new Error("relay_admission_required");
     } catch (error) {
       if (this.closed || epoch !== this.connectEpoch) return;
+      this.settleRefresh(false);
       const step = admissionStep(error, this.boundedRetries);
       this.boundedRetries = step.bounded;
       if (step.state) this.setMachine(step.state);
@@ -328,6 +333,7 @@ export class RelaySession {
     try {
       socket = this.factory(target, protocols);
     } catch {
+      this.settleRefresh(false);
       return this.reconnectLater();
     }
     // Si una admisión de encendido toma el control mientras un socket viejo sigue en CONNECTING, lo sustituimos directo.
@@ -375,6 +381,7 @@ export class RelaySession {
       }
       this.dropped = false;
       this.token = token;
+      this.admissionEpoch += 1;
       if (!this.config.getAdmission) this.scheduleRenew(tokenExpiry(token));
       else if (sessionExpires !== null) {
         // Antes de `session_expires_at`: renueva en el canal si el relay lo anuncia; si no, ticket nuevo y socket nuevo.
@@ -387,9 +394,12 @@ export class RelaySession {
       this.live.start();
       if (this.cursor.subscribed) this.send(this.cursor.frame());
       for (const call of this.pending.values()) {
+        if (call.awaitingRefresh) continue;
         socket.send(call.message);
         call.on = socket;
+        call.sentEpoch = this.admissionEpoch;
       }
+      this.settleRefresh(true);
       for (const listener of this.linkListeners) listener(true);
     };
     socket.onmessage = (event) => {
@@ -420,6 +430,7 @@ export class RelaySession {
         }
         // El relevo falló antes de abrir por causa no terminal: la sesión viva sigue y se reintenta con otro ticket.
         this.clearStableTimer();
+        this.settleRefresh(false);
         if (this.socket) return this.reconnectLater();
       } else if (this.socket !== socket) return;
       if (terminal && this.next) {
@@ -439,6 +450,7 @@ export class RelaySession {
       clearTimeout(this.renew);
       clearTimeout(this.waiting?.timer);
       this.waiting = null;
+      this.settleRefresh(false);
       // Lo que estaba en vuelo dice por qué si la sesión termina aquí (licencia, revocación, reemplazo).
       this.lost(event.code === REPLACED || event.code === REVOKED && (event.reason === "license_required" || !!this.config.getAdmission) || (!!this.config.getAdmission && event.code === TICKET_CONTEXT_REVOKED) ? null : socket);
       // Sin licencia no se reintenta en bucle: la sesión espera a `retry()`.
@@ -501,6 +513,7 @@ export class RelaySession {
     if (blocked) {
       this.cancelRetry();
       this.clearStableTimer();
+      this.settleRefresh(false);
       for (const [id, call] of this.pending) {
         clearTimeout(call.timer);
         call.reject({ code: blocked });
@@ -513,6 +526,61 @@ export class RelaySession {
   private waiting: { socket: SocketLike; timer: ReturnType<typeof setTimeout> } | null = null;
   /** El socket de un relevo, abierto mientras `socket` sigue vivo; toma la sesión cuando abre. */
   private next: SocketLike | null = null;
+
+  private settleRefresh(ok: boolean) {
+    const waiters = this.refreshWaiters.splice(0, this.refreshWaiters.length);
+    this.refreshInflight = null;
+    for (const resolve of waiters) resolve(ok);
+  }
+
+  /**
+   * Renueva ahora la admisión de la sesión abierta (en el canal si el relay lo anuncia; si no, relevo con ticket nuevo).
+   * Llamadas concurrentes comparten una sola petición de ticket; sin socket abierto devuelve `false` sin abrir uno.
+   */
+  refreshAdmission(): Promise<boolean> {
+    if (this.closed || this.stopped || this.paused || !this.config.getAdmission) return Promise.resolve(false);
+    this.prefetchedAdmission = null;
+    if (!this.connected() || !this.socket) return Promise.resolve(false);
+    if (this.refreshInflight) return this.refreshInflight;
+    const socket = this.socket;
+    const promise = new Promise<boolean>((resolve) => {
+      this.refreshWaiters.push(resolve);
+    });
+    this.refreshInflight = promise;
+    void this.runRefresh(socket);
+    return promise;
+  }
+
+  private async runRefresh(socket: SocketLike) {
+    if (this.closed || this.stopped || this.socket !== socket || !this.connected()) {
+      this.settleRefresh(false);
+      return;
+    }
+    if (!this.config.renewInChannel?.() || !this.config.getAdmission) {
+      this.reopen(socket);
+      return;
+    }
+    let ticket: string;
+    try {
+      ticket = (await this.config.getAdmission()).ticket;
+    } catch {
+      this.settleRefresh(false);
+      return;
+    }
+    if (this.closed || this.stopped || this.socket !== socket || !this.connected()) {
+      this.settleRefresh(false);
+      return;
+    }
+    clearTimeout(this.waiting?.timer);
+    this.send({ type: "auth", ticket });
+    this.waiting = {
+      socket,
+      timer: setTimeout(() => {
+        this.waiting = null;
+        this.reopen(socket);
+      }, ADMISSION_RENEW_WAIT),
+    };
+  }
 
   /** Antes de `session_expires_at`: renueva dentro del canal si el relay lo anuncia; si no, o si falla, reabre. */
   private async renewAdmission(socket: SocketLike, end: number) {
@@ -539,8 +607,12 @@ export class RelaySession {
     this.waiting = null;
     const end = timeOf(message.expires_at);
     if (message.error || end === null) return this.reopen(waiting.socket);
+    this.admissionEpoch += 1;
     clearTimeout(this.renew);
-    this.renew = setTimeout(() => void this.renewAdmission(waiting.socket, end), Math.max(1_000, end - Date.now() - ADMISSION_RENEW_BEFORE));
+    const remaining = end - Date.now();
+    const margin = Math.min(ADMISSION_RENEW_BEFORE, Math.max(100, remaining / 10));
+    this.renew = setTimeout(() => void this.renewAdmission(waiting.socket, end), Math.max(1, remaining - margin));
+    this.settleRefresh(true);
   }
 
   /** Cambia de sesión del puente antes de que venza: cierra esta (sin avisar de un corte) y abre otra con un ticket nuevo. */
@@ -569,6 +641,9 @@ export class RelaySession {
     const socket = this.socket;
     this.socket = null;
     this.clearStableTimer();
+    clearTimeout(this.waiting?.timer);
+    this.waiting = null;
+    this.settleRefresh(false);
     socket?.close(4000, "ping");
     this.lost(socket);
     this.reconnectLater();
@@ -592,9 +667,38 @@ export class RelaySession {
         const id = String(message.id);
         const call = this.pending.get(id);
         if (!call) return;
+        const failure = message.error !== undefined && message.error !== null ? (message.error as RelayFailure) : null;
+        if (
+          failure?.code === "workspace_forbidden" &&
+          !call.retriedWorkspaceForbidden &&
+          this.config.getAdmission &&
+          !this.closed &&
+          !this.stopped
+        ) {
+          // El relay rechaza `workspace_forbidden` antes de enviar la llamada al motor: renovar una sola vez y repetir es seguro.
+          call.retriedWorkspaceForbidden = true;
+          call.on = null;
+          call.awaitingRefresh = true;
+          const alreadyRefreshed = call.sentEpoch !== undefined && this.admissionEpoch > call.sentEpoch;
+          const refresh = alreadyRefreshed ? Promise.resolve(true) : this.refreshAdmission();
+          void refresh.then((ok) => {
+            if (this.pending.get(id) !== call) return;
+            call.awaitingRefresh = false;
+            if (!ok || this.closed || this.stopped || !this.connected()) {
+              this.pending.delete(id);
+              clearTimeout(call.timer);
+              call.reject(failure);
+              return;
+            }
+            call.on = this.socket;
+            call.sentEpoch = this.admissionEpoch;
+            this.socket!.send(call.message);
+          });
+          return;
+        }
         this.pending.delete(id);
         clearTimeout(call.timer);
-        if (message.error !== undefined && message.error !== null) call.reject(message.error as RelayFailure);
+        if (failure) call.reject(failure);
         else {
           const cached = message.cached as Cached | undefined;
           const deferred = message.deferred as { queued_at: string } | undefined;

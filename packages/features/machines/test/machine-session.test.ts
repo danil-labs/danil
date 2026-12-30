@@ -222,3 +222,204 @@ test('retry(admission) hands over an open offline-mirror socket (stopped/startin
   assert.equal(sockets.length, 2, 'online session discards redundant admission');
 });
 
+test('workspace_forbidden renews admission once in-channel, coalesces concurrent calls, and retries each once', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const sockets: Array<SocketLike & { protocol: string; protocols?: string[]; sent: Record<string, unknown>[]; closed: boolean }> = [];
+  let tickets = 0;
+  const session = new RelaySession({
+    endpoint: 'wss://connect.danil.ai',
+    computerId: 'm',
+    renewInChannel: () => true,
+    getAdmission: async () => ({
+      url: 'wss://connect.danil.ai/v1/machines/m/session',
+      ticket: `ticket-${++tickets}`,
+      protocol: 'danil.machine-session.v1',
+      session_expires_at: new Date(Date.now() + 300_000).toISOString(),
+    }),
+  }, (_url, protocols) => {
+    const socket = {
+      protocol: 'danil.machine-session.v1', protocols, readyState: 1,
+      onopen: null, onclose: null, onmessage: null, onerror: null,
+      sent: [] as Record<string, unknown>[], closed: false,
+      send(data: string) { this.sent.push(JSON.parse(data)); },
+      close() { this.closed = true; this.readyState = 3; },
+    };
+    sockets.push(socket);
+    return socket;
+  });
+  t.after(() => session.close());
+
+  session.start();
+  await turn();
+  sockets[0].onopen?.({});
+  assert.equal(tickets, 1);
+
+  const first = session.call('c1', 'list_projects', 'ws_new', null, {});
+  const second = session.call('c2', 'list_sessions', 'ws_new', null, {});
+  assert.deepEqual(sockets[0].sent.filter(f => f.type === 'call').map(f => f.id), ['c1', 'c2']);
+
+  // Both concurrent calls hit workspace_forbidden before engine execution.
+  sockets[0].onmessage?.({ data: JSON.stringify({ type: 'result', id: 'c1', error: { code: 'workspace_forbidden' } }) });
+  sockets[0].onmessage?.({ data: JSON.stringify({ type: 'result', id: 'c2', error: { code: 'workspace_forbidden' } }) });
+  await turn();
+  await turn();
+
+  // Exactly one fresh ticket requested and sent over the same socket via `auth`.
+  assert.equal(tickets, 2, 'concurrent workspace_forbidden calls coalesce into one ticket');
+  assert.equal(sockets.length, 1, 'no reconnect when in-channel renewal is enabled');
+  const auths = sockets[0].sent.filter(f => f.type === 'auth');
+  assert.equal(auths.length, 1);
+  assert.equal(auths[0].ticket, 'ticket-2');
+
+  // Relay confirms refreshed admission -> both calls are resent once on the same socket.
+  sockets[0].onmessage?.({ data: JSON.stringify({ type: 'auth', expires_at: new Date(Date.now() + 300_000).toISOString() }) });
+  await turn();
+  await turn();
+
+  assert.deepEqual(sockets[0].sent.filter(f => f.type === 'call').map(f => f.id), ['c1', 'c2', 'c1', 'c2']);
+  sockets[0].onmessage?.({ data: JSON.stringify({ type: 'result', id: 'c1', value: ['p1'] }) });
+  sockets[0].onmessage?.({ data: JSON.stringify({ type: 'result', id: 'c2', value: ['s1'] }) });
+  assert.deepEqual((await first).value, ['p1']);
+  assert.deepEqual((await second).value, ['s1']);
+});
+
+test('workspace_forbidden never loops when access is genuinely denied after one renewal', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const sockets: Array<SocketLike & { protocol: string; sent: Record<string, unknown>[]; closed: boolean }> = [];
+  let tickets = 0;
+  const session = new RelaySession({
+    endpoint: 'wss://connect.danil.ai',
+    computerId: 'm',
+    renewInChannel: () => true,
+    getAdmission: async () => ({
+      url: 'wss://connect.danil.ai/v1/machines/m/session',
+      ticket: `ticket-${++tickets}`,
+      protocol: 'danil.machine-session.v1',
+      session_expires_at: new Date(Date.now() + 300_000).toISOString(),
+    }),
+  }, () => {
+    const socket = {
+      protocol: 'danil.machine-session.v1', readyState: 1,
+      onopen: null, onclose: null, onmessage: null, onerror: null,
+      sent: [] as Record<string, unknown>[], closed: false,
+      send(data: string) { this.sent.push(JSON.parse(data)); },
+      close() { this.closed = true; this.readyState = 3; },
+    };
+    sockets.push(socket);
+    return socket;
+  });
+  t.after(() => session.close());
+
+  session.start();
+  await turn();
+  sockets[0].onopen?.({});
+
+  const call = session.call('denied-1', 'list_projects', 'ws_other', null, {});
+  sockets[0].onmessage?.({ data: JSON.stringify({ type: 'result', id: 'denied-1', error: { code: 'workspace_forbidden' } }) });
+  await turn();
+  await turn();
+  assert.equal(tickets, 2);
+  sockets[0].onmessage?.({ data: JSON.stringify({ type: 'auth', expires_at: new Date(Date.now() + 300_000).toISOString() }) });
+  await turn();
+  await turn();
+  assert.deepEqual(sockets[0].sent.filter(f => f.type === 'call').map(f => f.id), ['denied-1', 'denied-1']);
+
+  // Second workspace_forbidden must reject immediately with zero further renewals or retries.
+  sockets[0].onmessage?.({ data: JSON.stringify({ type: 'result', id: 'denied-1', error: { code: 'workspace_forbidden' } }) });
+  await assert.rejects(call, (e: { code?: string }) => e.code === 'workspace_forbidden');
+  await turn();
+  assert.equal(tickets, 2, 'no second renewal');
+  assert.equal(sockets[0].sent.filter(f => f.type === 'call').length, 2, 'no second retry');
+});
+
+test('workspace_forbidden falls back to single handover when in-channel renewal is unavailable without duplicating the call', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const sockets: Array<SocketLike & { protocol: string; sent: Record<string, unknown>[]; closed: boolean }> = [];
+  let tickets = 0;
+  const session = new RelaySession({
+    endpoint: 'wss://connect.danil.ai',
+    computerId: 'm',
+    getAdmission: async () => ({
+      url: 'wss://connect.danil.ai/v1/machines/m/session',
+      ticket: `ticket-${++tickets}`,
+      protocol: 'danil.machine-session.v1',
+      session_expires_at: new Date(Date.now() + 300_000).toISOString(),
+    }),
+  }, () => {
+    const socket = {
+      protocol: 'danil.machine-session.v1', readyState: 1,
+      onopen: null, onclose: null, onmessage: null, onerror: null,
+      sent: [] as Record<string, unknown>[], closed: false,
+      send(data: string) { this.sent.push(JSON.parse(data)); },
+      close() { this.closed = true; this.readyState = 3; },
+    };
+    sockets.push(socket);
+    return socket;
+  });
+  t.after(() => session.close());
+
+  session.start();
+  await turn();
+  sockets[0].onopen?.({});
+
+  const call = session.call('ho-1', 'list_projects', 'ws_new', null, {});
+  sockets[0].onmessage?.({ data: JSON.stringify({ type: 'result', id: 'ho-1', error: { code: 'workspace_forbidden' } }) });
+  await turn();
+  await turn();
+  assert.equal(tickets, 2);
+  assert.equal(sockets.length, 2, 'handover socket opened');
+
+  sockets[1].onopen?.({});
+  await turn();
+  await turn();
+  assert.equal(sockets[0].closed, true);
+  assert.deepEqual(sockets[1].sent.filter(f => f.type === 'call').map(f => f.id), ['ho-1'], 'resent exactly once on handover socket');
+  sockets[1].onmessage?.({ data: JSON.stringify({ type: 'result', id: 'ho-1', value: 'ok' }) });
+  assert.equal((await call).value, 'ok');
+});
+
+test('refreshAdmission() proactively renews open sessions in-channel so subsequent calls succeed immediately', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const sockets: Array<SocketLike & { protocol: string; sent: Record<string, unknown>[]; closed: boolean }> = [];
+  let tickets = 0;
+  const session = new RelaySession({
+    endpoint: 'wss://connect.danil.ai',
+    computerId: 'm',
+    renewInChannel: () => true,
+    getAdmission: async () => ({
+      url: 'wss://connect.danil.ai/v1/machines/m/session',
+      ticket: `ticket-${++tickets}`,
+      protocol: 'danil.machine-session.v1',
+      session_expires_at: new Date(Date.now() + 300_000).toISOString(),
+    }),
+  }, () => {
+    const socket = {
+      protocol: 'danil.machine-session.v1', readyState: 1,
+      onopen: null, onclose: null, onmessage: null, onerror: null,
+      sent: [] as Record<string, unknown>[], closed: false,
+      send(data: string) { this.sent.push(JSON.parse(data)); },
+      close() { this.closed = true; this.readyState = 3; },
+    };
+    sockets.push(socket);
+    return socket;
+  });
+  t.after(() => session.close());
+
+  session.start();
+  await turn();
+  sockets[0].onopen?.({});
+  assert.equal(tickets, 1);
+
+  const refreshing = session.refreshAdmission();
+  await turn();
+  await turn();
+  assert.equal(tickets, 2);
+  const auths = sockets[0].sent.filter(f => f.type === 'auth');
+  assert.equal(auths.length, 1);
+  assert.equal(auths[0].ticket, 'ticket-2');
+
+  sockets[0].onmessage?.({ data: JSON.stringify({ type: 'auth', expires_at: new Date(Date.now() + 300_000).toISOString() }) });
+  assert.equal(await refreshing, true);
+});
+
+

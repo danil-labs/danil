@@ -55,6 +55,7 @@ export function SessionAddStep(props: { sessions: Rail; context?: string | null;
     try {
       const send = (method: string, path: string, body?: unknown, key?: string) => props.sessions.sessions.send(context, method, path, body, key);
       await planOnboardingVia(send as Parameters<typeof planOnboardingVia>[0]).createWorkspace(name, attemptKey);
+      if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("danil:workspace-created", { detail: { context } }));
       attemptKey = crypto.randomUUID();
       setNaming(undefined);
       setNotice("shell.workspaces.create_first_preparing");

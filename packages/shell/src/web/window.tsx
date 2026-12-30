@@ -421,5 +421,5 @@ export function mountWindow(base: Base, mounted: Mounted) {
       </>
     ), layer);
   });
-  return { refresh, close: () => { stopped = true; taskMachines.release(); machinesChanged.stop(); autoWaker.close(); stopReturn(); window.removeEventListener(MACHINE_ACTION, onMachineAction); stopListing(); remoteGuests.close(); url.close(); active.close(); disposeApp?.(); disposeNotice?.(); noticeLayer?.remove(); } };
+  return { refresh, refreshAdmission: (context?: string) => fleet.refreshAdmission(context), close: () => { stopped = true; taskMachines.release(); machinesChanged.stop(); autoWaker.close(); stopReturn(); window.removeEventListener(MACHINE_ACTION, onMachineAction); stopListing(); remoteGuests.close(); url.close(); active.close(); disposeApp?.(); disposeNotice?.(); noticeLayer?.remove(); } };
 }

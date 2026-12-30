@@ -379,7 +379,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
         store: window.sessionStorage,
         takeHarnessWorkspace: () => { const link = harnessWorkspace; harnessWorkspace = null; return link; },
         // Usado, un login posterior desde esta página ya no lo repite.
-        added: () => { addLink = null; },
+        added: () => { addLink = null; }, onWorkspaceCreated: (context) => windowApp?.refreshAdmission(context),
         signIn: organization => { keepLink(); window.location.assign(api.loginUrl(home, organization, undefined, "add")); },
         connect: () => {
           keepLink();
