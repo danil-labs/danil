@@ -774,6 +774,11 @@
     overflow: hidden;
   }
 
+  html,
+  body {
+    overscroll-behavior: none;
+  }
+
   /* La escala de la ventana (⌘+/⌘−/⌘0, `lib/zoom.ts`). Todo lo que Tailwind
      mide en `rem` cuelga de aquí; lo escrito en px no la sigue. */
   html {

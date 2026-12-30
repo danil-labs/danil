@@ -150,6 +150,7 @@ const steps = [
   ["Service stream owns polling lifecycle and subscription filtering", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/service-stream.test.ts")], root],
   ["Project rows have one scoped owner and share cancellable reads", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/projects-resource.test.ts")], root],
   ["Returning to the web page kicks the relay sockets once per cooldown (visible, online, focus) and never while hidden; the bfcache pauses and restores them", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/web-relay-return.test.ts")], root],
+  ["Web viewport pins #root and .pwa-status-band on iPadOS/iOS/touch, resets root scroll on focus/scroll and stays no-op on desktop or pinch-zoom", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/web-viewport.test.ts")], root],
   ["The web hands a ticket only to exact relay origins", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/web-relay-origins.test.ts")], root],
   ["Large attachment parts leave only to the upload bucket the CSP allows", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/upload-origin.test.ts")], root],
   ["Web and Desk read the published mvp-v1 examples the same way", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/integration/mvp-contracts.test.mjs")], root],
