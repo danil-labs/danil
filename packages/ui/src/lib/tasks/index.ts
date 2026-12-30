@@ -77,7 +77,6 @@ export {
   isDanilCreditsAffordableModel,
   isDanilCreditsModel,
   isDanilCreditsSurface,
-  normalizeDanilCreditsCatalogId,
   normalizeDanilCreditsModelId,
   parseAffordableDanilCreditsModel,
 } from "./danil-services.ts";

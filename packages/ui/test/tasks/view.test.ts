@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DEFAULT_SIDEBAR_VIEW, GROUPINGS, agentOptions, applySidebarView, groupKey, groupLabel, groupingLabel, providerDisplayLabel, sanitizeSidebarView, scopeLabel } from "../../src/lib/tasks/index.ts";
-import { DANIL_CREDITS_MODEL, creditsBalanceState, danilCreditsTierLabel, danilServiceOf, formatCreditsCount, formatCreditsFromMicro, formatCreditsInteger, isDanilCreditsModel, isDanilFreeRouterModel, normalizeDanilCreditsCatalogId, normalizeDanilCreditsModelId, parseAffordableDanilCreditsModel } from "../../src/lib/tasks/index.ts";
+import { DANIL_CREDITS_MODEL, creditsBalanceState, danilCreditsTierLabel, danilServiceOf, formatCreditsCount, formatCreditsFromMicro, formatCreditsInteger, isDanilCreditsModel, isDanilFreeRouterModel, normalizeDanilCreditsModelId, parseAffordableDanilCreditsModel } from "../../src/lib/tasks/index.ts";
 import { delegatedAttention, delegatedFamilies, delegatedOf, flattenTasks, launcherOf, withFamilyActivity } from "../../src/lib/tasks/index.ts";
 import { modelPresentation, routerAvailable, routerOfferState } from "../../src/lib/tasks/model-presentation.ts";
 import { modelName } from "../../src/lib/tasks/preview.ts";
@@ -237,9 +237,9 @@ test("parseAffordableDanilCreditsModel validates pattern without a hardcoded tie
   assert.equal(parseAffordableDanilCreditsModel(""), null);
   assert.equal(parseAffordableDanilCreditsModel(undefined), null);
 
-  assert.equal(normalizeDanilCreditsCatalogId("danil/mini-2027"), "danil-credits/danil/mini-2027");
-  assert.equal(normalizeDanilCreditsCatalogId("danil-credits/danil/mini-2027"), "danil-credits/danil/mini-2027");
-  assert.equal(normalizeDanilCreditsCatalogId("opencode-go/kimi"), null);
+  assert.equal(normalizeDanilCreditsModelId("danil/mini-2027"), "danil-credits/danil/mini-2027");
+  assert.equal(normalizeDanilCreditsModelId("danil-credits/danil/mini-2027"), "danil-credits/danil/mini-2027");
+  assert.equal(normalizeDanilCreditsModelId("opencode-go/kimi"), null);
 });
 }
 

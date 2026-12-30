@@ -31,8 +31,13 @@ export const DANIL_CREDITS_MODEL_PATTERN = /^danil\/[a-z0-9-]{1,40}$/;
 /** Patrón canónico de un id de catálogo de Danil Credits (`danil-credits/danil/<slug>`), sin lista fija. */
 export const DANIL_CREDITS_CATALOG_PATTERN = /^danil-credits\/danil\/[a-z0-9-]{1,40}$/;
 
+/** Normaliza cualquier id de nivel de Danil Credits (`danil/<slug>` o `danil-credits/danil/<slug>`) por forma, sin lista fija. */
 export function normalizeDanilCreditsModelId(modelId: string | null | undefined): string | null {
-  return normalizeDanilCreditsCatalogId(modelId);
+  if (typeof modelId !== "string") return null;
+  const trimmed = modelId.trim();
+  const bare = trimmed.startsWith("danil-credits/") ? trimmed.slice("danil-credits/".length) : trimmed;
+  if (!DANIL_CREDITS_MODEL_PATTERN.test(bare)) return null;
+  return `danil-credits/${bare}`;
 }
 
 export function isDanilCreditsModel(modelId: string | null | undefined): boolean {
@@ -41,7 +46,7 @@ export function isDanilCreditsModel(modelId: string | null | undefined): boolean
 
 /** Rótulo localizado del nivel si existe; `null` para niveles nuevos (el selector usa el `label` del catálogo). */
 export function danilCreditsTierLabel(modelId: string | null | undefined, lang: "es" | "en" = "es"): string | null {
-  const normalized = normalizeDanilCreditsCatalogId(modelId);
+  const normalized = normalizeDanilCreditsModelId(modelId);
   return normalized ? (DANIL_CREDITS_TIER_LABELS[lang][normalized] ?? null) : null;
 }
 
@@ -55,15 +60,6 @@ export function parseAffordableDanilCreditsModel(modelId: string | null | undefi
   const trimmed = modelId.trim();
   if (!DANIL_CREDITS_MODEL_PATTERN.test(trimmed)) return null;
   return `danil-credits/${trimmed}`;
-}
-
-/** Normaliza cualquier id de nivel de Danil Credits (`danil/<slug>` o `danil-credits/danil/<slug>`) por forma, sin lista fija. */
-export function normalizeDanilCreditsCatalogId(modelId: string | null | undefined): string | null {
-  if (typeof modelId !== "string") return null;
-  const trimmed = modelId.trim();
-  const bare = trimmed.startsWith("danil-credits/") ? trimmed.slice("danil-credits/".length) : trimmed;
-  if (!DANIL_CREDITS_MODEL_PATTERN.test(bare)) return null;
-  return `danil-credits/${bare}`;
 }
 
 export type DanilService = "credits" | "router";

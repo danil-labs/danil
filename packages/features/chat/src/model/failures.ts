@@ -13,7 +13,7 @@ import { isInterruptionText, statusOf, statusOfTurn } from "../../../../ui/src/l
 import type { Status, StatusClass } from "../../../../ui/src/lib/status/types.ts";
 import {
   DANIL_CREDITS_CLAUDE_SURFACE,
-  normalizeDanilCreditsCatalogId,
+  normalizeDanilCreditsModelId,
   parseAffordableDanilCreditsModel,
 } from "../../../../ui/src/lib/tasks/index.ts";
 
@@ -394,7 +394,7 @@ export function lighterCreditsOption(params: {
   if (params.modelLocked) return null;
   const targetId = parseAffordableDanilCreditsModel(params.affordableModel);
   if (!targetId) return null;
-  const currentId = normalizeDanilCreditsCatalogId(params.currentModel);
+  const currentId = normalizeDanilCreditsModelId(params.currentModel);
   if (!currentId || currentId === targetId) return null;
 
   const usableOptions = (params.options ?? []).filter(
