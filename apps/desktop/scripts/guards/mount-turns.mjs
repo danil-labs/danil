@@ -225,7 +225,7 @@ shellDoc.querySelector('[data-sesion="s1"]').click();
 await sleep(150);
 shellDoc.querySelector('button[aria-label^="Modelo:"]').click();
 await sleep(50);
-[...shellDoc.querySelectorAll("button")].find((button) => button.getAttribute("aria-label") === "Claude Code")?.click();
+shellDoc.querySelector('nav[aria-label="Proveedores de modelos"] button[aria-label="Claude Code"]')?.click();
 await sleep(50);
 shellDoc.querySelector('[role="listbox"] [role="option"]')?.click();
 await sleep(120);
@@ -293,7 +293,7 @@ assert.equal(sessionModelCalls[0].model, "gpt-alternate");
 assert.ok("effort" in sessionModelCalls[0], "modelo y esfuerzo viajan juntos");
 chipDoc.querySelector('button[aria-label^="Modelo:"]').click();
 await sleep(50);
-[...chipDoc.querySelectorAll("button")].find((button) => button.getAttribute("aria-label") === "Claude Code")?.click();
+chipDoc.querySelector('nav[aria-label="Proveedores de modelos"] button[aria-label="Claude Code"]')?.click();
 await sleep(50);
 chipDoc.querySelector('[role="listbox"] [role="option"]')?.click();
 await sleep(120);
@@ -309,11 +309,20 @@ let activeTurns = [];
 let finishPendingTurn;
 let registeredTurns = [];
 let hiddenTurnOutcome = null;
+const realDateNowTurns = Date.now;
+let virtualNowTurns = realDateNowTurns();
+Date.now = () => virtualNowTurns;
+const focusWithReturn = (app) => {
+  virtualNowTurns += 31_000;
+  app.w.dispatchEvent(new app.w.Event("focus"));
+};
+try {
 const pendingTurnApp = await boot("listo", "reconcile-during-inflight-send", {
   ...TASK_AFTER_QUEUE,
   list_live_sessions: () => [{ ...TASK_AFTER_QUEUE.list_live_sessions[0], outcome: hiddenTurnOutcome }, { ...TASK_AFTER_QUEUE.list_live_sessions[0], id: "s2", title: "Otra tarea" }],
   load_session: ({ id }) => ({ ...TASK_AFTER_QUEUE.load_session, id }),
   list_active_turns: () => registeredTurns,
+  list_live_turns: () => registeredTurns.map(session => ({ session, project: "" })),
   send_message: () => new Promise(resolve => { finishPendingTurn = resolve; }),
 });
 const pendingDoc = pendingTurnApp.w.document;
@@ -325,17 +334,17 @@ pendingInput.dispatchEvent(new pendingTurnApp.w.Event("input", { bubbles: true }
 pendingInput.closest("form").dispatchEvent(new pendingTurnApp.w.Event("submit", { bubbles: true, cancelable: true }));
 await sleep(50);
 assert.equal(typeof finishPendingTurn, "function");
-pendingTurnApp.w.dispatchEvent(new pendingTurnApp.w.Event("focus"));
+focusWithReturn(pendingTurnApp);
 await sleep(50);
 assert.ok(pendingDoc.querySelector('button[aria-label="Detener turno"]'), "preparation must not look finished before registration");
 registeredTurns = ["s1", "s2"];
-pendingTurnApp.w.dispatchEvent(new pendingTurnApp.w.Event("focus"));
+focusWithReturn(pendingTurnApp);
 await sleep(50);
 pendingDoc.querySelector('[data-sesion="s2"]').click();
 await sleep(80);
 assert.ok(pendingDoc.querySelector('button[aria-label="Detener turno"]'), "recover another live task while send_message remains pending");
 registeredTurns = ["s1"];
-pendingTurnApp.w.dispatchEvent(new pendingTurnApp.w.Event("focus"));
+focusWithReturn(pendingTurnApp);
 await sleep(80);
 assert.equal(pendingDoc.querySelector('button[aria-label="Detener turno"]'), null, "recover a missed finish while another send remains pending");
 finishPendingTurn("s1");
@@ -343,12 +352,12 @@ await sleep(80);
 const hiddenRow = () => pendingDoc.querySelector('[data-sesion="s1"]');
 assert.ok(hiddenRow().querySelector('[aria-label$="Está trabajando"]'));
 pendingTurnApp.emit("chat", { kind: "delta", session: "s1", workspace: "w", text: "Respuesta parcial" });
-pendingTurnApp.w.dispatchEvent(new pendingTurnApp.w.Event("focus"));
+focusWithReturn(pendingTurnApp);
 await sleep(80);
 assert.ok(hiddenRow().querySelector('[aria-label$="Está trabajando"]'), "streaming and reconciliation preserve activity in a hidden task");
 hiddenTurnOutcome = "delivered";
 registeredTurns = [];
-pendingTurnApp.w.dispatchEvent(new pendingTurnApp.w.Event("focus"));
+focusWithReturn(pendingTurnApp);
 await sleep(80);
 // Entregada y vista, la tarea se queda donde estaba, entre las «Tareas».
 assert.equal(pendingDoc.querySelector('[data-sidebar-section="settled"]'), null, "no hay sección «Asentadas»");
@@ -363,6 +372,7 @@ let finishActiveRead;
 const liveReplies = {
   ...TASK_AFTER_QUEUE,
   list_active_turns: () => activeTurns,
+  list_live_turns: () => activeTurns.map(session => ({ session, project: "" })),
   stop_turn: null,
 };
 const liveState = await boot("listo", "authoritative-turn-state", liveReplies);
@@ -374,16 +384,18 @@ liveState.emit("chat", { kind: "started", session: "s1", workspace: "w" });
 await sleep(30);
 assert.ok(liveDoc.querySelector('button[aria-label="Detener turno"]'));
 liveState.emit("chat", { kind: "tool", session: "s1", workspace: "w", id: "sin-cierre", text: "Bash", target: "pnpm verify" });
+await sleep(30);
+assert.match(liveDoc.body.textContent, /Ejecutando pnpm verify/);
 liveState.emit("chat", { kind: "delta", session: "s1", workspace: "w", text: "Respuesta final" });
 await sleep(30);
-assert.match(liveDoc.body.textContent, /Ejecutando 1 comando/);
+assert.match(liveDoc.body.textContent, /Respondiendo…/);
 liveReplies.load_session = () => new Promise(resolve => { finishTranscript = resolve; });
 activeTurns = [];
 liveState.emit("chat", { kind: "done", session: "s1", workspace: "w", ok: true });
 await sleep(30);
 assert.equal(liveDoc.querySelector('button[aria-label="Detener turno"]'), null, "done stops activity before transcript loads");
-assert.doesNotMatch(liveDoc.body.textContent, /Ejecutando 1 comando/, "a finished turn cannot keep a tool running while its transcript loads");
-assert.match(liveDoc.body.textContent, /Ejecutó 1 comando/);
+assert.doesNotMatch(liveDoc.body.textContent, /Ejecutando/, "a finished turn cannot keep a tool running while its transcript loads");
+assert.match(liveDoc.body.textContent, /Trabajo/);
 finishTranscript(TASK_AFTER_QUEUE.load_session);
 await sleep(30);
 liveReplies.load_session = TASK_AFTER_QUEUE.load_session;
@@ -391,11 +403,12 @@ activeTurns = ["s1"];
 liveState.emit("chat", { kind: "started", session: "s1", workspace: "w" });
 await sleep(30);
 activeTurns = [];
-liveState.w.dispatchEvent(new liveState.w.Event("focus"));
+focusWithReturn(liveState);
 await sleep(50);
 assert.equal(liveDoc.querySelector('button[aria-label="Detener turno"]'), null, "authoritative registry recovers a lost done event");
 liveReplies.list_active_turns = () => new Promise(resolve => { finishActiveRead = resolve; });
-liveState.w.dispatchEvent(new liveState.w.Event("focus"));
+liveReplies.list_live_turns = () => new Promise(resolve => { finishActiveRead = (ids) => resolve(ids.map(session => ({ session, project: "" }))); });
+focusWithReturn(liveState);
 await sleep(20);
 activeTurns = ["s1"];
 liveState.emit("chat", { kind: "started", session: "s1", workspace: "w" });
@@ -403,21 +416,27 @@ finishActiveRead([]);
 await sleep(30);
 assert.ok(liveDoc.querySelector('button[aria-label="Detener turno"]'), "an old snapshot cannot stop a newly started turn");
 liveReplies.list_active_turns = () => [];
+liveReplies.list_live_turns = () => [];
 liveDoc.querySelector('button[aria-label="Detener turno"]').click();
 await sleep(60);
 assert.equal(liveDoc.querySelector('button[aria-label="Detener turno"]'), null);
 assert.ok(!liveDoc.body.textContent.includes("No se pudo detener"));
 assert.deepEqual(liveState.failures, []);
 
-// El registro ve el cierre antes que el done: la cola retenida sin desenlace sale cuando el done llega.
+// El registro ve el cierre antes que el done: la ventana no despacha sola la cola;
+// al llegar done relee load_queue (sincroniza con motores con chat_queue_dispatch_v1)
+// y sin ese rasgo la persona la suelta con «Enviar».
 {
   let activeIds = [];
   const sends = [];
+  let savedQueue = [];
+  let queueReads = 0;
   const app = await boot("listo", "late-done-releases-queue", {
     ...TASK_AFTER_QUEUE,
     list_active_turns: () => activeIds,
-    save_queue: null,
-    load_queue: [],
+    list_live_turns: () => activeIds.map(session => ({ session, project: "" })),
+    save_queue: ({ queued }) => { savedQueue = structuredClone(queued); return null; },
+    load_queue: () => { queueReads += 1; return structuredClone(savedQueue); },
     queue_ready: false,
     send_message: (args) => { sends.push(args.prompt); return "s1"; },
   });
@@ -433,12 +452,19 @@ assert.deepEqual(liveState.failures, []);
   inputField.closest("form").dispatchEvent(new app.w.Event("submit", { bubbles: true, cancelable: true }));
   await sleep(50);
   activeIds = [];
-  app.w.dispatchEvent(new app.w.Event("focus"));
+  focusWithReturn(app);
   await sleep(80);
   assert.equal(sends.length, 0, "a turn closed without its outcome keeps the queue");
+  const readsBeforeDone = queueReads;
   app.emit("chat", { kind: "done", session: "s1", workspace: "w", ok: true });
   await sleep(200);
-  assert.deepEqual(sends, ["Pendiente"], "the late done releases the queue");
+  assert.ok(queueReads > readsBeforeDone, "late done re-reads load_queue to sync with the engine");
+  assert.equal(sends.length, 0, "window does not auto-dispatch queue without explicit user send");
+  const sendQueueButton = [...doc.querySelectorAll("button")].find((b) => b.textContent?.trim() === "mandar");
+  assert.ok(sendQueueButton, "manual send button is available for held queue");
+  sendQueueButton.click();
+  await sleep(100);
+  assert.deepEqual(sends, ["Pendiente"], "clicking mandar dispatches the queued message");
   assert.deepEqual(app.failures, []);
   app.w.close();
 }
@@ -449,6 +475,7 @@ assert.deepEqual(liveState.failures, []);
   const app = await boot("listo", "later-turn-keeps-draft", {
     ...TASK_AFTER_QUEUE,
     list_active_turns: () => activeIds,
+    list_live_turns: () => activeIds.map(session => ({ session, project: "" })),
     save_queue: null,
     load_queue: [],
     queue_ready: false,
@@ -466,10 +493,10 @@ assert.deepEqual(liveState.failures, []);
   inputField.closest("form").dispatchEvent(new app.w.Event("submit", { bubbles: true, cancelable: true }));
   await sleep(50);
   activeIds = [];
-  app.w.dispatchEvent(new app.w.Event("focus"));
+  focusWithReturn(app);
   await sleep(80);
   activeIds = ["s1"];
-  app.w.dispatchEvent(new app.w.Event("focus"));
+  focusWithReturn(app);
   await sleep(80);
   activeIds = [];
   app.emit("chat", { kind: "done", session: "s1", workspace: "w", ok: true });
@@ -477,6 +504,9 @@ assert.deepEqual(liveState.failures, []);
   assert.deepEqual(sends, [], "a later turn's done does not release the draft of one that closed without outcome");
   assert.deepEqual(app.failures, []);
   app.w.close();
+}
+} finally {
+  Date.now = realDateNowTurns;
 }
 
 {
@@ -487,6 +517,7 @@ assert.deepEqual(liveState.failures, []);
       load_session: { ...TASK_AFTER_QUEUE.load_session, subagent: child ? "native-child" : null, parent: child ? "parent" : null },
       stop_turn: (args) => { stops.push(args); },
       list_active_turns: ["s1"],
+      list_live_turns: [{ session: "s1", project: "" }],
     });
     const document = escapeApp.w.document;
     document.querySelector('[data-sesion="s1"]').click();
@@ -511,6 +542,7 @@ for (const attachment of ["/tmp/Captura México.png", "/tmp/notes.pdf"]) {
   const app = await boot("listo", `steer-attachment-${attachment}`, {
     ...TASK_AFTER_QUEUE, load_queue: [queued], save_queue: null, queue_ready: false,
     list_active_turns: ["s1"],
+    list_live_turns: [{ session: "s1", project: "" }],
     inject_message: (args) => { calls.push(args); return new Promise((resolve, fail) => { accept = resolve; reject = fail; }); },
   });
   const doc = app.w.document;
@@ -519,9 +551,9 @@ for (const attachment of ["/tmp/Captura México.png", "/tmp/notes.pdf"]) {
   app.emit("chat", { kind: "started", session: "s1", workspace: "w" });
   app.emit("chat", { kind: "tool", session: "s1", workspace: "w", id: "build", text: "Bash", target: "build" });
   await sleep(50);
-  const button = () => doc.querySelector('button[title="Mandar ahora"]');
-  assert.ok(button(), "attachments can steer a running tool");
-  button().click();
+  const button = () => doc.querySelector('button[title="Interrumpir y enviar"]');
+  assert.ok(button(), "queued attachment exposes stop-and-send while a tool runs");
+  app.emit("chat", { kind: "background", session: "s1", workspace: "w" });
   await sleep(50);
   assert.equal(calls.length, 1);
   assert.deepEqual(calls[0].attachments, [attachment]);
@@ -531,7 +563,7 @@ for (const attachment of ["/tmp/Captura México.png", "/tmp/notes.pdf"]) {
   await sleep(50);
   assert.ok(button(), "failed delivery keeps the attachment queued for retry");
   assert.equal(button().disabled, false);
-  button().click();
+  app.emit("chat", { kind: "background", session: "s1", workspace: "w" });
   await sleep(50);
   accept(null);
   await sleep(80);
@@ -547,6 +579,7 @@ const steerReplies = { ...TASK_AFTER_QUEUE, load_queue: [], save_queue: null, qu
   list_live_sessions: [TASK_AFTER_QUEUE.list_live_sessions[0], { ...TASK_AFTER_QUEUE.list_live_sessions[0], id: "s2", title: "Segunda tarea" }],
   load_session: ({ id }) => ({ ...TASK_AFTER_QUEUE.load_session, id }),
   list_active_turns: ["s1"],
+  list_live_turns: [{ session: "s1", project: "" }],
   inject_message: () => { injections++; return new Promise(resolve => { acknowledgeSteer = resolve; }); },
 };
 const steerState = await boot("listo", "pending-steer", steerReplies);
@@ -555,28 +588,28 @@ await sleep(150);
 steerState.emit("chat", { kind: "started", session: "s1", workspace: "w" });
 steerState.emit("chat", { kind: "tool", session: "s1", workspace: "w", id: "steer-command", text: "Bash", target: "sleep 30" });
 await sleep(50);
-const steerStatus = steerState.w.document.querySelector('[role="status"][aria-label="El agente está trabajando"]');
-assert.match(steerStatus?.textContent ?? "", /Ejecutando/);
-assert.doesNotMatch(steerStatus?.textContent ?? "", /sleep 30/);
+const steerStatus = steerState.w.document.querySelector('[data-conversacion]');
+assert.match(steerStatus?.textContent ?? "", /Ejecutando sleep 30/);
 const steerInput = steerState.w.document.querySelector("textarea");
 steerInput.value = "Corrige durante el turno";
 steerInput.dispatchEvent(new steerState.w.Event("input", { bubbles: true }));
 steerInput.closest("form").dispatchEvent(new steerState.w.Event("submit", { bubbles: true, cancelable: true }));
 await sleep(100);
-const sendNow = steerState.w.document.querySelector('button[title="Mandar ahora"]');
+const sendNow = steerState.w.document.querySelector('button[title="Interrumpir y enviar"]');
 assert.ok(sendNow);
 assert.equal(steerInput.disabled, false, "tool execution keeps the composer editable");
-assert.equal(sendNow.disabled, false, "tool execution allows native steering before the command finishes");
-sendNow.click();
-sendNow.click();
+assert.equal(sendNow.disabled, false, "tool execution allows stop-and-send before the command finishes");
+steerState.emit("chat", { kind: "background", session: "s1", workspace: "w" });
+steerState.emit("chat", { kind: "background", session: "s1", workspace: "w" });
 await sleep(50);
-assert.equal(injections, 1, "double click must not inject the queued message twice");
+assert.equal(injections, 1, "repeated background signals must not inject the queued message twice");
 assert.equal(sendNow.disabled, true);
 const pendingRow = sendNow.closest("li");
 assert.ok([...pendingRow.querySelectorAll("button")].every(button => button.disabled));
 steerState.w.document.querySelector('[data-sesion="s2"]').click();
 await sleep(100);
 steerReplies.list_active_turns = [];
+steerReplies.list_live_turns = [];
 steerState.emit("chat", { kind: "done", session: "s1", workspace: "w", ok: true });
 await sleep(150);
 assert.equal(steerState.commands.filter(command => command === "send_message").length, 0, "done before steering ACK must not dispatch the same message");
@@ -584,7 +617,7 @@ acknowledgeSteer(null);
 await sleep(100);
 steerState.w.document.querySelector('[data-sesion="s1"]').click();
 await sleep(150);
-assert.equal(steerState.w.document.querySelector('button[title="Mandar ahora"]'), null);
+assert.equal(steerState.w.document.querySelector('button[title="Interrumpir y enviar"]'), null);
 assert.equal(steerState.commands.filter(command => command === "send_message").length, 0);
 assert.deepEqual(steerState.failures, []);
 
