@@ -117,31 +117,24 @@ export function createOutbox(deps: {
     const options = headersOf(entry);
     const read = () => deps.invoke<Session>("load_session", { project: entry.project, id: entry.task, history_request: { version: 1, before: null } }, options);
     if (entry.state !== "queued") {
+      let kept: ReturnType<typeof keptIn> = entry.subtask ? "unknown" : "no";
       try {
         const session = await read();
         if (entry.subtask && session?.offline) {
           pause(entry.machine);
           return false;
         }
-        const kept = entry.subtask ? (session?.turns ? keptIn(entry, session.turns) : "unknown") : deliveredIn(entry, session?.turns ?? []) ? "yes" : "no";
-        if (kept === "unknown") {
-          fail(entry, subtaskNotice("unknown"));
-          return true;
-        }
-        if (kept === "yes") {
-          delivered(entry);
-          return true;
-        }
+        if (!entry.subtask) kept = deliveredIn(entry, session?.turns ?? []) ? "yes" : "no";
+        else if (session?.turns) kept = keptIn(entry, session.turns);
       } catch (error) {
         if (unreachable(error)) {
           pause(entry.machine);
           return false;
         }
-        if (entry.subtask) {
-          fail(entry, subtaskNotice("unknown"));
-          return true;
-        }
       }
+      if (kept === "unknown") fail(entry, subtaskNotice("unknown"));
+      if (kept === "yes") delivered(entry);
+      if (kept !== "no") return true;
     }
     update(entry.id, { state: "sending", sendingAt: now(), attempts: entry.attempts + 1 });
     try {

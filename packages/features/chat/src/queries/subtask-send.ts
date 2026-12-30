@@ -2,6 +2,7 @@ import { type AskPass, passLate, waitForPass } from "../../../../session/src/fre
 import { isMachineReachable } from "../../../../ui/src/lib/status/index.ts";
 import { isFreeRouterModel } from "../../../../ui/src/lib/tasks/index.ts";
 import { keptIn } from "../model/delivered.ts";
+import { errorKey } from "../model/offline-copy.ts";
 import { sendWithFreeRouterRetry } from "./free-router-send.ts";
 
 /**
@@ -29,19 +30,10 @@ export function wakeFor(
   return id && wake ? () => wake(id) : undefined;
 }
 
-const SAVED = "chat.subtask.saved";
-const UNKNOWN = "chat.subtask.unknown";
+const NOTICE = "chat.subtask.";
 const UNCERTAIN = "chat.error.client_message_uncertain";
 /** La misma clave sigue en camino, o ya entró: ninguna de las dos es un rechazo. */
 const NOT_REJECTED = new Set(["chat.error.client_message_in_progress", "chat.error.client_message_id_reused"]);
-
-/** La clave del rechazo: en `what` o `message_key`, o tal cual en `detail` cuando la manda el motor al teléfono. */
-function rejectionKey(error: unknown, depth = 0): string | null {
-  if (typeof error === "string") return error;
-  if (!error || typeof error !== "object" || depth > 2) return null;
-  const { what, clave, message_key, detail } = error as Record<string, unknown>;
-  return rejectionKey(what ?? clave ?? message_key ?? detail, depth + 1);
-}
 
 async function saved(send: SubtaskSend): Promise<"no" | "yes" | "unknown"> {
   const session = await send.read().catch(() => null);
@@ -50,16 +42,16 @@ async function saved(send: SubtaskSend): Promise<"no" | "yes" | "unknown"> {
 }
 
 /** Lo que se le dice a la persona cuando repetir el envío puede duplicarlo. */
-export const subtaskNotice = (kind: "saved" | "unknown") => ({ what: { clave: kind === "saved" ? SAVED : UNKNOWN } });
-export const isSubtaskNotice = (error: unknown) => [SAVED, UNKNOWN].includes(rejectionKey(error) ?? "");
-export const isSavedInSubtask = (error: unknown) => rejectionKey(error) === SAVED;
+export const subtaskNotice = (kind: "saved" | "unknown") => ({ what: { clave: NOTICE + kind } });
+export const isSubtaskNotice = (error: unknown) => !!errorKey(error)?.startsWith(NOTICE);
+export const isSavedInSubtask = (error: unknown) => errorKey(error) === `${NOTICE}saved`;
 
 /**
  * El rechazo de un envío a una subtarea, ya comprobado: el mismo si el mensaje no quedó en la conversación (repetirlo es
  * seguro), o un aviso sin reintento si quedó o no se pudo saber. Sin respuesta de la máquina no hay rechazo que mirar.
  */
 export async function subtaskRejection(error: unknown, send: SubtaskSend): Promise<unknown> {
-  const key = rejectionKey(error);
+  const key = errorKey(error);
   if (!isMachineReachable(error) || (key && NOT_REJECTED.has(key))) return error;
   const kept = await saved(send);
   if (kept === "no") return error;

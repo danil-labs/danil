@@ -235,7 +235,7 @@ test("a reply to a subtask that was saved and then rejected is not sent twice; o
     const fresh = (writesFirst: boolean) => { start(); engine.turns = []; engine.child = { writesFirst, turns: [{ id: "a0", role: "assistant", text: "hecho" }] }; };
 
     fresh(true);
-    assert.match(says(await reply().then(() => null, (e: unknown) => e)), /^Tu mensaje quedó guardado en esta conversación/);
+    assert.match(says(await reply().then(() => null, (e: unknown) => e)), /^Tu mensaje quedó guardado aquí/);
     assert.equal(engine.child!.turns.filter((turn) => turn.role === "user").length, 1);
     assert.equal(engine.turns.length, 0);
 

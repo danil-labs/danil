@@ -104,7 +104,7 @@ test("a message to a subtask that was saved and then rejected stays once in the 
     assert.ok(await until(() => thread().includes("respuesta vieja")));
 
     await write(app, "sigue con eso");
-    assert.ok(await until(() => thread().includes("Tu mensaje quedó guardado en esta conversación")), thread());
+    assert.ok(await until(() => thread().includes("Tu mensaje quedó guardado aquí")), thread());
     assert.equal(thread().split("sigue con eso").length - 1, 1, "it is seen once");
     assert.equal(retry(), false);
     assert.equal(doc.querySelector("[data-outbox-entry]"), null);
