@@ -70,6 +70,7 @@ import { KeyboardScreen } from "../../../../../ui/KeyboardScreen";
 import { ApprovalCard } from "../../../../../ui/ApprovalCard";
 import { PermissionCard } from "../../../../../ui/PermissionCard";
 import { untoldNotices, useTaskApprovals } from "../../../../../lib/approvals";
+import { isSavedInSubtask, isSubtaskNotice } from "../../../../../../../../packages/features/chat/src/queries/subtask-send.ts";
 import { useRouterPreparing } from "../../../../../lib/useFreeRouter";
 import { marksOf } from "../../../../../lib/cards";
 import { HeaderToolsDial } from "../../../../../ui/HeaderToolsDial";
@@ -584,7 +585,10 @@ export default function TaskScreen() {
       fail(error);
       // Pudo quedar guardado en la subtarea: se relee para que se vea.
       if (subtask) void refresh().catch(() => {});
-      return false;
+      if (!isSubtaskNotice(error)) return false;
+      const saved = isSavedInSubtask(error);
+      const queued = queueMemory.settle(queueKey, sendId, saved);
+      return saved || (queued && "held");
     } finally {
       if (wakes) setWaking(false);
     }

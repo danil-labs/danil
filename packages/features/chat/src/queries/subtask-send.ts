@@ -1,7 +1,7 @@
 import { type AskPass, passLate, waitForPass } from "../../../../session/src/free-router-wait.ts";
 import { isMachineReachable } from "../../../../ui/src/lib/status/index.ts";
 import { isFreeRouterModel } from "../../../../ui/src/lib/tasks/index.ts";
-import { deliveredIn } from "../model/delivered.ts";
+import { keptIn } from "../model/delivered.ts";
 import { sendWithFreeRouterRetry } from "./free-router-send.ts";
 
 /**
@@ -14,10 +14,20 @@ export type SubtaskSend = {
   /** El último turno que se conocía al mandar: lo guardado aparece después de él. */
   afterTurn: string | null;
   /** La conversación como la tiene ahora el motor. Falla si no se pudo leer. */
-  read: () => Promise<{ turns?: Parameters<typeof deliveredIn>[1]; offline?: unknown } | null | undefined>;
-  /** Solo con la máquina apagada: la enciende antes de mandar. */
-  wake?: () => Promise<unknown>;
+  read: () => Promise<{ turns?: Parameters<typeof keptIn>[1]; offline?: unknown } | null | undefined>;
+  /** Solo con la máquina apagada: la enciende antes de mandar. `true` si quedó encendida. */
+  wake?: () => Promise<boolean>;
 };
+
+/** Cómo encender la máquina de la subtarea, y solo esa. Sin nada que encender, `undefined`. */
+export function wakeFor(
+  machine: { id: string; local?: boolean; on?: boolean } | undefined,
+  asleep: string | null,
+  wake: ((machine: string) => Promise<boolean>) | undefined,
+): SubtaskSend["wake"] {
+  const id = asleep ?? (machine && !machine.local && !machine.on ? machine.id : null);
+  return id && wake ? () => wake(id) : undefined;
+}
 
 const SAVED = "chat.subtask.saved";
 const UNKNOWN = "chat.subtask.unknown";
@@ -36,9 +46,7 @@ function rejectionKey(error: unknown, depth = 0): string | null {
 async function saved(send: SubtaskSend): Promise<"no" | "yes" | "unknown"> {
   const session = await send.read().catch(() => null);
   if (!session || session.offline || !Array.isArray(session.turns)) return "unknown";
-  if (!deliveredIn(send, session.turns)) return "no";
-  // Sin el turno de referencia, un mensaje igual puede ser uno anterior.
-  return session.turns.some((turn) => !!turn.id && turn.id === send.afterTurn) ? "yes" : "unknown";
+  return keptIn(send, session.turns);
 }
 
 /** Lo que se le dice a la persona cuando repetir el envío puede duplicarlo. */
@@ -71,11 +79,12 @@ export async function sendTurn<T>(
 ): Promise<T> {
   if (!subtask) return sendWithFreeRouterRetry(model, requestPass, run, preparing);
   if (subtask.wake && model && isFreeRouterModel(model) && requestPass) {
-    await subtask.wake();
+    // Si no se pudo encender no hay pase que esperar: el envío sigue su camino y dice qué pasó.
+    const on = await subtask.wake().catch(() => false);
     try {
-      if ((await waitForPass(requestPass, () => preparing?.(true), true)) === "late") throw passLate();
+      if (on && (await waitForPass(requestPass, () => preparing?.(true), true)) === "late") throw passLate();
     } finally {
-      preparing?.(false);
+      if (on) preparing?.(false);
     }
   }
   const checked = () => run().catch(async (error: unknown) => { throw await subtaskRejection(error, subtask); });

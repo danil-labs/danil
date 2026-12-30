@@ -43,7 +43,7 @@ import type { EdgeWorkspace } from "../lib/edge";
 import { supportsLargeUpload, base64OfBlob, type BrowserFile, LargeUploadError, routeOf, uploadLargeAttachment } from "../lib/largeAttachments";
 import { commitModeSelection, creditsSurfaceOf, effectiveMode, enterAction, hasSomethingToSend, resolveProvider, resolveSurfaceModel } from "../lib/composer";
 import { readComposerCatalog } from "../lib/composer-cache";
-import { busyWait, promote, type Queued, queueMemory } from "../lib/steer";
+import { busyWait, nextQueued, promote, type Queued, queueMemory } from "../lib/steer";
 import { EngineQueueList, type EngineQueueProps, QueueAction, QueuedRow } from "./QueuedRow";
 import { lang, phrase, t, w } from "../lib/i18n";
 import { modelLabel, surfacePresentation, selectedModelMark } from "../lib/model-presentation";
@@ -222,7 +222,7 @@ export function Composer({
   /** Los selectores de una tarea nueva: máquina, carpeta, rama, agente. */
   header?: ReactNode;
   /** `busy`: la tarea no lo aceptó todavía; sigue en la cola y sale después. */
-  onSubmit: (submission: Submission) => Promise<boolean | "busy">;
+  onSubmit: (submission: Submission) => Promise<boolean | "busy" | "held">;
   onInject?: (text: string, attachments: string[], id: string) => Promise<boolean>;
   onStop?: () => void;
   /** Elegir modo en una tarea abierta: persiste en el motor y actualiza el turno vivo si corre. */
@@ -424,8 +424,9 @@ export function Composer({
 
   // Termina el turno: sale el primero de la cola, como la ventana.
   useEffect(() => {
-    if (running || !queue.length || draining.current || claimedQueue.current.has(queue[0].id)) return;
-    const [next] = queue;
+    const next = nextQueued(queue);
+    if (running || !next || draining.current || claimedQueue.current.has(next.id)) return;
+    let heldBack = false;
     draining.current = true;
     claimedQueue.current.add(next.id);
     void submit(next.text, next.attachments, next.id).then((sent) => {
@@ -435,10 +436,14 @@ export function Composer({
         return;
       }
       claimedQueue.current.delete(next.id);
+      heldBack = sent === "held";
       if (sent !== "busy") return;
       if (retryTimer.current) clearTimeout(retryTimer.current);
       retryTimer.current = setTimeout(() => setAgain((n) => n + 1), busyWait(refusals.current++));
-    }).finally(() => { draining.current = false; });
+    }).finally(() => {
+      draining.current = false;
+      if (heldBack) setAgain((n) => n + 1);
+    });
   }, [running, queue, injecting, again]);
 
   // Solo parte el catálogo un agente con más de una superficie; los demás enseñan todo.
@@ -815,8 +820,9 @@ export function Composer({
         <View style={styles.queue}>
           {queue.map((q, i) => (
             <QueuedRow key={q.id} testID={`queued-${i}`} text={q.text} onRemove={() => setQueue((old) => old.filter((x) => x.id !== q.id))}>
-              {onInject && !noSteer ? <QueueAction label={w("chat.queue.send_now")} busy={injecting.has(q.id)} onPress={() => void injectQueued(q)} /> : null}
-              {noSteer && running && onStopAndSend ? (
+              {q.held ? <QueueAction testID={`release-${i}`} label={w("chat.queue.send_now")} onPress={() => setQueue((old) => old.map((x) => (x.id === q.id ? { ...x, held: false } : x)))} /> : null}
+              {onInject && !noSteer && !q.held ? <QueueAction label={w("chat.queue.send_now")} busy={injecting.has(q.id)} onPress={() => void injectQueued(q)} /> : null}
+              {noSteer && running && onStopAndSend && !q.held ? (
                 <QueueAction
                   testID={`stop-and-send-${i}`}
                   label={w("chat.queue.stop_and_send")}

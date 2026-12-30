@@ -121,7 +121,7 @@ export async function sendWithPass(host: Host, workspace: string, model: string 
   };
   try {
     return await sendTurn(model, (owned) => requestPass(host, workspace, owned), () => host.call<string>("send_message", workspace, args), (waiting) => setPreparing(host.id, args.session ?? null, waiting),
-      subtask && { ...subtask, text: String(args.prompt ?? ""), read, wake: host.power() === "on" ? undefined : () => host.wake() });
+      subtask && { ...subtask, text: String(args.prompt ?? ""), read, wake: host.power() === "on" ? undefined : async () => { await host.wake(); return host.power() === "on"; } });
   } catch (error) {
     throw isLate(error) ? passLateError() : error;
   }

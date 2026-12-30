@@ -13,6 +13,7 @@ import { comandoEscrito } from "../model/slashOutput";
 import { type Msg } from "../screens/Chat";
 import type { createThreadStream } from "./thread-stream.ts";
 import type { SessionRow, WorkspaceContextPort, createThreadsStore } from "./types.ts";
+import { isSavedInSubtask } from "./subtask-send.ts";
 
 export type Pendientes = {
   records?: { permissions: { id: string; request_id: string; state: string; [key: string]: unknown }[] };
@@ -162,5 +163,6 @@ export function handleSendFailure(
     );
   });
   if (respuestas) throw e;
-  return false;
+  // Ya está escrito en la subtarea: ni vuelve a la caja ni sigue en la cola.
+  return isSavedInSubtask(e);
 }
