@@ -9,6 +9,14 @@
 export const COMANDOS_PENDIENTES = {
   /** Escribe `extensions.danil.icon` en el `agent.json` del agente; lo anuncia `agent_icon_v1`. */
   set_agent_icon: "agent_icon_v1",
+  /** Sincronización silenciosa en segundo plano del contexto del workspace (`MaterialNotice.tsx`). */
+  sync_workspace_context: "main-context-silent-sync",
+  /** Lista los túneles de puerto activos de una máquina; lo anuncia `port_tunnel_v1`. */
+  port_tunnel_list: "port_tunnel_v1",
+  /** Crea, actualiza o elimina un Workspace Project en el motor local; lo anuncia `workspace_projects_v1`. */
+  create_workspace_project: "workspace_projects_v1",
+  update_workspace_project: "workspace_projects_v1",
+  delete_workspace_project: "workspace_projects_v1",
 };
 
 export const EVENTOS_PENDIENTES = {
