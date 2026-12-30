@@ -87,8 +87,10 @@ function web(links: Record<string, ReturnType<typeof fakeLink>>, storage = memor
 
 const on = (machine: string) => ({ headers: { "x-danil-machine": machine } });
 
+const WS_W = { workspaces: [{ id: "w" }], active: "w" };
+
 test("a machine of another contract shows outdated in its slice and the page still answers with the others", async () => {
-  const vm = fakeLink({ list_live_sessions: [row("t1")] });
+  const vm = fakeLink({ list_workspaces: WS_W, list_live_sessions: [row("t1")] });
   const mac = fakeLink({}, "online", true);
   const { router, fleet } = web({ cmp_vm: vm, cmp_mac: mac });
   await router.handle("list_workspaces");
@@ -156,10 +158,12 @@ test("on the web a prefixed task id goes to that machine when the call has no ma
 test("on the web a login follows the account id's machine, not the workspace lead", async () => {
   const account = (id: string, plan: string) => ({ id, identity: "ana", plan, authenticated_at: 1 });
   const vm = fakeLink({
+    list_workspaces: WS_W,
     list_accounts: { accounts: [account("a1", "personal")], active: null },
     login_account: null,
   });
   const mac = fakeLink({
+    list_workspaces: WS_W,
     list_accounts: { accounts: [account("a2", "team")], active: null },
     login_account: null,
   });
@@ -178,7 +182,7 @@ test("on the web a login follows the account id's machine, not the workspace lea
 });
 
 test("web Git from an offline machine stays stale for fan and scoped reads", async () => {
-  const mac = fakeLink({ list_session_git: { task: { kind: "branch", branch: "feature", head: "head", stale: false, pull_known: true, pull: { number: 371, state: "merged", head_sha: "head" } } } });
+  const mac = fakeLink({ list_workspaces: WS_W, list_session_git: { task: { kind: "branch", branch: "feature", head: "head", stale: false, pull_known: true, pull: { number: 371, state: "merged", head_sha: "head" } } } });
   const { router } = web({ cmp_mac: mac });
   await router.handle("list_workspaces");
   const args = { project: "p", remote: false, priority: ["cmp_mac~task"] };
@@ -238,11 +242,14 @@ test("web publishes available slices while a cold machine is still pending, then
     assert.ok(Date.now() - started < 800, "the slow machine's deadline is outside the initial render");
     assert.deepEqual(initial.map(r => r.id), ["cmp_mac~fast"]);
     const listing = pending.find(read => read.command === "list_workspaces")!;
-    const tasks = pending.find(read => read.command === "list_live_sessions")!;
     listing.resolve({ value: { workspaces: [{ id: "w" }], active: "w" }, cached: null });
-    tasks.resolve({ value: [row("late")], cached: null });
     await new Promise(resolve => setTimeout(resolve, 250));
     assert.ok(changes.includes("workspaces"));
+    const whileSlow = await router.handle("list_live_sessions", { project: "p1", open: [] }) as { id: string }[];
+    assert.deepEqual(whileSlow.map(r => r.id), ["cmp_mac~fast"]);
+    const tasks = pending.find(read => read.command === "list_live_sessions")!;
+    tasks.resolve({ value: [row("late")], cached: null });
+    await new Promise(resolve => setTimeout(resolve, 250));
     assert.ok(changes.includes("sessions"));
     const retained = await router.handle("list_live_sessions", { project: "p1", open: ["cmp_vm~late"] }) as { id: string }[];
     assert.ok(retained.some(r => r.id === "cmp_vm~late"), "a pending open slice retains the machine's last rows");
