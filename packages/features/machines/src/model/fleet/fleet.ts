@@ -341,6 +341,15 @@ export class Fleet {
     this.config.onChange?.(member.info.id, member.info.context);
   }
 
+  /**
+   * Con la VM apagada (`stopped`, `suspended`), el relay lee su disco (`offline-disk-read-v1`) y contesta sin la marca
+   * `cached`: es lo guardado, no la prueba de que encendió. Al encender, el relay manda antes su `online`.
+   */
+  private readFromDisk(member: Member, command: string): boolean {
+    const state = member.link.state();
+    return classOf(command) === "read" && (state === "stopped" || state === "suspended");
+  }
+
   /** El relay dijo que no la alcanza: la evidencia en vivo ya no vale. */
   private unanswered(member: Member) {
     if (!member.live) return;
@@ -761,8 +770,12 @@ export class Fleet {
     };
     const result = await attempt(false);
     if (this.member(machine, context) !== member) throw new FleetError("unknown_machine", machine);
-    if (!result.cached && !result.deferred) this.answered(member);
-    return { value: linkedOnly(member.info, command, result.value), cached: result.cached };
+    const fromDisk = !result.cached && !result.deferred && this.readFromDisk(member, command);
+    if (!result.cached && !result.deferred && !fromDisk) this.answered(member);
+    const value = linkedOnly(member.info, command, result.value);
+    // Su disco es la fuente de lo que tiene: esa lista vale aunque no la conteste el motor.
+    if (fromDisk && command === "list_workspaces") this.noteListing(machine, value, context);
+    return { value, cached: fromDisk ? { updated_at: new Date().toISOString() } : result.cached };
   }
 
   /** Si el relay guarda esta acción con la máquina apagada. */

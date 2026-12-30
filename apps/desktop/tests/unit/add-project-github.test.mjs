@@ -93,3 +93,23 @@ test("a blocked workspace shows the engine's reason and still lets the person fi
   assert.ok(app.dialog().textContent.includes("Este workspace no tiene cuenta de GitHub"));
   assert.ok(app.button("Conectar GitHub"));
 });
+
+const machineOff = { code: "machine_off", detail: "machine_off" };
+
+test("a sleeping machine fills in the repositories when it wakes, without sending a message", async () => {
+  let awake = false;
+  const actions = [];
+  const app = await open("add-github-asleep", () => { if (awake) return host(ACCOUNT); throw machineOff; });
+  assert.equal(app.button("acme/app"), undefined, "dormida todavía no contesta");
+  app.w.addEventListener("harness:machine-action", () => actions.push("wake"));
+  app.w.dispatchEvent(new app.w.Event("harness:service-resync"));
+  await sleep(200);
+  assert.equal(app.button("acme/app"), undefined, "un aviso con la máquina dormida no inventa repositorios");
+  assert.deepEqual(actions, [], "encenderla se pide una vez, al abrir");
+  awake = true;
+  app.w.dispatchEvent(new app.w.Event("harness:service-resync"));
+  await sleep(200);
+  assert.ok(app.button("acme/app"), "al despertar salen los repositorios");
+  assert.equal(app.dialog().querySelector("[data-github-missing]"), null);
+  assert.equal(app.dialog().querySelector('[role="alert"]'), null, "el fallo de antes ya no se enseña");
+});

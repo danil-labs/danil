@@ -10,7 +10,7 @@ import { displayWorkspaceSnapshot, callEngine, requestedWorkspaceSnapshot, works
 import { capabilities, isNoMachines } from "../../../../host/src/platform";
 import { windowMachineOptions } from "../../../../host/src/machine.ts";
 import { prosaDe } from "../../../../ui/src/Failure";
-import { batch, createSignal } from "solid-js";
+import { batch, createEffect, createSignal, on } from "solid-js";
 import { createWorkspaceLoading } from "./workspace-loading.ts";
 import { createLargeAttachments } from "./largeAttachments.ts";
 import { createSameWorkspace } from "./same-workspace.ts";
@@ -190,6 +190,14 @@ export function createAttachments(deps: AttachmentsDeps) {
   const loadingWorkspace = workspaceLoading.loadingWorkspace;
   const [catalogReady, setCatalogReady] = createSignal(false);
   const mismo = createSameWorkspace({ composer, grupos, recargarMaterial, refetchMachines, refreshSessions, workspaceContext, reconcileActiveTurns: () => reconcileActiveTurns() });
+  // Una carpeta que llega después del arranque (su máquina despertó, o la caché no la tenía) trae sus tareas:
+  // los avisos de la máquina solo releen las carpetas que ya se conocían. Durante la mudanza las lee `aplicar`.
+  createEffect(on([grupos, loadingWorkspace, enCache, workspaceActivo], ([folders, loading, cached, workspace]) => {
+    if (workspace === null || loading || cached || isNoMachines()) return;
+    const known = sesiones();
+    const unread = folders.filter((folder) => !(folder in known));
+    if (unread.length) void refreshSessions(unread);
+  }));
   async function aplicar(a: Startup) {
     if (!requestedWorkspaceSnapshot(a)) return;
     const activo = a.workspaces.find((w: { id: string }) => w.id === a.active);

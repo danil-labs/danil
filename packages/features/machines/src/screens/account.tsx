@@ -19,6 +19,7 @@ import { listenDanilConnectionChange } from "../../../../host/src/danilConnectio
 import { whenConnected } from "../../../../session/src/engineConnection.ts";
 import { t } from "../../../../ui/src/lib/i18n";
 import { startVisibleInterval } from "../../../../ui/src/lib/sharedClock";
+import { MACHINE_ACTION } from "../../../../host/src/machine-action.ts";
 import { type Capabilities, capabilities, setCapabilities } from "../../../../host/src/platform";
 import { deliver, listen } from "../../../../host/src/serviceEvents.ts";
 import type { MachineStatus } from "../model/SyncNote";
@@ -239,6 +240,7 @@ export function startAccountMachines() {
     setMachineRoute(autoWake.route);
     const onPageHide = () => fleet.flush();
     window.addEventListener("pagehide", onPageHide);
+    window.addEventListener(MACHINE_ACTION, autoWake.wakeActive);
     installed = {
       key: LOCAL_KEY,
       fleet,
@@ -253,6 +255,7 @@ export function startAccountMachines() {
         stopListing();
         setMachineRoute(null);
         window.removeEventListener("pagehide", onPageHide);
+        window.removeEventListener(MACHINE_ACTION, autoWake.wakeActive);
         setCapabilities(previous);
         router.close();
       },

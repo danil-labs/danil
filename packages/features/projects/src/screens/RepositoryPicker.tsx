@@ -10,6 +10,7 @@ import { enfocar } from "../../../../ui/src/lib/focus";
 import { mergeRepositories, repositoryCloneUrl, repositoryIdentity, type ProjectRepository } from "../model/projectRepositories";
 import { MarcaGitHost } from "../../../../ui/src/icons";
 import { listReadyGitHosts, type GitHost } from "../../../../session/src/gitHosts";
+import { createMachineRetry } from "../../../../session/src/machineRetry";
 import { Input } from "../../../../ui/src/Input";
 import { Button } from "../../../../ui/src/Button";
 import { Select } from "../../../../ui/src/Select";
@@ -47,7 +48,11 @@ export default function RepositoryPicker(props: {
   let list: HTMLDivElement | undefined;
   onCleanup(() => { active = false; });
 
-  const fail = (error: unknown) => { if (active) setFailures(previous => [...previous, asFailure(error)]); };
+  const fail = (error: unknown) => {
+    if (!active) return;
+    setFailures(previous => [...previous, asFailure(error)]);
+    retry.missed(error);
+  };
   async function loadRemote(scope: string) {
     loadingRemote = true;
     try {
@@ -78,12 +83,20 @@ export default function RepositoryPicker(props: {
     } catch (error) { fail(error); }
   }
 
+  // Con la máquina dormida, la lista se completa sola en cuanto despierta: no hace falta mandarle un mensaje.
+  const retry = createMachineRetry(async () => {
+    const scope = props.workspace;
+    setLoading(true);
+    setFailures([]);
+    const local = listProjectRepositories(scope).then(repos => { if (active) setHistory(repos); }).catch(fail);
+    await Promise.all([local, loadRemote(scope)]);
+    if (active) setLoading(false);
+  });
+  onCleanup(retry.stop);
+
   onMount(() => {
     const scope = props.workspace;
-    const local = listProjectRepositories(scope)
-      .then(repos => { if (active) setHistory(repos); }).catch(fail);
-    const remote = loadRemote(scope);
-    void Promise.all([local, remote]).finally(() => { if (active) setLoading(false); });
+    void retry.run();
     // Al volver de conectar GitHub en el navegador, la lista se completa sin cerrar el diálogo.
     const onFocus = () => {
       if (!githubMissing() || loadingRemote) return;
