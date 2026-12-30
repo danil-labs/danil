@@ -6,20 +6,11 @@ import { asFailure, prosaDe } from "../../../../ui/src/lib/failure.ts";
 import { esClave, manifiesto, t } from "../../../../ui/src/lib/i18n.ts";
 import type { OpcionDeModelo } from "../../../../ui/src/lib/models.ts";
 import { prosa } from "../../../../ui/src/lib/prose.ts";
-import {
-  ACTION_LABEL_KEY,
-  CLASS_FALLBACK_MESSAGE_KEY,
-  formatQuotaTime,
-  formatStatusPhrase,
-  isInterruptionText,
-  isStatusClass,
-  plainSentence,
-  STATUS_CATALOG,
-  type Status,
-  type StatusClass,
-  statusOf,
-  statusOfTurn,
-} from "../../../../ui/src/lib/status/index.ts";
+import { CLASS_FALLBACK_MESSAGE_KEY, isStatusClass, STATUS_CATALOG } from "../../../../ui/src/lib/status/catalog.ts";
+import { ACTION_LABEL_KEY, formatQuotaTime, formatStatusPhraseWith } from "../../../../ui/src/lib/status/format-core.ts";
+import { plainSentence } from "../../../../ui/src/lib/status/plain.ts";
+import { isInterruptionText, statusOf, statusOfTurn } from "../../../../ui/src/lib/status/resolve.ts";
+import type { Status, StatusClass } from "../../../../ui/src/lib/status/types.ts";
 import {
   DANIL_CREDITS_CLAUDE_SURFACE,
   isDanilCreditsTierMoreCapable,
@@ -290,7 +281,7 @@ export function statusDelHilo(msg: ConFallo): Status {
 /** Los mensajes antiguos pasan por el mismo respaldo que los fallos nuevos. */
 export function prosaDelFallo(msg: ConFallo): string {
   const st = statusDelHilo(msg);
-  return formatStatusPhrase(st, langActivo(), { say: t, locale: manifiesto().formato });
+  return formatStatusPhraseWith(st, langActivo(), t, { locale: manifiesto().formato });
 }
 
 type GestoAccion = "reintentar" | "cuentas" | "recargar" | "creditos" | "ajustes" | "nueva_tarea";

@@ -12,14 +12,15 @@ import { RETARDO_TOOLTIP, TooltipContent, TooltipRoot, TooltipTrigger } from "..
 import { taskLabel } from "../../../features/projects/src/screens/TaskStatus";
 import { refetchMachines } from "../../../features/machines/src/queries/store";
 import { createWorkspaces } from "../../../features/settings/src/queries/workspaces-store";
-import AddWorkspaceMenu from "./AddWorkspaceMenu";
 import { type RailWorkspaceTarget, removeRailWorkspace } from "./remove-rail-workspace";
 import type { WorkspaceAttention } from "./attention";
 import { createHiddenWorkspaces } from "./hidden-workspaces";
 import { AttentionBadge, MarcaDeWorkspace } from "./WorkspaceMarks";
 import { retryableLazy } from "../../../ui/src/LazyPart";
+import { sharedLazy } from "../../../ui/src/lib/sharedLazy";
 
 const AccountHeader = lazy(() => import("./AccountHeader").then((m) => ({ default: m.AccountHeader })));
+const AddWorkspaceMenu = sharedLazy(() => import("./AddWorkspaceMenu"));
 const KeepAwake = lazy(() => import("./KeepAwake"));
 const RemoveWorkspaceDialog = retryableLazy(async () => ({ default: (await import("./RemoveWorkspaceDialog")).RemoveWorkspaceDialog }));
 

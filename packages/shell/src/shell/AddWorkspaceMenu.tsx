@@ -11,7 +11,7 @@ import { capabilities } from "../../../host/src/platform";
 import { t } from "../../../ui/src/lib/i18n";
 import { afterIdle } from "../../../ui/src/lib/idle";
 import { cn } from "../../../ui/src/lib/utils";
-import { SEPARADOR_DE_MENU, TITULO_DE_GRUPO } from "../../../ui/src/ContextMenu";
+import { SEPARADOR_DE_MENU, TITULO_DE_GRUPO } from "../../../ui/src/menu-styles";
 import { retryableLazy } from "../../../ui/src/LazyPart";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../ui/src/Popover";
 import { accountReturn, accountReturnRevision } from "./account-return-state";

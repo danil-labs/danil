@@ -4,7 +4,7 @@ import { t } from "../../../ui/src/lib/i18n";
 import { formatCreditsCount } from "../../../ui/src/lib/tasks/danil-services.ts";
 import { canRedeemPromo } from "../../../session/src/promo-role";
 import { cn } from "../../../ui/src/lib/utils";
-import { SEPARADOR_DE_MENU } from "../../../ui/src/ContextMenu";
+import { SEPARADOR_DE_MENU } from "../../../ui/src/menu-styles";
 import { ITEM_DE_MENU } from "../../../ui/src/Popover";
 import { organizationDisplayLabel } from "./organization-label";
 import PromoRedeem from "./PromoRedeem";

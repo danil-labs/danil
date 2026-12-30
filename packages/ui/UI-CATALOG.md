@@ -141,9 +141,9 @@ Un elemento con variantes, sin dominio ni red.
 | `CarouselNext` | `Carousel.tsx:233` | Flecha «siguiente» del `Carousel`. | `class?`, `aria-label?` | 1 |
 | `CarouselPrevious` | `Carousel.tsx:224` | Flecha «anterior» del `Carousel`. | `class?`, `aria-label?` | 1 |
 | `Close` | `icons.tsx:45` | Icono de cerrar. | `size?` | 3 |
-| `ContextMenuContent` | `ContextMenu.tsx:20` | Panel flotante del `ContextMenu`. | — | 1 |
-| `ContextMenuItem` | `ContextMenu.tsx:38` | Renglón accionable de un `ContextMenu`. | — | 3 |
-| `ContextMenuTrigger` | `ContextMenu.tsx:13` | Zona que abre el `ContextMenu`. | = `Kobalte.Trigger` | 1 |
+| `ContextMenuContent` | `ContextMenu.tsx:19` | Panel flotante del `ContextMenu`. | — | 1 |
+| `ContextMenuItem` | `ContextMenu.tsx:33` | Renglón accionable de un `ContextMenu`. | — | 3 |
+| `ContextMenuTrigger` | `ContextMenu.tsx:16` | Zona que abre el `ContextMenu`. | = `Kobalte.Trigger` | 1 |
 | `CopiarEnlace` | `markdown-widgets.tsx:28` | Botón para copiar un enlace del Markdown. | `destino`, `onCopied?`, `withIcon?` | 2 |
 | `CuaMark` | `toolMarks.tsx:27` | Marca del uso de computadora. | `size?` | 1 |
 | `DanilWordmark` | `icons.tsx:153` | «Danil.» en letras, del color del texto; `height` en px. | `height` | 1 |
@@ -235,7 +235,7 @@ Un elemento con variantes, sin dominio ni red.
 | `BotonConAtajo` | `Shortcut.tsx:41` | Botón con su atajo de teclado a la derecha. | `Omit` | 5 |
 | `Callout` | `Callout.tsx:55` | Aviso en recuadro de una sección o encima del composer: tono, icono, título, texto y acciones. | `tone`: **neutral**, raised, warning, error; `layout`: **inline**, stacked | 27 |
 | `Carousel` | `Carousel.tsx:53` | Carrusel horizontal con flechas; envuelve `CarouselContent` e `CarouselItem`. | `options?`, `plugins?`, `orientation?`, `setApi?` | 2 |
-| `ContextMenu` | `ContextMenu.tsx:11` | Menú de clic derecho; compón con `ContextMenuTrigger`, `ContextMenuContent` y `ContextMenuItem`. | = `Kobalte` | 1 |
+| `ContextMenu` | `ContextMenu.tsx:14` | Menú de clic derecho; compón con `ContextMenuTrigger`, `ContextMenuContent` y `ContextMenuItem`. | = `Kobalte` | 1 |
 | `DeclaredActions` | `DeclaredViewParts.tsx:31` | Botones de acción declarados por un plugin. | `actions`, `locale`, `busyId`, `onRun` | 2 |
 | `DialogContent` | `Dialog.tsx:40` | Panel centrado de un `Dialog` con su capa de fondo. | — | 32 |
 | `DownloadButton` | `DownloadButton.tsx:14` | «Descargar» en la cabecera de un visor; lee los bytes al pulsar. | `name`, `read` | 3 |
@@ -263,7 +263,7 @@ Un elemento con variantes, sin dominio ni red.
 | `SettingsRow` | `SettingsLayout.tsx:70` | Fila de Configuración: nombre y descripción a la izquierda, control a la derecha. | `nombre`, `lead?`, `label`, `description?`, `children?` | 61 |
 | `SettingsSection` | `SettingsLayout.tsx:28` | Título y filas de una sección de Configuración. | `title?`, `derecha`, `aside?`, `description?` | 29 |
 | `SidebarCard` | `SidebarCard.tsx:10` | Tarjeta de una sección del riel izquierdo con cabecera y cuerpo. | `leading?`, `title`, `subtitle?`, `trailing?`, `active?`, `onClick?`, `ariaLabel?`, `titleAttr?` … | 2 |
-| `StatusNote` | `StatusNote.tsx:55` | Estado o error de una operación en fila, bloque o toast; el único aviso de estado. | `status`, `variant?`, `text?`, `allowRetry?`, `actions?`, `actionLabels?`, `onAction?`, `extra?` … | 87 |
+| `StatusNote` | `StatusNote.tsx:50` | Estado o error de una operación en fila, bloque o toast; el único aviso de estado. | `status`, `variant?`, `text?`, `allowRetry?`, `actions?`, `actionLabels?`, `onAction?`, `extra?` … | 87 |
 | `Tabs` | `Tabs.tsx:9` | Pestañas de página; compón con `TabsList`, `TabsTrigger` y `TabsContent`. | = `Kobalte` | 2 |
 | `Terminal` | `Terminal.tsx:20` | Ventana de terminal con su barra; compón con `TerminalName` y `TerminalBody`. | `JSX.HTMLAttributes` | 2 |
 | `Toast` | `Toast.tsx:64` | Un aviso de la pila con su cierre. | `tone`: **status**, error | 26 |
@@ -285,7 +285,7 @@ Sección con layout propio que recibe datos por props.
 | `DeclaredCards` | `DeclaredViewParts.tsx:116` | Tarjetas de registros de una vista declarada. | `view`, `records`, `locale`, `compact?`, `busyId`, `onRun` | 1 |
 | `DeclaredForm` | `DeclaredViewParts.tsx:197` | Formulario declarado por un plugin. | `fields`, `locale`, `busy`, `values`, `onChange`, `onSubmit` | 1 |
 | `DeclaredList` | `DeclaredViewParts.tsx:181` | Lista de registros de una vista declarada. | `view`, `records` | 1 |
-| `DeclaredPluginView` | `DeclaredPluginView.tsx:46` | Pantalla de un plugin declarado a partir de su manifiesto de UI. | `view`, `title?`, `locale?`, `data?`, `sheetRows?`, `truncated?`, `compact?`, `onInvokeTool?` | 4 |
+| `DeclaredPluginView` | `DeclaredPluginView.tsx:46` | Pantalla de un plugin declarado a partir de su manifiesto de UI. | `view`, `title?`, `locale?`, `data?`, `sheetRows?`, `truncated?`, `compact?`, `onInvokeTool?` | 3 |
 | `DeclaredTable` | `DeclaredViewParts.tsx:69` | Tabla de registros de una vista declarada. | `columns`, `records`, `locale`, `truncated?` | 1 |
 | `Dialog` | `Dialog.tsx:35` | Ventana modal con foco atrapado y cierre con Escape; compón con `DialogContent` y `DialogTitle`. | = `Kobalte` | 39 |
 | `Documento` | `Document.tsx:21` | Visor de un documento con su hoja y su escala. | `html`, `nombre`, `onFilas`, `web`, `aSangre?` | 0 |

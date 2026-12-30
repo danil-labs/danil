@@ -5,8 +5,6 @@ import { createEffect, createMemo, createRoot, createSignal, on } from "solid-js
 import { invoke } from "../../../engine-client/src/client.ts";
 import { bridgePersonSession } from "../../../session/src/person-session.ts";
 import { capabilities, setCapabilities } from "../../../host/src/platform.ts";
-import { deskEdgeWorkspaceAssets } from "../../../session/src/workspace-assets.ts";
-import { deskEdgeWorkspaceProjects } from "../../../session/src/workspace-projects.ts";
 import { escribirPref, leerPref } from "../../../session/src/prefs.ts";
 import { listen } from "../../../host/src/serviceEvents.ts";
 import { createAccountRequests } from "./account-requests.ts";
@@ -269,14 +267,7 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
   }));
   if (catalog) onWindowReturn(createSessionReturn(async () => { await sessions.refresh(); await catalog.refresh(); }), { now: true });
   if (capabilities().nativeWindow) {
-    if (!capabilities().accountAssets || !capabilities().accountProjects) {
-      setCapabilities({
-        ...capabilities(),
-        accountAssets: capabilities().accountAssets ?? deskEdgeWorkspaceAssets(sessions.send),
-        accountProjects: capabilities().accountProjects
-          ?? deskEdgeWorkspaceProjects(sessions.send, () => sessions.defaultContext() ?? groups()?.[0]?.context_id ?? null, () => (groups() ?? []).map((g) => g.context_id)),
-      });
-    }
+    void hydrateDeskAccountCapabilities(sessions.send, () => sessions.defaultContext() ?? groups()?.[0]?.context_id ?? null, () => (groups() ?? []).map((g) => g.context_id));
     // Las peticiones de la CLI (`account.request`); al arrancar se drenan las que llegaron antes.
     void sessions.refresh().then(() => requests.pump());
     void listen("danil-connect", () => { void adoption.retry(); }).catch(() => {});
@@ -396,4 +387,13 @@ function wire(hidden: () => ReadonlySet<string>, onSeeded: (ids: readonly string
     refreshContext,
     refresh: () => { void refreshAccounts(); void refreshCatalog(); },
   };
+}
+
+/** Carga en diferido los adaptadores de cuenta de Desk e invalida la caché negativa de logotipos del riel. */
+export function hydrateDeskAccountCapabilities(
+  send: Parameters<typeof import("../../../session/src/workspace-assets.ts").deskEdgeWorkspaceAssets>[0], defaultContext: () => string | null, allContexts: () => string[],
+  load: () => Promise<readonly [typeof import("../../../session/src/workspace-assets.ts"), typeof import("../../../session/src/workspace-projects.ts"), { invalidateWorkspaceLogo: () => void }]> = () => Promise.all([import("../../../session/src/workspace-assets.ts"), import("../../../session/src/workspace-projects.ts"), import("./logo-src.ts")] as const),
+): Promise<void> {
+  if (capabilities().accountAssets && capabilities().accountProjects) return Promise.resolve();
+  return load().then(([a, p, logo]) => { if (capabilities().accountAssets && capabilities().accountProjects) return; setCapabilities({ ...capabilities(), accountAssets: capabilities().accountAssets ?? a.deskEdgeWorkspaceAssets(send), accountProjects: capabilities().accountProjects ?? p.deskEdgeWorkspaceProjects(send, defaultContext, allContexts) }); logo.invalidateWorkspaceLogo(); }).catch(() => {});
 }
