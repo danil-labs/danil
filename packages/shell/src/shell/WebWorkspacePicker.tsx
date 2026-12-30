@@ -246,7 +246,7 @@ export function WebWorkspacePicker(props: {
     <div class={cn("p-2", hasList() && "border-t border-border")}>
       <Pressable role="menuitem" data-create-workspace={freeOnly() ? undefined : ""} data-hire-plan={freeOnly() ? "" : undefined} disabled={busy()} class={cn(RAIL_MENU_ITEM, "flex items-center gap-2")} onClick={() => { props.close(); void openCreateWorkspace(); }}>
         <FolderPlus size={15} aria-hidden="true" />
-        <span>{t(freeOnly() ? "shell.workspaces.hire_plan" : "shell.workspaces.create")}<small class="block text-caption text-neutral-500">{t("shell.workspaces.create_subtitle")}</small></span>
+        <span>{t(freeOnly() ? "shell.workspaces.hire_plan" : "shell.workspaces.create")}</span>
       </Pressable>
     </div>
     <Show when={props.picker.canConnect}>

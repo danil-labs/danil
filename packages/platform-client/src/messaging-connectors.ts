@@ -1,9 +1,9 @@
 /**
  * Lecturas ligeras de canales de mensajería y conectores HTTP personalizados
- * a través del puente proxy `/v1/messaging/*` y `/v1/connectors/*`.
+ * a través del puente proxy acotado (`messaging-proxy.ts`).
  */
 import { currentEdgeOrigin, type edgeFetch } from "./client.ts";
-import { executePluginProxyHttp } from "./messaging-proxy.ts";
+import { CUSTOM_CONNECTORS_PROXY_PATH, executePluginProxyHttp, MESSAGING_CHANNELS_PROXY_PATH } from "./messaging-proxy.ts";
 
 type MessagingChannelKind = "whatsapp" | "instagram" | "messenger" | "web" | "telegram" | "sms";
 
@@ -124,7 +124,7 @@ export async function listMessagingChannels(
   options: MessagingConnectorsReadOptions = {},
   deps: MessagingConnectorsReadDeps = {},
 ): Promise<ConnectedMessagingChannel[]> {
-  const rawItems = await fetchProxyList("/v1/messaging/channels", options, deps);
+  const rawItems = await fetchProxyList(MESSAGING_CHANNELS_PROXY_PATH, options, deps);
   const out: ConnectedMessagingChannel[] = [];
   for (const entry of rawItems) {
     if (!entry || typeof entry !== "object") continue;
@@ -149,7 +149,7 @@ export async function listCustomHttpConnectors(
   options: MessagingConnectorsReadOptions = {},
   deps: MessagingConnectorsReadDeps = {},
 ): Promise<ConnectedHttpConnector[]> {
-  const rawItems = await fetchProxyList("/v1/connectors/custom", options, deps);
+  const rawItems = await fetchProxyList(CUSTOM_CONNECTORS_PROXY_PATH, options, deps);
   const out: ConnectedHttpConnector[] = [];
   for (const entry of rawItems) {
     if (!entry || typeof entry !== "object") continue;

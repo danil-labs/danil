@@ -402,8 +402,8 @@
     "other": "Transcripción leída del CLI de {agent}: {from} de {count} respuestas"
   },
   "chat.transcript.saved": "Transcripción guardada por Danil",
-  "chat.previous_chat.note": "Este es un chat anterior de {agent}.",
-  "chat.previous_chat.note_unnamed": "Este es un chat anterior de un agente.",
+  "chat.previous_chat.status": "Este es un chat anterior de {agent}.",
+  "chat.previous_chat.status_unnamed": "Este es un chat anterior de un agente.",
   "chat.previous_chat.continue": "Seguir con {agent}",
   "chat.inbox.a_task": "una tarea",
   "chat.inbox.finished": "Terminó «{title}».",
