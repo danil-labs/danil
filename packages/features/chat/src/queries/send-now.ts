@@ -1,10 +1,12 @@
 
 import { t } from "../../../../ui/src/lib/i18n";
+import { type OpcionDeModelo } from "../../../../ui/src/lib/models";
 import { type Recipient } from "../../../../ui/src/lib/recipients";
 import { type TaskMention } from "../../../../ui/src/lib/taskMentions";
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { claveDe, detalleDe, prosaDe } from "../../../../ui/src/Failure";
 import { capabilities } from "../../../../host/src/platform";
+import { createSwitchModelAndRetry } from "../model/balance-recovery.ts";
 import { reportarRechazo } from "../model/failures";
 import { unreachable } from "../model/offline-copy";
 import { type Msg } from "../model/messageTypes.ts";
@@ -21,9 +23,9 @@ import type { createThreadStream } from "./thread-stream.ts";
 
 
 /** Lo que el bloque usaba del cuerpo de App. */
-export type SendNowDeps = { agent: Accessor<string>; attachmentsFor: ReturnType<typeof createAttachments>["attachmentsFor"]; cola: ReturnType<typeof createThreadStream>["cola"];
+export type SendNowDeps = { agent: Accessor<string>; attachmentsFor: ReturnType<typeof createAttachments>["attachmentsFor"]; claveAbierta?: () => string; cola: ReturnType<typeof createThreadStream>["cola"];
   conversationScope: ReturnType<typeof createThreadStream>["conversationScope"]; deLaTarea: (id: string | null | undefined) => { headers: { "x-danil-machine": string; }; } | undefined;
-  drafts: DraftsPort; effortDelTurno: ReturnType<typeof createHandover>["effortDelTurno"]; enFondo: ReturnType<typeof createThreadStream>["enFondo"];
+  drafts: DraftsPort; effortDelTurno: ReturnType<typeof createHandover>["effortDelTurno"]; elegirModelo?: ReturnType<typeof createHandover>["elegirModelo"]; enFondo: ReturnType<typeof createThreadStream>["enFondo"];
   engineCanDispatch: ReturnType<typeof createThreadStream>["engineCanDispatch"]; enviar: ReturnType<typeof createSend>["enviar"];
   filaDe: (id: string) => SessionRow | undefined; handoff: ReturnType<typeof createThreadStream>["handoff"]; handoffAt: ReturnType<typeof createThreadStream>["handoffAt"];
   hilos: Accessor<Record<string, Hilo>>; injecting: ReturnType<typeof createThreadStream>["injecting"]; mandar: ReturnType<typeof createSendGates>["mandar"]; model: Accessor<string>;
@@ -35,7 +37,7 @@ export type SendNowDeps = { agent: Accessor<string>; attachmentsFor: ReturnType<
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 5514–5723, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createSendNow(deps: SendNowDeps) {
-  const { agent, attachmentsFor, cola, conversationScope, deLaTarea, drafts, effortDelTurno, enFondo, engineCanDispatch, enviar, filaDe, handoff, handoffAt, hilos, injecting, mandar, model, modo, msgs, project, queueBusy, resumeQueue, sessionId, setDesdeDeTurno, setError, setInjecting, setSinSteer, setSteerUnconfirmed, sinSteer, superficies, taskQueues, threads, workspaceActivo } = deps;
+  const { agent, attachmentsFor, claveAbierta, cola, conversationScope, deLaTarea, drafts, effortDelTurno, elegirModelo, enFondo, engineCanDispatch, enviar, filaDe, handoff, handoffAt, hilos, injecting, mandar, model, modo, msgs, project, queueBusy, resumeQueue, sessionId, setDesdeDeTurno, setError, setInjecting, setSinSteer, setSteerUnconfirmed, sinSteer, superficies, taskQueues, threads, workspaceActivo } = deps;
   const clearSteerUnconfirmed = (session: string | null, id: string) => {
     if (!session) return;
     setSteerUnconfirmed?.((items) =>
@@ -278,5 +280,24 @@ export function createSendNow(deps: SendNowDeps) {
       setInjecting((items) => items.filter((item) => item.id !== id));
     }
   }
-  return { detenerYEnviar, editarEncolado, encolar, encolarYSoltar, mandarAhora, mandarTexto, quitarEncolado, reanudarCola, reintentar };
+  /**
+   * «Cambiar a <nivel>» en una fila de saldo insuficiente: aplica el modelo y,
+   * solo si quedó aplicado (no si abrió traspaso), reenvía directamente el
+   * último mensaje del usuario sin tocar el borrador ni duplicar envíos.
+   */
+  const cambiarModeloYReenviar = createSwitchModelAndRetry({
+    applyModel: (opcion: OpcionDeModelo) => (elegirModelo ? elegirModelo(opcion) : false),
+    msgs,
+    sessionKey: () => sessionId() ?? claveAbierta?.() ?? "",
+    isBusy: queueBusy,
+    currentSendConfig: () => ({
+      provider: agent(),
+      model: model() || null,
+      effort: effortDelTurno(),
+      permission_mode: modo() || null,
+    }),
+    sendDirect: (m) => enviar(m),
+  });
+
+  return { cambiarModeloYReenviar, detenerYEnviar, editarEncolado, encolar, encolarYSoltar, mandarAhora, mandarTexto, quitarEncolado, reanudarCola, reintentar };
 }

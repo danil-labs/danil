@@ -50,6 +50,10 @@ export type SendDeps = {
   vivas: ReturnType<typeof createThreadStream>["vivas"];
   modelosEnVivo: Record<string, string | null>;
   onProjectSessionCreated?: (projectId: string, sessionId: string, folderId: string) => void;
+  /** Adjuntos enviados en el turno que arranca, para devolverlos si falla por saldo sin botón alternativo. */
+  onTurnAttachmentsSent?: (session: string, files: readonly string[]) => void;
+  /** Descarta adjuntos registrados si `send_message` falló antes de arrancar el turno. */
+  onTurnAttachmentsCleared?: (session: string) => void;
   opcionesDeLaTarea: (id: string | null | undefined, workspace: string | null | undefined) => { headers: { [k: string]: string; }; };
   pendingStarts: ReturnType<typeof createThreadStream>["pendingStarts"];
   pintarNaciendo: ReturnType<typeof createHandover>["pintarNaciendo"];

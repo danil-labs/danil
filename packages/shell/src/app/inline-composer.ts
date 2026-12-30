@@ -8,7 +8,7 @@ import type { ConversationScope } from "../../../ui/src/lib/handoff.ts";
 import type { Msg } from "../../../features/chat/src/screens/Chat";
 import type { RespuestaEnviada } from "../../../features/chat/src/components/Questions.tsx";
 import type { createDeskStrip } from "../../../features/projects/src";
-import type { createSend, createThreadStream, createHandover } from "../../../features/chat/src";
+import { createSwitchModelAndRetry, type createSend, type createThreadStream, type createHandover } from "../../../features/chat/src";
 
 export type InlineComposerDeps = {
   agent: Accessor<string>;
@@ -104,12 +104,35 @@ export function createInlineComposer(
     const id = target.session();
     if (id) drafts.referenceAt(id, mention, label, trigger);
   };
-  const onModel = (opcion: OpcionDeModelo) => {
+  const onModel = (opcion: OpcionDeModelo): boolean => {
     setOverrideProvider(opcion.agent);
     setOverrideModel(opcion.model.id ?? "");
+    return true;
   };
   const onEffort = (value: string) => setOverrideEffort(value);
   const onModo = (value: string) => setOverrideMode(value);
+
+  const cambiarModeloYReenviar = createSwitchModelAndRetry({
+    applyModel: onModel,
+    msgs: target.msgs,
+    sessionKey: target.session,
+    isBusy: () => {
+      const id = target.session();
+      return Boolean(id && vivas().includes(id));
+    },
+    currentSendConfig: () => ({
+      provider: inlineAgent(),
+      model: inlineModel() || null,
+      effort: inlineEffort() || null,
+      permission_mode: overrideMode(),
+    }),
+    sendDirect: async (m) => {
+      const id = target.session();
+      const projectId = target.project();
+      if (!id || !projectId) return false;
+      return enviar(m, undefined, { project: projectId, session: id });
+    },
+  });
 
   async function mandar(attachments: string[]): Promise<boolean> {
     const id = target.session();
@@ -211,6 +234,7 @@ export function createInlineComposer(
     onRecipient,
     onReference,
     onModel,
+    cambiarModeloYReenviar,
     onEffort,
     onModo,
     mandar,

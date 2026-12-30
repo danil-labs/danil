@@ -302,6 +302,7 @@ export function createChatThreadRow(props: ChatProps, deps: ChatThreadRowDeps) {
                       agentLocked={props.agentLocked}
                       agent={props.agent}
                       onModel={props.onModel}
+                      onCambiarModeloYReintentar={props.onCambiarModeloYReintentar}
                     />
                   )}
                 </Match>

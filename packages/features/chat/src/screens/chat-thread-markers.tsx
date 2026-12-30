@@ -92,10 +92,12 @@ function HitoDelHilo(props: {
   agent?: string;
   /** Cambia el modelo de la tarea usando el flujo del compositor. */
   onModel?: (opcion: OpcionDeModelo) => void;
+  /** Cambia el modelo y reenvía el último mensaje del usuario si el cambio quedó aplicado. */
+  onCambiarModeloYReintentar?: (opcion: OpcionDeModelo, sourceMsg?: Msg) => void | Promise<boolean>;
 }) {
   const status = () => statusDelHilo(props.msg);
   const lighterOption = () =>
-    status().code === "insufficient_funds_for_request" && props.onModel
+    props.vigente && status().code === "insufficient_funds_for_request" && (props.onCambiarModeloYReintentar || props.onModel)
       ? lighterCreditsOption({
           affordableModel: status().affordableModel,
           currentModel: props.model,
@@ -120,7 +122,12 @@ function HitoDelHilo(props: {
       onReintentar: props.onReintentar,
       onCuentas: props.onCuentas,
       onComprarCreditos: props.onComprarCreditos,
-      onElegirModelo: opt ? () => props.onModel?.(opt) : undefined,
+      onElegirModelo: opt
+        ? () => {
+            if (props.onCambiarModeloYReintentar) void props.onCambiarModeloYReintentar(opt, props.msg);
+            else props.onModel?.(opt);
+          }
+        : undefined,
       onLiberarEspacio: props.onLiberarEspacio,
       onElegirEspacio: props.onElegirEspacio ?? openOrganizationSelector,
       onAjustes: props.onAjustes,

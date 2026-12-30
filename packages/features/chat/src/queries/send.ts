@@ -32,7 +32,7 @@ const OUTBOX_AHEAD = Symbol("outbox-ahead");
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 4892–5203, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createSend(deps: SendDeps) {
-  const { activeView, adoptarNacida, advanceTurn, agents, apagadas, attachmentsFor, catalogos, claveAbierta, conversationScope, deLaTarea, draftBases, draftOptions, drafts, ensureWorkspaceProjectOnMachine, excludedSourceIds, filaDe, finishedTurns, firmas, grupos, hablandoCon, handoff, leerTarea, loadResult, machineWaits, machines, marcarQuieta, marcarViva, modelosEnVivo, onProjectSessionCreated, opcionesDeLaTarea, pendingStarts, pintarNaciendo, project, reconcileActiveTurns, refetchMachines, refreshSessions, resolveProviderOnWake, retirarNaciendo, sessionId, setArrancando, setError, settleTurn, sourceIds, taskQueues, taskSources, threads, traspasos, workspaceActivo, workspaceContext, vivas } = deps;
+  const { activeView, adoptarNacida, advanceTurn, agents, apagadas, attachmentsFor, catalogos, claveAbierta, conversationScope, deLaTarea, draftBases, draftOptions, drafts, ensureWorkspaceProjectOnMachine, excludedSourceIds, filaDe, finishedTurns, firmas, grupos, hablandoCon, handoff, leerTarea, loadResult, machineWaits, machines, marcarQuieta, marcarViva, modelosEnVivo, onProjectSessionCreated, onTurnAttachmentsCleared, onTurnAttachmentsSent, opcionesDeLaTarea, pendingStarts, pintarNaciendo, project, reconcileActiveTurns, refetchMachines, refreshSessions, resolveProviderOnWake, retirarNaciendo, sessionId, setArrancando, setError, settleTurn, sourceIds, taskQueues, taskSources, threads, traspasos, workspaceActivo, workspaceContext, vivas } = deps;
   const carryModule: SendDeps["carryModule"] = (...a: Parameters<SendDeps["carryModule"]>) => deps.carryModule(...a);
   /**
    * Lanza un turno. Devuelve si llegó a arrancar: con `false`, quien
@@ -218,6 +218,7 @@ export function createSend(deps: SendDeps) {
       }
       const attachments = await attachmentsFor(m.attachments, opciones, proyecto);
       movedAttachments = attachments;
+      if (abierta) onTurnAttachmentsSent?.(abierta, m.attachments);
       if (canonicalAgentId(resolvedProvider) === OPENCODE && !isFreeRouterModel(resolvedModel)) {
         const catalog = catalogos()[resolvedProvider];
         const selected = catalog?.models.find((model) => model.id === resolvedModel);
@@ -289,6 +290,7 @@ export function createSend(deps: SendDeps) {
       });
       enviado = true;
       const id = traspaso.answer;
+      if (!abierta) onTurnAttachmentsSent?.(id, m.attachments);
       if (generation === workspaceContext.generation()) handoff.observe({ kind: "accepted", scope: conversationScope(id, proyecto) });
       threads.acknowledgeOptimistic(clave, [...entrando, turnoPropio]);
       // El gesto quedó consumido: se escribió el consentimiento o el mensaje ya
@@ -374,6 +376,7 @@ export function createSend(deps: SendDeps) {
       if (finished !== undefined) void settleTurn(id, finished.ok, false, finished.statusClass);
       return true;
     } catch (e) {
+      if (!enviado && abierta) onTurnAttachmentsCleared?.(abierta);
       return handleSendFailure(
         { activeView, agents, conversationScope, handoff, marcarQuieta, retirarNaciendo, sessionId, setArrancando, taskQueues, threads, workspaceContext },
         { error: e, carryStopped: CARRY_STOPPED, outboxAhead: OUTBOX_AHEAD, intento, abierta, provisional, dormida, naceDormida, enviado, generation, initialWorkspace, initialContext, proyecto, clave, turnoPropio, entrando, m, movedAttachments, clientMessageId, respuestas: Boolean(respuestas), deLaCola, waitsTurn, destination },
