@@ -601,5 +601,9 @@
   "settings.extensions.account": "Account",
   "settings.extensions.optional.value": "Optional. Connect it only if you use it.",
   "settings.extensions.optional.needs_reconnect": "It stopped accepting access. Reconnect it.",
-  "settings.extensions.optional.body": "This account is optional. The rest of {name} works without it."
+  "settings.extensions.optional.body": "This account is optional. The rest of {name} works without it.",
+  "settings.extensions.limitations.title": "What this plugin can't do",
+  "settings.extensions.limitations.reason_provider": "Provider limit",
+  "settings.extensions.limitations.reason_decision": "Design decision",
+  "settings.extensions.limitations.doc_link": "View documentation"
 }

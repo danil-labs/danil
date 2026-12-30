@@ -102,6 +102,8 @@ type ExtensionManifestSummary = {
   }>;
   /** Cara Canal: herramientas que puede usar un agente de atención. */
   agent_connector?: { tools?: unknown[] };
+  /** Limitaciones explícitas declaradas por el plugin; se leen con `extensionLimitations`. */
+  limitations?: unknown;
 };
 
 export type ExtensionCatalogItem = {

@@ -102,6 +102,7 @@ const steps = [
   ["Composer height scales within its bounds", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/composer-height.test.ts")], root],
   ["Engine query cache deduplicates and invalidates reads", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/engine-query-cache.test.ts")], root],
   ["Extension permissions and marks match the UI catalog", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/extension-permissions.test.ts")], root],
+  ["Extension limitations sanitize manifest entries and safe HTTPS doc URLs", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/extension-limitations.test.ts")], root],
   ["Free router wake-on-send retries cleanly and hydrates platform policy", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/free-router-wake.test.ts")], root],
   ["Front-gate base-diff classification and step selection rules hold", process.execPath, ["--test", join(root, "tests/unit/front-gate-diff.test.mjs")], root],
   ["MCP sign-in flow tracks login waits and transport routes", process.execPath, ["--conditions=browser", "--test", "--experimental-strip-types", join(root, "tests/unit/mcp-sign-in.test.ts")], root],
