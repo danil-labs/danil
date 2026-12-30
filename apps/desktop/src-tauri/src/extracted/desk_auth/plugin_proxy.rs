@@ -7,6 +7,8 @@ const MAX_QUERY_LEN: usize = 2048;
 
 const BLOCKED_SEGMENTS: &[&str] = &["internal", "admin", "operator"];
 const BLOCKED_MESSAGING_ROOTS: &[&str] = &["events", "widget"];
+/// La campana: una sola lectura, sin subrutas ni query (`notifications-v1`).
+const NOTIFICATIONS_PATH: &str = "/v1/notifications";
 const ALLOWED_CONNECTOR_ROOTS: &[&str] = &["catalog", "custom", "installations"];
 
 fn matches_prefix_ci(path: &str, prefix: &str) -> bool {
@@ -29,6 +31,8 @@ pub(crate) fn capability_of_plugin_proxy(path: &str) -> Option<&'static str> {
     } else if matches_prefix_ci(path, "/v1/connectors") || matches_prefix_ci(path, "/v1/extensions")
     {
         Some("connectors")
+    } else if path == NOTIFICATIONS_PATH {
+        Some("notifications")
     } else {
         None
     }
@@ -125,6 +129,9 @@ fn eq_any_ci(bytes: &[u8], targets: &[&str]) -> bool {
 /// Comprueba si `path` pertenece a la lista cerrada del proxy de plugins y cumple
 /// todas las reglas de normalización, exclusión y longitud.
 pub(crate) fn is_plugin_proxy_path(path: &str) -> bool {
+    if path == NOTIFICATIONS_PATH {
+        return true;
+    }
     if path
         .bytes()
         .any(|b| b <= 0x1F || b == 0x7F || matches!(b, b' ' | b'#' | b'\\'))
@@ -203,6 +210,9 @@ pub(crate) fn is_plugin_proxy_path(path: &str) -> bool {
 
 /// Lista cerrada de métodos y rutas para el proxy de plugins en Desk.
 pub(crate) fn allowed_plugin_proxy(method: &str, path: &str) -> bool {
+    if path == NOTIFICATIONS_PATH {
+        return method == "GET";
+    }
     matches!(method, "GET" | "POST" | "PUT" | "PATCH" | "DELETE") && is_plugin_proxy_path(path)
 }
 

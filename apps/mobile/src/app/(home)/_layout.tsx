@@ -30,7 +30,7 @@ export default function HomeLayout() {
     >
       <Stack.Screen name="index" options={{ headerShown: false }} />
       <Stack.Screen name="new" options={{ title: t("new.title") }} />
-      <Stack.Screen name="notifications" options={{ title: t("tabs.notifications") }} />
+      <Stack.Screen name="notifications" options={{ headerShown: false }} />
     </Stack>
   );
 }

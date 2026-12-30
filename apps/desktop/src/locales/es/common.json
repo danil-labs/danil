@@ -10,6 +10,7 @@
   "common.ago.just_now": "hace un momento",
   "common.ago.minutes": "hace {count} min",
   "common.ago.hours": "hace {count} h",
+  "common.ago.days": "hace {count} días",
   "common.limits.not_started": "sin empezar",
   "common.limits.no_reset_date": "sin fecha de reset",
   "common.limits.reset_done": "ya reseteó",

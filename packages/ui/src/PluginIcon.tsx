@@ -20,6 +20,7 @@ import Shield from "lucide-solid/icons/shield";
 import Sparkles from "lucide-solid/icons/sparkles";
 import Star from "lucide-solid/icons/star";
 import Terminal from "lucide-solid/icons/terminal";
+import UserRound from "lucide-solid/icons/user-round";
 import Users from "lucide-solid/icons/users";
 import Wrench from "lucide-solid/icons/wrench";
 import Zap from "lucide-solid/icons/zap";
@@ -51,6 +52,7 @@ export const PLUGIN_ICONS: Readonly<Record<string, IconComponent>> = {
   sparkles: Sparkles,
   star: Star,
   terminal: Terminal,
+  "user-round": UserRound,
   users: Users,
   wrench: Wrench,
   zap: Zap,
