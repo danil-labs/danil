@@ -5,6 +5,9 @@ import {
   disconnectGithubAccount,
   getWorkspaceGithubBinding,
   type GithubFetch,
+  githubAccountsOf,
+  githubAuthorizedOrganizations,
+  githubPermissionsUrl,
   type GithubSource,
   githubWorkspaceBindingOf,
   listGithubAccounts,
@@ -97,4 +100,32 @@ test("Desk: la ruta y la llave viajan por danil_edge_fetch; fuera de la lista se
     throw { code: "invalid_request" };
   });
   assert.deepEqual(await listGithubAccounts(refused), { kind: "failed", status: 0, code: "route_unavailable" });
+});
+
+const PERMISSIONS = "https://github.com/settings/connections/applications/test-client";
+
+test("permissions_url y organizations: se leen si vienen y un borde anterior se lee como null", async () => {
+  const read = async (extra: Record<string, unknown>) => {
+    const listed = await listGithubAccounts(source(200, { accounts: [account(A, "uno", extra)] }));
+    assert.equal(listed.kind, "ok");
+    return listed.kind === "ok" ? listed.value.accounts : [];
+  };
+  const [old] = await read({});
+  assert.deepEqual([old?.permissions_url, old?.organizations], [null, null]);
+  const [nulls] = await read({ permissions_url: null, organizations: null });
+  assert.deepEqual([nulls?.permissions_url, nulls?.organizations], [null, null]);
+  const [full] = await read({ permissions_url: PERMISSIONS, organizations: ["acme", 7, "", "acme", "umbrella"] });
+  assert.deepEqual([full?.permissions_url, full?.organizations], [PERMISSIONS, ["acme", "umbrella"]]);
+  assert.deepEqual((await read({ organizations: [] }))[0]?.organizations, [], "vacío no es lo mismo que desconocido");
+  for (const url of ["http://github.com/x", "https://github.com.evil.example/x", "https://u:p@github.com/x", "javascript:alert(1)", "nope", 7]) {
+    assert.equal((await read({ permissions_url: url }))[0]?.permissions_url, null, String(url));
+  }
+});
+
+test("aprobar organizaciones y su lista son solo de cuentas oauth_app; aprobar pide además que esté activa", () => {
+  const read = (...rows: unknown[]) => githubAccountsOf({ accounts: rows }).accounts;
+  const extra = { permissions_url: PERMISSIONS, organizations: ["acme"] };
+  assert.equal(githubPermissionsUrl(read(account(A, "uno"), account(B, "dos", extra))), PERMISSIONS);
+  assert.equal(githubPermissionsUrl(read(account(A, "uno", { ...extra, app_kind: "github_app" }), account(B, "dos", { ...extra, status: "reauthorize" }))), null);
+  assert.deepEqual(read(account(A, "uno", extra), account(B, "dos", { ...extra, app_kind: "github_app" })).map(githubAuthorizedOrganizations), [["acme"], null]);
 });

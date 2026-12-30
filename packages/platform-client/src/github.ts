@@ -10,7 +10,7 @@
  * Sin APIs del DOM: `fetch` se inyecta (navegador, React Native, Node).
  */
 import { bearerCall, errorCodeOf } from "./api.ts";
-import type { GithubAccount, GithubAccountList, GithubWorkspaceBinding, PutGithubWorkspaceBinding } from "./generated/types.ts";
+import type { GithubAccount as GithubAccountWire, GithubAccountList as GithubAccountListWire, GithubWorkspaceBinding, PutGithubWorkspaceBinding } from "./generated/types.ts";
 import { newIdempotencyKey } from "./idempotency.ts";
 
 /** Código de error `409` cuando la cuenta GitHub alcanzó el tope de 10 conexiones activas en Danil (D4-A). */
@@ -138,7 +138,16 @@ export function disconnectGithub(source: GithubSource) {
 
 // ── Pool de cuentas por organización y cuenta por workspace (credentials-v1, ola 1, D1–D6) ──
 
-export type { GithubAccount, GithubAccountList, GithubWorkspaceBinding, PutGithubWorkspaceBinding };
+export type { GithubWorkspaceBinding, PutGithubWorkspaceBinding };
+
+/** Campos aditivos de `accounts`; un borde que aún no los manda se lee como `null`. */
+export type GithubAccount = GithubAccountWire & {
+  /** La página de GitHub donde la persona da acceso a otra organización. */
+  permissions_url?: string | null;
+  /** Los `login` de las organizaciones que ya dieron acceso; `[]` es «ninguna», `null` es «no se sabe». */
+  organizations?: string[] | null;
+};
+export type GithubAccountList = GithubAccountListWire & { accounts: GithubAccount[] };
 
 /** `403`: el workspace tiene `mode: "none"` (falla cerrado, D3). */
 export const GITHUB_WORKSPACE_BLOCKED = "github_workspace_blocked" as const;
@@ -146,6 +155,18 @@ export const GITHUB_WORKSPACE_BLOCKED = "github_workspace_blocked" as const;
 export const GITHUB_ACCOUNT_REQUIRED = "github_account_required" as const;
 
 const CREDENTIAL_ID = /^crd_[a-z2-7]{26}$/;
+
+/** Se abre fuera de Danil, así que solo pasa una página `https` de github.com. */
+function githubPageOf(v: unknown): string | null {
+  const url = str(v);
+  if (!url || !URL.canParse(url)) return null;
+  const { protocol, host, username, password } = new URL(url);
+  return protocol === "https:" && host === "github.com" && !username && !password ? url : null;
+}
+
+const organizationsOf = (v: unknown): string[] | null =>
+  Array.isArray(v) ? [...new Set(v.flatMap((login) => str(login) ?? []))] : null;
+
 const appKindOf = (v: unknown): GithubAccount["app_kind"] => (v === "oauth_app" ? "oauth_app" : "github_app");
 
 function githubAccountOf(raw: unknown): GithubAccount | null {
@@ -166,7 +187,19 @@ function githubAccountOf(raw: unknown): GithubAccount | null {
     version: num(raw.version) ?? 0,
     created_at: str(raw.created_at) ?? "",
     updated_at: str(raw.updated_at) ?? "",
+    permissions_url: githubPageOf(raw.permissions_url),
+    organizations: organizationsOf(raw.organizations),
   };
+}
+
+/** Dónde aprobar organizaciones: una sola página por OAuth App, la de la primera cuenta activa que la traiga. */
+export function githubPermissionsUrl(accounts: GithubAccount[]): string | null {
+  return accounts.find((a) => a.app_kind === "oauth_app" && a.status === "active" && a.permissions_url)?.permissions_url ?? null;
+}
+
+/** Las organizaciones autorizadas de una cuenta OAuth; `null` si no aplica o no se sabe. */
+export function githubAuthorizedOrganizations(account: GithubAccount): string[] | null {
+  return account.app_kind === "oauth_app" ? (account.organizations ?? null) : null;
 }
 
 /** `GET /v1/credentials/github/accounts`: las filas sin id o sin login se descartan; como mucho una predeterminada. */

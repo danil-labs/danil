@@ -26,6 +26,9 @@ const es = {
   "github.workspace_account": "Cuenta en este workspace",
   "github.workspace_default": "Predeterminada (@{login})",
   "github.workspace_none": "Ninguna",
+  "github.approve_organizations": "Aprobar organizaciones",
+  "github.organizations": "Organizaciones autorizadas ({count})",
+  "github.organizations_empty": "Sin organizaciones autorizadas",
   "github.workspace_blocked": "Este workspace no tiene cuenta de GitHub. Elige una.",
   "github.account_required": "Elige la cuenta de GitHub de este workspace o marca una como predeterminada.",
 
@@ -786,6 +789,9 @@ const en: Record<Key, string> = {
   "github.workspace_account": "Account in this workspace",
   "github.workspace_default": "Default (@{login})",
   "github.workspace_none": "None",
+  "github.approve_organizations": "Approve organizations",
+  "github.organizations": "Authorized organizations ({count})",
+  "github.organizations_empty": "No authorized organizations",
   "github.workspace_blocked": "This workspace has no GitHub account. Choose one.",
   "github.account_required": "Choose this workspace's GitHub account or set one as default.",
 

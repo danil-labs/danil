@@ -133,5 +133,8 @@
   "providers.github.account.workspace_label": "Account in this workspace",
   "providers.github.account.workspace_default": "Default (@{login})",
   "providers.github.account.workspace_default_empty": "Default",
-  "providers.github.account.workspace_none": "None"
+  "providers.github.account.workspace_none": "None",
+  "providers.github.account.approve_organizations": "Approve organizations",
+  "providers.github.account.organizations": "Authorized organizations ({count})",
+  "providers.github.account.organizations_empty": "No authorized organizations"
 }

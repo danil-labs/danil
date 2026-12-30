@@ -133,5 +133,8 @@
   "providers.github.account.workspace_label": "Cuenta en este workspace",
   "providers.github.account.workspace_default": "Predeterminada (@{login})",
   "providers.github.account.workspace_default_empty": "Predeterminada",
-  "providers.github.account.workspace_none": "Ninguna"
+  "providers.github.account.workspace_none": "Ninguna",
+  "providers.github.account.approve_organizations": "Aprobar organizaciones",
+  "providers.github.account.organizations": "Organizaciones autorizadas ({count})",
+  "providers.github.account.organizations_empty": "Sin organizaciones autorizadas"
 }

@@ -3,7 +3,7 @@ import { createEffect, createMemo, createSignal, on, onCleanup, onMount } from "
 import { type Failure } from "../../../../ui/src/Failure";
 import { t } from "../../../../ui/src/lib/i18n";
 import { githubAccountFailureOf } from "../../../../ui/src/lib/github-account-failures.ts";
-import { githubAccountArrived, githubWorkspaceBody, githubWorkspaceChoice } from "../../../../platform-client/src/github.ts";
+import { githubAccountArrived, githubPermissionsUrl, githubWorkspaceBody, githubWorkspaceChoice } from "../../../../platform-client/src/github.ts";
 import {
   type GithubAccount,
   type GithubAccountList,
@@ -15,6 +15,8 @@ import {
   writeWorkspaceGithub,
 } from "../queries/github-accounts";
 import { notifyGithubAccountChanged } from "../queries/engine-github";
+import { openExternal } from "../queries/engine-open";
+import { POLL_FOR_MS } from "./GithubAccountTypes";
 
 export type GithubPoolProps = {
   /** El workspace en el motor: a quién se le avisa que la cuenta cambió. */
@@ -26,6 +28,16 @@ export type GithubPoolProps = {
 
 export const choiceOf = githubWorkspaceChoice;
 
+/** Conserva el objeto de cada cuenta que no cambió: releer no vuelve a montar su fila. */
+function keepUnchanged(before: GithubAccount[], next: GithubAccountList): GithubAccountList {
+  const known = new Map(before.map((a) => [a.credential_id, a]));
+  const accounts = next.accounts.map((a) => {
+    const old = known.get(a.credential_id);
+    return old && JSON.stringify(old) === JSON.stringify(a) ? old : a;
+  });
+  return { ...next, accounts };
+}
+
 /** Las cuentas GitHub de la organización y la del workspace activo; `null` mientras no se sabe o si el borde no las sirve. */
 export function createCuentasDeGithub(props: GithubPoolProps, onChanged: () => void) {
   const [list, setList] = createSignal<GithubAccountList | null>(null);
@@ -34,12 +46,16 @@ export function createCuentasDeGithub(props: GithubPoolProps, onChanged: () => v
   const [busy, setBusy] = createSignal<string | null>(null);
   const [failure, setFailure] = createSignal<Failure | null>(null);
   let seq = 0;
+  /** Hasta cuándo cada regreso a Danil avisa al motor, tras abrir la página de permisos de GitHub. */
+  let approvalUntil = 0;
+  let returning = false;
 
   const context = () => props.contextId?.trim() || null;
   const workspace = () => props.workspaceId?.trim() || null;
   const accounts = (): GithubAccount[] => list()?.accounts ?? [];
   /** Listo para pintarse en modo pool: el borde contestó y hay al menos una cuenta. */
   const ready = () => !off() && accounts().length > 0;
+  const permissionsUrl = () => githubPermissionsUrl(accounts());
   const defaultAccount = () => accounts().find((a) => a.is_default) ?? null;
 
   async function refresh(): Promise<GithubAccountList | null> {
@@ -52,7 +68,7 @@ export function createCuentasDeGithub(props: GithubPoolProps, onChanged: () => v
       ]);
       if (mine !== seq) return null;
       setOff(false);
-      setList(listed);
+      setList(keepUnchanged(accounts(), listed));
       setBinding(bound);
       return listed;
     } catch {
@@ -80,11 +96,30 @@ export function createCuentasDeGithub(props: GithubPoolProps, onChanged: () => v
 
   void refresh();
   onMount(() => {
-    const onFocus = () => {
-      if (!busy()) void refresh();
+    const approving = () => Date.now() < approvalUntil;
+    const onReturn = async () => {
+      // `visibilitychange` y `focus` llegan juntos al volver: una sola lectura.
+      if (busy() || returning) return;
+      returning = true;
+      const scope = props.scope;
+      const notify = approving();
+      try {
+        await refresh();
+        if (notify) await notifyGithubAccountChanged(scope);
+      } finally {
+        returning = false;
+      }
+    };
+    const onFocus = () => void onReturn();
+    const onVisibility = () => {
+      if (document.visibilityState === "visible" && approving()) void onReturn();
     };
     window.addEventListener("focus", onFocus);
-    onCleanup(() => window.removeEventListener("focus", onFocus));
+    document.addEventListener("visibilitychange", onVisibility);
+    onCleanup(() => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
+    });
   });
   onCleanup(() => void ++seq);
 
@@ -92,6 +127,17 @@ export function createCuentasDeGithub(props: GithubPoolProps, onChanged: () => v
   function arrival(): () => Promise<boolean> {
     const before = accounts();
     return async () => githubAccountArrived(before, (await refresh())?.accounts ?? []);
+  }
+
+  /** Abre GitHub para dar acceso a otra organización; al volver se relee el pool y se avisa al motor. */
+  function approveOrganizations() {
+    const url = permissionsUrl();
+    if (!url) return;
+    approvalUntil = Date.now() + POLL_FOR_MS;
+    void openExternal({ target: url }).catch((e) => {
+      approvalUntil = 0;
+      setFailure(githubAccountFailureOf(e, t("providers.github.account.error.generic")) as Failure);
+    });
   }
 
   async function act(name: string, run: () => Promise<unknown>, what: string) {
@@ -136,7 +182,7 @@ export function createCuentasDeGithub(props: GithubPoolProps, onChanged: () => v
     }
   }
 
-  return { list, accounts, ready, binding, busy, failure, defaultAccount, workspace, refresh, arrival, makeDefault, disconnect, choose };
+  return { list, accounts, ready, binding, busy, failure, defaultAccount, permissionsUrl, workspace, refresh, arrival, approveOrganizations, makeDefault, disconnect, choose };
 }
 
 export type CuentasDeGithub = ReturnType<typeof createCuentasDeGithub>;

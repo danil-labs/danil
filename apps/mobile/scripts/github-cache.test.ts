@@ -14,9 +14,12 @@ import {
   disconnectGithub,
   GITHUB_TOKEN_QUOTA_REACHED,
   githubAuthorize,
+  githubAuthorizedOrganizations,
+  githubPermissionsUrl,
   githubStatus,
   githubWorkspaceBody,
   githubWorkspaceChoice,
+  listGithubAccounts,
   type GithubStatus,
 } from "../../../packages/platform-client/src/github.ts";
 
@@ -249,4 +252,30 @@ test("pool: binding choices map to the contract body", () => {
   assert.deepEqual(githubWorkspaceBody("none"), { mode: "none" });
   assert.deepEqual(githubWorkspaceBody(`crd_${"a".repeat(26)}`), { mode: "account", credential_id: `crd_${"a".repeat(26)}` });
   assert.equal(githubWorkspaceChoice({ mode: "account", credential_id: `crd_${"a".repeat(26)}`, effective: null }), `crd_${"a".repeat(26)}`);
+});
+
+test("organizations: coming back re-reads the accounts, and the cache keeps the approval page and 24 organizations", async () => {
+  clearMobileGithubCache();
+  const permissions_url = "https://github.com/settings/connections/applications/test-client";
+  let organizations = Array.from({ length: 23 }, (_, i) => `test-org-${i + 1}`);
+  const source = {
+    endpoint: "https://edge.example",
+    getToken: async () => "jwt",
+    fetch: async () => ({
+      status: 200, ok: true,
+      json: async () => ({ accounts: [{ credential_id: `crd_${"a".repeat(26)}`, login: "corp-dev", status: "active", is_default: true, app_kind: "oauth_app", permissions_url, organizations }] }),
+    }),
+  };
+  const visit = async () => {
+    const answer = await listGithubAccounts(source);
+    assert.equal(answer.kind, "ok");
+    if (answer.kind === "ok") writeMobileGithubCache("user_a", "org_a", "ws_1", { status: STATUS_A, accounts: answer.value });
+    return readMobileGithubCache("user_a", "org_a", "ws_1")?.accounts?.accounts ?? [];
+  };
+  const before = await visit();
+  assert.equal(githubPermissionsUrl(before), permissions_url);
+  assert.equal(githubAuthorizedOrganizations(before[0]!)?.length, 23);
+  organizations = [...organizations, "test-org-new"];
+  assert.equal(githubAuthorizedOrganizations((await visit())[0]!)?.at(-1), "test-org-new");
+  clearMobileGithubCache();
 });

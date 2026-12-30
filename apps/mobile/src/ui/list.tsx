@@ -209,6 +209,7 @@ export function ListRow({
   onPress,
   onLongPress,
   disabled,
+  expanded,
   testID,
   accessibilityLabel,
 }: {
@@ -224,6 +225,8 @@ export function ListRow({
   onPress?: () => void;
   onLongPress?: () => void;
   disabled?: boolean;
+  /** Una fila que pliega y despliega lo que tiene debajo. */
+  expanded?: boolean;
   testID?: string;
   accessibilityLabel?: string;
 }) {
@@ -247,6 +250,7 @@ export function ListRow({
       accessibilityRole={chevron ? "link" : "button"}
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled }}
+      aria-expanded={expanded}
       disabled={disabled}
       onPress={onPress}
       onLongPress={onLongPress}
