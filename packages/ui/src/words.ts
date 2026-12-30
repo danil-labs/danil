@@ -152,6 +152,7 @@ const es = {
   "web.machines.queue_full": "Hay demasiados mensajes esperando a que encienda {name}. Espera a que termine de arrancar.",
   "web.machines.payload_too_large": "El mensaje es demasiado grande para enviarlo mientras enciende {name}.",
   "web.machines.runs_on_denied": "Este workspace no tiene permiso para ejecutarse en {name}.",
+  "web.machines.workspace_forbidden": "No tienes acceso a este workspace. Elige otro o pide acceso a quien administra tu organización.",
   "web.machines.lost_calm": "Se interrumpió la conexión con {name}. Reintenta en un momento.",
   "web.machines.wake_action": "Encender {name}",
   // La tarjeta de vista previa (hover card del escritorio), el cuadro de escribir y las cuentas.

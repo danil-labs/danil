@@ -202,7 +202,7 @@ const CONTRACT_PRESENTATION: Readonly<Record<string, ContractPresentation>> = {
   owner_not_authorized: { messageKey: "web.machines.org_mismatch", fallbackAction: "select_org" },
   not_a_member: { messageKey: "web.machines.org_mismatch", fallbackAction: "select_org" },
   workspace_selection_required: { messageKey: "web.billing_v2.error_org_not_ready" },
-  workspace_forbidden: { messageKey: "web.billing_v2.error_org_not_ready" },
+  workspace_forbidden: { messageKey: "web.machines.workspace_forbidden" },
   billing_unavailable: { messageKey: "web.billing_v2.error_unavailable" },
   idempotency_key_reused: { messageKey: "web.billing_v2.error_checkout_in_progress", fallbackAction: "reload" },
   idempotency_conflict: { messageKey: "web.billing_v2.error_checkout_in_progress", fallbackAction: "reload" },

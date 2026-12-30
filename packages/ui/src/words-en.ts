@@ -142,6 +142,7 @@ export const en: Record<WordKey, Word> = {
   "web.machines.queue_full": "Too many messages are waiting for {name} to start. Wait for it to finish starting.",
   "web.machines.payload_too_large": "This message is too large to send while {name} is starting.",
   "web.machines.runs_on_denied": "This workspace is not allowed to run on {name}.",
+  "web.machines.workspace_forbidden": "You don't have access to this workspace. Choose another one or ask your organization admin for access.",
   "web.machines.lost_calm": "Connection to {name} was interrupted. Try again in a moment.",
   "web.machines.wake_action": "Start {name}",
   "projects.hover_card.open": "Open",
