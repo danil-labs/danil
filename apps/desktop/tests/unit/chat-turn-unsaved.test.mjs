@@ -136,7 +136,7 @@ test("la respuesta que el motor no pudo guardar sigue en el chat, con su aviso",
   assert.ok(text(app).includes("Arriba puedes cambiar"), "la respuesta desapareció al cerrar el turno");
   assert.ok(text(app).includes("Aquí está otra vez"), "se perdió el texto antes del visual");
   assert.ok(app.w.document.querySelector(`[data-chat-visual="${FILE}"]`), "se perdió el visual");
-  assert.ok(text(app).includes("no se pudo guardar en disco"), "no avisó que el turno no quedó guardado");
+  assert.ok(text(app).includes("No se pudo guardar esta respuesta."), "no avisó que el turno no quedó guardado");
 });
 
 for (const machine of [null, "vm"]) {

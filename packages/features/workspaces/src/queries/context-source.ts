@@ -287,7 +287,7 @@ export function createContextSource(deps: Deps) {
         const hadQueued = cola().length > 0;
         void taskQueues.persist(id, proyecto, cola()).then(() => { if (hadQueued) void releerCola(id); }, () => {});
       }
-    } catch (e) {
+    } catch {
       if (!current()) return;
       // Sin esto la cola queda sin dueño: no es «no pude leerla», es que
       // la de esta tarea deja de funcionar —el despacho exige que la cola
@@ -295,11 +295,7 @@ export function createContextSource(deps: Deps) {
       // su archivo: el guardado cuelga del contenido, y adoptar una mano
       // vacía no lo pisa.
       taskQueues.adopt(id);
-      threads.appendLive(id, [{
-                  role: "system",
-                  text: t("shell.queue.load_failed", { error: prosaDe(e) }),
-                  meta: "aviso",
-                }]);
+      setError(t("shell.queue.load_failed"));
     }
   }
 

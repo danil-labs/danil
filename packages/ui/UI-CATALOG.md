@@ -134,7 +134,7 @@ Un elemento con variantes, sin dominio ni red.
 | `BarButton` | `BarButton.tsx:11` | El conmutador de una barra con texto (visor, sesiones de terminal): | `pressed`, `title?`, `onClick`, `disabled?`, `class?`, `role?`, `children` | 5 |
 | `BitbucketMark` | `icons.tsx:110` | Marca de Bitbucket. | `size?` | 1 |
 | `BordeDeColumna` | `MarkdownTable.tsx:170` | Borde arrastrable de una columna de `MarkdownTable`. | — | 1 |
-| `Button` | `Button.tsx:117` | Toda acción con aspecto de botón; elige `variant`, `size` y `muted`, nunca pises su aspecto con `class`. | `variant`: **primary**, secondary, outline, ghost, chrome, danger, terminal, soft, attention, send; `size`: xs, compact, sm, **md**, lg, iconCompact, iconBar, icon, iconMini, pill, pillIcon, composer, composerIcon; `muted`: true | 586 |
+| `Button` | `Button.tsx:117` | Toda acción con aspecto de botón; elige `variant`, `size` y `muted`, nunca pises su aspecto con `class`. | `variant`: **primary**, secondary, outline, ghost, chrome, danger, terminal, soft, attention, send; `size`: xs, compact, sm, **md**, lg, iconCompact, iconBar, icon, iconMini, pill, pillIcon, composer, composerIcon; `muted`: true | 588 |
 | `CancelButton` | `IconAction.tsx:10` | Botón circular «×» para cancelar lo que está en curso. | `label`, `onClick`, `disabled?`, `class?` | 2 |
 | `CarouselContent` | `Carousel.tsx:159` | Pista del `Carousel` que contiene los elementos. | `ComponentProps` | 1 |
 | `CarouselItem` | `Carousel.tsx:173` | Una diapositiva dentro de `CarouselContent`. | `ComponentProps` | 1 |
@@ -185,7 +185,7 @@ Un elemento con variantes, sin dominio ni red.
 | `PopoverAnchor` | `Popover.tsx:34` | Referencia de alineación de un `Popover` cuando el disparador no sirve. | = `Kobalte.Anchor` | 4 |
 | `PopoverContent` | `Popover.tsx:48` | Panel flotante de un `Popover`. | — | 33 |
 | `PopoverTrigger` | `Popover.tsx:29` | Disparador de un `Popover`. | = `Kobalte.Trigger` | 25 |
-| `Pressable` | `Pressable.tsx:10` | Envoltorio clicable sin aspecto propio para filas o tarjetas enteras; si se ve como botón, usa `Button`. | `JSX.ButtonHTMLAttributes` | 204 |
+| `Pressable` | `Pressable.tsx:10` | Envoltorio clicable sin aspecto propio para filas o tarjetas enteras; si se ve como botón, usa `Button`. | `JSX.ButtonHTMLAttributes` | 205 |
 | `Print` | `icons.tsx:73` | Icono de imprimir. | `size?` | 1 |
 | `ProgressBar` | `ProgressBar.tsx:49` | Barra de avance determinado con `value` y `max`. | `value`, `max`, `OBLIGATORIO`, `label`, `segments?`, `barClass?` | 8 |
 | `ProjectGlyph` | `ProjectIcon.tsx:69` | Icono Lucide de un proyecto, sin contenedor. | `icon?`, `size?`, `class?` | 3 |

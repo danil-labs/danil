@@ -213,6 +213,7 @@ export const en: Record<WordKey, Word> = {
   "chat.effort.level.xhigh": "Very high",
   "chat.effort.level.max": "Max",
   "chat.mode.listbox": "Permissions",
+  "chat.mode.next_turn_hint": "Applies on the next turn",
   "chat.mode.none": "not picked",
   "chat.commands.skills": "Skills",
   "chat.commands.no_match": "Nothing matches.",

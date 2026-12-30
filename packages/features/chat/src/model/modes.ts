@@ -26,6 +26,21 @@ export function siguienteModo(
 /** El id de `agents::Modo::Auto`, el mismo para todo agente. */
 export const MODO_AUTOMATICO = "auto";
 
+const RANGO_MODO: Readonly<Record<string, number>> = {
+  lectura: 0,
+  manual: 1,
+  ediciones: 2,
+  auto: 3,
+};
+
+/** Verdadero solo cuando el cambio intenta restringir permisos (p. ej. auto → ediciones/manual o ediciones → manual). */
+export function restringePermisos(desde: string | null | undefined, hacia: string): boolean {
+  if (!desde) return false;
+  const a = RANGO_MODO[desde];
+  const b = RANGO_MODO[hacia];
+  return a !== undefined && b !== undefined && b < a;
+}
+
 /** Dónde se recuerda el último modo elegido a mano (`lib/prefs.ts`). */
 const CLAVE = "chat.mode";
 

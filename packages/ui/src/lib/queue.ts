@@ -1,6 +1,8 @@
 import type { Recipient, ReplyTo, SenderTask } from "./recipients.ts";
 import type { TaskMention } from "./taskMentions.ts";
 import { fnv1a } from "./folderColor.ts";
+import { canonicalAgentId, supportsSteer } from "./tasks/agents.ts";
+import type { Surface } from "./tasks/surfaces.ts";
 
 // Conserva la configuración al encolar; el lote adopta la del último mensaje.
 export type Encolado = {
@@ -97,9 +99,25 @@ function esComando(item: Encolado): boolean {
   return /^[!/]/.test(item.text.trimStart());
 }
 
-/** La inyección no lleva sobre ni admite menciones: conserva la autoría del mensaje. */
-export function inyectable(item: Encolado): boolean {
-  return !item.task_mentions?.length && interrumpible(item);
+/**
+ * La inyección no lleva sobre ni admite menciones: conserva la autoría del mensaje,
+ * y requiere que el agente del turno admita steering (descarta `Steer::Cola` y
+ * los agentes de `Steer::Extension` ya negados en `refused`).
+ */
+export function inyectable(
+  item: Encolado,
+  options?: {
+    provider?: string | null;
+    surfaces?: readonly Pick<Surface, "provider" | "capabilities">[];
+    refused?: readonly string[];
+  },
+): boolean {
+  if (item.task_mentions?.length || !interrumpible(item)) return false;
+  const provider = options?.provider ?? item.provider;
+  if (!supportsSteer(provider, options?.surfaces)) return false;
+  const canonical = canonicalAgentId(provider);
+  if (options?.refused?.some((entry) => canonicalAgentId(entry) === canonical)) return false;
+  return true;
 }
 
 /** Un mensaje propio para el siguiente turno admite menciones y adjuntos. */

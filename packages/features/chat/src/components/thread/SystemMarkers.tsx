@@ -1,3 +1,4 @@
+import { Show } from "solid-js";
 import { t } from "../../../../../ui/src/lib/i18n";
 import { prosa } from "../../../../../ui/src/lib/prose";
 import { type CambioPorCupo, prosaDelCambioPorCupo } from "../../model/failures";
@@ -46,18 +47,20 @@ export function TraspasoDeProveedor(props: { texto: string }) {
 /** La tarea siguió en otra cuenta, o en la misma cuando volvió su cupo. */
 export function SiguioTrasElCupo(props: { cambio: CambioPorCupo }) {
   return (
-    <div
-      class="col-start-1 flex items-center gap-3 py-2 text-xs"
-      classList={{
-        "text-info-strong": Boolean(props.cambio.to),
-        "text-neutral-500": !props.cambio.to,
-      }}
-      role="status"
-      data-quota-row={props.cambio.to ? "switched" : "resumed"}
-    >
-      <span class="h-px flex-1 bg-border" aria-hidden="true" />
-      <span>{prosaDelCambioPorCupo(props.cambio)}</span>
-      <span class="h-px flex-1 bg-border" aria-hidden="true" />
-    </div>
+    <Show when={props.cambio.from || props.cambio.to}>
+      <div
+        class="col-start-1 flex items-center gap-3 py-2 text-xs"
+        classList={{
+          "text-info-strong": Boolean(props.cambio.to),
+          "text-neutral-500": !props.cambio.to,
+        }}
+        role="status"
+        data-quota-row={props.cambio.to ? "switched" : "resumed"}
+      >
+        <span class="h-px flex-1 bg-border" aria-hidden="true" />
+        <span>{prosaDelCambioPorCupo(props.cambio)}</span>
+        <span class="h-px flex-1 bg-border" aria-hidden="true" />
+      </div>
+    </Show>
   );
 }

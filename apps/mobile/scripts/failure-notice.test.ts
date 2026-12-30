@@ -213,8 +213,8 @@ test("regresión real i18n: t() cae a WORDS y a la clave desconocida sin lanzar,
     assert.equal(
       i18n.sayPhrase("task.quota.switched", { from: "A", to: "B" }),
       locale === "es"
-        ? "Se acabó el cupo de A; la tarea siguió con B."
-        : "A ran out of quota; the task continued with B.",
+        ? "Límite alcanzado en A · continuó con B"
+        : "Limit reached on A · continued with B",
     );
     // Clave desconocida (ni en `catalog` ni en `WORDS`): nunca lanza y devuelve la clave.
     const unknownKey = "unknown.nonexistent.key";

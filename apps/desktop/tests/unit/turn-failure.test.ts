@@ -187,7 +187,7 @@ test("la línea del cupo dice a qué cuenta pasó y por qué", () => {
   assert.doesNotMatch(today, /\d{4}/, `sobra la fecha: ${today}`);
   assert.equal(
     quotaChangeText({ from: "Cuenta 1", to: "Cuenta 2" }),
-    "Se acabó el cupo de Cuenta 1; la tarea siguió con Cuenta 2.",
+    "Límite alcanzado en Cuenta 1 · continuó con Cuenta 2",
   );
   assert.equal(
     quotaChangeText({ from: "Cuenta 1" }),

@@ -6,14 +6,14 @@ import { type TextEdit } from "../../../../ui/src/lib/taskMentions.ts";
 import { type Ventana } from "../../../../ui/src/lib/usage";
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { capabilities } from "../../../../host/src/platform";
-import { prosaDe } from "../../../../ui/src/Failure";
 import { type Encolado } from "../components/MessageQueue";
 import { type AlmacenDePreguntas, type PreguntasAMedias } from "../components/Questions";
 import { type ComandoEnVivo } from "../components/ShellCard";
+import { type ComposerBanner, upsertComposerBanner } from "../model/composerBanners.ts";
 import { type Session } from "../model/transcript.ts";
 import { type PermissionRequest } from "../screens/Chat";
 import { type ComandoQueNace, type TerminalLanzada } from "./sleepSession.ts";
-import { batch, createEffect, createSignal, on, onCleanup, type Accessor } from "solid-js";
+import { batch, createEffect, createSignal, on, onCleanup, type Accessor, type Setter } from "solid-js";
 import type { ConversationScope, CreateConversationHandoff, CreateEngineQueue, CreateTaskQueues, MachineWait, MachinesPort, SessionRow, WatchProfilesPort, WorkspaceContextPort, createThreadsStore } from "./types.ts";
 import type { ActiveViewStore } from "../../../../ui/src/lib/activeView.ts";
 import type { createResync } from "./resync.ts";
@@ -49,6 +49,7 @@ export type ThreadStreamDeps = {
   reconcileActiveTurns: ReturnType<typeof createResync>["reconcileActiveTurns"];
   sesiones: Accessor<Record<string, SessionRow[]>>;
   sessionId: Accessor<string | null>;
+  setError?: Setter<string | null>;
   setInput: (value: string, inputType?: string, change?: TextEdit) => void;
   tareaDelRiel: (id: string) => SenderTask | null;
   threads: ReturnType<typeof createThreadsStore>;
@@ -60,7 +61,7 @@ export type ThreadStreamDeps = {
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 1131–1449, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createThreadStream(deps: ThreadStreamDeps) {
-  const { activeView, apagadas, claveAbierta, createConversationHandoff, createEngineQueue, createTaskQueues, deLaTarea, filaDe, input, leerTarea, loadResult, machineName, machineOf, machineWaits, machineWakes, machines, opcionesDeLaTarea, project, projectList, sesiones, sessionId, setInput, tareaDelRiel, threads, watchHandlerStatuses, watchProfiles, workspaceActivo, workspaceContext } = deps;
+  const { activeView, apagadas, claveAbierta, createConversationHandoff, createEngineQueue, createTaskQueues, deLaTarea, filaDe, input, leerTarea, loadResult, machineName, machineOf, machineWaits, machineWakes, machines, opcionesDeLaTarea, project, projectList, sesiones, sessionId, setError, setInput, tareaDelRiel, threads, watchHandlerStatuses, watchProfiles, workspaceActivo, workspaceContext } = deps;
   const enviarFiltro: ThreadStreamDeps["enviarFiltro"] = (...a: Parameters<ThreadStreamDeps["enviarFiltro"]>) => deps.enviarFiltro(...a);
   const mandarElegido: ThreadStreamDeps["mandarElegido"] = (...a: Parameters<ThreadStreamDeps["mandarElegido"]>) => deps.mandarElegido(...a);
   const reconcileActiveTurns: ThreadStreamDeps["reconcileActiveTurns"] = (...a: Parameters<ThreadStreamDeps["reconcileActiveTurns"]>) => deps.reconcileActiveTurns(...a);
@@ -134,6 +135,19 @@ export function createThreadStream(deps: ThreadStreamDeps) {
    * del agente y no de la tarea, y abrir la ventana lo olvida.
    */
   const [sinSteer, setSinSteer] = createSignal<string[]>([]);
+  const [steerUnconfirmed, setSteerUnconfirmed] = createSignal<{ session: string; id: string }[]>([]);
+  const [composerBanners, setComposerBanners] = createSignal<Record<string, ComposerBanner[]>>({});
+  const addComposerBanner = (session: string, banner: ComposerBanner) =>
+    setComposerBanners((all) => ({ ...all, [session]: upsertComposerBanner(all[session] ?? [], banner) }));
+  const dismissComposerBanner = (session: string, id: string) =>
+    setComposerBanners((all) => {
+      const list = all[session];
+      if (!list?.some((b) => b.id === id)) return all;
+      const next = list.filter((b) => b.id !== id);
+      if (next.length > 0) return { ...all, [session]: next };
+      const { [session]: _, ...rest } = all;
+      return rest;
+    });
   const queueBusy = () => handoffBlocked(sessionId()) || busy() || settlingTurns().includes(sessionId() ?? "") || injecting().some((item) => item.session === sessionId());
   const [desdeDeTurno, setDesdeDeTurno] = createSignal<Record<string, number>>({});
   const liveThreads = new Set<string>();
@@ -169,6 +183,7 @@ export function createThreadStream(deps: ThreadStreamDeps) {
         const { [id]: _, ...resto } = d;
         return resto;
       });
+      dismissComposerBanner(id, "mode_unconfirmed");
       if (outcome === "interrupted") {
         setPermissions((ps) => ps.filter((p) => p.session !== id));
         setReintento((r) => (r?.session === id ? null : r));
@@ -236,7 +251,7 @@ export function createThreadStream(deps: ThreadStreamDeps) {
     readQueue: (scope, live, route = opcionesDeLaTarea(scope.session, scope.workspace)) => { const { headers } = route; return callEngine<Encolado[]>("load_queue", { project: scope.project, session: scope.session }, { headers: live ? { ...headers, "x-danil-live": "1" } : headers }); },
     // Siempre: un motor que no lo conoce ignora el argumento, y el que sí no toma esta ventana por una vieja.
     writeQueue: (scope, queued, route = opcionesDeLaTarea(scope.session, scope.workspace), known) => callEngine("save_queue", { project: scope.project, session: scope.session, queued, engineDispatch: true, known }, route),
-    onSaveFailure: (error, scope) => threads.appendLive(scope.session, [{ role: "system", text: t("shell.queue.save_failed", { error: prosaDe(error) }), meta: "aviso" }]),
+    onSaveFailure: () => { setError?.(t("shell.queue.save_failed")); },
   });
   onCleanup(taskQueues.dispose);
   const conversationScope = (id: string, projectId = id === sessionId() ? project() : taskQueues.saved(id)?.project ?? activeView.taskProject(id) ?? tareaDelRiel(id)?.folder ?? project()): ConversationScope => ({
@@ -267,7 +282,7 @@ export function createThreadStream(deps: ThreadStreamDeps) {
       } catch (error) {
         if (current()) {
           if (shell) detenidos.delete(id);
-          threads.appendLive(id, [{ role: "system", text: t("shell.turn.stop_failed", { error: prosaDe(error) }), meta: "fallo", fallo: { clase: "stop_failed", detail: "" } }]);
+          setError?.(t("shell.turn.stop_failed"));
         }
         throw error;
       }
@@ -351,5 +366,5 @@ export function createThreadStream(deps: ThreadStreamDeps) {
   });
 
   const [folder, setFolder] = createSignal<string | null>(null);
-  return { advanceTurn, alMargen, almacenDePreguntas, arrancando, busy, carpetasDeTerminal, cerrarAlMargen, cola, colaDe, comandosDeLaCola, conversationScope, desdeDeTurno, detenidos, editando, enFondo, engineCanDispatch, esDeLaAbierta, esDelWorkspaceAbierto, esperaMaquinaEn, finishedTurns, folder, handoff, handoffAt, injecting, lanzados, liveThreadKey, liveThreads, marcarQuieta, marcarViva, mentionSources, nacenConComando, pasarAlHilo, pendingStarts, permissionError, permissions, placeCandidates, preguntarAlMargen, queueBusy, recipientCandidates, refreshTaskCandidates, reintento, releerCola, respondiendoPermiso, resumeQueue, retenidaPorElMotor, rosterDelProyecto, setArrancando, setCarpetasDeTerminal, setDesdeDeTurno, setEnFondo, setFolder, setInjecting, setMentionSources, setPermissionError, setPermissions, setPreguntasAMedias, setReintento, setRespondiendoPermiso, setSettlingTurns, setSinSteer, setTerminales, setVentana, setVivas, settlingTurns, sinSteer, soltarPreguntas, stopping, taskCandidates, taskQueues, terminales, turnClosed, turnRevisions, turnStarted, ventana, vivas };
+  return { addComposerBanner, advanceTurn, alMargen, almacenDePreguntas, arrancando, busy, carpetasDeTerminal, cerrarAlMargen, cola, colaDe, comandosDeLaCola, composerBanners, conversationScope, desdeDeTurno, detenidos, dismissComposerBanner, editando, enFondo, engineCanDispatch, esDeLaAbierta, esDelWorkspaceAbierto, esperaMaquinaEn, finishedTurns, folder, handoff, handoffAt, injecting, lanzados, liveThreadKey, liveThreads, marcarQuieta, marcarViva, mentionSources, nacenConComando, pasarAlHilo, pendingStarts, permissionError, permissions, placeCandidates, preguntarAlMargen, queueBusy, recipientCandidates, refreshTaskCandidates, reintento, releerCola, respondiendoPermiso, resumeQueue, retenidaPorElMotor, rosterDelProyecto, setArrancando, setCarpetasDeTerminal, setDesdeDeTurno, setEnFondo, setFolder, setInjecting, setMentionSources, setPermissionError, setPermissions, setPreguntasAMedias, setReintento, setRespondiendoPermiso, setSettlingTurns, setSinSteer, setSteerUnconfirmed, setTerminales, setVentana, setVivas, settlingTurns, sinSteer, soltarPreguntas, steerUnconfirmed, stopping, taskCandidates, taskQueues, terminales, turnClosed, turnRevisions, turnStarted, ventana, vivas };
 }
