@@ -278,7 +278,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
     const exit = sessionExit({
       closed: () => stopped || signedOut(),
       cancel: () => clearTimeout(timer),
-      logout: () => import('../../../features/settings/src/queries/free-router-session').then(m => m.signOutPlatform(() => api.logout())),
+      logout: () => import('../../../features/settings/src/queries/free-router-session').then(m => m.signOutPlatform(() => api.logout()), () => api.logout()),
       signedOut: () => { writeLastLoginOrg(null); addLink = null; returnSearch.delete('org'); expired(); },
       unavailable: () => { if (!gone()) { setPreparing(false); setError('web.platform.unavailable'); gate(); } },
     });
@@ -313,6 +313,7 @@ export function startWindow(options: WebSessionDeployment, root: HTMLElement) {
           if (status.state !== 'connected' || !status.sessions.length || gone()) return null;
           bootRail = rail.refresh();
           mountModP = import('./window-mount');
+          void mountModP.catch(() => {});
           return person(status);
         });
         const [status, capabilities, profile] = await Promise.all([statusP, capsP, profileP]);
