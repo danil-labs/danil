@@ -134,7 +134,6 @@
   "shell.workspaces.reconnect": "Reconnect",
   "shell.workspaces.offline_failed": "Couldn’t open the workspace: its organization’s session isn’t responding. Try again.",
   "shell.workspaces.add_refused": "The account didn’t accept adding this workspace to this organization.",
-  "shell.workspaces.danil_tile": "{name}, Danil workspace",
   "shell.workspaces.hidden_title": "Hidden",
   "shell.workspaces.show": "Show {name} in the bar",
   "shell.sidebar.keep": "Keep it",

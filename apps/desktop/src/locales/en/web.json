@@ -110,7 +110,6 @@
   "web.machines.wake_action": "Start {name}",
   "web.machines.starting": "Starting {name}…",
   "web.machines.starting_read": "{name} is getting ready. It will be available in a moment.",
-  "web.machines.start_failed": "We could not start {name}. Try again in a minute; if it keeps failing, write to hola@danil.ai.",
   "web.machines.outdated_action": "{name} needs an update before you can use it from here.",
   "web.machines.missing_workspace": "{name} doesn't have this workspace and its engine can't create it yet. Update it to create tasks there.",
   "web.machines.none_for_workspace": "No machine with access has this workspace.",

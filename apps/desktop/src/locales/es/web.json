@@ -114,7 +114,6 @@
   "web.machines.wake_action": "Encender {name}",
   "web.machines.starting": "Encendiendo {name}…",
   "web.machines.starting_read": "{name} se está preparando. En un momento estará lista.",
-  "web.machines.start_failed": "No pudimos encender {name}. Intenta de nuevo en un minuto; si sigue igual, escríbenos a hola@danil.ai.",
   "web.machines.outdated_action": "{name} necesita actualizarse antes de usarla desde aquí.",
   "web.machines.timeout": "{name} no contestó a tiempo. Se ve lo último que dijo.",
   "web.machines.workspace_forbidden": "No tienes acceso a este workspace. Elige otro o pide acceso a quien administra tu organización.",
