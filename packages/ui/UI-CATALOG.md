@@ -168,7 +168,7 @@ Un elemento con variantes, sin dominio ni red.
 | `Input` | `Input.tsx:49` | Campo de texto de una línea. | `variant`: **default**, ghost, range, picker, filePicker, plain; `density`: **md**, sm | 73 |
 | `KeyedList` | `KeyedList.tsx:5` | Lista que conserva cada fila por su clave al reordenar. | `each`, `by`, `children` | 16 |
 | `MachineIcon` | `MachineIcon.tsx:9` | Icono de una máquina: VM que Danil despierta o máquina de la persona. | `wakes?`, `size?`, `class?` | 7 |
-| `MarcaAgente` | `icons.tsx:210` | Marca de un agente por su id. | `id`, `size?` | 31 |
+| `MarcaAgente` | `icons.tsx:210` | Marca de un agente por su id. | `id`, `size?` | 30 |
 | `MarcaConector` | `toolMarks.tsx:54` | Marca de un conector o servidor MCP por su nombre. | `name`, `mark?`, `size?` | 1 |
 | `MarcaFuente` | `sources.tsx:24` | Marca del origen de un material: GitHub, Bitbucket, repo o carpeta. | `location`, `kind` | 2 |
 | `MarcaGitHost` | `icons.tsx:245` | Marca de un servicio de código. | `id`, `size?` | 13 |
@@ -190,7 +190,7 @@ Un elemento con variantes, sin dominio ni red.
 | `ProgressBar` | `ProgressBar.tsx:49` | Barra de avance determinado con `value` y `max`. | `value`, `max`, `OBLIGATORIO`, `label`, `segments?`, `barClass?` | 8 |
 | `ProjectGlyph` | `ProjectIcon.tsx:69` | Icono Lucide de un proyecto, sin contenedor. | `icon?`, `size?`, `class?` | 3 |
 | `ProjectIconBadge` | `ProjectIcon.tsx:83` | Insignia de un proyecto: su imagen o su icono teñido. | `icon?`, `color?`, `iconImage?`, `size?`, `class?` | 2 |
-| `QuotaRing` | `QuotaRing.tsx:17` | Anillo pequeño de cuota usada sobre el icono de un proveedor. | `remaining`, `stale?`, `inline?`, `toneClass?` | 3 |
+| `QuotaRing` | `QuotaRing.tsx:17` | Anillo pequeño de cuota usada sobre el icono de un proveedor. | `remaining`, `stale?`, `inline?`, `toneClass?` | 2 |
 | `RefreshSpinner` | `Spinner.tsx:46` | Icono de refrescar que gira mientras actualiza. | — | 4 |
 | `RemoteImage` | `RemoteImage.tsx:12` | Imagen que vive en el disco de otra máquina y llega como `data:`. | `path`, `alt?` | 0 |
 | `RemoveButton` | `IconAction.tsx:32` | Botón de icono para quitar o desconectar algo en su sitio. | `label`, `icon`, `onClick`, `disabled?` | 4 |
@@ -223,7 +223,7 @@ Un elemento con variantes, sin dominio ni red.
 | `WorkdirIcon` | `WorkdirIcon.tsx:17` | Icono del tipo de carpeta de trabajo. | `kind`, `cloud?`, `size?`, `class?` | 0 |
 | `ZoteroMark` | `toolMarks.tsx:22` | Marca de Zotero. | `size?` | 1 |
 
-## Moléculas (42)
+## Moléculas (44)
 
 Átomos combinados con un propósito.
 
@@ -257,6 +257,8 @@ Un elemento con variantes, sin dominio ni red.
 | `Panel` | `Panel.tsx:12` | Sección de página con fondo sólido sobre el área de trabajo. | `Omit` | 3 |
 | `PermissionList` | `PermissionList.tsx:13` | Lista de permisos con su título: qué se podrá hacer y cuál falta. | `title`, `items`, `missingLabel`, `note?` | 1 |
 | `Popover` | `Popover.tsx:27` | Panel flotante anclado a un disparador; compón con `PopoverTrigger` y `PopoverContent`. | = `Kobalte` | 34 |
+| `ProviderQuota` | `ProviderQuota.tsx:50` | Marca de un proveedor con su cuota, dentro de `ProviderQuotaStrip`. | `id`, `mode`, `remaining`, `resetsAt?`, `stale?` | 2 |
+| `ProviderQuotaStrip` | `ProviderQuota.tsx:12` | Fila de cuentas con su cuota en el pie del sidebar; pinta cada una con `ProviderQuota`. | `items`, `children` | 2 |
 | `ScreenBar` | `ScreenBar.tsx:10` | La barra superior de una pantalla del área principal (terminal, navegador, pantallas de plugins): | `JSX.HTMLAttributes` | 2 |
 | `ScreenState` | `ScreenState.tsx:10` | Lo que ocupa una pantalla mientras no hay contenido: | `children`, `action?`, `role?` | 6 |
 | `SettingsBlock` | `SettingsLayout.tsx:112` | Fila de Configuración a todo el ancho para lo que no cabe en nombre y control. | `JSX.HTMLAttributes` | 30 |

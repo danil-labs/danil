@@ -1,6 +1,9 @@
 {
   "usage.heading": "Usage",
   "usage.bar.aria": "What is left on your active accounts",
+  "usage.bar.reset_days": "{count} days",
+  "usage.bar.reset_hours": "{count} h",
+  "usage.bar.reset_min": "{count} min",
   "usage.refresh": "Ask again how much you have left",
   "usage.tool.title": "{agent}: {left}% left in the window running now",
   "usage.tool.credits_title": "Danil Credits: balance {balance}",

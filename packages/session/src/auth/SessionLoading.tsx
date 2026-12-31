@@ -2,7 +2,7 @@ import { For, Show } from "solid-js";
 import { t } from "../../../ui/src/lib/i18n";
 import { Button } from "../../../ui/src/Button";
 import { MarcaAgente } from "../../../ui/src/icons";
-import { QuotaRing } from "../../../ui/src/QuotaRing";
+import { ProviderQuota, providerQuotaBox, ProviderQuotaStrip } from "../../../ui/src/ProviderQuota";
 import { formatCreditsInteger } from "../../../ui/src/lib/tasks/danil-services.ts";
 import {
   readBootAgentsCount,
@@ -79,6 +79,9 @@ export function SessionLoading(props: { onSignOut?: () => void; minimal?: boolea
   const savedAgentsCount = readBootAgentsCount();
   const savedProjectsCount = readBootProjectsCount();
   const savedUsage = readBootUsageSnapshot();
+  const savedProviders = (savedUsage?.providers ?? [])
+    .filter((provider) => provider.connected)
+    .map((provider) => ({ ...provider, remaining: resolveCachedRemaining(provider) }));
 
   return (
     <main
@@ -267,9 +270,9 @@ export function SessionLoading(props: { onSignOut?: () => void; minimal?: boolea
                 </div>
               </div>
             </div>
-            <Show when={savedUsage && (savedUsage.credits !== null || savedUsage.providers.length > 0)}>
+            <Show when={savedUsage && (savedUsage.credits !== null || savedProviders.length > 0)}>
               <div class="shrink-0 border-t border-border px-2 pt-2 pb-1.5" aria-hidden="true">
-                <div class="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <div class="flex min-h-8 min-w-0 items-center gap-0.5">
                   <span class="relative inline-flex h-7 min-w-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-border/70 bg-surface/50 px-2 text-neutral-950">
                     <MarcaAgente id="danil" size={17} />
                     <Show when={savedUsage!.credits !== null}>
@@ -278,28 +281,21 @@ export function SessionLoading(props: { onSignOut?: () => void; minimal?: boolea
                       </span>
                     </Show>
                   </span>
-                  <Show when={savedUsage!.providers.length > 0}>
+                  <Show when={savedProviders.length > 0}>
                     <span class="mx-0.5 h-4 w-px shrink-0 bg-border" />
-                  </Show>
-                  <For each={savedUsage!.providers}>
-                    {(provider) => {
-                      const remaining = resolveCachedRemaining(provider);
-                      return (
-                        <span
-                          class={
-                            provider.connected
-                              ? "relative grid size-8 shrink-0 place-items-center rounded-md text-neutral-950"
-                              : "relative grid size-8 shrink-0 place-items-center rounded-md text-neutral-500 opacity-55 grayscale"
-                          }
-                        >
-                          <MarcaAgente id={provider.id} size={18} />
-                          <Show when={provider.connected && remaining !== null}>
-                            <QuotaRing remaining={remaining!} />
-                          </Show>
+                    <ProviderQuotaStrip items={savedProviders}>
+                      {(provider, mode) => (
+                        <span class={providerQuotaBox(mode(), provider.remaining)}>
+                          <ProviderQuota
+                            id={provider.id}
+                            mode={mode()}
+                            remaining={provider.remaining}
+                            resetsAt={provider.resetsAt}
+                          />
                         </span>
-                      );
-                    }}
-                  </For>
+                      )}
+                    </ProviderQuotaStrip>
+                  </Show>
                 </div>
               </div>
             </Show>
