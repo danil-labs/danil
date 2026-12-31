@@ -34,6 +34,6 @@ test("la ayuda nombra el paquete en los dos idiomas", () => {
     });
     assert.equal(run.status, 0);
     assert.match(run.stdout, /npx @danil-labs\/desktop/);
-    assert.doesNotMatch(run.stdout, /terminus/i);
+    assert.match(run.stdout, /Danil/);
   }
 });
