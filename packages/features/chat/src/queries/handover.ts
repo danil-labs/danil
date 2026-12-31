@@ -2,7 +2,7 @@
 import { type OpcionDeModelo } from "../../../../ui/src/lib/models";
 import { idProvisional } from "../../../../ui/src/lib/taskDraft";
 import { callEngine } from "../../../../engine-client/src/client.ts";
-import { isOwnMachine } from "../../../../host/src/machine.ts";
+import { announcesFeature, isOwnMachine } from "../../../../host/src/machine.ts";
 import { capabilities } from "../../../../host/src/platform";
 import { claveDe, prosaDe } from "../../../../ui/src/Failure";
 import { canHandOverTask, handoverMatches, resolveModelSelection, shellCli, type HandoverPending } from "../model/handover";
@@ -117,19 +117,8 @@ export function createHandover(deps: HandoverDeps) {
     }
   }
 
-  /**
-   * El motor anunció `feature` en la máquina de la tarea. La de esta ventana
-   * no lleva id en la fila; las demás sí. Sin fila de esa máquina no se puede
-   * afirmar que no lo anuncie: `undefined`, no `false`.
-   */
-  const anunciaEnLaTarea = (id: string, feature: string): boolean | undefined => {
-    if (!id) return undefined;
-    const machine = filaDe(id)?.machine ?? null;
-    const suya = machines().find((m) => (machine ? m.id === machine : m.local));
-    if (!suya) return undefined;
-    return suya.features?.includes(feature) === true;
-  };
-  const anunciaTraspaso = (id: string) => anunciaEnLaTarea(id, PROVIDER_HANDOFF_FEATURE);
+  /** El motor de la tarea anuncia `feature`; `null` si todavía no se sabe. */
+  const anunciaEnLaTarea = (id: string, feature: string) => (id ? announcesFeature(machines(), deLaTarea(id), feature) : null);
 
   /**
    * La elección explícita del chip queda en la tarea (`session_model_v1`), con
@@ -150,7 +139,7 @@ export function createHandover(deps: HandoverDeps) {
   const situacionDeTraspaso = (id: string) => ({
     session: id || null,
     running: vivas().includes(id),
-    announced: anunciaTraspaso(id) ?? null,
+    announced: anunciaEnLaTarea(id, PROVIDER_HANDOFF_FEATURE),
     state: traspasos()[id],
   });
 

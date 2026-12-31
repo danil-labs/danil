@@ -29,8 +29,8 @@ export type HandoverGate = {
   handler?: boolean;
   running: boolean;
   /**
-   * La máquina de la tarea anuncia `provider_handoff_v1`: `true` si su fila lo
-   * trae, `false` si está en la lista y no lo anuncia, `null` si no está.
+   * La máquina de la tarea anuncia `provider_handoff_v1`; `null` si todavía no
+   * se sabe (`announcesFeature`), y no saberlo no bloquea: contesta el motor.
    */
   announced: boolean | null;
   state?: HandoverState;
@@ -45,7 +45,7 @@ export function handOverReason(gate: HandoverGate): string | null {
   if (!gate.session) return null;
   if (gate.handler) return "chat.handover.handler";
   if (gate.state?.blocked) return gate.state.blocked;
-  if (gate.announced !== true || !engineAllows({ can_hand_over: gate.state?.can })) {
+  if (gate.announced === false || (gate.state && !engineAllows({ can_hand_over: gate.state.can }))) {
     return "chat.handover.unsupported";
   }
   if (gate.running) return "chat.handover.busy";

@@ -198,6 +198,8 @@ export type ChatProps = {
   modelLocked: boolean;
   /** La tarea no ofrece cambiar de agente: los demás se ven con candado. */
   agentLocked: boolean;
+  /** Por qué no puede, en la lengua de la ventana. */
+  agentLockedReason?: string | null;
   onModel: (opcion: OpcionDeModelo) => void;
   /** «Cambiar a <nivel>» en una fila de saldo insuficiente: cambia el modelo y reenvía el último mensaje. */
   onCambiarModeloYReintentar?: (opcion: OpcionDeModelo, sourceMsg?: Msg) => void | Promise<boolean>;

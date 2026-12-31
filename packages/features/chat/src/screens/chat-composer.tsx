@@ -156,6 +156,7 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
                   }
                   onChange={props.onModel}
                   lockedAgent={props.agentLocked ? props.agent : undefined}
+                  lockedReason={props.agentLocked ? props.agentLockedReason : null}
                   efforts={efforts()}
                   defaultEffort={elegido()?.default_effort ?? null}
                   effort={props.effort}

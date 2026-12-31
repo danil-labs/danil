@@ -150,12 +150,10 @@ El motor la anuncia en `status.service_features`; el cliente la reconoce con
   motor de esa máquina es quien decide con `can_hand_over` y
   `hand_over_blocked`. La ventana la enciende antes de mandar la acción; el
   relay solo despierta con sus comandos de intención. El cliente no la bloquea
-  por ser remota. Solo mira el rasgo de esa máquina en `machine_list`:
-  si está en la lista y no anuncia `provider_handoff_v1`, muestra
-  `chat.handover.machine_unannounced` (el `hello` del conector puede ser
-  anterior a la actualización); si no está en la lista,
-  `chat.handover.unsupported`. «Motor viejo» nunca se deriva de
-  `can_hand_over === false`.
+  por ser remota ni por no saber todavía qué anuncia (`announcesFeature` da
+  `null`: no está en `machine_list` o aún no dijo sus rasgos): deja elegir y
+  contesta el motor. Si está en la lista y no anuncia `provider_handoff_v1`,
+  muestra `chat.handover.unsupported`. El selector dice el motivo del candado.
 - `chat.handover.child` solo aplica a una tarea con `parent` real, creada por
   otra tarea. En este `dev`, `create_parallel` y `build_handoff` ponen
   `parent: None`, así que sus hijas no entran por esa clave; una tarea cuyo
