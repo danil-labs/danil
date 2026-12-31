@@ -6,12 +6,13 @@ import { type CatalogosDeModelos, effortAlCambiarDeModelo, type OpcionDeModelo }
 import type { CliCommand, Skill } from "../../../../ui/src/lib/skills.ts";
 import { esDe, modeloPredeterminadoDe, paraElMenu, type Superficie, superficieDe } from "../../../../ui/src/lib/surfaces.ts";
 import { createCreditsRetry } from "./credits-retry.ts";
+import { ownAccountOver } from "./own-account.ts";
 import { createPermissionModesLoader } from "./permission-modes.ts";
 import { createProvidersLoader } from "./providers.ts";
 import { createSlashCommandsLoader } from "./slash-commands.ts";
 
 type Invoke = <T>(command: string, args?: Record<string, unknown>, options?: { headers: Record<string, string> }) => Promise<T>;
-export type ComposerConfiguration = { agent: string; surface: string; model: string; effort: string; mode?: string };
+export type ComposerConfiguration = { agent: string; surface: string; model: string; effort: string; mode?: string; auto?: boolean };
 type DraftSelection = { configuration?: ComposerConfiguration; provider?: { from: string; to: string } };
 type Scope = {
   workspace: () => string | null;
@@ -55,6 +56,8 @@ export function createComposerStore(deps: {
   const modelosParaAgentes = createMemo(() => ({ superficies: superficies() ?? [], catalogos: catalogos() }));
   const [model, setModel] = createSignal("");
   const [effort, setEffort] = createSignal("");
+  /** Lo elegido lo puso Danil (la primera cuenta utilizable) y no la persona: solo eso puede cambiar solo. */
+  let chosenByDanil = false;
   const [modo, setModo] = createSignal("");
   /** Con una tarea abierta: quién deja su modo por debajo del elegido, según el motor. */
   const [modoLimite, setModoLimite] = createSignal<PermissionModeLimit | null>(null);
@@ -88,6 +91,8 @@ export function createComposerStore(deps: {
     rpc, withLastAnswer, peekLastAnswer, isDisposed: () => disposed, revision: () => composerRevision,
     syncScope, workspace: workspaceActivo, options, setAgents, queries,
   });
+  /** Lo que la persona eligió a mano sigue mientras se pueda usar, aunque haya otra cuenta antes en la lista. */
+  const keepsChosen = (all: readonly Superficie[]) => !chosenByDanil && Boolean(untrack(superficie)) && all.some((s) => s.usable && s.id === untrack(superficie));
   function hydrateFromCache(machine: string | null, workspace: string | null) {
     if (!peekLastAnswer || isNoMachines()) return false;
     const savedSurfaces = peekLastAnswer<Superficie[]>(machine, "list_surfaces", workspace);
@@ -108,7 +113,8 @@ export function createComposerStore(deps: {
           setCatalogos((actuales) => (actuales[s.provider] ? actuales : { ...actuales, [s.provider]: savedModels }));
         }
       }
-      if (!sessionId() && primera) {
+      if (!sessionId() && primera && !keepsChosen(savedSurfaces)) {
+        chosenByDanil = true;
         setSuperficie(primera.id);
         const switched = primera.provider !== agent();
         if (switched) {
@@ -194,6 +200,7 @@ export function createComposerStore(deps: {
   }
   /** La primera cuenta utilizable decide el agente; sin ninguna, el composer queda sin modelo. */
   function usarPrimera(primera: Superficie | undefined, actual: string) {
+    chosenByDanil = true;
     setSuperficie(primera?.id ?? "");
     if (primera?.provider === actual) return;
     if (primera) setAgent(primera.provider);
@@ -251,8 +258,8 @@ export function createComposerStore(deps: {
       const primera = s.find((x) => x.usable);
       batch(() => {
         setSuperficies(s);
-        if (!entry.inicial || sessionId()) return;
-        usarPrimera(primera, agent());
+        if (sessionId()) return;
+        if (entry.inicial ? !keepsChosen(s) : ownAccountOver(s, superficie(), chosenByDanil)) usarPrimera(primera, agent());
       });
       if (!isNoMachines() && connected() && (workspace ?? workspaceActivo())) creditsRetry.schedule(s, revision);
       const agentes = new Set(
@@ -284,7 +291,11 @@ export function createComposerStore(deps: {
     batch(() => {
       setAgent(configuration.agent); setSuperficie(configuration.surface);
       setModel(configuration.model); setEffort(configuration.effort);
+      // Un borrador sin la marca es de antes: no se sabe quién eligió y se respeta.
+      chosenByDanil = configuration.auto === true;
       if (configuration.mode) setModo(configuration.mode);
+      const all = untrack(superficies);
+      if (all && !sessionId() && ownAccountOver(all, configuration.surface, chosenByDanil)) usarPrimera(all.find((x) => x.usable), configuration.agent);
     });
   }
   function restoreSessionDraft(draft: DraftSelection, current?: { provider?: string | null }) {
@@ -299,10 +310,13 @@ export function createComposerStore(deps: {
   }
   function useProfile(profile: { provider?: string | null; model?: string | null; effort?: string | null }) {
     if (disposed) return;
+    if (profile.provider || profile.model) chosenByDanil = false;
     batch(() => { if (profile.provider) setAgent(profile.provider); if (profile.model) setModel(profile.model); if (profile.effort) setEffort(profile.effort); });
   }
   function resumeTask(selection: { provider: string; model: string; effort: string; mode?: string }) {
     if (disposed) return;
+    // Lo que trae una tarea pudo elegirlo la persona: solo sigue siendo de Danil si es lo mismo que ya había puesto.
+    if (selection.provider !== untrack(agent) || selection.model !== untrack(model)) chosenByDanil = false;
     batch(() => { setAgent(selection.provider); setModel(selection.model); setEffort(selection.effort); if (selection.mode !== undefined) setModo(selection.mode); });
   }
   function runtimeFact(fact: { kind: "model" | "effort" | "mode"; value: string }) {
@@ -311,7 +325,7 @@ export function createComposerStore(deps: {
   }
   function selectModel(choice: OpcionDeModelo) {
     const level = effortAlCambiarDeModelo(effort(), choice.model);
-    if (!disposed) batch(() => { setSuperficie(choice.superficie); setAgent(choice.agent); setModel(choice.model.id); setEffort(level); });
+    if (!disposed) batch(() => { chosenByDanil = false; setSuperficie(choice.superficie); setAgent(choice.agent); setModel(choice.model.id); setEffort(level); });
     return level;
   }
   function installEffects() {
@@ -488,7 +502,8 @@ export function createComposerStore(deps: {
       return null;
     }
     if (disposed || !liveAnswered) return null;
-    const usable = liveSurfaces.find((s) => s.usable);
+    const kept = keepsChosen(liveSurfaces) ? liveSurfaces.find((s) => s.id === untrack(superficie)) : undefined;
+    const usable = kept ?? liveSurfaces.find((s) => s.usable);
     if (!usable) {
       batch(() => {
         setSuperficies(liveSurfaces);
@@ -519,6 +534,7 @@ export function createComposerStore(deps: {
       (currentModel && disponibles.some((m) => m.id === currentModel) ? currentModel : null) ??
       modeloPredeterminadoDe(usable, disponibles)?.id ??
       (currentModel || null);
+    if (!kept) chosenByDanil = true;
     batch(() => {
       setSuperficies(liveSurfaces);
       setSurfacesConfirmed(true);
@@ -540,7 +556,7 @@ export function createComposerStore(deps: {
     agents, agent, superficies, superficie, surfacesConfirmed, canSendWithoutSurfaces, catalogos, models, modelosParaAgentes, model, effort, modo, modos, skills, cliCommands, sideCommand,
     menu: menuDeSuperficies, options, installEffects, refreshProviders: (fresh = true) => providersLoader.refresh(fresh), startNewDraft: startWithWorkspaceMode,
     refreshSurfaces: cargarSuperficies, resolveAfterWake, refreshCommands: (a: string) => slashCommands.refreshIfWanted(a, true), wantCommands: slashCommands.want, readModels: cargarModelos,
-    snapshot: (): ComposerConfiguration => ({ agent: agent(), surface: superficie(), model: model(), effort: effort() }),
+    snapshot: (): ComposerConfiguration => ({ agent: agent(), surface: superficie(), model: model(), effort: effort(), ...(chosenByDanil ? { auto: true } : {}) }),
     effortForTurn,
     restoreDraft, restoreSessionDraft, useProfile, resumeTask, runtimeFact, selectModel, modoLimite,
     /**

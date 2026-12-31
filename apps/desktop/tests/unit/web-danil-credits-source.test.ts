@@ -3,13 +3,13 @@ import test from "node:test";
 import { confirmWorkspaceSelection } from "../../../../packages/session/src/workspace-context.ts";
 import { webDanilCreditsSource } from "../../../../packages/shell/src/web/danil-credits-source.ts";
 
-function fixture(group: { org: string; context: string } | null = { org: "org_A", context: "ctx-a" }) {
+function fixture(group: { org: string; context: string; role?: string; personal?: boolean } | null = { org: "org_A", context: "ctx-a", role: "admin", personal: false }) {
   let current = group;
   const navigated: string[] = [];
   const sessionListeners = new Set<() => void>();
   const source = webDanilCreditsSource({
     current: () => current,
-    read: async (org, _signal, context) => (org === "org_A" && context === "ctx-a" ? 7 : null),
+    read: async (org, _signal, context) => (org === "org_A" && context === "ctx-a" ? { amount: 7, state: "no_balance" as const } : null),
     clearCache: () => {},
     onSessionChange: listener => { sessionListeners.add(listener); return () => { sessionListeners.delete(listener); }; },
     billingFor: org => (org ? `/billing?org=${org}` : "/billing"),
@@ -21,7 +21,7 @@ function fixture(group: { org: string; context: string } | null = { org: "org_A"
 test("danilCredits reads the active organization and scopes by its context", async () => {
   const f = fixture();
   assert.equal(f.source.scope?.(), "ctx-a");
-  assert.equal(await f.source.readBalance(new AbortController().signal), 7);
+  assert.deepEqual(await f.source.readBalance(new AbortController().signal), { amount: 7, state: "no_balance", personal: false, canBuy: true });
   f.set(null);
   assert.equal(f.source.scope?.(), null);
   assert.equal(await f.source.readBalance(new AbortController().signal), null);

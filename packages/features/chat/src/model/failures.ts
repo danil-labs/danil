@@ -285,9 +285,10 @@ export function statusDelHilo(msg: ConFallo): Status {
 
 /** Los mensajes antiguos pasan por el mismo respaldo que los fallos nuevos. */
 export function prosaDelFallo(msg: ConFallo): string {
-  const st = statusDelHilo(msg);
-  return formatStatusPhraseWith(st, langActivo(), t, { locale: manifiesto().formato });
+  return prosaDeEstado(statusDelHilo(msg));
 }
+
+export const prosaDeEstado = (status: Status): string => formatStatusPhraseWith(status, langActivo(), t, { locale: manifiesto().formato });
 
 type GestoAccion = "reintentar" | "cuentas" | "recargar" | "creditos" | "ajustes" | "nueva_tarea";
 

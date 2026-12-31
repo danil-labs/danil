@@ -77,7 +77,7 @@ export function createOptimisticHistory<T extends HistoryState>(deps: {
     deps.settle(acknowledge);
   }
 
-  function reviseOptimistic(session: string, target: Msg, patch: Pick<Msg, "respuestas" | "author">) {
+  function reviseOptimistic(session: string, target: Msg, patch: Pick<Msg, "author" | "respuestas" | "model">) {
     if (deps.disposed()) return;
     const entry = deps.current()[session]?.optimistic?.find(row => row.original === target);
     const previous = entry?.row ?? target, next = { ...previous, ...patch };

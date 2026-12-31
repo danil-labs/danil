@@ -92,7 +92,7 @@ test("credits use the authenticated organization even without a workspace", asyn
   });
   const profile = await api.me();
   const signal = new AbortController().signal;
-  assert.equal(await api.creditsBalance(profile.active_organization_id, signal), 1000);
+  assert.deepEqual(await api.creditsBalance(profile.active_organization_id, signal), { amount: 1000, state: null });
   balanceOrg = "org_B";
   assert.equal(await api.creditsBalance(profile.active_organization_id, signal), null);
   assert.equal(await api.creditsBalance(null, signal), null);
@@ -179,7 +179,7 @@ test("the plan notice reads the balance through the window's shared credits read
   }, () => "org_A");
   try {
     clearPlanAccessCache();
-    assert.equal(await api.creditsBalance("org_A", new AbortController().signal, "a"), 5);
+    assert.deepEqual(await api.creditsBalance("org_A", new AbortController().signal, "a"), { amount: 5, state: null });
     const split = await readCreditsSplit({ organization_id: "org_A", plan_key: "team", state: "active", edition: null, payer: true }, "a");
     assert.deepEqual(split, { organization_id: "org_A", purchased: 3, included: 2 });
     assert.equal(balanceReads, 1);

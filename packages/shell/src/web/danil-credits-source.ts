@@ -1,4 +1,5 @@
-import type { DanilCreditsSource } from "../../../features/chat/src/model/danil-credits.ts";
+import type { DanilCreditsReading, DanilCreditsSource } from "../../../features/chat/src/model/danil-credits.ts";
+import { canBuyCredits } from "../../../ui/src/lib/tasks/credits-access.ts";
 import { onConfirmedWorkspaceSelection } from "../../../session/src/workspace-context.ts";
 
 /**
@@ -6,15 +7,19 @@ import { onConfirmedWorkspaceSelection } from "../../../session/src/workspace-co
  * contexto (organización) o de sesión, y «Agregar créditos» hacia la facturación de esa organización.
  */
 export function webDanilCreditsSource(deps: {
-  current: () => { org: string; context: string } | null;
-  read: (org: string, signal: AbortSignal, context: string) => Promise<number | null>;
+  current: () => { org: string; context: string; role?: string | null; personal?: boolean } | null;
+  read: (org: string, signal: AbortSignal, context: string) => Promise<Pick<DanilCreditsReading, "amount" | "state"> | null>;
   clearCache: () => void;
   onSessionChange: (listener: () => void) => () => void;
   billingFor: (org: string | null) => string;
   navigate: (href: string) => void;
 }): DanilCreditsSource {
   return {
-    readBalance: async (signal) => { const group = deps.current(); return group ? deps.read(group.org, signal, group.context) : null; },
+    readBalance: async (signal) => {
+      const group = deps.current();
+      const read = group && await deps.read(group.org, signal, group.context);
+      return read ? { ...read, personal: group.personal ?? null, canBuy: canBuyCredits(group.role) } : null;
+    },
     scope: () => deps.current()?.context ?? null,
     clearCache: deps.clearCache,
     subscribe: (clear) => {

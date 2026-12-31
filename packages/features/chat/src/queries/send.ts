@@ -154,6 +154,7 @@ export function createSend(deps: SendDeps) {
       // manda tiene que ver a quién se le entregó en el momento de mandarlo.
       recipients: m.recipients?.length ? m.recipients : undefined,
       author: firmaDelTurno?.person ?? null,
+      model: m.model || undefined,
       // Las rutas absolutas preparadas al adjuntar también sirven al releer del disco.
       attachments: m.attachments.length ? m.attachments : undefined,
       // Sin turno todavía: al releer, el del disco con este texto después de `tras` es él.
@@ -187,9 +188,7 @@ export function createSend(deps: SendDeps) {
       // La respuesta de una persona no existe en la interfaz hasta que Rust la
       // validó y la escribió: primero persistir, y solo entonces pintarla.
       const opciones = abierta ? deLaTarea(abierta) : llevado ? { headers: { "x-danil-machine": llevado.target } } : creationOptions;
-      let resolvedProvider = m.provider;
-      let resolvedModel = m.model;
-      let resolvedEffort = m.effort;
+      let { provider: resolvedProvider, model: resolvedModel, effort: resolvedEffort } = m;
       const targetMachineId = opciones?.headers?.["x-danil-machine"];
       const targetMachine = targetMachineId
         ? machines().find((row) => row.id === targetMachineId)
@@ -216,6 +215,7 @@ export function createSend(deps: SendDeps) {
           resolvedModel = resolved.model;
           resolvedEffort = resolved.effort;
           modelosEnVivo[abierta ?? ""] = resolvedModel || null;
+          threads.reviseOptimistic(clave, turnoPropio, { model: resolvedModel || undefined });
         }
       }
       const attachments = await attachmentsFor(m.attachments, opciones, proyecto);

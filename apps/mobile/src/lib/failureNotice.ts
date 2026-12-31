@@ -25,6 +25,7 @@ import {
   type StatusContext,
   type TurnFailureInput,
 } from "@danil/design";
+import { isCreditsRejection, modelOfTurn } from "@danil/tasks";
 
 export type TurnFailure = TurnFailureInput;
 
@@ -159,6 +160,16 @@ export function retryable(msg: Notice): boolean {
   if (!st || st.clase !== "error") return false;
   if (st.code === "turn_unsaved" || st.code === "stop_failed") return false;
   return st.action === "retry" || st.code === "unknown" || st.code === "desconocido";
+}
+
+/** Las filas que son un rechazo de Danil Credits: el modelo lo da el fallo o el mensaje que lo pidió. */
+export function creditsRejections(lines: readonly RetryLine[]): ReadonlySet<string> {
+  const keys = new Set<string>();
+  lines.forEach((line, i) => {
+    const status = line.kind === "message" && line.fallo ? failureStatus(line) : null;
+    if (status && isCreditsRejection(status, line.fallo?.model ?? modelOfTurn(lines, i))) keys.add(line.key);
+  });
+  return keys;
 }
 
 type RetryLine = Notice & { key: string; kind: string; from?: unknown };
