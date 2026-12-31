@@ -341,8 +341,7 @@ function DirectWritesDisclosure(props: { writes: readonly string[] }) {
         <summary class="cursor-pointer font-medium text-neutral-950">
           {t("settings.extensions.direct_writes.title", { count: props.writes.length })}
         </summary>
-        <p class="mt-1.5 mb-1 text-xs text-neutral-500">{t("settings.extensions.direct_writes.note")}</p>
-        <ul class="m-0 grid list-disc gap-1 pl-4 font-mono text-xs text-neutral-700">
+        <ul class="mt-1.5 mb-0 grid list-disc gap-1 pl-4 font-mono text-xs text-neutral-700">
           <For each={props.writes}>{(entry) => <li class="wrap-anywhere">{entry}</li>}</For>
         </ul>
       </details>

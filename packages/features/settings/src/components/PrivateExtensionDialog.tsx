@@ -202,8 +202,7 @@ export function PrivateExtensionDialog(props: {
                 <p class="m-0 font-medium text-neutral-950">
                   {t("settings.extensions.direct_writes.title", { count: writes().length })}
                 </p>
-                <p class="mt-1 mb-1 text-xs text-neutral-500">{t("settings.extensions.direct_writes.note")}</p>
-                <ul class="m-0 grid list-disc gap-1 pl-4 font-mono text-xs text-neutral-700">
+                <ul class="mt-1.5 mb-0 grid list-disc gap-1 pl-4 font-mono text-xs text-neutral-700">
                   <For each={writes()}>{(entry) => <li class="wrap-anywhere">{entry}</li>}</For>
                 </ul>
               </Show>
