@@ -17,6 +17,7 @@ export function ringToneClass(remaining: number): string {
 export function QuotaRing(props: { remaining: number; stale?: boolean; inline?: boolean; toneClass?: string }) {
   const offset = () => RING_C * (1 - Math.max(0, Math.min(100, props.remaining)) / 100);
   const strokeTone = () => props.toneClass ?? ringToneClass(props.remaining);
+  const spent = () => props.remaining <= 0;
   return (
     <span
       class={cn(
@@ -35,7 +36,7 @@ export function QuotaRing(props: { remaining: number; stale?: boolean; inline?: 
           fill="none"
           stroke="currentColor"
           stroke-width="2.1"
-          class={props.remaining <= 0 ? cn(strokeTone(), props.inline && "opacity-60") : "text-neutral-500/25"}
+          class={spent() && props.inline ? cn(strokeTone(), "opacity-60") : "text-neutral-500/25"}
         />
         <circle
           cx="6"
@@ -47,7 +48,8 @@ export function QuotaRing(props: { remaining: number; stale?: boolean; inline?: 
           stroke-linecap="round"
           stroke-dasharray={`${RING_C}`}
           stroke-dashoffset={`${offset()}`}
-          class={strokeTone()}
+          // Agotada queda solo la pista gris: la punta redonda dejaría un punto de color.
+          class={spent() && !props.inline ? "hidden" : strokeTone()}
         />
       </svg>
     </span>
