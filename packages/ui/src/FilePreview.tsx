@@ -17,7 +17,7 @@ import { FileBytesSource, useFileMachine } from "./fileMachine";
 import { DownloadButton } from "./DownloadButton";
 import { bytesFromBase64 } from "../../host/src/save-file.ts";
 import { readFileForDownload } from "./lib/file-download";
-import { AUTO_PAGE_PREVIEW_MAX_BYTES, shouldAutoPreviewPage } from "./lib/preview.ts";
+import { AUTO_PAGE_PREVIEW_MAX_BYTES, isOfficeExtension, shouldAutoPreviewPage } from "./lib/preview.ts";
 
 import { LazyPart, retryableLazy } from "./LazyPart";
 
@@ -29,8 +29,6 @@ const Documento = retryableLazy(() => import("./Document"));
 const HTML_ANCHO = 1280;
 const HTML_ALTO = 800;
 
-/** Lo que `office_preview` sabe convertir; la misma lista que `delivery/preview.rs`. */
-const OFFICE = ["doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "rtf", "pages", "numbers", "key"];
 const ANCHO = 240;
 
 const extension = (ruta: string) => ruta.split(/[\\/]/).pop()?.split(".").pop()?.toLowerCase() ?? "";
@@ -70,7 +68,7 @@ function Icono(props: { ext: string }) {
  */
 export function FilePreview(props: { path: string; alt?: string }) {
   const ext = extension(props.path);
-  const conPagina = ext === "pdf" || OFFICE.includes(ext);
+  const conPagina = ext === "pdf" || isOfficeExtension(ext);
   const esHtml = ext === "html" || ext === "htm";
   let caja: HTMLButtonElement | undefined;
   let lienzo: HTMLCanvasElement | undefined;

@@ -180,6 +180,13 @@ function decodeXmlEntities(text: string): string {
     .replace(/&amp;/g, "&");
 }
 
+/** El nombre de una columna por su posición: 0 es A, 26 es AA. */
+export function columnLetters(index: number): string {
+  let name = "";
+  for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26)) name = String.fromCharCode(65 + ((n - 1) % 26)) + name;
+  return name;
+}
+
 function columnLettersToIndex(ref: string): number {
   let col = 0;
   for (let i = 0; i < ref.length; i++) {
@@ -328,7 +335,8 @@ function parseWorksheetRows(xml: string, sharedStrings: readonly string[]): Xlsx
           } else if (typeAttr === "b") {
             value = rawVal === "1" ? "TRUE" : "FALSE";
           } else {
-            value = rawVal;
+            // Hay programas que guardan un entero como `5.0`; Excel enseña `5`.
+            value = typeAttr === "" || typeAttr === "n" ? rawVal.replace(/^(-?\d+)\.0+$/, "$1") : rawVal;
           }
         }
       }
