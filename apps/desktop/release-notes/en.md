@@ -5,4 +5,6 @@ Danil 0.3.12 makes chat more reliable, brings your GitHub accounts together in o
 - **Task panel with tabs.** The panel and the message box have a clearer design, and the sidebar shows only connected AI accounts.
 - **Notification bell.** It gathers everything waiting for your response.
 - **Clearer Danil Credits.** Danil tells you before sending when they cannot be used, shows your balance, and offers a lighter model if it is not enough.
-- **Steadier attachments and tasks.** Sending Excel and other documents works better, and tasks that stayed “thinking” are fixed.
+- **Document previews.** Open Excel, Word, and PowerPoint files in chat, as well as Pages, Numbers, and Keynote.
+- **Lighter use.** Danil does less work while the window is hidden, and your agents leave more processor time for what you are doing.
+- **Steadier tasks.** Tasks that stayed “thinking” are fixed.
