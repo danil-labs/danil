@@ -680,6 +680,7 @@ const steps = [
   ["The task panel address bar tells an address from a search and never suggests an invented link", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/browser-address.test.ts")], root],
   ["The task panel browser tells an idle close from an unexpected one", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/browser-lifecycle.test.ts")], root],
   ["The reasoning capsule moves, snaps and describes each level", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/features/chat/test/effort-capsule.test.ts")], root],
+  ["Task approval refresh triggers on any tool step", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/features/chat/test/approvals.test.ts")], root],
   ["The task panel browser rests, reopens and keeps the agent bar", process.execPath, [join(root, "scripts/guards/mount-browser.mjs")], root],
   ["Prose, diagrams and updates mount", process.execPath, [join(root, "scripts/guards/mount-content.mjs")], root],
   ["Bundles the browser entry", process.execPath, [join(root, "node_modules/vite/bin/vite.js"), "build", "--mode", "web"], root],

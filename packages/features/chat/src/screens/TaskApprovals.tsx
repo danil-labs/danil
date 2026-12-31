@@ -12,7 +12,7 @@ import type { ExtensionsCallOptions } from "../../../../platform-client/src/exte
 import { t } from "../../../../ui/src/lib/i18n";
 import { afterPaint } from "../../../../ui/src/lib/idle";
 import { writeSessionCopy } from "../../../../ui/src/lib/session-copies.ts";
-import { isOpenApproval, requiredApprovalIds } from "../model/approvals";
+import { hasToolStep, isOpenApproval, requiredApprovalIds } from "../model/approvals";
 import type { Msg } from "../model/messageTypes";
 import ApprovalRequest, { type ApprovalDecision } from "./ApprovalRequest";
 
@@ -77,7 +77,7 @@ export default function TaskApprovals(props: {
   createEffect(on(() => props.busy, (busy, before) => {
     if (!before || busy) return;
     setClosed(told());
-    if (props.msgs.some((msg) => msg.paso?.mcpApp)) void load();
+    if (hasToolStep(props.msgs)) void load();
   }, { defer: true }));
 
   /** `task` y `scope` son los de la tarjeta: `send` escribe en la abierta, y la persona pudo cambiar mientras se decidía. */

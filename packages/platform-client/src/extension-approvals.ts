@@ -7,7 +7,7 @@
 import { sendExtensionsRequest, type ExtensionsCallOptions, type ExtensionsTransportDeps } from "./extensions.ts";
 
 export type ApprovalStatus = "pending" | "approved" | "rejected" | "expired" | "consumed";
-export type ApprovalKind = "delete" | "send" | "money" | "install_plugin" | "other";
+export type ApprovalKind = "delete" | "send" | "money" | "install_plugin" | "change" | "other";
 export type ApprovalTier = "first_party" | "verified" | "organization";
 export type LocalizedOrPlain = string | { es: string; en?: string };
 
@@ -27,9 +27,10 @@ export type Approval = {
   /** Lo que el autor del plugin no puede suavizar: lo arma el servidor y se muestra siempre. */
   facts: {
     tool: string;
-    plugin: { id: string; name: string; tier: ApprovalTier | null };
+    plugin: { id: string; name: string; tier: ApprovalTier | null; policy_reviewed?: boolean };
     object: { type: string; id: string | null; name: string | null; name_verified: boolean } | null;
     arguments_preview: { name: string; value: string }[];
+    detail_fields?: { label: string; value: string; code?: boolean }[];
   };
   agent_note: string | null;
   origin: { machine_id: string | null; task_id: string | null; workspace_id: string | null };
@@ -41,7 +42,7 @@ export type Approval = {
 };
 
 const STATUSES = new Set<string>(["pending", "approved", "rejected", "expired", "consumed"]);
-const KINDS = new Set<string>(["delete", "send", "money", "install_plugin"]);
+const KINDS = new Set<string>(["delete", "send", "money", "install_plugin", "change"]);
 const TIERS = new Set<string>(["first_party", "verified", "organization"]);
 const APPROVAL_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Tope de lo que se pinta de cada texto, por si el servidor manda de más. */
@@ -95,7 +96,12 @@ export function approvalOf(raw: unknown): Approval | null {
     },
     facts: {
       tool,
-      plugin: { id: pluginId, name: line(plugin.name) ?? pluginId, tier: TIERS.has(plugin.tier as string) ? (plugin.tier as ApprovalTier) : null },
+      plugin: {
+        id: pluginId,
+        name: line(plugin.name) ?? pluginId,
+        tier: TIERS.has(plugin.tier as string) ? (plugin.tier as ApprovalTier) : null,
+        ...(typeof plugin.policy_reviewed === "boolean" ? { policy_reviewed: plugin.policy_reviewed } : {}),
+      },
       object: object
         ? { type: line(object.type) ?? "", id: line(object.id), name: line(object.name), name_verified: object.name_verified === true }
         : null,
@@ -103,6 +109,16 @@ export function approvalOf(raw: unknown): Approval | null {
         const name = isObj(arg) ? line(arg.name) : null;
         return name ? [{ name, value: line(String((arg as Record<string, unknown>).value ?? "")) ?? "" }] : [];
       }),
+      ...(Array.isArray(facts.detail_fields)
+        ? {
+            detail_fields: facts.detail_fields.slice(0, 12).flatMap((entry) => {
+              if (!isObj(entry)) return [];
+              const label = line(entry.label);
+              const value = line(entry.value);
+              return label && value ? [{ label, value, ...(entry.code === true ? { code: true } : {}) }] : [];
+            }),
+          }
+        : {}),
     },
     agent_note: line(raw.agent_note),
     origin: { machine_id: line(origin.machine_id), task_id: line(origin.task_id), workspace_id: line(origin.workspace_id) },

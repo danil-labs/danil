@@ -44,7 +44,11 @@ export function approvalText(approval: Approval, say: ApprovalSay, locale: strin
   // «Real» solo cambia la decisión cuando hay dinero; una prueba se dice siempre.
   const mode = summary.environment === "test" || summary.environment === "live" ? [row("mode", say(`chat.approval.mode_${summary.environment}`))] : [];
   const modeMatters = summary.environment === "test" || approval.kind === "money";
-  const known = KNOWN_TIERS.has(facts.plugin.tier);
+  const known = KNOWN_TIERS.has(facts.plugin.tier) && facts.plugin.policy_reviewed !== false;
+  const detailFields = Array.isArray(facts.detail_fields) && facts.detail_fields.length > 0 ? facts.detail_fields : null;
+  // En plugins revisados que declaran `detail_fields`, «Ver detalle» muestra solo etiquetas humanas (sin hashes ni rutas crudas).
+  // En plugins privados o sin revisar (`!known`), la herramienta y los argumentos crudos siguen siempre visibles.
+  const useStructuredDetails = known && detailFields !== null && !blind;
   return {
     title,
     effect: loses ? say(approval.kind === "delete" ? "chat.approval.loses" : "chat.approval.effect", { what: loses }) : null,
@@ -60,8 +64,9 @@ export function approvalText(approval: Approval, say: ApprovalSay, locale: strin
     details: [
       ...(modeMatters ? [] : mode),
       ...(known ? [plugin] : []),
-      ...(objectId ? [row("object_id", objectId, true)] : []),
-      ...(blind ? [] : call),
+      ...(useStructuredDetails
+        ? detailFields
+        : [...(objectId ? [row("object_id", objectId, true)] : []), ...(blind ? [] : call)]),
       ...(approval.agent_note ? [row("agent_says", approval.agent_note)] : []),
     ],
   };

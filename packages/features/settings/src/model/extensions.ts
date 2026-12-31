@@ -448,3 +448,95 @@ export function initialExtensionWorkspaceScope(activeWorkspaceId: string | null)
 export function extensionHasWorkspaceScope(item: ExtensionCatalogItem): boolean {
   return item.removable && item.install_scope !== "personal" && !extensionIsLocalStdio(item);
 }
+
+type AllowWriteRuleLike = {
+  channel?: unknown;
+  method?: unknown;
+  path_pattern?: unknown;
+  mutation_name?: unknown;
+  allowed_body_keys?: unknown;
+  require_body_keys?: unknown;
+};
+
+function formatAllowWriteRule(rule: AllowWriteRuleLike): string | null {
+  const channel = typeof rule.channel === "string" ? rule.channel.trim().toLowerCase() : "";
+  if (channel === "graphql") {
+    const mut = typeof rule.mutation_name === "string" ? rule.mutation_name.trim() : "";
+    return mut ? `GraphQL ${mut}` : null;
+  }
+  const method = typeof rule.method === "string" ? rule.method.trim().toUpperCase() : "";
+  const path = typeof rule.path_pattern === "string" ? rule.path_pattern.trim() : "";
+  if (!method && !path) return null;
+  const base = method && path ? `${method} ${path}` : method || path;
+  const extras: string[] = [];
+  if (Array.isArray(rule.allowed_body_keys) && rule.allowed_body_keys.length > 0) {
+    const keys = rule.allowed_body_keys.filter((k): k is string => typeof k === "string" && k.trim().length > 0);
+    if (keys.length > 0) extras.push(`fields: ${keys.slice(0, 4).join(", ")}${keys.length > 4 ? ` (+${keys.length - 4})` : ""}`);
+  }
+  if (Array.isArray(rule.require_body_keys) && rule.require_body_keys.length > 0) {
+    const keys = rule.require_body_keys.filter((k): k is string => typeof k === "string" && k.trim().length > 0);
+    if (keys.length > 0) extras.push(`requires: ${keys.join(", ")}`);
+  }
+  return extras.length > 0 ? `${base} (${extras.join("; ")})` : base;
+}
+
+/**
+ * Lista lo que un manifiesto declara poder escribir sin pedir aprobación (B1: la protección real
+ * es el cierre por omisión más mostrar esta lista a quien instala el plugin).
+ */
+export function manifestDirectWrites(manifest: Record<string, unknown> | null | undefined): string[] {
+  if (!manifest || typeof manifest !== "object") return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const push = (label: string | null) => {
+    if (!label || seen.has(label)) return;
+    seen.add(label);
+    out.push(label);
+  };
+  const cli = manifest.cli;
+  if (Array.isArray(cli)) {
+    for (const face of cli) {
+      if (!face || typeof face !== "object") continue;
+      const broker = (face as { broker?: unknown }).broker;
+      if (!broker || typeof broker !== "object") continue;
+      const pol = (broker as { approval_policy?: unknown }).approval_policy;
+      if (!pol || typeof pol !== "object") continue;
+      const allow = (pol as { allow_writes?: unknown }).allow_writes;
+      if (Array.isArray(allow)) {
+        for (const rule of allow) {
+          if (rule && typeof rule === "object") push(formatAllowWriteRule(rule as AllowWriteRuleLike));
+        }
+      }
+    }
+  }
+  const tools = manifest.tools;
+  if (Array.isArray(tools)) {
+    for (const tool of tools) {
+      if (!tool || typeof tool !== "object") continue;
+      const rec = tool as { name?: unknown; axes?: { effect?: unknown } };
+      const effect = typeof rec.axes?.effect === "string" ? rec.axes.effect.trim().toLowerCase() : "";
+      if ((effect === "write" || effect === "mutate") && typeof rec.name === "string" && rec.name.trim()) {
+        push(rec.name.trim());
+      }
+    }
+  }
+  return out;
+}
+
+/** Escrituras que un plugin del catálogo podrá hacer sin preguntar al quedar instalado. */
+export function extensionDirectWrites(item: ExtensionCatalogItem): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const push = (label: string | null) => {
+    if (!label || seen.has(label)) return;
+    seen.add(label);
+    out.push(label);
+  };
+  for (const rule of item.cli_approval_policy?.allow_writes ?? []) {
+    push(formatAllowWriteRule(rule));
+  }
+  for (const entry of manifestDirectWrites(item.manifest as Record<string, unknown> | undefined)) {
+    push(entry);
+  }
+  return out;
+}

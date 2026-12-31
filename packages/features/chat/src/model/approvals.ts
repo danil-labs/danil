@@ -28,6 +28,10 @@ export function requiredApprovalIds(msgs: readonly Pick<Msg, "paso">[]): string[
   return [...ids];
 }
 
+/** Si el hilo incluye algún paso de herramienta (MCP o CLI/shell) que pueda haber creado una aprobación en el Hub. */
+export const hasToolStep = (msgs: readonly Pick<Msg, "paso">[]): boolean =>
+  msgs.some((msg) => Boolean(msg.paso));
+
 /** Lo que sigue esperando a alguien: por decidir, por continuar o en manos de otra persona. */
 export const isOpenApproval = (approval: Approval, now: number): boolean =>
   ["decide", "continue", "waiting_admin", "waiting_other"].includes(approvalView(approval, now));

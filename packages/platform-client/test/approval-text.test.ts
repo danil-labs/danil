@@ -110,3 +110,60 @@ test("sin objeto ni lugar, la herramienta y sus argumentos quedan a la vista", (
   assert.deepEqual(text.rows.map((row) => row.label), ["fact.tool", "fact.argument|channel_id"]);
   assert.ok(!text.details.some((row) => row.label === "fact.tool"));
 });
+
+test("en un plugin revisado, detail_fields reemplaza argumentos técnicos en «Ver detalle» sin hashes ni duplicados", () => {
+  const text = approvalText(
+    approval({
+      kind: "change",
+      summary: { where: "GitHub · acme/demo" },
+      facts: {
+        tool: "github_secret_write",
+        plugin: { id: "ai.danil.github", name: "GitHub", tier: "first_party", policy_reviewed: true },
+        object: { type: "github_repository", id: "acme/demo", name: "acme/demo", name_verified: false },
+        arguments_preview: [
+          { name: "method", value: "PUT" },
+          { name: "path", value: "/repos/acme/demo/actions/secrets/DEPLOY_TOKEN" },
+          { name: "body.key_id", value: "k_1" },
+          { name: "body_sha256", value: "deadbeef" },
+        ],
+        detail_fields: [
+          { label: "Acción", value: "Guardar secreto" },
+          { label: "Repositorio", value: "acme/demo", code: true },
+          { label: "Secreto", value: "DEPLOY_TOKEN", code: true },
+          { label: "Valor", value: "Oculto (no se puede comprobar al aprobar)" },
+        ],
+      },
+    }),
+    say,
+    "es",
+  );
+  assert.deepEqual(
+    text.details.map((row) => row.label),
+    ["fact.plugin", "Acción", "Repositorio", "Secreto", "Valor"],
+  );
+  const joined = JSON.stringify(text.details);
+  assert.ok(!joined.includes("body_sha256"));
+  assert.ok(!joined.includes("key_id"));
+  assert.ok(!joined.includes("/repos/"));
+});
+
+test("en un plugin privado o con policy_reviewed=false, el origen queda a la vista y no se ocultan herramienta ni argumentos", () => {
+  const text = approvalText(
+    approval({
+      kind: "delete",
+      summary: { where: "ERP · ORD-42" },
+      facts: {
+        tool: "order_cancel",
+        plugin: { id: "mx.cliente.erp", name: "ERP Privado", tier: "organization", policy_reviewed: false },
+        object: { type: "order", id: "ORD-42", name: "ORD-42", name_verified: false },
+        arguments_preview: [{ name: "order_id", value: "ORD-42" }],
+        detail_fields: [{ label: "Acción", value: "Cancelar pedido" }],
+      },
+    }),
+    say,
+    "es",
+  );
+  assert.ok(text.rows.some((row) => row.label === "fact.plugin"));
+  assert.ok(text.details.some((row) => row.label === "fact.tool" && row.value === "order_cancel"));
+  assert.ok(text.details.some((row) => row.label === "fact.argument|order_id"));
+});

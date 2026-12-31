@@ -38,7 +38,9 @@ test("sin herramienta, plugin, id o estado válido no hay nada que aprobar", () 
   assert.equal(approvalOf({ ...base, status: "maybe" }), null);
 });
 
-test("un kind desconocido se conserva como genérico y can_approve nunca se supone", () => {
+test("reconoce kind=change y un kind desconocido se conserva como genérico y can_approve nunca se supone", () => {
+  const change = approvalOf({ ...base, kind: "change" })!;
+  assert.equal(change.kind, "change");
   const approval = approvalOf({ ...base, kind: "rotate_key", can_approve: "yes", summary: null })!;
   assert.equal(approval.kind, "other");
   assert.equal(approval.can_approve, false);
@@ -168,4 +170,27 @@ test("cada ejemplo del contrato se lee y ofrece lo que le toca", () => {
     "status-approved-unused": "continue",
     "status-expired": "expired",
   });
+});
+
+test("lee facts.detail_fields (tope 12, sin caracteres de control) y facts.plugin.policy_reviewed", () => {
+  const many = Array.from({ length: 15 }, (_, i) => ({
+    label: `Campo\u202e ${i}`,
+    value: `Valor\n${i}`,
+    code: i === 0,
+  }));
+  const parsed = approvalOf({
+    ...base,
+    kind: "change",
+    facts: {
+      ...base.facts,
+      plugin: { ...base.facts.plugin, policy_reviewed: false },
+      detail_fields: [...many, { label: "", value: "omitido" }],
+    },
+  });
+  assert.ok(parsed);
+  assert.equal(parsed.kind, "change");
+  assert.equal(parsed.facts.plugin.policy_reviewed, false);
+  assert.equal(parsed.facts.detail_fields?.length, 12);
+  assert.deepEqual(parsed.facts.detail_fields?.[0], { label: "Campo 0", value: "Valor 0", code: true });
+  assert.deepEqual(parsed.facts.detail_fields?.[1], { label: "Campo 1", value: "Valor 1" });
 });
