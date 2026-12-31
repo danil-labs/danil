@@ -25,12 +25,14 @@ import { prosaDe } from "../../../ui/src/Failure";
 import { onCleanup, onMount, type Accessor, type Setter } from "solid-js";
 
 
-/** Lo que el bloque usaba del cuerpo de App. */
-/** El control de la computadora solo existe en la ventana de escritorio: la web no lo carga. */
+/** El control de la computadora solo existe en la ventana de escritorio: la web no lo carga. Una sola carga conserva el orden de los eventos. */
+let computerUse: Promise<ComputerUseStore> | undefined;
 const withComputerUse = (use: (store: ComputerUseStore) => void) => {
-  if (hasNativeComputerUse()) void import("../../../session/src/computer-use.ts").then((m) => use(m.getComputerUseStore()));
+  if (!hasNativeComputerUse()) return;
+  void (computerUse ??= import("../../../session/src/computer-use.ts").then((m) => m.getComputerUseStore())).then(use);
 };
 
+/** Lo que el bloque usaba del cuerpo de App. */
 export type ServiceListenersDeps = {
   abrirEnlace: (url: string) => Promise<void>;
   abrirRuta: (path: string, rel?: string) => Promise<void>;
