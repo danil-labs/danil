@@ -32,13 +32,26 @@ export const STEP_TARGETS: Record<WelcomeStep, string> = {
 
 /**
  * A quién se le enseña. `tier` sale del plan visible (Business = Team con edición Business, o Enterprise);
- * `member`, de que en un equipo no sea quien paga. Sin dato: `personal` y sin canales.
+ * `member`, de que en un equipo no sea quien paga. `unknown`: no se pudo saber; textos generales y sin canales.
  */
-export type TourAudience = { tier: "personal" | "team" | "business"; member: boolean };
+export type TourAudience = { tier: "personal" | "team" | "business" | "unknown"; member: boolean };
 export const PERSONAL_AUDIENCE: TourAudience = { tier: "personal", member: false };
 
-export function tourAudience(plan: { plan_key: string; payer: boolean | null } | null, business: boolean): TourAudience {
-  if (!plan) return PERSONAL_AUDIENCE;
+export const UNKNOWN_AUDIENCE: TourAudience = { tier: "unknown", member: false };
+
+/** Lo que la sesión ya dice de la organización activa: el plan base (sin edición) y si es la cuenta personal. */
+export type SessionPlan = { plan?: string | null; personal?: boolean | null };
+
+/**
+ * `plan` es la lectura de cobro. Si falla no quiere decir «sin plan»: vale el plan base de la sesión, que no
+ * distingue Team de Business, y sin él la audiencia es desconocida.
+ */
+export function tourAudience(plan: { plan_key: string; payer: boolean | null } | null, business: boolean, session: SessionPlan | null = null): TourAudience {
+  if (!plan) {
+    if (session?.personal === true || session?.plan === "free" || session?.plan === "pro") return PERSONAL_AUDIENCE;
+    if (session?.plan === "enterprise" || session?.plan === "business") return { tier: "business", member: true };
+    return session?.plan === "team" ? { tier: "team", member: true } : UNKNOWN_AUDIENCE;
+  }
   const tier = business ? "business" : plan.plan_key === "team" ? "team" : "personal";
   return { tier, member: tier !== "personal" && plan.payer !== true };
 }
@@ -52,7 +65,7 @@ type Copy = { title: string; body: string };
 
 /** Las llaves de i18n del título y el texto de cada paso según plan y rol. */
 export function stepCopy(step: WelcomeStep, audience: TourAudience): Copy {
-  const team = audience.tier !== "personal";
+  const team = audience.tier === "team" || audience.tier === "business";
   switch (step) {
     case "projects":
       if (audience.member) return { title: "onboarding.welcome.projects.member.title", body: "onboarding.welcome.projects.member.body" };

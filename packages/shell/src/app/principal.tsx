@@ -14,17 +14,16 @@ import McpSignInNotice from "../../../features/settings/src/screens/McpSignInNot
 import { type ActivityEvent } from "../../../engine-client/src/activity.ts";
 import { capabilities } from "../../../host/src/platform";
 import { hasNativeComputerUse } from "../../../host/src/computerUse";
-import { getComputerUseStore } from "../../../session/src/computer-use";
 import { Button } from "../../../ui/src/Button";
 import { Toast, ToastStack } from "../../../ui/src/Toast";
-import { formatCuaErrorToast } from "../shell/cua-error-toast";
 import AvisoDeCarpeta from "../shell/FolderNotice";
 import AvisoDeDisco from "../shell/StorageNotice";
 import AvisoDeMaterial from "../shell/MaterialNotice";
 import TaskNotifier from "../shell/TaskNotifier";
 import { platformScopes } from "../shell/platform-scopes";
+import { resolveActiveOrganizationInfo } from "../shell/organization-label";
 import { activeWorkspaceContext, displayWorkspaceContext } from "../../../session/src/workspace-context";
-import { AnadirCarpeta, ApprovalsView, AvisoDeVersion, CarrySheet, CloseGuard, DeleteTaskDialog, HandoverDialog, Integraciones, onceTrue, Settings, WelcomeTour } from "./lazy-screens";
+import { AnadirCarpeta, ApprovalsView, AvisoDeComputadora, AvisoDeVersion, CarrySheet, CloseGuard, DeleteTaskDialog, HandoverDialog, Integraciones, onceTrue, Settings, WelcomeTour } from "./lazy-screens";
 import { Show, Suspense, batch, createSignal, type Accessor, type JSX, type Setter } from "solid-js";
 import { afterIdle } from "../../../ui/src/lib/idle";
 
@@ -135,18 +134,8 @@ export function createPrincipal(deps: PrincipalDeps) {
         <AvisoDeMaterial />
         {/* El disco de la máquina: `warn` se cierra, `critical` y `full` se quedan. */}
         <AvisoDeDisco />
-        <Show when={hasNativeComputerUse() ? getComputerUseStore().error() : null}>
-          {(cuaError) => (
-            <Toast
-              data-cua-error-toast=""
-              tone="error"
-              onDismiss={() => getComputerUseStore().clearError()}
-            >
-              <p class="m-0 break-words text-xs text-error-strong">
-                {formatCuaErrorToast(getComputerUseStore().errorCode(), cuaError())}
-              </p>
-            </Toast>
-          )}
+        <Show when={hasNativeComputerUse()}>
+          <Suspense fallback={null}><AvisoDeComputadora /></Suspense>
         </Show>
         <AvisoDeCarpeta project={project()} session={sessionId()} />
         <McpSignInNotice session={sessionId()} />
@@ -223,7 +212,7 @@ export function createPrincipal(deps: PrincipalDeps) {
 
       {/* Una vez por persona (identity), en web, `/m` y Desk: con un workspace abierto, tras el primer pintado y en reposo. */}
       <Show when={workspaceActivo() && trasElArranque()}>
-        <Suspense fallback={null}><WelcomeTour /></Suspense>
+        <Suspense fallback={null}><WelcomeTour session={() => resolveActiveOrganizationInfo(workspaceActivo(), activeWorkspaceContext() ?? displayWorkspaceContext(), null)} /></Suspense>
       </Show>
 
       {/* El traspaso de proveedor se confirma una vez y se guarda como

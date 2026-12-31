@@ -79,6 +79,9 @@ test("formatOrganizationLabel distingue cuenta personal de organización con su 
     "Migrada (Free)",
   );
   assert.equal(formatOrganizationLabel({ name: "SinPlan", plan: null }, labels), "SinPlan");
+  // Sin la edición no se sabe si es Team o Business: queda el nombre solo.
+  assert.equal(formatOrganizationLabel({ name: "Acme", plan: "team" }, labels), "Acme");
+  assert.equal(planDisplayName("team"), null);
   assert.equal(planDisplayName("team", "business"), "Business");
   assert.equal(planDisplayName("unknown"), null);
 });

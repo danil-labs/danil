@@ -1,6 +1,7 @@
-import { createMemo, createSignal, Show } from "solid-js";
+import { createMemo, createResource, createSignal, Show } from "solid-js";
 import { capabilities } from "../../../../host/src/platform";
 import { createOrganizationHref } from "../../../../platform-client/src/billing-route";
+import { readPlanAccess } from "../../../../platform-client/src/organization-access";
 import { Button } from "../../../../ui/src/Button";
 import { t } from "../../../../ui/src/lib/i18n";
 import { SettingsBlock, SettingsRow, SettingsSection } from "../../../../ui/src/SettingsLayout";
@@ -58,15 +59,25 @@ export default function AccountPlan(props: {
     return state.kind === "hidden" ? null : state;
   });
 
+  // La sesión dice «team» también para Business. La edición está en la lectura de cobro; mientras no llegue, «Plan actual».
+  const teamOrg = () => {
+    const state = planState();
+    return state.kind === "manage" && state.plan.trim().toLowerCase() === "team" ? { org: state.org, context: props.context ?? null } : false;
+  };
+  const [access] = createResource(teamOrg, ({ org, context }) => readPlanAccess(context, org));
+
   const planLabel = (state: VisiblePlanState) => {
     if (state.kind === "activate") {
       return state.reason === "free"
         ? t("settings.account.plan_free")
         : t("settings.account.plan_inactive");
     }
-    const key = planLabelKey(state.plan);
+    const team = teamOrg();
+    // Al cambiar de organización, la lectura anterior sigue ahí hasta que llega la nueva: no se le pone a esta.
+    const read = access();
+    const key = planLabelKey(state.plan, team ? (read?.organization_id === team.org ? read?.edition : undefined) : null);
     if (key) return t(key);
-    if (state.plan.trim()) return state.plan.trim();
+    if (state.plan.trim() && !team) return state.plan.trim();
     return t("settings.account.plan_current");
   };
 

@@ -14,7 +14,8 @@ export type PlanStatusInput = {
   payment_method_required?: boolean | null;
 };
 
-type SuspensionCause = "nonpayment" | "dispute_lost" | "cancellation";
+/** `unknown`: la respuesta de un miembro dice que está en pausa, sin el motivo. */
+type SuspensionCause = "nonpayment" | "dispute_lost" | "cancellation" | "unknown";
 
 export type PlanStatus =
   /** Activo por una promoción sin método de pago: termina en `date` salvo que se agregue uno. */
@@ -31,6 +32,7 @@ const valid = (value: string | null | undefined): value is string => typeof valu
 export function planStatus(org: PlanStatusInput | null | undefined): PlanStatus | null {
   if (!org) return null;
   if (org.state === "suspended") {
+    if (org.suspension_reason === undefined) return { kind: "suspended", cause: "unknown" };
     const cause = org.suspension_reason === "dispute_lost" || org.suspension_reason === "cancellation" ? org.suspension_reason : "nonpayment";
     return { kind: "suspended", cause };
   }

@@ -51,9 +51,8 @@ export function planDisplayName(
 ): string | null {
   const normalized = (plan ?? "").trim().toLowerCase();
   if (!normalized) return null;
-  if (normalized === "team" && hasBusinessChannels({ plan_key: "team", edition: edition ?? null })) {
-    return DISPLAY_PLAN_NAMES.business;
-  }
+  // Business es Team con su edición. Sin la edición (`undefined`) no se sabe cuál de los dos es, y no se nombra ninguno.
+  if (normalized === "team") return edition === undefined ? null : hasBusinessChannels({ plan_key: "team", edition }) ? DISPLAY_PLAN_NAMES.business : DISPLAY_PLAN_NAMES.team;
   return Object.hasOwn(DISPLAY_PLAN_NAMES, normalized) ? DISPLAY_PLAN_NAMES[normalized] : null;
 }
 
