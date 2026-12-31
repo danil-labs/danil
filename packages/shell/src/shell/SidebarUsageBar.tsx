@@ -230,8 +230,14 @@ export default function SidebarUsageBar(props: {
   const hasAny = () => showCredits() || orderedProviders().length > 0;
   const focusedAgent = () => selectedAgent() ?? props.agent;
 
-  const openFor = (agentId: string) => {
+  let pressed: HTMLElement | null = null;
+  let keepFocus = false;
+  const openFor = (agentId: string, e: MouseEvent) => {
+    pressed = e.currentTarget as HTMLElement;
+    keepFocus = false;
     if (open() && selectedAgent() === agentId) {
+      // Con el mouse no se devuelve el foco: pintaría el anillo del teclado.
+      keepFocus = e.detail > 0;
       setOpen(false);
       return;
     }
@@ -251,6 +257,8 @@ export default function SidebarUsageBar(props: {
               <div
                 {...trigger}
                 role="group"
+                // Kobalte hace enfocable cualquier disparador que no sea botón; aquí solo se enfocan sus botones.
+                tabIndex={-1}
                 aria-label={t("usage.bar.aria")}
                 class="flex min-h-8 min-w-0 items-center gap-0.5"
                 onClick={(e: MouseEvent) => {
@@ -270,7 +278,7 @@ export default function SidebarUsageBar(props: {
                     )}
                     onClick={(e) => {
                       e.stopPropagation();
-                      openFor("danil");
+                      openFor("danil", e);
                     }}
                   >
                     <MarcaAgente id="danil" size={17} />
@@ -312,7 +320,7 @@ export default function SidebarUsageBar(props: {
                           )}
                           onClick={(e) => {
                             e.stopPropagation();
-                            openFor(item.id);
+                            openFor(item.id, e);
                           }}
                         >
                           <ProviderQuota
@@ -338,7 +346,16 @@ export default function SidebarUsageBar(props: {
               </div>
             )}
           />
-          <PopoverContent class="flex max-h-[min(460px,70vh)] w-[320px] flex-col overflow-hidden p-0">
+          <PopoverContent
+            class="flex max-h-[min(460px,70vh)] w-[320px] flex-col overflow-hidden p-0"
+            onCloseAutoFocus={(e: Event) => {
+              // El foco vuelve al botón que abrió el panel, no a la barra entera.
+              if (!pressed?.isConnected) return;
+              e.preventDefault();
+              if (!keepFocus) pressed.focus({ preventScroll: true });
+            }}
+            onInteractOutside={() => (keepFocus = true)}
+          >
             <UsagePanel
               usage={props.usage}
               agent={focusedAgent()}
