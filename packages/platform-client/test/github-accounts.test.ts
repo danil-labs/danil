@@ -99,6 +99,13 @@ test("Desk: la ruta y la llave viajan por danil_edge_fetch; fuera de la lista se
     throw { code: "invalid_request" };
   });
   assert.deepEqual(await listGithubAccounts(refused), { kind: "failed", status: 0, code: "route_unavailable" });
+  // El motor manda su código en `detail`, sin `code`; solo `unavailable` es falta de red.
+  for (const [detail, code] of [["invalid_request", "route_unavailable"], ["no_session", "no_session"], ["unavailable", "offline"]]) {
+    const engine = deskGithubSource(async () => {
+      throw { what: { clave: `danil.error.${detail}` }, detail };
+    });
+    assert.deepEqual(await listGithubAccounts(engine), { kind: "failed", status: 0, code });
+  }
 });
 
 const PERMISSIONS = "https://github.com/settings/connections/applications/test-client";

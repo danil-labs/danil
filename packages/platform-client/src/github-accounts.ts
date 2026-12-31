@@ -3,7 +3,7 @@
  * `/v1/credentials/github/accounts*` y `/v1/credentials/workspaces/{ws}/github`). Lo cargan
  * Configuración y el teléfono; la conexión y el estado están en `github.ts`.
  */
-import { bearerCall } from "./api.ts";
+import { bearerCall, deskRefusalCode } from "./api.ts";
 import type { GithubAccount as GithubAccountWire, GithubAccountList as GithubAccountListWire, GithubWorkspaceBinding, PutGithubWorkspaceBinding } from "./generated/types.ts";
 import { call, GITHUB_ROUTE, type GithubAnswer, type GithubSource, githubUserConnectionsOf, imageData, isObj, num, problemCodeOf, str } from "./github.ts";
 import { newIdempotencyKey } from "./idempotency.ts";
@@ -186,8 +186,7 @@ export function deskGithubSource(send: DeskEdgeSend, context?: () => string | nu
         const reply = await send((init?.method ?? "GET") as DeskEdgeMethod, pathname + search, init?.body === undefined ? undefined : JSON.parse(init.body), key, context?.() ?? undefined);
         return { status: reply.status, ok: reply.status >= 200 && reply.status < 300, json: async () => reply.body ?? null };
       } catch (e) {
-        const code = isObj(e) && str(e.code) ? (e.code as string) : null;
-        return { status: 0, ok: false, json: async () => ({ code: code === "invalid_request" ? "route_unavailable" : (code ?? "offline") }) };
+        return { status: 0, ok: false, json: async () => ({ code: deskRefusalCode(e) }) };
       }
     },
   };

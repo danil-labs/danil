@@ -77,6 +77,17 @@ export function errorCodeOf(body: unknown): string | undefined {
   return typeof code === "string" ? code : undefined;
 }
 
+/**
+ * Por qué `danil_edge_fetch` no llegó al borde: la ventana lo dice en `code` y el motor en `detail`.
+ * Una ruta fuera de una lista cerrada (`invalid_request`) es `route_unavailable`; solo sin respuesta es `offline`.
+ */
+export function deskRefusalCode(e: unknown): string {
+  const said = e && typeof e === "object" ? (e as { code?: unknown; detail?: unknown }) : {};
+  const code = [said.code, said.detail].find((c) => typeof c === "string" && c !== "");
+  if (code === "invalid_request") return "route_unavailable";
+  return typeof code === "string" && code !== "unavailable" ? code : "offline";
+}
+
 /** A dónde hablar y con qué token: el JWT en la web, el token de cliente en la ventana. */
 export type BearerSource = { endpoint: string; getToken: () => Promise<string>; fetch?: Fetch };
 
