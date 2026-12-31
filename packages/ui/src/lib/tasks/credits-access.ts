@@ -21,6 +21,9 @@ export const canBuyCredits = (role: string | null | undefined): boolean | null =
 
 export type CreditsNotice = { reason: "no_balance" | "not_admitted"; title: string; body: string; buy: boolean };
 
+/** Con el aviso a la vista se vuelve a preguntar así de seguido: comprar, o que compre otra persona, lo quita solo. */
+export const CREDITS_RECHECK_MS = 30_000;
+
 /** El aviso antes de enviar con Danil Credits elegido, o `null` si se puede usar o no se sabe. */
 export function creditsNotice(access: CreditsAccess | null | undefined): CreditsNotice | null {
   const reason = access?.state;
