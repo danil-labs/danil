@@ -55,6 +55,6 @@ test("el modelo del turno que falló es el de su mensaje, no el de uno posterior
   assert.equal(modelOfTurn(msgs, 1), CREDITS);
   assert.equal(modelOfTurn(msgs, 3), "gemini");
   assert.equal(modelOfTurn([{ role: "system" }], 0), null);
-  // Contestar un permiso deja una fila de la persona a mitad del turno: no pide otro.
-  assert.equal(modelOfTurn([{ role: "user", model: CREDITS }, { role: "user", text: "", permission: { allow: true } }, { role: "system" }], 2), CREDITS);
+  // Contestar un permiso o una pregunta deja una fila de la persona a mitad del turno: no pide otro.
+  assert.equal(modelOfTurn([{ role: "user", model: CREDITS }, { role: "user", text: "", permission: { allow: true } }, { role: "user", respuestas: [] }, { role: "system" }], 3), CREDITS);
 });
