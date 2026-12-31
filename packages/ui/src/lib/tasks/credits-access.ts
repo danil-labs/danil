@@ -21,10 +21,16 @@ export const canBuyCredits = (role: string | null | undefined): boolean | null =
 
 export type CreditsNotice = { reason: "no_balance" | "not_admitted"; title: string; body: string; buy: boolean };
 
+/** Con el aviso a la vista se vuelve a preguntar así de seguido: comprar, o que compre otra persona, lo quita solo. */
+export const CREDITS_RECHECK_MS = 30_000;
+
+/** Treasury dijo que no se puede usar; «no lo sabemos» no cuenta. */
+export const isCreditsBlocked = (access: CreditsAccess | null | undefined) => access?.state === "no_balance" || access?.state === "not_admitted";
+
 /** El aviso antes de enviar con Danil Credits elegido, o `null` si se puede usar o no se sabe. */
 export function creditsNotice(access: CreditsAccess | null | undefined): CreditsNotice | null {
   const reason = access?.state;
-  if (!access || (reason !== "no_balance" && reason !== "not_admitted")) return null;
+  if (!access || !reason || reason === "available") return null;
   const ask = !access.personal && access.canBuy === false;
   return {
     reason,

@@ -1,5 +1,6 @@
 import { createEffect, createSignal, onCleanup, untrack, type Accessor, type Setter } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n.ts";
+import { isCreditsBlocked } from "../../../../ui/src/lib/tasks/credits-access.ts";
 import { formatCreditsCount } from "../../../../ui/src/lib/tasks/danil-services.ts";
 import { capabilities } from "../../../../host/src/platform.ts";
 import type { DanilCreditsReading, DanilCreditsSource } from "../model/danil-credits.ts";
@@ -110,8 +111,8 @@ function fetchSlot(
       slot.set((prev) => ({
         // Un fallo transitorio nunca borra un saldo conocido de la misma organización.
         amount: next !== null ? next : typeof prev.amount === "number" ? prev.amount : null,
-        // El veredicto no se arrastra: sin respuesta, «no lo sabemos».
-        access: reading,
+        // Igual el veredicto: lo cambia otra respuesta de treasury, no un fallo pasajero. Al cambiar de organización se vacía.
+        access: reading ?? prev.access,
         fetchedAt: Date.now(),
         refreshing: false,
       }));
@@ -149,13 +150,23 @@ function attachStore(source: DanilCreditsSource): () => void {
       });
     }
     if (typeof document !== "undefined") {
-      const onVisibility = () => {
+      // Al volver, una sola lectura. Sin poder usar Danil Credits no espera a que venza la anterior: quizá viene de comprar.
+      const onReturn = (event: Event) => {
         if (document.visibilityState !== "visible") return;
         const key = scopeKeyOf(source);
-        if (key !== null) void fetchSlot(source, store, key);
+        if (key === null) return;
+        const slot = slotFor(store, key);
+        const blocked = isCreditsBlocked(slot.get().access);
+        // En Desk se va al navegador sin ocultar la ventana: ahí solo avisa `focus`.
+        if (slot.inflight || (event.type === "focus" && !blocked)) return;
+        void fetchSlot(source, store, key, { force: blocked });
       };
-      document.addEventListener("visibilitychange", onVisibility);
-      store.stopVisibility = () => document.removeEventListener("visibilitychange", onVisibility);
+      document.addEventListener("visibilitychange", onReturn);
+      window.addEventListener("focus", onReturn);
+      store.stopVisibility = () => {
+        document.removeEventListener("visibilitychange", onReturn);
+        window.removeEventListener("focus", onReturn);
+      };
     }
   }
   return () => {

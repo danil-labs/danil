@@ -1,14 +1,15 @@
 import TriangleAlert from "lucide-solid/icons/triangle-alert";
-import { Show } from "solid-js";
+import { createEffect, createMemo, onCleanup, Show } from "solid-js";
 import { Button } from "../../../../ui/src/Button";
 import { Callout } from "../../../../ui/src/Callout";
 import { t } from "../../../../ui/src/lib/i18n";
-import { type CreditsAccess, creditsNotice } from "../../../../ui/src/lib/tasks/credits-access.ts";
+import { CREDITS_RECHECK_MS, type CreditsAccess, creditsNotice } from "../../../../ui/src/lib/tasks/credits-access.ts";
 import { createDanilCreditsBalance } from "../queries/danil-credits-balance";
 
 /**
  * El aviso antes de enviar cuando la tarea va con Danil Credits y treasury dice que no se puede usar: sin saldo o no
- * admitida. Se monta solo con ese modelo elegido: sin él no se lee el saldo. Avisa y ofrece la salida; no cambia el modelo elegido ni bloquea el envío. Sin respuesta no sale.
+ * admitida. Se monta solo con ese modelo elegido: sin él no se lee el saldo. Avisa y ofrece la salida; no cambia el modelo elegido ni bloquea el envío. Sin respuesta no sale. A la vista, relee cada 30 s (y la
+ * lectura compartida, al volver a la ventana), para quitarse solo cuando ya hay créditos.
  * @layer organism — Aviso de Danil Credits sin saldo o no admitido, encima del composer.
  */
 export function CreditsGate(props: {
@@ -21,6 +22,12 @@ export function CreditsGate(props: {
 }) {
   const balance = createDanilCreditsBalance({ enabled: () => !props.access });
   const notice = () => creditsNotice(props.access ? props.access() : balance.access());
+  const shown = createMemo(() => Boolean(notice()));
+  createEffect(() => {
+    if (!shown() || props.access) return;
+    const timer = setInterval(() => { if (document.visibilityState === "visible") void balance.refresh(); }, CREDITS_RECHECK_MS);
+    onCleanup(() => clearInterval(timer));
+  });
   return (
     <Show when={notice()}>
       {(value) => (
