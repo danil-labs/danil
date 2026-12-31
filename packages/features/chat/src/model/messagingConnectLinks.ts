@@ -1,6 +1,7 @@
 import {
   ALLOWED_MESSAGING_ORIGINS,
   canonicalUrlKey,
+  hasAllowedConnectOriginPrefix,
   normalizeExplicitChannel,
   type MessagingChannelType,
 } from "./messagingMcpApp.ts";
@@ -75,13 +76,6 @@ function findLastExplicitChannel(text: string): MessagingChannelType | null {
     }
   }
   return bestType;
-}
-
-function hasAllowedConnectOriginPrefix(text: string): boolean {
-  for (const origin of ALLOWED_MESSAGING_ORIGINS) {
-    if (text.includes(origin)) return true;
-  }
-  return false;
 }
 
 /** Verifica si una URL apunta al flujo hospedado de conexión de canal de Danil. */

@@ -7,11 +7,8 @@ import { Markdown } from "../../../../../ui/src/Markdown";
 import { Spinner } from "../../../../../ui/src/Spinner";
 import NextSteps from "../NextSteps";
 import { splitChatVisuals, type ChatVisual as Visual } from "../../model/visualDirective";
-import {
-  splitMessagingConnectLinks,
-  type MessagingConnectPart,
-} from "../../model/messagingConnectLinks";
-import type { MessagingChannelType } from "../../model/messagingMcpApp";
+import type { MessagingConnectPart, splitMessagingConnectLinks } from "../../model/messagingConnectLinks";
+import { hasAllowedConnectOriginPrefix, type MessagingChannelType } from "../../model/messagingMcpApp";
 import type { VisualBudget } from "../../model/visualBudget";
 
 const ChatVisual = lazy(() => import("../ChatVisual"));
@@ -19,6 +16,17 @@ const CarruselDeImagenes = sharedLazy(async () => ({
   default: (await import("../../../../../ui/src/EnlargeableImage")).CarruselDeImagenes,
 }));
 
+// Casi ninguna respuesta trae un enlace de conexión: el que lo parte baja con la
+// primera que lo trae. Mientras llega, o si falla, el enlace se lee como texto.
+const [splitConnectLinks, setSplitConnectLinks] = createSignal<typeof splitMessagingConnectLinks | null>(null);
+let loadingConnectLinks = false;
+function loadConnectLinks() {
+  if (loadingConnectLinks) return;
+  loadingConnectLinks = true;
+  void import("../../model/messagingConnectLinks")
+    .then((module) => setSplitConnectLinks(() => module.splitMessagingConnectLinks))
+    .catch(() => { loadingConnectLinks = false; });
+}
 
 export type RespuestaRapida = {
   /** Falso si la caja tampoco podría mandar: sin cuenta o con una pregunta abierta. */
@@ -49,15 +57,19 @@ export function TextoConSiguientes(props: {
     const visuals = props.readVisual ? splitChatVisuals(props.texto, props.vivo) : [{ kind: "markdown" as const, markdown: props.texto }];
     const withSteps = visuals.flatMap<Visual | NextStepsPart>((part) => part.kind === "visual" ? [part] : splitNextSteps(part.markdown, props.vivo));
     if (!props.renderConnectCard) return withSteps;
-    return withSteps.flatMap<Visual | NextStepsPart | MessagingConnectPart>((part) =>
-      part.kind === "markdown"
-        ? splitMessagingConnectLinks(part.markdown, {
-            streaming: props.vivo,
-            skipUrls: props.skipConnectUrls,
-            hintChannel: props.hintConnectChannel,
-          })
-        : [part],
-    );
+    return withSteps.flatMap<Visual | NextStepsPart | MessagingConnectPart>((part) => {
+      if (part.kind !== "markdown" || !hasAllowedConnectOriginPrefix(part.markdown)) return [part];
+      const split = splitConnectLinks();
+      if (!split) {
+        loadConnectLinks();
+        return [part];
+      }
+      return split(part.markdown, {
+        streaming: props.vivo,
+        skipUrls: props.skipConnectUrls,
+        hintChannel: props.hintConnectChannel,
+      });
+    });
   });
   const [enviando, setEnviando] = createSignal(false);
   const elegir = async (texto: string) => {
