@@ -278,7 +278,8 @@ export function statusOf(error: unknown, ctx: StatusContext = {}): Status {
     action = "retry";
   }
 
-  // `sin_saldo` / `insufficient_funds` / `inference_not_admitted`: todos pueden comprar créditos.
+  // `sin_saldo` / `insufficient_funds` / `inference_not_admitted`: comprar créditos. En una tarea con Danil Credits
+  // la causa y quién puede comprar los da treasury (`lib/tasks/credits-access.ts`).
   // «Usar otra cuenta» solo sale cuando aplica (`hasOtherAccount === true`).
   if (TOP_UP_CODES.has(code)) {
     action = "top_up";

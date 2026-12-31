@@ -12,6 +12,7 @@ import { StatusNote } from "../../../../ui/src/StatusNote";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { MARCA_SIN_ELEGIR } from "../../../../ui/src/lib/surfaceMarks";
 import { sharedLazy } from "../../../../ui/src/lib/sharedLazy";
+import { isDanilCreditsModel, isDanilCreditsSurface } from "../../../../ui/src/lib/tasks/danil-services.ts";
 import { supportsLiveTurnSettings } from "../../../../ui/src/lib/tasks/index.ts";
 import VentanaDeContexto from "../components/ContextWindow";
 import { ComposerNotices } from "../components/ComposerNotices";
@@ -19,6 +20,7 @@ import { ComposerAction } from "../components/composer/ComposerAction";
 
 const FilaDeAdjuntos = sharedLazy(async () => ({ default: (await import("./Attachments")).FilaDeAdjuntos }));
 const PlanNotice = sharedLazy(async () => ({ default: (await import("./PlanNotice")).PlanNotice }));
+const CreditsGate = sharedLazy(async () => ({ default: (await import("./CreditsGate")).CreditsGate }));
 const ColaDeMensajes = sharedLazy(() => import("../components/MessageQueue"));
 const PanelAlMargen = sharedLazy(async () => ({ default: (await import("../components/SideQuestion")).PanelAlMargen }));
 import type { createChatAttachments } from "./chat-attachments";
@@ -47,6 +49,9 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
   const { CampoDeLaCaja, MenuDeSugerencias, PermisoDeLaCaja, PreguntaDeLaCaja, actual, attachmentFailure, bloqueoDeSuperficie, cambiarModo, composerBuffer, efforts, elegido, elegirArchivos, entradaActiva, faltaUnanime, listo, mandar, modoAlMargen, modoTerminal, mostrarProyecto, opciones, preguntaPendiente, preguntaPlegada, presentation, setSoltadoDe, cajasVisibles, cancelarCaja, ordenesOcultas } = deps;
   let modelPickerSlot: HTMLDivElement | undefined;
   const openModelPicker = () => modelPickerSlot?.querySelector<HTMLButtonElement>("button")?.click();
+  /** Las cuentas de la persona que ya se pueden usar aquí: ni Danil Credits ni los gratuitos; con el agente fijo, las suyas. */
+  const hasOtherAccount = createMemo(() => !props.modelLocked && (props.superficies ?? []).some((s) =>
+    s.usable && s.catalogo !== "gratuitos" && !isDanilCreditsSurface(s.id) && (!props.agentLocked || s.provider === props.agent)));
   const hasMessage = createMemo(() => composerBuffer.hasText() || props.adjuntos.length > 0);
   const sinModelos = createMemo(() => proveedoresSinModelos(props.superficies ?? [], props.catalogos));
   // Una cuenta que contestó sin modelos ya no está cargando: el selector se abre y lo dice.
@@ -231,7 +236,11 @@ export function createChatComposer(props: ChatProps, deps: ChatComposerDeps) {
       {props.approvals}
 
       {/* El aviso de vencimiento según plan y rol: solo avisa, el envío no cambia. */}
-      <PlanNotice workspace={props.workspaceId} />
+      <PlanNotice workspace={props.workspaceId}>
+        <Show when={isDanilCreditsModel(props.model) && !props.nativeSubagent}>
+          <CreditsGate onUseOther={hasOtherAccount() ? openModelPicker : undefined} onConnect={props.onConectar} onBuy={props.onComprarCreditos} />
+        </Show>
+      </PlanNotice>
 
       <div
         data-terminal={modoTerminal() ? "" : undefined}

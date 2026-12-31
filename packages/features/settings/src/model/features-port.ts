@@ -23,5 +23,5 @@ export type PiezasDeAjustes = {
   }>;
   displayName: (name: string, profile?: AgentProfile) => string;
   notifyProfiles: () => void;
-  createDanilCreditsBalance: () => { label: () => string };
+  createDanilCreditsBalance: () => { label: () => string; recharge: () => (() => Promise<void>) | undefined };
 };

@@ -1,6 +1,7 @@
 
 import { t } from "../../../../ui/src/lib/i18n";
 import { type OpcionDeModelo } from "../../../../ui/src/lib/models";
+import { modelOfTurn } from "../../../../ui/src/lib/tasks/credits-access.ts";
 import { type Recipient } from "../../../../ui/src/lib/recipients";
 import { type TaskMention } from "../../../../ui/src/lib/taskMentions";
 import { callEngine } from "../../../../engine-client/src/client.ts";
@@ -252,6 +253,8 @@ export function createSendNow(deps: SendNowDeps) {
                 attachments: attachments.length ? attachments : undefined,
                 turno: guardado?.id ?? undefined,
                 author: guardado?.author ?? undefined,
+                // Entra en el turno vivo: corre con su modelo, no con el elegido ahora.
+                model: modelOfTurn(msgs(), msgs().length) ?? undefined,
                 inyectado: guardado?.id ? undefined : { tras },
               }]);
     } catch (e) {
