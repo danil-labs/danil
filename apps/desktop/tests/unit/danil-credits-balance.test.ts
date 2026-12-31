@@ -47,6 +47,19 @@ test("con clave de contexto (web), volver a montar aprovecha la lectura de esa o
   second.dispose();
 });
 
+test("una relectura que falla conserva el veredicto; una respuesta sin él lo quita", async () => {
+  const lab = sourceOf(() => "ctx_a");
+  const seen = mount();
+  await tick();
+  (lab as { reading: DanilCreditsReading | null }).reading = null;
+  await seen.balance.refresh();
+  assert.equal(seen.balance.access()?.state, "no_balance");
+  lab.reading = { ...ofA, state: null };
+  await seen.balance.refresh();
+  assert.equal(seen.balance.access()?.state, null);
+  seen.dispose();
+});
+
 test("«Agregar créditos» se oculta solo a quien se sabe que no puede comprar", async () => {
   const lab = sourceOf();
   for (const [reading, offered] of [[ofA, true], [ofB, false], [{ ...ofB, canBuy: null }, true]] as const) {
