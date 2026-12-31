@@ -134,7 +134,7 @@ Un elemento con variantes, sin dominio ni red.
 | `BarButton` | `BarButton.tsx:11` | El conmutador de una barra con texto (visor, sesiones de terminal): | `pressed`, `title?`, `onClick`, `disabled?`, `class?`, `role?`, `children` | 5 |
 | `BitbucketMark` | `icons.tsx:110` | Marca de Bitbucket. | `size?` | 1 |
 | `BordeDeColumna` | `MarkdownTable.tsx:170` | Borde arrastrable de una columna de `MarkdownTable`. | — | 1 |
-| `Button` | `Button.tsx:117` | Toda acción con aspecto de botón; elige `variant`, `size` y `muted`, nunca pises su aspecto con `class`. | `variant`: **primary**, secondary, outline, ghost, chrome, danger, terminal, soft, attention, send; `size`: xs, compact, sm, **md**, lg, iconCompact, iconBar, icon, iconMini, pill, pillIcon, composer, composerIcon; `muted`: true | 602 |
+| `Button` | `Button.tsx:117` | Toda acción con aspecto de botón; elige `variant`, `size` y `muted`, nunca pises su aspecto con `class`. | `variant`: **primary**, secondary, outline, ghost, chrome, danger, terminal, soft, attention, send; `size`: xs, compact, sm, **md**, lg, iconCompact, iconBar, icon, iconMini, pill, pillIcon, composer, composerIcon; `muted`: true | 603 |
 | `CancelButton` | `IconAction.tsx:10` | Botón circular «×» para cancelar lo que está en curso. | `label`, `onClick`, `disabled?`, `class?` | 2 |
 | `CarouselContent` | `Carousel.tsx:159` | Pista del `Carousel` que contiene los elementos. | `ComponentProps` | 1 |
 | `CarouselItem` | `Carousel.tsx:173` | Una diapositiva dentro de `CarouselContent`. | `ComponentProps` | 1 |
@@ -248,7 +248,7 @@ Un elemento con variantes, sin dominio ni red.
 | `GovernedNotice` | `Governed.tsx:9` | Aviso de una sección que gobierna Harness. | `section` | 3 |
 | `ImageStrip` | `ImageStrip.tsx:10` | Tira horizontal de miniaturas de varias imágenes. | `srcs`, `alt`, `actual`, `abierta`, `onOpen` | 0 |
 | `InlineErrorBanner` | `InlineErrorBanner.tsx:15` | Aviso descartable para errores no fatales bajo la barra de una pantalla (navegador, terminal, marcos de plugin). | `failure`, `onDismiss` | 3 |
-| `LazyPart` | `LazyPart.tsx:24` | Trozo de UI cargado bajo demanda con su espera y su aviso de fallo. | `children`, `fallback?` | 12 |
+| `LazyPart` | `LazyPart.tsx:24` | Trozo de UI cargado bajo demanda con su espera y su aviso de fallo. | `children`, `fallback?` | 13 |
 | `LazyWidgetBoundary` | `LazyPart.tsx:55` | Frontera que aísla un widget perezoso para que su fallo no tire el mensaje. | `children`, `fallback`, `loading?` | 5 |
 | `MarkdownTable` | `MarkdownTable.tsx:16` | Tabla del Markdown con columnas que la persona puede ensanchar. | `children` | 1 |
 | `MenuDeEnlaceRemoto` | `markdown-tunnel.tsx:27` | Menú de un `localhost` de una tarea que corre en otra máquina. | `remoto`, `path?`, `onClose?` | 2 |
@@ -283,7 +283,7 @@ Sección con layout propio que recibe datos por props.
 | `ActionDialog` | `ActionDialog.tsx:47` | Diálogo con cabecera, cuerpo y pie de acciones; úsalo antes que armar un `Dialog` a mano. | `open`, `onClose`, `busy?`, `size?`, `lead?`, `title`, `badge?`, `description?` … | 5 |
 | `CarruselDeImagenes` | `EnlargeableImage.tsx:34` | Visor ampliado de varias imágenes con navegación. | `srcs`, `alt?`, `paths?` | 1 |
 | `ChannelsUpgradeNotice` | `ChannelsUpgradeNotice.tsx:19` | Aviso de plan cuando el servidor rechaza conectar un canal por `plan_upgrade_required`. | `onSwitchOrganization?`, `onUpgradePlan`, `compact?`, `class?` | 1 |
-| `DataTable` | `DataTable.tsx:12` | La tabla de datos: | `headers`, `rows`, `cell`, `mono?`, `truncatedNote?`, `class?` | 2 |
+| `DataTable` | `DataTable.tsx:12` | La tabla de datos: | `headers`, `rows`, `cell`, `mono?`, `truncatedNote?`, `class?` | 3 |
 | `DeclaredCards` | `DeclaredViewParts.tsx:116` | Tarjetas de registros de una vista declarada. | `view`, `records`, `locale`, `compact?`, `busyId`, `onRun` | 1 |
 | `DeclaredForm` | `DeclaredViewParts.tsx:197` | Formulario declarado por un plugin. | `fields`, `locale`, `busy`, `values`, `onChange`, `onSubmit` | 1 |
 | `DeclaredList` | `DeclaredViewParts.tsx:181` | Lista de registros de una vista declarada. | `view`, `records` | 1 |
@@ -292,7 +292,7 @@ Sección con layout propio que recibe datos por props.
 | `Dialog` | `Dialog.tsx:35` | Ventana modal con foco atrapado y cierre con Escape; compón con `DialogContent` y `DialogTitle`. | = `Kobalte` | 39 |
 | `Documento` | `Document.tsx:21` | Visor de un documento con su hoja y su escala. | `html`, `nombre`, `onFilas`, `web`, `aSangre?` | 0 |
 | `EntryPage` | `EntryPage.tsx:97` | Pantalla de entrada sin sesión; las acciones de acceso van en `children`. | `children` | 1 |
-| `FilePreview` | `FilePreview.tsx:71` | Tarjeta de un archivo nombrado en una respuesta, con su vista previa (invoca al motor: deuda R4). | `path`, `alt?` | 2 |
+| `FilePreview` | `FilePreview.tsx:69` | Tarjeta de un archivo nombrado en una respuesta, con su vista previa (invoca al motor: deuda R4). | `path`, `alt?` | 2 |
 | `LoginCodeForm` | `LoginCodeForm.tsx:10` | Formulario para pegar el código de inicio de sesión de un proveedor. | `value`, `onInput`, `onSubmit`, `submitting?`, `error?`, `mode?` | 1 |
 | `Markdown` | `Markdown.tsx:20` | Texto Markdown de una respuesta con código, tablas, fórmulas y diagramas. | `children`, `class?`, `texto?` | 10 |
 | `Markdown` | `markdown-render.tsx:25` | Texto Markdown de una respuesta con código, tablas, fórmulas y diagramas. | `children`, `class?`, `texto?` | 0 |
