@@ -297,6 +297,14 @@ export function isInteractiveMcpApp(call: McpAppCall | undefined): boolean {
   return isMessagingConnectCall(call) || parseMessagingCardTarget(call) !== null;
 }
 
+/** Filtro barato: solo un texto con uno de estos orígenes puede traer un enlace de conexión. */
+export function hasAllowedConnectOriginPrefix(text: string): boolean {
+  for (const origin of ALLOWED_MESSAGING_ORIGINS) {
+    if (text.includes(origin)) return true;
+  }
+  return false;
+}
+
 export function canonicalUrlKey(raw: string): string {
   const trimmed = raw.trim();
   try {
