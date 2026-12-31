@@ -2,6 +2,7 @@ import { creditsNotice } from "@danil/tasks";
 import { openBilling } from "../lib/billing";
 import type { CreditsReading } from "../lib/edge";
 import { w } from "../lib/i18n";
+import { NoticeCard } from "./NoticeStack";
 import { StatusNote } from "./StatusNote";
 
 type Words = Parameters<typeof w>[0];
@@ -16,20 +17,21 @@ export function CreditsNotice({ reading, onUseOther, onConnect }: { reading: Cre
   if (!notice || !reading) return null;
   const other = onUseOther ?? onConnect;
   return (
-    <StatusNote
-      testID={`credits-notice-${notice.reason}`}
-      status={{
-        code: notice.reason,
-        clase: "action_required",
-        what: `${w(notice.title as Words)} ${w(notice.body as Words)}`,
-        action: "switch_account",
-        secondaryAction: notice.buy ? "top_up" : undefined,
-        detail: "",
-        reportable: false,
-      }}
-      actionLabels={onUseOther ? undefined : { switch_account: w("chat.credits_notice.connect") }}
-      actions={{ ...(other ? { switch_account: other } : {}), top_up: () => openBilling({ org: reading.org }) }}
-      style={{ paddingHorizontal: 16 }}
-    />
+    <NoticeCard testID={`credits-notice-${notice.reason}`} style={{ marginBottom: 8 }}>
+      <StatusNote
+        status={{
+          code: notice.reason,
+          clase: "action_required",
+          what: `${w(notice.title as Words)} ${w(notice.body as Words)}`,
+          action: "switch_account",
+          secondaryAction: notice.buy ? "top_up" : undefined,
+          detail: "",
+          reportable: false,
+        }}
+        actionLabels={onUseOther ? undefined : { switch_account: w("chat.credits_notice.connect") }}
+        actions={{ ...(other ? { switch_account: other } : {}), top_up: () => openBilling({ org: reading.org }) }}
+        style={{ paddingVertical: 0 }}
+      />
+    </NoticeCard>
   );
 }
