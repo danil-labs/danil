@@ -27,6 +27,8 @@ export type Programar = (run: () => void) => () => void;
 const CADENCIA_STREAM_MS = 32;
 /** Cadencia reducida para hilos en segundo plano fuera de `rAF` (~3 fps). */
 const CADENCIA_FONDO_MS = 350;
+/** Con la ventana oculta o tapada nadie mira: el hilo abierto se pone al día cuatro veces por segundo. */
+const HIDDEN_CADENCE_MS = 250;
 
 function crearProgramadorDeFondo(): Programar {
   return (run) => {
@@ -64,7 +66,7 @@ function crearProgramadorPorCuadro(): Programar {
       respaldo = setTimeout(ejecutar, 1000);
     };
     if (hidden || !hasRaf) {
-      respaldo = setTimeout(ejecutar, hidden ? 50 : 16);
+      respaldo = setTimeout(ejecutar, hidden ? HIDDEN_CADENCE_MS : 16);
     } else {
       const ahora = typeof performance !== "undefined" ? performance.now() : Date.now();
       const falta = CADENCIA_STREAM_MS - (ahora - ultimoPintado);

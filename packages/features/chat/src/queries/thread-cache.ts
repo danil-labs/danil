@@ -3,6 +3,7 @@ import type { HistoryPager } from "../model/history.ts";
 import type { OptimisticHistoryState } from "../model/optimistic-history.ts";
 import { hasUnsettledPrefix } from "../model/optimistic-history.ts";
 import { forget, planEviction, sync, touch, type ThreadOrder } from "../model/threadLru.ts";
+import { rowsWeight } from "../model/threadWeight.ts";
 import type { Msg } from "../screens/Chat.tsx";
 
 type Thread = OptimisticHistoryState & { base: Msg[]; vivo: Msg[] };
@@ -15,6 +16,8 @@ const without = <T,>(all: Readonly<Record<string, T>>, id: string) => {
 /** What `threads-store-core.ts` hands over so a hidden thread can be released and recognized. */
 export type ThreadCacheDeps<H extends Thread> = {
   capacity: number;
+  /** What the hidden threads may weigh together (`threadWeight.ts`). */
+  weightLimit: number;
   workspace: () => string | null;
   active: () => string | null;
   /** Visible elsewhere (subtask cells, live turns, pending permissions): mounted by the shell. */
@@ -81,7 +84,10 @@ export function createThreadCache<H extends Thread>(deps: ThreadCacheDeps<H>) {
       order = sync(order, Object.keys(threads));
       const isProtected = protection();
       const protectedIds = new Set(order.filter(id => isProtected(id, threads[id])));
-      const victims = planEviction({ order, protectedIds, capacity: deps.capacity });
+      const victims = planEviction({
+        order, protectedIds, capacity: deps.capacity,
+        budget: { limit: deps.weightLimit, weightOf: id => rowsWeight(threads[id].base) + rowsWeight(threads[id].vivo) },
+      });
       if (victims.length === 0) return victims;
       deps.flush();
       batch(() => { for (const id of victims) release(id, true); });

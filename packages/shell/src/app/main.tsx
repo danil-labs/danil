@@ -108,6 +108,8 @@ export function mountApp(): Promise<void> {
   trimNativeMenu(window, import.meta.env.DEV);
   acotarSeleccionarTodo(window);
   activarBarrasAlDesplazar();
+  // Aparte del arranque: no hace falta para pintar y la carga web tiene techo.
+  void import("../../../ui/src/lib/windowActivity.ts").then((m) => m.followWindowState(), () => {});
   // Igual que el tema, y por el mismo motivo: leída después de montar, la ventana
   // abriría en español y cambiaría de lengua delante de quien mira.
   aplicarLengua();

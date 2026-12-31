@@ -11,7 +11,7 @@ import { createOptimisticHistory, hasUnsettledPrefix, type OptimisticHistoryStat
 import { type TranscriptMetadata, transcriptEvent } from "../model/transcript-events.ts";
 import { markAnswered } from "../model/answerEnds.ts";
 import { sealLiveIntoBase } from "../model/turnSeal.ts";
-import { MAX_CACHED_HIDDEN } from "../model/threadLru.ts";
+import { MAX_CACHED_HIDDEN, MAX_CACHED_HIDDEN_WEIGHT } from "../model/threadLru.ts";
 import { createThreadCache } from "./thread-cache.ts";
 import { aplicarLote, pruneResolvedMachineWaits, waitEnded, type MachineReadinessRow, type MachineWait } from "./threads-store-helpers.ts";
 
@@ -31,6 +31,8 @@ export function createThreadsCore(deps: {
   protectedSessions?: () => Iterable<string>;
   /** Hidden threads kept painted; `MAX_CACHED_HIDDEN` by default. */
   cacheCapacity?: number;
+  /** What they may weigh together; `MAX_CACHED_HIDDEN_WEIGHT` by default. */
+  cacheWeight?: number;
 }) {
   const { invoke: rpc } = deps;
   let disposed = false;
@@ -167,7 +169,7 @@ export function createThreadsCore(deps: {
     setEstadoAntiguos(all => (all[id] ?? "idle") === pager.older ? all : { ...all, [id]: pager.older });
   };
   const [colaSuelta, setColaSuelta] = createSignal<Readonly<Record<string, Msg[]>>>({});
-  const cache = createThreadCache({ capacity: deps.cacheCapacity ?? MAX_CACHED_HIDDEN, workspace: deps.scope.workspace, active: deps.activeSession,
+  const cache = createThreadCache({ capacity: deps.cacheCapacity ?? MAX_CACHED_HIDDEN, weightLimit: deps.cacheWeight ?? MAX_CACHED_HIDDEN_WEIGHT, workspace: deps.scope.workspace, active: deps.activeSession,
     protectedSessions: deps.protectedSessions, live: deps.liveThreads, loading: cargandoHilo, reading: leyendoLejos, threads: hilos, setThreads: setHilos, saved: workspaceThreads,
     tail: colaSuelta, setTail: setColaSuelta, pagers: historias, projects: proyectosDeHistoria, dropAssistant: assistantHistory.drop, flush: () => deltasPorCuadro.vaciar(),
     dropFlags: id => batch(() => { anotar(setConAntiguos, id, null); anotar(setConRecientes, id, null); anotar(setEstadoAntiguos, id, null); }) });
