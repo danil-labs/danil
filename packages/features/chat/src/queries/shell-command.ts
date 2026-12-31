@@ -232,17 +232,23 @@ export function createShellCommand(deps: ShellCommandDeps) {
   /**
    * Un elemento de la cola sale porque la persona lo pidió: una vez, con la clave de «Enviar de nuevo», y deja la
    * cola solo si el motor lo aceptó. Su id no sirve de clave: mientras siga en `.cola.json`, el motor contesta que
-   * ya lo tiene y no abre turno.
+   * ya lo tiene y no abre turno. Se busca en la copia de su tarea si la cola en mano es de otra o aún no llegó.
    */
   async function enviarDeLaCola(session: string, id: string, again = false) {
     const scope = conversationScope(session);
     if (handoff.blocked(scope) || vivas().includes(session) || settlingTurns().includes(session)) return;
-    const item = (session === sessionId() ? cola() : taskQueues.saved(session)?.items ?? []).find((q: { id: string }) => q.id === id);
-    if (!item || injecting().some((q) => q.session === session && q.id === id)) return;
+    const item = (taskQueues.owner() === session ? cola() : taskQueues.saved(session)?.items ?? []).find((q: { id: string }) => q.id === id);
+    if (!item) return handoff.observe({ kind: "queue-removed", scope, queueItemId: id });
+    if (injecting().some((q) => q.session === session && q.id === id)) return;
     handoff.observe({ kind: "dispatching", scope, itemIds: [id] });
     setInjecting((items) => [...items, { session, id }]);
     try {
-      if (!(await enviar(item, undefined, session === sessionId() ? undefined : { project: scope.project, session }, undefined, resendKey(item, 1), undefined, again ? item : undefined))) return;
+      if (!(await enviar(item, undefined, session === sessionId() ? undefined : { project: scope.project, session }, undefined, resendKey(item, 1), undefined, again ? item : undefined))) {
+        // No salió. Si `enviar` no dijo por qué, el mensaje seguiría escondido detrás de «Preparando…».
+        const { pending, error } = handoff.view(scope);
+        if (pending?.phase === "submitting" && error === null) handoff.observe({ kind: "queue-removed", scope, queueItemId: id });
+        return;
+      }
       taskQueues.sent(id, session, scope.project, again);
     } catch {
       // `enviar` ya lo dijo en el hilo: el elemento se queda en la cola.
@@ -261,7 +267,12 @@ export function createShellCommand(deps: ShellCommandDeps) {
       await pedirDespacho(session);
       handoff.observe({ kind: "handed-over", scope });
     } catch (error) {
-      if (id && unknownCommand(error)) return enviarDeLaCola(session, id);
+      if (id && unknownCommand(error)) {
+        const sending = enviarDeLaCola(session, id);
+        // Si no pudo empezar, nadie lo manda: vuelve a verse en la cola. Si empezó, ya no es del motor y esto no hace nada.
+        handoff.observe({ kind: "handed-over", scope });
+        return sending;
+      }
       handoff.observe({ kind: "rejected", scope, error });
       reportarRechazo(threads, session, error);
       // El motor la retiene desde Detener y al cerrar no se releyó: sin leerlo no se ofrece «mandar».

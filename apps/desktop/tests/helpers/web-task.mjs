@@ -1,13 +1,13 @@
 /** The browser build with one machine and its task `t1` open, over `fake-relay.mjs`. */
 import { boot, sleep } from "./jsdom-app.mjs";
-import { fleet } from "./fake-relay.mjs";
+import { fleet, row } from "./fake-relay.mjs";
 import { waitFor } from "./wait-for.mjs";
 import { oneWorkspaceEdge } from "./web-app-edge.mjs";
 
-/** `features`: what the engine announces when it connects; `null`, nothing yet (`announce` says it later). */
-export async function openWebTask(t, name, engine, { features = null, table = {} } = {}) {
+/** `features`: what the engine announces when it connects; `null`, nothing yet (`announce` says it later). `tasks`: the ones in the rail. */
+export async function openWebTask(t, name, engine, { features = null, tasks = ["t1"], table = {} } = {}) {
   const listed = { workspaces: [{ id: "11", name: "Alpha", context_root: null }], active: "11" };
-  const { Socket, relays: { m1: relay } } = fleet({ m1: { state: "online", ...(features ? { serviceFeatures: features } : {}), table: { ...engine.table, list_workspaces: listed, workspaces_startup: listed, ...table } } });
+  const { Socket, relays: { m1: relay } } = fleet({ m1: { state: "online", ...(features ? { serviceFeatures: features } : {}), table: { ...engine.table, list_live_sessions: ({ project }) => (project === "" || project === "p1" ? tasks.map(row) : []), list_workspaces: listed, workspaces_startup: listed, ...table } } });
   let cursor = 1;
   const events = (list) => relay.push({ type: "events", cursor: cursor++, gap: false, replay: false, runtime: "rt", events: list });
   engine.connect((event) => events([event]));
@@ -30,6 +30,8 @@ export async function openWebTask(t, name, engine, { features = null, table = {}
   const press = () => field().dispatchEvent(new app.w.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
   return {
     app, doc, relay, press,
+    /** Opens another task of the rail, without waiting for it. */
+    look: (id) => doc.querySelector(`[data-sesion$="${id}"]`).click(),
     announce: (list) => relay.push({ type: "engine", contract: null, host_version: null, service_features: list }),
     async write(text) {
       const input = await waitFor(() => { const el = field(); return el && !el.disabled ? el : null; }, "no composer");

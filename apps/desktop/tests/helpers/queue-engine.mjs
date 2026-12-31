@@ -14,6 +14,12 @@ import { engine } from "./fake-relay.mjs";
 
 const FEATURES = ["chat_queue_v1", "chat_queue_dispatch_v1", "chat_queue_known_v1", "provider_handoff_v1", "session_model_v1"];
 
+/** Another task of the same engine, quiet and with nothing queued: only to look elsewhere and come back. */
+const QUIET = {
+  load_queue: () => [], save_queue: () => null, stop_turn: () => null, get_turn: () => ({ state: "idle" }),
+  load_session: ({ id }) => ({ id, provider: "codex", sources: [], model: "gpt-5.6", effort: null, permission_mode: null, can_hand_over: true, turns: [{ role: "user", id: `${id}-u1`, at: 1, text: `encargo de ${id}` }] }),
+};
+
 /** `dispatch: false` is an engine started with `DANIL_QUEUE_DISPATCH=0`: it announces no dispatch and sends no queue. */
 export function queueEngine({ dispatch = true, session = {}, queued = [], live = true } = {}) {
   const S = "t1", W = "11";
@@ -90,6 +96,7 @@ export function queueEngine({ dispatch = true, session = {}, queued = [], live =
   };
   const table = { ...engine };
   for (const [command, answer] of Object.entries(orders)) table[command] = (args) => {
+    if (QUIET[command] && (args?.session ?? args?.id ?? S) !== S) return QUIET[command](args);
     calls.push({ command, args });
     const run = () => {
       const value = typeof answer === "function" ? answer(args) : answer;
@@ -101,9 +108,15 @@ export function queueEngine({ dispatch = true, session = {}, queued = [], live =
   return {
     table, gate, late, calls, launched, features: dispatch ? FEATURES : FEATURES.filter((f) => f !== "chat_queue_dispatch_v1"),
     count: (command) => calls.filter((call) => call.command === command).length,
-    /** How many turns carry that text. */
-    sent: (text) => launched.filter((row) => row.text.split("\n\n").includes(text)).length,
+    /** How many times that text went out, also twice in the same turn. */
+    sent: (text) => launched.flatMap((row) => row.text.split("\n\n")).filter((part) => part === text).length,
     connect: (next) => { push = next; },
+    /** Another window left the queue like this. */
+    replace: (next) => { queue = [...next]; emit("queue"); },
+    /** Another window released the queue: armed, it goes out when the task is free. */
+    release: () => { orders.queue_resume(); },
+    /** The engine does not know whether what is queued went out (queue.rs:162-170). */
+    doubt: () => { queue = queue.map((item) => ({ ...item, uncertain: true })); emit("queue"); },
     queued: () => queue.map((item) => item.text),
     /** The live turn closes: `done`, and then the queue the close lets out. */
     close: ({ ok = !stopped } = {}) => {

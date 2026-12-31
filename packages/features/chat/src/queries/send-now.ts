@@ -192,9 +192,13 @@ export function createSendNow(deps: SendNowDeps) {
     if (!handoffAt(abierta)?.error) await reanudarCola(abierta);
   }
 
-  /** Suelta la cola que retiene el motor, con el orden que se ve ya guardado. Lanza lo que conteste. */
+  /**
+   * Suelta la cola que retiene el motor, con el orden que se ve ya guardado. Lanza lo que conteste. Los dos pasos
+   * van a la tarea y al workspace de cuando se pidió, aunque la persona mire otra cosa mientras se guarda.
+   */
   async function pedirDespacho(id: string) {
-    const soltar = async () => { if (taskQueues.owner() === id) await taskQueues.persist(id, project(), cola()); await resumeQueue(conversationScope(id)); };
+    const scope = conversationScope(id);
+    const soltar = async () => { if (taskQueues.owner() === id) await taskQueues.persist(id, scope.project, cola(), scope); await resumeQueue(scope); };
     const encender = capabilities().wakeMachines;
     // Apagada: se enciende y se repite una vez. Soltarla dos veces no manda nada dos veces.
     await soltar().catch(async (e) => { if (!encender || !unreachable(e)) throw e; await encender(); await soltar(); });

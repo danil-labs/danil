@@ -215,3 +215,120 @@ for (const dispatch of [true, false]) test(`mentions, attachments and what waits
     for (const row of kept) assert.deepEqual([row.attachments, row.task_mentions], [item.attachments, item.task_mentions]);
   }
 });
+
+/** The engine is asked, and its answer waits for `refuse`. */
+function askedInFlight(h) {
+  let refuse;
+  h.engine.gate.queue_resume = () => new Promise((done) => { refuse = done; });
+  return { asked: () => Boolean(refuse), refuse: () => refuse() };
+}
+const thread = (h) => h.doc.querySelector("[data-chat-thread]")?.textContent ?? "";
+
+for (const [name, back] of [["back on the task, before it has loaded", true], ["on the other task", false]]) {
+  test(`going to another task and back while the engine refuses to send its queue, refused ${name}: the window sends it once`, async (t) => {
+    const h = await queuedTask(t, `away-${back}`, { engine: queueEngine({ dispatch: false }), tasks: ["t1", "t2"] });
+    const flight = askedInFlight(h);
+    await closing(h, "receipt first");
+    await until(h, flight.asked, "the engine was not asked");
+    h.look("t2");
+    await until(h, () => thread(h).includes("encargo de t2"), "the other task did not open");
+    if (back) {
+      let load;
+      h.engine.gate.load_session = () => new Promise((done) => { load = done; });
+      h.engine.gate.load_queue = () => new Promise((done) => { setTimeout(done, ROUND_TRIP); });
+      h.look("t1");
+      flight.refuse();
+      await sleep(ROUND_TRIP);
+      h.engine.gate.load_session = h.engine.gate.load_queue = undefined;
+      load?.();
+    } else {
+      flight.refuse();
+      await sleep(ROUND_TRIP);
+      h.look("t1");
+    }
+    await until(h, () => h.engine.sent(TEXT) === 1, "the message never went out");
+    await until(h, () => places(h.doc).thread === 1 && places(h.doc).total === 1, "the thread does not show it once");
+    await sleep(300);
+    assert.equal(h.engine.sent(TEXT), 1);
+    assert.deepEqual(h.engine.queued(), []);
+    assert.ok(!h.doc.body.textContent.includes("Preparando…"), "nothing is being prepared");
+  });
+}
+
+test("the chosen message leaves the queue from elsewhere while the engine is asked: nothing stays being prepared and the next one can be sent", async (t) => {
+  const next = { id: "q9", text: "y esto después", provider: "codex", model: "gpt-5.6", effort: null, permission_mode: null, attachments: [] };
+  const h = await queuedTask(t, "gone", { engine: queueEngine({ dispatch: false }) });
+  const flight = askedInFlight(h);
+  await closing(h, "receipt first");
+  await until(h, flight.asked, "the engine was not asked");
+  h.engine.replace([next]);
+  await until(h, () => places(h.doc, next.text).queue === 1, "the queue was not read again");
+  flight.refuse();
+  await until(h, () => !h.doc.body.textContent.includes("Preparando…") && h.button("mandar"), "«mandar» is not offered");
+  h.engine.gate.queue_resume = undefined;
+  h.button("mandar").click();
+  await until(h, () => h.engine.sent(next.text) === 1, "the next one did not go out");
+  assert.equal(h.engine.sent(TEXT), 0);
+});
+
+/** The window sends a queued message and its `send_message` fails as `fail` says. */
+async function sentByWindow(t, name, fail) {
+  const h = await queuedTask(t, name, { engine: queueEngine({ dispatch: false }) });
+  fail(h.engine);
+  await closing(h, "receipt first");
+  await until(h, () => h.engine.count("send_message") > 0, "the window did not try");
+  return h;
+}
+const settled = async (h) => {
+  await until(h, () => h.engine.sent(TEXT) === 1 && places(h.doc).total === 1 && places(h.doc).thread === 1 && !h.doc.querySelector("[data-outbox-entry]"), "it is not once in the thread", 4000);
+  h.app.w.dispatchEvent(new h.app.w.Event("online"));
+  await sleep(400);
+  assert.equal(h.engine.sent(TEXT), 1, "exactly one turn has it");
+  assert.deepEqual(h.engine.queued(), []);
+  assert.deepEqual(places(h.doc), { queue: 0, pending: 0, thread: 1, total: 1 });
+};
+const keys = (h) => new Set(h.engine.calls.filter((call) => call.command === "send_message").map((call) => call.args.clientMessageId));
+
+for (const arrived of [false, true]) test(`the network drops while the window sends it, ${arrived ? "after" : "before"} the engine took it: it waits outside the queue and goes out once`, async (t) => {
+  const h = await sentByWindow(t, `outbox-${arrived}`, (engine) => {
+    if (arrived) engine.late.send_message = () => Promise.reject(NETWORK);
+    else engine.gate.send_message = () => { throw NETWORK; };
+  });
+  await sleep(300);
+  assert.ok(places(h.doc).total <= 1, `in one place: ${JSON.stringify(places(h.doc))}`);
+  assert.deepEqual(places(h.doc).queue, 0, "it left the queue");
+  assert.deepEqual(h.engine.queued(), []);
+  h.engine.gate.send_message = h.engine.late.send_message = undefined;
+  h.app.w.dispatchEvent(new h.app.w.Event("online"));
+  await settled(h);
+  assert.equal(keys(h).size, 1, "always with the same key");
+});
+
+test("the task is busy when the window sends it: it stays in the queue, only there, and «mandar» sends it once", async (t) => {
+  const h = await sentByWindow(t, "busy", (engine) => engine.occupy());
+  await until(h, () => places(h.doc).queue === 1, "it is not back in the queue");
+  await sleep(200);
+  assert.equal(h.engine.sent(TEXT), 0);
+  assert.deepEqual(places(h.doc), { queue: 1, pending: 0, thread: 0, total: 1 });
+  assert.ok(!h.doc.body.textContent.includes("Preparando…"));
+  h.engine.vacate();
+  (await until(h, () => h.button("mandar"), "«mandar» is not offered")).click();
+  await settled(h);
+  assert.equal(keys(h).size, 1, "with the same key");
+});
+
+for (const launched of [true, false]) test(`«Enviar de nuevo» after a normal send whose answer was ${launched ? "lost with its turn open" : "«uncertain»"}: one turn has it`, async (t) => {
+  const h = await sentByWindow(t, `again-${launched}`, (engine) => {
+    // The engine restarted: what it does not know if it sent it says so, and keeps it marked in the queue.
+    const doubt = () => { engine.doubt(); throw "chat.error.client_message_uncertain"; };
+    if (launched) engine.late.send_message = () => Promise.resolve().then(doubt);
+    else engine.gate.send_message = doubt;
+  });
+  h.engine.gate.send_message = h.engine.late.send_message = undefined;
+  if (launched) h.engine.close();
+  const again = () => h.doc.querySelector('button[aria-label^="Enviar de nuevo"]');
+  await until(h, () => again() && !again().disabled, "«Enviar de nuevo» is not offered");
+  await sleep(200);
+  again().click();
+  await settled(h);
+});
