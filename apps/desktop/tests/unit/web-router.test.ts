@@ -577,3 +577,43 @@ test("a read to a starting VM updates both what and status.what to calm non-waki
     router.close();
   }
 });
+
+test("progressive reads skip duplicate wire RPCs within REFRESH_GAP and re-read after writes, events, or registryChanged", async () => {
+  let sessions = [row("t1")];
+  let workspaces = [{ id: "w", name: "Uno" }];
+  const vm = fakeLink({
+    list_workspaces: () => ({ workspaces, active: "w" }),
+    list_live_sessions: () => sessions,
+    send_message: "t2",
+  });
+  const { router } = web({ cmp_vm: vm });
+  const count = (command: string) => vm.calls.filter((c) => c.command === command).length;
+  try {
+    await router.handle("list_workspaces");
+    await router.handle("list_workspaces");
+    assert.equal(count("list_workspaces"), 1, "immediate second list_workspaces reuses fresh slice");
+
+    router.registryChanged();
+    workspaces = [{ id: "w", name: "Dos" }];
+    await router.handle("list_workspaces");
+    assert.equal(count("list_workspaces"), 2, "registryChanged invalidates listing read gap");
+
+    await router.handle("list_live_sessions", { project: "", open: [] });
+    await router.handle("list_live_sessions", { project: "", open: [] });
+    assert.equal(count("list_live_sessions"), 1, "immediate second list_live_sessions reuses fresh slice");
+
+    sessions = [row("t1"), row("t2")];
+    router.events("cmp_vm", [{ name: "session", payload: { id: "t2" } }]);
+    const afterEvent = (await router.handle("list_live_sessions", { project: "", open: [] })) as { id: string }[];
+    assert.equal(count("list_live_sessions"), 2, "session event invalidates progressive read gap");
+    assert.deepEqual(afterEvent.map((r) => r.id), ["cmp_vm~t1", "cmp_vm~t2"]);
+
+    sessions = [row("t1"), row("t2"), row("t3")];
+    await router.handle("send_message", { project: "p1", session: "cmp_vm~t1", prompt: "hola" }, on("cmp_vm"));
+    const afterWrite = (await router.handle("list_live_sessions", { project: "", open: [] })) as { id: string }[];
+    assert.equal(count("list_live_sessions"), 3, "remote write invalidates progressive read gap");
+    assert.deepEqual(afterWrite.map((r) => r.id), ["cmp_vm~t1", "cmp_vm~t2", "cmp_vm~t3"]);
+  } finally {
+    router.close();
+  }
+});

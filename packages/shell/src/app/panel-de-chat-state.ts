@@ -26,7 +26,7 @@ import { type SessionRow } from "../../../ui/src/lib/session-row.ts";
 import { launcherOf } from "../../../ui/src/lib/tasks/index.ts";
 import { createEffect, createMemo, createResource, createSignal, onCleanup, type Accessor, type Setter } from "solid-js";
 import { agentsReadKey, sharedRead } from "../../../engine-client/src/shared-read.ts";
-import { machines } from "../../../features/machines/src/queries/store";
+import { defaultMachineId } from "../../../features/machines/src/queries/store";
 
 /** Lo que el bloque usaba del cuerpo de App. */
 export type PanelDeChatStateDeps = {
@@ -282,8 +282,7 @@ export function createPanelDeChatState(deps: PanelDeChatStateDeps) {
     const enLaMaquinaDelAgente = (machine: string | null) => (machine ? { headers: { "x-danil-machine": machine } } : undefined);
     const claveDePerfiles = createMemo(() => {
       const m = maquinaDelAgente();
-      const list = machines();
-      const solo = list.find((r) => r.local)?.id ?? (!capabilities().nativeWindow && list.length === 1 ? list[0].id : null);
+      const solo = defaultMachineId();
       return `${pp.proyecto ?? project()}\u0000${m && m !== solo ? m : ""}`;
     });
     const perfilesDelProyecto = createMemo(() => { const [p, m] = claveDePerfiles().split("\u0000"); return watchProfiles(p, m || null); });

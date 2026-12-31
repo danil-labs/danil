@@ -20,8 +20,8 @@
       "GET /v1/identity/organizations": 0
     },
     "rpc": {
-      "list_workspaces": 2,
-      "workspaces_startup": 3,
+      "list_workspaces": 1,
+      "workspaces_startup": 1,
       "list_workspace_attention": 2,
       "list_permission_modes": 1,
       "list_slash_menu": 0,
@@ -32,7 +32,7 @@
       "list_spaces": 0,
       "chat_background": 1,
       "list_models": 1,
-      "list_live_sessions": 3,
+      "list_live_sessions": 2,
       "list_providers": 1,
       "list_agents": 2,
       "list_agent_status": 2,
@@ -44,13 +44,13 @@
     "sockets": 1,
     "httpRequestPayloadBytes": 22,
     "httpResponsePayloadBytes": 1729,
-    "wsSentPayloadBytes": 4080,
-    "wsReceivedPayloadBytes": 3632
+    "wsSentPayloadBytes": 3537,
+    "wsReceivedPayloadBytes": 2953
   },
   "idle": {
     "http": {
-      "GET /v1/identity/sessions": 2,
-      "GET /v1/identity/sessions/catalog": 2,
+      "GET /v1/identity/sessions": 0,
+      "GET /v1/identity/sessions/catalog": 0,
       "GET /v1/capabilities": 0,
       "GET /v1/identity/me": 0,
       "GET /v1/workspaces": 0,
@@ -88,7 +88,7 @@
     },
     "sockets": 1,
     "httpRequestPayloadBytes": 22,
-    "httpResponsePayloadBytes": 1450,
+    "httpResponsePayloadBytes": 512,
     "wsSentPayloadBytes": 2155,
     "wsReceivedPayloadBytes": 1090
   },

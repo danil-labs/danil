@@ -73,6 +73,13 @@ class Miss<R> {
   constructor(reply: R) { this.reply = reply; }
 }
 
+/** True cuando un observador de consulta recibe un 401 envuelto en `Miss` (p. ej. `GET /v1/machines`). */
+export function isUnauthorizedQueryError(error: unknown): boolean {
+  if (!(error instanceof Miss) || !error.reply || typeof error.reply !== "object") return false;
+  const reply = error.reply as { kind?: unknown; status?: unknown };
+  return reply.kind === "unauthorized" || reply.status === 401;
+}
+
 /**
  * Lee `queryKey` por la caché: la respuesta buena (2xx) se reutiliza `staleTime`; cualquier otra se devuelve sin
  * guardarse. `fresh` no reutiliza lo guardado (quien sabe que el estado cambió), pero sí la lectura en curso.

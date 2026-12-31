@@ -4,7 +4,7 @@ import { startVisibleInterval } from "../../../../ui/src/lib/sharedClock.ts";
 import { type Frase } from "../../../../ui/src/lib/prose.ts";
 import { type SenderTask } from "../../../../ui/src/lib/recipients.ts";
 import { deliver } from "../../../../host/src/serviceEvents.ts";
-import { isNoMachines, machineAvailability } from "../../../../host/src/platform.ts";
+import { capabilities, isNoMachines, machineAvailability } from "../../../../host/src/platform.ts";
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { claveDe, prosaDe } from "../../../../ui/src/Failure";
 import { doneOutcome } from "../model/failures.ts";
@@ -115,17 +115,20 @@ export function createAttachmentsMount(deps: AttachmentsMountDeps) {
     let aplicadaDeLista: Startup | null = null;
     // El token de la lectura de arranque en vuelo; la lista lo muda al workspace que abre.
     let startupRead: { token: ReadErrorToken } | null = null;
-    void callEngine<Startup>("list_workspaces").then((lista) => {
-      if (arranqueLlego || workspaceRequest !== 0 || bloqueo()) return;
-      if (!listaBasta(lista)) return;
-      aplicadaDeLista = lista;
-      const aplicada = aplicar(lista);
-      // `aplicar` muda de workspace y limpia los errores antes de su primer `await`.
-      if (startupRead) startupRead.token = setStartupReadError.rescope(startupRead.token);
-      return aplicada;
-    }).catch(() => {
-      // Sin lista se espera al arranque, como antes: su error es el que se pinta.
-    });
+    const localSetup = !!capabilities().localSetup;
+    if (localSetup) {
+      void callEngine<Startup>("list_workspaces").then((lista) => {
+        if (arranqueLlego || workspaceRequest !== 0 || bloqueo()) return;
+        if (!listaBasta(lista)) return;
+        aplicadaDeLista = lista;
+        const aplicada = aplicar(lista);
+        // `aplicar` muda de workspace y limpia los errores antes de su primer `await`.
+        if (startupRead) startupRead.token = setStartupReadError.rescope(startupRead.token);
+        return aplicada;
+      }).catch(() => {
+        // Sin lista se espera al arranque, como antes: su error es el que se pinta.
+      });
+    }
     // Que el servicio no conteste todavía no es una respuesta. Recién
     // instalado arranca en frío —`workspaces_startup` tardó nueve segundos
     // en una medición— y el primer intento de la ventana se pasa del plazo:
@@ -134,7 +137,8 @@ export function createAttachmentsMount(deps: AttachmentsMountDeps) {
       const read = { token: setStartupReadError.begin() };
       startupRead = read;
       try {
-        const a = await callEngine<Startup>("workspaces_startup");
+        // En web no hay migración local ni bloqueo: `list_workspaces` y `workspaces_startup` leen lo mismo.
+        const a = await callEngine<Startup>(localSetup ? "workspaces_startup" : "list_workspaces");
         arranqueLlego = true;
         // `bloqueo` no pasa por `aplicar`: es lo que lo hace seguro. Viene
         // con `workspaces` y `active` vacíos, que para `aplicar` significan

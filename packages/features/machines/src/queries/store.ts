@@ -38,6 +38,10 @@ const [machines, setMachines] = createRoot(() => createSignal<Machine[]>([]));
 const [cloudInventory, setCloudInventory] = createRoot(() => createSignal<"initial" | "settled">("settled"));
 export { machines, cloudInventory, setCloudInventory };
 
+/** La máquina implícita de la ventana: la local en escritorio, o la única máquina en web. */
+export const defaultMachineId = (list: readonly Machine[] = machines()): string | null =>
+  list.find((m) => m.local)?.id ?? (!capabilities().nativeWindow && list.length === 1 ? list[0].id : null);
+
 let machinesRead = 0;
 let machinesBurst: Promise<void> | null = null;
 const readMachines = (): Promise<void> => {

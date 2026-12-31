@@ -419,14 +419,23 @@ function createRouterCore(config: RouterConfig) {
     return JSON.stringify(va) !== JSON.stringify(vb);
   };
 
+  const readId = (envelope: Envelope) =>
+    JSON.stringify([envelope.machine, envelope.command, envelope.workspace, fleet.argsFor(envelope.machine, envelope.args ?? {})]);
+
+  const clearMachineLastRead = (machine: string) => {
+    const prefix = `[${JSON.stringify(machine)},`;
+    for (const id of [...lastRead.keys()]) if (id.startsWith(prefix)) lastRead.delete(id);
+  };
+
   /** Pregunta otra vez a `envelope.machine` si hace rato que no; si su rebanada cambió, la ventana relee. */
   function refresh(envelope: Envelope, before: Slice | null) {
-    const id = JSON.stringify([envelope.machine, envelope.command, envelope.workspace, fleet.argsFor(envelope.machine, envelope.args ?? {})]);
+    const id = readId(envelope);
     const last = lastRead.get(id) ?? 0;
     if (Date.now() - last < REFRESH_GAP) return;
     lastRead.set(id, Date.now());
     void fleet.read(envelope).then(
       (slice) => {
+        if (slice.has && slice.status === "ok") lastRead.set(id, Date.now());
         if (envelope.command === "list_live_sessions" && slice.has) {
           sessionReads.set(JSON.stringify([envelope.machine, envelope.workspace, envelope.args?.project]), envelope);
         }
@@ -493,7 +502,14 @@ function createRouterCore(config: RouterConfig) {
     else if (settles || slices.some(slice => slice?.has)) timer = setTimeout(finish, 0);
     const live = envelopes.map(async (envelope, i) => {
       const before = slices[i];
+      const id = readId(envelope);
+      const exact = fleet.peek(envelope);
+      if (!needsFresh[i] && exact?.has && exact.status === "ok" && Date.now() - (lastRead.get(id) ?? 0) < REFRESH_GAP) {
+        return;
+      }
+      lastRead.set(id, Date.now());
       const slice = await fleet.read(envelope);
+      if (slice.has && slice.status === "ok") lastRead.set(id, Date.now());
       if (envelope.command === "list_live_sessions") freshSessions.delete(freshSessionKey(envelope.machine, envelope.workspace));
       slices[i] = slice;
       if (envelope.command === "list_live_sessions" && slice.has) sessionReads.set(JSON.stringify([envelope.machine, envelope.workspace, envelope.args?.project]), envelope);
@@ -536,7 +552,10 @@ function createRouterCore(config: RouterConfig) {
       rereadOnline.add(machine);
       void fleet
         .untilOnline(machine)
-        .then(() => config.onSlices?.(["workspaces", "projects", "sessions", "attention", "mentions"]))
+        .then(() => {
+          clearMachineLastRead(machine);
+          config.onSlices?.(["workspaces", "projects", "sessions", "attention", "mentions"]);
+        })
         .catch(() => {})
         .finally(() => rereadOnline.delete(machine));
     }
@@ -733,6 +752,7 @@ function createRouterCore(config: RouterConfig) {
     if (command === "task_blockers" && fleet.power(machine) === "off") return { unsaved: [], not_finished: false };
     if (classOf(command) !== "read") {
       const value = await fleet.call(envelope);
+      clearMachineLastRead(machine);
       // Con la máquina apagada el relay la guardó y su copia ya la refleja: la lista se relee de allá.
       if (isDeferrable(command)) deferredChanged(machine);
       if (SESSION_WRITE.has(command)) sessionsChanged(machine, workspace);
@@ -754,7 +774,7 @@ function createRouterCore(config: RouterConfig) {
 
   /** Una escritura remota de tareas invalida las lecturas y copias locales de esa máquina. */
   function sessionsChanged(machine: string, workspace: string | null) {
-    for (const id of [...lastRead.keys()]) if (id.startsWith(`[${JSON.stringify(machine)},`)) lastRead.delete(id);
+    clearMachineLastRead(machine);
     if (workspace) {
       const known = index.get(indexKey(workspace, machine, "tasks"));
       if (known) known.stale = true;
@@ -765,7 +785,7 @@ function createRouterCore(config: RouterConfig) {
 
   /** Cambió la cola de aplazadas de `machine`: sus lecturas salen otra vez al relay ya, sin esperar el respiro. */
   function deferredChanged(machine: string) {
-    for (const id of [...lastRead.keys()]) if (id.startsWith(`[${JSON.stringify(machine)},`)) lastRead.delete(id);
+    clearMachineLastRead(machine);
     notify("list_live_sessions");
   }
 
@@ -1092,10 +1112,10 @@ function createRouterCore(config: RouterConfig) {
     // Un cambio de tarea, carpeta, portafolio o espacio (`cli-changed`)
     // invalida el intervalo: la relectura que dispara el evento debe consultar
     // la VM aunque acabemos de leer su lista.
-    if (list.some((event) => event.name === "session" || event.name === "cli-changed")) {
-      for (const id of lastRead.keys()) {
+    if (list.some((event) => event.name === "session" || event.name === "cli-changed" || event.name === "attention")) {
+      for (const id of [...lastRead.keys()]) {
         const [owner, command] = JSON.parse(id) as [string, string];
-        if (owner === machine && FAN.has(command)) lastRead.delete(id);
+        if (owner === machine && (FAN.has(command) || LISTING.has(command))) lastRead.delete(id);
       }
     }
     // `machine-usage` y `loopback-login` no dicen de qué máquina llegan: se marcan con `machine`.
@@ -1156,12 +1176,17 @@ function createRouterCore(config: RouterConfig) {
     unlisted: () => unlisted,
     forget(machine: string) {
       attention.forget(machine);
+      clearMachineLastRead(machine);
       for (const [key, envelope] of sessionReads) if (envelope.machine === machine) sessionReads.delete(key);
       for (const key of freshSessions) if (key.startsWith(`${machine}\0`)) freshSessions.delete(key);
     },
     /** El registro de la cuenta cambió (un workspace recién vinculado): la próxima lista lo vuelve a leer. */
     registryChanged() {
       registryAt = 0;
+      for (const id of [...lastRead.keys()]) {
+        const [, command] = JSON.parse(id) as [string, string];
+        if (LISTING.has(command)) lastRead.delete(id);
+      }
     },
     close() {
       sessionReads.clear();
