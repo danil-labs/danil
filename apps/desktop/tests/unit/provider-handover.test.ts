@@ -47,6 +47,13 @@ test("no saber qué anuncia la máquina no bloquea; un «no» suyo o del motor, 
   assert.equal(handOverReason(tarea({ announced: null, running: true })), "chat.handover.busy");
 });
 
+test("lo que solo dijo la copia de este cliente no bloquea; lo que se ve y lo que anuncia la máquina, sí", () => {
+  assert.equal(handOverReason(tarea({ state: estado({ can: null }) })), null);
+  assert.equal(handOverReason(tarea({ announced: null, state: estado({ can: null }) })), null);
+  assert.equal(handOverReason(tarea({ state: estado({ can: null }), running: true })), "chat.handover.busy");
+  assert.equal(handOverReason(tarea({ announced: false, state: estado({ can: null }) })), "chat.handover.unsupported");
+});
+
 test("el motivo del motor es el que se muestra", () => {
   for (const clave of [
     "chat.handover.adopted",

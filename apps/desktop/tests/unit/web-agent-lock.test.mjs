@@ -14,8 +14,9 @@ const TWO_AGENTS = {
   list_models: ({ provider }) => ({ provider, models: provider === "claude" ? [model("opus", "Opus 9")] : [model("gpt-5.6", "GPT-5.6")], fallback: false }),
 };
 
-async function picker(t, name, { live = false, session = {}, table = {}, ...options } = {}) {
+async function picker(t, name, { live = false, session = {}, table = {}, prepare = () => {}, ...options } = {}) {
   const engine = queueEngine({ live, session });
+  prepare(engine);
   const web = await openWebTask(t, `lock-${name}`, engine, { ...options, table: { ...TWO_AGENTS, ...table } });
   const trigger = await waitFor(() => web.doc.querySelector('button[aria-label^="Modelo"]'), "no model picker");
   await sleep(200);
@@ -64,4 +65,35 @@ test("the engine refuses the change on sending: the refusal is on screen and the
   await waitFor(() => h.doc.body.textContent.includes("El cambio de proveedor caducó"), "the refusal is not shown");
   assert.equal(h.engine.launched.length, 0);
   assert.ok(h.doc.body.textContent.includes("sigue con el otro agente") || h.doc.querySelector("textarea").value.includes("sigue con el otro agente"));
+});
+
+/** What this client keeps of a conversation lives here between two windows of the same browser. */
+function browserStorage() {
+  const rows = new Map();
+  const ask = (value) => { const request = {}; queueMicrotask(() => { request.result = value; request.onsuccess?.(); }); return request; };
+  const store = { getAll: () => ask([...rows.values()]), get: (key) => ask(rows.get(key)), put: (row) => { rows.set(row.key, row); return ask(row.key); }, delete: (key) => { rows.delete(key); return ask(undefined); } };
+  const db = { objectStoreNames: { contains: () => true }, transaction: () => ({ objectStore: () => store }), close: () => {} };
+  return { rows, open: () => ask(db), deleteDatabase: () => ask(undefined) };
+}
+
+for (const [name, session, reason] of [
+  ["says no", { can_hand_over: false, hand_over_blocked: "chat.handover.child" }, "Una tarea creada por otra tarea conserva el proveedor con que nació."],
+  ["is an old one that does not send the field", { can_hand_over: undefined }, "Esta tarea no puede cambiar de proveedor."],
+]) test(`a task painted from this client's copy does not lock; it does once its engine answers and ${name}`, async (t) => {
+  const before = globalThis.indexedDB, disk = browserStorage();
+  Object.defineProperty(globalThis, "indexedDB", { value: disk, configurable: true, writable: true });
+  t.after(() => { Object.defineProperty(globalThis, "indexedDB", { value: before, configurable: true, writable: true }); });
+  const first = await openWebTask(t, `copy-first-${session.can_hand_over}`, queueEngine({ live: false }), {});
+  await waitFor(() => disk.rows.size > 0, "nothing was kept of the task");
+  first.app.w.dispatchEvent(new first.app.w.Event("pagehide"));
+
+  let answer;
+  const h = await picker(t, `copy-${session.can_hand_over}`, { session, prepare: (engine) => { engine.late.load_session = () => new Promise((done) => { answer = done; }); } });
+  assert.ok(answer, "the engine has not answered yet");
+  assert.equal(h.why(), null, "the copy is not an answer of the engine");
+  assert.equal(h.locked(), false);
+  h.engine.late.load_session = undefined;
+  answer();
+  await waitFor(() => h.why() === reason, "the real «no» does not say why");
+  assert.equal(h.locked(), true);
 });

@@ -10,7 +10,8 @@ import { isDanilCreditsModel } from "../../../../ui/src/lib/tasks/index.ts";
 
 /** Lo que `load_session` dijo de la tarea: si puede, por qué no y con cuál corre hoy. */
 export type HandoverState = {
-  can: boolean;
+  /** `null` si el motor todavía no contestó y solo se tiene la copia de este cliente. */
+  can: boolean | null;
   /** La clave `chat.handover.*` del rechazo que dio el motor. */
   blocked: string | null;
   /** El CLI de la sesión, no el proveedor del modelo. */
@@ -45,7 +46,8 @@ export function handOverReason(gate: HandoverGate): string | null {
   if (!gate.session) return null;
   if (gate.handler) return "chat.handover.handler";
   if (gate.state?.blocked) return gate.state.blocked;
-  if (gate.announced === false || (gate.state && !engineAllows({ can_hand_over: gate.state.can }))) {
+  const said = gate.state?.can ?? null;
+  if (gate.announced === false || (said !== null && !engineAllows({ can_hand_over: said }))) {
     return "chat.handover.unsupported";
   }
   if (gate.running) return "chat.handover.busy";
