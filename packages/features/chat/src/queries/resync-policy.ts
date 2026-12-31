@@ -15,6 +15,9 @@ export function eventDrivenTurns(machines: readonly MachineLike[]): boolean {
 /** Con turnos en marcha y sin sondeo, cada cuánto se comprueba que sigan: un cierre cuyo aviso se perdió no se queda «pensando». */
 export const LIVE_CHECK_MS = 30_000;
 
+/** `focus` y `visibilitychange` llegan juntos: una relectura de la tarea abierta por regreso. */
+export const REREAD_COOLDOWN_MS = 2_000;
+
 const ACCEPTED = "accepted";
 const ACCEPTED_GRACE_MS = 15_000;
 /** Un envío que el motor ya aceptó y todavía no anuncia su turno. */
