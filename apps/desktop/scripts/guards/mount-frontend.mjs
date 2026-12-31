@@ -5,7 +5,7 @@
  * Verifica que el árbol monta, no su aspecto nativo.
  */
 import assert from "node:assert/strict";
-import { sleep } from "../../tests/helpers/jsdom-app.mjs";
+import { sleep, waitFor } from "../../tests/helpers/jsdom-app.mjs";
 import { RESPONSES, WITH_TASK, boot } from "../../tests/helpers/mount-guard.mjs";
 
 /**
@@ -80,14 +80,13 @@ if (!broken) {
   inputField.dispatchEvent(new normal.w.InputEvent("input", { bubbles: true }));
   await sleep(10);
   normal.w.document.querySelector('button[aria-label="Preguntar"]')?.click();
-  await sleep(100);
   // Mandar el primer mensaje mueve la caja del centro al pie y la remonta: sin
   // recuperar el foco, encolar lo siguiente pide otro clic. Es el único
-  // `focus()` automático que el compositor tiene derecho a hacer.
-  if (normal.w.document.activeElement !== normal.w.document.querySelector("textarea")) {
-    console.error("Tras mandar el primer mensaje el compositor no recuperó el foco.");
-    process.exit(1);
-  }
+  // `focus()` automático que el compositor tiene derecho a hacer. Llega tras el
+  // pintado (`focusAfterPaint`), así que se espera a él y no un tiempo fijo.
+  await waitFor(() => normal.w.document.activeElement === normal.w.document.querySelector("textarea"), {
+    message: "Tras mandar el primer mensaje el compositor no recuperó el foco.",
+  });
   const modelAfterStart = normal.w.document.querySelector(
     'button[aria-label="Modelo: GPT-5.5"]',
   );
