@@ -33,6 +33,7 @@ export type ShellCommandDeps = {
   effort: Accessor<string>;
   enCache: Accessor<boolean>;
   engineCanDispatch: ReturnType<typeof createThreadStream>["engineCanDispatch"];
+  mayDispatch: ReturnType<typeof createThreadStream>["mayDispatch"];
   enviar: ReturnType<typeof createSend>["enviar"];
   esperando: Accessor<boolean>;
   grupos: Accessor<string[]>;
@@ -55,8 +56,9 @@ export type ShellCommandDeps = {
   project: Accessor<string>;
   projectCatalog: ProjectsPort;
   quitarDeLaCola: ReturnType<typeof createResyncCommands>["quitarDeLaCola"];
-  reanudarCola: ReturnType<typeof createSendNow>["reanudarCola"];
+  pedirDespacho: ReturnType<typeof createSendNow>["pedirDespacho"];
   refreshFolder: ReturnType<typeof createAttachments>["refreshFolder"];
+  releerCola: (session: string) => void;
   refreshSessions: (proyectos: string[]) => Promise<void>;
   retirarNaciendo: (id: string) => { project: string; row: SessionRow; }[];
   sesiones: Accessor<Record<string, SessionRow[]>>;

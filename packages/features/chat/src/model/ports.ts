@@ -134,6 +134,7 @@ export type CreateEngineQueue = (env: {
   notStoppableYet: (session: string) => void;
 }) => {
   engineCanDispatch: (session: string | null | undefined) => boolean;
+  mayDispatch: (session: string) => boolean;
   turnStarted: (scope: EngineScope) => void;
   stopTurn: (scope: EngineScope) => Promise<false | undefined>;
   turnClosed: (session: string) => void;

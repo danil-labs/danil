@@ -6,7 +6,7 @@ import { handoffStatus } from "../../model/handoffStatus";
 import Adjuntos from "../Attachments";
 
 
-/** Queue owns pending text; once dispatch begins the transcript owns its optimistic message. */
+/** Queue owns pending text; once this window sends it, the transcript owns its optimistic message. */
 export function PendingHandoff(props: {
   handoff: HandoffPresentation;
   bubble: Component<ParentProps>;
@@ -16,7 +16,7 @@ export function PendingHandoff(props: {
   preview?: ComponentProps<typeof Adjuntos>["preview"];
   renderPdf: (props: { base64: string; name: string }) => JSX.Element;
 }) {
-  const pending = () => props.handoff?.phase === "waiting-close" ? props.handoff.pendingMessage : null;
+  const pending = () => props.handoff && "pendingMessage" in props.handoff ? props.handoff.pendingMessage : null;
   const visible = () => props.handoff && (props.handoff.phase === "waiting-close" || props.showStatus !== false) ? props.handoff : null;
   return <Show when={visible()}>{handoff => <section class="col-start-1 min-w-0" data-chat-handoff={handoff().phase}>
     <Show when={pending()}>{message => <div class={props.userClass} data-pending-handoff-input="">

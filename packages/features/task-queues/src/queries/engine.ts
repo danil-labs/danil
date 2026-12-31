@@ -1,5 +1,6 @@
 import { QUEUE_DISPATCH_FEATURE, QUEUE_FEATURE } from "../model.ts";
 import type { EngineScope, Machine, Route } from "../model.ts";
+import { mayUseFeature } from "../../../../host/src/machine.ts";
 
 type Invoke = <T>(command: string, args: Record<string, unknown>, options?: Route) => Promise<T>;
 type TurnState = { state?: string; turn_id?: string };
@@ -33,6 +34,13 @@ export function createEngineQueue(env: {
    */
   const engineCanDispatch = (session: string | null | undefined): boolean =>
     !!session && announces(session, QUEUE_FEATURE) && announces(session, QUEUE_DISPATCH_FEATURE);
+
+  /**
+   * Whether to ask that engine to send its queue: yes, unless it is known not to. Until its features arrive only
+   * `queue_resume` can tell; this window sending on a guess would leave the message in the engine's queue, unsent.
+   */
+  const mayDispatch = (session: string): boolean =>
+    [QUEUE_FEATURE, QUEUE_DISPATCH_FEATURE].every((feature) => mayUseFeature(env.machines(), env.machineOf(session), feature));
 
   // `stop_turn_if` only where the call reaches the engine as the person: Desk to its own
   // engine over IPC. The account relay token and connect.danil.ai do not carry the person.
@@ -87,7 +95,7 @@ export function createEngineQueue(env: {
   }
 
   return {
-    engineCanDispatch, turnStarted, stopTurn,
+    engineCanDispatch, mayDispatch, turnStarted, stopTurn,
     /** The turn closed (`done`): the next Stop reads the turn again. */
     turnClosed: (session: string) => { seen.delete(session); },
     /** Releases a held queue: it goes out now if the task is free, else when its turn closes. */

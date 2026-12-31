@@ -4,6 +4,10 @@
 Gestión de colas de turnos de tareas en el motor.
 Controla la reanudación de colas pausadas, cancelación condicional de turnos (`stop_turn_if`) y consulta de turnos encolados.
 
+Quién despacha la cola tiene tres respuestas: `engineCanDispatch` (consta que el motor), `!mayDispatch` (consta que
+no, y la manda la ventana) y, en medio, no se sabe todavía. Entonces se le pide al motor con `queue_resume` y la
+ventana solo la manda si contesta `service.error.command`; con cualquier otro fallo el mensaje se queda en la cola.
+
 ## Qué expone
 Exporta desde `src/index.ts`:
 - Stores y consultas de cola: `createTaskQueues`, `QueueScope`, `createEngineQueue`.

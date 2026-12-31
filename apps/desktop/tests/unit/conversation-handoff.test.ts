@@ -108,6 +108,49 @@ test("an engine that does not send the queue keeps the chosen message pending wh
   assert.equal(f.handoff.view(scope).pending?.queueItemId, "one"); f.dispose();
 });
 
+/** A chosen message whose turn already closed, handed to the engine that sends the queue. */
+async function handedToEngine() {
+  const f = fixture(); f.idle(); await f.handoff.replaceWithQueued(scope, "one");
+  f.handoff.observe({ kind: "dispatching", scope, itemIds: ["one"], by: "engine" });
+  return f;
+}
+test("while the engine takes the message it is still painted; sent by the window, its own bubble paints it", async () => {
+  const f = await handedToEngine();
+  assert.deepEqual(f.handoff.presentation(scope), { phase: "submitting", queueItemId: "one", pendingMessage: { text: "queued text" } });
+  f.queued.delete("one");
+  assert.deepEqual(f.handoff.presentation(scope), { phase: "submitting", queueItemId: "one" });
+  f.handoff.observe({ kind: "started", scope });
+  assert.equal(f.handoff.presentation(scope), null); f.dispose();
+});
+test("an engine that has the queue released gives the message back to the queue, without a failure", async () => {
+  const f = await handedToEngine();
+  f.handoff.observe({ kind: "handed-over", scope });
+  assert.equal(f.handoff.view(scope).pending, null); assert.equal(f.handoff.blocked(scope), false);
+  assert.deepEqual(f.failures, []); assert.deepEqual(f.released, ["one"]); f.dispose();
+});
+test("an engine that did not answer gives the message back to the queue with its failure, and it can be chosen again", async () => {
+  const f = await handedToEngine();
+  f.handoff.observe({ kind: "rejected", scope, error: new Error("io") });
+  assert.equal(f.handoff.view(scope).pending, null); assert.deepEqual(f.failures, ["one"]);
+  await f.handoff.replaceWithQueued(scope, "one"); assert.deepEqual(f.released, ["one", "one"]); f.dispose();
+});
+test("an engine that refuses to send its queue leaves the same message to the window, released once", async () => {
+  const f = await handedToEngine();
+  assert.equal(f.handoff.blocked(scope), false);
+  f.handoff.observe({ kind: "dispatching", scope, itemIds: ["one"] });
+  assert.deepEqual(f.handoff.presentation(scope), { phase: "submitting", queueItemId: "one" });
+  f.handoff.observe({ kind: "handed-over", scope });
+  assert.equal(f.handoff.view(scope).pending?.phase, "submitting", "what the window sends is not the engine's to give back");
+  assert.deepEqual(f.released, ["one"]); f.dispose();
+});
+test("a message the window could not send can be sent again", async () => {
+  const f = fixture(); f.idle(); await f.handoff.replaceWithQueued(scope, "one");
+  f.handoff.observe({ kind: "dispatching", scope, itemIds: ["one"] });
+  await f.handoff.replaceWithQueued(scope, "one"); assert.deepEqual(f.released, ["one"], "not while it is on its way");
+  f.handoff.observe({ kind: "rejected", scope, error: new Error("busy") });
+  await f.handoff.replaceWithQueued(scope, "one"); assert.deepEqual(f.released, ["one", "one"]); f.dispose();
+});
+
 test("onStopSettled observes the updated barrier synchronously for declined and failed stops", async () => {
   for (const mode of ["declined", "failed"] as const) {
     const observed: { outcome: string; stopping: boolean; hasError: boolean }[] = [];

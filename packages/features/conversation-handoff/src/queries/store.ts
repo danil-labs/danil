@@ -8,7 +8,7 @@ const EMPTY: HandoffView = { stopping: false, pending: null, error: null, releas
 type Barrier = { kind: "in-flight"; promise: Promise<void> } | { kind: "acknowledged" | "declined" } | { kind: "failed"; error: unknown };
 type Cancelling = { kind: "cancelling"; scope: ConversationScope; barrier: Barrier; terminal: "unseen" | "observed"; queueItemId: string | null };
 type Entry = Cancelling | { kind: "ready" | "awaiting-start"; scope: ConversationScope; queueItemId: string }
-  | { kind: "submitting"; scope: ConversationScope; queueItemId: string; error: unknown | null };
+  | { kind: "submitting"; scope: ConversationScope; queueItemId: string; error: unknown | null; by?: "engine" };
 /** Local cancellation barriers and queue references; execution remains with the runtime. */
 export function createConversationHandoff(deps: Dependencies) {
   const entries = new Map<string, Entry>();
@@ -83,7 +83,8 @@ export function createConversationHandoff(deps: Dependencies) {
       batch(() => { if (deps.queue.select(entry.scope, id)) { entry.queueItemId = id; publish(); settle(entry); } });
       return completion;
     }
-    if (entry?.kind !== "cancelling" && entry?.queueItemId === id) return Promise.resolve();
+    const failed = entry?.kind === "submitting" && entry.error !== null;
+    if (entry?.kind !== "cancelling" && entry?.queueItemId === id && !failed) return Promise.resolve();
     if (deps.runtime.active(scope)) return beginCancellation(scope, id);
     batch(() => {
       const next: Entry = { kind: "ready", scope: capture(scope), queueItemId: id };
@@ -99,8 +100,9 @@ export function createConversationHandoff(deps: Dependencies) {
     if (!entry) return;
     if (fact.kind === "terminal" && entry.kind === "cancelling") { entry.terminal = "observed"; settle(entry); }
     else if (fact.kind === "terminal" && (entry.kind === "submitting" || entry.kind === "awaiting-start")) { entries.delete(key(entry.scope)); publish(); }
-    else if (fact.kind === "dispatching" && entry.kind === "ready" && fact.itemIds.includes(entry.queueItemId)) {
-      entries.set(key(entry.scope), { kind: "submitting", scope: entry.scope, queueItemId: entry.queueItemId, error: null }); publish();
+    // From `submitting` too: the engine refused to send its queue and this window sends the message.
+    else if (fact.kind === "dispatching" && (entry.kind === "ready" || entry.kind === "submitting") && fact.itemIds.includes(entry.queueItemId)) {
+      entries.set(key(entry.scope), { kind: "submitting", scope: entry.scope, queueItemId: entry.queueItemId, error: null, by: fact.by }); publish();
     } else if (fact.kind === "accepted" && entry.kind === "submitting") {
       entries.set(key(entry.scope), { kind: "awaiting-start", scope: entry.scope, queueItemId: entry.queueItemId }); publish();
     } else if (fact.kind === "started" && (entry.kind === "submitting" || entry.kind === "awaiting-start")) { entries.delete(key(entry.scope)); publish(); }
@@ -111,6 +113,10 @@ export function createConversationHandoff(deps: Dependencies) {
       if (entry.kind === "cancelling" && entry.barrier.kind !== "failed") { entry.queueItemId = null; settle(entry); }
       else entries.delete(key(entry.scope));
       publish();
+    // The engine has the queue released, or did not answer: either way the message is where it was, in the queue.
+    } else if ((fact.kind === "handed-over" || fact.kind === "rejected") && entry.kind === "submitting" && entry.by === "engine") {
+      entries.delete(key(entry.scope)); publish();
+      if (fact.kind === "rejected") deps.queue.failed(entry.scope, entry.queueItemId, fact.error);
     } else if (fact.kind === "rejected" && entry.kind === "submitting" && entry.error === null) {
       entry.error = fact.error; publish(); deps.queue.failed(entry.scope, entry.queueItemId, fact.error);
     }
@@ -130,8 +136,10 @@ export function createConversationHandoff(deps: Dependencies) {
   function presentation(scope: ConversationScope): HandoffPresentation {
     const state = view(scope), pending = state.pending;
     if (!pending || state.error !== null) return null;
-    if (pending.phase !== "waiting-close") return { phase: pending.phase, queueItemId: pending.queueItemId };
+    const entry = entries.get(key(scope)), engine = entry?.kind === "submitting" && entry.by === "engine";
+    if (pending.phase !== "waiting-close" && !engine) return { phase: pending.phase, queueItemId: pending.queueItemId };
     const message = deps.queue.message(scope, pending.queueItemId);
+    if (engine) return { phase: "submitting", queueItemId: pending.queueItemId, ...(message ? { pendingMessage: message } : {}) };
     return message ? { phase: "waiting-close", pendingMessage: message, queueItemId: pending.queueItemId } : null;
   }
   return { requestStop, replaceWithQueued, observe, view, presentation,

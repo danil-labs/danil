@@ -192,13 +192,16 @@ export function createSendNow(deps: SendNowDeps) {
     if (!handoffAt(abierta)?.error) await reanudarCola(abierta);
   }
 
-  /** Suelta la cola que retiene el motor, con el orden que se ve ya guardado. */
-  async function reanudarCola(id: string) {
+  /** Suelta la cola que retiene el motor, con el orden que se ve ya guardado. Lanza lo que conteste. */
+  async function pedirDespacho(id: string) {
     const soltar = async () => { if (taskQueues.owner() === id) await taskQueues.persist(id, project(), cola()); await resumeQueue(conversationScope(id)); };
     const encender = capabilities().wakeMachines;
     // Apagada: se enciende y se repite una vez. Soltarla dos veces no manda nada dos veces.
-    try { await soltar().catch(async (e) => { if (!encender || !unreachable(e)) throw e; await encender(); await soltar(); }); }
-    catch (e) { reportarRechazo(threads, id, e); }
+    await soltar().catch(async (e) => { if (!encender || !unreachable(e)) throw e; await encender(); await soltar(); });
+  }
+
+  async function reanudarCola(id: string) {
+    try { await pedirDespacho(id); } catch (e) { reportarRechazo(threads, id, e); }
   }
 
   /**
@@ -298,5 +301,5 @@ export function createSendNow(deps: SendNowDeps) {
   const cambiarModeloYReenviar = (opcion: OpcionDeModelo, sourceRow?: Msg) =>
     turnRetry.switchModelAndRetry((opt) => (elegirModelo ? elegirModelo(opt) : false), opcion, sourceRow);
 
-  return { cambiarModeloYReenviar, detenerYEnviar, editarEncolado, encolar, encolarYSoltar, mandarAhora, mandarTexto, quitarEncolado, reanudarCola, reintentar };
+  return { cambiarModeloYReenviar, detenerYEnviar, editarEncolado, encolar, encolarYSoltar, mandarAhora, mandarTexto, quitarEncolado, reanudarCola, reintentar, pedirDespacho };
 }
