@@ -1,0 +1,38 @@
+{
+  "name": "@danil-labs/desktop",
+  "version": "1.0.0",
+  "description": "Install Danil, the desktop app, with one command: npx @danil-labs/desktop",
+  "type": "module",
+  "bin": {
+    "danil-desktop": "bin.mjs"
+  },
+  "files": [
+    "bin.mjs",
+    "lib/",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node bin.mjs",
+    "test": "node --test"
+  },
+  "keywords": [
+    "danil",
+    "desktop",
+    "installer",
+    "ai",
+    "agents"
+  ],
+  "license": "Apache-2.0",
+  "homepage": "https://danil.ai/download/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/danil-labs/danil.git",
+    "directory": "apps/installer"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

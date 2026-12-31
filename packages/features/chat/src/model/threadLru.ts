@@ -9,6 +9,12 @@
  */
 export const MAX_CACHED_HIDDEN = 8;
 
+/**
+ * How much those hidden threads may weigh together (`threadWeight.ts`): a few tasks with long tool
+ * output fill the memory long before there are eight of them.
+ */
+export const MAX_CACHED_HIDDEN_WEIGHT = 8 * 1024 * 1024;
+
 /** Oldest first, newest last. */
 export type ThreadOrder = readonly string[];
 
@@ -43,16 +49,31 @@ export type EvictionPlan = {
   /** Never released, and they do not count against `capacity`. */
   protectedIds: ReadonlySet<string>;
   capacity: number;
+  /** What the unprotected threads may weigh together; without it only `capacity` counts. */
+  budget?: { limit: number; weightOf: (id: string) => number };
 };
 
 /**
- * The unprotected ids beyond `capacity`, oldest first. Protected ids neither leave nor
+ * The unprotected ids beyond `capacity` or `budget`, oldest first. Protected ids neither leave nor
  * use a slot: while many are protected the memory overshoots softly, and it drains on
  * a later plan, once they stop being protected.
+ *
+ * The weight alone never releases the newest one, however heavy: going back and forth between two
+ * tasks must not read the history every time.
  */
-export function planEviction({ order, protectedIds, capacity }: EvictionPlan): string[] {
+export function planEviction({ order, protectedIds, capacity, budget }: EvictionPlan): string[] {
   const limit = Math.max(0, Math.floor(capacity));
   const candidates = order.filter(id => !protectedIds.has(id));
-  const excess = candidates.length - limit;
-  return excess > 0 ? candidates.slice(0, excess) : [];
+  let first = Math.max(0, candidates.length - limit);
+  if (budget) {
+    let weight = 0;
+    for (let at = candidates.length - 1; at >= first; at--) {
+      weight += budget.weightOf(candidates[at]);
+      if (weight > budget.limit && at < candidates.length - 1) {
+        first = at + 1;
+        break;
+      }
+    }
+  }
+  return candidates.slice(0, first);
 }

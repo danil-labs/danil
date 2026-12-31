@@ -1,0 +1,18 @@
+/* Lo que se para cuando nadie mira la ventana. El estado lo escribe `lib/windowActivity.ts`. */
+
+[data-window-state="hidden"] *,
+[data-window-state="hidden"] *::before,
+[data-window-state="hidden"] *::after {
+  animation-play-state: paused !important;
+}
+
+/* A la vista sin foco: los adornos paran; el giro y el brillo del texto siguen diciendo que trabaja. */
+[data-window-state="hidden"] .activity-motion,
+[data-window-state="unfocused"] .activity-motion {
+  --activity-motion-play: paused;
+}
+[data-window-state="unfocused"] .astro-face,
+[data-window-state="unfocused"] .astro-face *,
+[data-window-state="unfocused"] .astro-face::after {
+  animation-play-state: paused !important;
+}

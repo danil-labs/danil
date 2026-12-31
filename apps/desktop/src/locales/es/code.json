@@ -17,6 +17,7 @@
   "code.file.open_with.default": "Visor predeterminado",
   "code.file.opening": "Abriendo…",
   "code.file.office.converting": "Preparando la vista previa con LibreOffice…",
+  "code.file.first_page_only": "La vista previa puede mostrar solo la primera página.",
   "code.file.office.missing": "Para verlo aquí, activa LibreOffice en Ajustes → Plugins.",
   "code.file.media.loading": "Trayendo el archivo de la máquina…",
   "code.file.media.too_big": "Para ver un archivo de más de 200 MB, descárgalo.",

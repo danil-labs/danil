@@ -21,9 +21,26 @@ function flushAlignedAnimations() {
     if (entry.target.isConnected === false || !entry.target.getAnimations) continue;
     for (const animation of entry.target.getAnimations({ subtree: entry.subtree })) {
       if (!("animationName" in animation) || animation.animationName !== entry.animationName) continue;
-      if (animation.effect?.getTiming().iterations !== Number.POSITIVE_INFINITY) continue;
-      if (animation.startTime !== 0) animation.startTime = 0;
+      anchor(animation);
     }
+  }
+}
+
+function anchor(animation: Animation) {
+  if (animation.effect?.getTiming().iterations !== Number.POSITIVE_INFINITY) return;
+  // Darle `startTime` a una pausada la echa a andar; se ancla al reanudarse.
+  if (animation.playState === "paused") return;
+  if (animation.startTime !== 0) animation.startTime = 0;
+}
+
+/**
+ * Al reanudarse, cada animación recalcula su `startTime` y pierde el paso común:
+ * quien quita una pausa por CSS (`windowActivity.ts`) vuelve a anclarlas.
+ */
+export function realignSharedClock() {
+  if (typeof document === "undefined" || !document.getAnimations) return;
+  for (const animation of document.getAnimations()) {
+    if ("animationName" in animation) void animation.ready.then(anchor, () => {});
   }
 }
 

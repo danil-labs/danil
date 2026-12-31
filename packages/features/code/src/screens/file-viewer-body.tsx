@@ -4,6 +4,7 @@ import { statusFromFailure, type Failure } from "../../../../ui/src/Failure";
 import { StatusNote } from "../../../../ui/src/StatusNote";
 import { t } from "../../../../ui/src/lib/i18n";
 import { peso } from "../../../../ui/src/lib/format";
+import { isAppleDocument, isOfficeExtension } from "../../../../ui/src/lib/preview";
 import type { FilePreview as Preview } from "../../../../engine-client/src/index.ts";
 import { mediaKindOf } from "../model/media";
 import type { ArchivoDelArbol, LeerParte } from "../../../../host/src/tree-download";
@@ -23,8 +24,6 @@ const CON_SU_APP = [
   "png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "heic", "html", "htm",
 ];
 
-const OFFICE = ["doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "rtf"];
-
 function Cuerpo(props: {
   contenido: Contenido;
   ruta: string;
@@ -35,7 +34,7 @@ function Cuerpo(props: {
   conDescarga: boolean;
   visores: Visores;
 }) {
-  const esOffice = () => props.contenido.kind === "binary" && OFFICE.includes(extension(props.ruta));
+  const esOffice = () => props.contenido.kind === "binary" && isOfficeExtension(extension(props.ruta));
   /** Un video o un audio se reproduce aquí aunque el motor lo cuente como binario. */
   const medio = () => (props.leerParte && props.contenido.kind !== "text" ? mediaKindOf(props.ruta) : null);
   /** Fuera de esta computadora «Abrir o ubicar» lo abriría en la otra máquina: se baja aquí. */
@@ -89,12 +88,19 @@ function Cuerpo(props: {
       <Show when={esOffice() && (office.loading || office()?.pdf)}>
         <Show
           when={office()?.pdf}
-          fallback={<p class="m-0 p-6 text-center text-xs text-neutral-500">{t("code.file.office.converting")}</p>}
+          fallback={<p class="m-0 p-6 text-center text-xs text-neutral-500">{t(isAppleDocument(extension(props.ruta)) ? "code.file.opening" : "code.file.office.converting")}</p>}
         >
           {(data) => (
-            <Suspense fallback={<p class="m-0 p-3 text-xs text-neutral-500">{t("code.file.opening")}</p>}>
-              {props.visores.pdf({ base64: data(), name: props.ruta })}
-            </Suspense>
+            <>
+              <Show when={isAppleDocument(extension(props.ruta))}>
+                <p class="m-0 border-b border-border bg-surface-raised px-3 py-2 text-caption text-neutral-500">
+                  {t("code.file.first_page_only")}
+                </p>
+              </Show>
+              <Suspense fallback={<p class="m-0 p-3 text-xs text-neutral-500">{t("code.file.opening")}</p>}>
+                {props.visores.pdf({ base64: data(), name: props.ruta })}
+              </Suspense>
+            </>
           )}
         </Show>
       </Show>

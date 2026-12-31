@@ -215,3 +215,23 @@ test("lotesDeDeltas default scheduler flushes live on the next frame", async () 
     (globalThis as Record<string, unknown>).document = prevDoc;
   }
 });
+
+test("a hidden window applies the open stream four times per second, in order and without losing text", async () => {
+  const prevDoc = globalThis.document;
+  (globalThis as Record<string, unknown>).document = { visibilityState: "hidden" };
+  const applied: string[] = [];
+  const batches = lotesDeDeltas<FrameChunk>((_s, _w, chunks) => {
+    applied.push(chunks.map((c) => ("text" in c ? c.text : "tx")).join(""));
+  });
+  try {
+    batches.meter("s1", "w1", { text: "a", author: null });
+    await sleep(100);
+    batches.meter("s1", "w1", { text: "b", author: null });
+    assert.deepEqual(applied, [], "nothing is painted at the old 50 ms cadence");
+    await sleep(250);
+    assert.deepEqual(applied, ["ab"]);
+  } finally {
+    batches.vaciar();
+    (globalThis as Record<string, unknown>).document = prevDoc;
+  }
+});

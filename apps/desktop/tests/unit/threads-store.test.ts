@@ -512,6 +512,15 @@ test("1B-2 a cache hit promotes the thread without a new read and the next oldes
   assert.deepEqual(Object.keys(f.store.rows()).sort(), ["t1", "t3"]); f.dispose();
 });
 
+test("1B-2b heavy hidden threads are released before the slots run out, and the newest stays", () => {
+  const f = fixture(undefined, { cacheCapacity: 8, cacheWeight: 10_000 });
+  const heavy = (id: string) => f.store.acceptSession(id, session([{ id: `${id}-0`, role: "agent", text: "x".repeat(6000) }], { history: lruPage(5, 6) }), false, f.generation());
+  heavy("t1"); heavy("t2");
+  assert.deepEqual(Object.keys(f.store.rows()), ["t2"]);
+  loadHidden(f, "t3");
+  assert.deepEqual(Object.keys(f.store.rows()).sort(), ["t2", "t3"], "a light one fits next to it"); f.dispose();
+});
+
 test("1B-3 protected threads are never released and drain once unprotected", () => {
   const shown = new Set(["shown"]);
   const f = fixture(undefined, { cacheCapacity: 1, protectedSessions: () => shown });
