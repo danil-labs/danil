@@ -14,6 +14,14 @@ test("/m: small admitted files keep `guardar_adjunto`; the rest go in parts on t
   assert.equal(routeOf({ name: "v.mov", mime: "video/quicktime", size: 900 * MiB }, withUrl, true, false), "updating", "native app has no browser File");
 });
 
+test("/m: a machine that has not said what it can do still gets the file; only a known old one is refused", () => {
+  const sheet = { name: "presupuesto.xlsx", mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", size: 20 * MiB };
+  assert.equal(routeOf({ ...sheet, size: MiB }, { features: () => [] }, true, true), "bytes");
+  assert.equal(routeOf(sheet, { features: () => [] }, true, true), "parts");
+  assert.equal(routeOf(sheet, {}, true, true), "parts");
+  assert.equal(routeOf(sheet, old, true, true), "updating");
+});
+
 function fakeHost(fetchStates: object[]) {
   const calls: string[] = [];
   return {

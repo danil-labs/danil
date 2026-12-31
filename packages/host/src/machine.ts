@@ -49,12 +49,20 @@ export const isOwnMachine = (machine: { local?: boolean } | null | undefined): b
  * Si el motor al que van esas opciones anuncia `feature`; `null` si todavía no se sabe. `/v1/machines` no trae lo que
  * anuncia cada motor: llega con el saludo de su relay, y hasta entonces la fila de una VM (de una organización que no es
  * la abierta, o apagada) no dice nada. No saberlo no es que no lo tenga. El motor de esta ventana sale con ella: sin
- * fila, o con una fila que no lo dice, lo tiene.
+ * fila, o con una fila que no lo dice, lo tiene. En la web, sin nombrar máquina, la orden va a la VM de la ventana.
  */
 export function announcesFeature(machines: readonly { id: string; local?: boolean; features?: readonly string[] }[], options: { headers: Record<string, string> } | undefined, feature: string): boolean | null {
-  const machine = options?.headers["x-danil-machine"];
+  const here = capabilities().windowMachine?.();
+  const machine = options?.headers["x-danil-machine"] ?? (here && !here.local ? here.id : undefined);
   const row = machines.find((m) => (machine ? m.id === machine : m.local));
   if (row?.features) return row.features.includes(feature);
-  const here = capabilities().windowMachine?.();
   return row?.local || (here?.local && (!machine || machine === here.id)) ? true : null;
+}
+
+/**
+ * Si se puede pedir `feature` al motor de esas opciones: sí, salvo que conste que no la tiene. Sin saberlo aún se
+ * intenta: encender la máquina es parte del envío, y su motor contesta de verdad.
+ */
+export function mayUseFeature(...args: Parameters<typeof announcesFeature>): boolean {
+  return announcesFeature(...args) !== false;
 }
