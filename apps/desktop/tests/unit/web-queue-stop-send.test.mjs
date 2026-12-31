@@ -332,3 +332,24 @@ for (const launched of [true, false]) test(`«Enviar de nuevo» after a normal s
   again().click();
   await settled(h);
 });
+
+for (const [state, prepare] of [["holds", () => {}], ["already has released", (engine) => { engine.occupy(); engine.release(); }]]) {
+  test(`a relay that does not let \`queue_resume\` through says nothing of a queue the engine ${state}: the window does not send it`, async (t) => {
+    const h = await queuedTask(t, `not-allowed-${state.split(" ")[0]}`);
+    let refusals = 0;
+    h.engine.gate.queue_resume = () => {
+      if (!refusals++) prepare(h.engine);
+      throw { code: "command_not_allowed", detail: { command: "queue_resume" } };
+    };
+    await closing(h, "receipt first");
+    await until(h, () => refusals > 0 && places(h.doc).queue === 1, "it is not back in the queue");
+    await sleep(200);
+    assert.equal(h.engine.count("send_message"), 0);
+    assert.deepEqual(places(h.doc), { queue: 1, pending: 0, thread: 0, total: 1 });
+    // Free again, what was released goes out: once.
+    h.engine.gate.queue_resume = undefined;
+    h.engine.vacate();
+    if (state === "holds") h.engine.release();
+    await settled(h);
+  });
+}

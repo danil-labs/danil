@@ -151,6 +151,19 @@ test("a message that left the queue while it was asked for is no longer pending"
   d.dispose();
 });
 
+test("only the engine saying it does not know the order makes this window send: a relay that stops it does not", async () => {
+  const relay = { what: { clave: "shell.service.command" }, detail: { code: "command_not_allowed", detail: { command: "queue_resume" } } };
+  for (const [error, sends] of [[relay, 0], [{ ...relay, detail: "command_not_allowed" }, 0], [{ code: "command_not_allowed" }, 0], [REFUSED, 1], [{ what: { clave: "shell.service.command" }, detail: "command" }, 1]] as const) {
+    const d = await desk();
+    d.hooks.resume = () => { throw error; };
+    d.choose(); await settle();
+    assert.equal(d.sent.length, sends, JSON.stringify(error));
+    assert.equal(d.failures.length, 1 - sends, "and it says so");
+    if (!sends) { assert.equal(d.pending(), null); assert.deepEqual(d.taskQueues.items().map((item) => item.id), ["q1"]); }
+    d.dispose();
+  }
+});
+
 test("asking for a queue goes to the task it was asked for, even if the person moves on while it is saved", async () => {
   for (const next of [{ workspace: "B", generation: 2, project: "p9", session: "s9" }, { workspace: "A", generation: 1, project: "p2", session: "s2" }]) {
     const d = await desk(), saving = held();
