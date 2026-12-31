@@ -12,5 +12,5 @@ export type MaquinasDeAjustes = {
   isDanilWorkspace: (workspace: string) => boolean;
   availability?: () => MachineAvailability;
   /** Enciende la máquina apagada del contexto activo usando el flujo E4 y resuelve al quedar lista. */
-  wake?: () => Promise<void>;
+  wake?: () => Promise<unknown>;
 };

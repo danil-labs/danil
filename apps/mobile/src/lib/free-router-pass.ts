@@ -6,10 +6,11 @@
 import type { AppCommand } from "@danil/protocol";
 import type { EdgeSend } from "../../../../packages/features/settings/src/queries/free-router-platform.ts";
 import { hydratePlatformFreeRouter, setFreeRouterHost, signOutPlatform } from "../../../../packages/features/settings/src/queries/free-router-session.ts";
-import { sendWithFreeRouterRetry } from "../../../../packages/features/chat/src/queries/free-router-send.ts";
+import { sendTurn } from "../../../../packages/features/chat/src/queries/subtask-send.ts";
 import type { FreeModelPolicy } from "../../../../packages/session/src/free-model-policy.ts";
 import { createPassLedger, type PassStatus } from "../../../../packages/session/src/free-router-wait.ts";
 import type { EdgeWorkspace } from "./edge-workspaces.ts";
+import type { OpenedSession } from "@danil/protocol";
 import { HostError, type Host } from "./hosts.ts";
 
 export type FreeRouterPhone = {
@@ -105,10 +106,22 @@ export const closeSession = (session: { signOut(): Promise<boolean> } | null) =>
 export const passLateError = () => new HostError("free_router_late", "surfaces.free_late");
 const isLate = (error: unknown) => (error as { what?: { clave?: unknown } } | null)?.what?.clave === "surfaces.free_late";
 
-/** Manda el turno; si el motor lo rechaza por falta de pase, espera el pase y lo manda otra vez, como la web. */
-export async function sendWithPass(host: Host, workspace: string, model: string | null, args: Record<string, unknown> & { session?: string | null }): Promise<{ value: string }> {
+/** El último turno que se veía al mandar a una subtarea. */
+export type SubtaskAnchor = { afterTurn: string | null };
+
+/**
+ * Manda el turno; si el motor lo rechaza por falta de pase, espera el pase y lo manda otra vez, como la web. En una
+ * subtarea, antes de repetir comprueba que no haya quedado guardado.
+ */
+export async function sendWithPass(host: Host, workspace: string, model: string | null, args: Record<string, unknown> & { session?: string | null }, subtask?: SubtaskAnchor): Promise<{ value: string }> {
+  const read = async () => {
+    const answer = await host.call<OpenedSession | null>("load_session", workspace, { project: args.project, id: args.session, history_request: { version: 1, before: null, revision: null } });
+    // Una copia de la máquina apagada no dice qué guardó el motor.
+    return answer.cachedAt === null ? answer.value : null;
+  };
   try {
-    return await sendWithFreeRouterRetry(model, (owned) => requestPass(host, workspace, owned), () => host.call<string>("send_message", workspace, args), (waiting) => setPreparing(host.id, args.session ?? null, waiting));
+    return await sendTurn(model, (owned) => requestPass(host, workspace, owned), () => host.call<string>("send_message", workspace, args), (waiting) => setPreparing(host.id, args.session ?? null, waiting),
+      subtask && { ...subtask, text: String(args.prompt ?? ""), read, wake: host.power() === "on" ? undefined : async () => { await host.wake(); return host.power() === "on"; } });
   } catch (error) {
     throw isLate(error) ? passLateError() : error;
   }

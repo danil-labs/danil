@@ -14,7 +14,7 @@ const OFFER_WAIT_MS = 1_000;
 export function createProviderOnWake(deps: {
   usable: () => boolean;
   confirmed: () => boolean;
-  wake: () => Promise<void> | undefined;
+  wake: () => Promise<unknown> | undefined;
   resolve: () => Promise<Resolved>;
   /** Pide el pase a la máquina donde va a correr la tarea, que puede no ser la activa. */
   requestFreeRouterPass: (machine: string | undefined, owned: () => void) => Promise<PassStatus>;

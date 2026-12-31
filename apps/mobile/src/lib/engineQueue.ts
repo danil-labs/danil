@@ -1,6 +1,7 @@
 import { type Encolado, type RazonDeRetencion, esDeLaTerminal, razonDeRetencion, resend, sobreDeEnvio } from "../../../../packages/ui/src/lib/queue.ts";
 import { QUEUE_DISPATCH_FEATURE, QUEUE_FEATURE } from "../../../../packages/features/task-queues/src/model.ts";
-import { type TaskView, runShell, sendToTask, taskDefaults } from "./engine.ts";
+import { isSavedInSubtask } from "../../../../packages/features/chat/src/queries/subtask-send.ts";
+import { type TaskView, recentTurns, runShell, sendToTask, taskDefaults } from "./engine.ts";
 import { failureKey } from "./failureNotice.ts";
 import { type Host, HostError } from "./hosts.ts";
 
@@ -57,15 +58,20 @@ export async function releaseQueue(at: QueueTarget, items: readonly Encolado[], 
  * «Enviar de nuevo»: como mensaje nuevo, porque quizá ya salió. Deja la cola solo si el motor lo aceptó. Si
  * ya no está en ella (salió o se quitó en otra ventana) no se manda.
  */
-export async function resendQueued(at: QueueTarget, id: string): Promise<void> {
+export async function resendQueued(at: QueueTarget, id: string, subtask = false): Promise<void> {
   // Encendida antes de mirar: la copia de una máquina apagada no dice si otra ventana ya lo resolvió.
   await at.host.wake();
   const item = (await freshQueue(at)).find((row) => row.id === id && row.uncertain);
   if (!item) return;
-  await resend(item, failureKey, (clientMessageId) => sendToTask(at.host, at.workspace, at.folder, at.session, {
+  const anchor = subtask ? { afterTurn: (await recentTurns(at.host, at.workspace, at.folder, at.session)).at(-1)?.id ?? null } : undefined;
+  const sent = resend(item, failureKey, (clientMessageId) => sendToTask(at.host, at.workspace, at.folder, at.session, {
     prompt: item.text, provider: item.provider, model: item.model, effort: item.effort,
-    permissionMode: item.permission_mode, attachments: item.attachments, envelope: sobreDeEnvio(item), clientMessageId,
+    permissionMode: item.permission_mode, attachments: item.attachments, envelope: sobreDeEnvio(item), clientMessageId, subtask: anchor,
   }));
+  await sent.catch(async (error: unknown) => {
+    if (isSavedInSubtask(error)) await dropQueued(at, id).catch(() => {});
+    throw error;
+  });
   // Ya salió: si quitarlo falla no es un error del envío. Sigue a la vista, y repetir no lo duplica.
   await dropQueued(at, id).catch(() => {});
 }

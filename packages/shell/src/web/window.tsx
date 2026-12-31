@@ -344,7 +344,9 @@ export function mountWindow(base: Base, mounted: Mounted) {
     webAccounts: mounted.webAccounts,
     webRailCatalog: base.rail, webPromo: base.promo, groupAccount: base.groupAccount, webReauth: base.reauth,
     retryMachines: () => { fleet.retry(); void refresh(true); },
-    wakeMachines: () => autoWaker.wakeNow(confirmedActiveContext() ?? scope.current()?.context, active.activeWorkspace()),
+    wakeMachines: (machine, context = confirmedActiveContext() ?? scope.current()?.context) =>
+      autoWaker.wakeNow(context, active.activeWorkspace(), machine ? { filter: (row) => row.id === machine } : undefined)
+        .then(() => !machine || fleet.power(machine, context) === "on"),
   });
   const github = createWebGithubAccount({ origin: base.origin, transport: base.transport, current: () => base.active.current() });
   const engine = scope.engine(active);
