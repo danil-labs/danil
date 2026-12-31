@@ -120,7 +120,7 @@ Un elemento con variantes, sin dominio ni red.
 | `Broadcasts` | `Broadcasts.tsx:7` | Avisos generales de la plataforma en la pila de arriba. | — | 1 |
 | `ChatHeroStage` | `ChatHeroStage.tsx:12` | Escenario centrado de inicio de una tarea o un agente: emblema, título y texto. | `testID?`, `badge`, `title`, `subtitle?`, `onSubtitlePress?`, `description?`, `onDescriptionPress?`, `compact?` … | 3 |
 | `ChatImage` | `chat/Embeds.tsx:132` | Imagen de un mensaje que se agranda al tocarla. | `uri`, `alt?`, `name?` | 3 |
-| `CreditsNotice` | `CreditsNotice.tsx:14` | Aviso de Danil Credits sin saldo o no admitido, encima del cuadro de escribir. | `reading`, `onUseOther?`, `onConnect?` | 1 |
+| `CreditsNotice` | `CreditsNotice.tsx:15` | Aviso de Danil Credits sin saldo o no admitido, encima del cuadro de escribir. | `reading`, `onUseOther?`, `onConnect?` | 1 |
 | `FreeModels` | `FreeModels.tsx:18` | Aceptación de los modelos gratuitos de un workspace. | `hosts`, `scopeOf`, `theme`, `tick` | 1 |
 | `GithubOrganizations` | `GithubOrganizations.tsx:10` | Las organizaciones de GitHub que ya dieron acceso a una cuenta, plegadas y con su propio scroll al abrir. | `login`, `organizations` | 1 |
 | `Group` | `list.tsx:157` | Un grupo con esquinas redondeadas; las filas se separan con una línea que empieza tras el ícono. | `children`, `inset?`, `style?` | 39 |
@@ -136,7 +136,7 @@ Un elemento con variantes, sin dominio ni red.
 | `MobileLoginUnavailable` | `MobileLoginUnavailable.tsx:6` | Pantalla de inicio de sesión no disponible. | — | 1 |
 | `MobileScreenHeader` | `MobileScreenHeader.tsx:14` | Cabecera mínima de dos botones de Inicio, tarea y agente. | `testID?`, `leftTestID?`, `leftIcon?`, `leftLabel`, `onLeftPress`, `right?` | 4 |
 | `NavBar` | `list.tsx:83` | La cabecera de una pantalla apilada: atrás, un título centrado opcional y lo de la derecha. | `back?`, `title?`, `subtitle?`, `right?` | 13 |
-| `NoticeCard` | `NoticeStack.tsx:21` | Tarjeta de un aviso de la pila. | — | 3 |
+| `NoticeCard` | `NoticeStack.tsx:21` | Tarjeta de un aviso, en la pila de arriba o encima del cuadro de escribir. | — | 4 |
 | `NoticeStack` | `NoticeStack.tsx:12` | Pila de avisos de arriba, uno debajo del otro. | `children` | 1 |
 | `NotificationBell` | `NotificationBell.tsx:11` | La campana de Inicio: abre lo que espera a la persona, con un punto si hay algo. | — | 1 |
 | `OpenMessaging` | `OpenMessaging.tsx:12` | Frase y botón que abren una sección de Mensajería. | `hint`, `testID?` | 4 |
