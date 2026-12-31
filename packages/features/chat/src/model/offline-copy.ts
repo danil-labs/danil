@@ -86,13 +86,7 @@ export function overflow(copies: Iterable<CopyMeta>, limits: CopyLimits = COPY_L
 export const replacedBy = (copies: Iterable<CopyMeta>, copy: CopyMeta) =>
   [...copies].filter((other) => other.key !== copy.key && sameTask(other, copy)).map((other) => other.key);
 
-/** La clave del fallo: en `what` o `message_key`, o tal cual en `detail` cuando la manda el motor al teléfono. */
-export function errorKey(error: unknown, depth = 0): string | null {
-  if (typeof error === "string") return error;
-  if (!error || typeof error !== "object" || depth > 2) return null;
-  const { what, clave, message_key, detail } = error as Record<string, unknown>;
-  return errorKey(what ?? clave ?? message_key ?? detail, depth + 1);
-}
+export { errorKey } from "./error-key.ts";
 
 /** La máquina dueña no contesta: derivado del catálogo único (`reachable === false`). */
 export const unreachable = (error: unknown) => !isMachineReachable(error);

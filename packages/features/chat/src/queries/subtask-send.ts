@@ -2,7 +2,7 @@ import { type AskPass, passLate, waitForPass } from "../../../../session/src/fre
 import { isMachineReachable } from "../../../../ui/src/lib/status/index.ts";
 import { isFreeRouterModel } from "../../../../ui/src/lib/tasks/index.ts";
 import { keptIn } from "../model/delivered.ts";
-import { errorKey } from "../model/offline-copy.ts";
+import { errorKey } from "../model/error-key.ts";
 import { sendWithFreeRouterRetry } from "./free-router-send.ts";
 
 /**
