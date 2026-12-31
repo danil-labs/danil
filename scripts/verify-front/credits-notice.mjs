@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Gate E2E del aviso de Danil Credits, en Danil Web (`/`) y Danil Móvil (`/m/`), con el veredicto que da el servidor:
 // 1. Sin saldo: el aviso sale antes de enviar y ofrece comprar a quien puede; el texto escrito sigue en el cuadro.
-// 2. Al comprar (aquí o en otra parte), el aviso se quita solo, sin recargar y sin perder el texto.
+// 2. Al comprar (aquí o en otra parte), el aviso se quita solo, sin recargar y sin perder el texto. Al volver a la
+//    ventana pregunta una sola vez, y una relectura que falla no quita el aviso ni deja de preguntar.
 // 3. Con saldo, o si el servidor no lo dice (aunque el saldo sea cero), no sale.
 import { baseUrl, check, chromium, createMockBackend, failures, hasMobileBuild, MACHINE_ID, mobileUrl, ORG_ID, server, waitUntil, WS_ID } from "./vm-lab.mjs";
 
@@ -30,6 +31,7 @@ function creditsLab(state) {
       }
       if (path !== "/v1/credits/balance") return undefined;
       treasury.reads++;
+      if (treasury.state === "down") return { status: 503, body: { status: 503, code: "unavailable" } };
       const amount_micro = treasury.state === "available" ? "100000000" : "0";
       return { status: 200, body: { organization_id: ORG_ID, available: { currency: "MXN", amount_micro }, ...(treasury.state ? { danil_credits: { state: treasury.state } } : {}) } };
     },
@@ -72,7 +74,7 @@ async function newTask(surface, lab) {
   return { page, box, says, close };
 }
 
-async function buying(surface) {
+async function buying(surface, returning) {
   const lab = creditsLab("no_balance");
   const { page, box, says, close } = await newTask(surface, lab);
   check(await waitUntil(says), `${surface.name}: sin saldo, el aviso sale antes de enviar`);
@@ -80,8 +82,24 @@ async function buying(surface) {
   check(lab.sentMessages.length === 1, `${surface.name}: sin haber enviado nada más`);
   let loads = 0;
   page.on("framenavigated", (frame) => { if (frame === page.mainFrame()) loads++; });
-  lab.treasury.state = "available";
-  await page.clock.runFor(31_000);
+  if (returning) {
+    lab.treasury.state = "available";
+    const before = lab.treasury.reads;
+    await page.evaluate(() => { document.dispatchEvent(new Event("visibilitychange")); window.dispatchEvent(new Event("focus")); });
+    check(await waitUntil(() => lab.treasury.reads > before), `${surface.name}: al volver a la ventana pregunta`);
+    await settle(500);
+    check(lab.treasury.reads === before + 1, `${surface.name}: una sola vez`);
+  } else {
+    lab.treasury.state = "down";
+    const before = lab.treasury.reads;
+    await page.clock.runFor(31_000);
+    check(await waitUntil(() => lab.treasury.reads > before), `${surface.name}: con el aviso a la vista pregunta cada 30 s`);
+    await page.clock.runFor(10_000);
+    await settle(500);
+    check(await says(), `${surface.name}: una relectura que falla no quita el aviso`);
+    lab.treasury.state = "available";
+    await page.clock.runFor(31_000);
+  }
   check(await waitUntil(async () => !(await says())), `${surface.name}: al comprar, el aviso se quita solo`);
   check(loads === 0, `${surface.name}: sin recargar la página`);
   check((await box.inputValue()) === DRAFT, `${surface.name}: el texto escrito sigue en el cuadro`);
@@ -103,7 +121,7 @@ async function silent(surface, state) {
 
 try {
   if (!hasMobileBuild) console.log("  SKIP: dist-web/m/index.html no existe (corre pnpm -C apps/desktop web:phone para validar /m/)");
-  await Promise.all(SURFACES.flatMap((surface) => [buying(surface), silent(surface, "available"), silent(surface, null)]));
+  await Promise.all(SURFACES.flatMap((surface) => [buying(surface, false), buying(surface, true), silent(surface, "available"), silent(surface, null)]));
 } finally {
   await browser.close();
   server.close();

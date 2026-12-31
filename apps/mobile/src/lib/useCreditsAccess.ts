@@ -1,4 +1,4 @@
-import { CREDITS_RECHECK_MS, creditsNotice } from "@danil/tasks";
+import { CREDITS_RECHECK_MS, isCreditsBlocked } from "@danil/tasks";
 import { useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { useAccountMaybe } from "./account";
@@ -13,23 +13,27 @@ export function useCreditsAccess(on: boolean, context: string | undefined, runni
   const read = plane?.creditsAccess;
   const scope = `${plane?.scope ?? ""}\n${context ?? ""}`;
   const [held, setHeld] = useState<{ scope: string; reading: CreditsReading | null } | null>(null);
+  // Un fallo pasajero no borra lo que treasury dijo de esta misma organización.
+  const keep = (reading: CreditsReading | null) => setHeld((prev) => (!reading && prev?.scope === scope ? prev : { scope, reading }));
   // Un turno gasta: la primera lectura al terminar no sale de lo guardado.
   const spent = useRef(false);
   useEffect(() => {
     if (running) spent.current = true;
     if (!on || running || !read) return;
     let alive = true;
-    void read(context, spent.current).then((reading) => { if (alive) setHeld({ scope, reading }); });
+    void read(context, spent.current).then((reading) => { if (alive) keep(reading); });
     spent.current = false;
     return () => { alive = false; };
   }, [on, running, scope, read]);
   const reading = on && held?.scope === scope ? held.reading : null;
-  const blocked = Boolean(creditsNotice(reading));
+  const blocked = isCreditsBlocked(reading);
   useEffect(() => {
     if (!blocked || running || !read) return;
-    let alive = true;
+    let alive = true, asking = false;
     const recheck = () => {
-      if (AppState.currentState === "active") void read(context, true).then((next) => { if (alive) setHeld({ scope, reading: next }); });
+      if (asking || AppState.currentState !== "active") return;
+      asking = true;
+      void read(context, true).then((next) => { asking = false; if (alive) keep(next); });
     };
     const timer = setInterval(recheck, CREDITS_RECHECK_MS);
     const activity = AppState.addEventListener("change", (state) => { if (state === "active") recheck(); });

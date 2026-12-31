@@ -8,8 +8,8 @@ import { createDanilCreditsBalance } from "../queries/danil-credits-balance";
 
 /**
  * El aviso antes de enviar cuando la tarea va con Danil Credits y treasury dice que no se puede usar: sin saldo o no
- * admitida. Se monta solo con ese modelo elegido: sin él no se lee el saldo. Avisa y ofrece la salida; no cambia el modelo elegido ni bloquea el envío. Sin respuesta no sale. A la vista, relee al volver a la
- * ventana y cada 30 s, para quitarse solo cuando ya hay créditos.
+ * admitida. Se monta solo con ese modelo elegido: sin él no se lee el saldo. Avisa y ofrece la salida; no cambia el modelo elegido ni bloquea el envío. Sin respuesta no sale. A la vista, relee cada 30 s (y la
+ * lectura compartida, al volver a la ventana), para quitarse solo cuando ya hay créditos.
  * @layer organism — Aviso de Danil Credits sin saldo o no admitido, encima del composer.
  */
 export function CreditsGate(props: {
@@ -25,10 +25,8 @@ export function CreditsGate(props: {
   const shown = createMemo(() => Boolean(notice()));
   createEffect(() => {
     if (!shown() || props.access) return;
-    const recheck = () => { if (document.visibilityState === "visible") void balance.refresh(); };
-    const timer = setInterval(recheck, CREDITS_RECHECK_MS);
-    document.addEventListener("visibilitychange", recheck);
-    onCleanup(() => { clearInterval(timer); document.removeEventListener("visibilitychange", recheck); });
+    const timer = setInterval(() => { if (document.visibilityState === "visible") void balance.refresh(); }, CREDITS_RECHECK_MS);
+    onCleanup(() => clearInterval(timer));
   });
   return (
     <Show when={notice()}>
