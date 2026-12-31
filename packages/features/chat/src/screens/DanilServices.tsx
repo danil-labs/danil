@@ -3,7 +3,6 @@ import type { RouterOfferState } from "../../../../ui/src/lib/tasks/index.ts";
 import { For, Show, type JSX } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { cn } from "../../../../ui/src/lib/utils";
-import { capabilities } from "../../../../host/src/platform";
 import { Button } from "../../../../ui/src/Button";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { createDanilCreditsBalance } from "../queries/danil-credits-balance";
@@ -17,7 +16,6 @@ export default function DanilServices(props: {
   router: Service & { state: RouterOfferState; activating: boolean; onActivate: () => void };
 }) {
   const balance = createDanilCreditsBalance();
-  const recharge = () => capabilities().danilCredits?.recharge;
   const tiers = () => props.credits.tiers ?? [];
   return (
     <div class="grid min-w-0 divide-y divide-border">
@@ -28,7 +26,7 @@ export default function DanilServices(props: {
             <span class="mr-1.5 text-caption text-neutral-500">{t("chat.credits.balance")}</span>
             <span role="status">{balance.label()}</span>
           </p>
-          <Show when={recharge()}>
+          <Show when={balance.recharge()}>
             {(open) => (
               <Button variant="ghost" size="compact" class="text-neutral-500 hover:text-neutral-950" onClick={() => void open()().catch(() => undefined)}>
                 {t("chat.credits.add")}

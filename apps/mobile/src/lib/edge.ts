@@ -64,6 +64,8 @@ export type EdgeOptions = {
 export type { EdgeWorkspace };
 
 /** El saldo de la organización activa y lo que treasury dice de Danil Credits para esta persona. */
+const CREDITS_FRESH_MS = 30_000;
+
 export type CreditsReading = CreditsAccess & { org: string; amount: number };
 
 /**
@@ -108,6 +110,17 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
   const orgOfContext = new Map<string, string>();
   const contextByOrg = new Map<string, string>();
   const seats = new Map<string, EdgeContext>();
+  let creditsHeld: { key: string; at: number; reading: CreditsReading } | null = null;
+  const readCredits = async (active: string | null, org: string): Promise<CreditsReading | null> => {
+    try {
+      const body: unknown = await (await scoped.call("credits/balance")).json();
+      const amount = availableDanilCredits(body, org);
+      const seat = active ? seats.get(active) : undefined;
+      return amount === null ? null : { org, amount, state: danilCreditsState(body), personal: seat?.personal ?? null, canBuy: canBuyCredits(seat?.role) };
+    } catch {
+      return null;
+    }
+  };
   const clients = new Map<string, ReturnType<typeof machinesClient>>();
   const machinesIn = (context?: string) => {
     // Con contexto explícito, siempre un cliente con ese contexto fijo: un cambio de organización a media llamada no
@@ -229,20 +242,17 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
     },
     /**
      * `GET /v1/credits/balance` de la organización activa. `null` si no contesta, si la tarea es de otra organización
-     * (`context`) o si la respuesta no es de esta: sin saber no se avisa.
+     * (`context`) o si la respuesta no es de esta: sin saber no se avisa. Vale 30 s, como en la web; `fresh` la pide otra vez.
      */
-    async creditsAccess(context?: string | null): Promise<CreditsReading | null> {
+    async creditsAccess(context?: string | null, fresh = false): Promise<CreditsReading | null> {
       const active = options.context?.() ?? null;
       const org = options.organization?.() ?? null;
       if (!org || (context && context !== active)) return null;
-      try {
-        const body: unknown = await (await scoped.call("credits/balance")).json();
-        const amount = availableDanilCredits(body, org);
-        const seat = active ? seats.get(active) : undefined;
-        return amount === null ? null : { org, amount, state: danilCreditsState(body), personal: seat?.personal ?? null, canBuy: canBuyCredits(seat?.role) };
-      } catch {
-        return null;
-      }
+      const key = `${active ?? ""}\n${org}`;
+      if (!fresh && creditsHeld?.key === key && Date.now() - creditsHeld.at < CREDITS_FRESH_MS) return creditsHeld.reading;
+      const reading = await readCredits(active, org);
+      creditsHeld = reading && { key, at: Date.now(), reading };
+      return reading;
     },
     /** El pase del Router IA gratis: el cliente de la web sobre la sesión y el contexto del teléfono. */
     freeRouter: freeRouterWebEdge(scoped),

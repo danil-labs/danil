@@ -33,6 +33,20 @@ test("sin el campo, con cero, no se sabe; otra organización o un fallo no se le
   assert.deepEqual(other.asked, []);
 });
 
+test("abrir y cerrar el selector no repite la lectura; tras un turno, sí", async () => {
+  const p = plane(body());
+  await p.edge.creditsAccess();
+  await p.edge.creditsAccess("ctx_a");
+  assert.equal(p.asked.length, 1);
+  await p.edge.creditsAccess("ctx_a", true);
+  assert.equal(p.asked.length, 2);
+  const failing = plane({ code: "unavailable" }, 503);
+  await failing.edge.creditsAccess();
+  const before = failing.asked.length;
+  await failing.edge.creditsAccess();
+  assert.ok(failing.asked.length > before);
+});
+
 test("solo es de Danil Credits el rechazo del turno pedido con Danil Credits", () => {
   const fallo = { clase: "sin_saldo", detail: "402" };
   const message = (key: string, role: string, extra = {}) => ({ key, kind: "message", role, text: "", ...extra });

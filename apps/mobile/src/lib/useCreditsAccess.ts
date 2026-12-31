@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAccountMaybe } from "./account";
 import type { CreditsReading } from "./edge";
 
@@ -11,11 +11,15 @@ export function useCreditsAccess(on: boolean, context: string | undefined, runni
   const read = plane?.creditsAccess;
   const scope = `${plane?.scope ?? ""}\n${context ?? ""}`;
   const [held, setHeld] = useState<{ scope: string; reading: CreditsReading | null } | null>(null);
+  // Un turno gasta: la primera lectura al terminar no sale de lo guardado.
+  const spent = useRef(false);
   useEffect(() => {
+    if (running) spent.current = true;
     if (!on || running || !read) return;
     let alive = true;
-    void read(context).then((reading) => { if (alive) setHeld({ scope, reading }); });
+    void read(context, spent.current).then((reading) => { if (alive) setHeld({ scope, reading }); });
+    spent.current = false;
     return () => { alive = false; };
-  }, [on, running, scope]);
+  }, [on, running, scope, read]);
   return on && held?.scope === scope ? held.reading : null;
 }

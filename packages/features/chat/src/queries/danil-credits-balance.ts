@@ -1,9 +1,9 @@
 import { createEffect, createSignal, onCleanup, untrack, type Accessor, type Setter } from "solid-js";
-import { t } from "../../../../ui/src/lib/i18n";
+import { t } from "../../../../ui/src/lib/i18n.ts";
 import { formatCreditsCount } from "../../../../ui/src/lib/tasks/danil-services.ts";
-import { capabilities } from "../../../../host/src/platform";
-import type { DanilCreditsReading, DanilCreditsSource } from "../model/danil-credits";
-import { desktopCredits } from "./danil-credits-desktop";
+import { capabilities } from "../../../../host/src/platform.ts";
+import type { DanilCreditsReading, DanilCreditsSource } from "../model/danil-credits.ts";
+import { desktopCredits } from "./danil-credits-desktop.ts";
 
 const STALE_MS = 30_000;
 /** Sin saldo numérico («No disponible») se reintenta pronto al reabrir, sin bucles inmediatos. */
@@ -125,6 +125,17 @@ function fetchSlot(
   return run;
 }
 
+/** Olvida lo leído y descarta lo que venga en camino. */
+function dropSlots(store: SourceStore) {
+  for (const slot of store.slots.values()) {
+    slot.epoch += 1;
+    slot.pending?.abort();
+    slot.pending = null;
+    slot.inflight = null;
+    slot.set({ amount: undefined, access: null, fetchedAt: 0, refreshing: false });
+  }
+}
+
 function attachStore(source: DanilCreditsSource): () => void {
   const store = storeFor(source);
   store.refs += 1;
@@ -132,13 +143,7 @@ function attachStore(source: DanilCreditsSource): () => void {
     if (source.subscribe) {
       store.stopSubscribe = source.subscribe(() => {
         source.clearCache?.();
-        for (const slot of store.slots.values()) {
-          slot.epoch += 1;
-          slot.pending?.abort();
-          slot.pending = null;
-          slot.inflight = null;
-          slot.set({ amount: undefined, access: null, fetchedAt: 0, refreshing: false });
-        }
+        dropSlots(store);
         const key = scopeKeyOf(source);
         if (key !== null) void fetchSlot(source, store, key, { force: true });
       });
@@ -161,6 +166,8 @@ function attachStore(source: DanilCreditsSource): () => void {
       store.stopSubscribe = undefined;
       store.stopVisibility?.();
       store.stopVisibility = undefined;
+      // Sin `scope` (Desk) todas las organizaciones comparten la lectura: sin nadie escuchando el cambio, no se guarda.
+      if (!source.scope) dropSlots(store);
     }
   };
 }
@@ -211,6 +218,9 @@ export function createDanilCreditsBalance(options?: { enabled?: () => boolean })
   /** Lo que treasury dice de Danil Credits para esta organización y esta persona; `null` si no se sabe. */
   const access = () => activeSlot()?.get().access ?? null;
 
+  /** «Agregar créditos», donde se pueda abrir y salvo que se sepa que esta persona no puede comprar. */
+  const recharge = () => (access()?.canBuy === false ? undefined : source()?.recharge);
+
   const refreshing = (): boolean => activeSlot()?.get().refreshing ?? false;
 
   const compact = (): string | null => {
@@ -232,5 +242,5 @@ export function createDanilCreditsBalance(options?: { enabled?: () => boolean })
     return fetchSlot(active, storeFor(active), key, { force: true });
   };
 
-  return { amount, access, compact, label, refreshing, refresh };
+  return { amount, access, compact, label, recharge, refreshing, refresh };
 }

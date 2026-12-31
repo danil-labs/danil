@@ -54,11 +54,14 @@ export function creditsRejection(status: Status, access: CreditsAccess | null | 
   };
 }
 
-/** El modelo del último mensaje de la persona antes de `index`: con ese se pidió el turno que falló ahí. */
+/**
+ * El modelo del último mensaje de la persona antes de `index`: con ese se pidió el turno que falló ahí. La fila de un
+ * permiso contestado también es de la persona, pero no pide un turno.
+ */
 export function modelOfTurn(msgs: readonly object[], index: number): string | null {
   for (let i = Math.min(index, msgs.length) - 1; i >= 0; i--) {
-    const msg = msgs[i] as { role?: string; model?: string | null };
-    if (msg.role === "user") return msg.model ?? null;
+    const msg = msgs[i] as { role?: string; model?: string | null; permission?: unknown };
+    if (msg.role === "user" && !msg.permission) return msg.model ?? null;
   }
   return null;
 }
