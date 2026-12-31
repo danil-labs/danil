@@ -90,7 +90,7 @@ function desk(options: { dispatches?: boolean; vmFiles?: string[]; macFiles?: st
     }));
     const { attachmentsFor } = f.createAttachments(rest({
       activeView: {}, attachmentMachineByPath, pastedMachineByPath, deLaTarea, draftOptions: () => at("vm"), enMaquina: (id?: string) => (id ? at(id) : undefined), machines, machineName: (id: string) => id,
-      supportsDocumentAttachments: (route?: { headers: Record<string, string> }) => f.announcesFeature(machines(), route, "attachment_documents_v1") === true, sessionId, workspaceActivo: () => "w", workspaceContext, grupos: () => [], sesiones: () => ({}),
+      supportsDocumentAttachments: (route?: { headers: Record<string, string> }) => f.mayUseFeature(machines(), route, "attachment_documents_v1"), sessionId, workspaceActivo: () => "w", workspaceContext, grupos: () => [], sesiones: () => ({}),
     }));
     const { mandar } = f.createSendGates(rest({
       attachmentsFor, archivos: drafts.files, borrador: drafts.current, claveAbierta: () => sessionId() ?? "", cola: () => [], deLaTarea, drafts, engineCanDispatch: () => options.dispatches ?? true,
@@ -182,4 +182,51 @@ test("only an engine known to lack uploads by URL is named as not updated yet", 
 test("a file of this computer stays here for a local task even when its row is missing", async () => {
   const d = desk({ macFiles, rows: [] });
   assert.deepEqual(await d.attachmentsFor([macFiles[0]], at("local"), "p"), [macFiles[0]]); assert.deepEqual(d.calls, []); d.dispose();
+});
+
+/** Node has no `FileReader`, which is how the browser turns a file into base64. */
+globalThis.FileReader = class {
+  result = ""; onload = noop; onerror = noop;
+  readAsDataURL(blob: Blob) { void blob.arrayBuffer().then((b) => { this.result = `data:;base64,${Buffer.from(b).toString("base64")}`; this.onload(); }, () => this.onerror()); }
+} as unknown as typeof FileReader;
+
+/** Drops files on the conversation of the web, whose window machine is the VM and never this computer. */
+async function dropOnWeb(files: File[], rows: Row[], options = at("vm") as ReturnType<typeof at> | undefined) {
+  const before = f.capabilities();
+  f.setCapabilities({ ...before, windowMachine: () => ({ id: "vm", name: "VM", local: false }) });
+  const bytes: string[] = [], parts: string[] = [], failures: unknown[] = [];
+  const zone = new EventTarget();
+  const stop = f.adjuntador({
+    puede: () => true, marcar: noop, conversacion: () => "t1", agregar: async () => true, descartar: noop,
+    documentos: () => f.mayUseFeature(rows, options, "attachment_documents_v1"),
+    grandes: () => f.mayUseFeature(rows, options, "attachment_url_v1"),
+    pegar: async (_mime, _data, name) => { bytes.push(name!); return `/vm/tmp/${name}`; },
+    uploadLargeAttachment: async (file) => { parts.push(file.name); return `/vm/fetched/${file.name}`; },
+    fallo: (failure) => { if (failure) failures.push((failure as { detail?: unknown }).detail); },
+    reservar: () => ({ ordenesCanceladas: () => [], cerrar: noop }),
+    reservarGrande: () => ({ progreso: noop, cerrar: noop }),
+  }).escuchar(zone as HTMLElement);
+  zone.dispatchEvent(Object.assign(new Event("drop", { cancelable: true }), { dataTransfer: { types: ["Files"], files } }));
+  await settle(); stop(); f.setCapabilities(before);
+  return { bytes, parts, failures };
+}
+const EXCEL = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const book = () => new File(["PK"], "presupuesto.xlsx", { type: EXCEL });
+const heavy = () => Object.defineProperty(new File(["PK"], "grande.xlsx", { type: EXCEL }), "size", { value: 40 * 1024 * 1024 });
+const vm = (features?: string[]): Row => ({ id: "vm", local: false, active: true, on: true, features });
+
+for (const [when, rows, options] of [
+  ["its machine has not said what it can do", [vm()], at("vm")],
+  ["its machine is not listed yet", [], at("vm")],
+  ["a draft names no machine", [vm()], undefined],
+  ["its machine takes documents and files by URL", [vm(["attachment_documents_v1", "attachment_url_v1"])], at("vm")],
+] as [string, Row[], ReturnType<typeof at> | undefined][]) {
+  test(`on the web a spreadsheet of any size is attached when ${when}`, async () => {
+    assert.deepEqual(await dropOnWeb([book(), heavy()], rows, options), { bytes: ["presupuesto.xlsx"], parts: ["grande.xlsx"], failures: [] });
+  });
+}
+test("on the web only a machine known to be old refuses a spreadsheet, and a draft asks the window's machine", async () => {
+  for (const options of [at("vm"), undefined]) {
+    assert.deepEqual(await dropOnWeb([book()], [vm(["light_state_v1"])], options), { bytes: [], parts: [], failures: ["machine_updating"] });
+  }
 });
