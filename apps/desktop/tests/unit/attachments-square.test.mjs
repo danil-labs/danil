@@ -123,6 +123,18 @@ test("an Office attachment opens as the PDF its machine converts, with a notice 
   });
 });
 
+test("Pages, Numbers and Keynote open with the preview they carry and say it may be only the first page", async () => {
+  for (const name of ["carta.pages", "gastos.numbers", "LAMINAS.KEY"]) {
+    await openOffice(`/vm/attachments/${name}`, { convert: async () => ({ pdf: "JVBERg==" }) }, async (dialog) => {
+      assert.equal(dialog().querySelector("[data-pdf]").getAttribute("data-pdf"), "JVBERg==");
+      assert.match(dialog().textContent, /solo la primera página/);
+    });
+  }
+  await openOffice("/vm/attachments/informe.docx", { convert: async () => ({ pdf: "JVBERg==" }) }, async (dialog) => {
+    assert.doesNotMatch(dialog().textContent, /primera página/);
+  });
+});
+
 test("without a converter a spreadsheet shows its first sheet as a table and says what is left out", async () => {
   const book = workbook('<row r="1"><c r="A1" t="inlineStr"><is><t>Salud</t></is></c><c r="B1"><v>5.0</v></c><c r="C1"><v>7.5</v></c></row>');
   await openOffice("/vm/attachments/metas.xlsx", { convert: missing, book }, async (dialog) => {

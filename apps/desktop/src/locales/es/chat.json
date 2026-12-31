@@ -54,6 +54,7 @@
   "chat.file.open_app": "Abrir con su aplicación",
   "chat.file.loading": "Preparando la vista previa…",
   "chat.file.office_missing": "Activa LibreOffice en Ajustes → Plugins para ver la vista previa",
+  "chat.file.first_page_only": "La vista previa puede mostrar solo la primera página.",
   "chat.file.no_preview": "Sin vista previa",
   "chat.file.sheet_only": "Solo se ve la primera hoja, sin colores ni gráficas.",
   "chat.file.sheet_only_truncated": "Solo se ven las primeras filas de la primera hoja, sin colores ni gráficas.",

@@ -17,7 +17,7 @@ import { FileBytesSource, useFileMachine } from "./fileMachine";
 import { DownloadButton } from "./DownloadButton";
 import { bytesFromBase64 } from "../../host/src/save-file.ts";
 import { readFileForDownload } from "./lib/file-download";
-import { AUTO_PAGE_PREVIEW_MAX_BYTES, isOfficeExtension, shouldAutoPreviewPage } from "./lib/preview.ts";
+import { AUTO_PAGE_PREVIEW_MAX_BYTES, isAppleDocument, isOfficeExtension, shouldAutoPreviewPage } from "./lib/preview.ts";
 
 import { LazyPart, retryableLazy } from "./LazyPart";
 
@@ -255,6 +255,9 @@ export function FilePreview(props: { path: string; alt?: string }) {
             </Dialog.CloseButton>
           </div>
         </div>
+        <Show when={isAppleDocument(ext) && pdf()}>
+          <p class="text-xs text-neutral-500">{t("chat.file.first_page_only")}</p>
+        </Show>
         <div class="min-h-0 flex-1 overflow-hidden rounded-md border border-border">
           <Show when={esHtml && html()}>
             {(texto) => (

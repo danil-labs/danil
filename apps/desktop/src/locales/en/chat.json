@@ -54,6 +54,7 @@
   "chat.file.open_app": "Open in its app",
   "chat.file.loading": "Preparing preview…",
   "chat.file.office_missing": "Turn on LibreOffice in Settings → Plugins to see the preview",
+  "chat.file.first_page_only": "The preview may show only the first page.",
   "chat.file.no_preview": "No preview",
   "chat.file.sheet_only": "Only the first sheet is shown, without colors or charts.",
   "chat.file.sheet_only_truncated": "Only the first rows of the first sheet are shown, without colors or charts.",
