@@ -20,9 +20,9 @@ export type UploadLargeAttachment = (file: File, progreso: (p: Omit<ProgresoDeCa
 
 type Conversacion = {
   puede: () => boolean;
-  /** La máquina del turno anuncia `attachment_documents_v1`; si no, solo imágenes. */
+  /** Falso si consta que la máquina del turno no tiene `attachment_documents_v1`: entonces, solo imágenes. */
   documentos: () => boolean;
-  /** La máquina del turno anuncia `attachment_url_v1`: lo grande y cualquier tipo van por partes. */
+  /** Falso si consta que la máquina del turno no tiene `attachment_url_v1`; si no, lo grande y cualquier tipo van por partes. */
   grandes: () => boolean;
   marcar: (caja: DOMRect | null) => void;
   conversacion: Accessor<unknown>;

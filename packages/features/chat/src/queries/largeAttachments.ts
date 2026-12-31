@@ -5,7 +5,7 @@
  */
 import type { Accessor } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
-import { announcesFeature } from "../../../../host/src/machine.ts";
+import { mayUseFeature } from "../../../../host/src/machine.ts";
 import { ATTACHMENT_URL_FEATURE } from "../model/attachmentRoute.ts";
 import type { ProgresoDeCaja } from "../model/attachmentSlots.ts";
 import type { MachinesPort } from "./types.ts";
@@ -25,14 +25,9 @@ export type LargeAttachmentsDeps = {
 export function createLargeAttachments(deps: LargeAttachmentsDeps) {
   const { deLaTarea, draftOptions, machines, pastedMachineByPath, sessionId, workspaceActivo } = deps;
 
-  /** Si la máquina de esas opciones trae archivos de una URL (`attachment_url_v1`). */
+  /** Si la máquina de esas opciones trae archivos de una URL (`attachment_url_v1`): sí, salvo que conste que no. */
   function supportsLargeAttachments(options: Options): boolean {
-    return announcesFeature(machines(), options, ATTACHMENT_URL_FEATURE) === true;
-  }
-
-  /** Si consta que no las trae. Sin saberlo aún se intenta: su motor contesta de verdad, y encenderla es parte del envío. */
-  function lacksLargeAttachments(options: Options): boolean {
-    return announcesFeature(machines(), options, ATTACHMENT_URL_FEATURE) === false;
+    return mayUseFeature(machines(), options, ATTACHMENT_URL_FEATURE);
   }
 
   /** Las opciones de la conversación abierta o del borrador, como en `savePastedAttachment`. */
@@ -61,8 +56,8 @@ export function createLargeAttachments(deps: LargeAttachmentsDeps) {
    */
   async function transferLargeAttachment(path: string, source: Options, target: Options): Promise<string> {
     const { runTransferLargeAttachment } = await import("./largeAttachmentsRun.ts");
-    return runTransferLargeAttachment(path, source, target, !lacksLargeAttachments(source), workspaceActivo, pastedMachineByPath);
+    return runTransferLargeAttachment(path, source, target, supportsLargeAttachments(source), workspaceActivo, pastedMachineByPath);
   }
 
-  return { lacksLargeAttachments, supportsLargeAttachments, transferLargeAttachment, uploadLargeAttachment };
+  return { supportsLargeAttachments, transferLargeAttachment, uploadLargeAttachment };
 }

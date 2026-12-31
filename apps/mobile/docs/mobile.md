@@ -354,7 +354,8 @@ socket corta en 16 MiB por mensaje, así que por ese camino el teléfono se qued
 en 11 MB. Con `attachment_url_v1`, los archivos más grandes o de cualquier tipo
 se suben en partes a S3 (`apps/mobile/src/lib/largeAttachments.ts`). Un motor
 anterior no anuncia `attachment_documents_v1` y el teléfono solo le manda
-imágenes por `guardar_imagen_pegada`.
+imágenes por `guardar_imagen_pegada`. Mientras no se sepa qué anuncia la
+máquina (no ha saludado), el archivo se intenta mandar igual.
 
 **Inicio de sesión sin pantalla** (#67 del motor): `add_account` deja la
 cuenta vacía y `login_account` con modo `tuberia` arranca el CLI; los eventos
