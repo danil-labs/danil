@@ -5,9 +5,11 @@ import { accountConnection, connectionById, optionalAccountFor, optionalAccounts
 import { connectionPermissions } from "../../../../packages/features/settings/src/model/extension-permissions.ts";
 import {
   extensionConnectMode,
+  extensionDirectWrites,
   extensionMarkSource,
   extensionOAuthConnections,
   extensionSecretTitle,
+  manifestDirectWrites,
 } from "../../../../packages/features/settings/src/model/extensions.ts";
 import type { ExtensionCatalogItem } from "../../../../packages/platform-client/src/extensions.ts";
 import { pluginMarkOf } from "../../../../packages/ui/src/pluginMark.ts";
@@ -102,4 +104,34 @@ test("the first account is the plugin's own; the rest are optional and found by 
   const answered = [{ id: "bitbucket_account" }, { id: "atlassian_account" }];
   assert.equal(connectionById(answered, accountConnection(item, null))?.id, "atlassian_account");
   assert.deepEqual(optionalAccounts(bySlug("google-calendar")), []);
+});
+
+test("extensionDirectWrites and manifestDirectWrites list writes allowed without asking (B1 install disclosure)", () => {
+  const item = structuredClone(bySlug("cloudflare"));
+  item.cli_approval_policy = {
+    default_write: "require_approval",
+    allow_writes: [
+      { channel: "rest", method: "POST", path_pattern: "^/repos/[^/]+/[^/]+/issues$" },
+      {
+        channel: "rest",
+        method: "PATCH",
+        path_pattern: "^/repos/[^/]+/[^/]+$",
+        allowed_body_keys: ["description", "homepage"],
+      },
+      { channel: "graphql", mutation_name: "addComment" },
+    ],
+  };
+  const listed = extensionDirectWrites(item);
+  assert.deepEqual(listed, [
+    "POST ^/repos/[^/]+/[^/]+/issues$",
+    "PATCH ^/repos/[^/]+/[^/]+$ (fields: description, homepage)",
+    "GraphQL addComment",
+  ]);
+  const priv = manifestDirectWrites({
+    tools: [
+      { name: "orders_list", axes: { effect: "read" } },
+      { name: "orders_create", axes: { effect: "write" } },
+    ],
+  });
+  assert.deepEqual(priv, ["orders_create"]);
 });

@@ -2,7 +2,7 @@
  * Tarjetas de plugin (instalado y catálogo) y filas de propuestas para Configuración › Plugins.
  */
 import AlertTriangle from "lucide-solid/icons/alert-triangle";
-import { children, type JSX, Match, Show, Switch } from "solid-js";
+import { children, For, type JSX, Match, Show, Switch } from "solid-js";
 import { ActionRow } from "../../../../ui/src/ActionRow";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
@@ -14,6 +14,7 @@ import { ConnectionPrerequisite } from "./ConnectionPrerequisite";
 import { ExtensionFact } from "./ExtensionFact";
 import { ExtensionAgentConnection, type ExtensionAgentConnectionProps } from "./ExtensionAgentConnection";
 import {
+  extensionDirectWrites,
   extensionFaces,
   extensionInstallable,
   extensionHasMessagingChannels,
@@ -76,6 +77,9 @@ export function ExtensionProposalRow(props: {
           <span class="text-xs text-neutral-500">{actorLabel(props.proposal.requested_by_actor)}</span>
           <Show when={props.proposal.reason}>
             {(reason) => <p class="m-0 text-xs text-neutral-700 wrap-anywhere">{reason()}</p>}
+          </Show>
+          <Show when={props.item}>
+            {(item) => <DirectWritesDisclosure writes={extensionDirectWrites(item())} />}
           </Show>
         </div>
       </div>
@@ -330,6 +334,22 @@ export function InstalledExtensionCard(props: {
   );
 }
 
+function DirectWritesDisclosure(props: { writes: readonly string[] }) {
+  return (
+    <Show when={props.writes.length > 0}>
+      <details class="rounded-md border border-border bg-surface px-3 py-2 text-xs text-neutral-500" data-extension-direct-writes="">
+        <summary class="cursor-pointer font-medium text-neutral-950">
+          {t("settings.extensions.direct_writes.title", { count: props.writes.length })}
+        </summary>
+        <p class="mt-1.5 mb-1 text-xs text-neutral-500">{t("settings.extensions.direct_writes.note")}</p>
+        <ul class="m-0 grid list-disc gap-1 pl-4 font-mono text-xs text-neutral-700">
+          <For each={props.writes}>{(entry) => <li class="wrap-anywhere">{entry}</li>}</For>
+        </ul>
+      </details>
+    </Show>
+  );
+}
+
 export function AvailableExtensionCard(props: {
   item: ExtensionCatalogItem;
   name: string;
@@ -340,6 +360,7 @@ export function AvailableExtensionCard(props: {
   working: boolean;
   onInstall: () => void;
 }) {
+  const directWrites = () => extensionDirectWrites(props.item);
   return (
     <ExtensionFrame
       item={props.item}
@@ -365,6 +386,7 @@ export function AvailableExtensionCard(props: {
       <Show when={!props.planLocked && extensionOAuthConnections(props.item)[0]?.prerequisite}>
         {(p) => <ConnectionPrerequisite prerequisite={p()} />}
       </Show>
+      <DirectWritesDisclosure writes={directWrites()} />
     </ExtensionFrame>
   );
 }

@@ -75,6 +75,20 @@ type ExtensionManifestAuthSlot = {
   inject?: { as?: "bearer" | "header" | "query"; name?: string };
 };
 
+export type ExtensionCliAllowWriteRule = {
+  channel: string;
+  method?: string;
+  path_pattern?: string;
+  mutation_name?: string;
+  allowed_body_keys?: string[];
+  require_body_keys?: string[];
+};
+
+export type ExtensionCliApprovalPolicySummary = {
+  default_write?: string;
+  allow_writes?: ExtensionCliAllowWriteRule[];
+};
+
 type ExtensionManifestSummary = {
   install_scope?: ExtensionInstallScope;
   permissions?: { hosts?: string[] };
@@ -90,6 +104,14 @@ type ExtensionManifestSummary = {
   /** Solo lo que se usa sin cargar la entrada resuelta: el icono del riel, para un plugin sin `display.icon`. */
   ui?: { rail?: Array<{ icon?: string }> };
   servers?: Array<{ id: string; runtime: string }>;
+  cli?: Array<{
+    id?: string;
+    broker?: { approval_policy?: ExtensionCliApprovalPolicySummary };
+  }>;
+  tools?: Array<{
+    name?: string;
+    axes?: { effect?: string };
+  }>;
   connections?: Array<{
     id: string;
     kind: string;
@@ -128,6 +150,8 @@ export type ExtensionCatalogItem = {
   has_channel_face: boolean;
   has_ui_face: boolean;
   has_connections_face: boolean;
+  /** Política declarativa de aprobaciones CLI resuelta por el Hub (para mostrar qué puede hacer sin preguntar al instalar). */
+  cli_approval_policy?: ExtensionCliApprovalPolicySummary;
   manifest?: ExtensionManifestSummary;
   /** Workspaces donde está disponible (`connectors-v1` `workspaceScope`); `null` o ausente = todos. */
   workspace_ids?: string[] | null;

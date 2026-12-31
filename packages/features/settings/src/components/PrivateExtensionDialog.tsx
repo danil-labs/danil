@@ -3,7 +3,7 @@
  * `http_template`) pegando su manifiesto JSON (`POST /v1/extensions/private`).
  */
 import Puzzle from "lucide-solid/icons/puzzle";
-import { createMemo, createSignal, onCleanup, Show } from "solid-js";
+import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { ActionDialog } from "../../../../ui/src/ActionDialog";
 import { Badge } from "../../../../ui/src/Badge";
 import { Button } from "../../../../ui/src/Button";
@@ -14,7 +14,12 @@ import { Input } from "../../../../ui/src/Input";
 import { t } from "../../../../ui/src/lib/i18n";
 import { StatusNote } from "../../../../ui/src/StatusNote";
 import { Textarea } from "../../../../ui/src/Textarea";
-import { extensionActionErrorKind, parsePrivateExtensionManifestInput, type PrivateManifestParseResult } from "../model/extensions";
+import {
+  extensionActionErrorKind,
+  manifestDirectWrites,
+  parsePrivateExtensionManifestInput,
+  type PrivateManifestParseResult,
+} from "../model/extensions";
 import { registerOrgPrivateExtension, type ExtensionsCallOptions } from "../queries/extensions";
 
 const MANIFEST_PLACEHOLDER = `{
@@ -185,6 +190,27 @@ export function PrivateExtensionDialog(props: {
           />
         )}
       </Field>
+      <Show when={validPreview()}>
+        {(valid) => {
+          const writes = () => manifestDirectWrites(valid().manifest);
+          return (
+            <div class="rounded-md border border-border bg-surface px-3 py-2 text-xs text-neutral-500" data-private-extension-direct-writes="">
+              <Show
+                when={writes().length > 0}
+                fallback={<p class="m-0 text-xs text-neutral-500">{t("settings.extensions.direct_writes.none")}</p>}
+              >
+                <p class="m-0 font-medium text-neutral-950">
+                  {t("settings.extensions.direct_writes.title", { count: writes().length })}
+                </p>
+                <p class="mt-1 mb-1 text-xs text-neutral-500">{t("settings.extensions.direct_writes.note")}</p>
+                <ul class="m-0 grid list-disc gap-1 pl-4 font-mono text-xs text-neutral-700">
+                  <For each={writes()}>{(entry) => <li class="wrap-anywhere">{entry}</li>}</For>
+                </ul>
+              </Show>
+            </div>
+          );
+        }}
+      </Show>
       <Show when={submitFailure()}>{(f) => <StatusNote class="py-0 pr-0" status={statusFromFailure(f())} />}</Show>
     </ActionDialog>
   );
