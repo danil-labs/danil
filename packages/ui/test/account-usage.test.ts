@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { groupAccounts, immediateWindow, resetLabel, usageTone, windowLabel, windowLeft } from "../src/lib/account-usage.ts";
+import { groupAccounts, limitingWindow, resetLabel, usageTone, windowLabel, windowLeft } from "../src/lib/account-usage.ts";
 
 test("la misma suscripción une máquinas, elige una encendida y conserva el id de cada chip", () => {
   const groups = groupAccounts("claude", [
@@ -14,19 +14,28 @@ test("la misma suscripción une máquinas, elige una encendida y conserva el id 
   assert.deepEqual(groups[1].members, [{ machine: "vm", id: "team", on: false }]);
 });
 
-test("la barra mide la ventana que corre ahora, no la que queda más apretada", () => {
+test("la barra mide el límite que frena primero, dure lo que dure", () => {
   const now = 1_000_000_000_000;
-  const windows = [
-    { label: "últimas 5 horas", used_pct: 10, resets_at: now + 5 * 3_600_000 },
-    { label: "esta semana", used_pct: 91, resets_at: now + 4 * 86_400_000 },
-  ];
-  assert.equal(immediateWindow(windows, now)?.label, "últimas 5 horas");
-  assert.equal(windowLeft(immediateWindow(windows, now)!, now), 90);
-  // La semana ya reseteada no tapa a la de cinco horas, que sigue corriendo.
-  assert.equal(immediateWindow([windows[1], { ...windows[1], resets_at: now - 1 }, windows[0]], now)?.label, "últimas 5 horas");
-  // Sin fechas manda el orden del proveedor.
-  assert.equal(immediateWindow([{ label: "primera", resets_at: null }, { label: "segunda", resets_at: null }], now)?.label, "primera");
-  assert.equal(immediateWindow([], now), null);
+  const w = (label: string, left: number, hours: number | null, scope: string | null = null) =>
+    ({ label, used_pct: 100 - left, resets_at: hours === null ? null : now + hours * 3_600_000, scope });
+  const pick = (...windows: ReturnType<typeof w>[]) => limitingWindow(windows, now)?.label;
+  assert.equal(pick(w("5h", 90, 2), w("semana", 0, 48)), "semana");
+  assert.equal(pick(w("5h", 10, 1), w("semana", 70, 96)), "5h");
+  assert.equal(pick(w("mes", 82, 144)), "mes", "un proveedor con un solo límite");
+  assert.equal(pick(w("5h", 88, 4), w("semana", 60, 72), w("mes", 35, 432)), "mes");
+  assert.equal(pick(w("5h", 0, 1), w("semana", 0, 48)), "semana", "agotadas las dos, la que tarda más");
+  assert.equal(pick(w("semana", 40, 48), w("5h", 40, 1)), "5h");
+  assert.equal(pick(w("sin fecha", 40, null), w("5h", 40, 1)), "5h");
+  assert.equal(pick(w("vencida", 0, -1), w("5h", 60, 1)), "5h", "la que ya tuvo reset está entera");
+  assert.equal(limitingWindow([], now), null);
+});
+
+test("una bolsa de un modelo no tapa el límite general de la cuenta", () => {
+  const now = 1_000_000_000_000;
+  const w = (label: string, left: number, scope: string | null) => ({ label, used_pct: 100 - left, resets_at: now + 3_600_000, scope });
+  assert.equal(limitingWindow([w("Opus", 0, "Opus"), w("semana", 48, null)], now)?.label, "semana");
+  assert.equal(limitingWindow([w("claude", 0, "modelos Claude y GPT"), w("gemini", 91, "modelos Gemini")], now)?.label, "gemini");
+  assert.equal(limitingWindow([w("a", 80, "GLM A"), w("b", 0, "GLM B")], now)?.label, "a");
 });
 
 test("lo que queda, su tono y cuándo vuelve, con las palabras del escritorio", () => {

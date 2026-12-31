@@ -5,7 +5,7 @@
   "usage.bar.reset_hours": "{count} h",
   "usage.bar.reset_min": "{count} min",
   "usage.refresh": "Ask again how much you have left",
-  "usage.tool.title": "{agent}: {left}% left in the window running now",
+  "usage.tool.title": "{agent}: {left}% left",
   "usage.tool.credits_title": "Danil Credits: balance {balance}",
   "usage.refresh_all": "Refresh",
   "usage.manage_accounts": "Manage accounts",

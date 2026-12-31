@@ -1,6 +1,6 @@
 import AlertTriangle from "lucide-solid/icons/triangle-alert";
 import { Show } from "solid-js";
-import { immediateWindow } from "../../../ui/src/lib/account-usage.ts";
+import { limitingWindow } from "../../../ui/src/lib/account-usage.ts";
 import { t } from "../../../ui/src/lib/i18n";
 import { left, legible, tono } from "../../../ui/src/lib/limits";
 import { cn } from "../../../ui/src/lib/utils";
@@ -40,8 +40,8 @@ export default function UsageTool(props: {
     const old = props.usage.lastGoodReads()[k];
     return old ? { read: old, stale: true } : null;
   };
-  // La barra mide la ventana que corre ahora, no la que va más apretada.
-  const running = () => immediateWindow(read()?.read.windows ?? []);
+  // La barra mide el límite que frena primero.
+  const running = () => limitingWindow(read()?.read.windows ?? []);
   const restante = () => {
     const window = running();
     return window ? left(window) : null;
@@ -82,7 +82,7 @@ export default function UsageTool(props: {
                     <MarcaAgente id={c().agent} size={13} />
                   </span>
                   <Show when={restante() !== null}>
-                    {/* Sin número: el porcentaje y cuándo vuelve van en el detalle. */}
+                    {/* Sin número: el porcentaje y el reset van en el detalle. */}
                     <ProgressBar
                       class={cn("h-1 w-6 shrink-0 bg-neutral-200", read()?.stale && "opacity-60")}
                       value={restante() ?? 0}

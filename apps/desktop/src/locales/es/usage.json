@@ -5,7 +5,7 @@
   "usage.bar.reset_hours": "{count} h",
   "usage.bar.reset_min": "{count} min",
   "usage.refresh": "Volver a preguntar cuánto te queda",
-  "usage.tool.title": "{agent}: te queda {left}% de la ventana en curso",
+  "usage.tool.title": "{agent}: te queda {left}%",
   "usage.tool.credits_title": "Danil Credits: saldo {balance}",
   "usage.refresh_all": "Actualizar",
   "usage.manage_accounts": "Gestionar cuentas",

@@ -1,5 +1,5 @@
 import { useTheme } from "./theme";
-import { AGENT_MARKS, DANIL_WORDMARK, DANIL_WORDMARK_RATIO, agentMarkId, toolMarkId, toolMonogram } from "@danil/design";
+import { AGENT_MARKS, GEMINI_SPOTS, DANIL_WORDMARK, DANIL_WORDMARK_RATIO, agentMarkId, toolMarkId, toolMonogram } from "@danil/design";
 import { TOOL_MARKS } from "@danil/design/toolMarksData";
 import { useId } from "react";
 import Svg, { Defs, FeGaussianBlur, Filter, G, Mask, Path, Rect, Text as SvgText } from "react-native-svg";
@@ -19,21 +19,21 @@ export function BrandMark({ id, size = 14, color }: { id: string | null | undefi
   const which = agentMarkId(id);
   if (!which) return null;
   const mark = AGENT_MARKS[which];
-  if (mark.spots)
+  if (which === "gemini")
     return (
       <Svg width={size} height={size} viewBox={mark.viewBox}>
         <Defs>
           <Mask id={`${uid}-m`} maskUnits="userSpaceOnUse" x="0" y="0" width="65" height="65">
             <Path d={mark.paths[0].d} fill="#fff" />
           </Mask>
-          {mark.spots.map(([, , blur], i) => (
+          {GEMINI_SPOTS.map(([, , blur], i) => (
             <Filter key={i} id={`${uid}-f${i}`} x="-50" y="-50" width="170" height="170" filterUnits="userSpaceOnUse">
               <FeGaussianBlur stdDeviation={blur} />
             </Filter>
           ))}
         </Defs>
         <G mask={`url(#${uid}-m)`}>
-          {mark.spots.map(([d, fill], i) => (
+          {GEMINI_SPOTS.map(([d, fill], i) => (
             <Path key={i} d={d} fill={fill} filter={`url(#${uid}-f${i})`} />
           ))}
         </G>

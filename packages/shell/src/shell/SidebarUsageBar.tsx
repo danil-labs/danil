@@ -1,8 +1,8 @@
 import AlertTriangle from "lucide-solid/icons/triangle-alert";
 import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
-import { immediateWindow } from "../../../ui/src/lib/account-usage.ts";
+import { limitingWindow } from "../../../ui/src/lib/account-usage.ts";
 import { t } from "../../../ui/src/lib/i18n";
-import { cuandoVuelve, left, legible } from "../../../ui/src/lib/limits";
+import { cuandoVuelve, left, legible, type Window } from "../../../ui/src/lib/limits";
 import { type Agent } from "../../../ui/src/lib/model.ts";
 import { formatCreditsCount, formatCreditsInteger, isRetiredAgent, providerDisplayLabel } from "../../../ui/src/lib/tasks/index.ts";
 import { cn } from "../../../ui/src/lib/utils";
@@ -31,6 +31,8 @@ type SidebarProviderItem = {
   card: ActiveCard | null;
   remaining: number | null;
   resetsAt: number | null;
+  /** Todos los límites que dio el proveedor, para el detalle al pasar el cursor. */
+  windows: readonly Window[];
   failed: boolean;
   stale: boolean;
 };
@@ -154,7 +156,7 @@ export default function SidebarUsageBar(props: {
       const connected = accountsReady ? Boolean(entry.card) : Boolean(entry.card || cachedEntry?.connected);
       if (!connected) return [];
       const liveRead = entry.card ? cardRead(entry.card) : null;
-      const liveWin = liveRead ? immediateWindow(liveRead.read.windows) : null;
+      const liveWin = liveRead ? limitingWindow(liveRead.read.windows) : null;
       const liveRemaining = liveWin ? left(liveWin) : null;
       const failed = Boolean(entry.card && cardFailed(entry.card));
       const remaining = liveRemaining ?? (failed ? null : resolveCachedRemaining(cachedEntry));
@@ -164,6 +166,7 @@ export default function SidebarUsageBar(props: {
         card: entry.card,
         remaining,
         resetsAt: (liveWin ? liveWin.resets_at : cachedEntry?.resetsAt) ?? null,
+        windows: liveRead?.read.windows ?? [],
         failed,
         stale: Boolean(liveRead?.stale),
       }];
@@ -203,7 +206,7 @@ export default function SidebarUsageBar(props: {
       }
       const liveRead = cardRead(entry.card);
       if (liveRead) {
-        const w = immediateWindow(liveRead.read.windows);
+        const w = limitingWindow(liveRead.read.windows);
         return {
           id: entry.id,
           label: entry.label,
@@ -293,8 +296,8 @@ export default function SidebarUsageBar(props: {
                     {(item, mode) => {
                       const title = () => {
                         if (item.remaining === null) return item.label;
-                        const left = t("usage.tool.title", { agent: item.label, left: item.remaining });
-                        return item.resetsAt === null ? left : `${left} · ${cuandoVuelve(item.resetsAt, 100 - item.remaining)}`;
+                        const lines = item.windows.map((w) => `${w.label}: ${left(w)}% · ${cuandoVuelve(w.resets_at, w.used_pct)}`);
+                        return [t("usage.tool.title", { agent: item.label, left: item.remaining }), ...lines].join("\n");
                       };
                       return (
                         <Pressable

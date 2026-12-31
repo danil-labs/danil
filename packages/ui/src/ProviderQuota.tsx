@@ -56,20 +56,22 @@ export function ProviderQuota(props: {
 }) {
   const now = createNow(60_000);
   const reset = () => resetShort(props.resetsAt, now());
+  // Agotada: todo en rojo y la marca atenuada; una pista vacía casi no se nota.
+  const out = () => props.remaining === 0;
   return (
     <>
-      <MarcaAgente id={props.id} size={18} />
+      <span class={cn("shrink-0", out() && "opacity-40")}><MarcaAgente id={props.id} size={18} /></span>
       <Show when={props.remaining !== null}>
         <Show when={props.mode !== "ring"} fallback={<QuotaRing remaining={props.remaining!} stale={props.stale} />}>
           <span class={cn("flex min-w-0 flex-1 flex-col gap-1", props.stale && "opacity-60")} aria-hidden="true">
             {/* Sin `ProgressBar`: el botón ya anuncia el valor y esta pieza viaja en el arranque de la web. */}
-            <span class={cn("block h-1 overflow-hidden rounded-full bg-neutral-500/25", ringToneClass(props.remaining!))}>
+            <span class={cn("block h-1 overflow-hidden rounded-full", out() ? "bg-current/35" : "bg-neutral-500/25", ringToneClass(props.remaining!))}>
               <span class="block h-full rounded-full bg-current transition-[width] duration-200" style={{ width: `${props.remaining}%` }} />
             </span>
-            <span class="flex justify-between gap-1 whitespace-nowrap text-caption leading-none tabular-nums text-neutral-500">
+            <span class={cn("flex justify-between gap-1 whitespace-nowrap text-caption leading-none tabular-nums", out() ? "text-error-strong" : "text-neutral-500")}>
               {/* Sin fecha de reset, el porcentaje ocupa su lugar: la línea nunca va sin texto. */}
               <Show when={props.mode === "full" || !reset()}>
-                <span class="font-semibold text-neutral-950">{props.remaining}%</span>
+                <span class={cn("font-semibold", !out() && "text-neutral-950")}>{props.remaining}%</span>
               </Show>
               <Show when={reset()}>{(text) => <span data-quota-reset="">{text()}</span>}</Show>
             </span>

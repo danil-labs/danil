@@ -35,7 +35,7 @@ export function QuotaRing(props: { remaining: number; stale?: boolean; inline?: 
           fill="none"
           stroke="currentColor"
           stroke-width="2.1"
-          class={props.inline && props.remaining <= 0 ? cn(strokeTone(), "opacity-60") : "text-neutral-500/25"}
+          class={props.remaining <= 0 ? cn(strokeTone(), props.inline && "opacity-60") : "text-neutral-500/25"}
         />
         <circle
           cx="6"
