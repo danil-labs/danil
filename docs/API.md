@@ -193,7 +193,7 @@ Cuándo se usa cada camino:
 
 | Qué | Hasta aquí, como antes | Arriba (o de otro tipo) | Dónde |
 |---|---|---|---|
-| Adjuntar desde el navegador | ≤ 11 MiB (`MAX_UPLOAD_BYTES`) y de un tipo admitido: `guardar_adjunto` | Por partes a S3 y `attachment_fetch_*`, si la máquina anuncia `attachment_url_v1`; si no, aviso «se está actualizando» por archivo | `packages/features/chat/src/model/attachmentRoute.ts` (`resolveAttachmentRoute`); en `/m`, `apps/mobile/src/lib/largeAttachments.ts` (#1328) |
+| Adjuntar desde el navegador | ≤ 11 MiB (`MAX_UPLOAD_BYTES`) y de un tipo admitido: `guardar_adjunto` | Por partes a S3 y `attachment_fetch_*`, salvo que conste que la máquina no anuncia `attachment_url_v1`: entonces, aviso «se está actualizando» por archivo. Mientras no se sepa qué anuncia, se intenta | `packages/features/chat/src/model/attachmentRoute.ts` (`resolveAttachmentRoute`); en `/m`, `apps/mobile/src/lib/largeAttachments.ts` (#1328) |
 | Descargar un artefacto de otra máquina o de la web | ≤ 256 MiB (`IN_MEMORY_DOWNLOAD_BYTES`): `artifact_read_part` en memoria | `artifact_upload_part` por S3 | `packages/features/artifacts/src/model/download.ts`, `screens/PreviewActions.ts` |
 | Descargar un archivo del árbol | ≤ 200 MiB (`MAX_TREE_FILE_BYTES`, `packages/engine-client/src/treeParts.ts`): `tree_read_part` | `tree_upload_part` por S3 (tras `tree_file_too_large`) | `packages/host/src/tree-download.ts` (`descargar`), visor de `features/code` y `features/viewers` |
 
