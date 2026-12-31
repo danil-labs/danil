@@ -7,12 +7,19 @@ const defaultClock: Clock = {
   cancel: handle => clearTimeout(handle as ReturnType<typeof setTimeout>),
   microtask: queueMicrotask,
 };
+/**
+ * How long one read may stay unanswered. The engine answers an idle read within 20 s; past this the answer is taken for
+ * lost (a webview suspended with its window hidden, say): waiting for it would leave the window without events for good.
+ * Asking again with the same cursor brings what that answer carried.
+ */
+export const READ_LIMIT_MS = 45_000;
 /** The engine journal cursor, polling lifecycle and deduplicated stream subscription. */
 export function createServiceStream(deps: Dependencies) {
   const clock = deps.clock ?? defaultClock;
   let cursor: number | null = null, replay = true, runtime: string | null = null;
   let timer: unknown, disposed = false, started = false, pushed = false;
   let failingSince: number | null = null;
+  let watch: unknown;
   let paged = false, filterQueued = false, sentFilter: string | null = null;
   function filterChanged() {
     if (disposed || !paged || filterQueued) return;
@@ -27,13 +34,20 @@ export function createServiceStream(deps: Dependencies) {
       void deps.filter(sessions).catch(() => { if (!disposed) sentFilter = null; });
     });
   }
+  function answered<T>(read: Promise<T>): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      const limit = clock.schedule(() => reject(new Error("service_poll_lost")), READ_LIMIT_MS);
+      watch = limit;
+      read.then(resolve, reject).finally(() => clock.cancel(limit));
+    });
+  }
   async function poll() {
     await Promise.resolve();
     await deps.ready();
     if (disposed) return;
     pushed = false;
     try {
-      const page = await deps.read({ cursor, workspace: null, replay, runtime });
+      const page = await answered(deps.read({ cursor, workspace: null, replay, runtime }));
       if (disposed) return;
       if (page.batches) deps.applyBatches(page.batches);
       if (disposed) return;
@@ -59,6 +73,6 @@ export function createServiceStream(deps: Dependencies) {
     paged: () => paged,
     filterChanged,
     start: () => { if (!disposed && !started) { started = true; void poll(); } },
-    dispose: () => { disposed = true; if (timer !== undefined) clock.cancel(timer); },
+    dispose: () => { disposed = true; for (const pending of [timer, watch]) if (pending !== undefined) clock.cancel(pending); },
   };
 }

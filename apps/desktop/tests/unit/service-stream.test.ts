@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createServiceStream, type ServicePage, type PollRequest, type ServiceFailure } from "../../../../packages/features/service-stream/src/index.ts";
+import { createServiceStream, READ_LIMIT_MS, type ServicePage, type PollRequest, type ServiceFailure } from "../../../../packages/features/service-stream/src/index.ts";
 import { createRoot } from "solid-js";
 import { createBatchDelivery } from "../../../../packages/features/service-stream/src/index.ts";
 import { createThreadsStore } from "../../../../packages/features/chat/src/queries/threads-store.ts";
@@ -41,6 +41,16 @@ test("generic failure threshold and recovery preserve stream replay state", asyn
 test("engine failure threshold is two seconds and sleeping is quiet", async () => {
   const f = fixture(async () => { throw Error("missing"); }, "missing"); f.stream.start(); await settle(); f.setNow(2001); await f.next(); assert.deepEqual(f.status, ["shell.service.engine_missing"]); f.stream.dispose();
   const sleeping = fixture(async () => { throw Error("sleep"); }, "sleep"); sleeping.stream.start(); await settle(); sleeping.setNow(20000); await sleeping.next(); assert.deepEqual(sleeping.status, [null, null]); sleeping.stream.dispose();
+});
+test("an answer lost on the way does not leave the window without events", async () => {
+  let reads = 0, late!: (value: ServicePage) => void;
+  const f = fixture(() => ++reads === 2 ? new Promise(resolve => { late = resolve; }) : Promise.resolve(page({ push: true, cursor: reads === 1 ? 7 : 9, batches: [] })));
+  f.stream.start(); await settle(); await f.next();
+  assert.equal(await f.next(), READ_LIMIT_MS, "only the limit is waiting"); assert.deepEqual(f.status, [], "one lost answer is not an outage");
+  await f.next(); assert.deepEqual(f.requests.map(request => request.cursor), [null, 7, 7], "the same stretch is asked again");
+  assert.equal(f.order.at(-1), "recovered"); const applied = f.order.length;
+  late(page({ cursor: 8, batches: [] })); await settle(); assert.equal(f.order.length, applied, "the late answer is not applied twice");
+  await f.next(); assert.equal(f.requests.at(-1)!.cursor, 9); f.stream.dispose(); assert.equal(f.scheduled.size, 0);
 });
 
 }

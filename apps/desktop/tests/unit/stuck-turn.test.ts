@@ -119,6 +119,30 @@ test("an accepted send protects its turn for a while, not forever; one still on 
   w.dispose();
 });
 
+test("coming back to the window brings the answer whose turn was never announced, without reading what is running or lives elsewhere", async () => {
+  const back = async (open: string, busy: string[]) => {
+    const read: string[] = [], painted: [string, boolean][] = [];
+    const dispose = f.createRoot((done) => {
+      f.createResync(rest({
+        handoff: { observe() {}, view: () => ({ stopping: false }), presenceSnapshot: () => 0, presenceApplied() {}, stopsToVerify: () => [], hasPendingStopVerification: () => false },
+        liveThreads: new Set(), conversationScope: scopeOf, workspaceActivo: () => "A", workspaceContext: { generation: () => 1 }, sessionId: () => open, project: () => "p", vivas: () => busy,
+        settlingTurns: () => [], pendingStarts: new Map(), terminales: () => ({}), machines: () => [], threads: { rows: () => ({}), runningActivities: () => [] },
+        leerTarea: async (_project: string, id: string) => { read.push(id); return { turns: [] }; }, loadResult: (id: string, _s: unknown, clear: boolean) => { painted.push([id, clear]); },
+        createServiceStream: () => ({ start() {}, dispose() {}, filterChanged() {} }), serviceListenersReady: Promise.resolve(),
+      }));
+      return done;
+    });
+    f.setMachineRoute((async (command: string) => (command === "list_active_turns" ? busy : [])) as never);
+    await settle(); read.length = 0; painted.length = 0;
+    window.dispatchEvent(new Event("focus")); document.dispatchEvent(new Event("visibilitychange")); await settle();
+    dispose();
+    return { read, painted };
+  };
+  assert.deepEqual(await back("t1", []), { read: ["t1"], painted: [["t1", false]] }, "one read, even with both notices, and what is live stays");
+  assert.deepEqual((await back("t1", ["t1"])).read, []);
+  assert.deepEqual((await back("vm~t1", [])).read, []);
+});
+
 /** `enviar` to an open task, with the engine's events arriving where `during` puts them. */
 async function send(during: (w: { pendingStarts: Map<string, symbol> }) => void) {
   const pendingStarts = new Map<string, symbol>();

@@ -15,7 +15,7 @@ import type { createAttachmentsMount } from "./attachments-mount.ts";
 import type { createAttachments } from "./attachments.ts";
 import type { createResyncCommands } from "./resync-commands.ts";
 import type { createSendGates } from "./send-gates.ts";
-import { coalesce, createCooldown, createStartGuard, eventDrivenTurns, LIVE_CHECK_MS, RETURN_COOLDOWN_MS, tabVisible } from "./resync-policy.ts";
+import { coalesce, createCooldown, createStartGuard, eventDrivenTurns, LIVE_CHECK_MS, REREAD_COOLDOWN_MS, RETURN_COOLDOWN_MS, tabVisible } from "./resync-policy.ts";
 import type { createThreadStream } from "./thread-stream.ts";
 
 
@@ -70,6 +70,22 @@ export function createResync(deps: ResyncDeps) {
     if (projectId === undefined) return;
     void leerTarea(projectId, session)
       .then((s) => loadResult(session, s, false, generation))
+      .catch(() => {});
+  }
+  /**
+   * Al volver a la ventana se relee la tarea abierta aunque nada diga que cambió: si el aviso de un turno se perdió, su
+   * respuesta está en disco y solo salía al mandar otro mensaje. No borra lo vivo: un turno que no llegó a disco solo está
+   * ahí. Las de otra máquina no: leerlas puede encenderla.
+   */
+  function releerAlVolver() {
+    const id = sessionId(), workspace = workspaceActivo();
+    const quieta = (session: string) => !vivas().includes(session) && !settlingTurns().includes(session) && !pendingStarts.has(session);
+    if (!id || !workspace || esProvisional(id) || isNoMachines() || !quieta(id)) return;
+    const machine = conversationScope(id).route?.headers["x-danil-machine"];
+    if (machine && machine !== windowMachineOptions()?.headers["x-danil-machine"]) return;
+    const generation = workspaceContext.generation();
+    void leerTarea(project(), id)
+      .then((s) => { if (quieta(id)) loadResult(id, s, false, generation); })
       .catch(() => {});
   }
   // El filtro de la suscripción: de las demás tareas solo llegan inicio y fin, no su flujo token a token.
@@ -240,6 +256,7 @@ export function createResync(deps: ResyncDeps) {
     // `focus` y `visibilitychange` llegan juntos al volver a la pestaña: una sola ráfaga cada `RETURN_COOLDOWN_MS`.
     const puedeVolver = createCooldown(RETURN_COOLDOWN_MS);
     const puedeRefrescarAgentes = createCooldown(RETURN_COOLDOWN_MS);
+    const puedeReleer = createCooldown(REREAD_COOLDOWN_MS);
     const alVolver = () => { if (puedeVolver()) void reconcileActiveTurns(); };
     // Una ráfaga de `harness:service-resync` (hueco, reinicio, rebote del relé) relee el material una vez y,
     // si llegó otra durante la lectura, una más al terminar: no una por aviso.
@@ -252,11 +269,12 @@ export function createResync(deps: ResyncDeps) {
       window.dispatchEvent(new CustomEvent("harness:encargados"));
       window.dispatchEvent(new CustomEvent("harness:profiles"));
     };
-    const alEnfocar = () => { alVolver(); refrescarAgentes(); };
+    const alEnfocar = () => { alVolver(); if (puedeReleer()) releerAlVolver(); refrescarAgentes(); };
     const alHacerseVisible = () => {
       if (document.visibilityState !== "visible") return;
       // Con el índice ligero y sin verificar un stop, los eventos bastan: no hay sondeo que reponer.
       if (!turnosPorEventos() || handoff.hasPendingStopVerification()) alVolver();
+      if (puedeReleer()) releerAlVolver();
       refrescarAgentes();
     };
     window.addEventListener("focus", alEnfocar);
