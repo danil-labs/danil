@@ -248,7 +248,7 @@ Un elemento con variantes, sin dominio ni red.
 | `GovernedNotice` | `Governed.tsx:9` | Aviso de una sección que gobierna Harness. | `section` | 3 |
 | `ImageStrip` | `ImageStrip.tsx:10` | Tira horizontal de miniaturas de varias imágenes. | `srcs`, `alt`, `actual`, `abierta`, `onOpen` | 0 |
 | `InlineErrorBanner` | `InlineErrorBanner.tsx:15` | Aviso descartable para errores no fatales bajo la barra de una pantalla (navegador, terminal, marcos de plugin). | `failure`, `onDismiss` | 3 |
-| `LazyPart` | `LazyPart.tsx:24` | Trozo de UI cargado bajo demanda con su espera y su aviso de fallo. | `children`, `fallback?` | 12 |
+| `LazyPart` | `LazyPart.tsx:24` | Trozo de UI cargado bajo demanda con su espera y su aviso de fallo. | `children`, `fallback?` | 13 |
 | `LazyWidgetBoundary` | `LazyPart.tsx:55` | Frontera que aísla un widget perezoso para que su fallo no tire el mensaje. | `children`, `fallback`, `loading?` | 5 |
 | `MarkdownTable` | `MarkdownTable.tsx:16` | Tabla del Markdown con columnas que la persona puede ensanchar. | `children` | 1 |
 | `MenuDeEnlaceRemoto` | `markdown-tunnel.tsx:27` | Menú de un `localhost` de una tarea que corre en otra máquina. | `remoto`, `path?`, `onClose?` | 2 |
