@@ -22,6 +22,13 @@ pub(super) struct Context {
         skip_serializing_if = "Option::is_none"
     )]
     pub role: Option<String>,
+    /// La organización es de una sola persona; sin el campo no se sabe.
+    #[serde(
+        default,
+        deserialize_with = "super::context_role::deserialize_personal",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub personal: Option<bool>,
     #[serde(
         default,
         deserialize_with = "session::deserialize_empty_reason",

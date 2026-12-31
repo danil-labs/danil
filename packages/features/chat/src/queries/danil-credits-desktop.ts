@@ -12,6 +12,7 @@ import { getWorkspaces } from "../../../../platform-client/src/workspaces.ts";
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { availableDanilCredits, type DanilCreditsSource } from "../model/danil-credits.ts";
 import { readCreditsBalance } from "../../../../platform-client/src/treasury.ts";
+import { canBuyCredits, danilCreditsState } from "../../../../ui/src/lib/tasks/credits-access.ts";
 import { activeWorkspaceKey, createWorkspaceSwitch } from "../../../../ui/src/lib/workspace-switch.ts";
 
 // Presupuesto de reintentos para las dos lecturas de una misma tarjeta.
@@ -86,7 +87,10 @@ export function createDesktopCredits(deps: DesktopCreditsDeps = {}): DanilCredit
       if (!boundOrg || signal.aborted) return null;
 
       const reply = await readCreditsBalance(patience(), transportFor(boundContext));
-      return !signal.aborted && reply.status === 200 ? availableDanilCredits(reply.body, boundOrg) : null;
+      const amount = !signal.aborted && reply.status === 200 ? availableDanilCredits(reply.body, boundOrg) : null;
+      if (amount === null) return null;
+      const seat = status?.sessions?.flatMap((family) => family.contexts ?? []).find((entry) => entry.org === boundOrg && (!boundContext || entry.context_id === boundContext));
+      return { amount, state: danilCreditsState(reply.body), personal: seat?.personal ?? null, canBuy: canBuyCredits(seat?.role) };
     },
 
     subscribe(changed) {

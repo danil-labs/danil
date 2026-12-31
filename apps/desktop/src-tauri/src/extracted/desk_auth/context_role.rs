@@ -11,6 +11,12 @@ pub(super) fn deserialize<'de, D: Deserializer<'de>>(
         .map(str::to_owned))
 }
 
+pub(super) fn deserialize_personal<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<bool>, D::Error> {
+    Ok(Value::deserialize(deserializer)?.as_bool())
+}
+
 #[cfg(test)]
 mod tests {
     use crate::extracted::desk_auth::families::Context;
@@ -47,5 +53,27 @@ mod tests {
         let missing: Context =
             serde_json::from_value(json!({"context_id":"ctx","org":"org"})).unwrap();
         assert!(missing.role.is_none());
+    }
+
+    #[test]
+    fn session_context_keeps_personal_only_when_it_is_a_boolean() {
+        for (sent, kept) in [
+            (json!(true), Some(true)),
+            (json!(false), Some(false)),
+            (json!("true"), None),
+            (json!(null), None),
+        ] {
+            let contexts: Vec<Context> = serde_json::from_value(json!([{
+                "context_id":"ctx", "org":"org", "personal":sent
+            }]))
+            .unwrap();
+            assert_eq!(contexts[0].personal, kept);
+        }
+        let missing: Context =
+            serde_json::from_value(json!({"context_id":"ctx","org":"org"})).unwrap();
+        assert!(serde_json::to_value(&missing)
+            .unwrap()
+            .get("personal")
+            .is_none());
     }
 }

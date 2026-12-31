@@ -12,7 +12,7 @@ import {
   type SlashMenu,
 } from "@danil/protocol";
 import { replaceSlash, slashAt } from "@danil/chat";
-import { canonicalAgentId, creditsBalanceState, DANIL_CREDITS_MODEL, danilServiceOf, FREE_ROUTER_MODEL_PREFIX, isDanilCreditsModel, isDanilFreeRouterModel, isFreeRouterAgent, menuSurfaces, modelName, modelPresentation, previewLabel, supportsLiveTurnSettings, supportsSteer, type CreditsBalanceState, type RouterOfferState, type Surface, surfaceHas, surfaceOf } from "@danil/tasks";
+import { canonicalAgentId, creditsBalanceState, DANIL_CREDITS_MODEL, danilServiceOf, FREE_ROUTER_MODEL_PREFIX, isDanilCreditsModel, isDanilCreditsSurface, isDanilFreeRouterModel, isFreeRouterAgent, menuSurfaces, modelName, modelPresentation, previewLabel, supportsLiveTurnSettings, supportsSteer, type CreditsBalanceState, type RouterOfferState, type Surface, surfaceHas, surfaceOf } from "@danil/tasks";
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
@@ -42,6 +42,8 @@ import { useMachinesMaybe } from "../lib/machines";
 import type { EdgeWorkspace } from "../lib/edge";
 import { supportsLargeUpload, base64OfBlob, type BrowserFile, LargeUploadError, routeOf, uploadLargeAttachment } from "../lib/largeAttachments";
 import { commitModeSelection, creditsSurfaceOf, effectiveMode, enterAction, hasSomethingToSend, resolveProvider, resolveSurfaceModel } from "../lib/composer";
+import { useCreditsAccess } from "../lib/useCreditsAccess";
+import { CreditsNotice } from "./CreditsNotice";
 import { readComposerCatalog } from "../lib/composer-cache";
 import { busyWait, nextQueued, promote, type Queued, queueMemory } from "../lib/steer";
 import { EngineQueueList, type EngineQueueProps, QueueAction, QueuedRow } from "./QueuedRow";
@@ -468,6 +470,10 @@ export function Composer({
   const routerSurface = surfaces.find((s) => isRouterSurface(s) && s.usable);
   const routerProvider = routerSurface?.provider ?? usable.find((p) => isRouterProvider(p.id))?.id ?? null;
   const creditsSurface = creditsSurfaceOf(surfaces, current);
+  const onCredits = isDanilCreditsModel(sentModel);
+  const creditsReading = useCreditsAccess(onCredits || sheet === "model", host?.context, running);
+  // Otra cuenta de la persona que ya se puede usar aquí: ni Danil Credits ni los gratuitos.
+  const hasOtherAccount = surfaces.some((s) => s.usable && s.catalogo !== "gratuitos" && !isDanilCreditsSurface(s.id) && !(locked && s.provider !== current));
   const efforts = chosen?.efforts ?? models?.models[0]?.efforts ?? [];
   // Lo que se ve es lo que se manda: el elegido, o el de la tarea o el workspace, o el del proveedor.
   const sentMode = effectiveMode(modes, mode, { saved: savedPermissionMode, workspace: permissionMode });
@@ -851,6 +857,8 @@ export function Composer({
         </View>
       ) : null}
 
+      {onCredits ? <CreditsNotice reading={creditsReading} onUseOther={hasOtherAccount ? () => setSheet("model") : undefined} onConnect={onAccounts} /> : null}
+
       <View
         testID="composer-box"
         style={[
@@ -1026,7 +1034,7 @@ export function Composer({
               })}
               {showServices ? (
                 <DanilServices
-                  balance={creditsBalanceState(null)}
+                  balance={creditsBalanceState(creditsReading?.amount ?? null)}
                   credits={{ ready: creditsReady, selected: isDanilCreditsModel(sentModel), onUse: () => pickService(creditsModel, creditsProvider) }}
                   router={{
                     state: routerState,

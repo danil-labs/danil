@@ -1,6 +1,7 @@
 import { t } from "../../../../ui/src/lib/i18n";
 import { sharedLazy } from "../../../../ui/src/lib/sharedLazy";
 import { formatearDuracion } from "../../../../ui/src/lib/steps";
+import { modelOfTurn } from "../../../../ui/src/lib/tasks/credits-access.ts";
 import { Markdown } from "../../../../ui/src/Markdown";
 import { Pressable } from "../../../../ui/src/Pressable";
 import Entrega from "../components/Delivery";
@@ -312,6 +313,7 @@ export function createChatThreadRow(props: ChatProps, deps: ChatThreadRowDeps) {
                             : undefined
                         }
                         onOpenTask={props.onOpenTask}
+                        turnModel={modelOfTurn(props.msgs, mensaje()?.i ?? props.msgs.length)}
                         opciones={opciones()}
                         model={props.model}
                         superficie={props.superficie}

@@ -84,7 +84,7 @@ export type DeskSessionStatus = {
   default_context?: string | null;
   sessions?: Array<{
     sub?: string;
-    contexts?: Array<{ context_id?: string; org?: string }>;
+    contexts?: Array<{ context_id?: string; org?: string; role?: string | null; personal?: boolean }>;
   }>;
 };
 

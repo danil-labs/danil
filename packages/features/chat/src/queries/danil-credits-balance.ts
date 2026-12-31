@@ -2,7 +2,7 @@ import { createEffect, createSignal, onCleanup, untrack, type Accessor, type Set
 import { t } from "../../../../ui/src/lib/i18n";
 import { formatCreditsCount } from "../../../../ui/src/lib/tasks/danil-services.ts";
 import { capabilities } from "../../../../host/src/platform";
-import type { DanilCreditsSource } from "../model/danil-credits";
+import type { DanilCreditsReading, DanilCreditsSource } from "../model/danil-credits";
 import { desktopCredits } from "./danil-credits-desktop";
 
 const STALE_MS = 30_000;
@@ -13,6 +13,8 @@ const DEFAULT_SCOPE = "__default__";
 type SlotState = {
   /** `undefined` solo antes de la primera lectura; después conserva el último valor válido durante revalidaciones. */
   amount: number | null | undefined;
+  /** Lo que dijo treasury en esa misma lectura; `null` mientras no se sepa. */
+  access: DanilCreditsReading | null;
   fetchedAt: number;
   refreshing: boolean;
 };
@@ -50,7 +52,7 @@ function storeFor(source: DanilCreditsSource): SourceStore {
 function slotFor(store: SourceStore, key: string): Slot {
   let slot = store.slots.get(key);
   if (!slot) {
-    const [get, set] = createSignal<SlotState>({ amount: undefined, fetchedAt: 0, refreshing: false });
+    const [get, set] = createSignal<SlotState>({ amount: undefined, access: null, fetchedAt: 0, refreshing: false });
     slot = { get, set, inflight: null, pending: null, epoch: 0 };
     store.slots.set(key, slot);
   }
@@ -78,7 +80,7 @@ function fetchSlot(
     slot.pending = null;
     slot.inflight = null;
     source.clearCache?.();
-    slot.set({ amount: undefined, fetchedAt: 0, refreshing: true });
+    slot.set({ amount: undefined, access: null, fetchedAt: 0, refreshing: true });
   } else {
     const freshMs = typeof state.amount === "number" ? STALE_MS : NEGATIVE_STALE_MS;
     if (!options.force && state.fetchedAt > 0 && now - state.fetchedAt < freshMs) {
@@ -100,13 +102,16 @@ function fetchSlot(
   slot.pending = controller;
   const run = source
     .readBalance(controller.signal)
-    .then((value) => (typeof value === "number" && Number.isFinite(value) ? value : null))
+    .then((value) => (value && Number.isFinite(value.amount) ? value : null))
     .catch(() => null)
-    .then((next) => {
+    .then((reading) => {
+      const next = reading?.amount ?? null;
       if (slot.epoch !== epoch || controller.signal.aborted) return next;
       slot.set((prev) => ({
         // Un fallo transitorio nunca borra un saldo conocido de la misma organización.
         amount: next !== null ? next : typeof prev.amount === "number" ? prev.amount : null,
+        // El veredicto no se arrastra: sin respuesta, «no lo sabemos».
+        access: reading,
         fetchedAt: Date.now(),
         refreshing: false,
       }));
@@ -132,7 +137,7 @@ function attachStore(source: DanilCreditsSource): () => void {
           slot.pending?.abort();
           slot.pending = null;
           slot.inflight = null;
-          slot.set({ amount: undefined, fetchedAt: 0, refreshing: false });
+          slot.set({ amount: undefined, access: null, fetchedAt: 0, refreshing: false });
         }
         const key = scopeKeyOf(source);
         if (key !== null) void fetchSlot(source, store, key, { force: true });
@@ -203,6 +208,9 @@ export function createDanilCreditsBalance(options?: { enabled?: () => boolean })
     return slot ? slot.get().amount : null;
   };
 
+  /** Lo que treasury dice de Danil Credits para esta organización y esta persona; `null` si no se sabe. */
+  const access = () => activeSlot()?.get().access ?? null;
+
   const refreshing = (): boolean => activeSlot()?.get().refreshing ?? false;
 
   const compact = (): string | null => {
@@ -224,5 +232,5 @@ export function createDanilCreditsBalance(options?: { enabled?: () => boolean })
     return fetchSlot(active, storeFor(active), key, { force: true });
   };
 
-  return { amount, compact, label, refreshing, refresh };
+  return { amount, access, compact, label, refreshing, refresh };
 }

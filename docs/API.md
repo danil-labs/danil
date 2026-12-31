@@ -246,6 +246,17 @@ Para vistas previas web y enlaces de servidor local:
 | `GET /v1/billing/payment-links/{id}` · `POST /v1/billing/payment-links/{id}/checkout` | `paymentLink`, `openPaymentLink` (`/billing?payment_link=plnk_…`, `packages/session/src/PaymentLinkCheckout.tsx`): 404 si no existe o la persona no administra esa organización; el POST va sin cuerpo y devuelve la página de Stripe | `src/treasury.ts` |
 | `POST /v1/billing/portal-sessions` | `portal` | `src/treasury.ts`: 96 |
 
+**`danil_credits.state` en `GET /v1/credits/balance`** (contrato en `danil-contracts`; lo calcula treasury y la app nunca lo deduce del saldo ni del plan). Lo lee `danilCreditsState` (`packages/ui/src/lib/tasks/credits-access.ts`):
+
+| Valor | Qué significa | Qué hace la app con un modelo de Danil Credits elegido |
+|---|---|---|
+| `available` | Hay saldo y admisión. No garantiza cada petición: con muy poco saldo, una puede recibir `402 insufficient_credits`. | Nada. |
+| `no_balance` | No queda saldo para Danil Credits. | Aviso encima del composer: usar otra cuenta o conectar una; «Comprar créditos» solo para `owner` y `admin`; al resto, que lo pida a un administrador. |
+| `not_admitted` | Hay otra razón, que puede ser temporal o de esa persona. Gana a `no_balance`. | El mismo aviso con otro texto y sin compra. |
+| Ausente o desconocido | No lo sabemos (un servidor que aún no lo publica, sin respuesta). | Ningún aviso. No cuenta como sin saldo. |
+
+El aviso no bloquea el envío ni cambia el modelo elegido. El rechazo de un turno conserva su manejo; en la última fila se dice la causa que da este campo y, sin ella, «Danil Credits no aceptó este mensaje.».
+
 Las respuestas se validan con `zod` comprobado contra `src/generated/billing.ts` mediante `fits<C>()`
 (`src/treasury.ts:25-46`). `billingV2` añade `/v1/` e `Idempotency-Key` en cada escritura (`:61-63`).
 Lo que la página de planes solo muestra (`seats_included`, `included_credits`, `resource_spec.ram_mib`) se lee

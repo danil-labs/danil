@@ -12,6 +12,8 @@
  */
 import { freeRouterWebEdge } from "../../../../packages/features/settings/src/queries/free-router-web-edge.ts";
 import { classifyTicketAdmissionFailure } from "../../../../packages/features/machines/src/model/relay-frames.ts";
+import { availableDanilCredits } from "../../../../packages/platform-client/src/treasury.ts";
+import { canBuyCredits, type CreditsAccess, danilCreditsState } from "../../../../packages/ui/src/lib/tasks/credits-access.ts";
 import type { Answer, Computer } from "../../../../packages/platform-client/src/api.ts";
 import { webCredentialSource } from "../../../../packages/platform-client/src/credentials.ts";
 import { type EdgeDeployment, EdgeError, type EdgeTransport, edgeIdentity, edgeTransport } from "../../../../packages/platform-client/src/edge.ts";
@@ -61,6 +63,9 @@ export type EdgeOptions = {
 
 export type { EdgeWorkspace };
 
+/** El saldo de la organización activa y lo que treasury dice de Danil Credits para esta persona. */
+export type CreditsReading = CreditsAccess & { org: string; amount: number };
+
 /**
  * El borde que fijó la compilación (`EXPO_PUBLIC_DANIL_EDGE_ORIGIN`, desde `DANIL_WEB_API_ORIGIN`),
  * o null si la compilacion no configura el borde.
@@ -102,6 +107,7 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
    */
   const orgOfContext = new Map<string, string>();
   const contextByOrg = new Map<string, string>();
+  const seats = new Map<string, EdgeContext>();
   const clients = new Map<string, ReturnType<typeof machinesClient>>();
   const machinesIn = (context?: string) => {
     // Con contexto explícito, siempre un cliente con ese contexto fijo: un cambio de organización a media llamada no
@@ -159,8 +165,10 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
       try {
         const set = sessionSetOf(await (await transport.call("identity/sessions")).json());
         contextByOrg.clear();
+        seats.clear();
         for (const context of set.contexts) {
           orgOfContext.set(context.id, context.org);
+          seats.set(context.id, context);
           if (!contextByOrg.has(context.org)) contextByOrg.set(context.org, context.id);
         }
         for (const listener of [...sessionListeners]) listener(set.contexts.map((context) => context.id));
@@ -218,6 +226,23 @@ export function edgeControlPlane(deployment: EdgeDeployment, options: EdgeOption
     },
     async wake(id: string): Promise<boolean | "not_startable"> {
       return wokeOf(await machines.wake(id));
+    },
+    /**
+     * `GET /v1/credits/balance` de la organización activa. `null` si no contesta, si la tarea es de otra organización
+     * (`context`) o si la respuesta no es de esta: sin saber no se avisa.
+     */
+    async creditsAccess(context?: string | null): Promise<CreditsReading | null> {
+      const active = options.context?.() ?? null;
+      const org = options.organization?.() ?? null;
+      if (!org || (context && context !== active)) return null;
+      try {
+        const body: unknown = await (await scoped.call("credits/balance")).json();
+        const amount = availableDanilCredits(body, org);
+        const seat = active ? seats.get(active) : undefined;
+        return amount === null ? null : { org, amount, state: danilCreditsState(body), personal: seat?.personal ?? null, canBuy: canBuyCredits(seat?.role) };
+      } catch {
+        return null;
+      }
     },
     /** El pase del Router IA gratis: el cliente de la web sobre la sesión y el contexto del teléfono. */
     freeRouter: freeRouterWebEdge(scoped),
