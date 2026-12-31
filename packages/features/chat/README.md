@@ -52,6 +52,8 @@ pestaña visible y el cooldown de 30 s de `focus` / `visibilitychange`.
 
 Hilos en memoria (Ola 1B): `src/model/threadLru.ts` es el LRU puro (`touch`, `sync`, `forget`,
 `planEviction`, `MAX_CACHED_HIDDEN = 8`) y `src/queries/thread-cache.ts` lo aplica a `threads-store-core.ts`.
+Además del cupo hay un tope de peso para los ocultos juntos (`MAX_CACHED_HIDDEN_WEIGHT`, 8 Mi caracteres
+estimados por `src/model/threadWeight.ts`); el oculto más reciente se queda aunque lo pase él solo.
 Solo se sueltan los hilos ocultos sin protección más allá del tope: su fila en `rows()`, su `HistoryPager`
 (cerrado), su proyecto de historia, `assistantHistory` y las marcas de antiguos, recientes y cola suelta vacía.
 Nunca se tocan las filas del riel, las pestañas ni los borradores. Están protegidos (y no gastan cupo) la tarea
