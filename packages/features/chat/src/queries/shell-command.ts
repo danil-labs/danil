@@ -3,7 +3,6 @@ import { connected } from "../../../../session/src/engineConnection.ts";
 import { esProvisional, tituloProvisional } from "../../../../ui/src/lib/taskDraft";
 import { callEngine } from "../../../../engine-client/src/client.ts";
 import { claveDe } from "../../../../ui/src/Failure";
-import { errorCode, unknownCommand } from "../../../../ui/src/lib/errorCode.ts";
 import { type Encolado } from "../components/MessageQueue";
 import { reportarRechazo } from "../model/failures";
 import { esDeLaTerminal, interrumpible, razonDeRetencion, resendKey, type RazonDeRetencion } from "../../../../ui/src/lib/queue.ts";
@@ -13,6 +12,18 @@ import type { DefaultPermissionModeChange } from "./types.ts";
 import type { ShellCommandDeps } from "./shell-command-deps.ts";
 
 export type { ShellCommandDeps } from "./shell-command-deps.ts";
+
+/** Lo que contesta `queue_resume` en el motor que no despacha esa cola (y uno que no conoce la orden). */
+const NOT_DISPATCHED = "service.error.command";
+/**
+ * Lo dijo el motor, y no el relay ni el proxy sin llegar a la cola: la clave tal cual por el IPC de Desk, o en `detail`
+ * por el relay (`named` del router). `unknownCommand` no sirve aquí: también acepta rechazos que no son del motor.
+ */
+const engineDoesNotDispatch = (error: unknown): boolean => {
+  if (error === NOT_DISPATCHED) return true;
+  const { code, detail } = (error ?? {}) as { code?: unknown; detail?: unknown };
+  return code === "command" && detail === NOT_DISPATCHED;
+};
 
 /** Movido tal cual de packages/shell/src/app/App.tsx (líneas 2961–3259, tarea 2.5). Lo que usaba del cuerpo de App llega por `deps`. */
 export function createShellCommand(deps: ShellCommandDeps) {
@@ -259,8 +270,8 @@ export function createShellCommand(deps: ShellCommandDeps) {
 
   /**
    * Le pide al motor que despache su cola. Solo si contesta que esa cola no la despacha él la manda la ventana: con
-   * cualquier otro fallo no se sabe si la soltó, y el mensaje se queda en la cola con su aviso. `command_not_allowed`
-   * es de esos: lo dice el relay sin llegar a la cola, que puede estar suelta, y mandarlo aquí lo sacaría dos veces.
+   * cualquier otro fallo no se sabe si la soltó, y el mensaje se queda en la cola con su aviso. Lo que
+   * contesta el relay sin llegar a la cola es de esos: puede estar suelta, y mandarlo aquí lo sacaría dos veces.
    */
   async function soltarOMandar(session: string, id: string | undefined) {
     const scope = conversationScope(session);
@@ -268,7 +279,7 @@ export function createShellCommand(deps: ShellCommandDeps) {
       await pedirDespacho(session);
       handoff.observe({ kind: "handed-over", scope });
     } catch (error) {
-      if (id && unknownCommand(error) && errorCode(error) !== "command_not_allowed") {
+      if (id && engineDoesNotDispatch(error)) {
         const sending = enviarDeLaCola(session, id);
         // Si no pudo empezar, nadie lo manda: vuelve a verse en la cola. Si empezó, ya no es del motor y esto no hace nada.
         handoff.observe({ kind: "handed-over", scope });

@@ -142,7 +142,8 @@ export function relay({ state: initial = "online", wakeAfter = 300, cachedAt = n
 
 
 /** What a refused order travels as: the connector wraps what the engine returned (`error_from_reply`); a coded failure goes as it is. */
-const refusal = (thrown) => (thrown && typeof thrown === "object" && "code" in thrown ? thrown : { code: "command_failed", detail: thrown });
+const refusal = (thrown) => (thrown && typeof thrown === "object" && "code" in thrown ? thrown
+  : thrown === "service.error.command" ? { code: "command", message_key: thrown, detail: thrown } : { code: "command_failed", detail: thrown });
 function answered(m, answer) {
   try {
     return { type: "result", id: m.id, value: typeof answer === "function" ? answer(m.args, m) : answer };

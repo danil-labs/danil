@@ -151,18 +151,36 @@ test("a message that left the queue while it was asked for is no longer pending"
   d.dispose();
 });
 
-test("only the engine saying it does not know the order makes this window send: a relay that stops it does not", async () => {
-  const relay = { what: { clave: "shell.service.command" }, detail: { code: "command_not_allowed", detail: { command: "queue_resume" } } };
-  for (const [error, sends] of [[relay, 0], [{ ...relay, detail: "command_not_allowed" }, 0], [{ code: "command_not_allowed" }, 0], [REFUSED, 1], [{ what: { clave: "shell.service.command" }, detail: "command" }, 1]] as const) {
+/** The engine's own refusal (queue.rs:870) as it reaches this window; `machine-router.test.ts` proves the two of the web. */
+const ENGINE_SAYS: [string, unknown][] = [
+  ["Desk, over IPC", REFUSED],
+  ["web, today's connector", { what: { clave: "shell.service.command" }, detail: REFUSED, code: "command", clase: "error" }],
+  ["web, a connector before 2026-12-17", { what: REFUSED, detail: REFUSED, code: "command", clase: "error" }],
+];
+const phrase = { what: { clave: "shell.service.command" } };
+/** Anything else may have been said without reaching the queue, which may be armed. */
+const OTHERS: [string, unknown][] = [
+  ...["unsupported", "command_not_allowed", "command", "unknown_command", "brand_new_code"].flatMap((code): [string, unknown][] => [
+    [`${code} as code`, { code }],
+    [`${code} as code, with the phrase`, { ...phrase, detail: code, code }],
+    [`${code} as text detail`, { ...phrase, detail: code }],
+    [`${code} as detail.code`, { ...phrase, detail: { code, detail: { command: "queue_resume" } } }],
+  ]),
+  ["only the phrase", phrase],
+  ["the key under another code", { ...phrase, detail: REFUSED, code: "unsupported" }],
+  ["a text that mentions the key", new Error(`failed: ${REFUSED}`)],
+];
+for (const [name, error, sends] of [...ENGINE_SAYS.map(([name, error]) => [name, error, 1] as const), ...OTHERS.map(([name, error]) => [name, error, 0] as const)]) {
+  test(`${sends ? "the engine's own refusal makes this window send" : "a refusal that is not the engine's leaves the message in the queue, and says so"}: ${name}`, async () => {
     const d = await desk();
     d.hooks.resume = () => { throw error; };
     d.choose(); await settle();
-    assert.equal(d.sent.length, sends, JSON.stringify(error));
-    assert.equal(d.failures.length, 1 - sends, "and it says so");
+    assert.equal(d.sent.length, sends);
+    assert.equal(d.failures.length, 1 - sends);
     if (!sends) { assert.equal(d.pending(), null); assert.deepEqual(d.taskQueues.items().map((item) => item.id), ["q1"]); }
     d.dispose();
-  }
-});
+  });
+}
 
 test("asking for a queue goes to the task it was asked for, even if the person moves on while it is saved", async () => {
   for (const next of [{ workspace: "B", generation: 2, project: "p9", session: "s9" }, { workspace: "A", generation: 1, project: "p2", session: "s2" }]) {

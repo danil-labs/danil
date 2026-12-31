@@ -333,13 +333,13 @@ for (const launched of [true, false]) test(`«Enviar de nuevo» after a normal s
   await settled(h);
 });
 
-for (const [state, prepare] of [["holds", () => {}], ["already has released", (engine) => { engine.occupy(); engine.release(); }]]) {
-  test(`a relay that does not let \`queue_resume\` through says nothing of a queue the engine ${state}: the window does not send it`, async (t) => {
-    const h = await queuedTask(t, `not-allowed-${state.split(" ")[0]}`);
+for (const code of ["command_not_allowed", "unsupported", "command"]) for (const [state, prepare] of [["holds", () => {}], ["already has released", (engine) => { engine.occupy(); engine.release(); }]]) {
+  test(`a relay that does not let \`queue_resume\` through (${code}) says nothing of a queue the engine ${state}: the window does not send it`, async (t) => {
+    const h = await queuedTask(t, `${code}-${state.split(" ")[0]}`);
     let refusals = 0;
     h.engine.gate.queue_resume = () => {
       if (!refusals++) prepare(h.engine);
-      throw { code: "command_not_allowed", detail: { command: "queue_resume" } };
+      throw { code, detail: code === "command" ? null : { command: "queue_resume" } };
     };
     await closing(h, "receipt first");
     await until(h, () => refusals > 0 && places(h.doc).queue === 1, "it is not back in the queue");
@@ -353,3 +353,10 @@ for (const [state, prepare] of [["holds", () => {}], ["already has released", (e
     await settled(h);
   });
 }
+
+test("an engine behind an older connector says it does not send the queue: the window sends it once", async (t) => {
+  const h = await queuedTask(t, "older-connector", { engine: queueEngine({ dispatch: false }) });
+  h.engine.gate.queue_resume = () => { throw { code: "command_failed", message_key: "service.error.command", detail: "service.error.command" }; };
+  await closing(h, "receipt first");
+  await goesOutOnce(h);
+});

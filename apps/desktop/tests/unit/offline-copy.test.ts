@@ -226,3 +226,17 @@ test("a copy shown because the machine is off leaves what its engine said last, 
   assert.equal(g.store.handovers().t1.can, null);
   g.dispose();
 });
+
+test("a «no» of the engine stays while its copy is shown, and a new «yes» replaces it", async () => {
+  let down = false, engine: Partial<Session> = { can_hand_over: false, hand_over_blocked: "chat.handover.fork" };
+  const f = fixture({ fail: () => down && machineOff, extra: () => engine });
+  const said = () => { const { can, blocked } = f.store.handovers().t1; return { can, blocked }; };
+  await f.open(); await f.copies.settled();
+  assert.deepEqual(said(), { can: false, blocked: "chat.handover.fork" });
+  f.drop("t1"); down = true; await f.open();
+  assert.equal(f.store.offlineCopies().t1?.painted, true, "painted from the copy");
+  assert.deepEqual(said(), { can: false, blocked: "chat.handover.fork" });
+  down = false; engine = { can_hand_over: true }; await f.open();
+  assert.deepEqual(said(), { can: true, blocked: null });
+  f.dispose();
+});

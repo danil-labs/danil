@@ -360,6 +360,8 @@ function createRouterCore(config: RouterConfig) {
     const detail =
       error.detail != null && typeof error.detail === "object" && !st.code.startsWith("machine_") && st.code !== "start_failed"
         ? { code: error.code, detail: error.detail }
+        // Lo dijo el motor, no el relay: quien pregunta por su cola necesita distinguirlos.
+        : error.code === "command" && error.detail === "service.error.command" ? error.detail
         : st.code === "machine_stopped" || (error.code === "machine_off" && st.code === "not_remotely_startable")
           ? "machine_off"
           : st.code;
