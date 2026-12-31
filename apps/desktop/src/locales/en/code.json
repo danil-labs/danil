@@ -17,6 +17,7 @@
   "code.file.open_with.default": "Default viewer",
   "code.file.opening": "Opening…",
   "code.file.office.converting": "Preparing the preview with LibreOffice…",
+  "code.file.first_page_only": "The preview may show only the first page.",
   "code.file.office.missing": "To see it here, turn on LibreOffice in Settings → Plugins.",
   "code.file.media.loading": "Bringing the file from the machine…",
   "code.file.media.too_big": "To view a file over 200 MB, download it.",

@@ -7,7 +7,7 @@ import FileText from "lucide-solid/icons/file-text";
 import { t } from "../../../../ui/src/lib/i18n";
 import { cn } from "../../../../ui/src/lib/utils";
 import { extensionDe, nombreDe } from "../../../../ui/src/lib/steps";
-import { isOfficeExtension, type Preview } from "../../../../ui/src/lib/preview.ts";
+import { isAppleDocument, isOfficeExtension, type Preview } from "../../../../ui/src/lib/preview.ts";
 import { Button } from "../../../../ui/src/Button";
 import { capabilities } from "../../../../host/src/platform.ts";
 import { LazyPart, retryableLazy } from "../../../../ui/src/LazyPart";
@@ -208,6 +208,9 @@ function Adjunto(props: {
               </Dialog.CloseButton>
             </div>
           </div>
+          <Show when={estado() === "ready" && oficina() && isAppleDocument(extensionDe(props.rel))}>
+            <p class="text-xs text-neutral-500">{t("chat.file.first_page_only")}</p>
+          </Show>
           <Switch
             fallback={
               <img src={imagen() ?? documento()?.data_url ?? undefined} alt={nombreDe(props.rel)} class="min-h-0 max-h-[75vh] w-full object-contain" />

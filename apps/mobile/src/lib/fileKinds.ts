@@ -9,7 +9,7 @@ import { mediaKindOf } from "@danil/protocol";
 export type FileKind = "image" | "pdf" | "markdown" | "html" | "table" | "video" | "audio" | "office" | "text";
 
 const IMAGE = ["png", "jpg", "jpeg", "gif", "webp", "svg", "ico", "bmp", "avif", "heic"];
-const OFFICE = ["doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "rtf"];
+const OFFICE = ["doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "rtf", "pages", "numbers", "key"];
 
 export const extensionOf = (path: string) => {
   const name = path.slice(path.lastIndexOf("/") + 1);

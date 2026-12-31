@@ -9,9 +9,12 @@ export type Preview = {
 };
 
 /** Lo que `office_preview` sabe convertir a PDF; la misma lista que `delivery/preview.rs` del motor. */
-const OFFICE_EXTENSIONS = new Set(["doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "rtf"]);
+const OFFICE_EXTENSIONS = new Set(["doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "rtf", "pages", "numbers", "key"]);
 
 export const isOfficeExtension = (ext: string): boolean => OFFICE_EXTENSIONS.has(ext.toLowerCase());
+
+/** Pages, Numbers y Keynote: sale la vista previa que el archivo trae dentro, casi siempre de una sola página. */
+export const isAppleDocument = (ext: string): boolean => ["pages", "numbers", "key"].includes(ext.toLowerCase());
 
 /**
  * Tope para bajar automáticamente la portada de un PDF u Office al entrar en pantalla.
