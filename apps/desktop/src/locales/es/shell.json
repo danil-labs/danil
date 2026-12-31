@@ -44,7 +44,7 @@
   "shell.startup.invalid": "La selección del motor o la carpeta de la ventana no son válidas. Revísalas y vuelve a abrir la ventana.",
   "shell.startup.not_private": "La selección del motor no es privada: otra cuenta del equipo puede leerla, o es un enlace. Créala de nuevo solo para tu usuario.",
   "shell.startup.title": "Danil no pudo abrir",
-  "shell.profile.harness": "Ir a Harness de Organización",
+  "shell.profile.harness": "Ir a Harness",
   "shell.profile.menu": "Tu cuenta y preferencias",
   "shell.organization.title": "Organización",
   "shell.organization.error": "No se pudo cambiar de organización. Inténtalo de nuevo.",

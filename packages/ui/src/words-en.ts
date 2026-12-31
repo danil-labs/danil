@@ -379,6 +379,7 @@ export const en: Record<WordKey, Word> = {
   "chat.thread.new_messages": { one: "{count} new message", other: "{count} new messages" },
   // La UI del teléfono (listas nativas): menú de la fila y del espacio, perfil, Buscar.
   "shell.profile.theme": "Theme",
+  "shell.profile.harness": "Go to Harness",
   "shell.theme.name.system": "System",
   "shell.theme.name.light": "Light",
   "shell.theme.name.dark": "Dark",

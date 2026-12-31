@@ -32,6 +32,16 @@ function clock() {
 
 const _problem = (status: number, code: string) => Object.assign(new Error(code), { status, code });
 
+test("`features` se lee tal cual y su ausencia queda como «no se sabe»", async () => {
+  const sel = createOrganizationSelection({
+    list: async () => ({ items: [{ ...DANIL, features: ["harness", 7] }, OTRA, { ...OTRA, id: "org_free", features: [] }], active_organization_id: DANIL.id }),
+    select: async () => null,
+  });
+  await sel.load();
+  const state = sel.state();
+  assert.deepEqual(state.kind === "ready" && state.items.map((item) => item.features), [["harness"], undefined, []]);
+});
+
 test("capacidad ausente o de otra versión en /v1/capabilities: oculto, sin llamar a la ruta, y se relee después", async () => {
   const c = clock();
   let listed = 0;

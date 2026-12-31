@@ -17,8 +17,8 @@ const HARNESS_ITEM =
 
 /**
  * Entrada al Harness de la organización en el menú de perfil.
- * Se carga bajo demanda y solo aparece cuando el workspace abierto pertenece a una
- * organización y la persona es `owner` o `admin` en ella.
+ * Se carga bajo demanda y solo aparece cuando el plan del workspace abierto incluye Harness
+ * y la persona es `owner` o `admin` en su organización.
  */
 export default function OrganizationHarnessLink(props: {
   workspace?: string | null;
@@ -42,8 +42,6 @@ export default function OrganizationHarnessLink(props: {
   );
 
   onMount(() => {
-    const groups = railGroups();
-    if (groups?.length && groups.every((g) => g.role && (g.org_type || g.personal !== undefined || g.plan))) return;
     let alive = true;
     let stop: (() => void) | undefined;
     onCleanup(() => { alive = false; stop?.(); });

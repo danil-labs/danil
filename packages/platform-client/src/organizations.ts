@@ -11,8 +11,11 @@
  */
 import { announces, capabilityList } from "./capabilities.ts";
 
-/** `status` (identity, aditivo): `"active"` o `"blocked"` (suscripción suspendida o terminada); ausente = activa. */
-export type Organization = { id: string; name: string; plan?: string; role?: string; type?: string; status?: string };
+/**
+ * `status` (identity, aditivo): `"active"` o `"blocked"` (suscripción suspendida o terminada); ausente = activa.
+ * `features` (identity, aditivo): lo que incluye el plan; ausente = no se sabe, nunca «nada incluido».
+ */
+export type Organization = { id: string; name: string; plan?: string; role?: string; type?: string; status?: string; features?: readonly string[] };
 
 export type OrganizationSource = {
   /** El cuerpo de `GET /v1/capabilities`; sin esto, la ruta misma dice si existe. */
@@ -48,7 +51,7 @@ function organizationOf(raw: unknown): Organization | null {
   const id = text(r?.id);
   if (!r || !id) return null;
   // Solo lo declarado; lo demás se ignora (consumidor tolerante).
-  return { id, name: text(r.name) ?? id, ...(text(r.plan) ? { plan: r.plan as string } : {}), ...(text(r.role) ? { role: r.role as string } : {}), ...(text(r.type) ? { type: r.type as string } : {}), ...(text(r.status) ? { status: r.status as string } : {}) };
+  return { id, name: text(r.name) ?? id, ...(text(r.plan) ? { plan: r.plan as string } : {}), ...(text(r.role) ? { role: r.role as string } : {}), ...(text(r.type) ? { type: r.type as string } : {}), ...(text(r.status) ? { status: r.status as string } : {}), ...(Array.isArray(r.features) ? { features: r.features.filter((f): f is string => typeof f === "string") } : {}) };
 }
 
 /** `status` HTTP (web) o `detail` del `invoke` de Desk. */

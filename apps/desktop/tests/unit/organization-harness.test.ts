@@ -72,6 +72,20 @@ test("canOpenOrganizationHarness shows for owner/admin on an organization worksp
   );
 });
 
+test("lo que incluye el plan decide: Pro personal entra, Free no, y sin ese dato queda la regla por tipo", () => {
+  const personal = group({ context_id: "ctx-pro", org: "org-pro", plan: "pro", personal: true, org_type: "personal", added: new Set(["ws-pro"]), available: [{ id: "ws-pro" }] });
+  const open = (features: string[] | undefined, role = "owner") =>
+    canOpenOrganizationHarness({ workspace: "ws-pro", context: "ctx-pro", groups: [{ ...personal, role }], organizations: [{ id: "org-pro", role, features }] });
+  assert.equal(open(["api_keys", "harness"]), true);
+  assert.equal(open(["api_keys", "harness"], "member"), false);
+  assert.equal(open([]), false);
+  assert.equal(open(undefined), false, "sin features, una cuenta personal sigue sin verlo");
+
+  const team = { workspace: "ws-1", groups: null, activeOrganizationId: "org-1" };
+  assert.equal(canOpenOrganizationHarness({ ...team, organizations: [{ id: "org-1", type: "organization", plan: "free", role: "admin", features: [] }] }), false, "al bajar a Free deja de verse");
+  assert.equal(canOpenOrganizationHarness({ ...team, organizations: [{ id: "org-1", type: "organization", plan: "team", role: "admin" }] }), true, "un servidor anterior no lo esconde");
+});
+
 test("canOpenOrganizationHarness supports webGroup fallback and legacy organizations fallback strictly", () => {
   assert.equal(
     canOpenOrganizationHarness({
