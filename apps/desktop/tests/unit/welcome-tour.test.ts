@@ -4,6 +4,8 @@ import {
   localWelcomeSeen,
   needsWelcomeSync,
   PERSONAL_AUDIENCE,
+  type SessionPlan,
+  UNKNOWN_AUDIENCE,
   placeCard,
   rememberWelcomeSeen,
   serverSeen,
@@ -57,9 +59,23 @@ test("el paso de canales solo sale en Business (Team con edición Business) y En
   assert.equal(withChannels({ plan_key: "team" }), false);
   assert.equal(withChannels({ plan_key: "pro", edition: "business" }), false);
   assert.equal(withChannels({ plan_key: "free" }), false);
-  // Sin respuesta de treasury: fail-closed.
   assert.equal(withChannels(null), false);
-  assert.deepEqual(audienceOf(null), PERSONAL_AUDIENCE);
+});
+
+test("sin la lectura de cobro vale el plan de la sesión, y nunca se afirma una cuenta personal", () => {
+  const from = (session: SessionPlan | null) => tourAudience(null, false, session);
+  assert.deepEqual(from(null), UNKNOWN_AUDIENCE);
+  assert.deepEqual(from({ plan: null }), UNKNOWN_AUDIENCE);
+  assert.deepEqual(from({ plan: "team" }), { tier: "team", member: true });
+  assert.deepEqual(from({ plan: "enterprise" }), { tier: "business", member: true });
+  assert.equal(tourSteps(from({ plan: "enterprise" })).includes("channels"), true);
+  assert.deepEqual(from({ plan: "pro", personal: true }), PERSONAL_AUDIENCE);
+  assert.equal(stepCopy("projects", from({ plan: "team" })).title, "onboarding.welcome.projects.member.title");
+  assert.equal(stepCopy("projects", UNKNOWN_AUDIENCE).title, "onboarding.welcome.projects.title");
+  // Con la lectura de cobro, la sesión no opina.
+  assert.deepEqual(tourAudience(plan({ plan_key: "pro" }), false, { plan: "team" }), PERSONAL_AUDIENCE);
+  // Lo que recibe un miembro: plan y edición, sin quién paga.
+  assert.deepEqual(audienceOf({ plan_key: "team", edition: "business", payer: undefined }), { tier: "business", member: true });
 });
 
 test("los pasos y textos cambian con el plan y el rol, y se saltan los que no están en pantalla", () => {
