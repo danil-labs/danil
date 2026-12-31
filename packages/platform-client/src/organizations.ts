@@ -54,6 +54,12 @@ function organizationOf(raw: unknown): Organization | null {
   return { id, name: text(r.name) ?? id, ...(text(r.plan) ? { plan: r.plan as string } : {}), ...(text(r.role) ? { role: r.role as string } : {}), ...(text(r.type) ? { type: r.type as string } : {}), ...(text(r.status) ? { status: r.status as string } : {}), ...(Array.isArray(r.features) ? { features: r.features.filter((f): f is string => typeof f === "string") } : {}) };
 }
 
+/** Las organizaciones de un cuerpo de `GET /v1/identity/organizations`; lo que no se entiende se descarta. */
+export function organizationsOf(body: unknown): Organization[] {
+  const items = record(body)?.items;
+  return (Array.isArray(items) ? items : []).map(organizationOf).filter((o): o is Organization => o !== null);
+}
+
 /** `status` HTTP (web) o `detail` del `invoke` de Desk. */
 const statusOf = (e: unknown): number | undefined => {
   const s = record(e)?.status;
@@ -130,7 +136,7 @@ export function createOrganizationSelection(source: OrganizationSource, options:
         capabilitiesConfirmed = true;
       }
       const body = record(await source.list());
-      const items = (Array.isArray(body?.items) ? body.items : []).map(organizationOf).filter((o): o is Organization => o !== null);
+      const items = organizationsOf(body);
       const announced = text(body?.active_organization_id);
       const active = announced && items.some((o) => o.id === announced) ? announced : null;
       attempt = 0;
@@ -179,7 +185,7 @@ export function createOrganizationSelection(source: OrganizationSource, options:
       // La respuesta trae la organización elegida: una recién creada (el retorno de un pago Team) entra en
       // la lista al instante, sin releer `organizations` (que aún puede no conocerla).
       const items = before.items.some((o) => o.id === organization.id)
-        ? before.items.map((o) => (o.id === organization.id ? organization : o))
+        ? before.items.map((o) => (o.id === organization.id ? { ...o, ...organization } : o))
         : [...before.items, organization];
       set({ ...before, items, active: organization.id, busy: false, error: null });
       await options.onSelected?.(organization, workspace);
