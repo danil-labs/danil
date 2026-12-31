@@ -1,7 +1,7 @@
 import { freeRouterCode } from "../../../../session/src/free-router-code.ts";
 import { type AskPass, passLate, waitForPass } from "../../../../session/src/free-router-wait.ts";
 import { isFreeRouterModel } from "../../../../ui/src/lib/tasks/index.ts";
-import { errorKey } from "../model/offline-copy.ts";
+import { errorKey } from "../model/error-key.ts";
 
 /**
  * Sin pase (la VM acaba de encender con este mensaje, reposo o recarga) el motor rechaza el turno antes de lanzarlo:
