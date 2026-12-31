@@ -47,7 +47,7 @@ export function OutboxList(props: { entries: readonly OutboxEntry[]; onCancel: (
               <div class="flex items-center gap-1.5 text-caption text-neutral-500">
                 <Clock size={12} class="shrink-0" aria-hidden="true" />
                 <span>{label(entry)}</span>
-                <Show when={entry.state === "failed"}>
+                <Show when={entry.state === "failed" && !entry.noRetry}>
                   <Button variant="ghost" size="compact" onClick={() => props.onRetry(entry.id)}>{t("chat.outbox.retry")}</Button>
                 </Show>
                 <Show when={entry.state !== "sending"}>

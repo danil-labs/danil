@@ -1,5 +1,5 @@
 import TriangleAlert from "lucide-solid/icons/triangle-alert";
-import { createEffect, createMemo, createResource, createUniqueId, on, onCleanup, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createResource, createUniqueId, type JSX, on, onCleanup, Show, untrack } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
 import { formatCreditsCount } from "../../../../ui/src/lib/tasks/danil-services.ts";
 import { Button } from "../../../../ui/src/Button";
@@ -11,9 +11,9 @@ const credits = (amount: number) => t("chat.credits.amount", { count: formatCred
 /**
  * El aviso de vencimiento pegado encima del composer, según plan y rol (`model/plan-notice.ts`). Solo avisa y
  * ofrece la salida: no bloquea el envío ni toca lo que el composer hace. Sin workspace, o si treasury no
- * responde, no sale.
+ * responde, no sale. `children` es lo que va en su sitio cuando no hay aviso de plan: nunca salen los dos.
  */
-export function PlanNotice(props: { workspace?: string | null; reader?: PlanNoticeReader }) {
+export function PlanNotice(props: { workspace?: string | null; reader?: PlanNoticeReader; children?: JSX.Element }) {
   const titleId = createUniqueId();
   const reader = untrack(() => props.reader) ?? planNoticeReader;
   // La clave es texto: `props.workspace` sale de los grupos del riel, que se emiten de nuevo con cada cambio
@@ -45,7 +45,7 @@ export function PlanNotice(props: { workspace?: string | null; reader?: PlanNoti
     () => personalSwitch(),
   );
   return (
-    <Show when={key() ? read() : null}>
+    <Show when={key() ? read() : null} fallback={props.children}>
       {(value) => {
         const notice = () => value().notice;
         const pro = () => notice().kind === "pro_expired";

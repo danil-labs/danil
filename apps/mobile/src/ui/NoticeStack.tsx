@@ -15,8 +15,8 @@ export function NoticeStack({ children }: { children: ReactNode }) {
 }
 
 /**
- * La tarjeta de un aviso de la pila, la misma para los tres; `alert` lleva el borde de error.
- * @layer molecule — Tarjeta de un aviso de la pila.
+ * La tarjeta de un aviso: los de la pila y el de Danil Credits encima del cuadro de escribir; `alert` lleva el borde de error.
+ * @layer molecule — Tarjeta de un aviso, en la pila de arriba o encima del cuadro de escribir.
  */
 export function NoticeCard({ alert, style, ...rest }: ViewProps & { alert?: boolean }) {
   const theme = useTheme();

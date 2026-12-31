@@ -12,7 +12,7 @@ import {
   type SlashMenu,
 } from "@danil/protocol";
 import { replaceSlash, slashAt } from "@danil/chat";
-import { canonicalAgentId, creditsBalanceState, DANIL_CREDITS_MODEL, danilServiceOf, FREE_ROUTER_MODEL_PREFIX, isDanilCreditsModel, isDanilFreeRouterModel, isFreeRouterAgent, menuSurfaces, modelName, modelPresentation, previewLabel, supportsLiveTurnSettings, supportsSteer, type CreditsBalanceState, type RouterOfferState, type Surface, surfaceHas, surfaceOf } from "@danil/tasks";
+import { canonicalAgentId, creditsBalanceState, DANIL_CREDITS_MODEL, danilServiceOf, FREE_ROUTER_MODEL_PREFIX, isDanilCreditsModel, isDanilCreditsSurface, isDanilFreeRouterModel, isFreeRouterAgent, menuSurfaces, modelName, modelPresentation, previewLabel, supportsLiveTurnSettings, supportsSteer, type CreditsBalanceState, type RouterOfferState, type Surface, surfaceHas, surfaceOf } from "@danil/tasks";
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
@@ -42,8 +42,10 @@ import { useMachinesMaybe } from "../lib/machines";
 import type { EdgeWorkspace } from "../lib/edge";
 import { supportsLargeUpload, base64OfBlob, type BrowserFile, LargeUploadError, routeOf, uploadLargeAttachment } from "../lib/largeAttachments";
 import { commitModeSelection, creditsSurfaceOf, effectiveMode, enterAction, hasSomethingToSend, resolveProvider, resolveSurfaceModel } from "../lib/composer";
+import { useCreditsAccess } from "../lib/useCreditsAccess";
+import { CreditsNotice } from "./CreditsNotice";
 import { readComposerCatalog } from "../lib/composer-cache";
-import { busyWait, promote, type Queued, queueMemory } from "../lib/steer";
+import { busyWait, nextQueued, promote, type Queued, queueMemory } from "../lib/steer";
 import { EngineQueueList, type EngineQueueProps, QueueAction, QueuedRow } from "./QueuedRow";
 import { lang, phrase, t, w } from "../lib/i18n";
 import { modelLabel, surfacePresentation, selectedModelMark } from "../lib/model-presentation";
@@ -222,7 +224,7 @@ export function Composer({
   /** Los selectores de una tarea nueva: máquina, carpeta, rama, agente. */
   header?: ReactNode;
   /** `busy`: la tarea no lo aceptó todavía; sigue en la cola y sale después. */
-  onSubmit: (submission: Submission) => Promise<boolean | "busy">;
+  onSubmit: (submission: Submission) => Promise<boolean | "busy" | "held">;
   onInject?: (text: string, attachments: string[], id: string) => Promise<boolean>;
   onStop?: () => void;
   /** Elegir modo en una tarea abierta: persiste en el motor y actualiza el turno vivo si corre. */
@@ -424,8 +426,9 @@ export function Composer({
 
   // Termina el turno: sale el primero de la cola, como la ventana.
   useEffect(() => {
-    if (running || !queue.length || draining.current || claimedQueue.current.has(queue[0].id)) return;
-    const [next] = queue;
+    const next = nextQueued(queue);
+    if (running || !next || draining.current || claimedQueue.current.has(next.id)) return;
+    let heldBack = false;
     draining.current = true;
     claimedQueue.current.add(next.id);
     void submit(next.text, next.attachments, next.id).then((sent) => {
@@ -435,10 +438,14 @@ export function Composer({
         return;
       }
       claimedQueue.current.delete(next.id);
+      heldBack = sent === "held";
       if (sent !== "busy") return;
       if (retryTimer.current) clearTimeout(retryTimer.current);
       retryTimer.current = setTimeout(() => setAgain((n) => n + 1), busyWait(refusals.current++));
-    }).finally(() => { draining.current = false; });
+    }).finally(() => {
+      draining.current = false;
+      if (heldBack) setAgain((n) => n + 1);
+    });
   }, [running, queue, injecting, again]);
 
   // Solo parte el catálogo un agente con más de una superficie; los demás enseñan todo.
@@ -463,6 +470,10 @@ export function Composer({
   const routerSurface = surfaces.find((s) => isRouterSurface(s) && s.usable);
   const routerProvider = routerSurface?.provider ?? usable.find((p) => isRouterProvider(p.id))?.id ?? null;
   const creditsSurface = creditsSurfaceOf(surfaces, current);
+  const onCredits = isDanilCreditsModel(sentModel);
+  const creditsReading = useCreditsAccess(onCredits || sheet === "model", host?.context, running);
+  // Otra cuenta de la persona que ya se puede usar aquí: ni Danil Credits ni los gratuitos.
+  const hasOtherAccount = surfaces.some((s) => s.usable && s.catalogo !== "gratuitos" && !isDanilCreditsSurface(s.id) && !(locked && s.provider !== current));
   const efforts = chosen?.efforts ?? models?.models[0]?.efforts ?? [];
   // Lo que se ve es lo que se manda: el elegido, o el de la tarea o el workspace, o el del proveedor.
   const sentMode = effectiveMode(modes, mode, { saved: savedPermissionMode, workspace: permissionMode });
@@ -815,8 +826,9 @@ export function Composer({
         <View style={styles.queue}>
           {queue.map((q, i) => (
             <QueuedRow key={q.id} testID={`queued-${i}`} text={q.text} onRemove={() => setQueue((old) => old.filter((x) => x.id !== q.id))}>
-              {onInject && !noSteer ? <QueueAction label={w("chat.queue.send_now")} busy={injecting.has(q.id)} onPress={() => void injectQueued(q)} /> : null}
-              {noSteer && running && onStopAndSend ? (
+              {q.held ? <QueueAction testID={`release-${i}`} label={w("chat.queue.send_now")} onPress={() => setQueue((old) => old.map((x) => (x.id === q.id ? { ...x, held: false } : x)))} /> : null}
+              {onInject && !noSteer && !q.held ? <QueueAction label={w("chat.queue.send_now")} busy={injecting.has(q.id)} onPress={() => void injectQueued(q)} /> : null}
+              {noSteer && running && onStopAndSend && !q.held ? (
                 <QueueAction
                   testID={`stop-and-send-${i}`}
                   label={w("chat.queue.stop_and_send")}
@@ -844,6 +856,8 @@ export function Composer({
           </Pressable>
         </View>
       ) : null}
+
+      {onCredits ? <CreditsNotice reading={creditsReading} onUseOther={hasOtherAccount ? () => setSheet("model") : undefined} onConnect={onAccounts} /> : null}
 
       <View
         testID="composer-box"
@@ -1020,7 +1034,7 @@ export function Composer({
               })}
               {showServices ? (
                 <DanilServices
-                  balance={creditsBalanceState(null)}
+                  balance={creditsBalanceState(creditsReading?.amount ?? null)}
                   credits={{ ready: creditsReady, selected: isDanilCreditsModel(sentModel), onUse: () => pickService(creditsModel, creditsProvider) }}
                   router={{
                     state: routerState,

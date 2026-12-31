@@ -82,3 +82,37 @@ test("reopening a task whose machine stopped answering shows the last copy with 
     assert.ok(await until(() => !notice() && thread().includes("lo nuevo")), "the live thread replaces the copy");
   } finally { app.w.close(); }
 });
+
+test("a message to a subtask that was saved and then rejected stays once in the thread, with its notice and no retry", async () => {
+  let writesFirst = true;
+  const sent = [];
+  const turns = [{ role: "user", id: "u1", text: "hola" }, { role: "agent", id: "a1", text: "respuesta vieja", duration_ms: 10 }];
+  const { app, doc } = await open("subtask-rejected", { computers: [HOME], extra: {
+    list_live_sessions: () => [{ ...row("t1", "Primera"), subagent: "call_1", turns: turns.length }],
+    load_session: () => ({ id: "t1", provider: "codex", subagent: "call_1", turns: [...turns] }),
+    send_message: (args) => {
+      sent.push(args);
+      if (writesFirst) turns.push({ role: "user", id: `u${turns.length}`, text: args.prompt });
+      throw { code: "command_failed", detail: "chat.permission_mode.unavailable" };
+    },
+  } });
+  const thread = () => doc.querySelector("[data-chat-thread]")?.textContent ?? "";
+  const retry = () => [...doc.querySelectorAll("[data-chat-thread] button")].some((button) => button.textContent.trim() === "Reintentar");
+  try {
+    assert.ok(await until(() => doc.querySelector('[data-sesion="t1"]')));
+    await openTask(app, "t1");
+    assert.ok(await until(() => thread().includes("respuesta vieja")));
+
+    await write(app, "sigue con eso");
+    assert.ok(await until(() => thread().includes("Tu mensaje quedó guardado aquí")), thread());
+    assert.equal(thread().split("sigue con eso").length - 1, 1, "it is seen once");
+    assert.equal(retry(), false);
+    assert.equal(doc.querySelector("[data-outbox-entry]"), null);
+    await sleep(300);
+    assert.equal(sent.length, 1);
+
+    writesFirst = false;
+    await write(app, "otra cosa");
+    assert.ok(await until(() => sent.length === 2 && retry()), "a rejection that saved nothing can still be repeated");
+  } finally { app.w.close(); }
+});

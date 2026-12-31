@@ -335,6 +335,8 @@ export type OpenedSession = {
   effective_permission_mode?: string | null;
   /** Quién lo deja por debajo del elegido, o nada. */
   permission_mode_limit?: { source: string; mode: string } | null;
+  /** La llamada del CLI que la abrió, si es una subtarea: sus mensajes los entrega la tarea que la abrió. */
+  subagent?: string | null;
   turns: Turn[];
   history?: HistoryPage | null;
   /**

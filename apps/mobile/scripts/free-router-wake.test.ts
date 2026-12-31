@@ -26,7 +26,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const policy = { workspace_id: "w1", version: 3, providers: ["kilo", "vercel", "reflection"], lines: [{ clave: "x" }], terms: [], acceptance_ref: "", enabled: true, accepted: true, authority: "platform" };
 /** El motor de la VM: la dueña y el pase viven en su memoria; cada encendido empieza sin ellos y rechaza el turno. */
-const engine = { owner: null as string | null, granted: false, turns: [] as string[] };
+const engine = { owner: null as string | null, granted: false, turns: [] as string[], child: null as { writesFirst: boolean; turns: { id: string; role: string; text: string }[] } | null };
 const start = () => { engine.owner = null; engine.granted = false; };
 function answer(command: string, args: Record<string, unknown>): { value: unknown } | { error: { code: string; detail: string } } {
   const reject = (detail: string) => ({ error: { code: "command_failed", detail } });
@@ -40,12 +40,15 @@ function answer(command: string, args: Record<string, unknown>): { value: unknow
   if (command === "set_free_router_grant") { engine.granted = true; return { value: { sealed: true } }; }
   if (command === "release_free_router_owner") { start(); return { value: { released: [{ workspace: "w1", platformAccount: "42", bindings: ["frb_1"] }] } }; }
   if (command === "send_message") {
+    // En una subtarea, un motor puede guardar el turno antes de rechazar la entrega a la tarea que la abrió.
+    if (engine.child && (engine.child.writesFirst || engine.granted)) engine.child.turns.push({ id: `u${engine.child.turns.length}`, role: "user", text: String(args.prompt).trim() });
     if (!engine.granted) return reject("free_router.platform_required");
     engine.turns.push(String(args.clientMessageId));
     return { value: "session_1" };
   }
   if (command === "list_active_turns" || command === "list_live_turns") return { value: [] };
   if (command === "pending_requests") return { value: null };
+  if (command === "load_session" && engine.child) return { value: { id: "s1", provider: FREE_ROUTER_OPENCODE, model: MODEL, subagent: "call_1", turns: engine.child.turns } };
   if (command === "load_session") return { value: { id: "s1", provider: FREE_ROUTER_OPENCODE, model: MODEL, turns: [{ id: "t1", role: "assistant", text: "", questions: [{ id: "q1" }] }] } };
   return { value: { ok: true } };
 }
@@ -80,6 +83,7 @@ function lab() {
   let woke = 0;
   start();
   engine.turns = [];
+  engine.child = null;
   Socket.commands = [];
   const machines = accountFleet({
     endpoint: "wss://connect.example",
@@ -212,6 +216,45 @@ test("a reply and an answer to a question wait for the pass too, and only that t
       assert.equal(engine.turns.length, before + 1);
       assert.equal(isPreparing(w.host.id, "s1"), false);
     }
+  } finally {
+    w.close();
+  }
+});
+
+test("a reply to a subtask that was saved and then rejected is not sent twice; one that was not saved goes out once", async () => {
+  const w = lab();
+  try {
+    await w.host.wake();
+    const draft = { prompt: "sigue", provider: FREE_ROUTER_OPENCODE, model: MODEL, effort: null, permissionMode: null, attachments: [], clientMessageId: "r1", subtask: { afterTurn: "a0" } };
+    const reply = () => sendToTask(w.host, "w1", "", "s1", draft);
+    const says = (error: unknown) => {
+      const status = mobileErrorStatus(error, {}, { hasKey: () => false, translate: (key) => key });
+      assert.notEqual(status.retryable, true);
+      return formatStatusPhrase(status, "es");
+    };
+    const fresh = (writesFirst: boolean) => { start(); engine.turns = []; engine.child = { writesFirst, turns: [{ id: "a0", role: "assistant", text: "hecho" }] }; };
+
+    fresh(true);
+    assert.match(says(await reply().then(() => null, (e: unknown) => e)), /^Tu mensaje quedó guardado aquí/);
+    assert.equal(engine.child!.turns.filter((turn) => turn.role === "user").length, 1);
+    assert.equal(engine.turns.length, 0);
+
+    fresh(false);
+    await reply();
+    assert.equal(engine.child!.turns.filter((turn) => turn.role === "user").length, 1);
+    assert.equal(engine.turns.length, 1);
+  } finally {
+    w.close();
+  }
+});
+
+test("a reply to a subtask of a sleeping machine wakes it and waits for the pass before sending", async () => {
+  const w = lab();
+  try {
+    engine.child = { writesFirst: true, turns: [{ id: "a0", role: "assistant", text: "hecho" }] };
+    await sendToTask(w.host, "w1", "", "s1", { prompt: "sigue", provider: FREE_ROUTER_OPENCODE, model: MODEL, effort: null, permissionMode: null, attachments: [], clientMessageId: "r1", subtask: { afterTurn: "a0" } });
+    assert.equal(Socket.commands.filter((command) => command === "send_message").length, 1);
+    assert.equal(engine.child.turns.filter((turn) => turn.role === "user").length, 1);
   } finally {
     w.close();
   }

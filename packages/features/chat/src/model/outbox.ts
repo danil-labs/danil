@@ -1,5 +1,3 @@
-import type { Turn } from "./transcript-types.ts";
-
 /**
  * Un mensaje escrito para una tarea cuya máquina no contestaba. Sale en orden
  * y una sola vez: `id` es el `clientMessageId` de `send_message`, y `args` lo
@@ -30,6 +28,10 @@ export type OutboxEntry = {
   attempts: number;
   sendingAt: number | null;
   error: string | null;
+  /** Una subtarea: un rechazo se comprueba en su conversación antes de repetirlo (`queries/subtask-send.ts`). */
+  subtask?: boolean;
+  /** `failed` y ya guardado, o sin poder saberlo: repetirlo lo duplicaría. */
+  noRetry?: boolean;
 };
 
 /** Otra ventana con la misma salida tiene este plazo para terminar un envío antes de darlo por incierto. */
@@ -65,12 +67,6 @@ export function nextFor(entries: readonly OutboxEntry[], machine: string, now: n
   const ready = [...heads.values()].filter((entry) => entry.machine === machine && entry.state !== "failed"
     && !(entry.state === "sending" && now - (entry.sendingAt ?? 0) < SENDING_LEASE));
   return ready.sort((a, b) => a.seq - b.seq)[0] ?? null;
-}
-
-/** Si la tarea ya tiene este mensaje después del turno que había al escribirlo. */
-export function deliveredIn(entry: Pick<OutboxEntry, "text" | "afterTurn">, turns: readonly Turn[]): boolean {
-  const anchor = entry.afterTurn ? turns.findIndex((turn) => turn.id === entry.afterTurn) : -1;
-  return turns.slice(anchor + 1).some((turn) => turn.role === "user" && turn.text.trim() === entry.text.trim());
 }
 
 export const nextSeq = (entries: readonly OutboxEntry[]) => entries.reduce((max, entry) => Math.max(max, entry.seq), 0) + 1;

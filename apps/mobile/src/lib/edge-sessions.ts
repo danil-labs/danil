@@ -5,7 +5,7 @@
 import { startingContext } from "../../../../packages/session/src/starting-context.ts";
 
 /** `sub`: la cuenta de la cookie a la que pertenece. */
-export type EdgeContext = { id: string; org: string; personal: boolean; sub?: string };
+export type EdgeContext = { id: string; org: string; personal: boolean; sub?: string; role?: string };
 
 /** La última organización elegida en esta pestaña y la cuenta que la eligió: dos cuentas pueden compartir organización. */
 export type ChosenOrg = { org: string; sub: string };
@@ -65,7 +65,7 @@ export function sessionSetOf(body: unknown): EdgeSessionSet {
       const id = typeof context?.context_id === "string" ? context.context_id : "";
       const org = typeof context?.org === "string" ? context.org : "";
       if (!id || !org) continue;
-      contexts.push({ id, org, personal: context?.personal === true, ...(typeof family?.sub === "string" && family.sub ? { sub: family.sub } : {}) });
+      contexts.push({ id, org, personal: context?.personal === true, ...(typeof context?.role === "string" && context.role ? { role: context.role } : {}), ...(typeof family?.sub === "string" && family.sub ? { sub: family.sub } : {}) });
     }
   }
   const named = typeof raw?.default_context === "string" ? raw.default_context : null;

@@ -20,6 +20,7 @@ const ensureOnboardingPorts = () =>
 const withOnboardingPorts = <T,>(load: () => Promise<T>): Promise<T> =>
   ensureOnboardingPorts().then(load);
 
+export const AvisoDeComputadora = retryableLazy(() => import("../shell/ComputerUseNotice"));
 export const VisorDeArchivo = lazy(() => import("../../../features/code/src/screens/FileViewer"));
 export const DeleteTaskDialog = lazy(() => import("../../../features/projects/src/screens/DeleteTaskDialog"));
 export const HandoverDialog = lazy(() => import("../../../features/chat/src/screens/HandoverDialog"));

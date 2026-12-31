@@ -25,6 +25,8 @@ test("a suspended plan says why, so the page can say what to do", () => {
   assert.deepEqual(planStatus({ ...base, state: "suspended", suspension_reason: "nonpayment" }), { kind: "suspended", cause: "nonpayment" });
   assert.deepEqual(planStatus({ ...base, state: "suspended", suspension_reason: "dispute_lost" }), { kind: "suspended", cause: "dispute_lost" });
   assert.deepEqual(planStatus({ ...base, state: "suspended", suspension_reason: "cancellation" }), { kind: "suspended", cause: "cancellation" });
+  // La respuesta de un miembro no trae el motivo: se dice que está en pausa, sin inventar un impago.
+  assert.deepEqual(planStatus({ state: "suspended" }), { kind: "suspended", cause: "unknown" });
   // Sin motivo (o uno nuevo) se lee como impago: pagar la factura pendiente es lo que reactiva el plan.
   assert.deepEqual(planStatus({ state: "suspended", suspension_reason: null }), { kind: "suspended", cause: "nonpayment" });
 });

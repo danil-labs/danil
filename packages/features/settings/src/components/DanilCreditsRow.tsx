@@ -1,6 +1,5 @@
 import { Show } from "solid-js";
 import { t } from "../../../../ui/src/lib/i18n";
-import { capabilities } from "../../../../host/src/platform";
 import { Button } from "../../../../ui/src/Button";
 import type { PiezasDeAjustes } from "../model/features-port";
 import { SettingsRow } from "../../../../ui/src/SettingsLayout";
@@ -12,7 +11,6 @@ import { SettingsRow } from "../../../../ui/src/SettingsLayout";
  */
 export default function DanilCreditsRow(props: { piezas: PiezasDeAjustes }) {
   const balance = props.piezas.createDanilCreditsBalance();
-  const recharge = () => capabilities().danilCredits?.recharge;
   return (
     <SettingsRow
       role="group"
@@ -20,7 +18,7 @@ export default function DanilCreditsRow(props: { piezas: PiezasDeAjustes }) {
       label={t("chat.credits.label")}
       description={<span class="tabular-nums">{t("chat.credits.balance")} <span class="font-medium text-neutral-950" role="status">{balance.label()}</span></span>}
     >
-      <Show when={recharge()}>
+      <Show when={balance.recharge()}>
         {/* Igual que `DanilCredits.tsx`: el fallo de abrir la recarga se traga (deuda conocida). */}
         {(open) => <Button variant="outline" size="compact" onClick={() => void open()().catch(() => undefined)}>{t("chat.credits.add")}</Button>}
       </Show>

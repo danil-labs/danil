@@ -64,7 +64,7 @@ import { carpetaFaltanteEnDisco, type TaskActivity } from "@danil/design";
 import { canonicalAgentId, chipModel, defaultSurfaceModel, FREE_ROUTER_MODEL_PREFIX, FREE_ROUTER_OPENCODE, type FlatRow, isDanilFreeRouterModel, isFreeRouterAgent, flattenTasks, launcherOf, type RemoteScope, remoteLauncherOf, type Surface } from "@danil/tasks";
 import { AUTO_MODE, resolveProvider, resolveSurfaceModel } from "./composer.ts";
 import { readComposerCatalog, rememberComposerModels, rememberComposerProviders, rememberComposerSurfaces } from "./composer-cache.ts";
-import { passLateError, requestPass, sendWithPass, setPreparing } from "./free-router-pass.ts";
+import { passLateError, requestPass, sendWithPass, setPreparing, type SubtaskAnchor } from "./free-router-pass.ts";
 import { type Host, HostError } from "./hosts.ts";
 import { savedSegment } from "./steps.ts";
 
@@ -646,6 +646,8 @@ export type Draft = {
   clientMessageId?: string | null;
   /** Lo que ya llevaba un mensaje de la cola (`sobreDeEnvio`): menciones, destinatarios y remitente. */
   envelope?: ReturnType<typeof sobreDeEnvio>;
+  /** La tarea es una subtarea: un rechazo se comprueba en la conversación antes de repetirlo. */
+  subtask?: SubtaskAnchor;
 };
 
 /**
@@ -676,7 +678,7 @@ export async function sendToTask(host: Host, workspace: string, folder: string, 
     attachments: draft.attachments,
     ...draft.envelope,
     clientMessageId: draft.clientMessageId || newClientMessageId(),
-  });
+  }, draft.subtask);
   return value;
 }
 
@@ -855,7 +857,7 @@ export async function answerQuestion(host: Host, workspace: string, folder: stri
     prompt: "",
     respuestas: remaining,
     clientMessageId: newClientMessageId(),
-  });
+  }, current.session.subagent ? { afterTurn: current.session.turns.at(-1)?.id ?? null } : undefined);
 }
 
 export function markSeen(host: Host, workspace: string, id: string) {
