@@ -13,6 +13,7 @@
  * rutas: mientras esa lista no traiga estas, la ventana contesta
  * `route_unavailable` y la pantalla lo dice en vez de fallar.
  */
+import { deskRefusalCode } from "./api.ts";
 import type { EdgeMethod, EdgeReply } from "./client.ts";
 import { EdgeError, type EdgeTransport } from "./edge.ts";
 import { newIdempotencyKey, withIdempotencyKey } from "./idempotency.ts";
@@ -59,8 +60,7 @@ export function deskProvidersTransport(
         const reply = await send(method, path, body, method === "GET" ? undefined : newIdempotencyKey());
         return { status: reply.status, body: reply.body };
       } catch (e) {
-        const code = e && typeof e === "object" && typeof (e as { code?: unknown }).code === "string" ? (e as { code: string }).code : null;
-        return { status: 0, body: { code: code === "invalid_request" ? "route_unavailable" : code ?? "offline" } };
+        return { status: 0, body: { code: deskRefusalCode(e) } };
       }
     },
   };
