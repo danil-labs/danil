@@ -9,7 +9,7 @@ const defaultClock: Clock = {
 };
 /**
  * How long one read may stay unanswered. The engine answers an idle read within 20 s; past this the answer is taken for
- * lost (a webview suspended with its window hidden, say): waiting for it would leave the window without events for good.
+ * lost: waiting for it would leave the window without events for good.
  * Asking again with the same cursor brings what that answer carried.
  */
 export const READ_LIMIT_MS = 45_000;
