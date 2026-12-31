@@ -1,6 +1,10 @@
-Danil 0.3.6 makes automatic permissions the default for new tasks, allows tasks to register workspace projects, and speeds up startup.
+Danil 0.3.12 makes chat more reliable, brings your GitHub accounts together in one place, and introduces a task panel with tabs.
 
-- **Automatic permissions by default.** New tasks start in automatic mode without extra confirmation steps. Split panes and mobile views now stay aligned with each task's effective permission mode.
-- **Register projects from tasks.** Tasks running in automatic mode can register projects in your workspace with `danil project add`, with strict workspace and path boundaries.
-- **Faster startup, fewer requests.** Danil loads only the active organization, keeps credits and workspace reads in cache, and renders your agent catalog immediately.
-- **Updated bundled engine.** Bundles the latest local engine (`seldon-runtime`, `danil`, and `kn`) with improved temp-directory handling on macOS and `KN_HOME` propagation for isolated task processes.
+- **Answers appear even if the window was hidden.** If an update is lost while you are doing something else, Danil reads the task again when you return, so you do not need to send another message.
+- **One place for GitHub.** Git control shows your accounts and organizations, lets you approve them, and explains the cause when something does not load. Your repositories appear in “Add project” as soon as you connect GitHub.
+- **Task panel with tabs.** The panel and the message box have a clearer design, and the sidebar shows only connected AI accounts.
+- **Notification bell.** It gathers everything waiting for your response.
+- **Clearer Danil Credits.** Danil tells you before sending when they cannot be used, shows your balance, and offers a lighter model if it is not enough.
+- **Document previews.** Open Excel, Word, and PowerPoint files in chat, as well as Pages, Numbers, and Keynote.
+- **Lighter use.** Danil does less work while the window is hidden, and your agents leave more processor time for what you are doing.
+- **Steadier tasks.** Tasks that stayed “thinking” are fixed.
