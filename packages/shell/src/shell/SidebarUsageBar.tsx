@@ -1,13 +1,13 @@
 import AlertTriangle from "lucide-solid/icons/triangle-alert";
-import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
-import { immediateWindow } from "../../../ui/src/lib/account-usage.ts";
+import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
+import { limitingWindow } from "../../../ui/src/lib/account-usage.ts";
 import { t } from "../../../ui/src/lib/i18n";
-import { left, legible } from "../../../ui/src/lib/limits";
+import { cuandoVuelve, left, legible, type Window } from "../../../ui/src/lib/limits";
 import { type Agent } from "../../../ui/src/lib/model.ts";
 import { formatCreditsCount, formatCreditsInteger, isRetiredAgent, providerDisplayLabel } from "../../../ui/src/lib/tasks/index.ts";
 import { cn } from "../../../ui/src/lib/utils";
 import { MarcaAgente } from "../../../ui/src/icons";
-import { QuotaRing } from "../../../ui/src/QuotaRing";
+import { ProviderQuota, providerQuotaBox, ProviderQuotaStrip } from "../../../ui/src/ProviderQuota";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../ui/src/Popover";
 import { Pressable } from "../../../ui/src/Pressable";
 import { capabilities, isNoMachines } from "../../../host/src/platform";
@@ -25,13 +25,14 @@ import { UsagePanel } from "../app/lazy-screens";
 import { hasDanilCreditsCapability, useDanilCreditsStatus } from "./UsageTool";
 import { type ActiveCard, type Usage, usageKey } from "./usage";
 
-
 type SidebarProviderItem = {
   id: string;
   label: string;
   card: ActiveCard | null;
-  connected: boolean;
   remaining: number | null;
+  resetsAt: number | null;
+  /** Todos los límites que dio el proveedor, para el detalle al pasar el cursor. */
+  windows: readonly Window[];
   failed: boolean;
   stale: boolean;
 };
@@ -39,7 +40,8 @@ type SidebarProviderItem = {
 /**
  * Compact AI providers & quota strip pinned to the bottom of the left sidebar:
  * Danil Credits appears first with its numeric balance, followed by external providers
- * in a fixed canonical order using cached consumption hints until live reads arrive.
+ * with an account, in a fixed canonical order, using cached consumption hints until live
+ * reads arrive. `ProviderQuotaStrip` picks lines or rings from the width left.
  */
 export default function SidebarUsageBar(props: {
   usage: Usage;
@@ -149,28 +151,25 @@ export default function SidebarUsageBar(props: {
             );
 
     const accountsReady = liveAccountsReady();
-    return sourceList.map((entry) => {
+    return sourceList.flatMap((entry) => {
       const cachedEntry = cachedById.get(entry.id) ?? null;
       const connected = accountsReady ? Boolean(entry.card) : Boolean(entry.card || cachedEntry?.connected);
+      if (!connected) return [];
       const liveRead = entry.card ? cardRead(entry.card) : null;
-      const liveWin = liveRead ? immediateWindow(liveRead.read.windows) : null;
+      const liveWin = liveRead ? limitingWindow(liveRead.read.windows) : null;
       const liveRemaining = liveWin ? left(liveWin) : null;
       const failed = Boolean(entry.card && cardFailed(entry.card));
-      let remaining: number | null = null;
-      if (connected) {
-        if (liveRemaining !== null) remaining = liveRemaining;
-        else if (failed) remaining = null;
-        else remaining = resolveCachedRemaining(cachedEntry);
-      }
-      return {
+      const remaining = liveRemaining ?? (failed ? null : resolveCachedRemaining(cachedEntry));
+      return [{
         id: entry.id,
         label: entry.label,
         card: entry.card,
-        connected,
         remaining,
+        resetsAt: (liveWin ? liveWin.resets_at : cachedEntry?.resetsAt) ?? null,
+        windows: liveRead?.read.windows ?? [],
         failed,
         stale: Boolean(liveRead?.stale),
-      };
+      }];
     });
   });
 
@@ -207,7 +206,7 @@ export default function SidebarUsageBar(props: {
       }
       const liveRead = cardRead(entry.card);
       if (liveRead) {
-        const w = immediateWindow(liveRead.read.windows);
+        const w = limitingWindow(liveRead.read.windows);
         return {
           id: entry.id,
           label: entry.label,
@@ -253,7 +252,7 @@ export default function SidebarUsageBar(props: {
                 {...trigger}
                 role="group"
                 aria-label={t("usage.bar.aria")}
-                class="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                class="flex min-h-8 min-w-0 items-center gap-0.5"
                 onClick={(e: MouseEvent) => {
                   // Only buttons inside toggle; ignore clicks on empty gap.
                   if (e.target === e.currentTarget) e.stopPropagation();
@@ -292,48 +291,50 @@ export default function SidebarUsageBar(props: {
                   <span aria-hidden="true" class="mx-0.5 h-4 w-px shrink-0 bg-border" />
                 </Show>
 
-                <For each={orderedProviders()}>
-                  {(item) => {
-                    const title = () => {
-                      if (item.connected && item.remaining !== null) {
-                        return t("usage.tool.title", { agent: item.label, left: item.remaining });
-                      }
-                      return item.label;
-                    };
-                    return (
-                      <Pressable
-                        data-provider-usage={item.id}
-                        data-provider-disconnected={item.connected ? undefined : ""}
-                        aria-label={title()}
-                        title={title()}
-                        aria-pressed={open() && selectedAgent() === item.id}
-                        class={cn(
-                          item.connected
-                            ? "relative grid size-8 shrink-0 place-items-center rounded-md text-neutral-950 transition-colors hover:bg-neutral-200/70 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary"
-                            : "relative grid size-8 shrink-0 place-items-center rounded-md text-neutral-500 opacity-55 grayscale transition-all hover:bg-neutral-200/70 hover:opacity-90 hover:grayscale-0 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-primary",
-                          open() && selectedAgent() === item.id && "bg-neutral-200/80",
-                        )}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openFor(item.id);
-                        }}
-                      >
-                        <MarcaAgente id={item.id} size={18} />
-                        <Show when={item.connected && item.remaining !== null}>
-                          <QuotaRing remaining={item.remaining!} stale={item.stale} />
-                        </Show>
-                        <Show when={item.connected && item.remaining === null && item.failed}>
-                          <span
-                            class="pointer-events-none absolute top-[1px] right-[1px] grid size-[11px] place-items-center rounded-full bg-surface/90 text-warning-strong"
-                            aria-hidden="true"
-                          >
-                            <AlertTriangle size={9} />
-                          </span>
-                        </Show>
-                      </Pressable>
-                    );
-                  }}
-                </For>
+                <Show when={orderedProviders().length > 0}>
+                  <ProviderQuotaStrip items={orderedProviders()}>
+                    {(item, mode) => {
+                      const title = () => {
+                        if (item.remaining === null) return item.label;
+                        const lines = item.windows.map((w) => `${w.label}: ${left(w)}% · ${cuandoVuelve(w.resets_at, w.used_pct)}`);
+                        return [t("usage.tool.title", { agent: item.label, left: item.remaining }), ...lines].join("\n");
+                      };
+                      return (
+                        <Pressable
+                          data-provider-usage={item.id}
+                          aria-label={title()}
+                          title={title()}
+                          aria-pressed={open() && selectedAgent() === item.id}
+                          class={cn(
+                            providerQuotaBox(mode(), item.remaining),
+                            "transition-colors hover:bg-neutral-200/70 focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary",
+                            open() && selectedAgent() === item.id && "bg-neutral-200/80",
+                          )}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openFor(item.id);
+                          }}
+                        >
+                          <ProviderQuota
+                            id={item.id}
+                            mode={mode()}
+                            remaining={item.remaining}
+                            resetsAt={item.resetsAt}
+                            stale={item.stale}
+                          />
+                          <Show when={item.remaining === null && item.failed}>
+                            <span
+                              class="pointer-events-none absolute top-[1px] right-[1px] grid size-[11px] place-items-center rounded-full bg-surface/90 text-warning-strong"
+                              aria-hidden="true"
+                            >
+                              <AlertTriangle size={9} />
+                            </span>
+                          </Show>
+                        </Pressable>
+                      );
+                    }}
+                  </ProviderQuotaStrip>
+                </Show>
               </div>
             )}
           />

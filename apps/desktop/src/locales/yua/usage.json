@@ -1,5 +1,8 @@
 {
   "usage.bar.aria": "Baʼax pʼáatal teech tiʼ le ookbaloʼob nupʼaʼanoʼ",
+  "usage.bar.reset_days": "{count} kʼiin",
+  "usage.bar.reset_hours": "{count} h",
+  "usage.bar.reset_min": "{count} min",
   "usage.context.bar_label": "U kʼaʼajsajil le tsikbal chuʼupoʼ",
   "usage.context.label": "Kʼaʼajsaj",
   "usage.context.measured_title": "{used} tiʼ {limit} token tiʼ u kʼaʼajsajil le tsikbaloʼ.",

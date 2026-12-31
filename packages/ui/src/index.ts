@@ -23,7 +23,7 @@ export {
 } from "./lib/legacyCompat.ts";
 export { ASTRO_BODIES, ASTRO_COLORS, ASTRO_SHAPES, astroBody, astroColors, isAstroBody, type AstroBody, type AstroNode } from "./astro.ts";
 export { type AgentFaceArt, type AgentFaceId, type AgentFaceShape, AGENT_FACES, agentFaceInk, agentFaceMotion, agentMosaicCells, agentMosaicId, ensureAgentMosaic } from "./agentFaces.ts";
-export { type AgentMark, type AgentMarkId, type MarkPath, AGENT_MARKS, agentMarkId } from "./agentMarks.ts";
+export { type AgentMark, type AgentMarkId, type MarkPath, AGENT_MARKS, GEMINI_SPOTS, agentMarkId } from "./agentMarks.ts";
 export { type ToolMark, type ToolMarkId, type ToolMarkPath, TOOL_LABELS, commandMarkId, commandName, toolLabel, toolMarkId, toolMonogram } from "./toolMarkNames.ts";
 
 export { astroMotion, astroBlink } from "./astroMotion.ts";

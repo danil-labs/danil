@@ -86,6 +86,7 @@ const steps = [
   ["OAuth returns parse /oauth/return and validate and clear the pending context", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/oauth-return.test.ts")], root],
   ["Port tunnels open once, copy a fresh ticket and degrade without the engine feature or the edge route", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/port-tunnels.test.ts")], root],
   ["Rail boot hints sanitize and persist groups, collapsed sections and agent counts", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/rail-boot-hints.test.ts")], root],
+  ["The sidebar quota strip picks lines or rings from the width left", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/quota-strip.test.ts")], root],
   ["Keyboard shortcuts detect the platform and use a browser-safe new-task shortcut on the web", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/shortcuts.test.ts")], root],
   ["Workspace logo assets go through the web and Desk edge", process.execPath, ["--test", "--experimental-strip-types", join(root, "tests/unit/workspace-logo-assets.test.ts")], root],
   ["Package tests: packages/attention/test", process.execPath, ["--test", "--experimental-strip-types", join(root, "../../packages/attention/test/inbox.test.ts")], root],

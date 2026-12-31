@@ -4,7 +4,7 @@ const RING_R = 4.4;
 const RING_C = 2 * Math.PI * RING_R;
 
 /** Maps remaining quota percentage to a semantic tone utility class. */
-function ringToneClass(remaining: number): string {
+export function ringToneClass(remaining: number): string {
   if (remaining <= 20) return "text-error-strong";
   if (remaining <= 50) return "text-warning-strong";
   return "text-success-strong";
@@ -35,7 +35,7 @@ export function QuotaRing(props: { remaining: number; stale?: boolean; inline?: 
           fill="none"
           stroke="currentColor"
           stroke-width="2.1"
-          class={props.inline && props.remaining <= 0 ? cn(strokeTone(), "opacity-60") : "text-neutral-500/25"}
+          class={props.remaining <= 0 ? cn(strokeTone(), props.inline && "opacity-60") : "text-neutral-500/25"}
         />
         <circle
           cx="6"

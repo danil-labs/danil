@@ -95,16 +95,24 @@ export function usageTone(left: number): "error" | "warning" | "neutral" {
 }
 
 /**
- * La ventana que corre ahora —las cinco horas antes que la semana—: la que
- * vuelve a empezar primero. Una ventana ya reseteada pierde contra una vigente;
- * sin fechas manda el orden en que las manda el proveedor.
+ * El límite que frena primero: la ventana con menos disponible, dure lo que dure (no todos los
+ * proveedores tienen la de cinco horas). Agotadas varias, la que tarda más en su reset: antes no se
+ * puede usar; en otro empate, la que lo tiene antes. Las bolsas de un modelo no cuentan si hay una
+ * general; sin general, la de Gemini en Antigravity o la primera que mande el proveedor.
  */
-export function immediateWindow<T extends { resets_at: number | null }>(windows: readonly T[], now = Date.now()): T | null {
-  const dated = windows.filter((window) => window.resets_at !== null);
-  if (!dated.length) return windows[0] ?? null;
-  const running = dated.filter((window) => (window.resets_at as number) > now);
-  const pool = running.length ? running : dated;
-  return pool.reduce((first, window) => ((window.resets_at as number) < (first.resets_at as number) ? window : first));
+export function limitingWindow<T extends { used_pct: number; resets_at: number | null; scope?: string | null }>(windows: readonly T[], now = Date.now()): T | null {
+  const main = windows.find((w) => !w.scope) ?? windows.find((w) => /gemini/i.test(w.scope!)) ?? windows[0];
+  let worst: T | null = null;
+  for (const w of windows) {
+    if ((w.scope || null) !== (main.scope || null)) continue;
+    const left = windowLeft(w, now);
+    const diff = worst ? left - windowLeft(worst, now) : -1;
+    // Sin fecha pierde el empate: con ella la barra dice cuándo es el reset.
+    const none = left === 0 ? 0 : Number.POSITIVE_INFINITY;
+    const mine = w.resets_at ?? none, other = worst?.resets_at ?? none;
+    if (diff < 0 || (diff === 0 && (left === 0 ? mine > other : mine < other))) worst = w;
+  }
+  return worst;
 }
 
 /**
