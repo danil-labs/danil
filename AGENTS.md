@@ -276,7 +276,7 @@ Los despliegues web y las publicaciones de escritorio pasan por `devops` de `dan
 - Desplegar Danil web es independiente de publicar desktop. Una petición de
   «desplegar» o «merge and deploy» se refiere a web; no autoriza publicar desktop.
 - Los despliegues y releases se gestionan mediante `devops` en `danil-workspace`.
-- Los únicos ambientes web vigentes son **`alfa.danil.ai`** (integración `dev`, Worker `danil-web-alfa`) y **`app.danil.ai`** (producción `main`, Worker `danil-web-app`). No existen `beta.danil.ai`, `deploy/beta` ni `staging`.
+- Los ambientes web integrados son **`alfa.danil.ai`** (integración `dev`, Worker `danil-web-alfa`) y **`app.danil.ai`** (producción `main`, Worker `danil-web-app`). `beta.danil.ai` es un entorno de prueba vivo, servido por `danil-web-beta`, que no se publica desde `main` ni desde `dev` y está pendiente de decisión. No existen `deploy/beta` ni `staging`.
 - Toda publicación de desktop, tanto pre-release como release, requiere
   confirmación explícita del desarrollador para esa publicación antes de
   disparar builds de distribución o flujos de publicación. Preparar cambios,
