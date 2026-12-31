@@ -390,6 +390,7 @@ const es = {
   "chat.thread.new_messages": { one: "{count} mensaje nuevo", other: "{count} mensajes nuevos" },
   // La UI del teléfono (listas nativas): menú de la fila y del espacio, perfil, Buscar.
   "shell.profile.theme": "Tema",
+  "shell.profile.harness": "Ir a Harness",
   "shell.theme.name.system": "Sistema",
   "shell.theme.name.light": "Claro",
   "shell.theme.name.dark": "Oscuro",

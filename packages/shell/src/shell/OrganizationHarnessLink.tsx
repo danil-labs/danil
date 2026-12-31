@@ -1,5 +1,7 @@
 import ChevronRight from "lucide-solid/icons/chevron-right";
 import { createMemo, createResource, createSignal, onCleanup, onMount, Show } from "solid-js";
+import { edgeFetch } from "../../../platform-client/src/client";
+import { organizationsOf } from "../../../platform-client/src/organizations";
 import { openExternalTarget } from "../../../host/src/file-preview";
 import { capabilities } from "../../../host/src/platform";
 import { activeWorkspaceContext, displayWorkspaceContext } from "../../../session/src/workspace-context";
@@ -17,8 +19,8 @@ const HARNESS_ITEM =
 
 /**
  * Entrada al Harness de la organización en el menú de perfil.
- * Se carga bajo demanda y solo aparece cuando el workspace abierto pertenece a una
- * organización y la persona es `owner` o `admin` en ella.
+ * Se carga bajo demanda y solo aparece cuando el plan del workspace abierto incluye Harness
+ * y la persona es `owner` o `admin` en su organización.
  */
 export default function OrganizationHarnessLink(props: {
   workspace?: string | null;
@@ -40,6 +42,16 @@ export default function OrganizationHarnessLink(props: {
       }
     },
   );
+
+  // Lo que incluye el plan solo lo dice identity, con la sesión del workspace abierto; sin respuesta queda la regla por tipo.
+  const [included] = createResource(activeContext, async (context) => {
+    try {
+      const reply = await edgeFetch<unknown>("GET", "/v1/identity/organizations", undefined, undefined, context);
+      return reply.status === 200 ? organizationsOf(reply.body) : [];
+    } catch {
+      return [];
+    }
+  });
 
   onMount(() => {
     const groups = railGroups();
@@ -65,7 +77,7 @@ export default function OrganizationHarnessLink(props: {
       context: activeContext(),
       groups: railGroups(),
       webGroup: webGroup() ?? null,
-      organizations: orgs()?.items ?? null,
+      organizations: [...(included.state === "ready" ? included() : []), ...(orgs()?.items ?? [])],
       activeOrganizationId: orgs()?.active ?? null,
     }),
   );

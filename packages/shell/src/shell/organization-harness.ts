@@ -25,6 +25,7 @@ export type HarnessOrgInfo = {
   plan?: string | null;
   role?: string | null;
   type?: string | null;
+  features?: readonly string[] | null;
 };
 
 const ADMIN_ROLES = new Set(["owner", "admin"]);
@@ -55,6 +56,11 @@ export function isOrganizationScope(info: {
   return Boolean(plan && plan !== "free");
 }
 
+/** Lo que incluye el plan decide; solo si el servidor no lo dice (`features` ausente) queda la regla por tipo de cuenta. */
+function includesHarness(scope: Parameters<typeof isOrganizationScope>[0], features: readonly string[] | null | undefined): boolean {
+  return features ? Boolean(scope.org?.trim()) && features.includes("harness") : isOrganizationScope(scope);
+}
+
 function matchRailGroup(
   groups: readonly HarnessGroup[],
   workspace: string,
@@ -70,9 +76,8 @@ function matchRailGroup(
 }
 
 /**
- * Decide si «Ir a Harness de Organización» debe mostrarse para el workspace abierto.
- * Estricto en Desk y Web: el workspace abierto pertenece a una organización (no personal ni local)
- * y el rol de la persona en esa organización es `owner` o `admin`.
+ * Decide si «Ir a Harness» debe mostrarse para el workspace abierto (Desk, Web y Móvil): el plan de su
+ * organización incluye Harness y el rol de la persona en ella es `owner` o `admin`.
  */
 export function canOpenOrganizationHarness(input: {
   workspace: string | null | undefined;
@@ -91,12 +96,12 @@ export function canOpenOrganizationHarness(input: {
     const group = matchRailGroup(input.groups, workspace, input.context);
     if (!group || group.empty_reason === "organization_access_denied") return false;
     const orgInfo = findOrg(group.org);
-    const isOrg = isOrganizationScope({
+    const isOrg = includesHarness({
       org: group.org,
       personal: group.personal,
       type: group.org_type ?? orgInfo?.type ?? null,
       plan: group.plan ?? orgInfo?.plan ?? null,
-    });
+    }, orgInfo?.features);
     const role = group.role ?? orgInfo?.role ?? null;
     return isOrg && isHarnessAdminRole(role);
   }
@@ -105,12 +110,12 @@ export function canOpenOrganizationHarness(input: {
 
   if (input.webGroup && (!input.context || !input.webGroup.context || input.webGroup.context === input.context)) {
     const orgInfo = findOrg(input.webGroup.org);
-    const isOrg = isOrganizationScope({
+    const isOrg = includesHarness({
       org: input.webGroup.org,
       personal: input.webGroup.personal,
       type: orgInfo?.type ?? null,
       plan: input.webGroup.plan ?? orgInfo?.plan ?? null,
-    });
+    }, orgInfo?.features);
     const role = input.webGroup.role ?? orgInfo?.role ?? null;
     return isOrg && isHarnessAdminRole(role);
   }
@@ -119,11 +124,11 @@ export function canOpenOrganizationHarness(input: {
     const orgInfo = findOrg(input.activeOrganizationId);
     if (!orgInfo) return false;
     return (
-      isOrganizationScope({
+      includesHarness({
         org: orgInfo.id,
         type: orgInfo.type ?? null,
         plan: orgInfo.plan ?? null,
-      }) && isHarnessAdminRole(orgInfo.role)
+      }, orgInfo.features) && isHarnessAdminRole(orgInfo.role)
     );
   }
 

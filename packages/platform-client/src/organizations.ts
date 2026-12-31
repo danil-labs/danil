@@ -11,8 +11,11 @@
  */
 import { announces, capabilityList } from "./capabilities.ts";
 
-/** `status` (identity, aditivo): `"active"` o `"blocked"` (suscripción suspendida o terminada); ausente = activa. */
-export type Organization = { id: string; name: string; plan?: string; role?: string; type?: string; status?: string };
+/**
+ * `status` (identity, aditivo): `"active"` o `"blocked"` (suscripción suspendida o terminada); ausente = activa.
+ * `features` (identity, aditivo): lo que incluye el plan; ausente = no se sabe, nunca «nada incluido».
+ */
+export type Organization = { id: string; name: string; plan?: string; role?: string; type?: string; status?: string; features?: readonly string[] };
 
 export type OrganizationSource = {
   /** El cuerpo de `GET /v1/capabilities`; sin esto, la ruta misma dice si existe. */
@@ -48,7 +51,13 @@ function organizationOf(raw: unknown): Organization | null {
   const id = text(r?.id);
   if (!r || !id) return null;
   // Solo lo declarado; lo demás se ignora (consumidor tolerante).
-  return { id, name: text(r.name) ?? id, ...(text(r.plan) ? { plan: r.plan as string } : {}), ...(text(r.role) ? { role: r.role as string } : {}), ...(text(r.type) ? { type: r.type as string } : {}), ...(text(r.status) ? { status: r.status as string } : {}) };
+  return { id, name: text(r.name) ?? id, ...(text(r.plan) ? { plan: r.plan as string } : {}), ...(text(r.role) ? { role: r.role as string } : {}), ...(text(r.type) ? { type: r.type as string } : {}), ...(text(r.status) ? { status: r.status as string } : {}), ...(Array.isArray(r.features) ? { features: r.features.filter((f): f is string => typeof f === "string") } : {}) };
+}
+
+/** Las organizaciones de un cuerpo de `GET /v1/identity/organizations`; lo que no se entiende se descarta. */
+export function organizationsOf(body: unknown): Organization[] {
+  const items = record(body)?.items;
+  return (Array.isArray(items) ? items : []).map(organizationOf).filter((o): o is Organization => o !== null);
 }
 
 /** `status` HTTP (web) o `detail` del `invoke` de Desk. */
@@ -127,7 +136,7 @@ export function createOrganizationSelection(source: OrganizationSource, options:
         capabilitiesConfirmed = true;
       }
       const body = record(await source.list());
-      const items = (Array.isArray(body?.items) ? body.items : []).map(organizationOf).filter((o): o is Organization => o !== null);
+      const items = organizationsOf(body);
       const announced = text(body?.active_organization_id);
       const active = announced && items.some((o) => o.id === announced) ? announced : null;
       attempt = 0;
@@ -176,7 +185,7 @@ export function createOrganizationSelection(source: OrganizationSource, options:
       // La respuesta trae la organización elegida: una recién creada (el retorno de un pago Team) entra en
       // la lista al instante, sin releer `organizations` (que aún puede no conocerla).
       const items = before.items.some((o) => o.id === organization.id)
-        ? before.items.map((o) => (o.id === organization.id ? organization : o))
+        ? before.items.map((o) => (o.id === organization.id ? { ...o, ...organization } : o))
         : [...before.items, organization];
       set({ ...before, items, active: organization.id, busy: false, error: null });
       await options.onSelected?.(organization, workspace);

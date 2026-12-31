@@ -1,8 +1,9 @@
 import { RADIUS, TEXT } from "@danil/design";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { Linking, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { canOpenOrganizationHarness, HARNESS_URL } from "../../../../packages/shell/src/shell/organization-harness.ts";
 import { useAccount } from "../lib/account";
 import { setThemeChoice, useThemeChoice } from "../lib/appearance";
 import { failureText } from "../lib/engine";
@@ -30,6 +31,7 @@ export default function Profile() {
   const back = useHomeLabel();
   const { email, name, organizations } = useAccount();
   const org = organizations?.state.kind === "ready" ? organizations.state.items.find((o) => o.id === (organizations.state as { active: string | null }).active) : undefined;
+  const harness = canOpenOrganizationHarness({ workspace: org?.id, organizations: org ? [org] : null, activeOrganizationId: org?.id });
   const handle = name ?? email?.split("@")[0] ?? null;
   const { hostOf } = useMachines();
   const { current } = useWorkspaces();
@@ -72,6 +74,7 @@ export default function Profile() {
 
         <Group inset={56}>
           <ListRow testID="danil-account" icon={{ name: "circle-user-round", color: theme.dark ? ICON_TILE.ink : theme.text }} title={w("danil.account.title")} chevron onPress={() => router.push({ pathname: "/settings", params: { section: "account" } })} />
+          {harness ? <ListRow testID="harness" icon={{ name: "shield", color: ICON_TILE.blue }} title={w("shell.profile.harness")} chevron onPress={() => void Linking.openURL(HARNESS_URL).catch(() => undefined)} /> : null}
         </Group>
 
         <GroupHeader>{w("shell.profile.theme")}</GroupHeader>
