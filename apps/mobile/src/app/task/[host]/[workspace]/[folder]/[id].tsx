@@ -655,12 +655,11 @@ export default function TaskScreen() {
   // Cambiar de CLI lo decide el motor (`can_hand_over`/`hand_over_blocked`); aquí solo se suma lo que el cliente sabe.
   const handover = handoverGate({
     session: view?.session,
+    copied: Boolean(view?.cachedAt),
     running,
-    features: host?.features?.(),
+    features: host?.announced?.(),
     remote: Boolean(taskRow?.remote_parent || taskRow?.remote_launcher),
   });
-  const machineReady = host?.power() === "on" && host.canAct() === "now";
-  const canHandoff = handover.allowed && machineReady;
   const permissions = useMemo(() => view?.permissions ?? [], [view?.permissions]);
   // Otro cliente pudo decidir: `pending_requests` manda, sin decisión optimista.
   useEffect(() => {
@@ -1351,13 +1350,10 @@ export default function TaskScreen() {
         model={view ? taskDefaults(view).model : null}
         permissionMode={workspaceMode}
         savedPermissionMode={savedMode}
-        providerLocked={!canHandoff}
-        canHandoff={canHandoff}
+        canHandoff={handover.allowed}
+        handoffBlocked={handover.reason}
         pendingProvider={pendingHandover?.to ?? null}
-        onPendingProvider={(provider) => {
-          const from = view?.session.provider ?? null;
-          setPendingHandover(provider && from ? { to: provider, from, task: transferKey } : null);
-        }}
+        onPendingProvider={(provider) => setPendingHandover(provider ? { to: provider, from: view?.session.provider ?? null, task: transferKey } : null)}
         running={effectiveRunning}
         disabled={asleep || waking || (!view && host?.canAct() !== "wakes")}
         placeholder={w("chat.composer.placeholder.next")}

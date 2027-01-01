@@ -47,7 +47,7 @@ import { CreditsNotice } from "./CreditsNotice";
 import { readComposerCatalog } from "../lib/composer-cache";
 import { busyWait, nextQueued, promote, type Queued, queueMemory } from "../lib/steer";
 import { EngineQueueList, type EngineQueueProps, QueueAction, QueuedRow } from "./QueuedRow";
-import { lang, phrase, t, w } from "../lib/i18n";
+import { hasKey, lang, phrase, t, w } from "../lib/i18n";
 import { modelLabel, surfacePresentation, selectedModelMark } from "../lib/model-presentation";
 import { freeRouterState } from "../lib/free-router";
 import { useAwaitsPass } from "../lib/useFreeRouter";
@@ -176,8 +176,8 @@ export function Composer({
   model: initialModel,
   permissionMode = null,
   savedPermissionMode = null,
-  providerLocked = false,
   canHandoff = false,
+  handoffBlocked = null,
   pendingProvider = null,
   onPendingProvider,
   running = false,
@@ -211,10 +211,10 @@ export function Composer({
   permissionMode?: string | null;
   /** El modo que guarda la tarea abierta: manda sobre el del workspace, como al reanudar en la ventana. */
   savedPermissionMode?: string | null;
-  /** El proveedor no se puede cambiar ahora. */
-  providerLocked?: boolean;
   /** La tarea abierta puede cambiar de CLI (`provider_handoff_v1`), con confirmación. */
   canHandoff?: boolean;
+  /** Por qué no puede: la clave del catálogo que dice la hoja de modelo. */
+  handoffBlocked?: string | null;
   /** El CLI que se aplicará al enviar, si la persona ya lo confirmó. */
   pendingProvider?: string | null;
   onPendingProvider?: (provider: string | null) => void;
@@ -319,8 +319,15 @@ export function Composer({
   }, []);
 
   // Lo que llega de afuera (otra tarea, otra máquina, los valores por omisión) manda hasta que la persona elige.
-  useEffect(() => setProvider(initialProvider), [initialProvider]);
-  useEffect(() => setModel(initialModel), [initialModel]);
+  // Un traspaso confirmado antes de leer la tarea (la máquina dormía) sigue elegido cuando la lectura llega; si otro
+  // cliente cambió el CLI, ya no vale.
+  const origin = useRef(initialProvider);
+  const keepsPending = () => Boolean(pendingProvider) && (origin.current === null || origin.current === initialProvider);
+  useEffect(() => { if (!keepsPending()) setModel(initialModel); }, [initialModel]);
+  useEffect(() => {
+    if (!keepsPending()) setProvider(initialProvider);
+    origin.current = initialProvider;
+  }, [initialProvider]);
   // Si el motor publica o recarga el modo efectivo de la tarea, suelta cualquier elección local desfasada.
   useEffect(() => setMode(null), [savedPermissionMode]);
 
@@ -334,7 +341,7 @@ export function Composer({
   const current = resolveProvider(provider, effectiveProviders, surfaces);
   const noSteer = steerRefused || !supportsSteer(initialProvider ?? current, surfaces);
   // Cambiar de CLI es de una tarea abierta; en una nueva se elige sin confirmar.
-  const locked = providerLocked || (Boolean(session) && !canHandoff);
+  const locked = Boolean(session) && !canHandoff;
   const providerLabel = (id: string | null) => (id ? effectiveProviders.find((p) => p.id === id)?.label ?? id : "");
   const pendingLabel = pendingProvider
     ? (isDanilCreditsModel(model) ? t("services.credits") : providerLabel(pendingProvider))
@@ -999,6 +1006,7 @@ export function Composer({
           return (
             <>
               <SheetSection>{w("chat.model.providers")}</SheetSection>
+              {locked && handoffBlocked ? <Text testID="handoff-blocked" style={[styles.hint, { color: theme.textMuted }]}>{t(hasKey(handoffBlocked) ? handoffBlocked : "chat.handover.unsupported")}</Text> : null}
               {usable.map((p) => {
                 // Lo utilizable y lo de la tarea; los gratuitos sin activar también, para llevar a activarlos. El Router va en Danil.
                 const own = surfaces.filter((s) => s.provider === p.id && !isRouterSurface(s) && (menu.includes(s) || s.catalogo === "gratuitos"));

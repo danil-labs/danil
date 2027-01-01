@@ -11,8 +11,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { SocketLike } from "../../../packages/features/machines/src/model/relay-frames.ts";
 import type { Computer } from "../../../packages/platform-client/src/api.ts";
-import type { EngineEvent } from "@danil/protocol";
-import { loadTask } from "../src/lib/engine.ts";
+import { type EngineEvent, PROVIDER_HANDOFF_FEATURE } from "@danil/protocol";
+import { loadTask, setSessionProvider } from "../src/lib/engine.ts";
 import type { Host } from "../src/lib/hosts.ts";
 import { HostError, accountFleet } from "../src/lib/hosts.ts";
 
@@ -282,6 +282,49 @@ test("errores de capacidad, plan y almacenamiento se conservan con código tipad
       (e: HostError) => e.code === expected,
       `${wire} debe mapear a ${expected}`,
     );
+    machines.close();
+  }
+});
+
+test("lo que anuncia el motor: sin decirlo no se sabe, y una lista vacía que sí dijo es un «no»", async () => {
+  const { machines, byId } = await start([VM]);
+  const vm = byId("cmp_vm");
+  const socket = socketOf("cmp_vm");
+  socket.open("offline");
+  assert.equal(vm.announced?.(), null, "apagada: su fila no lo trae");
+  socket.push({ type: "state", state: "online" });
+  assert.equal(vm.announced?.(), null, "encendida y sin saludar todavía");
+  const hello = { type: "engine", contract: "1", host_version: "0.3.6" };
+  socket.push(hello);
+  assert.equal(vm.announced?.(), null, "un saludo que no lo dice");
+  let told = 0;
+  vm.onChange(() => told++);
+  socket.push({ ...hello, service_features: [PROVIDER_HANDOFF_FEATURE] });
+  assert.deepEqual([vm.announced?.(), vm.features?.(), told], [[PROVIDER_HANDOFF_FEATURE], [PROVIDER_HANDOFF_FEATURE], 1], "el saludo llega a la pantalla y avisa");
+  socket.push({ ...hello, service_features: [] });
+  assert.deepEqual(vm.announced?.(), []);
+  machines.close();
+});
+
+test("cambiar de CLI con la VM apagada, o encendiéndose, la espera y llega antes que el mensaje", async () => {
+  for (const from of ["offline", "starting"]) {
+    const asked: string[] = [];
+    let on = false;
+    FakeSocket.replies.set("cmp_vm", ({ command }) => {
+      asked.push(`${command}${on ? "" : " (apagada)"}`);
+      return on ? { value: null } : { error: { code: "machine_off" } };
+    });
+    const { machines, byId } = await start([VM], {
+      wake: async () => {
+        setTimeout(() => { on = true; socketOf("cmp_vm").push({ type: "state", state: "online" }); }, 5);
+        return true;
+      },
+    });
+    socketOf("cmp_vm").open(from);
+    const vm = byId("cmp_vm");
+    await setSessionProvider(vm, "w1", "p1", "t1", "codex");
+    await vm.call("send_message", "w1", { project: "p1", session: "t1", prompt: "hola" });
+    assert.deepEqual(asked, ["set_session_provider", "send_message"], from);
     machines.close();
   }
 });
