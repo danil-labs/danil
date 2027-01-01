@@ -1,7 +1,7 @@
 import { ATTACHMENT_DOCUMENTS_FEATURE } from "../../../../engine-client/src/index.ts";
 import { createEffect, createMemo, createSignal, onCleanup, untrack, type Accessor, type Setter } from "solid-js";
 import { callEngine } from "../../../../engine-client/src/client.ts";
-import { announcesFeature, windowMachineOptions } from "../../../../host/src/machine.ts";
+import { mayUseFeature, windowMachineOptions } from "../../../../host/src/machine.ts";
 import { sessionRefresh } from "../../../../session/src/sessionRefresh.ts";
 import { withRemoteLaunchers, type RemoteScope } from "../../../../ui/src/lib/tasks/remote.ts";
 import { mayHaveImageThumbnail } from "../../../../ui/src/lib/attachment-mime.ts";
@@ -272,9 +272,9 @@ export function createCloneFolder(deps: CloneFolderDeps) {
     }
   }
 
-  /** Si la máquina de esas opciones anuncia la extensión de documentos. */
+  /** Si la máquina de esas opciones recibe documentos: sí, salvo que conste que no. */
   function supportsDocumentAttachments(options: { headers: Record<string, string> } | undefined): boolean {
-    return announcesFeature(machines(), options, ATTACHMENT_DOCUMENTS_FEATURE) === true;
+    return mayUseFeature(machines(), options, ATTACHMENT_DOCUMENTS_FEATURE);
   }
 
   /** Las opciones de la conversación abierta o del borrador, como en `savePastedAttachment`. */

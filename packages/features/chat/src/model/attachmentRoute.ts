@@ -4,9 +4,10 @@
  *
  * - `bytes`: hasta 11 MiB y de un tipo admitido → `guardar_adjunto`, como
  *   siempre (cabe en un mensaje RPC1 de 16 MiB).
- * - `parts`: todo lo demás, de cualquier tipo, si la máquina de la tarea
- *   anuncia `attachment_url_v1` → subida multiparte a S3 y la máquina lo trae.
- * - `updating`: la máquina todavía no anuncia la extensión; se avisa por
+ * - `parts`: todo lo demás, de cualquier tipo, salvo que conste que la máquina
+ *   de la tarea no anuncia `attachment_url_v1` → subida multiparte a S3 y la
+ *   máquina lo trae.
+ * - `updating`: consta que la máquina no tiene la extensión; se avisa por
  *   archivo y los demás siguen.
  */
 import { isImageMime, MAX_UPLOAD_BYTES, mimeOfAttachment } from "../../../../engine-client/src/attachments.ts";
@@ -26,6 +27,7 @@ export function resolveAttachmentRoute(
   return machine.large ? "parts" : "updating";
 }
 
+/** Una lista vacía o ausente es que el motor todavía no saludó: se intenta. Solo se niega si anunció y no la trae. */
 export function supportsLargeUpload(features?: readonly string[] | null): boolean {
-  return features?.includes(ATTACHMENT_URL_FEATURE) === true;
+  return !features?.length || features.includes(ATTACHMENT_URL_FEATURE);
 }

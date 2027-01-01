@@ -63,7 +63,7 @@ export function createAttachments(deps: AttachmentsDeps) {
         },
         prepare: (saved) => callEngine<string[]>("prepare_attachments", { project: proyecto, paths: saved }, options),
         // Cualquier documento va por partes (`attachment_url_v1`), salvo que conste que esa máquina no sabe.
-        large: lacksLargeAttachments(options) ? undefined : (path) => transferLargeAttachment(path, originOf(path), options),
+        large: supportsLargeAttachments(options) ? (path) => transferLargeAttachment(path, originOf(path), options) : undefined,
       });
       if (machine) for (const path of moved) attachmentMachineByPath.set(path, machine);
       return moved;
@@ -85,7 +85,7 @@ export function createAttachments(deps: AttachmentsDeps) {
     return path;
   }
 
-  const { lacksLargeAttachments, supportsLargeAttachments, transferLargeAttachment, uploadLargeAttachment } = createLargeAttachments({ deLaTarea, draftOptions, machines, pastedMachineByPath, sessionId, workspaceActivo });
+  const { supportsLargeAttachments, transferLargeAttachment, uploadLargeAttachment } = createLargeAttachments({ deLaTarea, draftOptions, machines, pastedMachineByPath, sessionId, workspaceActivo });
 
   // La carpeta de trabajo de la tarea: se abre afuera desde la cabecera y la
   // columna, y resuelve lo que el hilo anuncia por su ruta relativa

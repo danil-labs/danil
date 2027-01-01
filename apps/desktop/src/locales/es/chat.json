@@ -74,7 +74,7 @@
   "chat.attachments.paste_too_large": "El archivo pesa {size} MB y el tope es {tope} MB.",
   "chat.attachments.paste_save_failed": "No se pudo guardar el archivo.",
   "chat.attachments.remote_unsupported": "{machine} todavía no se actualiza para recibir este tipo de archivo. Vuelve a intentarlo en unos minutos. No se pudo llevar: {names}.",
-  "chat.attachments.machine_updating": "La máquina de esta tarea se está actualizando para recibir archivos grandes; vuelve a intentarlo en unos minutos. No se adjuntó: {names}.",
+  "chat.attachments.machine_updating": "La máquina de esta tarea se está actualizando para recibir estos archivos; vuelve a intentarlo en unos minutos. No se adjuntó: {names}.",
   "chat.attachments.uploads_unavailable": "Subir archivos grandes todavía no está disponible en tu organización; vuelve a intentarlo en unos minutos. No se adjuntó: {names}.",
   "chat.attachments.uploading": "Subiendo… {pct} %",
   "chat.attachments.fetching": "Llevando a la máquina… {pct} %",
