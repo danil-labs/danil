@@ -363,13 +363,16 @@ export default function TaskScreen() {
     setJump({ shown: false, unseen: 0 });
   }, [key]);
 
+  // El CLI de la tarea que enseña el cuadro: el de su lectura o, mientras llega, el de su fila. El pendiente se mide con
+  // el mismo; si no, el aviso promete un agente y el mensaje sale con otro.
+  const taskProvider = view?.session.provider ?? taskRow?.provider ?? null;
   // El pendiente caduca si se aplicó, si otro cliente cambió el CLI o si la lectura es de otra tarea.
   useEffect(() => {
     setPendingHandover((now) => {
-      const next = livePending(now, transferKey, view?.session.provider ?? null);
+      const next = livePending(now, transferKey, taskProvider);
       return next === now ? now : next;
     });
-  }, [transferKey, view?.session.provider]);
+  }, [transferKey, taskProvider]);
 
   useEffect(() => {
     void refresh()
@@ -519,6 +522,9 @@ export default function TaskScreen() {
   const queueKey = QueueMemory.key(params.host, workspace, id);
   /** Enviar desde el cuadro: un mensaje abre otro turno; `!` corre el comando en la carpeta. */
   const submit = async (s: Submission) => {
+    // El consentimiento ya está escrito: el pendiente no sobrevive aunque el turno falle después. Solo el de esta tarea:
+    // mientras la máquina encendía, la persona pudo pasar a otra y elegir ahí.
+    const consented = () => setPendingHandover((now) => (now?.task === transferKey ? null : now));
     // Mandar es volver al final: lo que se acaba de escribir va abajo, como en el escritorio.
     toEnd();
     if (s.shell) {
@@ -529,8 +535,7 @@ export default function TaskScreen() {
           from: view?.session.provider ?? null,
           to: s.provider,
           consent: (provider) => setSessionProvider(host!, workspace, folder, id, provider),
-          // El consentimiento ya está escrito: el pendiente no sobrevive aunque el turno falle después.
-          onConsent: () => setPendingHandover(null),
+          onConsent: consented,
           send: () => runShell(host!, workspace, { folder, session: id, command: s.command, provider: s.provider, model: s.model, effort: s.effort, permissionMode: s.permissionMode }),
         }),
       );
@@ -559,8 +564,7 @@ export default function TaskScreen() {
         from: view?.session.provider ?? null,
         to: s.provider,
         consent: (provider) => setSessionProvider(host, workspace, folder, id, provider),
-        // El consentimiento ya está escrito: el pendiente no sobrevive aunque el turno falle después.
-        onConsent: () => setPendingHandover(null),
+        onConsent: consented,
         send: () => sendToTask(host, workspace, folder, id, { ...s, clientMessageId: sendId, subtask }),
       });
       untoldNotices.delivered(sendId);
@@ -1346,14 +1350,14 @@ export default function TaskScreen() {
         folder={folder}
         session={id}
         providers={snapshot?.providers[params.host] ?? []}
-        provider={view?.session.provider ?? taskRow?.provider ?? null}
+        provider={taskProvider}
         model={view ? taskDefaults(view).model : null}
         permissionMode={workspaceMode}
         savedPermissionMode={savedMode}
         canHandoff={handover.allowed}
         handoffBlocked={handover.reason}
         pendingProvider={pendingHandover?.to ?? null}
-        onPendingProvider={(provider) => setPendingHandover(provider ? { to: provider, from: view?.session.provider ?? null, task: transferKey } : null)}
+        onPendingProvider={(provider) => setPendingHandover(provider ? { to: provider, from: taskProvider, task: transferKey } : null)}
         running={effectiveRunning}
         disabled={asleep || waking || (!view && host?.canAct() !== "wakes")}
         placeholder={w("chat.composer.placeholder.next")}
