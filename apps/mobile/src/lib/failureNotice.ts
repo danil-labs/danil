@@ -26,6 +26,7 @@ import {
   type TurnFailureInput,
 } from "@danil/design";
 import { isCreditsRejection, modelOfTurn } from "@danil/tasks";
+import { isSubtaskNotice } from "../../../../packages/features/chat/src/queries/subtask-send.ts";
 
 export type TurnFailure = TurnFailureInput;
 
@@ -254,4 +255,13 @@ export function mobileErrorStatus(
   if (clave && Object.hasOwn(WORDS.es, clave)) return { ...st, what: { clave } };
   const sentence = plainSentence(error instanceof Error ? error.message : error);
   return sentence ? { ...st, what: opts.translate("task.error", { detail: sentence }) } : st;
+}
+
+/**
+ * El aviso que queda tras leer bien la conversación: la lectura resuelve los de la máquina, no un error del envío ni
+ * el de una subtarea que no recibió el mensaje (`chat.subtask.*`), que se quita al mandar otra vez o cambiar de tarea.
+ */
+export function noteAfterRead(note: Status | null, hadView: boolean): Status | null {
+  if (!note || !hadView) return null;
+  return note.clase === "error" || isSubtaskNotice({ what: { clave: note.code } }) ? note : null;
 }

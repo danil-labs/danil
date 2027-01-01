@@ -37,7 +37,7 @@ import { HostError } from "../../../../../lib/hosts";
 import { keepAnswered, rememberAnswered } from "../../../../../lib/answerEnds";
 import { type ChatLine, type Line, type LivePiece, type WorkLine, applyLive, lineMatches, liveAfterRead, runClock, savesLive, workRuns } from "../../../../../lib/steps";
 import { nextConcreteCaption, presentMobileActivity } from "../../../../../lib/activityLabels";
-import { creditsRejections, failureKey, failureSentence, failureStatus, mobileErrorStatus, retryTarget } from "../../../../../lib/failureNotice";
+import { creditsRejections, failureKey, failureSentence, failureStatus, mobileErrorStatus, noteAfterRead, retryTarget } from "../../../../../lib/failureNotice";
 import { StatusNote } from "../../../../../ui/StatusNote";
 import { type QueueTarget, dropQueued, engineQueueView, readEngineQueue, releaseQueue, resendQueued } from "../../../../../lib/engineQueue";
 import type { Encolado } from "../../../../../../../../packages/ui/src/lib/queue.ts";
@@ -325,7 +325,7 @@ export default function TaskScreen() {
       put: (resync) => {
         window.accept(turns, next.session.history, { reading: !follow.current.following });
         setView(next);
-        setNote((cur) => (!hadView || (cur && cur.clase !== "error") ? null : cur));
+        setNote((cur) => noteAfterRead(cur, hadView));
         setOptimisticSend((cur) => settleOptimisticSend(cur, window.loaded?.turns ?? turns));
         putLive(liveAfterRead(liveNow.current, before, { running: next.running, resync, saved: turns }));
       },

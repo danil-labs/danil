@@ -13,10 +13,13 @@ import {
   failureSentence,
   failureStatus,
   latestFailureSentence,
+  mobileErrorStatus,
+  noteAfterRead,
   quotaResolves,
   retryTarget,
   retryable,
 } from "../src/lib/failureNotice.ts";
+import { subtaskNotice } from "../../../packages/features/chat/src/queries/subtask-send.ts";
 
 let mockedLocale = "es";
 const expoLocalizationHook = registerHooks({
@@ -344,4 +347,20 @@ test("fallos permanentes de reanudación (chat.resume.home_changed / missing) nu
       assert.equal(retryable(msg), false);
     }
   }
+});
+
+test("leer la conversación no borra el aviso de una subtarea que no recibió el mensaje", () => {
+  const status = (error: unknown) => mobileErrorStatus(error, { lang: "es" }, { hasKey: (key) => key in WORDS.es, translate: (key) => key });
+  for (const kind of ["saved", "unknown"] as const) {
+    const note = status(subtaskNotice(kind));
+    assert.notEqual(note.clase, "error");
+    assert.equal(noteAfterRead(note, true), note, kind);
+    assert.equal(noteAfterRead(note, false), null, "la primera lectura empieza sin avisos");
+  }
+  const off = status({ code: "machine_off" });
+  assert.notEqual(off.clase, "error");
+  assert.equal(noteAfterRead(off, true), null, "el de la máquina se resuelve al leerla");
+  const failed = status({ code: "command_failed", detail: "x" });
+  assert.equal(failed.clase, "error");
+  assert.equal(noteAfterRead(failed, true), failed);
 });
