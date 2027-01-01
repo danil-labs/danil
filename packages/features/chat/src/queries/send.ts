@@ -10,14 +10,15 @@ import { resend, resendKey, sobreDeEnvio } from "../../../../ui/src/lib/queue.ts
 import { errorKey } from "../model/offline-copy";
 import { type Respuesta, type RespuestaEnviada } from "../components/Questions";
 import { handoverInForce } from "../model/handover";
-import { type Signatures } from "../model/transcript";
+import { type Session, type Signatures } from "../model/transcript";
 import { type Msg } from "../screens/Chat";
 import { OPENCODE, canonicalAgentId, isFreeRouterModel } from "../../../../ui/src/lib/tasks/index.ts";
 import { batch } from "solid-js";
 import type { CarriedBase, MachineWait } from "./types.ts";
 import { handleSendFailure, readPendingRequests } from "./send-failure.ts";
+import type { SendAttempt } from "./send-outbox.ts";
 import { currentSendOrgContext, isSameSendContext } from "./send-scope.ts";
-import { sendWithFreeRouterRetry } from "./free-router-send.ts";
+import { isSavedInSubtask, sendTurn, type SubtaskSend, wakeFor } from "./subtask-send.ts";
 import { passLate } from "../../../../session/src/free-router-wait.ts";
 import { sendMessageWithWorkspaceProject } from "./send-workspace-project.ts";
 import { holdReload } from "../../../../ui/src/lib/new-version.ts";
@@ -178,7 +179,7 @@ export function createSend(deps: SendDeps) {
     });
     let enviado = false;
     // Lo que se iba a mandar, tal cual: si la máquina no contesta, sale después con esto mismo.
-    let intento: { args: Record<string, unknown>; machine: string } | null = null;
+    let intento: SendAttempt | null = null;
     let movedAttachments: string[] | null = null;
     try {
       const llevado = llevar ? await llevar(claveBorrador) : null;
@@ -243,6 +244,10 @@ export function createSend(deps: SendDeps) {
         if (waiting) threads.markMachineWait(id, routerWait);
         else if (machineWaits()[id] === routerWait) threads.markMachineWait(id, null);
       };
+      const subtask: SubtaskSend | undefined = abierta && filaDe(abierta)?.subagent ? {
+        text: m.text, afterTurn: turnoPropio.inyectado?.tras ?? null, wake: wakeFor(targetMachine, dormida, capabilities().wakeMachines),
+        read: () => callEngine<Session>("load_session", { project: proyecto, id: abierta, history_request: { version: 1, before: null } }, opciones),
+      } : undefined;
       const mandarCon = (args: typeof sendArgs) => sendMessageWithWorkspaceProject({
         args,
         options: opciones,
@@ -250,7 +255,7 @@ export function createSend(deps: SendDeps) {
         supportsWorkspaceProjects,
         ensureWorkspaceProject: ensureWorkspaceProjectOnMachine,
         invoke: <T>(cmd: string, args?: Parameters<typeof callEngine>[1], opts?: Parameters<typeof callEngine>[2]) =>
-          sendWithFreeRouterRetry(resolvedModel, requestPass && ((owned) => requestPass(targetMachineId, owned)), () => callEngine<T>(cmd, args, opts), preparingRouter),
+          sendTurn(resolvedModel, requestPass && ((owned) => requestPass(targetMachineId, owned)), () => callEngine<T>(cmd, args, opts), preparingRouter, subtask),
       });
       const mandarTurno = async () => again && abierta ? (await resend(again, errorKey, (key) => mandarCon({ ...sendArgs, clientMessageId: key }))) ?? abierta : mandarCon(sendArgs);
       // El consentimiento del traspaso va justo antes del turno: el motor lo
@@ -274,7 +279,7 @@ export function createSend(deps: SendDeps) {
           callEngine("set_session_provider", { project: proyecto, session: abierta ?? "", provider }, opcionesDeLaTarea(abierta, workspaceActivo())),
         send: () => {
           const target = opciones?.headers?.["x-danil-machine"] ?? dormida ?? naceDormida ?? undefined;
-          intento = { args: sendArgs, machine: target ?? "local" };
+          intento = { args: sendArgs, machine: target ?? "local", subtask: Boolean(subtask) };
           // Una respuesta la espera el turno en marcha: no va detrás de lo pendiente.
           if (retenida || (abierta && !respuestas && threads.outboxHas(abierta))) return Promise.reject(OUTBOX_AHEAD);
           const machine = target ? machines().find((row) => row.id === target) : undefined;
@@ -378,6 +383,7 @@ export function createSend(deps: SendDeps) {
       return true;
     } catch (e) {
       if (!enviado && abierta) onTurnAttachmentsCleared?.(abierta);
+      if (abierta && isSavedInSubtask(e)) void leerTarea(proyecto, abierta).then((s) => loadResult(abierta, s, false, generation)).catch(() => {});
       return handleSendFailure(
         { activeView, agents, conversationScope, handoff, marcarQuieta, retirarNaciendo, sessionId, setArrancando, taskQueues, threads, vivas, workspaceActivo, workspaceContext },
         { closeActivity, error: e, carryStopped: CARRY_STOPPED, outboxAhead: OUTBOX_AHEAD, intento, abierta, provisional, dormida, naceDormida, enviado, generation, initialWorkspace, initialContext, proyecto, clave, turnoPropio, entrando, m, movedAttachments, clientMessageId, respuestas: Boolean(respuestas), deLaCola, waitsTurn, destination },

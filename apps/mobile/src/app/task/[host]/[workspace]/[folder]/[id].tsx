@@ -70,6 +70,7 @@ import { KeyboardScreen } from "../../../../../ui/KeyboardScreen";
 import { ApprovalCard } from "../../../../../ui/ApprovalCard";
 import { PermissionCard } from "../../../../../ui/PermissionCard";
 import { untoldNotices, useTaskApprovals } from "../../../../../lib/approvals";
+import { isSavedInSubtask, isSubtaskNotice } from "../../../../../../../../packages/features/chat/src/queries/subtask-send.ts";
 import { useRouterPreparing } from "../../../../../lib/useFreeRouter";
 import { marksOf } from "../../../../../lib/cards";
 import { HeaderToolsDial } from "../../../../../ui/HeaderToolsDial";
@@ -541,6 +542,7 @@ export default function TaskScreen() {
     const sendId = s.clientMessageId || Crypto.randomUUID();
     const askedKey = keyNow.current;
     const currentTurns = pager.current?.scope === pagerScope ? (pager.current.pager.loaded?.turns ?? NO_TURNS) : NO_TURNS;
+    const subtask = view?.session.subagent ? { afterTurn: currentTurns.at(-1)?.id ?? null } : undefined;
     setOptimisticSend({
       id: sendId,
       prompt: s.prompt,
@@ -559,7 +561,7 @@ export default function TaskScreen() {
         consent: (provider) => setSessionProvider(host, workspace, folder, id, provider),
         // El consentimiento ya está escrito: el pendiente no sobrevive aunque el turno falle después.
         onConsent: () => setPendingHandover(null),
-        send: () => sendToTask(host, workspace, folder, id, { ...s, clientMessageId: sendId }),
+        send: () => sendToTask(host, workspace, folder, id, { ...s, clientMessageId: sendId, subtask }),
       });
       untoldNotices.delivered(sendId);
       if (keyNow.current !== askedKey) return true;
@@ -581,7 +583,12 @@ export default function TaskScreen() {
         return queueMemory.push(queueKey, { id: sendId, text: s.prompt, attachments: s.attachments });
       }
       fail(error);
-      return false;
+      // Pudo quedar guardado en la subtarea: se relee para que se vea.
+      if (subtask) void refresh().catch(() => {});
+      if (!isSubtaskNotice(error)) return false;
+      const saved = isSavedInSubtask(error);
+      const queued = queueMemory.settle(queueKey, sendId, saved);
+      return saved || (queued && "held");
     } finally {
       if (wakes) setWaking(false);
     }
@@ -1363,7 +1370,7 @@ export default function TaskScreen() {
           busy: queueBusy.has(key) || asleep || waking,
           blocked: effectiveRunning,
           onSend: () => void onQueue((at) => releaseQueue(at, engineQueue, view, effectiveRunning)),
-          onResend: (item) => void onQueue((at) => resendQueued(at, item.id)),
+          onResend: (item) => void onQueue((at) => resendQueued(at, item.id, Boolean(view?.session.subagent))),
           onRemove: host?.power() === "on" ? (item) => void onQueue((at) => dropQueued(at, item.id)) : undefined,
         }}
         steerRefused={!canSteer(params.host, view?.session.provider ?? taskRow?.provider, steerMemory)}

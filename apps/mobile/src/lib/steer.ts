@@ -8,7 +8,16 @@ import { failureKey } from "./failureNotice.ts";
  */
 
 /** Un mensaje que espera a que cierre el turno. */
-export type Queued = { id: string; text: string; attachments: string[] };
+export type Queued = {
+  id: string;
+  text: string;
+  attachments: string[];
+  /** No se pudo saber si ya quedó escrito en la subtarea: no sale solo, lo decide la persona. */
+  held?: boolean;
+};
+
+/** El siguiente que sale solo al quedar libre la tarea. */
+export const nextQueued = (queue: readonly Queued[]): Queued | undefined => queue.find((item) => !item.held);
 
 /**
  * Lo que contesta el ejecutor cuando despachó el mensaje pero no pudo saber si
@@ -132,6 +141,18 @@ export class QueueMemory {
     const items = this.get(key);
     if (items.some((queued) => queued.id === item.id)) return true;
     this.set(key, [...items, item]);
+    this.readers.get(key)?.(this.get(key));
+    return true;
+  }
+
+  /**
+   * Un envío de la cola que no se puede repetir a ciegas: fuera si ya quedó escrito (`saved`); si no se sabe, se queda
+   * a la vista sin salir solo. `false` si no venía de la cola.
+   */
+  settle(key: string | null, id: string, saved: boolean): boolean {
+    const items = this.get(key);
+    if (!key || !items.some((item) => item.id === id)) return false;
+    this.set(key, saved ? items.filter((item) => item.id !== id) : items.map((item) => (item.id === id ? { ...item, held: true } : item)));
     this.readers.get(key)?.(this.get(key));
     return true;
   }

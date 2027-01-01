@@ -157,6 +157,8 @@
   "chat.failure.top_up": "Buy credits",
   "chat.failure.tope_de_gasto": "The configured spend limit was reached.",
   "chat.questions.skipped": "No answer",
+  "chat.subtask.saved": "Your message was saved here, but the agent did not receive it. If you send it again, it will appear twice.",
+  "chat.subtask.unknown": "We don’t know if your message arrived. Check the conversation before sending it again.",
   "chat.resume.missing": "This task has no recoverable session identifier. Use “Continue in a new task” to attach the chat to another session.",
   "chat.resume.home_changed": "The selected account uses a different session store. Switch back to the previous account or use “Continue in a new task”.",
   "chat.resume.continue_new_task": "Continue in a new task",

@@ -3,8 +3,10 @@ import { escribirPref, leerPref } from "../../../../session/src/prefs.ts";
 import { prosaDe } from "../../../../ui/src/lib/failure.ts";
 import { errorCode } from "../../../../ui/src/lib/errorCode.ts";
 import { ambiguous, errorKey, taskBusy, unreachable } from "../model/offline-copy.ts";
-import { deliveredIn, nextFor, nextSeq, type OutboxEntry, parseEntries, recover } from "../model/outbox.ts";
+import { deliveredIn, keptIn } from "../model/delivered.ts";
+import { nextFor, nextSeq, type OutboxEntry, parseEntries, recover } from "../model/outbox.ts";
 import type { Session } from "../model/transcript-types.ts";
+import { isSavedInSubtask, isSubtaskNotice, subtaskNotice, subtaskRejection } from "./subtask-send.ts";
 
 type Invoke = <T>(command: string, args?: Record<string, unknown>, options?: { headers: Record<string, string> }) => Promise<T>;
 
@@ -13,7 +15,7 @@ export type OutboxStorage = { read(): unknown; write(entries: OutboxEntry[]): vo
 const KEY = "chat.outbox";
 const prefsOutboxStorage: OutboxStorage = { read: () => leerPref<unknown>(KEY, []), write: (entries) => escribirPref(KEY, entries) };
 
-export type NewOutboxEntry = Pick<OutboxEntry, "id" | "context" | "workspace" | "machine" | "project" | "task" | "text" | "args" | "afterTurn"> & {
+export type NewOutboxEntry = Pick<OutboxEntry, "id" | "context" | "workspace" | "machine" | "project" | "task" | "text" | "args" | "afterTurn" | "subtask"> & {
   /** El primer intento pudo llegar: antes de repetirlo se lee la tarea. */
   uncertain?: boolean;
 };
@@ -78,7 +80,7 @@ export function createOutbox(deps: {
 
   function retry(id: string) {
     const entry = sync().find((row) => row.id === id);
-    if (entry?.state !== "failed") return;
+    if (entry?.state !== "failed" || entry.noRetry) return;
     update(id, { state: "queued", error: null });
     retryAt.delete(entry.machine);
     void pump(entry.machine);
@@ -104,29 +106,43 @@ export function createOutbox(deps: {
     deps.onDelivered?.(entry);
   };
 
+  const fail = (entry: OutboxEntry, error: unknown) => {
+    update(entry.id, { state: "failed", sendingAt: null, error: prosaDe(error) || errorCode(error), ...(isSubtaskNotice(error) ? { noRetry: true } : {}) });
+    // Quedó en la conversación: se relee para que se vea.
+    if (isSavedInSubtask(error)) deps.onDelivered?.(entry);
+  };
+
   /** Un paso: `true` si se puede seguir con el siguiente de esa máquina. */
   async function deliver(entry: OutboxEntry): Promise<boolean> {
     const options = headersOf(entry);
+    const read = () => deps.invoke<Session>("load_session", { project: entry.project, id: entry.task, history_request: { version: 1, before: null } }, options);
     if (entry.state !== "queued") {
+      let kept: ReturnType<typeof keptIn> = entry.subtask ? "unknown" : "no";
       try {
-        const session = await deps.invoke<Session>("load_session", { project: entry.project, id: entry.task, history_request: { version: 1, before: null } }, options);
-        if (deliveredIn(entry, session?.turns ?? [])) {
-          delivered(entry);
-          return true;
+        const session = await read();
+        if (entry.subtask && session?.offline) {
+          pause(entry.machine);
+          return false;
         }
+        if (!entry.subtask) kept = deliveredIn(entry, session?.turns ?? []) ? "yes" : "no";
+        else if (session?.turns) kept = keptIn(entry, session.turns);
       } catch (error) {
         if (unreachable(error)) {
           pause(entry.machine);
           return false;
         }
       }
+      if (kept === "unknown") fail(entry, subtaskNotice("unknown"));
+      if (kept === "yes") delivered(entry);
+      if (kept !== "no") return true;
     }
     update(entry.id, { state: "sending", sendingAt: now(), attempts: entry.attempts + 1 });
     try {
       await deps.invoke<string>("send_message", entry.args, options);
       delivered(entry);
       return true;
-    } catch (error) {
+    } catch (rejection) {
+      const error = entry.subtask ? await subtaskRejection(rejection, { text: entry.text, afterTurn: entry.afterTurn, read }) : rejection;
       // La misma clave con otros argumentos: esa clave ya entró, no se repite.
       if (errorKey(error) === "chat.error.client_message_id_reused") {
         delivered(entry);
@@ -143,7 +159,7 @@ export function createOutbox(deps: {
         pause(entry.machine);
         return false;
       }
-      update(entry.id, { state: "failed", sendingAt: null, error: prosaDe(error) || errorCode(error) });
+      fail(entry, error);
       return true;
     }
   }
