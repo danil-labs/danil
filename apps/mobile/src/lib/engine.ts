@@ -685,9 +685,11 @@ export async function sendToTask(host: Host, workspace: string, folder: string, 
 /**
  * Cambiar el CLI de una tarea (`provider_handoff_v1`): deja el consentimiento
  * de un solo uso para el siguiente turno, que abre sesión nueva con la
- * conversación como texto o retoma la aparcada.
+ * conversación como texto o retoma la aparcada. El relay no la toma por
+ * intención y va antes del mensaje: es ella la que enciende la máquina.
  */
 export async function setSessionProvider(host: Host, workspace: string, folder: string, session: string, provider: string) {
+  await host.wake();
   await host.call("set_session_provider", workspace, { project: folder, session, provider });
 }
 

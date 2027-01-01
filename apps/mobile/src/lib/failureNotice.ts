@@ -246,8 +246,10 @@ export function mobileErrorStatus(
   },
 ): Status {
   const st = statusOf(error, ctx);
-  if (st.code !== "unknown") return st;
   const clave = failureKey(error);
+  // Por qué el motor no cambió de agente: dice más que «no pudo completar la operación», y repetirlo igual no lo cambia.
+  if (clave?.startsWith("chat.handover.") && opts.hasKey(clave)) return { ...st, what: opts.translate(clave), action: undefined, retryable: false };
+  if (st.code !== "unknown") return st;
   if (clave && opts.hasKey(clave)) {
     return { ...st, what: opts.translate(clave) };
   }

@@ -54,6 +54,8 @@ export type Host = {
   hold?(): () => void;
   /** Lo que su motor anuncia (`status.service_features`); sin el dato, nada. */
   features?(): readonly string[];
+  /** Lo mismo, distinguiendo el «no se sabe»: `null` hasta que lo diga su saludo. Una lista vacía sí la dijo. */
+  announced?(): readonly string[] | null;
   /**
    * Si su motor conoce el comando, según lo que contestó al llamarlo: `unknown`
    * hasta la primera respuesta. Un motor anterior contesta `command_unsupported`
@@ -338,6 +340,7 @@ export function accountFleet(config: AccountFleetConfig, factory?: SocketFactory
         return () => { if (!released) { released = true; fleet.unpin(target); } };
       },
       features: () => fleet.info(id, context)?.features ?? [],
+      announced: () => fleet.info(id, context)?.features ?? null,
       supports: (command) => support.supports(id, command),
       available: (feature) => support.feature(id, feature),
       power,
@@ -396,7 +399,7 @@ export function accountFleet(config: AccountFleetConfig, factory?: SocketFactory
       fleet.observe(c.computer_id, (c.state as MachineState | undefined) ?? "unknown", context);
     }
   };
-  const infoOf = (c: Computer, context: string | undefined) => ({ id: c.computer_id, name: c.name?.trim() || c.computer_id, wakes: wakes(c), outdated: c.state === "outdated", linked: linkedWorkspaces(c), features: serviceFeatures(c), ...(context ? { context } : {}) });
+  const infoOf = (c: Computer, context: string | undefined) => ({ id: c.computer_id, name: c.name?.trim() || c.computer_id, wakes: wakes(c), outdated: c.state === "outdated", linked: linkedWorkspaces(c), ...(Array.isArray(c.service_features) ? { features: serviceFeatures(c) } : {}), ...(context ? { context } : {}) });
   /** Un `Host` por máquina y contexto. */
   const hostFor = (c: Computer, context: string | undefined) => {
     const key = memberKey(c.computer_id, context);
