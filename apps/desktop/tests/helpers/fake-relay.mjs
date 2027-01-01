@@ -2,7 +2,7 @@
  * A Danil Machines relay simulated in Node for the browser build: one session
  * socket per connection, answering `call` from a table of engine replies.
  */
-const row = (id) => ({ id, title: `Tarea ${id}`, last_message: "", provider: "codex", model: "gpt-5.6", refs: [], updated_at: 0, turns: 0, parent: null, esperando: false });
+export const row = (id) => ({ id, title: `Tarea ${id}`, last_message: "", provider: "codex", model: "gpt-5.6", refs: [], updated_at: 0, turns: 0, parent: null, esperando: false });
 
 export const engine = {
   setup_required: false,
@@ -85,10 +85,10 @@ export function relay({ state: initial = "online", wakeAfter = 300, cachedAt = n
           ? { type: "result", id: m.id, error: { code: "version_mismatch" } }
           : answer === undefined
           ? { type: "result", id: m.id, error: { code: "command" } }
-          : { type: "result", id: m.id, value: typeof answer === "function" ? answer(m.args, m) : answer };
+          : answered(m, answer);
         if (reply.value instanceof Promise) {
-          void reply.value.then((value) => {
-            if (this.readyState === 1) this.onmessage?.({ data: JSON.stringify({ ...reply, value }) });
+          void reply.value.then((value) => ({ ...reply, value }), (thrown) => ({ type: "result", id: m.id, error: refusal(thrown) })).then((settled) => {
+            if (this.readyState === 1) this.onmessage?.({ data: JSON.stringify(settled) });
           });
           return;
         }
@@ -140,6 +140,17 @@ export function relay({ state: initial = "online", wakeAfter = 300, cachedAt = n
   return { Socket, sockets, calls, subscriptions, auths, push, drop, setState, setDelay, hello };
 }
 
+
+/** What a refused order travels as: the connector wraps what the engine returned (`error_from_reply`); a coded failure goes as it is. */
+const refusal = (thrown) => (thrown && typeof thrown === "object" && "code" in thrown ? thrown
+  : thrown === "service.error.command" ? { code: "command", message_key: thrown, detail: thrown } : { code: "command_failed", detail: thrown });
+function answered(m, answer) {
+  try {
+    return { type: "result", id: m.id, value: typeof answer === "function" ? answer(m.args, m) : answer };
+  } catch (thrown) {
+    return { type: "result", id: m.id, error: refusal(thrown) };
+  }
+}
 
 /** Several computers behind one relay origin: each session socket reaches the computer in its URL. */
 export function fleet(computers) {

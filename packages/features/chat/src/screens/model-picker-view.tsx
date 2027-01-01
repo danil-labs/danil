@@ -13,17 +13,13 @@ import { cn } from "../../../../ui/src/lib/utils";
 import { MarcaAgente } from "../../../../ui/src/icons";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../../ui/src/Popover";
 import { Pressable } from "../../../../ui/src/Pressable";
+import { AgentLockedNote } from "../components/AgentLockedNote";
 import { EffortCapsule } from "../components/EffortCapsule";
-import { DISPARADOR, nombreDeNivel, type SelectorDeModeloProps } from "../components/model-picker-types";
+import { DISPARADOR, modeLimitKey, nombreDeNivel, type SelectorDeModeloProps } from "../components/model-picker-types";
 import { createSelectorDeModelo } from "./model-picker-state";
 import { Input } from "../../../../ui/src/Input";
 
 const DanilServices = lazy(() => import("./DanilServices"));
-
-const modeLimitKey = (source: string) =>
-  source === "launcher" ? "chat.mode.limit.launcher"
-    : source === "handler_read_only" ? "chat.mode.limit.handler_read_only"
-    : "chat.mode.limit.agent_cli";
 
 /** Selector buscable; el proveedor sigue visible incluso al filtrar. */
 export default function SelectorDeModelo(props: SelectorDeModeloProps) {
@@ -159,6 +155,8 @@ export default function SelectorDeModelo(props: SelectorDeModeloProps) {
             }}
           />
         </div>
+
+        <AgentLockedNote reason={props.lockedReason} />
 
         <div class="grid min-h-0 flex-1 grid-cols-[3rem_minmax(0,1fr)]">
           <nav class="scroll-visible flex min-h-0 flex-col items-center gap-1 overflow-x-hidden overflow-y-auto border-r border-border p-1" aria-label={t("chat.model.providers")}>

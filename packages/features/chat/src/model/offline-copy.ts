@@ -51,7 +51,7 @@ export function sessionOfCopy(copy: StoredCopy, offline: boolean): Session | nul
     const session = JSON.parse(copy.session) as Session;
     if (!Array.isArray(session?.turns)) return null;
     const n = session.turns.length;
-    return { ...session, history: { total: n, start: 0, end: n, limit: n, has_more: false }, offline: offline ? { machine: copy.machine } : null };
+    return { ...session, history: { total: n, start: 0, end: n, limit: n, has_more: false }, copied: true, offline: offline ? { machine: copy.machine } : null };
   } catch {
     return null;
   }

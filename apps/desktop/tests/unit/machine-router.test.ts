@@ -798,6 +798,32 @@ test("a slow machine with a new open tab delays the list at most FRESH_WAIT and 
   router.close();
 });
 
+test("the engine's own `service.error.command` keeps its words through the relay, and a bare refusal does not get them", async () => {
+  const said = "service.error.command";
+  for (const [relay, detail] of [
+    [{ code: "command", message_key: said, detail: said }, said], // connector/src/relay.rs `error_from_reply`: the key has its own code
+    [{ code: "command_failed", message_key: said, detail: said }, said], // a connector before 2026-12-17
+    [{ code: "command" }, "command"],
+    [{ code: "unsupported" }, "unsupported"],
+    [{ code: "unsupported", detail: said }, "unsupported"],
+  ] as const) {
+    const link = fakeLink({});
+    link.call = () => Promise.reject(relay);
+    const { router, fleet } = setup({ cmp_vm: link });
+    await router.handle("list_workspaces");
+    await assert.rejects(router.handle("queue_resume", { project: "cmp_vm~p1", session: "cmp_vm~t1" }, on("cmp_vm")), (error: { code: string; detail: unknown }) => {
+      assert.deepEqual([error.code, error.detail], [relay.code === "unsupported" ? "unsupported" : "command", detail]);
+      return true;
+    });
+    fleet.close();
+  }
+  const refused = Promise.reject(said);
+  refused.catch(() => {});
+  const { router, fleet } = setup({}, { queue_resume: refused });
+  await assert.rejects(router.handle("queue_resume", { project: "p1", session: "t1" }), (error) => error === said, "Desk's own engine: as it said it");
+  fleet.close();
+});
+
 test("remote GitHub account status distinguishes absent command from real authorization failure", async () => {
   // Un `Failure` de allá sin código propio llega como `command_failed`: igual que un Worker que no
   // contesta. Se calla y queda la conexión local.

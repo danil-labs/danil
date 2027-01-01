@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   agentSwitchBlocked,
+  canHandOverTask,
   handOverReason,
   handoverInForce,
   handoverMatches,
@@ -28,6 +29,44 @@ const tarea = (over: Partial<HandoverGate> = {}): HandoverGate => ({
   ...over,
 });
 
+test("una tarea quieta, local y con el rasgo anunciado puede cambiar de CLI", () => {
+  assert.equal(handOverReason(tarea()), null);
+  assert.equal(canHandOverTask(tarea()), true);
+});
+
+test("sin tarea abierta no hay gesto ni motivo", () => {
+  assert.equal(handOverReason(tarea({ session: null })), null);
+  assert.equal(canHandOverTask(tarea({ session: null })), false);
+});
+
+test("no saber qué anuncia la máquina no bloquea; un «no» suyo o del motor, sí", () => {
+  assert.equal(handOverReason(tarea({ announced: null })), null);
+  assert.equal(handOverReason(tarea({ announced: null, state: undefined })), null);
+  assert.equal(handOverReason(tarea({ announced: false })), "chat.handover.unsupported");
+  assert.equal(handOverReason(tarea({ announced: null, state: estado({ can: false }) })), "chat.handover.unsupported");
+  assert.equal(handOverReason(tarea({ announced: null, running: true })), "chat.handover.busy");
+});
+
+test("lo que solo dijo la copia de este cliente no bloquea; lo que se ve y lo que anuncia la máquina, sí", () => {
+  assert.equal(handOverReason(tarea({ state: estado({ can: null }) })), null);
+  assert.equal(handOverReason(tarea({ announced: null, state: estado({ can: null }) })), null);
+  assert.equal(handOverReason(tarea({ state: estado({ can: null }), running: true })), "chat.handover.busy");
+  assert.equal(handOverReason(tarea({ announced: false, state: estado({ can: null }) })), "chat.handover.unsupported");
+});
+
+test("el motivo del motor es el que se muestra", () => {
+  for (const clave of [
+    "chat.handover.adopted",
+    "chat.handover.fork",
+    "chat.handover.subagent",
+    "chat.handover.child",
+    "chat.handover.stale",
+    "chat.handover.unknown_provider",
+  ]) {
+    assert.equal(handOverReason(tarea({ state: estado({ can: false, blocked: clave }) })), clave);
+  }
+});
+
 test("sin anuncio o con can === false el gesto no está disponible", () => {
   assert.equal(
     handOverReason(tarea({ announced: false, state: estado({ can: false }) })),
@@ -45,6 +84,74 @@ test("mientras corre, la razón permanente gana a la espera del turno", () => {
     "chat.handover.adopted",
   );
   assert.equal(handOverReason(tarea({ running: true })), "chat.handover.busy");
+});
+
+test("el consentimiento se pide antes de mandar el turno", async () => {
+  const pasos: string[] = [];
+  const salida = await sendWithHandover({
+    session: "t1",
+    pending: "codex",
+    current: "claude",
+    provider: "codex",
+    command: false,
+    setProvider: async (provider) => {
+      pasos.push(`provider:${provider}`);
+    },
+    send: async () => {
+      pasos.push("send");
+      return "turno";
+    },
+  });
+  assert.deepEqual(pasos, ["provider:codex", "send"]);
+  assert.equal(salida.handedOver, true);
+  assert.equal(salida.settled, true);
+  assert.equal(salida.answer, "turno");
+});
+
+test("si el consentimiento falla, el mensaje no se manda", async () => {
+  let mando = false;
+  await assert.rejects(
+    sendWithHandover({
+      session: "t1",
+      pending: "codex",
+      current: "claude",
+      provider: "codex",
+      command: false,
+      setProvider: async () => {
+        throw new Error("chat.handover.stale");
+      },
+      send: async () => {
+        mando = true;
+        return "turno";
+      },
+    }),
+    /chat\.handover\.stale/,
+  );
+  assert.equal(mando, false);
+});
+
+test("si el consentimiento se escribe y el envío falla, el pendiente queda para el reintento", async () => {
+  const pasos: string[] = [];
+  await assert.rejects(
+    sendWithHandover({
+      session: "t1",
+      pending: "codex",
+      current: "claude",
+      provider: "codex",
+      command: false,
+      setProvider: async () => {
+        pasos.push("provider");
+      },
+      send: async () => {
+        pasos.push("send");
+        throw new Error("network");
+      },
+    }),
+    /network/,
+  );
+  // Se lanzó: no hubo `settled` y el borrador conserva el pendiente. El
+  // reintento vuelve a consentir, que es idempotente.
+  assert.deepEqual(pasos, ["provider", "send"]);
 });
 
 test("no hay consentimiento cuando el CLI no cambia, el mensaje no es del nuevo o es un `!`", async () => {

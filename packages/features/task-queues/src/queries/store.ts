@@ -190,7 +190,9 @@ export function createTaskQueues(deps: Dependencies) {
     items, owner, editing,
     saved: (session: string): Readonly<Saved> | undefined => saved.get(session),
     openSession, detach, remove, sent,
-    persist: (session: string, project: string, queued: Encolado[]) => persist({ ...currentScope(), session, project }, queued),
+    /** `at`: the workspace it was asked in, when that was before now. */
+    persist: (session: string, project: string, queued: Encolado[], at: Pick<QueueScope, "workspace" | "generation"> = currentScope()) =>
+      persist({ workspace: at.workspace, generation: at.generation, session, project }, queued),
     adopt: (session: string) => { nascent = null; return setOwner(session); }, born,
     /** On opening, asks the engine to dispatch what is in hand. Opening never starts a machine that is off. */
     handOver: (session: string, project: string) => {

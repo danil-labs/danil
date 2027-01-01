@@ -213,8 +213,9 @@ export function createThreadsCore(deps: {
     setTraspasos((all) => {
       const previo = all[id];
       const ahora = {
-        can: session.can_hand_over === true,
-        blocked: session.hand_over_blocked ?? null,
+        // La copia no lo trae: queda lo último que dijo el motor. En una respuesta suya, que falte es «no».
+        can: session.copied ? previo?.can ?? null : session.can_hand_over === true,
+        blocked: (session.copied ? previo?.blocked : session.hand_over_blocked) ?? null,
         provider: session.provider ?? null,
         model: session.model ?? null,
         effort: session.effort ?? null,

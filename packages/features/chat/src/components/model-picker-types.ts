@@ -39,8 +39,9 @@ type SelectorDeModeloProps = {
   disabled?: boolean;
   disabledReason?: string;
   onChange: (model: OpcionDeModelo) => void;
-  /** El agente de la tarea: los demás se ven deshabilitados. */
+  /** El agente de la tarea: los demás se ven, y el candado dice por qué no se eligen. */
   lockedAgent?: string;
+  lockedReason?: string | null;
   /** La píldora de la caja del chat; sin ella, el disparador fantasma. */
   pildora?: boolean;
   /** Punto ámbar en la píldora cuando la superficie del modelo actual necesita atención (p. ej. cuenta sin conectar). */
@@ -70,8 +71,13 @@ function nombreDeNivel(id: string | null | undefined): string {
   return NIVELES_CON_NOMBRE.includes(id) ? t(`chat.effort.level.${id}`) : id;
 }
 
+const modeLimitKey = (source: string) =>
+  source === "launcher" ? "chat.mode.limit.launcher"
+    : source === "handler_read_only" ? "chat.mode.limit.handler_read_only"
+    : "chat.mode.limit.agent_cli";
+
 const DISPARADOR =
   "flex min-w-0 items-center text-xs text-neutral-500 outline-none focus-visible:outline-solid focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-border-strong disabled:cursor-not-allowed disabled:opacity-60";
 
-export { esServicio, nombreDeServicio, gruposDeModelos, nombreDeNivel, DISPARADOR };
+export { esServicio, nombreDeServicio, gruposDeModelos, nombreDeNivel, modeLimitKey, DISPARADOR };
 export type { SelectorDeModeloProps };

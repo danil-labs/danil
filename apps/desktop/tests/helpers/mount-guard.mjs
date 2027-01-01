@@ -14,6 +14,8 @@ export { mount };
  * segunda sí: el arranque tiene que elegir la usable, no la primera fila.
  */
 export const RESPONSES = {
+  // An engine that does not send that queue refuses the order (danil-engine, `chat/queue.rs`, `queue_resume`).
+  queue_resume: () => Promise.reject("service.error.command"),
   // La ventana ya tiene motor: el lanzador deja pasar a la app.
   launcher_state: { phase: "ready" },
   // La medida de arranque: la manda `App` en cuanto monta, en todos los casos.

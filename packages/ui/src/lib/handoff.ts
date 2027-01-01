@@ -1,10 +1,12 @@
-export type HandoffPresentation = ({ queueItemId: string } & ({ phase: "waiting-close"; pendingMessage: { text: string; attachments?: readonly string[] } }
-  | { phase: "submitting" | "awaiting-start" })) | null;
+type PendingMessage = { text: string; attachments?: readonly string[] };
+/** `pendingMessage` in `submitting`: the engine sends it from its queue, so no optimistic bubble shows it. */
+export type HandoffPresentation = ({ queueItemId: string } & ({ phase: "waiting-close"; pendingMessage: PendingMessage }
+  | { phase: "submitting"; pendingMessage?: PendingMessage } | { phase: "awaiting-start" })) | null;
 
 export type ConversationScope = { workspace: string | null; generation: number; project: string; session: string; route?: { headers: Record<string, string> } };
 export type HandoffView = { stopping: boolean; pending: { queueItemId: string; phase: "waiting-close" | "submitting" | "awaiting-start" } | null; error: unknown | null; released: boolean };
 
-export type HandoffFact = { scope: ConversationScope } & ({ kind: "terminal" | "started" | "accepted" } | { kind: "dispatching"; itemIds: readonly string[] } | { kind: "rejected"; error: unknown } | { kind: "queue-removed"; queueItemId: string });
+export type HandoffFact = { scope: ConversationScope } & ({ kind: "terminal" | "started" | "accepted" | "handed-over" } | { kind: "dispatching"; itemIds: readonly string[]; by?: "engine" } | { kind: "rejected"; error: unknown } | { kind: "queue-removed"; queueItemId: string });
 export type ConversationHandoffDeps = {
   current: () => { workspace: string | null; generation: number };
   runtime: {

@@ -84,7 +84,7 @@ test("the store keeps the most used copies and replaces a task's copy from anoth
   assert.equal(JSON.parse((await reopened.load(scope("t1"), null))!.session).turns[0].text, "movida", "a new window reads what the last one saved");
 });
 
-function fixture(options: { fail?: () => unknown; gate?: () => Promise<void>; copies?: ReturnType<typeof createOfflineCopies> } = {}) {
+function fixture(options: { extra?: () => Partial<Session>; fail?: () => unknown; gate?: () => Promise<void>; copies?: ReturnType<typeof createOfflineCopies> } = {}) {
   return createRoot((dispose) => {
     const [on, setOn] = createSignal<boolean | undefined>(true);
     let generation = 1;
@@ -98,7 +98,7 @@ function fixture(options: { fail?: () => unknown; gate?: () => Promise<void>; co
         await options.gate?.();
         const error = options.fail?.();
         if (error) throw error;
-        return session(turns) as T;
+        return session(turns, options.extra?.()) as T;
       },
       route: () => ({ headers: { "x-danil-machine": "mac" } }), liveThreads: () => new Set(),
       machineOn: () => on(), copies, person: () => "ana", tick: null,
@@ -188,5 +188,55 @@ test("a conversation already painted live keeps its rows and only gains the noti
   assert.equal(f.store.acceptSession("t1", result, false, 1), false);
   assert.deepEqual(f.texts(), ["hola", "respuesta"]);
   assert.equal(f.store.offlineCopies().t1?.offline, true);
+  f.dispose();
+});
+
+test("the copy does not answer whether the task may change agent: until its engine does, it is not known", async () => {
+  const copies = createOfflineCopies({ backend: memoryBackend() });
+  const first = fixture({ copies, extra: () => ({ can_hand_over: true }) });
+  await first.open(); await copies.settled();
+  assert.equal(first.store.handovers().t1.can, true);
+  first.dispose();
+  for (const [engine, blocked] of [[{ can_hand_over: false, hand_over_blocked: "chat.handover.adopted" }, "chat.handover.adopted"], [{}, null]] as [Partial<Session>, string | null][]) {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const next = fixture({ copies, gate: () => gate, extra: () => engine });
+    const reading = next.store.read("p", "t1");
+    await flush(); await flush();
+    assert.deepEqual(next.texts(), ["hola", "respuesta"], "painted from the copy");
+    assert.equal(next.store.handovers().t1.can, null); assert.equal(next.store.handovers().t1.blocked, null);
+    release();
+    next.store.acceptSession("t1", await reading, false, 1);
+    assert.equal(next.store.handovers().t1.can, false, "a real answer without the field is an old engine: no");
+    assert.equal(next.store.handovers().t1.blocked, blocked);
+    next.dispose();
+  }
+});
+
+test("a copy shown because the machine is off leaves what its engine said last, and says nothing if it never did", async () => {
+  const copies = createOfflineCopies({ backend: memoryBackend() });
+  let down = false;
+  const f = fixture({ copies, fail: () => down && machineOff, extra: () => ({ can_hand_over: false, hand_over_blocked: "chat.handover.fork" }) });
+  await f.open(); await copies.settled();
+  down = true; await f.open();
+  assert.equal(f.store.handovers().t1.can, false); assert.equal(f.store.handovers().t1.blocked, "chat.handover.fork");
+  f.dispose();
+  const g = fixture({ copies, fail: () => machineOff });
+  await g.open();
+  assert.equal(g.store.handovers().t1.can, null);
+  g.dispose();
+});
+
+test("a «no» of the engine stays while its copy is shown, and a new «yes» replaces it", async () => {
+  let down = false, engine: Partial<Session> = { can_hand_over: false, hand_over_blocked: "chat.handover.fork" };
+  const f = fixture({ fail: () => down && machineOff, extra: () => engine });
+  const said = () => { const { can, blocked } = f.store.handovers().t1; return { can, blocked }; };
+  await f.open(); await f.copies.settled();
+  assert.deepEqual(said(), { can: false, blocked: "chat.handover.fork" });
+  f.drop("t1"); down = true; await f.open();
+  assert.equal(f.store.offlineCopies().t1?.painted, true, "painted from the copy");
+  assert.deepEqual(said(), { can: false, blocked: "chat.handover.fork" });
+  down = false; engine = { can_hand_over: true }; await f.open();
+  assert.deepEqual(said(), { can: true, blocked: null });
   f.dispose();
 });

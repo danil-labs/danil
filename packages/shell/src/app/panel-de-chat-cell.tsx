@@ -299,6 +299,7 @@ export function createPanelDeChatCell(deps: PanelDeChatCellDeps) {
         nativeSubagent={Boolean(pp.sesion && filaDe(pp.sesion)?.subagent)}
         modelLocked={Boolean(pp.sesion && filaDe(pp.sesion)?.subagent)}
         agentLocked={Boolean(pp.sesion) && bloqueoDeTraspaso() !== null}
+        agentLockedReason={bloqueoDeTraspaso() && t(bloqueoDeTraspaso()!)}
         onModel={inline ? inline.onModel : elegirModelo}
         onCambiarModeloYReintentar={inline ? inline.cambiarModeloYReenviar : cambiarModeloYReenviar}
         effort={inline ? inline.effort() : effort()}
