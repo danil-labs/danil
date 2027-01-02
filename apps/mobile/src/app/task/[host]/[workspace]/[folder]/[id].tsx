@@ -7,7 +7,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { AppState, FlatList, Image, type NativeScrollEvent, type NativeSyntheticEvent, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { type HistoryRead, HistoryPager, type LoadedHistory, type OlderState, hasOlder, hasRecentGap, mcpNoticeText } from "@danil/chat";
 import { type ChatEvent, DEFAULT_CHAT_VEIL, type Question, type Turn, savesSessionModel } from "@danil/protocol";
-import { delegatedOf } from "@danil/tasks";
+import { creditsRejection, delegatedOf } from "@danil/tasks";
 import {
   type ChatBackdropView,
   type PendingQuestion,
@@ -37,7 +37,7 @@ import { HostError } from "../../../../../lib/hosts";
 import { keepAnswered, rememberAnswered } from "../../../../../lib/answerEnds";
 import { type ChatLine, type Line, type LivePiece, type WorkLine, applyLive, lineMatches, liveAfterRead, runClock, savesLive, workRuns } from "../../../../../lib/steps";
 import { nextConcreteCaption, presentMobileActivity } from "../../../../../lib/activityLabels";
-import { failureKey, failureSentence, failureStatus, mobileErrorStatus, retryTarget } from "../../../../../lib/failureNotice";
+import { creditsRejections, failureKey, failureSentence, failureStatus, mobileErrorStatus, noteAfterRead, retryTarget } from "../../../../../lib/failureNotice";
 import { StatusNote } from "../../../../../ui/StatusNote";
 import { type QueueTarget, dropQueued, engineQueueView, readEngineQueue, releaseQueue, resendQueued } from "../../../../../lib/engineQueue";
 import type { Encolado } from "../../../../../../../../packages/ui/src/lib/queue.ts";
@@ -325,7 +325,7 @@ export default function TaskScreen() {
       put: (resync) => {
         window.accept(turns, next.session.history, { reading: !follow.current.following });
         setView(next);
-        setNote((cur) => (!hadView || (cur && cur.clase !== "error") ? null : cur));
+        setNote((cur) => noteAfterRead(cur, hadView));
         setOptimisticSend((cur) => settleOptimisticSend(cur, window.loaded?.turns ?? turns));
         putLive(liveAfterRead(liveNow.current, before, { running: next.running, resync, saved: turns }));
       },
@@ -708,6 +708,7 @@ export default function TaskScreen() {
     view?.cachedAt && host ? t("machines.cached", { name: host.label, time: new Date(view.cachedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) }) : null;
   const title = (view?.session.turns.find((turn) => turn.role === "user")?.text ?? "").split("\n")[0];
   const retryable = useMemo(() => retryTarget(lines), [lines]);
+  const creditsFailures = useMemo(() => creditsRejections(lines), [lines]);
   const lastAgent = [...lines].reverse().find((line) => line.kind === "message" && line.role !== "user" && line.role !== "system" && line.role !== "shell")?.key;
   const liveLines = thread.live;
   // Las respuestas del agente, para contar en el botón las que entraron desde que se subió.
@@ -1258,7 +1259,7 @@ export default function TaskScreen() {
         renderItem={({ item }) => {
           const isExpandable = item.kind === "work" || item.kind === "reasoning";
           const continueTurnId = canFork ? continueTurn.byKey.get(item.key) : undefined;
-          const row = <Row line={item} theme={theme} needle={needle} paused={waiting} onOpen={openWork} onQuickReply={item.key === lastAgent && !effectiveRunning && !asleep ? quickReply : undefined} onRetry={retryable && item.key === retryable.key && !effectiveRunning && !asleep && !waking ? () => retry(retryable.prompt) : undefined} onContinueNewTask={continueTurnId ? () => requestFork(continueTurnId) : undefined} expanded={isExpandable ? reasoning : undefined} fallbackLabel={item.kind === "work" && item.live ? liveFallbackLabel : undefined} onToggleReasoning={toggleReasoning} sessionProvider={sessionProvider} canFork={canFork} forking={forking} onFork={requestFork} />;
+          const row = <Row line={item} ofCredits={creditsFailures.has(item.key)} theme={theme} needle={needle} paused={waiting} onOpen={openWork} onQuickReply={item.key === lastAgent && !effectiveRunning && !asleep ? quickReply : undefined} onRetry={retryable && item.key === retryable.key && !effectiveRunning && !asleep && !waking ? () => retry(retryable.prompt) : undefined} onContinueNewTask={continueTurnId ? () => requestFork(continueTurnId) : undefined} expanded={isExpandable ? reasoning : undefined} fallbackLabel={item.kind === "work" && item.live ? liveFallbackLabel : undefined} onToggleReasoning={toggleReasoning} sessionProvider={sessionProvider} canFork={canFork} forking={forking} onFork={requestFork} />;
           return Platform.OS === "web" ? <View nativeID={`chat-row:${encodeURIComponent(webScope)}:${item.key}`}>{row}</View> : row;
         }}
         onEndReached={Platform.OS === "web" || needle ? undefined : () => void askOlder()}
@@ -1453,7 +1454,7 @@ const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
 const EMPTY_EXPANDED: ReadonlySet<string> = new Set();
 
 /** Una línea solo se repinta si cambia: `linesOf` le deja el mismo objeto a la que no cambió. */
-const Row = memo(function Row({ line, theme, needle, paused, onOpen, streaming, onQuickReply, onRetry, onContinueNewTask, expanded, fallbackLabel, onToggleReasoning, sessionProvider, canFork, forking, onFork }: { line: ChatLine; theme: Theme; needle: string; paused: boolean; onOpen: (line: WorkLine, at: number, find: string | null) => void; streaming?: boolean; onQuickReply?: (prompt: string) => Promise<boolean>; onRetry?: () => void; onContinueNewTask?: () => void; expanded?: ReadonlySet<string>; fallbackLabel?: string; onToggleReasoning: (key: string) => void; sessionProvider?: string | null; canFork?: boolean; forking?: boolean; onFork?: (turnId: string) => void }) {
+const Row = memo(function Row({ line, ofCredits, theme, needle, paused, onOpen, streaming, onQuickReply, onRetry, onContinueNewTask, expanded, fallbackLabel, onToggleReasoning, sessionProvider, canFork, forking, onFork }: { line: ChatLine; ofCredits?: boolean; theme: Theme; needle: string; paused: boolean; onOpen: (line: WorkLine, at: number, find: string | null) => void; streaming?: boolean; onQuickReply?: (prompt: string) => Promise<boolean>; onRetry?: () => void; onContinueNewTask?: () => void; expanded?: ReadonlySet<string>; fallbackLabel?: string; onToggleReasoning: (key: string) => void; sessionProvider?: string | null; canFork?: boolean; forking?: boolean; onFork?: (turnId: string) => void }) {
   if (line.kind === "reasoning") return <ReasoningRow line={line} open={Boolean(expanded?.has(line.key))} onToggle={onToggleReasoning} />;
   if (line.kind === "work") return <WorkGroup line={line} needle={needle} paused={paused} onOpen={onOpen} expanded={expanded ?? EMPTY_EXPANDED} onToggle={onToggleReasoning} fallbackLabel={fallbackLabel} />;
   if (line.kind === "progress")
@@ -1466,7 +1467,7 @@ const Row = memo(function Row({ line, theme, needle, paused, onOpen, streaming, 
     );
   if (line.kind === "shell") return <ShellRun command={line.command} output={line.output} exitCode={line.exitCode} theme={theme} />;
   if (line.kind === "message" && line.role === "system" && line.meta === "provider_handover") return <HandoverRow line={line} theme={theme} />;
-  if (line.kind === "message" && line.role === "system" && (line.meta === "fallo" || line.meta === "interrupted" || line.meta === "cupo" || line.fallo || line.status_class)) return <FailureNotice line={line} onRetry={onRetry} onContinueNewTask={onContinueNewTask} />;
+  if (line.kind === "message" && line.role === "system" && (line.meta === "fallo" || line.meta === "interrupted" || line.meta === "cupo" || line.fallo || line.status_class)) return <FailureNotice line={line} ofCredits={ofCredits} onRetry={onRetry} onContinueNewTask={onContinueNewTask} />;
   return <Bubble line={line} theme={theme} streaming={streaming} onQuickReply={onQuickReply} sessionProvider={sessionProvider} canFork={canFork} forking={forking} onFork={onFork} />;
 });
 
@@ -1484,10 +1485,12 @@ function HandoverRow({ line, theme }: { line: Extract<Line, { kind: "message" }>
 }
 
 /** La fila del estado en el hilo móvil: delega tono, icono, `role`, acciones y detalle en `StatusNote`. */
-function FailureNotice({ line, onRetry, onContinueNewTask }: { line: Extract<Line, { kind: "message" }>; onRetry?: () => void; onContinueNewTask?: () => void }) {
+function FailureNotice({ line, ofCredits, onRetry, onContinueNewTask }: { line: Extract<Line, { kind: "message" }>; ofCredits?: boolean; onRetry?: () => void; onContinueNewTask?: () => void }) {
   const activeLang: "es" | "en" = lang === "en" ? "en" : "es";
-  const status = failureStatus(line, { lang: activeLang });
-  const sentence = failureSentence(line, sayPhrase, Date.now(), activeLang) ?? line.text;
+  const plain = failureStatus(line, { lang: activeLang });
+  // La causa y la salida las dice el aviso de encima del cuadro (`CreditsNotice`); la fila no afirma que falte saldo.
+  const status = plain && ofCredits ? creditsRejection(plain, null) : plain;
+  const sentence = ofCredits ? w("chat.credits_notice.rejected") : (failureSentence(line, sayPhrase, Date.now(), activeLang) ?? line.text);
   if (!status || !sentence) return null;
   const openAccounts = () => router.push("/accounts");
   const isResume = status.code === "chat.resume.home_changed" || status.code === "chat.resume.missing";

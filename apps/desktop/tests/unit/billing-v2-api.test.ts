@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { billingV2 } from "../../../../packages/platform-client/src/treasury.ts";
 import { followCheckout } from "../../src/web/billing-v2-return.ts";
+import { planStatus } from "../../../../packages/session/src/billing-v2-status.ts";
 import { settingsLink } from "../../src/web/settings-link.ts";
 import { bindCreationCheckout, clearCreationCheckout, creationKey } from "../../src/web/billing-v2-idempotency.ts";
 
@@ -34,6 +35,15 @@ test("only an active plan exposes a valid organization, and active requires one"
   await assert.rejects(api.checkoutStatus("bchk_01SYNTHETICCHK0001"));
   value = { ...value, kind: "plan", state: "active", terminal: false };
   await assert.rejects(api.checkoutStatus("bchk_01SYNTHETICCHK0001"));
+});
+
+test("a member receives only the plan of the organization, without who pays", async () => {
+  const value = { organization_id: "org_01SYNTHETICORGA", state: "suspended", plan_key: "team", edition: "business" };
+  const api = billingV2({ call: async () => Response.json(value), mutation: async () => { throw new Error("unexpected mutation"); } }, "org_01SYNTHETICORGA");
+  const organization = await api.organization();
+  assert.equal(organization.edition, "business");
+  assert.equal(organization.payer, undefined);
+  assert.deepEqual(planStatus(organization), { kind: "suspended", cause: "unknown" });
 });
 
 test("credit transaction history preserves the server cursor", async () => {

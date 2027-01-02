@@ -6,7 +6,7 @@ import { Button } from "../../../../ui/src/Button";
 import { TourSpotlight } from "../components/TourSpotlight";
 import {
   type Box,
-  PERSONAL_AUDIENCE,
+  type SessionPlan,
   placeCard,
   STEP_TARGETS,
   stepCopy,
@@ -14,9 +14,10 @@ import {
   type TourAudience,
   type TourExample,
   tourSteps,
+  UNKNOWN_AUDIENCE,
   type WelcomeStep,
 } from "../model/welcome-tour";
-import { markWelcomeSeen, readTour } from "../queries/welcome-tour";
+import { markWelcomeSeen, readTour, readTourAudience, readWelcome } from "../queries/welcome-tour";
 
 const TITLE_ID = "welcome-tour-title";
 /** Cero morado en el recorrido: el foco de teclado también es gris. */
@@ -54,9 +55,9 @@ function fillComposer(text: string) {
  * composer— con un foco gris. Los textos y ejemplos cambian con el plan y el rol. Se monta con un workspace
  * abierto; si no se puede leer a la persona, no sale. Saltar, cerrar o terminar cuentan como vista.
  */
-export default function WelcomeTour() {
+export default function WelcomeTour(props: { session?: () => SessionPlan | null }) {
   const [person, setPerson] = createSignal<string | null>(null);
-  const [audience, setAudience] = createSignal<TourAudience>(PERSONAL_AUDIENCE);
+  const [audience, setAudience] = createSignal<TourAudience>(UNKNOWN_AUDIENCE);
   const [steps, setSteps] = createSignal<WelcomeStep[]>([]);
   // -1 es el saludo; 0..n-1, los pasos.
   const [step, setStep] = createSignal(-1);
@@ -67,7 +68,7 @@ export default function WelcomeTour() {
   let primary: HTMLButtonElement | undefined;
 
   onMount(() => {
-    void readTour().then((tour) => {
+    void readTour({ welcome: readWelcome, audience: () => readTourAudience(props.session) }).then((tour) => {
       if (!tour) return;
       setAudience(tour.audience);
       setPerson(tour.person);

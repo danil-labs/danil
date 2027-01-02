@@ -1,5 +1,6 @@
 import { edgeIdentity, edgeTransport } from "../../platform-client/src/edge.ts";
 import * as s from "../../platform-client/src/schema.ts";
+import { danilCreditsState } from "../../ui/src/lib/tasks/credits-access.ts";
 import { availableDanilCredits, creditsBalanceReads } from "../../platform-client/src/treasury.ts";
 import { createDanilQueryClient, type QueryClient } from "../../platform-client/src/queries.ts";
 import { shareCreditsBalance } from "../../platform-client/src/organization-access.ts";
@@ -35,7 +36,7 @@ export function platformSession(options: { origin: string; timeoutMs: number }, 
       const available = availableDanilCredits(body, organizationId);
       // Una lectura sin saldo válido no se queda 30 s en la lectura compartida.
       if (available === null) credits.clear();
-      return available;
+      return available === null ? null : { amount: available, state: danilCreditsState(body) };
     },
     clearCreditsCache: () => credits.clear(),
     workspaces: () => listWorkspaces(call),

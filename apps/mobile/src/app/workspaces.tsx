@@ -1,9 +1,10 @@
 import { TEXT } from "@danil/design";
 import type { AttentionState } from "@danil/protocol";
 import { router } from "expo-router";
-import { Linking, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAccount } from "../lib/account";
+import { openBilling } from "../lib/billing";
 import { useHomeLabel } from "../lib/homeLabel";
 import { t, w } from "../lib/i18n";
 import { useMachines } from "../lib/machines";
@@ -22,9 +23,7 @@ const MANAGE = can("add_workspace") && can("rename_workspace");
 /** «Crear workspace» es elegir un plan (Pro o Team) en `/billing?create=1`, igual que el «+» del riel de la web. */
 function createWorkspace(account?: string) {
   // Con la cuenta de esta pantalla: el navegador puede tener otra abierta.
-  const path = `/billing?create=1${account ? `&account=${encodeURIComponent(account)}` : ""}`;
-  if (Platform.OS === "web") window.location.assign(path);
-  else void Linking.openURL(`https://app.danil.ai${path}`).catch(() => undefined);
+  openBilling({ create: "1", ...(account ? { account } : {}) });
 }
 
 /** Cambiar a un workspace de las m?quinas conectadas. */

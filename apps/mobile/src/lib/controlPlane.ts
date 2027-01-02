@@ -44,6 +44,8 @@ export type ControlPlane = {
   workspaceLogo?: (logoUrl: string) => Promise<Blob | null>;
   /** Las subidas multiparte de archivos de tareas por el borde; solo en la web. */
   uploadSend?: UploadSend;
+  /** El saldo y el veredicto de Danil Credits de la organización activa; `null` si no se sabe. */
+  creditsAccess?: EdgeControlPlane["creditsAccess"];
   /** El repo `.agents/` de cada workspace por el borde (paquetes de agentes); solo el borde lo tiene. */
   workspaceAgents?: WorkspaceAgentsSend;
   wake: Waker;
@@ -91,6 +93,7 @@ export function edgeMachinesPlane(edge: EdgeControlPlane, scope: string | null =
       edge.assignWorkspaceProjectTask(accountWorkspaceId, taskRef, projectId),
     workspaceLogo: (logoUrl) => edge.workspaceLogo(logoUrl),
     uploadSend: edge.uploadSend,
+    creditsAccess: edge.creditsAccess,
     workspaceAgents: edge.agents,
     wake: (computer, context) => edge.wakeWithAdmission(computer, context),
     relay: { endpoint: edge.relayOrigin, admit: (computer, context) => edge.admit(computer, context) },

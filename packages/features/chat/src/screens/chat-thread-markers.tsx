@@ -1,14 +1,16 @@
-import { Show } from "solid-js";
+import { createMemo, Show } from "solid-js";
 import { openOrganizationSelector } from "../../../../host/src/channels-upgrade";
 import { t } from "../../../../ui/src/lib/i18n";
 import type { OpcionDeModelo } from "../../../../ui/src/lib/models";
 import { type SenderTask } from "../../../../ui/src/lib/recipients";
 import { reloadForNewVersion } from "../../../../ui/src/lib/new-version";
+import { creditsRejection, isCreditsRejection } from "../../../../ui/src/lib/tasks/credits-access.ts";
 import { Pressable } from "../../../../ui/src/Pressable";
 import { StatusNote, type StatusActionHandlers } from "../../../../ui/src/StatusNote";
-import { lighterCreditsOption, prosaDelFallo, statusDelHilo, threadStatusHandlers } from "../model/failures";
+import { lighterCreditsOption, prosaDeEstado, prosaDelFallo, statusDelHilo, threadStatusHandlers } from "../model/failures";
 import { citaInforme, idDeLaEntregaAntigua, prosaDeLaFila } from "../model/inboxRows";
 import type { Msg } from "../model/messageTypes";
+import { createDanilCreditsBalance } from "../queries/danil-credits-balance";
 import { OpenSenderTask } from "../components/OpenSenderTask";
 
 /**
@@ -92,12 +94,18 @@ function HitoDelHilo(props: {
   /** Restringe opciones al agente de la tarea cuando aplica. */
   agentLocked?: boolean;
   agent?: string;
+  /** El modelo con el que se pidió el turno que falló, si el fallo no lo trae. */
+  turnModel?: string | null;
   /** Cambia el modelo de la tarea usando el flujo del compositor. */
   onModel?: (opcion: OpcionDeModelo) => void;
   /** Cambia el modelo y reenvía el último mensaje del usuario si el cambio quedó aplicado. */
   onCambiarModeloYReintentar?: (opcion: OpcionDeModelo, sourceMsg?: Msg) => void | Promise<boolean>;
 }) {
-  const status = () => statusDelHilo(props.msg);
+  const plainStatus = createMemo(() => statusDelHilo(props.msg));
+  const ofCredits = () => isCreditsRejection(plainStatus(), props.msg.fallo?.model ?? props.turnModel);
+  const credits = createDanilCreditsBalance({ enabled: () => ofCredits() && Boolean(props.vigente) });
+  // Solo la última fila usa la causa de ahora: una anterior pudo fallar por otra.
+  const status = () => (ofCredits() ? creditsRejection(plainStatus(), props.vigente ? credits.access() : null) : plainStatus());
   const lighterOption = () =>
     props.vigente && status().code === "insufficient_funds_for_request" && (props.onCambiarModeloYReintentar || props.onModel)
       ? lighterCreditsOption({
@@ -146,7 +154,7 @@ function HitoDelHilo(props: {
     <StatusNote
       variant="row"
       status={effectiveStatus()}
-      text={prosaDelFallo(props.msg)}
+      text={ofCredits() ? prosaDeEstado(status()) : prosaDelFallo(props.msg)}
       allowRetry={props.vigente}
       actions={actions()}
       actionLabels={actionLabels()}

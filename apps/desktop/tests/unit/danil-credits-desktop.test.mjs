@@ -18,7 +18,7 @@ test("multi-org desktop workspace scopes /v1/workspaces and /v1/credits/balance 
         {
           contexts: [
             { context_id: "ctx_A", org: "org_A" },
-            { context_id: "ctx_B", org: "org_B" },
+            { context_id: "ctx_B", org: "org_B", role: "member", personal: false },
           ],
         },
       ],
@@ -39,6 +39,7 @@ test("multi-org desktop workspace scopes /v1/workspaces and /v1/credits/balance 
           body: {
             organization_id: "org_B",
             available: { currency: "MXN", amount_micro: "974880000" },
+            danil_credits: { state: "available" },
           },
         };
       }
@@ -46,8 +47,8 @@ test("multi-org desktop workspace scopes /v1/workspaces and /v1/credits/balance 
     },
   });
 
-  const amount = await source.readBalance(new AbortController().signal);
-  assert.equal(amount, 974.88);
+  const reading = await source.readBalance(new AbortController().signal);
+  assert.deepEqual(reading, { amount: 974.88, state: "available", personal: false, canBuy: false });
   assert.deepEqual(calls, [
     { method: "GET", path: "/v1/workspaces", context: "ctx_B" },
     { method: "GET", path: "/v1/credits/balance", context: "ctx_B" },
@@ -86,8 +87,8 @@ test("unsealed workspace scans session contexts when default context rejects wit
     },
   });
 
-  const amount = await source.readBalance(new AbortController().signal);
-  assert.equal(amount, 12.5);
+  const reading = await source.readBalance(new AbortController().signal);
+  assert.deepEqual(reading, { amount: 12.5, state: null, personal: null, canBuy: null });
   assert.deepEqual(seenContexts, [
     "/v1/workspaces@default",
     "/v1/workspaces@ctx_B",
@@ -118,8 +119,8 @@ test("legacy single-org session omits context and returns balance cleanly", asyn
     },
   });
 
-  const amount = await source.readBalance(new AbortController().signal);
-  assert.equal(amount, 50);
+  const reading = await source.readBalance(new AbortController().signal);
+  assert.deepEqual(reading, { amount: 50, state: null, personal: null, canBuy: null });
   assert.deepEqual(calls, [
     { path: "/v1/workspaces", context: undefined },
     { path: "/v1/credits/balance", context: undefined },
